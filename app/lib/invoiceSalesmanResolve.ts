@@ -25,12 +25,15 @@ import {
 import { applyDemoProductLineDecode } from "./demo/resolveIdentityFilter";
 import { parseYearMonth } from "./parseYearMonth";
 import { invoiceSalesmanDrillValue } from "./salesmanFilterUi";
+import { nteScopeFrag, scopedSql, tenantNameForTag } from "./scope-sql";
+import type { TenantScope } from "./tenant-scope";
 
 export { invoiceSalesmanDrillValue };
 
 export type InvoiceSalesmanCatalogRow = {
   slsman: string;
   name: string;
+  tenantTag?: string;
 };
 
 export type InvoiceSalesmanResolveOpts = {
@@ -46,21 +49,26 @@ export function invoiceSalesmanDisplayName(slsman: unknown, slmnNameFull?: unkno
   return str(slmnNameFull) || str(slsman) || "Unknown";
 }
 
-export function catalogFromInvoiceRows(rows: unknown): InvoiceSalesmanCatalogRow[] {
+export function catalogFromInvoiceRows(rows: unknown, scope?: TenantScope | null): InvoiceSalesmanCatalogRow[] {
   const list = Array.isArray(rows) ? rows : [];
   const out: InvoiceSalesmanCatalogRow[] = [];
   const seen: Record<string, boolean> = {};
+  const combined = !!(scope && scope.mode === "combined");
   for (let i = 0; i < list.length; i++) {
     const row = list[i] as Record<string, unknown> | null;
     if (!row) continue;
     const slsman = str(row.slsman != null ? row.slsman : row.value);
     if (!slsman) continue;
-    const key = slsman.toLowerCase() + "\0" + str(row.name != null ? row.name : row.label).toLowerCase();
+    const tenantTag = str(row.tenant_tag != null ? row.tenant_tag : row.tenantTag);
+    const baseName = invoiceSalesmanDisplayName(slsman, row.name != null ? row.name : row.label);
+    const name = combined && tenantTag ? baseName + " (" + tenantNameForTag(scope, tenantTag) + ")" : baseName;
+    const key = tenantTag + "\0" + slsman + "\0" + name;
     if (seen[key]) continue;
     seen[key] = true;
     out.push({
       slsman: slsman,
-      name: invoiceSalesmanDisplayName(slsman, row.name != null ? row.name : row.label),
+      name: name,
+      tenantTag: tenantTag || undefined,
     });
   }
   return out;
@@ -68,8 +76,22 @@ export function catalogFromInvoiceRows(rows: unknown): InvoiceSalesmanCatalogRow
 
 export async function loadInvoiceSalesmanCatalog(
   sql: { (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> },
-  companyTag: string | null
+  companyTag: string | null,
+  scope?: TenantScope | null
 ): Promise<InvoiceSalesmanCatalogRow[]> {
+  if (scope) {
+    const run = scopedSql(sql as any);
+    const rows = await run`
+      SELECT DISTINCT
+        TRIM(h.tenant_id::text) as tenant_tag,
+        NULLIF(TRIM(h.slsman), '') as slsman,
+        COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name
+      FROM public.nte_invoice_h h
+      WHERE NULLIF(TRIM(h.slsman), '') IS NOT NULL
+        AND ${nteScopeFrag("h", scope)}
+    `;
+    return catalogFromInvoiceRows(rows, scope);
+  }
   const rows = await sql`
     SELECT DISTINCT
       NULLIF(TRIM(h.slsman), '') as slsman,
@@ -91,6 +113,8 @@ function tokenMatchesCatalogRow(
   const lower = needle.toLowerCase();
   if (str(row.slsman).toLowerCase() === lower) return true;
   if (str(row.name).toLowerCase() === lower) return true;
+  const paren = str(row.name).lastIndexOf(" (");
+  if (paren > 0 && str(row.name).slice(0, paren).toLowerCase() === lower) return true;
   if (!demoMode) return false;
   if (overlaySalesmanCode(row.slsman) === needle) return true;
   if (overlaySalesmanName(row.slsman) === needle) return true;
@@ -164,6 +188,7 @@ export async function parseInvoiceYearMonth(
     sql: { (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown> };
     companyTag: string | null;
     demoMode?: boolean;
+    scope?: TenantScope | null;
   }
 ) {
   const parsed = await applyDemoProductLineDecode(
@@ -173,7 +198,7 @@ export async function parseInvoiceYearMonth(
   const raw = parseSalesmanParam(new URL(request.url).searchParams);
   let catalog: InvoiceSalesmanCatalogRow[] = [];
   if (raw.length && !listHasLoneNoneSentinel(raw)) {
-    catalog = await loadInvoiceSalesmanCatalog(opts.sql, opts.companyTag);
+    catalog = await loadInvoiceSalesmanCatalog(opts.sql, opts.companyTag, opts.scope);
   }
   const scoped = scopedResolvedInvoiceSalesman(raw, catalog, scope, { demoMode: !!(opts && opts.demoMode) });
   return {

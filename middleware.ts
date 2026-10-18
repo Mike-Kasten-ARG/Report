@@ -159,7 +159,16 @@ const authMiddleware = auth((req) => {
     return;
   }
 
-  if (!tenantId && tenantSelection.toLowerCase() !== "all") {
+  const allowedTenantIds = Array.isArray(user && user.allowedTenantIds)
+    ? user.allowedTenantIds.filter(Boolean)
+    : [];
+  const forceDemo = !!(user && user.forceDemo);
+  const allowAllTenants =
+    tenantSelection.toLowerCase() === "all" &&
+    allowedTenantIds.length > 1 &&
+    !isMaster &&
+    !forceDemo;
+  if (!tenantId && !allowAllTenants) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }

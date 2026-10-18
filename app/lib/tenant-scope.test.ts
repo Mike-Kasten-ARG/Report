@@ -87,6 +87,18 @@ test("cacheKey encodes sorted tenants plus per-tenant salesman scope; null vs []
   );
 });
 
+test("buildTenantScope forces single mode for Demo even when asked for combined", function () {
+  const demo = buildTenantScope({
+    tenants: [BF, CPG],
+    salesmanByTenant: { cpg: null, bf: null },
+    demo: true,
+    mode: "combined",
+  });
+  assert.equal(demo.demo, true);
+  assert.equal(demo.mode, "single");
+  assert.deepEqual(demo.tenantTags, ["bf", "cpg"]);
+});
+
 test("two users with the same tenants but different salesman scope get different cacheKeys", function () {
   const a = buildTenantScope({
     tenants: [CPG, BF],
@@ -277,7 +289,7 @@ test("SQL helpers throw on an empty tenant set and never NULL-escape", function 
   assert.equal(params.length, 3);
 });
 
-test("legacy helpers fail-closed when combined; narrowed ?tenant= is allowed", function () {
+test("legacy helpers fail-closed when combined; narrowed ?tenant= or jwt uuid is allowed", function () {
   const multi = session({ tenantSelection: "all", allowedTenantIds: [CPG_ID, BF_ID] });
   assert.equal(shouldBlockLegacyCombined(multi, req("/api/kpis")), true);
   assert.equal(shouldBlockLegacyCombined(multi, req("/api/kpis", "tenant=all")), true);
@@ -290,6 +302,14 @@ test("legacy helpers fail-closed when combined; narrowed ?tenant= is allowed", f
       req("/api/kpis")
     ),
     false
+  );
+  assert.equal(
+    shouldBlockLegacyCombined(
+      session({ tenantSelection: CPG_ID, allowedTenantIds: [CPG_ID, BF_ID] }),
+      req("/api/kpis")
+    ),
+    false,
+    "jwt CPG selection is single-tenant even without ?tenant="
   );
 });
 
@@ -318,6 +338,12 @@ test("legacy requireApiTenant fail-closed: combined returns 400 Pick one tenant"
   }
   const narrowed = await requireApiTenant(req("/api/kpis", "tenant=cpg"));
   assert.equal(narrowed.ok, true);
+
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: CPG_ID }) };
+  });
+  const jwtPicked = await requireApiTenant(req("/api/kpis"));
+  assert.equal(jwtPicked.ok, true, "jwt CPG selection must not 400 legacy routes");
 });
 
 test("requireApiTenantScope 403s a tampered tenant param and 400s Pick one tenant via helper", async function () {
@@ -364,4 +390,75 @@ test("findAccessibleTenant and requestedTenantFromRequest accept uuid or tag", f
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=bf")), "bf");
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "_tenant=" + YB_ID)), YB_ID);
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=all")), null);
+});
+
+test("no ?tenant= falls back to jwt tenantSelection as single-tenant CPG", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const picked = session({ tenantSelection: CPG_ID, allowedTenantIds: [CPG_ID, BF_ID] });
+  const scope = await resolveTenantScope(picked, null);
+  assert.equal(scope.mode, "single");
+  assert.deepEqual(scope.tenantTags, ["cpg"]);
+  assert.deepEqual(scope.tenantIds, [CPG_ID]);
+
+  setSessionAuthForTests(async function () {
+    return { user: picked };
+  });
+  const api = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
+
+  const combined = await resolveTenantScope(session({ tenantSelection: "all" }), null);
+  assert.equal(combined.mode, "combined");
+  assert.deepEqual(combined.tenantTags, ["bf", "cpg"]);
+});
+
+test("Master ?tenant= for a tenant other than the JWT tenant is 403", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  await assert.rejects(
+    function () {
+      return resolveTenantScope(session({ isMaster: true }), YB_ID);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
+      return true;
+    }
+  );
+  await assert.rejects(
+    function () {
+      return resolveTenantScope(session({ isMaster: true }), BF_ID);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      return true;
+    }
+  );
+  const same = await resolveTenantScope(session({ isMaster: true }), CPG_ID);
+  assert.equal(same.mode, "single");
+  assert.deepEqual(same.tenantTags, ["cpg"]);
 });

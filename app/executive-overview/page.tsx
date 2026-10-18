@@ -36,6 +36,7 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { briefSectionReady, briefSectionState } from "../lib/briefReadiness";
 import { briefYtdVsLytdPct, filterBriefExceptions } from "../lib/briefSalesGrade";
+import { PICK_ONE_TENANT } from "../lib/tenantScopeConstants";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
@@ -256,9 +257,13 @@ export default function ExecutiveOverviewPage() {
     );
   }
 
-  const forecastsReady = forecastsState === "ready" && Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
-  const showForecastSkeleton = forecastsState === "pending" && (filling || loading || !data);
-  const showForecastUnavailable = forecastsState === "unavailable" || forecastsState === "error";
+  const pickOne = data && data.unconvertedCombined;
+  const arPickOne = !!(pickOne && pickOne.ar);
+  const forecastsPickOne = !!(pickOne && pickOne.forecasts);
+  const forecastsReady =
+    !forecastsPickOne && forecastsState === "ready" && Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
+  const showForecastSkeleton = !forecastsPickOne && forecastsState === "pending" && (filling || loading || !data);
+  const showForecastUnavailable = forecastsPickOne || forecastsState === "unavailable" || forecastsState === "error";
 
   return (
     <div>
@@ -511,7 +516,7 @@ export default function ExecutiveOverviewPage() {
         </div>
       ) : showForecastUnavailable ? (
         <div className="mb-8">
-          <CardError kicker={COPY.forecasts} error={COPY.unavailableForecasts} />
+          <CardError kicker={COPY.forecasts} error={forecastsPickOne ? PICK_ONE_TENANT : COPY.unavailableForecasts} />
         </div>
       ) : null}
 
@@ -529,17 +534,17 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
           <KPICard
             title="Current AR"
-            value={compactMoney(data?.ar || 0)}
+            value={arPickOne ? PICK_ONE_TENANT : compactMoney(data?.ar || 0)}
             subtitle={
-              arOverdueState === "error"
-                ? COPY.unavailableOverdue
-                : arOverdueReady
-                  ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
-                  : data?.ar
-                    ? "Open receivables"
+              arPickOne
+                ? PICK_ONE_TENANT
+                : arOverdueState === "error"
+                  ? COPY.unavailableOverdue
+                  : arOverdueReady
+                    ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
                     : "Open receivables"
             }
-            subtitlePending={!arOverdueReady && arOverdueState !== "error"}
+            subtitlePending={!arPickOne && !arOverdueReady && arOverdueState !== "error"}
           />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
@@ -559,8 +564,8 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
           <KPICard
             title="AR + Inv − AP"
-            value={compactMoney(data?.workingCapital || 0)}
-            subtitle="Rough working capital from the three ledgers"
+            value={arPickOne ? PICK_ONE_TENANT : compactMoney(data?.workingCapital || 0)}
+            subtitle={arPickOne ? PICK_ONE_TENANT : "Rough working capital from the three ledgers"}
             tone="secondary"
           />
         </BriefKpiDrill>

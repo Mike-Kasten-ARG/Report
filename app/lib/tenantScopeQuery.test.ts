@@ -140,6 +140,7 @@ test("Wave 2 loaders no longer NULL-escape tenant filters", function () {
     const src = readRepo(WAVE2_LIBS[i]);
     assert.equal(escape.test(src), false, WAVE2_LIBS[i] + " still has a NULL-escape tenant filter");
     assert.match(src, /tenantTagsFrom|nteTenantAnyLiteral|pushNteTenantAny/);
+    assert.doesNotMatch(src, /scopeFromCompanyTag/, WAVE2_LIBS[i] + " must not use the removed helper");
   }
 });
 

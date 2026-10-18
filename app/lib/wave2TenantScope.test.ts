@@ -203,6 +203,43 @@ const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
 const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
+function wave2Session(partial?: Record<string, unknown>) {
+  return {
+    userId: USER_ID,
+    username: "pat",
+    isMaster: false,
+    forceDemo: false,
+    tenantId: CPG_ID,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: "all",
+    allowedTenantIds: [CPG_ID, BF_ID],
+    allowedTabs: null,
+    allowedProducts: null,
+    userType: "tenant_admin",
+    slsmanCodes: [],
+    salesmanScope: { mode: "unrestricted", userType: "tenant_admin", assignedCodes: [] },
+    ...partial,
+  };
+}
+
+function installWave2ScopeReaders() {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [
+        { id: CPG_ID, tag: "cpg", name: "CPG" },
+        { id: BF_ID, tag: "bf", name: "BF" },
+      ];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+}
+
 test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope helpers", async function () {
   const routes = [
     "app/api/ops/overview/route.ts",
@@ -218,44 +255,18 @@ test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope h
   for (let i = 0; i < routes.length; i++) {
     const src = fs.readFileSync(path.join(process.cwd(), routes[i]), "utf8");
     assert.match(src, /requireApiTenantScope/, routes[i] + " should use requireApiTenantScope");
+    assert.doesNotMatch(src, /scopeFromCompanyTag/, routes[i] + " must not use the removed helper");
   }
   const predict = fs.readFileSync(path.join(process.cwd(), "app/api/predict/route.ts"), "utf8");
   assert.match(predict, /requireSingleTenantScope/);
   assert.match(predict, /surface === "crm"/);
+  const scopeSql = fs.readFileSync(path.join(process.cwd(), "app/lib/scope-sql.ts"), "utf8");
+  assert.match(scopeSql, /requireTenantScope/);
+  assert.doesNotMatch(scopeSql, /scopeFromCompanyTag/);
 
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [
-        { id: CPG_ID, tag: "cpg", name: "CPG" },
-        { id: BF_ID, tag: "bf", name: "BF" },
-      ];
-    },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-  });
+  installWave2ScopeReaders();
   setSessionAuthForTests(async function () {
-    return {
-      user: {
-        userId: USER_ID,
-        username: "pat",
-        isMaster: false,
-        forceDemo: false,
-        tenantId: CPG_ID,
-        tenantCompanyTag: "cpg",
-        tenantName: "CPG",
-        tenantSelection: "all",
-        allowedTenantIds: [CPG_ID, BF_ID],
-        allowedTabs: null,
-        allowedProducts: null,
-        userType: "tenant_admin",
-        slsmanCodes: [],
-        salesmanScope: { mode: "unrestricted", userType: "tenant_admin", assignedCodes: [] },
-      },
-    };
+    return { user: wave2Session() };
   });
   try {
     const tamper = await requireApiTenantScope(new Request("http://local.test/api/ops/overview?tenant=yb"));
@@ -268,6 +279,7 @@ test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope h
     const combined = await requireApiTenantScope(new Request("http://local.test/api/predict"));
     assert.equal(combined.ok, true);
     if (combined.ok) {
+      assert.equal(combined.scope.mode, "combined");
       const write = requireSingleTenantScope(combined.scope);
       assert.equal(write.ok, false);
       if (!write.ok) {
@@ -275,6 +287,65 @@ test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope h
         const body = await write.response.json();
         assert.equal(body.error, PICK_ONE_TENANT);
       }
+    }
+  } finally {
+    setTenantScopeReadersForTests(null);
+    setSessionAuthForTests(null);
+  }
+});
+
+test("Wave 2 no ?tenant= falls back to session tenantSelection", async function () {
+  installWave2ScopeReaders();
+  const picked = wave2Session({ tenantSelection: CPG_ID });
+  setSessionAuthForTests(async function () {
+    return { user: picked };
+  });
+  try {
+    const single = await requireApiTenantScope(new Request("http://local.test/api/inventory/overview"));
+    assert.equal(single.ok, true);
+    if (single.ok) {
+      assert.equal(single.scope.mode, "single");
+      assert.deepEqual(single.scope.tenantTags, ["cpg"]);
+    }
+    const allSession = wave2Session({ tenantSelection: "all" });
+    setSessionAuthForTests(async function () {
+      return { user: allSession };
+    });
+    const combined = await requireApiTenantScope(new Request("http://local.test/api/ops/overview"));
+    assert.equal(combined.ok, true);
+    if (combined.ok) {
+      assert.equal(combined.scope.mode, "combined");
+      assert.deepEqual(combined.scope.tenantTags, ["bf", "cpg"]);
+    }
+  } finally {
+    setTenantScopeReadersForTests(null);
+    setSessionAuthForTests(null);
+  }
+});
+
+test("Wave 2 master ?tenant= for a tenant other than the JWT tenant is 403", async function () {
+  installWave2ScopeReaders();
+  setSessionAuthForTests(async function () {
+    return { user: wave2Session({ isMaster: true, tenantSelection: null }) };
+  });
+  try {
+    const foreign = await requireApiTenantScope(new Request("http://local.test/api/ops/overview?tenant=bf"));
+    assert.equal(foreign.ok, false);
+    if (!foreign.ok) {
+      assert.equal(foreign.response.status, 403);
+      const body = await foreign.response.json();
+      assert.equal(body.error, TENANT_NOT_IN_MEMBERSHIPS);
+    }
+    const outOfAccess = await requireApiTenantScope(new Request("http://local.test/api/returns/customers?tenant=yb"));
+    assert.equal(outOfAccess.ok, false);
+    if (!outOfAccess.ok) {
+      assert.equal(outOfAccess.response.status, 403);
+    }
+    const same = await requireApiTenantScope(new Request("http://local.test/api/purchasing/vendors?tenant=cpg"));
+    assert.equal(same.ok, true);
+    if (same.ok) {
+      assert.equal(same.scope.mode, "single");
+      assert.deepEqual(same.scope.tenantTags, ["cpg"]);
     }
   } finally {
     setTenantScopeReadersForTests(null);
