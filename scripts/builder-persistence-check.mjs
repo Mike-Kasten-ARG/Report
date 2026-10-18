@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
@@ -12,6 +12,10 @@ function check(name, ok, detail) {
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8");
+}
+
+function exists(rel) {
+  return existsSync(join(root, rel));
 }
 
 const opensSql = read("app/lib/builderOpens/schema.sql");
@@ -63,7 +67,7 @@ check("legacy keys are read-once not invented writes", /askmike\.dashboard\.last
 check("Coder 5 list sort is read-only lastOpenedAt", /fetchCoder2LastOpened/.test(listUi) && /lastOpenedAt/.test(listUi) && !/method: "POST"/.test(read("app/lib/dashboards/lastOpenedRead.ts")));
 check("Coder 5 still owns ReportList localStorage sort", /compareLastOpened/.test(reportList));
 check("Coder 5 still owns DataTable localStorage glue", /readSavedViews\(tableId\)/.test(dataTable));
-check("npm test includes persistence tests", /builderPersistence\.test\.ts/.test(pkg) && /builderOpens\/normalize\.test\.ts/.test(pkg));
+check("npm test includes persistence tests", /scripts\/run-tests\.mjs/.test(pkg) && exists("app/lib/builderPersistence.test.ts") && exists("app/lib/builderOpens/normalize.test.ts"));
 
 let failed = 0;
 for (let i = 0; i < checks.length; i++) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
@@ -12,6 +12,10 @@ function check(name, ok, detail) {
 
 function read(rel) {
   return readFileSync(join(root, rel), "utf8");
+}
+
+function exists(rel) {
+  return existsSync(join(root, rel));
 }
 
 const dbAccess = read("app/lib/collections/dbAccess.ts");
@@ -89,13 +93,14 @@ check(
     /GRANT SELECT, INSERT, UPDATE, DELETE ON public.collection_letterhead_settings TO authenticator/.test(letterheadSql)
 );
 check("owner SQL is DATABASE_URL not CRM", /CRM_DATABASE_URL/.test(ownerSql) && /Do NOT run against CRM_DATABASE_URL/.test(ownerSql));
-check("npm test includes dbAccess", /collections\/dbAccess\.test\.ts/.test(pkg));
+check("npm test includes dbAccess", /scripts\/run-tests\.mjs/.test(pkg) && exists("app/lib/collections/dbAccess.test.ts"));
 check(
   "npm test includes exceptions",
-  /collections\/exceptionModel\.test\.ts/.test(pkg) &&
-    /collections\/exceptionWorkflow\.test\.ts/.test(pkg) &&
-    /collections\/exceptionsSchema\.test\.ts/.test(pkg) &&
-    /collections\/exceptionEligible\.test\.ts/.test(pkg)
+  /scripts\/run-tests\.mjs/.test(pkg) &&
+    exists("app/lib/collections/exceptionModel.test.ts") &&
+    exists("app/lib/collections/exceptionWorkflow.test.ts") &&
+    exists("app/lib/collections/exceptionsSchema.test.ts") &&
+    exists("app/lib/collections/exceptionEligible.test.ts")
 );
 check("setup helper skips DDL when readable", /collectionsTablesReadable/.test(dbAccess) && /collectionsSetupHttpStatus/.test(dbAccess));
 
