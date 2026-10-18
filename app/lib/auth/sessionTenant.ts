@@ -9,7 +9,7 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { demoEnabledFromUser } from "../demo/overlay";
-import { bindDemoProductLineRequest } from "../demo/productLineAlias";
+import { bindDemoProductLineRequest } from "../demo/productLineAliasBind";
 
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).

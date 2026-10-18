@@ -37,8 +37,8 @@ test("local demoAlias stand-in lives here; aliases.ts is Coder 3's file", functi
   assert.match(src, /fnv1a/);
   assert.match(src, /normalizeAliasKey/);
   assert.doesNotMatch(src, /^import \{ demoAlias \}/m);
-  assert.doesNotMatch(src, /import \{ getSql \}/);
-  assert.doesNotMatch(src, /import \{ sessionDemoEnabled \}/);
+  assert.doesNotMatch(src, /from ["']\.\.\/db["']/);
+  assert.doesNotMatch(src, /from ["']\.\/session["']/);
   const overlay = read("app/lib/demo/overlay.ts");
   assert.match(overlay, /import \{ overlayProductLineAlias \} from ["']\.\/productLineAlias["']/);
   assert.doesNotMatch(overlay, /function overlayProductLineAlias/);
@@ -115,10 +115,14 @@ test("product-line and product 360 routes invert inbound aliases", function () {
   const productRoute = read("app/api/mikes-360/product/route.ts");
   const parse = read("app/lib/parseYearMonth.ts");
   const session = read("app/lib/auth/sessionTenant.ts");
+  const bind = read("app/lib/demo/productLineAliasBind.ts");
   assert.match(lineRoute, /decodeProductLineList/);
   assert.match(lineRoute, /decodeProductLineParam/);
   assert.match(productRoute, /decodeProductLineParam\(filterText\(searchParams\.get\("productLine"\)\)\)/);
   assert.match(parse, /decodeProductLineList\(dims\.productLines\)/);
   assert.match(session, /bindDemoProductLineRequest/);
+  assert.match(session, /productLineAliasBind/);
   assert.match(session, /demoEnabledFromUser\(tenant\)/);
+  assert.match(bind, /loadProductLineCandidates/);
+  assert.match(bind, /nte_invoice_d/);
 });
