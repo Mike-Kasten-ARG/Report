@@ -4,6 +4,7 @@ import {
   briefSalesScanStart,
   capIsoToNyToday,
   executiveWindows,
+  inclusiveIsoDays,
   invoiceKpiCompare,
   nyCalendarIso,
   priorEquivalentPeriod,
@@ -87,22 +88,65 @@ test("default YoY / drill-down window ends on the NY current date, not Dec 31", 
   assert.equal(capIsoToNyToday("2025-12-31", now), "2025-12-31");
 });
 
-test("prior equivalent period is the same span shifted back one year", function () {
+function assertPriorPeriod(start: string, end: string, priorStart: string, priorEnd: string) {
+  const days = inclusiveIsoDays(start, end);
+  const prior = priorEquivalentPeriod(start, end);
+  assert.deepEqual(prior, { start: priorStart, end: priorEnd });
+  assert.equal(inclusiveIsoDays(prior.start, prior.end), days);
+  assert.ok(prior.end < start, "prior period must not overlap the displayed range");
+  const compare = invoiceKpiCompare(start, end);
+  assert.equal(compare.vsLabel, "prior period");
+  assert.equal(compare.priorStart, priorStart);
+  assert.equal(compare.priorEnd, priorEnd);
+  assert.equal(compare.tooltip, "Compared " + priorStart + " to " + priorEnd);
+}
+
+test("shiftIsoOneYear clamps Feb 29 and is not the Invoice KPI prior-period helper", function () {
   assert.equal(shiftIsoOneYear("2024-02-29"), "2023-02-28");
   assert.equal(shiftIsoOneYear("2026-10-17"), "2025-10-17");
   const multi = priorEquivalentPeriod("2024-01-01", "2026-10-17");
-  assert.deepEqual(multi, { start: "2023-01-01", end: "2025-10-17" });
-  const ytd = priorEquivalentPeriod("2026-01-01", "2026-10-17");
-  assert.deepEqual(ytd, { start: "2025-01-01", end: "2025-10-17" });
-  const month = priorEquivalentPeriod("2026-10-01", "2026-10-17");
-  assert.deepEqual(month, { start: "2025-10-01", end: "2025-10-17" });
+  assert.notDeepEqual(multi, { start: shiftIsoOneYear("2024-01-01"), end: shiftIsoOneYear("2026-10-17") });
+});
+
+test("prior period is an adjacent equal-length span (exact day-count)", function () {
+  // Default multi-year sidebar window from #345: 1,021 inclusive days.
+  // Calendar-aligned shift-by-length (2021-01-01..2023-10-17) is 1,020 days — rejected.
+  assert.equal(inclusiveIsoDays("2024-01-01", "2026-10-17"), 1021);
+  assert.equal(inclusiveIsoDays("2021-01-01", "2023-10-17"), 1020);
+  assertPriorPeriod("2024-01-01", "2026-10-17", "2021-03-16", "2023-12-31");
 
   const compare = invoiceKpiCompare("2024-01-01", "2026-10-17");
-  assert.equal(compare.vsLabel, "prior period");
-  assert.equal(compare.priorStart, "2023-01-01");
-  assert.equal(compare.priorEnd, "2025-10-17");
-  assert.equal(compare.tooltip, "Compared 2023-01-01 to 2025-10-17");
+  assert.notEqual(compare.priorStart, "2023-01-01");
+  assert.notEqual(compare.priorEnd, "2025-10-17");
   assert.notEqual(compare.priorStart, "2025-01-01");
+  assert.notEqual(compare.vsLabel, "LYTD");
+});
+
+test("default YoY sidebar window compares to the adjacent equal-length prior period", function () {
+  const asOf = new Date("2026-10-17T16:00:00.000Z");
+  const yoy = yoyYearWindow(asOf);
+  assert.equal(yoy.startDate, "2024-01-01");
+  assert.equal(yoy.endDate, "2026-10-17");
+  assertPriorPeriod(yoy.startDate, yoy.endDate, "2021-03-16", "2023-12-31");
+});
+
+test("prior period covers a 1-year range, a 3-year range, a 1-month range, and a single day", function () {
+  assertPriorPeriod("2026-01-01", "2026-10-17", "2025-03-17", "2025-12-31");
+  assertPriorPeriod("2025-01-01", "2025-12-31", "2024-01-02", "2024-12-31");
+  assertPriorPeriod("2023-01-01", "2025-12-31", "2020-01-01", "2022-12-31");
+  assertPriorPeriod("2026-10-01", "2026-10-17", "2026-09-14", "2026-09-30");
+  assertPriorPeriod("2026-09-01", "2026-09-30", "2026-08-02", "2026-08-31");
+  assertPriorPeriod("2026-10-17", "2026-10-17", "2026-10-16", "2026-10-16");
+});
+
+test("prior period handles leap days and month-end without overlapping", function () {
+  assertPriorPeriod("2024-02-29", "2024-02-29", "2024-02-28", "2024-02-28");
+  assertPriorPeriod("2024-02-01", "2024-02-29", "2024-01-03", "2024-01-31");
+  assertPriorPeriod("2025-02-01", "2025-02-28", "2025-01-04", "2025-01-31");
+  assertPriorPeriod("2024-01-01", "2024-12-31", "2022-12-31", "2023-12-31");
+  assertPriorPeriod("2024-01-31", "2024-03-31", "2023-12-01", "2024-01-30");
+  assertPriorPeriod("2025-01-31", "2025-03-31", "2024-12-02", "2025-01-30");
+  assertPriorPeriod("2024-02-29", "2025-02-28", "2023-02-28", "2024-02-28");
 });
 
 test("sidebar month as-of still uses Sunday–Saturday weeks through that month", function () {
