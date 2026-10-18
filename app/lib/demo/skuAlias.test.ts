@@ -35,6 +35,8 @@ test("SKU alias disguises the brand prefix and keeps the model remainder", funct
   assert.equal(isDemoSkuAlias(alias), true);
   assert.equal(splitDemoSku(alias)?.rest, "-1700-3/4X60FT");
   assert.equal(overlaySkuAlias("KRALOY", PREFIXES), overlayProductLineAlias("KRALOY"));
+  assert.equal(isDemoSkuAlias("ACU-1234"), false);
+  assert.equal(overlaySkuAlias("ACU-1234", PREFIXES).indexOf("ACU"), -1);
 });
 
 test("Demo SKU invert is 1:1 from the disguised prefix set; real SKU is unknown", function () {

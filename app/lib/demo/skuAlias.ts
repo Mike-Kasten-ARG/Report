@@ -10,6 +10,7 @@
 import { normalizeAliasKey } from "./aliases";
 import {
   DEMO_UNKNOWN_PRODUCT_LINE,
+  isDemoProductLineAlias,
   overlayProductLineAliasForCandidates,
   peekRememberedProductLineCandidates,
   resolveInformProductLine,
@@ -70,7 +71,7 @@ export function splitDemoSku(sku: string): { alias: string; rest: string } | nul
   const alias = m[1].toUpperCase();
   const rest = m[2] || "";
   if (rest && !/^[-/\s]/.test(rest)) return null;
-  if (!/^[A-Z]+-[0-9A-F]{4,}$/.test(alias)) return null;
+  if (!isDemoProductLineAlias(alias)) return null;
   return { alias: alias, rest: rest };
 }
 
