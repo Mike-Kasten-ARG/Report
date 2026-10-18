@@ -224,6 +224,7 @@ test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", functi
   assert.equal(src.indexOf("FROM public.nte_glb") >= 0, true);
   assert.equal(src.indexOf("dedupeGlBalanceRows") >= 0, true);
   assert.equal(src.indexOf("periodsFromGlBalanceRows") >= 0, true);
-  assert.equal(src.indexOf("TRIM(g.tenant_id) = TRIM(b.tenant_id::text)") >= 0, true);
-  assert.equal(src.indexOf("SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("FROM public.nte_gl_group") >= 0, true);
+  assert.equal(src.indexOf("OR TRIM(tenant_id::text) = ${companyTag}") >= 0, true);
 });

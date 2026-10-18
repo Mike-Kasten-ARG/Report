@@ -389,26 +389,14 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
       b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
-        TRIM(tenant_id::text) as tenant_id,
+      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
       WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
-      ORDER BY TRIM(tenant_id::text), LOWER(TRIM(group_code)),
-        CASE
-          WHEN UPPER(COALESCE(reports, '')) LIKE '%INCOME%'
-            OR UPPER(COALESCE(reports, '')) LIKE '%P&L%'
-            OR UPPER(COALESCE(reports, '')) LIKE '%PROFIT%'
-          THEN 0
-          WHEN UPPER(COALESCE(reports, '')) LIKE '%BALANCE%'
-            OR UPPER(COALESCE(reports, '')) LIKE '%SHEET%'
-          THEN 1
-          ELSE 2
-        END
-    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
-      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+      ORDER BY LOWER(TRIM(group_code))
+    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
       LIMIT 25000
