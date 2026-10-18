@@ -187,3 +187,21 @@ test("demo overlay walker is the only identity mapper and never ALTERs NTE", fun
   assert.doesNotMatch(joined, /ALTER\s+TABLE/i);
   assert.doesNotMatch(joined, /CREATE\s+TABLE/i);
 });
+
+test("server pages that load identity wrap with demoPayload", function () {
+  const files = [];
+  walk(join(root, "app"), files);
+  const identityImport =
+    /from ["'][^"']*\/(returnsLib|returnsOverviewCore|opsLib|opsOverviewCore|purchasingLib|inventoryLib|coachingLoad|inactivityExceptions)["']/;
+  let checked = 0;
+  for (let i = 0; i < files.length; i++) {
+    const full = files[i];
+    if (!full.endsWith("page.tsx")) continue;
+    const src = readFileSync(full, "utf8");
+    if (src.indexOf('"use client"') >= 0 || src.indexOf("'use client'") >= 0) continue;
+    if (!identityImport.test(src)) continue;
+    checked += 1;
+    assert.equal(/demoPayload|applyDemoOverlay/.test(src), true, full + " server-loads identity without demoPayload");
+  }
+  assert.equal(checked >= 3, true);
+});

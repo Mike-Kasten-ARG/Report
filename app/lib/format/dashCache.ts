@@ -3,7 +3,7 @@
  * Keyed by path + filter suffix + Demo Mode so overlay names never leak across modes.
  */
 
-export const DASH_CACHE_PREFIX = "askmike.dash.v1:";
+export const DASH_CACHE_PREFIX = "askmike.dash.v2:";
 export const BRIEF_CACHE_KIND = "morning-brief";
 export const BRIEF_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 

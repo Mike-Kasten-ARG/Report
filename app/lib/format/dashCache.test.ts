@@ -37,8 +37,8 @@ function memory() {
 }
 
 test("brief cache keys isolate demo overlay from live names", function () {
-  assert.equal(briefCacheKey("?year=2026", false), "askmike.dash.v1:morning-brief:live:?year=2026");
-  assert.equal(briefCacheKey("?year=2026", true), "askmike.dash.v1:morning-brief:demo:?year=2026");
+  assert.equal(briefCacheKey("?year=2026", false), "askmike.dash.v2:morning-brief:live:?year=2026");
+  assert.equal(briefCacheKey("?year=2026", true), "askmike.dash.v2:morning-brief:demo:?year=2026");
   assert.notEqual(dashCacheKey("inv", "", true), dashCacheKey("inv", "", false));
 });
 

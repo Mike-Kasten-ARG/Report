@@ -3,6 +3,7 @@ import { auth } from "../../auth";
 import CrmHomepage from "../components/crm/CrmHomepage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { demoEnabledFromUser, overlayTenantLabel } from "../lib/demo/overlay";
+import { demoPayload } from "../lib/demo/session";
 import {
   crmHomepageActions,
   crmHomepageKpiCards,
@@ -47,7 +48,7 @@ export default async function CrmIndexPage() {
     showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
     if (showManagerExceptions) {
       const extras = await loadCrmInactivityExceptionsSafe(ctx.tenantId);
-      exceptions = extras.data;
+      exceptions = await demoPayload(extras.data);
       exceptionsError = extras.error;
     }
   }
