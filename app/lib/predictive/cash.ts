@@ -4,6 +4,7 @@ import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../op
 import { makePrediction } from "./format";
 import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import type { TenantScope } from "../tenant-scope";
 import { tenantTagsFrom } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {

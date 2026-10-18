@@ -13,6 +13,7 @@ import { loadPurchasingPredictBundle } from "./purchasing";
 import { predictLatePos, predictSupplierReliability } from "./purchasing";
 import { emptyGroup, flattenGroups } from "./rules";
 import { predictBuyGaps, predictChurn, predictMarginErosion } from "./sales";
+import type { TenantScope } from "../tenant-scope";
 import type { PredictContext, PredictorGroup, PredictorId, PredictResult } from "./types";
 import { PREDICT_DISCLAIMER, PREDICTORS } from "./types";
 
@@ -181,7 +182,7 @@ export async function runPredictions(
 export function predictContextFromAsk(opts: {
   request: Request;
   companyTag: string | null;
-  tenantScope?: import("../tenant-scope").TenantScope | null;
+  tenantScope?: TenantScope | null;
   tenantId?: string | null;
   year: string;
   month: string;

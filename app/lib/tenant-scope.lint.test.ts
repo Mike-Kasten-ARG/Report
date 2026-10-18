@@ -8,7 +8,51 @@ import { join, relative } from "node:path";
  * Everything else is report-only so Waves 2/3 do not break CI. Unconverted files
  * are protected by the legacy fail-closed (400 Pick one tenant).
  */
-export const CONVERTED_TENANT_SCOPE_FILES: string[] = [];
+export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
+  "app/api/inventory/gmroi/route.ts",
+  "app/api/inventory/lacking/route.ts",
+  "app/api/inventory/overview/core/route.ts",
+  "app/api/inventory/overview/route.ts",
+  "app/api/inventory/value/route.ts",
+  "app/api/ops/backorders/route.ts",
+  "app/api/ops/cycle-times/route.ts",
+  "app/api/ops/overview/core/route.ts",
+  "app/api/ops/overview/route.ts",
+  "app/api/ops/warehouse/core/route.ts",
+  "app/api/ops/warehouse/route.ts",
+  "app/api/ops/writers/route.ts",
+  "app/api/predict/route.ts",
+  "app/api/purchasing/late-inbound/route.ts",
+  "app/api/purchasing/open-pos/route.ts",
+  "app/api/purchasing/overview/core/route.ts",
+  "app/api/purchasing/overview/route.ts",
+  "app/api/purchasing/receipts/route.ts",
+  "app/api/purchasing/vendors/route.ts",
+  "app/api/returns/customers/route.ts",
+  "app/api/returns/lines/route.ts",
+  "app/api/returns/overview/core/route.ts",
+  "app/api/returns/overview/route.ts",
+  "app/api/returns/products/route.ts",
+  "app/lib/inventoryLib.ts",
+  "app/lib/inventoryOverviewCore.ts",
+  "app/lib/inventoryQuery.ts",
+  "app/lib/opsLib.ts",
+  "app/lib/opsOverviewCore.ts",
+  "app/lib/opsOverviewSlices.ts",
+  "app/lib/opsQuery.ts",
+  "app/lib/opsWarehouseCore.ts",
+  "app/lib/opsWarehouseSlices.ts",
+  "app/lib/predictive/cash.ts",
+  "app/lib/predictive/purchasing.ts",
+  "app/lib/predictive/run.ts",
+  "app/lib/predictive/sales.ts",
+  "app/lib/predictive/types.ts",
+  "app/lib/purchasingLib.ts",
+  "app/lib/purchasingQuery.ts",
+  "app/lib/returnsLib.ts",
+  "app/lib/returnsOverviewCore.ts",
+  "app/lib/tenantScopeQuery.ts",
+];
 
 const ROOTS = ["app", "lib"];
 const SKIP = new Set(["node_modules", ".next"]);

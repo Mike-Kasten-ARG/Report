@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, labels, num, text, type OpsQuery } from "./opsQuery";
 import { OPS_OVERVIEW_RULE } from "./opsOverviewCore";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 function sortWhse(a: string, b: string) {

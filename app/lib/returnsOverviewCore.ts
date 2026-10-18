@@ -3,6 +3,7 @@ import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { kpisFromSqlRow } from "./returnsMeasures";
 import { isoDay, num, trendLabel } from "./returnsQuery";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */

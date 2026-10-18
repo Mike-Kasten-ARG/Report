@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, num, type OpsQuery } from "./opsQuery";
 import { emptyOpsOverviewChrome } from "./opsOverviewMode";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */

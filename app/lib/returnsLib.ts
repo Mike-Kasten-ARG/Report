@@ -23,6 +23,7 @@ import {
   trendLabel,
   uniqueSorted,
 } from "./returnsQuery";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 function todoNote(_todos: string[]) {

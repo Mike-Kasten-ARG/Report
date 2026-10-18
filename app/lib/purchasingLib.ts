@@ -25,6 +25,7 @@ import {
 } from "./purchasingQuery";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import type { TenantScope } from "./tenant-scope";
 import { nteTenantAnyLiteral, pushNteTenantAny, tenantTagsFrom } from "./tenantScopeQuery";
 
 function todoNote(_todos: string[]) {

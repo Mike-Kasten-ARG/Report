@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { parseYearMonth } from "./parseYearMonth";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 import { ytdLytdWindow } from "./years";
 

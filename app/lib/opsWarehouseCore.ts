@@ -7,6 +7,7 @@ import {
   text,
   type OpsQuery,
 } from "./opsQuery";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice / status row. */

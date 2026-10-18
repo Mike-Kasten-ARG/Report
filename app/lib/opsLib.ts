@@ -16,6 +16,7 @@ import {
   text,
   type OpsQuery,
 } from "./opsQuery";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 export type OpsCatalogs = {

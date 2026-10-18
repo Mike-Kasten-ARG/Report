@@ -16,6 +16,7 @@ import {
   exceptionRows,
   fillFromStockRate,
 } from "./opsWarehouseCore";
+import type { TenantScope } from "./tenant-scope";
 import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /**
