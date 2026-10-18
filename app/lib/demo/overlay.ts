@@ -3,16 +3,22 @@ import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePick
 import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
   DEMO_UNKNOWN_VENDOR,
+  isDemoVendorAlias,
   looksLikeVendorCode,
   overlayVendorAlias,
   overlayVendorPickerLabel,
+  peekRememberedVendorCandidates,
   resolveInformVendor,
   setOverlayVendorCompanyTag,
+  vendorAliasMapsForCandidates,
 } from "./vendorAlias";
 import {
   DEMO_UNKNOWN_CUSTOMER,
+  customerAliasMapsForCandidates,
+  isDemoCustomerFilterAlias,
   overlayCustomerFilterAlias,
   overlayCustomerPickerLabel,
+  peekRememberedCustomerCandidates,
   resolveCustomerFilterPair,
   setOverlayCustomerCompanyTag,
 } from "./customerFilterAlias";
@@ -31,6 +37,7 @@ import {
   isDemoSalesmanDisplayName,
   isLedgerOrCompanyKey,
   looksLikeCustNum,
+  normalizeAliasKey,
   withCustomerAliasBindings,
 } from "./aliases";
 
@@ -50,6 +57,7 @@ export {
 export { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 export {
   DEMO_UNKNOWN_VENDOR,
+  isDemoVendorAlias,
   overlayVendorAlias,
   overlayVendorPickerLabel,
   resolveInformVendor,
@@ -449,6 +457,60 @@ export function overlayFilterOption(title: string, value: string): string {
     return overlaySalesmanName(raw);
   }
   return raw;
+}
+
+const REFERENCE_KEYS: Record<string, true> = {
+  poRef: true,
+  po_ref: true,
+  custPo: true,
+  cust_po: true,
+  poReference: true,
+  po_reference: true,
+  reference: true,
+};
+
+function isPureNumericRef(value: string): boolean {
+  return /^\d+$/.test(value);
+}
+
+function isRefToken(value: string): boolean {
+  return /^REF-[0-9A-F]{4,}$/i.test(value);
+}
+
+function maskReferenceText(value: string): string {
+  return "REF-" + demoHash("ref:" + normalizeAliasKey(value)).toString(16).toUpperCase().padStart(8, "0");
+}
+
+function knownVendorReferenceAlias(value: string): string {
+  const remembered = peekRememberedVendorCandidates();
+  if (!remembered || !remembered.length) return "";
+  const maps = vendorAliasMapsForCandidates(remembered, overlayCompanyTag);
+  return maps.toAlias[value] || maps.toAlias[normalizeAliasKey(value)] || "";
+}
+
+function knownCustomerReferenceAlias(value: string): string {
+  const remembered = peekRememberedCustomerCandidates();
+  if (!remembered || !remembered.length) return "";
+  const maps = customerAliasMapsForCandidates(remembered, overlayCompanyTag);
+  return maps.toAlias[value] || maps.toAlias[normalizeAliasKey(value)] || "";
+}
+
+/**
+ * Demo-only rewrite of free-text PO / customer-PO / memo-style reference fields.
+ * Exact hits on the tenant's full vendor or customer alias maps become those
+ * aliases. Remaining non-numeric text is a stable REF- token. Digits pass through.
+ */
+export function overlayReferenceText(value: string): string {
+  const raw = str(value);
+  if (!raw) return raw;
+  if (isPureNumericRef(raw)) return raw;
+  if (isRefToken(raw)) return raw.toUpperCase();
+  if (isDemoVendorAlias(raw) || isDemoCustomerFilterAlias(raw)) return raw;
+  const vendorHit = knownVendorReferenceAlias(raw);
+  if (vendorHit) return vendorHit;
+  const customerHit = knownCustomerReferenceAlias(raw);
+  if (customerHit) return customerHit;
+  return maskReferenceText(raw);
 }
 
 /** Hide tenant brand tokens that leak into prose (Ask Mike, titles, notes). */
@@ -1569,6 +1631,10 @@ function overlayRecord(
         drivers.push(walkDemoOverlay(item, custId, accountName));
       }
       out[key] = drivers;
+      continue;
+    }
+    if (REFERENCE_KEYS[key] && typeof value === "string") {
+      out[key] = overlayReferenceText(value);
       continue;
     }
     if (PROSE_KEYS[key] && typeof value === "string" && value.trim()) {

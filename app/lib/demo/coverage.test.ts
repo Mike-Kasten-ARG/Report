@@ -195,6 +195,16 @@ test("drill and 360 loaders interpolate incoming Demo aliases, not decoded keys"
   assert.match(read("app/lib/loadInvoiceDrilldown.ts"), /incomingDimensionLabels/);
 });
 
+test("Demo overlay scrubs PO ref and similar reference fields", function () {
+  const src = read("app/lib/demo/overlay.ts");
+  assert.match(src, /export function overlayReferenceText/);
+  assert.match(src, /poRef:\s*true/);
+  assert.match(src, /custPo:\s*true/);
+  assert.match(src, /REF-/);
+  assert.match(src, /peekRememberedVendorCandidates/);
+  assert.match(src, /peekRememberedCustomerCandidates/);
+});
+
 test("demo overlay walker is the only identity mapper and never ALTERs NTE", function () {
   const files = walk(join(root, "app/lib/demo"), []);
   let joined = "";
