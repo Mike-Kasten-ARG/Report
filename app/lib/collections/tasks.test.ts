@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { customer360Href } from "../mikes360/customerHref";
+import { applyOwnersToTasks } from "./assignment";
+import { mergeFollowUpTasks } from "./createTask";
+import { applyFollowUps } from "./followUp";
 import {
   agingBucketFromDue,
   collectionTaskId,
@@ -154,31 +157,68 @@ test("Task List consumes Coder 1 loadEligibleInvoicePopulation — no parallel o
 });
 
 test("shared cust# yields two distinct tenant-qualified task ids", function () {
-  assert.equal(collectionTaskId("cpg", "1001"), "cust:cpg|1001");
-  assert.equal(collectionTaskId("bf", "1001"), "cust:bf|1001");
-  assert.notEqual(collectionTaskId("cpg", "1001"), collectionTaskId("bf", "1001"));
-  const tasks = tasksFromArAging([
+  assert.equal(collectionTaskId("cpg", "1001", true), "cust:cpg|1001");
+  assert.equal(collectionTaskId("bf", "1001", true), "cust:bf|1001");
+  assert.notEqual(collectionTaskId("cpg", "1001", true), collectionTaskId("bf", "1001", true));
+  const tasks = tasksFromArAging(
+    [
+      row({
+        customerKey: "1001",
+        customerName: "Shared",
+        tenantTag: "cpg",
+        overdueBalance: 40,
+        daysPastDue: 20,
+        due_1_30: 40,
+        current: 0,
+      }),
+      row({
+        customerKey: "1001",
+        customerName: "Shared",
+        tenantTag: "bf",
+        overdueBalance: 25,
+        daysPastDue: 80,
+        due_61_90: 25,
+        current: 0,
+      }),
+    ],
+    true
+  );
+  assert.equal(tasks.length, 2);
+  const ids = tasks.map(function (task) { return task.id; }).sort();
+  assert.deepEqual(ids, ["cust:bf|1001", "cust:cpg|1001"]);
+  assert.equal(taskFromArAgingRow(row({ customerKey: "C1" })).id, "cust:C1");
+});
+
+test("single-tenant tagged aging row keeps cust:<cust> and stamps an old-format follow-up", function () {
+  const aged = taskFromArAgingRow(
     row({
       customerKey: "1001",
-      customerName: "Shared",
-      tenantTag: "cpg",
+      customerName: "Shared Co",
+      tenantTag: "aa",
       overdueBalance: 40,
       daysPastDue: 20,
       due_1_30: 40,
       current: 0,
     }),
-    row({
-      customerKey: "1001",
-      customerName: "Shared",
-      tenantTag: "bf",
-      overdueBalance: 25,
-      daysPastDue: 80,
-      due_61_90: 25,
-      current: 0,
-    }),
-  ]);
-  assert.equal(tasks.length, 2);
-  const ids = tasks.map(function (task) { return task.id; }).sort();
-  assert.deepEqual(ids, ["cust:bf|1001", "cust:cpg|1001"]);
-  assert.equal(taskFromArAgingRow(row({ customerKey: "C1" })).id, "cust:C1");
+    false
+  );
+  assert.equal(aged.id, "cust:1001");
+  assert.equal(aged.tenantTag, undefined);
+  const stamped = applyFollowUps([aged], { "cust:1001": "2026-09-18" });
+  const merged = mergeFollowUpTasks(stamped, [{ taskId: "cust:1001", followUpAt: "2026-09-18", customerName: "Shared Co" }], false);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].id, "cust:1001");
+  assert.equal(merged[0].followUpAt, "2026-09-18");
+  assert.equal(merged[0].source, "ar-aging");
+  const owned = applyOwnersToTasks(merged, { "1001": "Pat" });
+  assert.equal(owned[0].owner, "Pat");
+});
+
+test("follow-up-only task shows its owner", function () {
+  const merged = mergeFollowUpTasks([], [{ taskId: "cust:1001", followUpAt: "2026-09-21", customerName: "Manual Co" }], false);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].source, "follow-up");
+  assert.equal(merged[0].owner, null);
+  const owned = applyOwnersToTasks(merged, { "1001": "Riley" });
+  assert.equal(owned[0].owner, "Riley");
 });

@@ -257,7 +257,10 @@ export function summarizeEligibleTaskExclusion(rows: ArAgingCustomerRow[]): Elig
  * Task List uses the same eligible invoices. Current-only customers stay in the
  * queue (Current / normal) so All matches Aging / Letters. Overdue filters still apply.
  */
-export function tasksFromEligibleInvoices(invoices: CollectionsAgingInvoice[]): {
+export function tasksFromEligibleInvoices(
+  invoices: CollectionsAgingInvoice[],
+  combined?: boolean
+): {
   tasks: CollectionTask[];
   exclusion: EligibleTaskExclusion;
   population: CollectionsAgingTotals;
@@ -269,7 +272,7 @@ export function tasksFromEligibleInvoices(invoices: CollectionsAgingInvoice[]): 
     if (!isCollectionsWork(rows[i])) currentOnly.push(rows[i]);
   }
   return {
-    tasks: tasksFromArAging(rows),
+    tasks: tasksFromArAging(rows, combined),
     exclusion: summarizeEligibleTaskExclusion(currentOnly),
     population: population.totals,
   };

@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../l
 import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
 import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { collectionTaskCustomerKey } from "../../../lib/collections/tasks";
+import { promiseTaskId } from "../../../lib/collections/promiseModel";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
 import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
@@ -84,7 +85,7 @@ export async function PATCH(request: Request) {
     if (hasFollowUp) {
       const saved = await upsertFollowUp({
         tenantId: tenant.tenantId,
-        taskId: taskId,
+        taskId: promiseTaskId(collectionTaskCustomerKey(taskId)),
         followUpAt: followUpAt,
         userId: tenant.userId,
         source: "task",

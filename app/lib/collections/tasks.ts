@@ -124,12 +124,25 @@ export function isCollectionsWork(row: ArAgingCustomerRow): boolean {
   return bucket !== "Current";
 }
 
-export function collectionTaskId(tag: string | undefined | null, customerKey: string): string {
+export function collectionTaskIdCombined(scope?: { mode?: string } | null): boolean {
+  return !!(scope && scope.mode === "combined");
+}
+
+export function collectionTaskId(
+  tag: string | undefined | null,
+  customerKey: string,
+  combined?: boolean
+): string {
   let cust = String(customerKey || "").trim();
   if (cust.slice(0, 5).toLowerCase() === "cust:") cust = cust.slice(5).trim();
   const pipe = cust.indexOf("|");
-  if (pipe > 0) return "cust:" + cust;
-  const t = String(tag || "").trim();
+  let existingTag = "";
+  if (pipe > 0) {
+    existingTag = cust.slice(0, pipe).trim();
+    cust = cust.slice(pipe + 1).trim();
+  }
+  if (!combined) return "cust:" + cust;
+  const t = String(tag || existingTag || "").trim();
   return t ? "cust:" + t + "|" + cust : "cust:" + cust;
 }
 
@@ -147,14 +160,14 @@ export function collectionTaskTenantTag(taskId: string): string {
   return pipe > 0 ? key.slice(0, pipe).trim() : "";
 }
 
-export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
+export function taskFromArAgingRow(row: ArAgingCustomerRow, combined?: boolean): CollectionTask {
   const customerKey = text(row.customerKey, "Unknown");
-  const tenantTag = text(row.tenantTag, "") || undefined;
+  const tenantTag = combined ? text(row.tenantTag, "") || undefined : undefined;
   const agingBucket = agingBucketFromDue(row);
   const daysPastDue = Math.max(0, int(row.daysPastDue));
   const overdueBalance = money(row.overdueBalance);
   return {
-    id: collectionTaskId(tenantTag, customerKey),
+    id: collectionTaskId(text(row.tenantTag, ""), customerKey, combined === true),
     customerKey: customerKey,
     tenantTag: tenantTag,
     customerName: text(row.customerName, customerKey),
@@ -176,14 +189,14 @@ export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
   };
 }
 
-export function tasksFromArAging(rows: ArAgingCustomerRow[]): CollectionTask[] {
+export function tasksFromArAging(rows: ArAgingCustomerRow[], combined?: boolean): CollectionTask[] {
   const out: CollectionTask[] = [];
   const list = Array.isArray(rows) ? rows : [];
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
     if (!row || money(row.balance) <= 0) continue;
     if (!isCollectionsWork(row)) continue;
-    out.push(taskFromArAgingRow(row));
+    out.push(taskFromArAgingRow(row, combined));
   }
   out.sort(function (a, b) {
     if (a.priority !== b.priority) {

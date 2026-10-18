@@ -89,6 +89,9 @@ function installReaders() {
     scopeReadable: async function () {
       return true;
     },
+    productAccess: async function () {
+      return ["bi", "collections"];
+    },
   });
 }
 
@@ -239,6 +242,7 @@ const handlers: {
   chasePause?: Handler;
   letterAssign?: Handler;
   tasksPatch?: Handler;
+  kpis?: Handler;
 } = {};
 
 before(async function () {
@@ -253,6 +257,7 @@ before(async function () {
   const chasePause = await import("./collections/chase-pause/route.ts");
   const letterAssign = await import("./collections/letters/assign/route.ts");
   const tasks = await import("./collections/tasks/route.ts");
+  const kpis = await import("./kpis/route.ts");
   handlers.arOpen = arOpen.GET as Handler;
   handlers.arPaid = arPaid.GET as Handler;
   handlers.apOpen = apOpen.GET as Handler;
@@ -263,6 +268,7 @@ before(async function () {
   handlers.chasePause = chasePause.GET as Handler;
   handlers.letterAssign = letterAssign.POST as Handler;
   handlers.tasksPatch = tasks.PATCH as Handler;
+  handlers.kpis = kpis.GET as Handler;
 });
 
 afterEach(function () {
@@ -555,6 +561,12 @@ test("Wave 2 files never invent scopeFromCompanyTag and stay on requireApiTenant
     const src = repoSrc(files[i]);
     assert.equal(src.indexOf("scopeFromCompanyTag"), -1, files[i]);
   }
+  const collectors = repoSrc("app/api/collections/collectors/route.ts");
+  assert.match(collectors, /scope: scoped\.scope/);
+  const ask = repoSrc("app/api/ask/route.ts");
+  assert.match(ask, /tenantScope: gated\.scope/);
+  const loadTasks = repoSrc("app/lib/collections/loadTasks.ts");
+  assert.match(loadTasks, /collectionTaskIdCombined/);
 });
 
 test("every Wave 2 NTE-to-NTE JOIN matches tenant on the ON clause", function () {
@@ -714,6 +726,28 @@ test("S1 task writes use the selected single-tenant scope, not the session tenan
   }
   assert.equal(wroteBf, true, "expected follow-up write bound to BF");
   assert.equal(wroteCpg, false, "session CPG must not receive the BF-scoped write");
+});
+
+test("CPG salesman-scoped /api/kpis does not emit ddim.slsman", async function () {
+  const src = repoSrc("app/api/kpis/route.ts");
+  assert.match(src, /nteTenantFrag\("ddim"/);
+  assert.doesNotMatch(src, /nteScopeFrag\("ddim"/);
+  salesmanRows = [
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+  ];
+  useSession(
+    combinedUser({
+      tenantSelection: CPG_ID,
+      allowedTenantIds: [CPG_ID],
+      userType: "salesman",
+      slsmanCodes: ["CT"],
+    })
+  );
+  const res = await invoke("kpis", routeRequest("/api/kpis", "tenant=cpg&year=2024&month=1"));
+  assert.ok(res.status < 500, "kpis salesman " + res.status + " " + JSON.stringify(res.body));
+  const sql = sqlJoined();
+  assert.doesNotMatch(sql, /ddim\.slsman/);
+  assert.match(sql, /ddim\.tenant_id/);
 });
 
 test("S2 ar/open joins the invoice header when salesman scope is needed", async function () {

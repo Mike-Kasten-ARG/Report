@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
       salesmanScope: scoped.salesmanScope,
+      tenantScope: gated.scope,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

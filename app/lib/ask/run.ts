@@ -65,6 +65,7 @@ export type AskQuestionInput = {
   prepContext?: unknown;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: import("../tenant-scope").TenantScope | null;
 };
 
 export type AskQuestionOk = {
@@ -371,6 +372,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
     salesmanScope: salesmanScope,
+    tenantScope: input.tenantScope || null,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();

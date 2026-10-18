@@ -210,8 +210,14 @@ export async function loadOverPromiseWorklist(opts: {
   scope?: TenantScope;
 }): Promise<OverPromisePayload> {
   const promises: CollectionPromise[] = await listPromises(opts.tenantId, { limit: 5000 });
+  const fallbackTag =
+    opts.scope && opts.scope.mode !== "combined" && opts.scope.tenantTags && opts.scope.tenantTags[0]
+      ? opts.scope.tenantTags[0]
+      : opts.tenantTags && opts.tenantTags.length === 1
+        ? opts.tenantTags[0]
+        : String(opts.companyTag || "").trim();
   for (let i = 0; i < promises.length; i++) {
-    const tag = promiseTenantTag(promises[i], opts.scope);
+    const tag = promiseTenantTag(promises[i], opts.scope, fallbackTag);
     if (tag) (promises[i] as CollectionPromise & { tenantTag?: string }).tenantTag = tag;
   }
   const customerKeys = uniqueCustomerTenantKeys(promises, opts.scope).slice(0, CUSTOMER_ID_MAX);
@@ -249,10 +255,12 @@ export async function loadOverPromiseWorklist(opts: {
   const customers = buildExceedingPromiseCustomers({
     invoices: invoices,
     promises: promises,
+    scope: opts.scope,
   });
   const rows = buildOverPromiseRows({
     invoices: invoices,
     promises: promises,
+    scope: opts.scope,
   });
   return {
     customers: customers,

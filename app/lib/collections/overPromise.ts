@@ -187,7 +187,7 @@ export function uniqueInvoiceTenantKeys(
   for (let i = 0; i < list.length; i++) {
     if (!isNonKeptPromise(list[i], today)) continue;
     const tag = promiseTenantTag(list[i], scope);
-    if (!tag) continue;
+    if (!tag && scopeIsCombined(scope)) continue;
     const ids = promiseInvoiceIds(list[i]);
     for (let j = 0; j < ids.length; j++) {
       const id = text(ids[j]);
@@ -225,7 +225,8 @@ export type TenantCustKey = { tag: string; cust: string };
 
 export function promiseTenantTag(
   row: { tenantTag?: string | null; tenantId?: string | null },
-  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[] } | null
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[]; mode?: string } | null,
+  fallbackTag?: string | null
 ): string {
   const tagged = text(row && row.tenantTag);
   if (tagged) return tagged;
@@ -236,7 +237,13 @@ export function promiseTenantTag(
     }
   }
   if (scope && Array.isArray(scope.tenantTags) && scope.tenantTags.length === 1) return scope.tenantTags[0];
+  const fallback = text(fallbackTag);
+  if (fallback) return fallback;
   return "";
+}
+
+function scopeIsCombined(scope?: { mode?: string } | null): boolean {
+  return !!(scope && scope.mode === "combined");
 }
 
 export function customerTenantKey(tag: string, cust: string): string {
@@ -249,6 +256,25 @@ export function invoiceTenantKey(tag: string, invoice: string): string {
   const inv = invoiceIdKey(invoice);
   const t = text(tag);
   return t ? t + "|" + inv : inv;
+}
+
+function lookupCover<T>(
+  covers: Record<string, T>,
+  tag: string,
+  keys: string[],
+  combined: boolean
+): T | undefined {
+  for (let i = 0; i < keys.length; i++) {
+    const qualified = invoiceTenantKey(tag, keys[i]);
+    if (qualified && covers[qualified]) return covers[qualified];
+  }
+  if (!combined || !tag) {
+    for (let j = 0; j < keys.length; j++) {
+      const bare = invoiceIdKey(keys[j]);
+      if (bare && covers[bare]) return covers[bare];
+    }
+  }
+  return undefined;
 }
 
 /** Customers with an open/broken PTP, keyed (tenant, cust#) when a tag is known. */
@@ -265,7 +291,7 @@ export function uniqueCustomerTenantKeys(
     const cust = text(list[i].customerId);
     if (!cust) continue;
     const tag = promiseTenantTag(list[i], scope);
-    if (!tag) continue;
+    if (!tag && scopeIsCombined(scope)) continue;
     const key = customerTenantKey(tag, cust);
     if (seen[key]) continue;
     seen[key] = true;
@@ -300,7 +326,8 @@ function emptyCover(): PromiseCover {
 /** Sum non-kept promise amounts onto every invoiceId they list (no split table). */
 export function promisedCoverByInvoice(
   promises: OverPromisePromiseInput[],
-  today?: string
+  today?: string,
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[]; mode?: string } | null
 ): Record<string, PromiseCover> {
   const list = Array.isArray(promises) ? promises : [];
   const byKey: Record<string, PromiseCover> = {};
@@ -315,7 +342,7 @@ export function promisedCoverByInvoice(
     const customerId = text(row.customerId);
     const customerName = text(row.customerName, customerId);
     const followUpAt = promiseFollowUpAt(row);
-    const tag = promiseTenantTag(row);
+    const tag = promiseTenantTag(row, scope);
     for (let j = 0; j < ids.length; j++) {
       const key = invoiceTenantKey(tag, ids[j]);
       if (!key) continue;
@@ -343,7 +370,8 @@ export function promisedCoverByInvoice(
  */
 export function promisedCoverByCustomer(
   promises: OverPromisePromiseInput[],
-  today?: string
+  today?: string,
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[]; mode?: string } | null
 ): Record<string, PromiseCover> {
   const list = Array.isArray(promises) ? promises : [];
   const byKey: Record<string, PromiseCover> = {};
@@ -351,7 +379,7 @@ export function promisedCoverByCustomer(
     const row = list[i];
     if (!isNonKeptPromise(row, today)) continue;
     const customerId = text(row.customerId);
-    const key = customerTenantKey(text(row.tenantTag), customerId);
+    const key = customerTenantKey(promiseTenantTag(row, scope), customerId);
     if (!key) continue;
     let cover = byKey[key];
     if (!cover) {
@@ -414,9 +442,11 @@ export function buildOverPromiseRows(opts: {
   invoices: OverPromiseInvoiceInput[];
   promises: OverPromisePromiseInput[];
   today?: string;
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[]; mode?: string } | null;
 }): OverPromiseRow[] {
   const invoices = Array.isArray(opts.invoices) ? opts.invoices : [];
-  const covers = promisedCoverByInvoice(opts.promises, opts.today);
+  const combined = scopeIsCombined(opts.scope);
+  const covers = promisedCoverByInvoice(opts.promises, opts.today, opts.scope);
   const out: OverPromiseRow[] = [];
   const seen: Record<string, boolean> = {};
 
@@ -428,7 +458,7 @@ export function buildOverPromiseRows(opts: {
     const tag = text(invoice.tenantTag);
     const key = invoiceTenantKey(tag, invKey);
     if (!invKey || seen[key]) continue;
-    const cover = covers[key] || (!tag ? covers[invKey] : undefined);
+    const cover = lookupCover(covers, tag, [invKey, invoiceId, invoiceNum], combined);
     if (!cover) continue;
     const openAmount = money(invoice.openAmount);
     if (openAmount <= 0) continue;
@@ -551,10 +581,12 @@ export function buildExceedingPromiseCustomers(opts: {
   invoices: OverPromiseInvoiceInput[];
   promises: OverPromisePromiseInput[];
   today?: string;
+  scope?: { tenants: Array<{ id: string; tag: string }>; tenantTags?: string[]; mode?: string } | null;
 }): ExceedingPromiseCustomer[] {
   const invoices = Array.isArray(opts.invoices) ? opts.invoices : [];
-  const covers = promisedCoverByCustomer(opts.promises, opts.today);
-  const invoiceCovers = promisedCoverByInvoice(opts.promises, opts.today);
+  const combined = scopeIsCombined(opts.scope);
+  const covers = promisedCoverByCustomer(opts.promises, opts.today, opts.scope);
+  const invoiceCovers = promisedCoverByInvoice(opts.promises, opts.today, opts.scope);
   const byCustomer: Record<
     string,
     {
@@ -573,29 +605,28 @@ export function buildExceedingPromiseCustomers(opts: {
     const invoiceId = text(invoice.invoiceId) || invoiceNum;
     if (!invoiceId) continue;
     const customerId = text(invoice.customerId);
-    const key = customerTenantKey(text(invoice.tenantTag), customerId);
-    if (!key || !covers[key]) continue;
-    let bucket = byCustomer[key];
+    const tag = text(invoice.tenantTag);
+    const key = customerTenantKey(tag, customerId);
+    const customerCover = covers[key] || (!combined ? covers[customerIdKey(customerId)] : undefined);
+    if (!key || !customerCover) continue;
+    const coverKey = covers[key] ? key : customerIdKey(customerId);
+    let bucket = byCustomer[coverKey] || byCustomer[key];
     if (!bucket) {
       bucket = {
-        customerId: customerId || covers[key].customerId,
-        customerName: text(invoice.customerName, covers[key].customerName || customerId),
+        customerId: customerId || customerCover.customerId,
+        customerName: text(invoice.customerName, customerCover.customerName || customerId),
         invoices: [],
         openAmount: 0,
       };
-      byCustomer[key] = bucket;
+      byCustomer[coverKey] = bucket;
+      if (key !== coverKey) byCustomer[key] = bucket;
     }
     if (customerId && !bucket.customerId) bucket.customerId = customerId;
     const customerName = text(invoice.customerName);
     if (customerName && (!bucket.customerName || bucket.customerName === bucket.customerId)) {
       bucket.customerName = customerName;
     }
-    const invoiceCover =
-      invoiceCovers[invoiceTenantKey(text(invoice.tenantTag), invoiceId)] ||
-      invoiceCovers[invoiceTenantKey(text(invoice.tenantTag), invoiceNum)] ||
-      (!text(invoice.tenantTag)
-        ? invoiceCovers[invoiceIdKey(invoiceId)] || invoiceCovers[invoiceIdKey(invoiceNum)]
-        : undefined);
+    const invoiceCover = lookupCover(invoiceCovers, tag, [invoiceId, invoiceNum], combined);
     const promisedAmount = invoiceCover ? money(invoiceCover.promisedAmount) : 0;
     bucket.openAmount = money(bucket.openAmount + openAmount);
     bucket.invoices.push({
@@ -605,7 +636,7 @@ export function buildExceedingPromiseCustomers(opts: {
       promisedAmount: promisedAmount,
       excess: money(openAmount - promisedAmount),
       dueDate: invoice.dueDate ? text(invoice.dueDate).slice(0, 10) || null : null,
-      followUpAt: invoiceCover ? invoiceCover.followUpAt : covers[key].followUpAt,
+      followUpAt: invoiceCover ? invoiceCover.followUpAt : customerCover.followUpAt,
       bucket: bucketFromInvoice(invoice),
       status: invoiceStatus(invoice),
     });
@@ -616,7 +647,7 @@ export function buildExceedingPromiseCustomers(opts: {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const cover = covers[key];
-    const group = byCustomer[key];
+    const group = byCustomer[key] || byCustomer[customerIdKey(cover.customerId)];
     const openAmount = group ? money(group.openAmount) : 0;
     const promisedAmount = money(cover.promisedAmount);
     const excess = money(openAmount - promisedAmount);

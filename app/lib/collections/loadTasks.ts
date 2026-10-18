@@ -13,7 +13,9 @@ import {
 import { customerKeyFromTaskId } from "./createTask";
 import {
   COLLECTIONS_TASK_NOTE,
+  collectionTaskCustomerKey,
   collectionTaskId,
+  collectionTaskIdCombined,
   filterCollectionTasks,
   summarizeCollectionTasks,
   type CollectionTask,
@@ -69,12 +71,32 @@ function tenantTagForId(scope: TenantScope | undefined, tenantId: string): strin
   return "";
 }
 
+function recordOwnerLookups(
+  ownersByTaskId: Record<string, string>,
+  owners: Record<string, string>,
+  tag: string,
+  combined: boolean
+) {
+  const keys = Object.keys(owners);
+  for (let i = 0; i < keys.length; i++) {
+    const cust = keys[i];
+    const owner = owners[cust];
+    if (!owner) continue;
+    ownersByTaskId[collectionTaskId(tag, cust, combined)] = owner;
+    if (!combined) {
+      ownersByTaskId[cust] = owner;
+      ownersByTaskId["cust:" + cust] = owner;
+    }
+  }
+}
+
 async function stampAndMergeFollowUps(
   agingTasks: CollectionTask[],
   tenantIds: string[],
   scope?: TenantScope
 ): Promise<CollectionTask[]> {
   if (!tenantIds.length) return agingTasks;
+  const combined = collectionTaskIdCombined(scope);
   let stamped = agingTasks.slice();
   const extraRows: Array<{ taskId: string; followUpAt: string; customerName?: string | null; source?: "task" | "promise" }> = [];
   const ownersByTaskId: Record<string, string> = {};
@@ -83,10 +105,11 @@ async function stampAndMergeFollowUps(
     const id = tenantIds[t];
     const tag = tenantTagForId(scope, id);
     const [rows, owners] = await Promise.all([loadFollowUpRows(id), loadAssignmentMap(id)]);
+    recordOwnerLookups(ownersByTaskId, owners, tag, combined);
     const byTaskId: Record<string, string> = {};
     for (let i = 0; i < rows.length; i++) {
-      const cust = customerKeyFromTaskId(rows[i].taskId);
-      const listId = collectionTaskId(tag, cust);
+      const cust = collectionTaskCustomerKey(rows[i].taskId) || customerKeyFromTaskId(rows[i].taskId);
+      const listId = collectionTaskId(tag, cust, combined);
       byTaskId[listId] = rows[i].followUpAt;
       byTaskId[rows[i].taskId] = rows[i].followUpAt;
       extraRows.push({
@@ -100,23 +123,19 @@ async function stampAndMergeFollowUps(
     const others: CollectionTask[] = [];
     for (let i = 0; i < stamped.length; i++) {
       const task = stamped[i];
-      if (tag && task.tenantTag && task.tenantTag !== tag) others.push(task);
+      if (combined && tag && task.tenantTag && task.tenantTag !== tag) others.push(task);
       else mine.push(task);
     }
     const applied = applyFollowUps(mine, byTaskId);
-    for (let i = 0; i < applied.length; i++) {
-      const owner = owners[applied[i].customerKey] || owners[applied[i].id];
-      if (owner) ownersByTaskId[applied[i].id] = owner;
-    }
     stamped = applied.concat(others);
   }
 
-  const merged = mergeFollowUpTasks(stamped, extraRows);
+  const merged = mergeFollowUpTasks(stamped, extraRows, combined);
   if (!Object.keys(ownersByTaskId).length) return applyOwnersToTasks(merged, {});
   const out: CollectionTask[] = [];
   for (let i = 0; i < merged.length; i++) {
     const task = merged[i];
-    const owner = ownersByTaskId[task.id];
+    const owner = ownersByTaskId[task.id] || ownersByTaskId[task.customerKey] || ownersByTaskId["cust:" + task.customerKey];
     out.push(owner ? Object.assign({}, task, { owner: owner }) : task);
   }
   return out;
@@ -187,7 +206,7 @@ export async function loadCollectionTasks(opts: {
     if (book.error) {
       return await withFollowUps([], { agingUnavailable: true, error: book.error });
     }
-    const projected = tasksFromEligibleInvoices(book.invoices);
+    const projected = tasksFromEligibleInvoices(book.invoices, collectionTaskIdCombined(opts.scope));
     return await withFollowUps(projected.tasks, {
       exclusion: projected.exclusion,
       population: countsFromBook(book),

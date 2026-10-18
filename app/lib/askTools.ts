@@ -77,6 +77,7 @@ export type AskContext = {
   question?: string;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: import("./tenant-scope").TenantScope | null;
 };
 
 export type AskToolDef = {

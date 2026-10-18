@@ -329,3 +329,43 @@ test("shared invoice# does not cross-attach CPG promise cover onto a BF row", fu
   assert.equal(customers[0].invoices.length, 1);
   assert.equal(customers[0].invoices[0].promisedAmount, 100);
 });
+
+test("single mode with no scope still matches untagged promises to tagged invoices", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "aa" })],
+    promises: [
+      promise({
+        id: "p-aa",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "open",
+        followUpAt: "2026-09-20",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].invoiceId, "386");
+  assert.equal(rows[0].promisedAmount, 100);
+  assert.equal(rows[0].openAmount, 500);
+
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "aa" })],
+    promises: [
+      promise({
+        id: "p-aa",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "open",
+        followUpAt: "2026-09-20",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0].customerId, "1001");
+  assert.equal(customers[0].openAmount, 500);
+  assert.equal(customers[0].promisedAmount, 100);
+});
