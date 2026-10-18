@@ -4,6 +4,7 @@ import { join } from "path";
 import { afterEach, test } from "node:test";
 import {
   overlayProductLineAlias,
+  peekProductLineAliasMapBuildCountForTests,
   peekRememberedProductLineCandidates,
   rememberProductLineCandidates,
   resetProductLineAliasMapForTests,
@@ -68,6 +69,18 @@ test("non-product-line brand prefix round-trips through the prefix reverse map",
   assert.ok(collected.indexOf("AMAZON") >= 0);
 });
 
+test("SKU alias map is built once per tenant, not once per SKU", function () {
+  rememberProductLineCandidates("yb", PREFIXES);
+  assert.equal(peekProductLineAliasMapBuildCountForTests(), 0);
+  overlaySkuAlias("KRALOY-44", PREFIXES, "yb");
+  overlaySkuAlias("MCAL", PREFIXES, "yb");
+  overlaySkuAlias("RACO-900", PREFIXES, "yb");
+  overlaySkuAlias("3M-1700-3/4X60FT", PREFIXES, "yb");
+  assert.equal(peekProductLineAliasMapBuildCountForTests(), 1);
+  overlaySkuAlias("KRALOY-44", PREFIXES, "acme");
+  assert.equal(peekProductLineAliasMapBuildCountForTests(), 2);
+});
+
 test("remembered prefix list is per tenant, not one global", function () {
   rememberProductLineCandidates("yb", ["3M", "KRALOY"]);
   rememberProductLineCandidates("acme", ["AMAZON", "RACO"]);
@@ -85,6 +98,9 @@ test("skuAlias has no React.cache and uses the prefix reverse map", function () 
   assert.doesNotMatch(src, /from ["']react["']/);
   assert.match(src, /overlayProductLineAliasForCandidates/);
   assert.match(src, /DEMO_UNKNOWN_SKU/);
+  const pline = readFileSync(join(process.cwd(), "app/lib/demo/productLineAlias.ts"), "utf8");
+  assert.match(pline, /productLineAliasMapsForCandidates/);
+  assert.match(pline, /aliasMapsByTenant/);
   const identity = readFileSync(join(process.cwd(), "app/lib/demo/resolveIdentityFilter.ts"), "utf8");
   assert.match(identity, /loadSkuPrefixCandidates/);
   assert.match(identity, /skuPrefixCache/);

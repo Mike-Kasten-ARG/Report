@@ -94,8 +94,8 @@ export function overlaySkuAlias(sku: string, candidates?: string[] | null, compa
   const hit = list.length ? findLongestPrefix(raw, list) : null;
   const prefix = hit ? hit.prefix : splitSkuBrandPrefix(raw).prefix;
   const rest = hit ? hit.rest : splitSkuBrandPrefix(raw).rest;
-  if (!prefix) return overlayProductLineAliasForCandidates(raw, list);
-  return overlayProductLineAliasForCandidates(prefix, list) + rest;
+  if (!prefix) return overlayProductLineAliasForCandidates(raw, list, companyTag);
+  return overlayProductLineAliasForCandidates(prefix, list, companyTag) + rest;
 }
 
 /**

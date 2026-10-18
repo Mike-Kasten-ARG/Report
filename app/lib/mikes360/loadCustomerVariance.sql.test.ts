@@ -24,8 +24,16 @@ test("variance SQL filters headers by customer before joining lines; raises stat
 
   const route = readFileSync(join(process.cwd(), "app/api/customer-scorecard/route.ts"), "utf8");
   assert.match(route, /customerScorecardPeerCacheKey/);
-  assert.match(route, /runtimeCacheGet/);
-  assert.match(route, /runtimeCacheSet/);
+  assert.match(route, /runtimeCacheGetOrLoad/);
+  assert.match(route, /sql\.transaction\(\[/);
+  assert.match(route, /SET LOCAL statement_timeout = '55s'/);
+  assert.match(route, /unstable_cache/);
+  assert.match(route, /SCORECARD_PEER_REVALIDATE_SECONDS/);
+  assert.match(route, /FROM public\.nte_accounting_invoice_paid p/);
+  assert.match(route, /LEFT JOIN public\.nte_invoice_h h/);
+  assert.match(route, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(p\.invoice_num\), ''\)/);
+  assert.doesNotMatch(route, /INNER JOIN public\.nte_accounting_invoice_paid p/);
+  assert.doesNotMatch(route, /ALTER\s+TABLE/i);
 
   const customer360 = readFileSync(join(process.cwd(), "app/lib/mikes360/customer360.ts"), "utf8");
   assert.match(customer360, /scorecardLoad/);
@@ -34,5 +42,30 @@ test("variance SQL filters headers by customer before joining lines; raises stat
   const sliceCalls = customer360.indexOf("[ar, orders, quotes");
   assert.ok(scorecardCall > coreAwait, "core waits on the scorecard before slices");
   assert.ok(customer360.indexOf("Promise.all([scorecardCall(), sliceCalls()]") >= 0);
+  assert.match(customer360, /customers: \[\]/);
+  assert.equal((customer360.match(/scorecardCall\(\)/g) || []).length, 2);
   void sliceCalls;
+
+  const page = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
+  assert.doesNotMatch(page, /fetch\(["']\/api\/customer-scorecard/);
+  assert.match(page, /enabled=\{!loading\}/);
+  const overlay = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
+  assert.match(overlay, /IDENTITY_DICT_CATALOG_KEYS/);
+  assert.match(overlay, /skipIdentityDictCatalog/);
+  assert.doesNotMatch(overlay, /IDENTITY_DICT_MAX/);
+  const collectAt = overlay.indexOf("function collectIdentityDictionary");
+  const applyAt = overlay.indexOf("function applyIdentityDictionary");
+  assert.ok(collectAt >= 0 && applyAt > collectAt);
+  assert.doesNotMatch(overlay.slice(collectAt, applyAt), /if \(skipIdentityDictCatalog/);
+  assert.match(overlay.slice(applyAt), /if \(DICT_SKIP_APPLY\[key\] \|\| SKIP_KEYS\[key\] \|\| skipIdentityDictCatalog/);
+  assert.match(overlay, /Map<string, number>/);
+  assert.match(overlay, /new RegExp\(parts\.join\("\|"\), "g"\)/);
+
+  const picker = readFileSync(join(process.cwd(), "app/components/mikes360/Customer360Picker.tsx"), "utf8");
+  assert.match(picker, /\/api\/mikes-360\/customers/);
+  assert.doesNotMatch(picker, /scorecard\.customers/);
+  const customersRoute = readFileSync(join(process.cwd(), "app/api/mikes-360/customers/route.ts"), "utf8");
+  assert.match(customersRoute, /searchCustomersLite/);
+  assert.doesNotMatch(customersRoute, /getCustomerScorecard/);
+  assert.doesNotMatch(customersRoute, /scorecard\.customers/);
 });

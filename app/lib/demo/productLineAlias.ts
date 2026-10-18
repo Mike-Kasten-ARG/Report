@@ -118,7 +118,7 @@ export function resolveInformProductLine(query: string, candidates?: string[] | 
   if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
   if (!Array.isArray(candidates)) return key;
   if (!isDemoProductLineAlias(key)) return DEMO_UNKNOWN_PRODUCT_LINE;
-  const map = buildProductLineAliasMap(candidates);
+  const map = productLineAliasMapsForCandidates(candidates).toReal;
   return map[key] || map[normalizeAliasKey(key)] || DEMO_UNKNOWN_PRODUCT_LINE;
 }
 
@@ -148,6 +148,66 @@ export function decodeProductLineList(values: string[], candidates?: string[] | 
  * alias → real. Unique reals are sorted so collision-extended suffixes stay
  * stable regardless of candidate order (first sorted real keeps the short form).
  */
+type AliasMaps = {
+  fingerprint: string;
+  toReal: Record<string, string>;
+  toAlias: Record<string, string>;
+};
+
+const aliasMapsByTenant: Record<string, AliasMaps> = {};
+let aliasMapBuildCount = 0;
+
+function candidatesFingerprint(candidates: string[]): string {
+  const keys: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < candidates.length; i++) {
+    const k = normalizeAliasKey(String(candidates[i] || "").trim());
+    if (!k || seen[k]) continue;
+    seen[k] = true;
+    keys.push(k);
+  }
+  keys.sort();
+  return keys.join("\0");
+}
+
+function resetAliasMapsByTenant() {
+  const keys = Object.keys(aliasMapsByTenant);
+  for (let i = 0; i < keys.length; i++) delete aliasMapsByTenant[keys[i]];
+  aliasMapBuildCount = 0;
+}
+
+/** Build (or reuse) the collision-resolved alias maps for one tenant + candidate set. */
+export function productLineAliasMapsForCandidates(
+  candidates: string[],
+  companyTag?: string | null
+): AliasMaps {
+  const tenant = tenantRememberKey(companyTag);
+  const fingerprint = candidatesFingerprint(candidates);
+  const hit = aliasMapsByTenant[tenant];
+  if (hit && hit.fingerprint === fingerprint) return hit;
+  const toReal = buildProductLineAliasMap(candidates);
+  const next: AliasMaps = {
+    fingerprint: fingerprint,
+    toReal: toReal,
+    toAlias: invertAliasMap(toReal),
+  };
+  aliasMapsByTenant[tenant] = next;
+  aliasMapBuildCount += 1;
+  return next;
+}
+
+export function warmProductLineAliasMapsForCandidates(
+  candidates: string[],
+  companyTag?: string | null
+): void {
+  if (!Array.isArray(candidates) || !candidates.length) return;
+  productLineAliasMapsForCandidates(candidates, companyTag);
+}
+
+export function peekProductLineAliasMapBuildCountForTests(): number {
+  return aliasMapBuildCount;
+}
+
 export function buildProductLineAliasMap(candidates: string[]): Record<string, string> {
   const unique: string[] = [];
   const seen: Record<string, true> = {};
@@ -223,6 +283,7 @@ export function resetProductLineAliasMapForTests() {
   current.toAlias = {};
   fallbackSlot = emptySlot();
   resetRememberedProductLineCandidatesForTests();
+  resetAliasMapsByTenant();
 }
 
 /** Per-tenant warehouse candidate / SKU-prefix list. Overlay and invert only. */
@@ -236,9 +297,11 @@ export function rememberProductLineCandidates(companyTag: string | null | undefi
   const key = tenantRememberKey(companyTag);
   if (!Array.isArray(rows)) {
     delete rememberedByTenant[key];
+    delete aliasMapsByTenant[key];
     return;
   }
   rememberedByTenant[key] = rows.slice();
+  delete aliasMapsByTenant[key];
 }
 
 export function peekRememberedProductLineCandidates(companyTag?: string | null): string[] | null {
@@ -252,19 +315,17 @@ export function resetRememberedProductLineCandidatesForTests() {
 }
 
 /** Forward CODE for a warehouse token using the same collision-resolved map invert will use. */
-export function overlayProductLineAliasForCandidates(code: string, candidates?: string[] | null): string {
+export function overlayProductLineAliasForCandidates(
+  code: string,
+  candidates?: string[] | null,
+  companyTag?: string | null
+): string {
   const raw = String(code == null ? "" : code).trim();
   if (!raw) return raw;
   if (!Array.isArray(candidates) || !candidates.length) return overlayProductLineAlias(raw);
-  const map = buildProductLineAliasMap(candidates);
+  const maps = productLineAliasMapsForCandidates(candidates, companyTag);
   const want = normalizeAliasKey(raw);
-  const keys = Object.keys(map);
-  for (let i = 0; i < keys.length; i++) {
-    const alias = keys[i];
-    if (!alias || alias !== alias.toUpperCase()) continue;
-    if (normalizeAliasKey(map[alias]) === want) return alias;
-  }
-  return overlayProductLineAlias(raw);
+  return maps.toAlias[raw] || maps.toAlias[want] || overlayProductLineAlias(raw);
 }
 
 export function peekDecodedProductLine(alias: string): string {

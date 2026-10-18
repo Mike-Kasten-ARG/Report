@@ -14,8 +14,13 @@ export type RuntimeCacheEntry<T> = {
 
 const store = new Map<string, RuntimeCacheEntry<unknown>>();
 
-export const SCORECARD_PEER_CACHE_TTL_MS = 45 * 1000;
+/** A few minutes so a cold 360 load and a retry share one peer-book scan. */
+export const SCORECARD_PEER_CACHE_TTL_MS = 3 * 60 * 1000;
+export const SCORECARD_PEER_REVALIDATE_SECONDS = 180;
 export const SCORECARD_PEER_CACHE_KIND = "customer-scorecard-peers";
+export const SCORECARD_STATEMENT_TIMEOUT = "55s";
+
+const flights = new Map<string, Promise<unknown>>();
 
 export function runtimeCacheKey(parts: Array<string | number | null | undefined>): string {
   const bits: string[] = [];
@@ -45,6 +50,34 @@ export function runtimeCacheSet<T>(key: string, value: T, ttlMs: number, now = D
 export function runtimeCacheClear(key?: string) {
   if (key) store.delete(key);
   else store.clear();
+  if (!key) flights.clear();
+  else flights.delete(key);
+}
+
+/**
+ * Same-isolate single-flight: concurrent 360 + scorecard tile misses share one load.
+ */
+export async function runtimeCacheGetOrLoad<T>(
+  key: string,
+  load: () => Promise<T>,
+  ttlMs?: number,
+  now = Date.now()
+): Promise<T> {
+  const hit = runtimeCacheGet<T>(key, now);
+  if (hit !== null && hit !== undefined) return hit;
+  const inflight = flights.get(key);
+  if (inflight) return inflight as Promise<T>;
+  const pending = Promise.resolve()
+    .then(load)
+    .then(function (value) {
+      if (value != null) runtimeCacheSet(key, value, ttlMs == null ? SCORECARD_PEER_CACHE_TTL_MS : ttlMs, now);
+      return value;
+    })
+    .finally(function () {
+      flights.delete(key);
+    });
+  flights.set(key, pending);
+  return pending as Promise<T>;
 }
 
 export function runtimeCacheSize() {

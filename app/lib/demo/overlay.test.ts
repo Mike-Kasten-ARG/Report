@@ -37,6 +37,7 @@ import {
   overlayTenantLeadIn,
   overlayVendorName,
 } from "./overlay";
+import { formatDate, pickDisplayDate } from "../format/display";
 import { overlayProductLineAlias } from "./productLineAlias";
 import { formatWhyDownNarrative } from "../bi/whyDown";
 import { makePrediction } from "../predictive/format";
@@ -1531,4 +1532,252 @@ test("Demo overlay disguises vendor/prospect/contact/opportunity predictions; ag
   assert.equal(JSON.stringify(payload.predictionGroups[5].items[0]).indexOf("Late inbound") >= 0, true);
   assert.equal(payload.predictionGroups[6].items[0].subject.name, "Supplier reliability");
   assert.equal(payload.predictionGroups[6].items[0].title.indexOf("Supplier reliability") >= 0, true);
+});
+
+test("scorecard driver labels are never aliased as customer names", function () {
+  const real = "M.R. ELECTRIC";
+  const cust = "0000189";
+  const payload = applyDemoOverlay({
+    identity: { cust: cust, name: real },
+    scorecard: { selected: { cust: cust, name: real, score: 41.2 } },
+    digIn: {
+      title: "Customer — Dig in",
+      kind: "Customer",
+      subtitle: real,
+      driversHurt: [
+        {
+          id: "growth",
+          name: "Year-over-year growth",
+          short: "Growth",
+          kind: "hurt",
+          contribution: -12,
+          delta: -8,
+          scoreLabel: "0.5 / 100",
+          detail: "0.5 percentile · 767 peers · -52.1% vs LYTD",
+        },
+        {
+          id: "onTime",
+          name: "On-time payment",
+          short: "Pay",
+          kind: "hurt",
+          contribution: -6,
+          delta: -4,
+          scoreLabel: "12.0 / 100",
+          detail: "12.0 percentile · 767 peers",
+        },
+      ],
+      driversHelp: [
+        {
+          id: "sales",
+          name: "Sales volume",
+          short: "Sales",
+          kind: "help",
+          contribution: 4,
+          delta: 3,
+          scoreLabel: "60.0 / 100",
+          detail: "60.0 percentile · 767 peers",
+        },
+      ],
+    },
+  });
+  assert.equal(payload.identity.name, overlayCustomerName(cust));
+  assert.notEqual(payload.identity.name, real);
+  assert.equal(payload.digIn.driversHurt[0].name, "Year-over-year growth");
+  assert.equal(payload.digIn.driversHurt[1].name, "On-time payment");
+  assert.equal(payload.digIn.driversHelp[0].name, "Sales volume");
+  assert.equal(payload.digIn.driversHurt[0].detail, "0.5 percentile · 767 peers · -52.1% vs LYTD");
+  assert.notEqual(payload.digIn.driversHurt[0].name, overlayCustomerName("Year-over-year growth"));
+  assert.equal(payload.digIn.driversHurt[0].name.indexOf("Wholesale"), -1);
+  assert.equal(payload.digIn.driversHurt[0].name.indexOf("Group"), -1);
+});
+
+test("unrecognized subject kinds disguise real names instead of leaking them", function () {
+  const real = "Smith Plumbing Co";
+  const kinds = ["product", "sku", "product-line", "branch", "writer", "buyer", "category", "unknownkind"];
+  for (let i = 0; i < kinds.length; i++) {
+    const kind = kinds[i];
+    const itemPayload = applyDemoOverlay({
+      items: [{ kind: kind, key: "K123", name: real }],
+    });
+    assert.notEqual(itemPayload.items[0].name, real, kind + " item leaked the real name");
+    assert.equal(String(itemPayload.items[0].name).indexOf(real), -1, kind + " item still contains the real name");
+
+    const predictionPayload = applyDemoOverlay({
+      items: [{ kind: "prediction", subject: { kind: kind, key: "K123", name: real } }],
+    });
+    assert.notEqual(predictionPayload.items[0].subject.name, real, kind + " prediction subject leaked the real name");
+    assert.equal(
+      String(predictionPayload.items[0].subject.name).indexOf(real),
+      -1,
+      kind + " prediction subject still contains the real name"
+    );
+  }
+});
+
+test("Demo overlay keeps neon Date open-order rows formatable as ISO", function () {
+  const iso = "2026-10-16T00:00:00.000Z";
+  const payload = applyDemoOverlay({
+    orders: {
+      recent: [
+        {
+          orderNum: "396568",
+          ordDate: new Date(iso),
+          status: "Shippable",
+          age: "0-30",
+          openMdse: 485,
+        },
+      ],
+    },
+  });
+  const overlaid = payload.orders.recent[0].ordDate;
+  assert.equal(Object.prototype.toString.call(overlaid), "[object Date]");
+  assert.equal(formatDate(overlaid), "Oct 16, 2026");
+  assert.equal(formatDate(iso), "Oct 16, 2026");
+  assert.notEqual(formatDate(overlaid), "—");
+  assert.equal(JSON.stringify(overlaid).indexOf("[object Object]"), -1);
+});
+
+test("Demo overlay keeps the live tenant-admin ISO ordDate payload and does not rename the key", function () {
+  const iso = "2026-10-16T00:00:00.000Z";
+  const recent = [];
+  for (let i = 0; i < 8; i++) {
+    recent.push({
+      orderNum: String(396568 + i),
+      ordDate: iso,
+      status: "Shippable",
+      age: "0-30",
+      openMdse: 485 + i,
+    });
+  }
+  const payload = applyDemoOverlay({ orders: { recent: recent } });
+  for (let i = 0; i < 8; i++) {
+    const row = payload.orders.recent[i];
+    assert.equal(row.ordDate, iso);
+    assert.equal(Object.prototype.hasOwnProperty.call(row, "ordDate"), true);
+    assert.equal(Object.prototype.hasOwnProperty.call(row, "ord_date"), false);
+    assert.equal(formatDate(row.ordDate), "Oct 16, 2026");
+    assert.equal(formatDate(pickDisplayDate(row, "ordDate")), "Oct 16, 2026");
+    assert.notEqual(formatDate(row.ordDate), "—");
+  }
+  assert.equal(Object.keys(new Date(iso)).length, 0);
+});
+
+test("Demo overlay of the scorecard peer picker stays linear and aliases by cust", function () {
+  const customers = [];
+  for (let i = 0; i < 1500; i++) {
+    customers.push({ cust: String(i).padStart(7, "0"), name: "ACME CUSTOMER " + i });
+  }
+  const t0 = Date.now();
+  const payload = applyDemoOverlay({
+    customers: customers,
+    selected: { cust: "0000189", name: "OAK HARDWARE INC" },
+    peers: 1500,
+  });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 2500, "overlay of 1500 scorecard peers took " + ms + "ms");
+  assert.equal(payload.customers.length, 1500);
+  assert.equal(payload.customers[0].cust, "0000000");
+  assert.equal(payload.customers[0].name, overlayCustomerName("0000000"));
+  assert.equal(payload.selected.name, overlayCustomerName("0000189"));
+  assert.notEqual(payload.selected.name, "OAK HARDWARE INC");
+});
+
+test("identity dict keeps short names past 400 longest entries in comment/memo/notes", function () {
+  const short = "M.R. Electric";
+  const customers = [{ cust: "0000189", name: short }];
+  for (let i = 0; i < 420; i++) {
+    customers.push({
+      cust: String(i + 1).padStart(7, "0"),
+      name: "Longest Wholesale Group " + String(i).padStart(3, "0") + " Industrial Supply Partners LLC",
+    });
+  }
+  const payload = applyDemoOverlay({
+    customers: customers,
+    insights: [
+      { comment: "Biggest decliner was " + short + "." },
+      { memo: "Follow up with " + short },
+      { notes: short + " slipped vs LYTD" },
+      { reason: "Lost " + short },
+    ],
+  });
+  const alias = overlayCustomerName("0000189");
+  assert.notEqual(alias, short);
+  assert.equal(payload.insights[0].comment.indexOf(short), -1);
+  assert.equal(payload.insights[1].memo.indexOf(short), -1);
+  assert.equal(payload.insights[2].notes.indexOf(short), -1);
+  assert.equal(payload.insights[3].reason.indexOf(short), -1);
+  assert.ok(payload.insights[0].comment.indexOf(alias) >= 0);
+  assert.ok(payload.insights[1].memo.indexOf(alias) >= 0);
+  assert.ok(payload.insights[2].notes.indexOf(alias) >= 0);
+  assert.ok(payload.insights[3].reason.indexOf(alias) >= 0);
+});
+
+test("identity dict harvests customers arrays larger than 64 for sibling comments", function () {
+  const short = "M.R. Electric";
+  const customers = [];
+  for (let i = 0; i < 70; i++) {
+    customers.push({ cust: String(i + 1).padStart(7, "0"), name: "Peer Account " + i });
+  }
+  customers.push({ cust: "0000189", name: short });
+  const payload = applyDemoOverlay({
+    customers: customers,
+    insights: [{ comment: "See " + short + "." }],
+  });
+  const alias = overlayCustomerName("0000189");
+  assert.equal(payload.customers.length, 71);
+  assert.equal(payload.insights[0].comment.indexOf(short), -1);
+  assert.ok(payload.insights[0].comment.indexOf(alias) >= 0);
+  assert.equal(payload.insights[0].comment, "See " + alias + ".");
+});
+
+test("identity dict replace of 5000 names across 5000 strings finishes well under 1s", function () {
+  const customers = [];
+  const comments = [];
+  for (let i = 0; i < 5000; i++) {
+    const name = "Acme Customer " + String(i).padStart(4, "0");
+    customers.push({ cust: String(i).padStart(7, "0"), name: name });
+    comments.push("Note about " + name + " this period.");
+  }
+  const t0 = Date.now();
+  const payload = applyDemoOverlay({ customers: customers, comments: comments });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 1000, "5000 names x 5000 strings took " + ms + "ms");
+  assert.equal(payload.comments[0].indexOf("Acme Customer 0000"), -1);
+  assert.equal(payload.comments[4999].indexOf("Acme Customer 4999"), -1);
+  assert.ok(payload.comments[0].indexOf(overlayCustomerName("0000000")) >= 0);
+});
+
+test("Returns overview alias from Needs Attention resolves on lines with the same CUSTOMER label", function () {
+  const real = "OAK HARDWARE INC";
+  const cust = "0004419";
+  const overview = applyDemoOverlay({
+    catalogs: { customers: [real] },
+    topCustomers: [{ label: real, custNum: cust, value: 7 }],
+    needsAttention: [
+      {
+        id: "customer-" + real,
+        title: real,
+        custNum: cust,
+        detail: "Return $ 7 vs 0 LYTD",
+        href: "/returns-dash/lines?customer=" + encodeURIComponent(real),
+        value: 7,
+      },
+    ],
+    kpis: { returnLines: 1, returnSales: 7 },
+  });
+  const alias = overview.needsAttention[0].title;
+  assert.equal(alias, overlayCustomerName(cust));
+  assert.notEqual(alias, overlayCustomerName(real));
+  assert.equal(overview.topCustomers[0].label, alias);
+  assert.equal(overview.catalogs.customers[0], alias);
+  const hrefAlias = hrefCustomerParam(overview.needsAttention[0].href);
+  assert.equal(hrefAlias, alias);
+  const pairs = [{ custNum: cust, name: real }];
+  assert.equal(resolveInformCustomer(alias, pairs), real);
+  const lines = applyDemoOverlay({
+    catalogs: { customers: [real] },
+    rows: [{ customer: real, custNum: cust, sales: 7 }],
+  });
+  assert.equal(lines.rows[0].customer, alias);
+  assert.equal(lines.rows[0].customer, hrefAlias);
 });

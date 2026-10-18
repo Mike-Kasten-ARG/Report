@@ -1,5 +1,10 @@
 import { isForcedDemoUser } from "./forceFlag";
-import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
+import {
+  isDemoProductLineAlias,
+  overlayProductLineAlias,
+  overlayProductLinePickerLabel,
+  warmProductLineAliasMapsForCandidates,
+} from "./productLineAlias";
 import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
   applyCustomerAliasMentions,
@@ -463,7 +468,17 @@ function overlayCustomerMentions(text: string, custId: string, accountName: stri
 
 type IdentityDictEntry = { raw: string; fake: string };
 
-function rememberIdentityName(out: IdentityDictEntry[], raw: unknown, fake: string, minLen = 4) {
+type IdentityDictState = {
+  entries: IdentityDictEntry[];
+  byRaw: Map<string, number>;
+};
+
+type IdentityReplace = {
+  re: RegExp;
+  fakeByRaw: Map<string, string>;
+};
+
+function rememberIdentityName(state: IdentityDictState, raw: unknown, fake: string, minLen = 4) {
   const name = str(raw);
   if (name.length < minLen) return;
   if (/^\d+$/.test(name)) return;
@@ -473,31 +488,32 @@ function rememberIdentityName(out: IdentityDictEntry[], raw: unknown, fake: stri
   if (isDemoProductLineAlias(name)) return;
   const mapped = str(fake);
   if (!mapped || mapped === name) return;
-  for (let i = 0; i < out.length; i++) {
-    if (out[i].raw === name) {
-      if (out[i].fake === overlayCustomerName(name) && mapped !== out[i].fake) out[i].fake = mapped;
-      return;
-    }
+  const existing = state.byRaw.get(name);
+  if (existing != null) {
+    const row = state.entries[existing];
+    if (row.fake === overlayCustomerName(name) && mapped !== row.fake) row.fake = mapped;
+    return;
   }
-  out.push({ raw: name, fake: mapped });
+  state.byRaw.set(name, state.entries.length);
+  state.entries.push({ raw: name, fake: mapped });
 }
 
-function rememberProductLineCode(out: IdentityDictEntry[], raw: unknown) {
+function rememberProductLineCode(state: IdentityDictState, raw: unknown) {
   const name = str(raw);
   if (!name || isDemoProductLineAlias(name)) return;
-  rememberIdentityName(out, name, overlayProductLineAlias(name), 2);
+  rememberIdentityName(state, name, overlayProductLineAlias(name), 2);
 }
 
-function rememberSkuPrefixes(out: IdentityDictEntry[], raw: unknown) {
+function rememberSkuPrefixes(state: IdentityDictState, raw: unknown) {
   const sku = str(raw);
   if (!sku) return;
   const prefix = skuBrandPrefix(sku);
-  if (prefix) rememberProductLineCode(out, prefix);
+  if (prefix) rememberProductLineCode(state, prefix);
 }
 
-function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?: string) {
+function rememberCustomerName(state: IdentityDictState, raw: unknown, stableId?: string) {
   const name = str(raw);
-  rememberIdentityName(out, name, demoCustomerAlias(str(stableId) || name, { custNum: stableId, name: name }));
+  rememberIdentityName(state, name, demoCustomerAlias(str(stableId) || name, { custNum: stableId, name: name }));
 }
 
 /**
@@ -505,17 +521,19 @@ function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?:
  * sibling free-text can use the same mapping. Compatible with Brief items that
  * stamp nteCustomerId + accountName: mentions keep overlayCustomerName(id).
  */
-function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = []): IdentityDictEntry[] {
-  if (data == null) return out;
-  if (out.length === 0) {
+function collectIdentityDictionary(data: unknown, state?: IdentityDictState): IdentityDictEntry[] {
+  const created = !state;
+  const out = state || { entries: [], byRaw: new Map<string, number>() };
+  if (created) {
     const remembered = rememberedProductLineCodes(overlayCompanyTag);
     for (let r = 0; r < remembered.length; r++) rememberProductLineCode(out, remembered[r]);
   }
+  if (data == null || isDateValue(data)) return out.entries;
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) collectIdentityDictionary(data[i], out);
-    return out;
+    return out.entries;
   }
-  if (typeof data !== "object") return out;
+  if (typeof data !== "object") return out.entries;
   const obj = data as Record<string, unknown>;
   const id = predictionCustomerId(obj) || customerStableId(obj);
   const stamped = str(obj.accountName) || str(obj.customerName) || str(obj.companyName);
@@ -580,7 +598,19 @@ function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = [])
   }
   const keys = Object.keys(obj);
   for (let i = 0; i < keys.length; i++) collectIdentityDictionary(obj[keys[i]], out);
-  return out;
+  return out.entries;
+}
+
+/** Peer-picker / scored-book arrays are already aliased in walkDemoOverlay.
+ *  Skip the free-text replace pass on those catalogs; harvest still walks them. */
+const IDENTITY_DICT_CATALOG_KEYS: Record<string, true> = {
+  customers: true,
+  scored: true,
+};
+const IDENTITY_DICT_CATALOG_MIN = 64;
+
+function skipIdentityDictCatalog(key: string, value: unknown): boolean {
+  return !!(IDENTITY_DICT_CATALOG_KEYS[key] && Array.isArray(value) && value.length > IDENTITY_DICT_CATALOG_MIN);
 }
 
 const DICT_SKIP_APPLY: Record<string, true> = {
@@ -628,26 +658,34 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function replaceIdentityNames(text: string, dict: IdentityDictEntry[]): string {
-  let next = text;
-  for (let i = 0; i < dict.length; i++) {
-    const raw = dict[i].raw;
-    if (!raw || next.indexOf(raw) < 0) continue;
-    if (raw.length < 4) {
-      next = next.replace(new RegExp("(^|[^A-Za-z0-9$])" + escapeRegExp(raw) + "(?![A-Za-z0-9])", "g"), "$1" + dict[i].fake);
-      continue;
-    }
-    next = next.split(raw).join(dict[i].fake);
+function compileIdentityReplace(dict: IdentityDictEntry[]): IdentityReplace | null {
+  if (!dict.length) return null;
+  const sorted = dict.slice().sort(function (a, b) {
+    return b.raw.length - a.raw.length;
+  });
+  const fakeByRaw = new Map<string, string>();
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const raw = sorted[i].raw;
+    fakeByRaw.set(raw, sorted[i].fake);
+    const escaped = escapeRegExp(raw);
+    parts.push(raw.length < 4 ? "(?<![A-Za-z0-9$])" + escaped + "(?![A-Za-z0-9])" : escaped);
   }
-  return next;
+  return { re: new RegExp(parts.join("|"), "g"), fakeByRaw: fakeByRaw };
 }
 
-function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unknown {
-  if (!dict.length || data == null) return data;
-  if (typeof data === "string") return replaceIdentityNames(data, dict);
+function replaceIdentityNames(text: string, compiled: IdentityReplace): string {
+  return text.replace(compiled.re, function (m) {
+    return compiled.fakeByRaw.get(m) || m;
+  });
+}
+
+function applyIdentityDictionary(data: unknown, compiled: IdentityReplace | null): unknown {
+  if (!compiled || data == null || isDateValue(data)) return data;
+  if (typeof data === "string") return replaceIdentityNames(data, compiled);
   if (Array.isArray(data)) {
     const out: unknown[] = [];
-    for (let i = 0; i < data.length; i++) out.push(applyIdentityDictionary(data[i], dict));
+    for (let i = 0; i < data.length; i++) out.push(applyIdentityDictionary(data[i], compiled));
     return out;
   }
   if (typeof data !== "object") return data;
@@ -657,7 +695,7 @@ function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unkn
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const value = obj[key];
-    if (DICT_SKIP_APPLY[key] || SKIP_KEYS[key]) {
+    if (DICT_SKIP_APPLY[key] || SKIP_KEYS[key] || skipIdentityDictCatalog(key, value)) {
       out[key] = value;
       continue;
     }
@@ -665,7 +703,7 @@ function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unkn
       out[key] = value;
       continue;
     }
-    out[key] = applyIdentityDictionary(value, dict);
+    out[key] = applyIdentityDictionary(value, compiled);
   }
   return out;
 }
@@ -1158,6 +1196,17 @@ function predictionCustomerId(obj: Record<string, unknown>): string {
   return "";
 }
 
+function isDateValue(value: unknown): boolean {
+  if (value instanceof Date) return true;
+  return Object.prototype.toString.call(value) === "[object Date]";
+}
+
+function isScorecardDriverRecord(obj: Record<string, unknown>): boolean {
+  const kind = str(obj.kind);
+  if (kind === "help" || kind === "hurt") return true;
+  return obj.scoreLabel != null && (obj.detail != null || obj.contribution != null);
+}
+
 function overlaySubjectIdentityName(kind: string, key: string, name: string): string {
   const k = str(kind);
   const rawKey = str(key);
@@ -1165,6 +1214,7 @@ function overlaySubjectIdentityName(kind: string, key: string, name: string): st
   if (isAggregateSubjectKind(k) || isLedgerOrCompanyKey(rawName) || isLedgerOrCompanyKey(rawKey)) {
     return rawName || rawKey;
   }
+  if (k === "help" || k === "hurt" || k === "metric" || k === "driver") return rawName || rawKey;
   if (k === "vendor") return overlayVendorName(rawKey || rawName);
   if (k === "contact") return overlayContactName(rawKey || rawName);
   if (k === "opportunity" || k === "quote") return overlayDealTitle(rawKey || rawName);
@@ -1234,6 +1284,10 @@ function overlayRecord(
     const key = keys[i];
     const value = obj[key];
     if (SKIP_KEYS[key]) {
+      out[key] = value;
+      continue;
+    }
+    if (isDateValue(value)) {
       out[key] = value;
       continue;
     }
@@ -1537,6 +1591,10 @@ function overlayRecord(
     }
     if (key === "name" && typeof value === "string" && value.trim()) {
       const kind = str(obj.kind);
+      if (isScorecardDriverRecord(obj)) {
+        out[key] = value;
+        continue;
+      }
       if (isAggregateSubjectKind(kind) || isLedgerOrCompanyKey(value) || isLedgerOrCompanyKey(obj.key)) {
         out[key] = value;
         continue;
@@ -1610,6 +1668,7 @@ function overlayRecord(
 
 function walkDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: string): T {
   if (data == null) return data;
+  if (isDateValue(data)) return data;
   if (typeof data === "string") return overlayBrandText(data) as T;
   if (Array.isArray(data)) {
     const out: unknown[] = [];
@@ -1640,17 +1699,16 @@ export function applyDemoOverlay<T>(
   const prevTag = overlayCompanyTag;
   overlayCompanyTag = companyTag == null ? null : String(companyTag);
   try {
+    const prefixes = rememberedProductLineCodes(overlayCompanyTag);
+    if (prefixes.length) warmProductLineAliasMapsForCandidates(prefixes, overlayCompanyTag);
     const bindings = collectCustomerAliasBindings(data);
     if (parentCustId && parentAccountName) {
       collectCustomerAliasBindings({ cust: parentCustId, name: parentAccountName }, bindings);
     }
     return withCustomerAliasBindings(bindings, function () {
       const overlaid = walkDemoOverlay(data, parentCustId, parentAccountName);
-      const dict = collectIdentityDictionary(data);
-      dict.sort(function (a, b) {
-        return b.raw.length - a.raw.length;
-      });
-      return applyIdentityDictionary(overlaid, dict) as T;
+      const compiled = compileIdentityReplace(collectIdentityDictionary(data));
+      return applyIdentityDictionary(overlaid, compiled) as T;
     });
   } finally {
     overlayCompanyTag = prevTag;
