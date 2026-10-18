@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../../lib/db";
 import { executiveWindows, ytdLytdWindow } from "../../../lib/years";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -481,7 +482,7 @@ export async function GET(request: Request) {
     needsAttention.sort((a, b) => a.drop - b.drop);
     const attention = needsAttention.slice(0, 12);
 
-    return NextResponse.json({
+    return demoJson({
       vsLabel: vsLabel,
       compareYear: compareYear,
       priorYear: priorYear,

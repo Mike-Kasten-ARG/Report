@@ -181,8 +181,19 @@ export function overlaySisterCompany(tenantId: string): string {
   return left + " " + right;
 }
 
+/** True when the string is already a Demo Left+Right[+Suffix] company label. */
+export function isDemoCompanyDisplayName(value: string): boolean {
+  const parts = str(value).split(/\s+/).filter(Boolean);
+  if (parts.length < 2 || parts.length > 3) return false;
+  if (COMPANY_LEFT.indexOf(parts[0]) < 0) return false;
+  if (COMPANY_RIGHT.indexOf(parts[1]) < 0) return false;
+  if (parts.length === 3 && COMPANY_SUFFIX.indexOf(parts[2]) < 0) return false;
+  return true;
+}
+
 export function overlayCustomerName(stableId: string): string {
   const id = str(stableId);
+  if (isDemoCompanyDisplayName(id)) return id;
   const h = demoHash("cust:" + normKey(id || "unknown"));
   const left = COMPANY_LEFT[h % COMPANY_LEFT.length];
   const right = COMPANY_RIGHT[Math.floor(h / COMPANY_LEFT.length) % COMPANY_RIGHT.length];
@@ -266,6 +277,7 @@ export function overlayContactName(stableId: string): string {
 export function overlaySalesmanName(codeOrName: string): string {
   const key = str(codeOrName);
   if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all") return key;
+  if (isDemoSalesmanDisplayName(key)) return key;
   const h = demoHash("sls:" + normKey(key));
   const first = FIRST_NAMES[h % FIRST_NAMES.length];
   const last = LAST_NAMES[Math.floor(h / FIRST_NAMES.length) % LAST_NAMES.length];
@@ -314,6 +326,50 @@ export function resolveInformSalesman(query: string, candidates?: string[] | nul
   return key;
 }
 
+/**
+ * Map a Demo display name back to the warehouse string so SQL filters stay real.
+ * Exact / case-insensitive hits win first, then overlay(raw) === query.
+ */
+export function resolveMappedName(
+  query: string,
+  candidates: string[] | null | undefined,
+  overlayFn: (raw: string) => string
+): string {
+  const key = str(query);
+  if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
+  const list = Array.isArray(candidates) ? candidates : [];
+  for (let i = 0; i < list.length; i++) {
+    if (str(list[i]) === key) return list[i];
+  }
+  const lower = key.toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    if (str(list[i]).toLowerCase() === lower) return list[i];
+  }
+  for (let i = 0; i < list.length; i++) {
+    const raw = str(list[i]);
+    if (!raw) continue;
+    if (overlayFn(raw) === key) return raw;
+  }
+  return key;
+}
+
+export function resolveInformCustomer(query: string, candidates?: string[] | null): string {
+  return resolveMappedName(query, candidates, overlayCustomerName);
+}
+
+/** Writers and buyers are people names — same First Last mapper as salesmen. */
+export function resolveInformWriter(query: string, candidates?: string[] | null): string {
+  return resolveMappedName(query, candidates, overlaySalesmanName);
+}
+
+export function resolveInformBuyer(query: string, candidates?: string[] | null): string {
+  return resolveMappedName(query, candidates, overlaySalesmanName);
+}
+
+export function resolveInformVendor(query: string, candidates?: string[] | null): string {
+  return resolveMappedName(query, candidates, overlayVendorName);
+}
+
 export function overlaySalesmanCode(code: string): string {
   const key = str(code);
   if (!key || key.toLowerCase() === "unknown" || key.toLowerCase() === "all" || key === "*") return key;
@@ -360,6 +416,7 @@ const DEAL_KINDS = ["refresh", "upgrade", "stocking", "project", "rollout", "pac
 export function overlayVendorName(stableId: string): string {
   const id = str(stableId);
   if (!id || id.toLowerCase() === "all" || id.toLowerCase() === "unknown") return id;
+  if (isDemoCompanyDisplayName(id)) return id;
   const h = demoHash("vendor:" + normKey(id));
   const left = COMPANY_LEFT[h % COMPANY_LEFT.length];
   const right = COMPANY_RIGHT[Math.floor(h / COMPANY_LEFT.length) % COMPANY_RIGHT.length];
@@ -414,6 +471,15 @@ export function overlayFilterOption(title: string, value: string): string {
   if (t.indexOf("vendor") >= 0) return overlayVendorName(raw);
   if (t.indexOf("product line") >= 0 || t.indexOf("price group") >= 0) return overlayProductLine(raw);
   if (t.indexOf("sku") >= 0 || t.indexOf("prefix") >= 0) return overlaySku(raw);
+  if (t.indexOf("customer") >= 0) return overlayCustomerName(raw);
+  if (
+    t.indexOf("writer") >= 0 ||
+    t.indexOf("buyer") >= 0 ||
+    t.indexOf("salesman") >= 0 ||
+    t.indexOf("salesperson") >= 0
+  ) {
+    return overlaySalesmanName(raw);
+  }
   return raw;
 }
 
@@ -455,7 +521,7 @@ function customerStableId(obj: Record<string, unknown>): string {
     str(obj.accountId) ||
     str(obj.accountNumber) ||
     str(obj.account_number) ||
-    str(obj.id)
+    (str(obj.id).indexOf("customer-") === 0 || str(obj.id).indexOf("product-") === 0 ? "" : str(obj.id))
   );
 }
 
@@ -470,7 +536,8 @@ function isCustomerish(obj: Record<string, unknown>): boolean {
     obj.informCustomerId != null ||
     obj.inform_customer_id != null ||
     obj.cust != null ||
-    obj.cust_num != null
+    obj.cust_num != null ||
+    obj.custNum != null
   ) {
     return true;
   }
@@ -530,6 +597,87 @@ function isProductLineIdentity(obj: Record<string, unknown>): boolean {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && typeof value[0] === "string";
+}
+
+function overlayStringList(value: unknown, overlayFn: (raw: string) => string): unknown {
+  if (!isStringArray(value)) return value;
+  const out: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const raw = str(value[i]);
+    if (!raw || raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") out.push(raw);
+    else out.push(overlayFn(raw));
+  }
+  return out;
+}
+
+function overlayLabeledIdentityList(value: unknown[], overlayFn: (raw: string) => string): unknown[] {
+  const out: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (item && typeof item === "object") {
+      const rec = applyDemoOverlay(item) as Record<string, unknown>;
+      const prior = item as Record<string, unknown>;
+      if (typeof rec.label === "string" && rec.label.trim()) {
+        rec.label = overlayFn(str(prior.id) || str(prior.vendor) || rec.label);
+      }
+      if (typeof rec.name === "string" && rec.name.trim()) {
+        rec.name = overlayFn(str(prior.id) || str(prior.cust) || str(prior.vendor) || rec.name);
+      }
+      out.push(rec);
+      continue;
+    }
+    if (typeof item === "string") {
+      out.push(overlayFn(item));
+      continue;
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+/** Account / cust_num keys stay real in URLs (360, Invoice drill, Collections). */
+function isAccountishQueryValue(value: string): boolean {
+  const v = str(value);
+  if (!v) return true;
+  if (/^\d+$/.test(v)) return true;
+  if (/^[A-Za-z]?\d+[A-Za-z]?$/.test(v)) return true;
+  if (v.length <= 6 && !/\s/.test(v)) return true;
+  return false;
+}
+
+function overlayHrefIdentity(value: string): string {
+  const raw = str(value);
+  if (!raw) return raw;
+  const qAt = raw.indexOf("?");
+  if (qAt < 0) return raw;
+  const path = raw.slice(0, qAt);
+  const params = new URLSearchParams(raw.slice(qAt + 1));
+  let changed = false;
+  const customer = params.get("customer");
+  if (customer && !isAccountishQueryValue(customer)) {
+    params.set("customer", overlayCustomerName(customer));
+    changed = true;
+  }
+  const writer = params.get("writer");
+  if (writer) {
+    params.set("writer", overlaySalesmanName(writer));
+    changed = true;
+  }
+  const buyer = params.get("buyer");
+  if (buyer) {
+    params.set("buyer", overlaySalesmanName(buyer));
+    changed = true;
+  }
+  if (!changed) return raw;
+  const qs = params.toString();
+  return qs ? path + "?" + qs : path;
+}
+
+function overlayCatalogIdentityLists(rec: Record<string, unknown>): Record<string, unknown> {
+  if (isStringArray(rec.customers)) rec.customers = overlayStringList(rec.customers, overlayCustomerName) as string[];
+  if (isStringArray(rec.writers)) rec.writers = overlayStringList(rec.writers, overlaySalesmanName) as string[];
+  if (isStringArray(rec.buyers)) rec.buyers = overlayStringList(rec.buyers, overlaySalesmanName) as string[];
+  return rec;
 }
 
 function overlayVendorChartList(value: unknown[]): unknown[] {
@@ -630,6 +778,16 @@ const SALESMAN_NAME_KEYS: Record<string, true> = {
   salesmanName: true,
   slmn_name_full: true,
   slsmanName: true,
+};
+
+const PERSON_NAME_KEYS: Record<string, true> = {
+  writer: true,
+  writerName: true,
+  writer_name: true,
+  ord_entby: true,
+  buyer: true,
+  buyerName: true,
+  buyer_name: true,
 };
 
 const SALESMAN_CODE_KEYS: Record<string, true> = {
@@ -779,6 +937,47 @@ function overlayRecord(
         continue;
       }
     }
+    if (key === "salesmanOptions" && Array.isArray(value)) {
+      const opts: unknown[] = [];
+      for (let s = 0; s < value.length; s++) {
+        const item = value[s];
+        if (item && typeof item === "object") {
+          const rec = { ...(item as Record<string, unknown>) };
+          const code = str(rec.value) || str(rec.id) || str(rec.code);
+          if (typeof rec.label === "string" && rec.label.trim()) {
+            rec.label = overlaySalesmanName(code || rec.label);
+          }
+          if (typeof rec.name === "string" && rec.name.trim()) {
+            rec.name = overlaySalesmanName(code || rec.name);
+          }
+          opts.push(rec);
+          continue;
+        }
+        opts.push(item);
+      }
+      out[key] = opts;
+      continue;
+    }
+    if (key === "writers" && isStringArray(value)) {
+      out[key] = overlayStringList(value, overlaySalesmanName);
+      continue;
+    }
+    if (key === "buyers" && isStringArray(value)) {
+      out[key] = overlayStringList(value, overlaySalesmanName);
+      continue;
+    }
+    if (key === "catalogs" && value && typeof value === "object" && !Array.isArray(value)) {
+      out[key] = overlayCatalogIdentityLists(applyDemoOverlay(value, custId, accountName) as Record<string, unknown>);
+      continue;
+    }
+    if ((key === "topCustomers" || key === "bottomCustomers") && Array.isArray(value)) {
+      out[key] = overlayLabeledIdentityList(value, overlayCustomerName);
+      continue;
+    }
+    if ((key === "ordersByWriter" || key === "linesByWriter") && Array.isArray(value)) {
+      out[key] = overlayLabeledIdentityList(value, overlaySalesmanName);
+      continue;
+    }
     if (key === "rows" && Array.isArray(value) && str(obj.by) === "salesman") {
       out[key] = overlaySalesmanDriverList(value);
       continue;
@@ -801,7 +1000,15 @@ function overlayRecord(
       out[key] = rows;
       continue;
     }
-    if ((key === "customers" || key === "vendors") && isStringArray(value)) {
+    if (key === "vendors" && isStringArray(value)) {
+      out[key] = value;
+      continue;
+    }
+    if (key === "customers" && isStringArray(value)) {
+      if (obj.writers != null || obj.warehouses != null || obj.shipvias != null || obj.products != null) {
+        out[key] = overlayStringList(value, overlayCustomerName);
+        continue;
+      }
       out[key] = value;
       continue;
     }
@@ -837,6 +1044,44 @@ function overlayRecord(
       out[key] = overlayVendorName(str(obj.vendor) || str(obj.vendor_num) || value);
       continue;
     }
+    if (key === "vendor" && typeof value === "string" && value.trim() && !isVendorish(obj)) {
+      if (
+        obj.openValue != null ||
+        obj.total != null ||
+        obj.totalValue != null ||
+        obj.openCount != null ||
+        obj.buyer != null ||
+        obj.poNum != null ||
+        obj.prod != null ||
+        obj.oh != null ||
+        obj.value != null ||
+        obj.sales != null
+      ) {
+        out[key] = overlayVendorName(value);
+        continue;
+      }
+    }
+    if (PERSON_NAME_KEYS[key] && typeof value === "string" && value.trim()) {
+      const raw = str(value);
+      if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") {
+        out[key] = value;
+        continue;
+      }
+      out[key] = overlaySalesmanName(raw);
+      continue;
+    }
+    if (key === "href" && typeof value === "string" && value.indexOf("?") >= 0) {
+      out[key] = overlayHrefIdentity(value);
+      continue;
+    }
+    if (key === "id" && typeof value === "string" && value.indexOf("customer-") === 0) {
+      out[key] = "customer-" + overlayCustomerName(value.slice("customer-".length));
+      continue;
+    }
+    if (key === "title" && typeof value === "string" && value.trim() && str(obj.href).indexOf("customer=") >= 0) {
+      out[key] = overlayCustomerName(value);
+      continue;
+    }
     if (key === "reason" && typeof value === "string" && value.trim()) {
       const line =
         obj.topDownLine && typeof obj.topDownLine === "object"
@@ -869,7 +1114,18 @@ function overlayRecord(
         out[key] = overlayCustomerName(custId);
         continue;
       }
-      if (isCustomerish(obj) || obj.balance != null || obj.invoiceNum != null || obj.invoice_num != null) {
+      if (
+        isCustomerish(obj) ||
+        obj.balance != null ||
+        obj.invoiceNum != null ||
+        obj.invoice_num != null ||
+        obj.returnSales != null ||
+        obj.openAmt != null ||
+        obj.orderNum != null ||
+        obj.writer != null ||
+        obj.salesman != null ||
+        obj.product != null
+      ) {
         out[key] = overlayCustomerName(custId || value);
         continue;
       }

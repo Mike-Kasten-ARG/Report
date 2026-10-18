@@ -3,6 +3,7 @@ import { getSql } from "../../../lib/db";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { demoJson } from "../../../lib/demo/session";
+import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -13,7 +14,9 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = Object.assign({}, parseOpenOrderQuery(request, scoped.salesmanScope), { companyTag: companyTag });
+    const q = await resolveDemoOpenOrderQuery(
+      Object.assign({}, parseOpenOrderQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+    );
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;

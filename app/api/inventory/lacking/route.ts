@@ -4,6 +4,7 @@ import { DEMAND_TYPE_NOTE, parseInventoryQuery } from "../../../lib/inventoryQue
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
+import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const bundle = await loadInventoryBundle(companyTag);
 
     if (!format) {
-      return NextResponse.json(buildLacking(bundle, q));
+      return demoJson(buildLacking(bundle, q));
     }
 
     const rows = lackingExportRows(bundle, q);
