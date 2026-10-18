@@ -39,7 +39,9 @@ export default function McubedArWorkspace() {
         .then(function (next) {
           if (cancelled) return;
           setMode(next);
-          return loadArTenants();
+          return loadArTenants().catch(function () {
+            return { rows: [] as ArTenantOption[] };
+          });
         })
         .then(function (data) {
           if (cancelled || !data) return;
