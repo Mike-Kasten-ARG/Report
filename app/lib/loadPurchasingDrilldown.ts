@@ -58,15 +58,11 @@ function purchasingColumns(kind: "ordered" | "open" | "late" | "receipts") {
 function packPurchasing(kind: "ordered" | "open" | "late" | "receipts", data, amountKey: string, amountLabel: string) {
   const rows = data.rows || [];
   const summary = summarizePurchasingRows(rows, amountKey);
-  const fullTotal =
-    data.totals && data.totals.totalValue != null && kind === "ordered"
-      ? Number(data.totals.totalValue)
-      : summary.total;
-  const fullPos =
-    data.totals && data.totals.poCount != null && data.totals.matching != null && data.totals.matching > rows.length
-      ? Number(data.totals.poCount)
-      : summary.poCount;
-  const lineCount = data.totals && data.totals.matching != null ? Number(data.totals.matching) : summary.lineCount;
+  const totals = data.totals || {};
+  const sqlAmount = kind === "open" || kind === "late" ? totals.openValue : totals.totalValue;
+  const fullTotal = sqlAmount != null ? Number(sqlAmount) : summary.total;
+  const fullPos = totals.poCount != null ? Number(totals.poCount) : summary.poCount;
+  const lineCount = totals.matching != null ? Number(totals.matching) : summary.lineCount;
   return {
     columns: purchasingColumns(kind),
     rows: rows,

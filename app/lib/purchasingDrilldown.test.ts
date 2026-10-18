@@ -99,6 +99,12 @@ test("purchasing drill SQL never uses DISTINCT inside a window aggregate", funct
   assert.match(lib, /CROSS JOIN/);
 });
 
+function aggregateSubquery(sql) {
+  const match = sql.match(/CROSS JOIN \(([\s\S]*?)\) agg/);
+  assert.ok(match, "expected CROSS JOIN aggregate subquery");
+  return match[1];
+}
+
 test("generated ordered-drill SQL keeps full-set totals without DISTINCT OVER", async function () {
   const { buildOrderedPosListSql } = await import("./purchasingLib.ts");
   const sql = buildOrderedPosListSql({
@@ -118,6 +124,49 @@ test("generated ordered-drill SQL keeps full-set totals without DISTINCT OVER", 
   assert.match(sql, /COUNT\(\*\)::int as total_rows/);
   assert.match(sql, /BETWEEN \$3::date AND \$4::date/);
   assert.match(sql, /TRIM\(h\.tenant_id::text\) = \$1/);
+  assert.doesNotMatch(aggregateSubquery(sql), /\bLIMIT\b/i);
+});
+
+test("receipts drill header aggregates are unbounded and use the card amount expression", async function () {
+  const { buildReceiptsListSql } = await import("./purchasingLib.ts");
+  const cardAmt = "COALESCE(NULLIF(REGEXP_REPLACE(TRIM((r.\"EXT\")), '[,[:space:]]', '', 'g'), '')::numeric, 0)";
+  const sql = buildReceiptsListSql({
+    selectList: "r.rec_date::text as rec_date, r.po_num as po_num, " + cardAmt + " as ext",
+    whereSql: "r.rec_date::date BETWEEN $1::date AND $2::date AND TRIM(r.tenant_id::text) = $3",
+    sumExpr: "ext",
+    distinctPo: true,
+    limit: 400,
+  });
+  const agg = aggregateSubquery(sql);
+  assert.equal(DISTINCT_WINDOW.test(sql), false);
+  assert.doesNotMatch(agg, /\bLIMIT\b/i);
+  assert.match(sql, /\bLIMIT\b/);
+  assert.match(sql, /COALESCE\(SUM\(ext\), 0\)/);
+  assert.match(sql, new RegExp(cardAmt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " as ext"));
+  assert.match(sql, /COUNT\(DISTINCT NULLIF\(TRIM\(po_num\), ''\)\)/);
+  assert.match(sql, /BETWEEN \$1::date AND \$2::date/);
+  const lib = read("app/lib/purchasingLib.ts");
+  assert.match(lib, /const recAmt = receiptAmountSql\(schema\)/);
+  assert.match(lib, /COALESCE\(SUM\(" \+ recAmt \+ "\), 0\)/);
+  assert.match(lib, /sumExpr:\s*extAmt \? ["']ext["'] : null/);
+  assert.match(lib, /buildReceiptsListSql\(/);
+  const loader = read("app/lib/loadPurchasingDrilldown.ts");
+  assert.match(loader, /totals\.totalValue/);
+  assert.match(loader, /kind === ["']open["'] \|\| kind === ["']late["']/);
+  assert.match(loader, /totals\.poCount != null/);
+});
+
+test("open and overdue drills use the same unbounded CROSS JOIN header totals", function () {
+  const lib = read("app/lib/purchasingLib.ts");
+  const openFn = lib.slice(lib.indexOf("export async function loadOpenPos"), lib.indexOf("async function loadPoDetail"));
+  const lateFn = lib.slice(lib.indexOf("export async function loadLateInbound"), lib.indexOf("export function buildOrderedPosListSql"));
+  assert.match(openFn, /buildPurchasingScopedListSql/);
+  assert.match(openFn, /sumExpr:\s*schema\.h\.openValue \? ["']open_value["'] : null/);
+  assert.match(openFn, /poCount/);
+  assert.match(lateFn, /buildPurchasingScopedListSql/);
+  assert.match(lateFn, /sumExpr:\s*schema\.h\.openValue \? ["']open_value["'] : null/);
+  assert.doesNotMatch(openFn, /COUNT\(\*\) OVER\(\)/);
+  assert.doesNotMatch(lateFn, /COUNT\(\*\) OVER\(\)/);
 });
 
 test("ordered drill-through does not touch PO line-detail loading", function () {
