@@ -1076,12 +1076,11 @@ function predictionAccountName(obj: Record<string, unknown>): string {
   const kind = str(subject.kind);
   const raw = str(subject.name);
   if (kind === "customer-line") {
-    const sep = " · ";
-    const at = raw.indexOf(sep);
+    const at = raw.indexOf(" · ");
     return at >= 0 ? raw.slice(0, at) : raw;
   }
-  if (kind === "customer" || kind === "account") return raw;
-  return "";
+  if (kind === "ledger" || kind === "rollup" || /-set$/.test(kind)) return "";
+  return raw;
 }
 
 function overlayRecord(
