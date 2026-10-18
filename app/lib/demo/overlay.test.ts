@@ -863,3 +863,66 @@ test("Quotes ranked customer rows overlay names; option string arrays stay real 
   assert.equal(payload.topSales[0].cust, "0001001");
   assert.equal(payload.topSales[0].sales, 12);
 });
+
+test("name dictionary rewrites sibling free-text; Coder 1 stamp stays id-based", function () {
+  const real = "M.R. ELECTRIC";
+  const cust = "0002381";
+  const disguised = overlayCustomerName(cust);
+  const input = {
+    mikeBrief: {
+      health: "Strained",
+      headline: "Strained. Overdue AR is heavy.",
+      drivers: ["Forecast: " + real + " is on track to keep giving back GP$."],
+      text: "Call " + real + " this morning.",
+      detail: real + " margin eroded.",
+      why: real + " GP$ versus last year.",
+    },
+    predictionGroups: [
+      {
+        type: "margin_erosion",
+        items: [
+          {
+            title: "Forecast margin erosion · " + real,
+            forecast: "Prediction: " + real + " is on track to keep giving back GP$.",
+            subject: { kind: "customer", key: cust, name: real },
+          },
+        ],
+      },
+    ],
+  };
+  const original = JSON.parse(JSON.stringify(input));
+  const payload = applyDemoOverlay(input);
+  assert.deepEqual(input, original);
+  assert.equal(JSON.stringify(payload).indexOf(real), -1);
+  assert.equal(payload.mikeBrief.drivers[0].indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.text.indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.detail.indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.why.indexOf(disguised) >= 0, true);
+  assert.equal(payload.predictionGroups[0].items[0].title.indexOf(disguised) >= 0, true);
+  assert.equal(payload.predictionGroups[0].items[0].subject.key, cust);
+  assert.equal(payload.predictionGroups[0].items[0].subject.name, disguised);
+
+  const stamped = applyDemoOverlay({
+    nteCustomerId: cust,
+    accountName: real,
+    drivers: [real + " YTD GP$ $8,800"],
+    forecast: real + " is on track.",
+  });
+  assert.equal(stamped.nteCustomerId, cust);
+  assert.equal(stamped.accountName, disguised);
+  assert.equal(stamped.drivers[0].indexOf(real), -1);
+  assert.equal(stamped.drivers[0].indexOf(disguised) >= 0, true);
+  assert.equal(stamped.forecast.indexOf(disguised) >= 0, true);
+  assert.equal(stamped.drivers[0].indexOf("YTD GP$ $8,800") >= 0, true);
+
+  const filters = applyDemoOverlay({
+    customers: [real],
+    selectedCustomer: real,
+    mikeBrief: { text: "See " + real },
+    overdue: [{ name: real, total: 12 }],
+  });
+  assert.deepEqual(filters.customers, [real]);
+  assert.equal(filters.selectedCustomer, real);
+  assert.equal(filters.mikeBrief.text.indexOf(real), -1);
+  assert.equal(filters.overdue[0].total, 12);
+});
