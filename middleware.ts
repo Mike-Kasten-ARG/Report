@@ -1,5 +1,5 @@
 import NextAuth from "next-auth";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { authConfig } from "./auth.config";
 import {
   canAccessAnyTab,
@@ -89,6 +89,11 @@ function productAccess(user: {
     allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
   };
 }
+
+type AppMiddleware = (
+  req: NextRequest,
+  event: NextFetchEvent
+) => ReturnType<typeof signedOutResponse> | void | Promise<unknown>;
 
 const authMiddleware = auth((req) => {
   const path = req.nextUrl.pathname;
@@ -185,13 +190,13 @@ const authMiddleware = auth((req) => {
     if (next === path) return redirectTo(req, "/no-access");
     return redirectTo(req, next);
   }
-});
+}) as AppMiddleware;
 
-export default function middleware(req: NextRequest) {
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
   if (hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value)) {
     return signedOutResponse(req);
   }
-  return authMiddleware(req);
+  return authMiddleware(req, event);
 }
 
 export const config = {

@@ -155,6 +155,12 @@ test("old /login bounce: leftover session + signed-out marker must stay on /logi
     }),
     "/login"
   );
+
+  const mw = read("middleware.ts");
+  assert.match(mw, /function signedOutResponse/);
+  assert.match(mw, /hasSignedOutMarker/);
+  assert.doesNotMatch(mw, /export default auth\(/);
+  assert.match(read("app/lib/format/useDashCacheSession.ts"), /window\.location\.replace\(SIGN_OUT_PATH\)/);
 });
 
 test("demo marker alone does not authenticate; session GET is empty after sign-out", function () {
@@ -202,7 +208,7 @@ test("logout route clears cookies then 303s to /login; client hard-navigates; jw
   assert.match(mw, /SIGNED_OUT_COOKIE/);
   assert.match(mw, /function signedOutResponse/);
   assert.match(mw, /hasSignedOutMarker\(req\.cookies\.get\(SIGNED_OUT_COOKIE\)\?\.value\)/);
-  assert.match(mw, /return authMiddleware\(req\)/);
+  assert.match(mw, /return authMiddleware\(req, event\)/);
   assert.doesNotMatch(mw, /export default auth\(/);
 
   const handlers = read("app/api/auth/[...nextauth]/route.ts");
