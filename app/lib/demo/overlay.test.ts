@@ -1556,6 +1556,29 @@ test("scorecard driver labels are never aliased as customer names", function () 
   assert.equal(payload.digIn.driversHurt[0].name.indexOf("Group"), -1);
 });
 
+test("unrecognized subject kinds disguise real names instead of leaking them", function () {
+  const real = "Smith Plumbing Co";
+  const kinds = ["product", "sku", "product-line", "branch", "writer", "buyer", "category", "unknownkind"];
+  for (let i = 0; i < kinds.length; i++) {
+    const kind = kinds[i];
+    const itemPayload = applyDemoOverlay({
+      items: [{ kind: kind, key: "K123", name: real }],
+    });
+    assert.notEqual(itemPayload.items[0].name, real, kind + " item leaked the real name");
+    assert.equal(String(itemPayload.items[0].name).indexOf(real), -1, kind + " item still contains the real name");
+
+    const predictionPayload = applyDemoOverlay({
+      items: [{ kind: "prediction", subject: { kind: kind, key: "K123", name: real } }],
+    });
+    assert.notEqual(predictionPayload.items[0].subject.name, real, kind + " prediction subject leaked the real name");
+    assert.equal(
+      String(predictionPayload.items[0].subject.name).indexOf(real),
+      -1,
+      kind + " prediction subject still contains the real name"
+    );
+  }
+});
+
 test("Demo overlay keeps neon Date open-order rows formatable as ISO", function () {
   const iso = "2026-10-16T00:00:00.000Z";
   const payload = applyDemoOverlay({

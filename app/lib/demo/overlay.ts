@@ -1174,7 +1174,8 @@ function overlaySubjectIdentityName(kind: string, key: string, name: string): st
   if (k === "customer" || k === "account" || k === "prospect") {
     return overlayCustomerName(rawKey || rawName);
   }
-  return rawName || rawKey;
+  if (k) return demoAlias(k, rawKey || rawName);
+  return overlayCustomerName(rawName);
 }
 
 function predictionAccountName(obj: Record<string, unknown>): string {
