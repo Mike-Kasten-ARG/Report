@@ -16,10 +16,7 @@ psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f app/lib/mcubedAr/schema.sql
 
 ## Send gating
 
-When generation inserts `mcubed_ar_email_log` for a template invoice, `status` is:
-
-- `pending` only when `template.auto_send` is true **and** the recipient passes `sendGateForEmail` (allowlist from `MCUBED_AR_SEND_ALLOWLIST`, default `mike@nipseytech.com`)
-- `held` otherwise (auto_send off, or the address is not allowlisted)
+Generated `email_log` rows are `held` unless `template.auto_send` is true **and** the recipient passes `sendGateForEmail` (allowlist from `MCUBED_AR_SEND_ALLOWLIST`, default `mike@nipseytech.com`); otherwise `pending`.
 
 PR B re-checks `MCUBED_AR_AUTOSEND` + `auto_send` + allowlist at claim time. Generation does not send email. Manual invoices never write an `email_log` row.
 

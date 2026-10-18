@@ -229,12 +229,17 @@ export async function undoInvoicePaid(
   const sql = getArSql();
   const rows = await sql`
     WITH upd AS (
-      UPDATE public.mcubed_ar_invoices
+      UPDATE public.mcubed_ar_invoices AS inv
       SET status = 'open',
           paid_date = NULL,
           paid_ledger_id = NULL
-      WHERE id = ${invoiceId}::uuid AND status = 'paid'
-      RETURNING id, amount_cents, paid_date, invoice_date, mcbi_number, external_inv_no
+      FROM (
+        SELECT id, paid_date AS old_paid_date
+        FROM public.mcubed_ar_invoices
+        WHERE id = ${invoiceId}::uuid
+      ) old
+      WHERE inv.id = old.id AND inv.status = 'paid'
+      RETURNING inv.id, inv.amount_cents, old.old_paid_date, inv.mcbi_number, inv.external_inv_no
     ),
     led AS (
       INSERT INTO public.mcubed_ar_ledger (
@@ -246,7 +251,7 @@ export async function undoInvoicePaid(
         -upd.amount_cents,
         'mcubed_ar_invoices',
         upd.id,
-        COALESCE(upd.invoice_date),
+        upd.old_paid_date,
         'Invoice unpaid ' || COALESCE(upd.mcbi_number, upd.external_inv_no, upd.id::text),
         ${actor.userId},
         now()

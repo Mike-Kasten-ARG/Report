@@ -311,7 +311,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
         amount_cents: -num(current.amount_cents),
         ref_table: "mcubed_ar_invoices",
         ref_id: invoiceId,
-        effective_date: current.paid_date || current.invoice_date,
+        effective_date: current.paid_date,
         memo: "Invoice unpaid",
         created_by: userId,
         created_at: nowIso(),

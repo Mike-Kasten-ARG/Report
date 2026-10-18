@@ -60,8 +60,8 @@ test("README documents send gating at generate time", function () {
   assert.match(readme, /sendGateForEmail/);
   assert.match(readme, /MCUBED_AR_SEND_ALLOWLIST/);
   assert.match(readme, /MCUBED_AR_AUTOSEND/);
-  assert.match(readme, /pending/);
-  assert.match(readme, /held/);
+  assert.match(readme, /`held` unless/);
+  assert.match(readme, /otherwise `pending`/);
   assert.match(readme, /auto_send/);
 });
 

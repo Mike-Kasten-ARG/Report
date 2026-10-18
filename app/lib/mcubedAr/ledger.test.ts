@@ -4,6 +4,7 @@ import { ArHttpError } from "./errors";
 import { generateDueInvoices } from "./generate";
 import { countEmailLogForInvoice, createManualInvoice, markInvoicePaid, undoInvoicePaid } from "./invoices";
 import { getBalance, listBalanceAudit, listLedger, setBalance } from "./ledger";
+import { getArSummary } from "./summary";
 import { createPayable, voidPayable } from "./payables";
 import { setMcubedArSqlForTests } from "./sql";
 import { createTemplate } from "./templates";
@@ -52,6 +53,7 @@ test("setBalance writes an adjustment plus a required-note audit row", async fun
   assert.equal(ledger.rows[0].entryType, "adjustment");
   assert.equal(ledger.rows[0].amountCents, 10000);
   assert.equal(ledger.rows[0].runningBalanceCents, 10000);
+  assert.match(ledger.rows[0].createdAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
 });
 
 test("payable create subtracts and void reverses without deleting", async function () {
@@ -105,6 +107,29 @@ test("mark-paid and undo write ledger rows; double mark-paid is 409 with one pai
   assert.equal(undone.invoice.status, "open");
   assert.equal(undone.invoice.paidDate, null);
   assert.equal(undone.balanceCents, 0);
+});
+
+test("undoInvoicePaid dates the reversal at the original paid_date", async function () {
+  useMemory();
+  const invoice = await createManualInvoice(
+    {
+      customerName: "MG",
+      externalInvNo: "EXT-MTD",
+      amountCents: 4000,
+      invoiceDate: "2026-09-01",
+    },
+    actor
+  );
+  await markInvoicePaid(invoice.id, { paidDate: "2026-10-18" }, actor);
+  await undoInvoicePaid(invoice.id, actor);
+  const ledger = await listLedger({ limit: 20 });
+  const unpaid = ledger.rows.filter(function (row) {
+    return row.entryType === "invoice_unpaid";
+  });
+  assert.equal(unpaid.length, 1);
+  assert.equal(unpaid[0].effectiveDate, "2026-10-18");
+  const summary = await getArSummary(new Date("2026-10-18T16:00:00-04:00"));
+  assert.equal(summary.paidMtdCents, 0);
 });
 
 test("template generate still uses bank math after mark-paid", async function () {

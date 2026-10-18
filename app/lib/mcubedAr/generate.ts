@@ -13,8 +13,8 @@ export type GenerateDueOptions = {
 /**
  * Insert one due template invoice. Idempotent on (template_id, period_start).
  * Locks the template in its own statement, then claims an MCBI number only
- * when that period is missing. Email log is pending only when auto_send and
- * the recipient is allowlisted; otherwise held. Does not send email.
+ * when that period is missing. Generated email rows are held unless auto_send
+ * and the recipient is allowlisted; otherwise pending. Does not send email.
  */
 export async function insertDueTemplateInvoice(input: {
   templateId: string;

@@ -1,7 +1,7 @@
 import { newId } from "../askSaved/ids";
 import { requireIsoDate, todayEt } from "./dates";
 import { ArHttpError } from "./errors";
-import { asInt, asIsoDay, asNullableText, asText, arTransaction, getArSql } from "./sql";
+import { asInt, asIsoDay, asIsoStamp, asNullableText, asText, arTransaction, getArSql } from "./sql";
 import { MCUBED_AR_BALANCE_LOCK, type ArActor, type BalanceAuditRow, type LedgerRow } from "./types";
 import { requireRequiredNumber } from "./validate";
 
@@ -25,7 +25,7 @@ function mapLedger(row: Record<string, unknown>): LedgerRow {
     refTable: asNullableText(row.ref_table),
     refId: asNullableText(row.ref_id),
     createdBy: asNullableText(row.created_by),
-    createdAt: asText(row.created_at_key || row.created_at),
+    createdAt: asIsoStamp(row.created_at != null ? row.created_at : row.created_at_key),
   };
 }
 
@@ -48,7 +48,7 @@ export async function listLedger(opts?: {
         WITH numbered AS (
           SELECT
             l.id, l.entry_type, l.amount_cents, l.ref_table, l.ref_id,
-            l.effective_date, l.memo, l.created_by,
+            l.effective_date, l.memo, l.created_by, l.created_at,
             l.created_at::text AS created_at_key,
             SUM(l.amount_cents) OVER (
               ORDER BY l.created_at ASC, l.id ASC
@@ -64,7 +64,7 @@ export async function listLedger(opts?: {
         WITH numbered AS (
           SELECT
             l.id, l.entry_type, l.amount_cents, l.ref_table, l.ref_id,
-            l.effective_date, l.memo, l.created_by,
+            l.effective_date, l.memo, l.created_by, l.created_at,
             l.created_at::text AS created_at_key,
             SUM(l.amount_cents) OVER (
               ORDER BY l.created_at ASC, l.id ASC
