@@ -3,7 +3,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson } from "../../lib/demo/session";
 import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { canAccessTab } from "../../lib/nav/tabs";
-import { parseYearMonth } from "../../lib/db";
+import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { runCrmPredictions } from "../../lib/predictive/crm";
 import { toPublicPredictResult } from "../../lib/predictive/public";
 import { runPredictions } from "../../lib/predictive/run";
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }
-    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const parsed = await parseYearMonthForApi(request, undefined, scoped.salesmanScope, scoped.companyTag);
     const { searchParams } = new URL(request.url);
     const surface = String(searchParams.get("surface") || "").trim();
     if (surface === "crm") {

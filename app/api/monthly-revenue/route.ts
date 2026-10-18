@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
+import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +11,12 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      companyTag
+    );
 
     const r = await sql`
       SELECT

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { getSql, parseYearMonth } from "../../../lib/db";
+import { getSql } from "../../../lib/db";
+import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 import {
   MARGIN_LEAK_CUSTOMER_LIMIT,
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const parsed = await parseYearMonthForApi(request, undefined, scoped.salesmanScope, scoped.companyTag);
     const compare = parseMarginLeakCompare(searchParams.get("compare"));
     const windows = marginLeakDashWindows(compare, parsed.year, parsed.month);
     const sql = getSql() as any;

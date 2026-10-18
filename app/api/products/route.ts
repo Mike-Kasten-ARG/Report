@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,12 @@ export async function GET(request: Request) {
     const sort = searchParams.get("sort") || "top";
     const rawLimit = parseInt(searchParams.get("limit") || "20", 10);
     const limit = Math.max(1, Math.min(Number.isNaN(rawLimit) ? 20 : rawLimit, 100));
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      companyTag
+    );
 
     const result =
       sort === "bottom"
