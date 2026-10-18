@@ -226,7 +226,7 @@ export default function ReturnsOverviewPage() {
           title="Gross sales $"
           value={kpiMoney(kpis.grossSales)}
           subtitle="Positive shipped extended amount"
-          drilldown={{ dash: "invoice", metric: "totalRevenue" }}
+          drilldown={{ dash: "returns", metric: "grossSales" }}
         />
       </div>
 
