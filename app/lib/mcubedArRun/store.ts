@@ -444,5 +444,3 @@ export function createMemoryStore(seed?: {
   };
   return store;
 }
-
-export type { ArInvoiceSource };
