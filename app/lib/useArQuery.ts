@@ -28,6 +28,6 @@ export function useArQuery() {
     dueBucket,
     terms,
     suffix: querySuffix(params, base.tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, base.tenantId),
   };
 }

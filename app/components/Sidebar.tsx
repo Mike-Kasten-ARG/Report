@@ -92,7 +92,12 @@ export default function Sidebar() {
   const selectedVendor = searchParams.get("vendor") || "";
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
-  const currentTenantId = sessionTenantId(session && session.user);
+  const urlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
+  const currentTenantId = urlTenant && urlTenant.toLowerCase() !== "all"
+    ? urlTenant
+    : session && session.user && session.user.tenantSelection && session.user.tenantSelection !== "all"
+      ? String(session.user.tenantSelection)
+      : sessionTenantId(session && session.user);
   const sessionTenants = useMemo(
     function () {
       return tenantsFromSession(session && session.user);
@@ -106,6 +111,15 @@ export default function Sidebar() {
     },
     [tenantsLoaded, tenants, sessionTenants, session]
   );
+  const showAllTenants = !isMaster && !(session && session.user && session.user.forceDemo) && tenantOptions.length > 1;
+  const selectedFilterTenantId =
+    urlTenant && urlTenant.toLowerCase() === "all"
+      ? "all"
+      : urlTenant
+        ? urlTenant
+        : session && session.user && session.user.tenantSelection === "all" && showAllTenants
+          ? "all"
+          : currentTenantId;
 
   const updateFilter = useCallback(
     (key: string, value: string) => {
@@ -142,16 +156,21 @@ export default function Sidebar() {
   const onTenantChange = useCallback(
     async function (tenantId: string) {
       const nextId = String(tenantId || "").trim();
-      if (!nextId || nextId === currentTenantId || tenantPending) return;
+      if (!nextId || nextId === selectedFilterTenantId || tenantPending) return;
       setTenantPending(true);
       try {
-        await updateSession({ tenantId: nextId });
         const params = new URLSearchParams(searchParams.toString());
         params.delete("salesman");
         params.delete("branch");
         params.delete("productLine");
         params.delete("priceGroup");
         params.delete("line");
+        if (nextId === "all") {
+          params.delete("tenant");
+          params.delete("_tenant");
+        } else {
+          params.set("tenant", nextId);
+        }
         const qs = params.toString();
         router.replace(`${pathname}${qs ? "?" + qs : ""}`);
         router.refresh();
@@ -159,7 +178,7 @@ export default function Sidebar() {
         setTenantPending(false);
       }
     },
-    [currentTenantId, tenantPending, updateSession, searchParams, pathname, router]
+    [selectedFilterTenantId, tenantPending, searchParams, pathname, router]
   );
 
   const buildHref = useCallback(
@@ -171,10 +190,11 @@ export default function Sidebar() {
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
+      if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, selectedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups]
+    [selectedYear, selectedMonth, selectedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId]
   );
 
   useEffect(() => {
@@ -395,7 +415,8 @@ export default function Sidebar() {
       <SidebarFilters
         collapsed={!showLabels}
         tenants={tenantOptions}
-        selectedTenantId={currentTenantId}
+        selectedTenantId={selectedFilterTenantId}
+        showAllTenants={showAllTenants}
         onTenantChange={onTenantChange}
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}

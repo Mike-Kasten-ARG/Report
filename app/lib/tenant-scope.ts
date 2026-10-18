@@ -31,6 +31,23 @@ import { DEMO_COOKIE, parseDemoFlag } from "./demo/persist";
 import { isForcedDemoUser } from "./demo/forceFlag";
 import { gatedProductIdForPath } from "./products";
 import { canAccessProduct } from "./auth/productAccess";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  TENANT_QUERY_PARAM,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "./tenantScopeConstants";
+
+export {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  TENANT_QUERY_PARAM,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "./tenantScopeConstants";
 
 export type TenantRef = { id: string /*tenants.id uuid*/; tag: string /*company_tag = nte tenant_id*/; name: string };
 
@@ -45,13 +62,7 @@ export type TenantScope = {
   primary: TenantRef; // the single tenant, or tenants[0]; for single-tenant-only pages
 };
 
-export const PICK_ONE_TENANT = "Pick one tenant";
-export const PICK_ONE_TENANT_STATUS = 400;
-export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";
 export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
-export const ALL_TENANTS_SELECTION = "all";
-export const TENANT_QUERY_PARAM = "tenant";
-export const TENANT_REQUEST_PARAM_KEYS = ["tenant", "tenantId", "companyTag", "_tenant"] as const;
 
 export type TenantScopeSession = {
   userId: string;
@@ -347,8 +358,6 @@ export function shouldBlockLegacyCombined(
     return token.toLowerCase() !== ALL_TENANTS_SELECTION;
   });
   if (narrowed) return false;
-  const selection = jwtTenantSelection(session);
-  if (selection && selection.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
   const allowed = Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds.filter(Boolean) : [];
   return allowed.length > 1;
 }
@@ -471,6 +480,29 @@ function assertTokensInAccess(tenants: TenantRef[], tokens: string[]): void {
   }
 }
 
+export async function assertRequestTenantParams(
+  session: SessionTenant | TenantScopeSession,
+  request: Request | null | undefined
+): Promise<void> {
+  if (!request) return;
+  const tokens = requestTenantTokens(request);
+  if (!tokens.length) return;
+  const scoped: TenantScopeSession = {
+    userId: str(session.userId),
+    username: str(session.username),
+    isMaster: !!session.isMaster,
+    forceDemo: !!session.forceDemo,
+    demoMode: !!(session as TenantScopeSession).demoMode,
+    tenantId: str(session.tenantId),
+    tenantCompanyTag: str(session.tenantCompanyTag),
+    tenantName: str(session.tenantName),
+    allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
+    tenantSelection: (session as TenantScopeSession).tenantSelection,
+  };
+  const accessible = await loadAccessibleTenants(scoped);
+  assertTokensInAccess(accessible, tokens);
+}
+
 export async function resolveTenantScope(
   session: SessionTenant | TenantScopeSession,
   requestedTenantId?: string | null
@@ -523,16 +555,6 @@ export async function resolveTenantScope(
     }
     selected = [match];
     mode = "single";
-  } else {
-    const stored = jwtTenantSelection(scoped);
-    if (stored && stored.toLowerCase() !== ALL_TENANTS_SELECTION) {
-      const match = findAccessibleTenant(accessible, stored);
-      if (!match) {
-        throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
-      }
-      selected = [match];
-      mode = "single";
-    }
   }
 
   const salesmanByTenant = await loadSalesmanByTenant(scoped, selected, demo);
@@ -563,11 +585,9 @@ export async function requireApiTenantScope(
   }
 
   try {
-    const { getSessionTenant } = await import("./auth/sessionTenant");
-    const tenant = await getSessionTenant();
-    const accessible = await loadAccessibleTenants(tenant);
-    const tokens = requestTenantTokens(req);
-    assertTokensInAccess(accessible, tokens);
+    const { loadSessionTenant } = await import("./auth/sessionTenant");
+    const tenant = await loadSessionTenant();
+    await assertRequestTenantParams(tenant, req);
     const requested = requestedTenantFromRequest(req);
     const scope = await resolveTenantScope(tenant, requested);
     let productPath = "";

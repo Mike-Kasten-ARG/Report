@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+/**
+ * Wave 1: FAIL only for files listed here (Coder 1 appends as each report is converted).
+ * Everything else is report-only so Waves 2/3 do not break CI. Unconverted files
+ * are protected by the legacy fail-closed (400 Pick one tenant).
+ */
+export const CONVERTED_TENANT_SCOPE_FILES: string[] = [];
+
+const ROOTS = ["app", "lib"];
+const SKIP = new Set(["node_modules", ".next"]);
+const TENANT_NULL_ESCAPE =
+  /\(\s*\$\{[^}]+\}::text\s+IS NULL OR[\s\S]{0,160}(?:tenant_id|company_tag|companyTag)/gi;
+
+function walk(dir: string, out: string[]) {
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (let i = 0; i < entries.length; i++) {
+    if (SKIP.has(entries[i])) continue;
+    const full = join(dir, entries[i]);
+    let st;
+    try {
+      st = statSync(full);
+    } catch {
+      continue;
+    }
+    if (st.isDirectory()) {
+      walk(full, out);
+      continue;
+    }
+    if (st.isFile() && /\.(ts|tsx|js|mjs)$/.test(entries[i]) && !entries[i].endsWith(".test.ts")) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function offendersIn(rel: string, src: string): number {
+  const copy = src.match(TENANT_NULL_ESCAPE);
+  return copy ? copy.length : 0;
+}
+
+test("tenant NULL-escape lint: fail converted allowlist only; report-only otherwise", function () {
+  const root = process.cwd();
+  const files: string[] = [];
+  for (let i = 0; i < ROOTS.length; i++) walk(join(root, ROOTS[i]), files);
+  const converted = new Set(
+    CONVERTED_TENANT_SCOPE_FILES.map(function (p) {
+      return p.split("\\").join("/");
+    })
+  );
+  const report: { file: string; count: number }[] = [];
+  const convertedHits: { file: string; count: number }[] = [];
+  let total = 0;
+  for (let i = 0; i < files.length; i++) {
+    const rel = relative(root, files[i]).split("\\").join("/");
+    const src = readFileSync(files[i], "utf8");
+    const n = offendersIn(rel, src);
+    if (!n) continue;
+    total += n;
+    report.push({ file: rel, count: n });
+    if (converted.has(rel)) convertedHits.push({ file: rel, count: n });
+  }
+  console.log(
+    "[tenant-scope.lint] NULL-escape tenant/company matches: " +
+      total +
+      " across " +
+      report.length +
+      " files (report-only unless in CONVERTED_TENANT_SCOPE_FILES)"
+  );
+  for (let i = 0; i < report.length; i++) {
+    console.log("  " + report[i].file + " (" + report[i].count + ")");
+  }
+  assert.deepEqual(
+    convertedHits,
+    [],
+    "Converted files still have NULL-escape tenant filters: " +
+      convertedHits
+        .map(function (row) {
+          return row.file;
+        })
+        .join(", ")
+  );
+});

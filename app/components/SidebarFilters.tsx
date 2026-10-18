@@ -13,6 +13,7 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
+import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION } from "../lib/tenantScopeConstants";
 import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import {
@@ -26,6 +27,7 @@ import {
 type SidebarFiltersProps = {
   tenants: FilterTenant[];
   selectedTenantId: string;
+  showAllTenants?: boolean;
   onTenantChange: (tenantId: string) => void;
   selectedYear: string;
   selectedMonth: string;
@@ -89,6 +91,7 @@ function dimensionChipLabels(
 export default function SidebarFilters({
   tenants,
   selectedTenantId,
+  showAllTenants = false,
   onTenantChange,
   selectedYear,
   selectedMonth,
@@ -145,6 +148,8 @@ export default function SidebarFilters({
   const snapshot = {
     tenantLabel: currentTenant
       ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
+      : selectedTenantId === ALL_TENANTS_SELECTION
+        ? ALL_TENANTS_LABEL
       : demoMode
         ? DEMO_COMPANY_NAME
         : "",
@@ -314,7 +319,10 @@ export default function SidebarFilters({
             className="ui-input mb-2"
             title="Tenant"
           >
-            {selectedTenantId && !tenantIds.includes(selectedTenantId) && (
+            {showAllTenants && !demoMode ? (
+              <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option>
+            ) : null}
+            {selectedTenantId && selectedTenantId !== ALL_TENANTS_SELECTION && !tenantIds.includes(selectedTenantId) && (
               <option value={selectedTenantId}>
                 {currentTenant
                   ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)

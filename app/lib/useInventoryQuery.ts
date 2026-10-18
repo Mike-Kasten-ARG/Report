@@ -44,6 +44,6 @@ export function useInventoryQuery() {
     priceGroupLabel: listLabel(priceGroups, "All price groups", "groups"),
     vendorLabel: listLabel(vendors, "All vendors", "vendors"),
     suffix: querySuffix(params, tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, tenantId),
   };
 }

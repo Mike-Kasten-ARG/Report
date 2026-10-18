@@ -13,6 +13,7 @@ function copyAuthFields(
   if (source.forceDemo != null) target.forceDemo = !!source.forceDemo;
   if ("demoMode" in source) target.demoMode = parseDemoFlag(source.demoMode);
   if ("tenantId" in source) target.tenantId = source.tenantId;
+  if ("tenantSelection" in source) target.tenantSelection = source.tenantSelection;
   if ("tenantCompanyTag" in source) target.tenantCompanyTag = source.tenantCompanyTag;
   if ("tenantName" in source) target.tenantName = source.tenantName;
   if (source.allowedTenantIds != null) target.allowedTenantIds = source.allowedTenantIds;
@@ -42,6 +43,7 @@ export const authConfig = {
         session.user.forceDemo = !!token.forceDemo;
         session.user.demoMode = !!token.forceDemo || (!!token.isMaster && parseDemoFlag(token.demoMode));
         session.user.tenantId = token.tenantId ? String(token.tenantId) : null;
+        session.user.tenantSelection = token.tenantSelection ? String(token.tenantSelection) : null;
         session.user.tenantCompanyTag = token.tenantCompanyTag ? String(token.tenantCompanyTag) : null;
         session.user.tenantName = token.tenantName ? String(token.tenantName) : null;
         const allowed = Array.isArray(token.allowedTenantIds) ? token.allowedTenantIds : [];

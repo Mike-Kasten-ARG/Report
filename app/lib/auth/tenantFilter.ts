@@ -258,8 +258,12 @@ export function tenantLabelFromSession(session: TenantSessionSlice | null | unde
 export function querySuffix(params: URLSearchParams, tenantId?: string): string {
   const copy = new URLSearchParams(params.toString());
   copy.delete("_tenant");
+  copy.delete("tenant");
   const id = str(tenantId);
-  if (id) copy.set("_tenant", id);
+  if (id && id.toLowerCase() !== "all") {
+    copy.set("tenant", id);
+    copy.set("_tenant", id);
+  }
   const qs = copy.toString();
   return qs ? "?" + qs : "";
 }

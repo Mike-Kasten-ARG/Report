@@ -19,9 +19,12 @@ export type SessionTenant = {
   username: string;
   isMaster: boolean;
   forceDemo?: boolean;
+  demoMode?: boolean;
   tenantId: string;
   tenantCompanyTag: string;
   tenantName: string;
+  /** UC8: 'all' = combined default for multi-tenant users; else the last-selected uuid. */
+  tenantSelection?: string | null;
   // TODO(v2): later IN (selected ids/tags) for combined reporting. Do not implement IN lists in v1.
   allowedTenantIds: string[];
   allowedTabs: string[] | null;
@@ -53,7 +56,9 @@ type AuthUser = {
   name?: unknown;
   isMaster?: unknown;
   forceDemo?: unknown;
+  demoMode?: unknown;
   tenantId?: unknown;
+  tenantSelection?: unknown;
   tenantCompanyTag?: unknown;
   tenantName?: unknown;
   allowedTenantIds?: unknown;
@@ -140,11 +145,12 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
     }
     return companyTag;
   }
-  const tenant = await getSessionTenant();
+  const tenant = await getSessionTenant(request);
   return tenant.tenantCompanyTag;
 }
 
-export async function getSessionTenant(): Promise<SessionTenant> {
+/** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
+export async function loadSessionTenant(): Promise<SessionTenant> {
   const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
@@ -173,9 +179,11 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     username: String(user.username || ""),
     isMaster: !!user.isMaster,
     forceDemo: !!user.forceDemo,
+    demoMode: !!user.demoMode,
     tenantId: tenantId,
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
+    tenantSelection: String(user.tenantSelection || "").trim() || null,
     allowedTenantIds: allowedIds(user.allowedTenantIds),
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
@@ -192,6 +200,51 @@ export async function getSessionTenant(): Promise<SessionTenant> {
     ),
   };
   return tenant;
+}
+
+/**
+ * Legacy single-tenant getter. Combined mode ('All my tenants') throws
+ * 400 "Pick one tenant". Converted routes must call requireApiTenantScope.
+ */
+export async function getSessionTenant(request?: Request): Promise<SessionTenant> {
+  const tenant = await loadSessionTenant();
+  const scopeMod = await import("../tenant-scope");
+  if (request) {
+    await scopeMod.assertRequestTenantParams(tenant, request);
+  }
+  if (scopeMod.shouldBlockLegacyCombined(tenant, request)) {
+    throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+  }
+  const requested = scopeMod.requestedTenantFromRequest(request);
+  if (!requested) return tenant;
+  const scope = await scopeMod.resolveTenantScope(tenant, requested);
+  if (scope.mode === "combined") {
+    throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+  }
+  const primary = scope.primary;
+  const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, primary.tag)
+    ? scope.salesmanByTenant[primary.tag]
+    : null;
+  const userType = codes === null ? "tenant_admin" : "salesman";
+  const slsmanCodes = codes || [];
+  return {
+    ...tenant,
+    tenantId: primary.id,
+    tenantCompanyTag: primary.tag,
+    tenantName: primary.name,
+    tenantSelection: primary.id,
+    userType: userType,
+    slsmanCodes: slsmanCodes,
+    salesmanScope: bindAndScope(
+      {
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        userType: userType,
+        slsmanCodes: slsmanCodes,
+      },
+      true
+    ),
+  };
 }
 
 export type ApiTenantOk = {
@@ -213,7 +266,7 @@ export async function requireApiTenant(request: Request): Promise<
     return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: salesmanScope };
   }
   try {
-    const tenant = await getSessionTenant();
+    const tenant = await getSessionTenant(request);
     const companyTag = String(tenant.tenantCompanyTag || "").trim();
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };

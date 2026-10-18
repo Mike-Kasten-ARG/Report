@@ -116,9 +116,9 @@ test("sessionTenantOpts keeps a 3-tenant membership payload without extras", fun
 test("querySuffix stamps _tenant so dashboard fetches refetch on tenant switch", function () {
   const params = new URLSearchParams("year=2024&month=3");
   assert.equal(querySuffix(params, ""), "?year=2024&month=3");
-  assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&_tenant=t-yb");
+  assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&tenant=t-yb&_tenant=t-yb");
   const withOld = new URLSearchParams("year=2024&_tenant=old");
-  assert.equal(querySuffix(withOld, "t-new"), "?year=2024&_tenant=t-new");
+  assert.equal(querySuffix(withOld, "t-new"), "?year=2024&tenant=t-new&_tenant=t-new");
 });
 
 test("GET /api/auth/tenants 3-tenant membership payload is membership-only with Y&B", function () {

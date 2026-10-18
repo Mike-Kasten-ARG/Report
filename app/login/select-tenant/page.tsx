@@ -11,6 +11,7 @@ import {
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
+import { SELECT_TENANT_API_PATH } from "../../lib/auth/tenantSelection";
 import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
 
 type TenantOpt = FilterTenant;
@@ -35,7 +36,7 @@ export default function SelectTenantPage() {
       status === "authenticated" &&
       data &&
       data.user &&
-      data.user.tenantId &&
+      (data.user.tenantId || data.user.tenantSelection === "all") &&
       !pending &&
       !data.user.isMaster
     ) {
@@ -88,7 +89,23 @@ export default function SelectTenantPage() {
     }
     setPending(true);
     try {
-      await update({ tenantId: selected });
+      const res = await fetch(SELECT_TENANT_API_PATH, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tenantSelection: selected }),
+      });
+      const payload = await res.json().catch(function () {
+        return {};
+      });
+      if (!res.ok) {
+        setError(String((payload && payload.error) || "Forbidden tenant"));
+        setPending(false);
+        return;
+      }
+      await update({
+        tenantId: payload.tenantId || selected,
+        tenantSelection: payload.tenantSelection || selected,
+      });
       let href = OVERVIEW_HREF;
       try {
         const res = await fetch(HOME_SCREEN_API_PATH);

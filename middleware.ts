@@ -84,6 +84,7 @@ const authMiddleware = auth((req) => {
 
   const user = req.auth && req.auth.user;
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
+  const tenantSelection = user && user.tenantSelection ? String(user.tenantSelection) : "";
   const isMaster = !!(user && user.isMaster);
   const signedOut = hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value);
   const sessionLoggedIn = !!(user && (user.userId || user.username));
@@ -99,6 +100,7 @@ const authMiddleware = auth((req) => {
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -111,6 +113,7 @@ const authMiddleware = auth((req) => {
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -156,7 +159,7 @@ const authMiddleware = auth((req) => {
     return;
   }
 
-  if (!tenantId) {
+  if (!tenantId && tenantSelection.toLowerCase() !== "all") {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }
