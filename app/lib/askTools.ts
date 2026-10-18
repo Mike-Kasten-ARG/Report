@@ -36,6 +36,7 @@ import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
+import { loadProductLineCandidates, peekProductLineCandidates } from "./demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -121,8 +122,8 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     month: overrideFilter(ctx.month, args.month),
     salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
     branch: overrideFilter(ctx.branch, args.branch),
-    productLine: decodeProductLineParam(overrideFilter(ctx.productLine || "", args.productLine)),
-    priceGroup: decodeProductLineParam(overrideFilter(ctx.priceGroup || "", args.priceGroup)),
+    productLine: decodeAskProductLine(overrideFilter(ctx.productLine || "", args.productLine), ctx.companyTag),
+    priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
     product: overrideFilter(ctx.product || "", args.product),
@@ -152,7 +153,15 @@ function scopedProductLine(ctx: AskContext, args: Record<string, unknown>) {
     argText(args, "productLine") || (ctx.productLine && ctx.productLine !== "all" ? String(ctx.productLine).trim() : "");
   if (!raw) return "";
   const first = raw.indexOf(",") >= 0 ? raw.split(",")[0].trim() : raw;
-  return decodeProductLineParam(first);
+  return decodeAskProductLine(first, ctx.companyTag);
+}
+
+function decodeAskProductLine(value: string, companyTag?: string | null): string {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return raw;
+  const cached = peekProductLineCandidates(companyTag == null ? null : companyTag);
+  if (!cached) return raw;
+  return decodeProductLineParam(raw, cached);
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -1628,6 +1637,9 @@ export async function runAskTool(
   const tool = BY_NAME[name];
   if (!tool) return { ok: false, error: "Unknown tool" };
   try {
+    if (await sessionDemoEnabled()) {
+      await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
+    }
     return await tool.run(ctx, args || {});
   } catch (e: any) {
     return { ok: false, error: e && e.message ? String(e.message) : "Tool failed" };

@@ -4,6 +4,7 @@
  */
 
 import { getSql, parseYearMonth } from "../db";
+import { applyDemoProductLineDecode } from "../demo/resolveIdentityFilter";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import type { SalesmanScope } from "../auth/salesmanFilter";
@@ -44,7 +45,7 @@ function varianceSalesmanScope(opts: LoadCustomerVarianceOpts): SalesmanScope | 
 export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Promise<CustomerVariancePayload> {
   const customer = String(opts.customer || "").trim();
   const scope = varianceSalesmanScope(opts);
-  const parsed = parseYearMonth(opts.request, undefined, scope);
+  const parsed = await applyDemoProductLineDecode(parseYearMonth(opts.request, undefined, scope), opts.companyTag);
   const period = customerVariancePeriod(parsed.year, parsed.month);
   if (!customer) {
     return emptyCustomerVariancePayload("", period, "Customer is required");
@@ -196,7 +197,10 @@ export async function loadCustomerVarianceSoftnessBatch(
   opts: LoadCustomerVarianceSoftnessOpts
 ): Promise<Record<string, CustomerVarianceSoftness>> {
   const customers = uniqueCustomerKeys(opts.customers);
-  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
+  const parsed = await applyDemoProductLineDecode(
+    parseYearMonth(opts.request, undefined, peekRequestSalesmanScope()),
+    opts.companyTag
+  );
   const period = customerVariancePeriod(parsed.year, parsed.month);
   if (!customers.length) return {};
 
