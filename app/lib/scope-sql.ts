@@ -69,12 +69,12 @@ export function attachTenantFields(
 }
 
 type NeonSql = {
-  (query: string, params: unknown[]): Promise<unknown>;
-  (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown>;
+  (query: string, params: unknown[]): Promise<any>;
+  (strings: TemplateStringsArray, ...values: unknown[]): Promise<any>;
 };
 
 export function scopedSql(sql: NeonSql) {
-  return function (strings: TemplateStringsArray, ...raw: unknown[]) {
+  return function (strings: TemplateStringsArray, ...raw: unknown[]): Promise<any> {
     const outParts: string[] = [strings[0] || ""];
     const values: unknown[] = [];
     for (let i = 0; i < raw.length; i++) {
