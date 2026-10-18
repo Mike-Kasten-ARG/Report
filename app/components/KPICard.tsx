@@ -63,7 +63,9 @@ export default function KPICard({
       </p>
       {trend && (
         <p
-          className={`text-sm mt-1.5 ${trendUp ? "text-green-400" : "text-alert-critical"}`}
+          className={`text-sm mt-1.5 ${
+            trendUp === true ? "text-green-400" : trendUp === false ? "text-alert-critical" : "text-commentary"
+          }`}
           title={trendTitle || undefined}
         >
           {trend}

@@ -6,6 +6,10 @@ import {
   executiveWindows,
   inclusiveIsoDays,
   invoiceKpiCompare,
+  invoiceKpiCompareWithCoverage,
+  invoiceKpiPriorCoverage,
+  invoiceKpiTrend,
+  INVOICE_KPI_NO_PRIOR_LABEL,
   nyCalendarIso,
   priorEquivalentPeriod,
   shiftIsoOneYear,
@@ -147,6 +151,52 @@ test("prior period handles leap days and month-end without overlapping", functio
   assertPriorPeriod("2024-01-31", "2024-03-31", "2023-12-01", "2024-01-30");
   assertPriorPeriod("2025-01-31", "2025-03-31", "2024-12-02", "2025-01-30");
   assertPriorPeriod("2024-02-29", "2025-02-28", "2023-02-28", "2024-02-28");
+});
+
+test("prior period is incomplete when first invoice is after prior start", function () {
+  const incomplete = invoiceKpiCompareWithCoverage("2024-01-01", "2026-10-17", "2022-08-15");
+  assert.equal(incomplete.priorStart, "2021-03-16");
+  assert.equal(incomplete.priorEnd, "2023-12-31");
+  assert.equal(incomplete.firstDataDate, "2022-08-15");
+  assert.equal(incomplete.priorIncomplete, true);
+  assert.equal(incomplete.tooltip, "Compared 2021-03-16 to 2023-12-31 — data starts 2022-08-15");
+  const trend = invoiceKpiTrend(1800000, 1000, incomplete);
+  assert.equal(trend.text, INVOICE_KPI_NO_PRIOR_LABEL);
+  assert.equal(trend.up, undefined);
+  assert.equal(trend.title, incomplete.tooltip);
+  assert.equal(String(trend.text).indexOf("%"), -1);
+});
+
+test("prior period is complete when first invoice is on or before prior start", function () {
+  const complete = invoiceKpiCompareWithCoverage("2024-01-01", "2026-10-17", "2020-01-01");
+  assert.equal(complete.priorIncomplete, false);
+  assert.equal(complete.firstDataDate, "2020-01-01");
+  assert.equal(complete.tooltip, "Compared 2021-03-16 to 2023-12-31");
+  const trend = invoiceKpiTrend(110, 100, complete);
+  assert.equal(trend.text, "+10% vs prior period");
+  assert.equal(trend.up, true);
+  assert.equal(trend.title, complete.tooltip);
+});
+
+test("prior period is complete when prior start equals the first invoice date", function () {
+  const boundary = invoiceKpiCompareWithCoverage("2024-01-01", "2026-10-17", "2021-03-16");
+  assert.equal(boundary.priorStart, "2021-03-16");
+  assert.equal(boundary.firstDataDate, "2021-03-16");
+  assert.equal(boundary.priorIncomplete, false);
+  assert.equal(boundary.tooltip, "Compared 2021-03-16 to 2023-12-31");
+  const coverage = invoiceKpiPriorCoverage("2021-03-16", "2021-03-16");
+  assert.equal(coverage.priorIncomplete, false);
+});
+
+test("prior period is incomplete when there is no invoice data", function () {
+  const none = invoiceKpiCompareWithCoverage("2024-01-01", "2026-10-17", null);
+  assert.equal(none.firstDataDate, null);
+  assert.equal(none.priorIncomplete, true);
+  assert.equal(none.tooltip, "Compared 2021-03-16 to 2023-12-31 — no invoice data");
+  const trend = invoiceKpiTrend(0, 0, none);
+  assert.equal(trend.text, "No prior-period data");
+  assert.equal(trend.up, undefined);
+  assert.equal(trend.title, none.tooltip);
 });
 
 test("sidebar month as-of still uses Sunday–Saturday weeks through that month", function () {
