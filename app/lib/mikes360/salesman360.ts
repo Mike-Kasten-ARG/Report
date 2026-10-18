@@ -36,6 +36,7 @@ import {
   type Salesman360Snap,
   type Salesman360Source,
 } from "./salesmanBrief";
+import { outstandingQuoteTotals } from "../quoteDashboardStatus";
 
 export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
@@ -234,6 +235,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   const arKpis = (ar.data && ar.data.kpis) || {};
   const orderKpis = (orders.data && orders.data.kpis) || {};
   const quoteKpis = (quotes.data && quotes.data.kpis) || {};
+  const outstandingQuotes = outstandingQuoteTotals(quoteKpis);
   const orderAging = Array.isArray(orders.data && orders.data.aging) ? orders.data.aging : [];
   let agedOpenOrders = 0;
   for (let i = 0; i < orderAging.length; i++) {
@@ -315,6 +317,8 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     agedOpenOrders: agedOpenOrders,
     quoteCount: num(quoteKpis.quotes),
     quoteSales: num(quoteKpis.quoted),
+    openQuoteCount: outstandingQuotes.count,
+    openQuoteSales: outstandingQuotes.sales,
     quoteOpenPct: quoteKpis.openPct != null ? num(quoteKpis.openPct) : null,
     quoteExpiredPct: quoteKpis.expiredPct != null ? num(quoteKpis.expiredPct) : null,
     topCustomerName: text(topRow && (topRow.name || topRow.cust)),

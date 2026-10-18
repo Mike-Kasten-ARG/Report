@@ -49,6 +49,8 @@ export type Customer360Snap = {
   agedOpenOrders: number;
   quoteCount: number;
   quoteSales: number;
+  openQuoteCount: number;
+  openQuoteSales: number;
   quoteOpenPct: number | null;
   quoteExpiredPct: number | null;
   quoteFulfilledPct: number | null;
@@ -254,7 +256,7 @@ export function buildCustomer360Risks(snap: Customer360Snap): Customer360Risk[] 
       why: "Expired quotes are near-term revenue that dies if nobody follows up.",
       href: hrefs.quotes,
     });
-  } else if (snap.quoteCount > 0 && snap.quoteOpenPct != null && snap.quoteOpenPct >= 50) {
+  } else if (snap.openQuoteCount > 0 && snap.quoteOpenPct != null && snap.quoteOpenPct >= 50) {
     pushRisk(rows, {
       id: "quotes-open",
       weight: Math.min(62, 24 + snap.quoteOpenPct * 0.4),
@@ -262,9 +264,9 @@ export function buildCustomer360Risks(snap: Customer360Snap): Customer360Risk[] 
       metric:
         snap.quoteOpenPct.toFixed(0) +
         "% open · " +
-        countLabel(snap.quoteCount) +
-        " quotes · " +
-        compact(snap.quoteSales),
+        countLabel(snap.openQuoteCount) +
+        " open quotes · " +
+        compact(snap.openQuoteSales),
       why: "Open quotes are the next order if someone works them this week.",
       href: hrefs.quotes,
     });
@@ -472,6 +474,8 @@ export function customer360Prompt(snap: Customer360Snap, brief: Customer360Brief
         openOrderSales: snap.openOrderSales,
         quoteCount: snap.quoteCount,
         quoteSales: snap.quoteSales,
+        openQuoteCount: snap.openQuoteCount,
+        openQuoteSales: snap.openQuoteSales,
         drivers: brief.drivers,
         risks: brief.risks.map(function (row) {
           return { id: row.id, title: row.title, metric: row.metric };

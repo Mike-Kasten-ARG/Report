@@ -34,6 +34,8 @@ function snap(partial: Partial<Customer360Snap>): Customer360Snap {
       agedOpenOrders: 0,
       quoteCount: 0,
       quoteSales: 0,
+      openQuoteCount: 0,
+      openQuoteSales: 0,
       quoteOpenPct: null,
       quoteExpiredPct: null,
       quoteFulfilledPct: null,
