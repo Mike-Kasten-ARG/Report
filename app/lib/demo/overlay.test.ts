@@ -32,6 +32,10 @@ import {
   resolveInformVendor,
   resolveInformWriter,
   DEMO_UNKNOWN_VENDOR,
+  DEMO_UNKNOWN_CUSTOMER,
+  overlayVendorAlias,
+  overlayVendorPickerLabel,
+  overlayCustomerFilterAlias,
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
@@ -278,8 +282,11 @@ test("filter customer string arrays overlay; overdue display names overlay", fun
     selectedCustomer: "Acme Lighting",
     overdue: [{ name: "Acme Lighting", total: 88.5, count: 2, pct: 40 }],
   });
-  assert.deepEqual(payload.customers, [overlayCustomerName("Acme Lighting"), overlayCustomerName("Beta Co")]);
-  assert.equal(payload.selectedCustomer, overlayCustomerName("Acme Lighting"));
+  assert.deepEqual(payload.customers, [
+    overlayCustomerFilterAlias("Acme Lighting"),
+    overlayCustomerFilterAlias("Beta Co"),
+  ]);
+  assert.equal(payload.selectedCustomer, overlayCustomerFilterAlias("Acme Lighting"));
   assert.equal(payload.overdue[0].name, overlayCustomerName("Acme Lighting"));
   assert.equal(payload.overdue[0].total, 88.5);
 });
@@ -323,7 +330,7 @@ test("invoice drilldown camelCase name keys overlay; dollars and ids stay real",
   assert.equal(row.slmnName, overlaySalesmanName(realSalesman));
   assert.equal(row.slmnNameFull, overlaySalesmanName(realSalesman));
   assert.equal(row.slmn_name, overlaySalesmanName(realSalesman));
-  assert.equal(row.vendor, overlayVendorName(realVendor));
+  assert.equal(row.vendor, overlayVendorAlias(realVendor));
   assert.equal(row.vendorNm, overlayVendorName(realVendor));
   assert.equal(row.shipToName, overlayCustomerName("0000189"));
   assert.equal(row.ship_to_name, overlayCustomerName("0000189"));
@@ -450,7 +457,7 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.equal(overlayProductLine("EATON"), overlayProductLine("EATON"));
   assert.notEqual(overlayProductLine("EATON"), "EATON");
   assert.notEqual(overlayProductLine("LITTELFUSE"), overlayProductLine("MCAL"));
-  assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorName("3M"));
+  assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorPickerLabel("3M"));
   assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLinePickerLabel("EATON"));
   assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLinePickerLabel("APELIO"));
   assert.equal(overlayFilterOption("Customer", "A ELECTRICAL SUPPLY CORP"), overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
@@ -477,8 +484,8 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
       topDownLine: { label: "EATON", productLine: "EATON", ytd: 10, lytd: 40, delta: -30 },
     },
   });
-  assert.deepEqual(payload.vendors, [overlayVendorName("3M"), overlayVendorName("ABB"), overlayVendorName("Acuity")]);
-  assert.equal(payload.selectedVendor, overlayVendorName("3M"));
+  assert.deepEqual(payload.vendors, [overlayVendorAlias("3M"), overlayVendorAlias("ABB"), overlayVendorAlias("Acuity")]);
+  assert.equal(payload.selectedVendor, overlayVendorAlias("3M"));
   assert.equal(payload.rows[0].vendor, "3M");
   assert.equal(payload.rows[0].name, overlayVendorName("3M"));
   assert.equal(payload.rows[0].sales, 88);
@@ -503,10 +510,10 @@ test("product-line filter lists alias values and overlay display labels", functi
   });
   assert.equal(payload.selectedProductLine, overlayProductLineAlias("3M"));
   assert.notEqual(payload.selectedProductLine, "3M");
-  assert.equal(payload.selectedVendor, overlayVendorName("EATONCORPORATION"));
+  assert.equal(payload.selectedVendor, overlayVendorAlias("EATONCORPORATION"));
   assert.deepEqual(payload.vendors, [
-    overlayVendorName("EATONCORPORATION"),
-    overlayVendorName("ELECTROCABLESUSA"),
+    overlayVendorAlias("EATONCORPORATION"),
+    overlayVendorAlias("ELECTROCABLESUSA"),
   ]);
   assert.equal(payload.productLines.length, 4);
   assert.equal(payload.productLines[0].value, overlayProductLineAlias("3M"));
@@ -579,8 +586,8 @@ test("purchasing top-vendor chart labels overlay; dollars stay real", function (
   assert.equal(payload.topVendors[1].label, overlayVendorName("ELECTROCABLESUSA"));
   assert.equal(payload.topVendors[2].label, overlayVendorName("MERSEN / AD"));
   assert.deepEqual(payload.catalogs.vendors, [
-    overlayVendorName("EATONCORPORATION"),
-    overlayVendorName("CHEMELEXLLC"),
+    overlayVendorAlias("EATONCORPORATION"),
+    overlayVendorAlias("CHEMELEXLLC"),
   ]);
   assert.equal(payload.catalogs.buyers[0], overlaySalesmanName("Pat"));
   assert.notEqual(payload.catalogs.buyers[0], "Pat");
@@ -1156,7 +1163,7 @@ test("Demo Returns customer rows and chart labels overlay; non-Demo payload is u
   assert.equal(payload.topCustomers[0].value, 4400);
   assert.equal(payload.needsAttention[0].title, overlayCustomerName("0001001"));
   assert.equal(payload.needsAttention[0].href.indexOf(real), -1);
-  assert.equal(payload.catalogs.customers[0], overlayCustomerName("0001001"));
+  assert.equal(payload.catalogs.customers[0], overlayCustomerFilterAlias("0001001"));
   assert.deepEqual(original.catalogs.customers, [real, "A2K ELECTRIC"]);
   assert.equal(original.rows[0].customer, real);
 });
@@ -1201,10 +1208,10 @@ test("Demo Operations writer options overlay; selected fake writer maps back for
 test("disguised Returns customer filter value maps back to the real name", function () {
   const real = "PINNACLEELECTRIC";
   const candidates = [real, "CONTACTPLUS", "M.R. ELECTRIC"];
-  const fake = overlayCustomerName(real);
+  const fake = overlayCustomerFilterAlias(real);
   assert.notEqual(fake, real);
   assert.equal(resolveInformCustomer(fake, candidates), real);
-  assert.equal(resolveInformCustomer(real, candidates), real);
+  assert.equal(resolveInformCustomer(real, candidates), DEMO_UNKNOWN_CUSTOMER);
   assert.equal(resolveInformCustomer("all", candidates), "all");
   const rows = [
     { customer: real, returnSales: 900 },
@@ -1215,9 +1222,9 @@ test("disguised Returns customer filter value maps back to the real name", funct
   });
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].returnSales, 900);
-  assert.equal(resolveInformVendor(overlayVendorName("EATONCORPORATION"), ["EATONCORPORATION", "3M"]), "EATONCORPORATION");
+  assert.equal(resolveInformVendor(overlayVendorAlias("EATONCORPORATION"), ["EATONCORPORATION", "3M"]), "EATONCORPORATION");
   assert.equal(resolveInformVendor("EATONCORPORATION", ["EATONCORPORATION", "3M"]), DEMO_UNKNOWN_VENDOR);
-  assert.equal(resolveInformVendor(overlayVendorName("EATONCORPORATION")), overlayVendorName("EATONCORPORATION"));
+  assert.equal(resolveInformVendor(overlayVendorAlias("EATONCORPORATION")), overlayVendorAlias("EATONCORPORATION"));
   assert.equal(resolveInformVendor("02641", ["3M", "AETNA"]), "02641");
   assert.equal(resolveInformBuyer(overlaySalesmanName("Pat"), ["Pat", "Lee"]), "Pat");
 });
@@ -1233,9 +1240,9 @@ test("Demo vendor codes stay on selectedVendor, scorecard, and AP hrefs", functi
   assert.equal(payload.selected.vendor, "02641");
   assert.equal(payload.selected.name, overlayVendorName("3M"));
   assert.equal(payload.hrefs.ap, "/ar-ap-dash/ap-open?vendor=02641");
-  assert.deepEqual(payload.vendors, [overlayVendorName("3M"), overlayVendorName("AETNA")]);
+  assert.deepEqual(payload.vendors, [overlayVendorAlias("3M"), overlayVendorAlias("AETNA")]);
   const named = applyDemoOverlay({ selectedVendor: "3M" });
-  assert.equal(named.selectedVendor, overlayVendorName("3M"));
+  assert.equal(named.selectedVendor, overlayVendorAlias("3M"));
 });
 
 function hrefCustomerParam(href: string): string {
@@ -1272,14 +1279,16 @@ test("Demo Returns filter pick and Needs Attention href reverse-map against name
   };
   const payload = applyDemoOverlay(input);
   const displayAlias = overlayCustomerName(cust);
-  assert.equal(payload.catalogs.customers[0], displayAlias);
+  const filterAlias = overlayCustomerFilterAlias(cust);
+  assert.equal(payload.catalogs.customers[0], filterAlias);
   assert.notEqual(displayAlias, overlayCustomerName(real));
   assert.equal(payload.needsAttention[0].title, displayAlias);
   const hrefCustomer = hrefCustomerParam(payload.needsAttention[0].href);
-  assert.equal(hrefCustomer, displayAlias);
+  assert.equal(hrefCustomer, filterAlias);
   assert.equal(resolveInformCustomer(payload.catalogs.customers[0], pairs), real);
   assert.equal(resolveInformCustomer(hrefCustomer, pairs), real);
-  assert.equal(resolveInformCustomer(displayAlias, [real, other]), displayAlias);
+  assert.equal(resolveInformCustomer(real, pairs), DEMO_UNKNOWN_CUSTOMER);
+  assert.equal(resolveInformCustomer(displayAlias, [real, other]), DEMO_UNKNOWN_CUSTOMER);
 });
 
 test("Demo Open Orders customer filter reverse-maps against name+cust_num pairs", function () {
@@ -1298,11 +1307,13 @@ test("Demo Open Orders customer filter reverse-maps against name+cust_num pairs"
     openOrders: [{ orderNum: "SO-1", customer: real, cust_num: cust, writer: "CHAIM KLEIN", openAmt: 88 }],
   });
   const displayAlias = overlayCustomerName(cust);
-  assert.equal(payload.customers[0], displayAlias);
+  const filterAlias = overlayCustomerFilterAlias(cust);
+  assert.equal(payload.customers[0], filterAlias);
   assert.notEqual(displayAlias, overlayCustomerName(real));
   assert.equal(payload.openOrders[0].customer, displayAlias);
   assert.equal(resolveInformCustomer(payload.customers[0], pairs), real);
-  assert.equal(resolveInformCustomer(displayAlias, [real, other]), displayAlias);
+  assert.equal(resolveInformCustomer(real, pairs), DEMO_UNKNOWN_CUSTOMER);
+  assert.equal(resolveInformCustomer(displayAlias, [real, other]), DEMO_UNKNOWN_CUSTOMER);
 });
 
 test("Demo 360 dated invoice drills keep real cust keys and from/to", function () {
@@ -1349,7 +1360,7 @@ test("Demo hrefs overlay Returns customer names; 360 and Invoice keys stay real"
   const returnsHref = decodeURIComponent(String(payload.needsAttention[0].href).replace(/\+/g, " "));
   assert.equal(returnsHref.indexOf(real), -1);
   assert.equal(returnsHref.indexOf("CHAIM KLEIN"), -1);
-  assert.equal(returnsHref.indexOf(overlayCustomerName(real)) >= 0, true);
+  assert.equal(returnsHref.indexOf(overlayCustomerFilterAlias(real)) >= 0, true);
   assert.equal(returnsHref.indexOf(overlaySalesmanName("CHAIM KLEIN")) >= 0, true);
   assert.equal(payload.drill.href.indexOf("cust=1001") >= 0, true);
   assert.equal(payload.drill.href.indexOf("salesman=Lee") >= 0, true);
@@ -1363,7 +1374,10 @@ test("Quotes ranked customer rows overlay names; option string arrays overlay fo
     topSales: [{ cust: "0001001", name: real, sales: 12 }],
     customers: [real, "M.R. ELECTRIC"],
   });
-  assert.deepEqual(payload.customers, [overlayCustomerName("0001001"), overlayCustomerName("M.R. ELECTRIC")]);
+  assert.deepEqual(payload.customers, [
+    overlayCustomerFilterAlias("0001001"),
+    overlayCustomerFilterAlias("M.R. ELECTRIC"),
+  ]);
   assert.equal(payload.topSales[0].name, overlayCustomerName("0001001"));
   assert.notEqual(payload.topSales[0].name, real);
   assert.equal(payload.topSales[0].cust, "0001001");
@@ -1427,8 +1441,8 @@ test("name dictionary rewrites sibling free-text; Coder 1 stamp stays id-based",
     mikeBrief: { text: "See " + real },
     overdue: [{ name: real, total: 12 }],
   });
-  assert.deepEqual(filters.customers, [overlayCustomerName(real)]);
-  assert.equal(filters.selectedCustomer, overlayCustomerName(real));
+  assert.deepEqual(filters.customers, [overlayCustomerFilterAlias(real)]);
+  assert.equal(filters.selectedCustomer, overlayCustomerFilterAlias(real));
   assert.equal(filters.mikeBrief.text.indexOf(real), -1);
   assert.equal(filters.overdue[0].total, 12);
 });
@@ -1792,18 +1806,20 @@ test("Returns overview alias from Needs Attention resolves on lines with the sam
     kpis: { returnLines: 1, returnSales: 7 },
   });
   const alias = overview.needsAttention[0].title;
+  const filterAlias = overlayCustomerFilterAlias(cust);
   assert.equal(alias, overlayCustomerName(cust));
   assert.notEqual(alias, overlayCustomerName(real));
   assert.equal(overview.topCustomers[0].label, alias);
-  assert.equal(overview.catalogs.customers[0], alias);
+  assert.equal(overview.catalogs.customers[0], filterAlias);
   const hrefAlias = hrefCustomerParam(overview.needsAttention[0].href);
-  assert.equal(hrefAlias, alias);
+  assert.equal(hrefAlias, filterAlias);
   const pairs = [{ custNum: cust, name: real }];
-  assert.equal(resolveInformCustomer(alias, pairs), real);
+  assert.equal(resolveInformCustomer(filterAlias, pairs), real);
+  assert.equal(resolveInformCustomer(real, pairs), DEMO_UNKNOWN_CUSTOMER);
   const lines = applyDemoOverlay({
     catalogs: { customers: [real] },
     rows: [{ customer: real, custNum: cust, sales: 7 }],
   });
   assert.equal(lines.rows[0].customer, alias);
-  assert.equal(lines.rows[0].customer, hrefAlias);
+  assert.equal(lines.catalogs.customers[0], filterAlias);
 });

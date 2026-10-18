@@ -22,12 +22,19 @@ import {
   tenantRememberKey,
 } from "./productLineAlias";
 import { collectSkuPrefixes, decodeSkuList, decodeSkuParam } from "./skuAlias";
+import { rememberVendorCandidates, resetVendorAliasMapForTests } from "./vendorAlias";
+import {
+  rememberCustomerCandidates,
+  resetCustomerFilterAliasForTests,
+  type CustomerFilterCandidate,
+} from "./customerFilterAlias";
 import { sessionDemoEnabled } from "./session";
 
 const CANDIDATE_TTL_MS = 60_000;
 const candidateCache: Record<string, { at: number; rows: string[] }> = {};
 const skuPrefixCache: Record<string, { at: number; rows: string[] }> = {};
 const vendorCache: Record<string, { at: number; rows: string[] }> = {};
+const customerCache: Record<string, { at: number; rows: CustomerFilterCandidate[] }> = {};
 
 export function resetProductLineCandidateCacheForTests() {
   const keys = Object.keys(candidateCache);
@@ -36,7 +43,11 @@ export function resetProductLineCandidateCacheForTests() {
   for (let i = 0; i < skuKeys.length; i++) delete skuPrefixCache[skuKeys[i]];
   const vendorKeys = Object.keys(vendorCache);
   for (let i = 0; i < vendorKeys.length; i++) delete vendorCache[vendorKeys[i]];
+  const customerKeys = Object.keys(customerCache);
+  for (let i = 0; i < customerKeys.length; i++) delete customerCache[customerKeys[i]];
   resetRememberedProductLineCandidatesForTests();
+  resetVendorAliasMapForTests();
+  resetCustomerFilterAliasForTests();
 }
 
 export function peekProductLineCandidates(companyTag?: string | null): string[] | null {
@@ -114,25 +125,56 @@ async function loadWriterCandidates(companyTag: string | null): Promise<string[]
   return collectDistinctLabels([invoiceRows, soRows]);
 }
 
-async function loadCustomerCandidates(companyTag: string | null): Promise<CustomerCandidate[]> {
+export async function loadCustomerCandidates(companyTag?: string | null): Promise<CustomerCandidate[]> {
+  const key = tenantRememberKey(companyTag);
+  const hit = customerCache[key];
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
+    rememberCustomerCandidates(key, hit.rows);
+    return hit.rows;
+  }
+  const tag = companyTag == null ? null : companyTag;
   const sql = getSql();
-  const [invoiceRows, soRows] = await Promise.all([
+  const [invoiceRows, soRows, arOpenRows, arPaidRows, quoteRows] = await Promise.all([
     sql`
       SELECT DISTINCT TRIM(h.cust_num) as cust_num,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
       FROM public.nte_invoice_h h
-      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
       ORDER BY 1
     `,
     sql`
       SELECT DISTINCT TRIM(h.cust_num) as cust_num,
         COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
       FROM public.nte_so_h h
-      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
+      ORDER BY 1
+    `,
+    sql`
+      SELECT DISTINCT TRIM(ar.cust_num) as cust_num,
+        COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as name
+      FROM public.nte_accounting_open_ar ar
+      WHERE (${tag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${tag})
+      ORDER BY 1
+    `,
+    sql`
+      SELECT DISTINCT TRIM(pay.cust_num) as cust_num,
+        COALESCE(NULLIF(TRIM(pay.name), ''), NULLIF(TRIM(pay.shipto), ''), NULLIF(TRIM(pay.cust_num), ''), 'Unknown') as name
+      FROM public.nte_accounting_payments_ar pay
+      WHERE (${tag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${tag})
+      ORDER BY 1
+    `,
+    sql`
+      SELECT DISTINCT TRIM(h.cust_num) as cust_num,
+        COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name
+      FROM public.nte_quotes_h h
+      WHERE (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
       ORDER BY 1
     `,
   ]);
-  return collectDistinctCustomerPairs([invoiceRows, soRows]);
+  const rows = collectDistinctCustomerPairs([invoiceRows, soRows, arOpenRows, arPaidRows, quoteRows]);
+  customerCache[key] = { at: Date.now(), rows: rows };
+  rememberCustomerCandidates(key, rows);
+  return rows;
 }
 
 export async function loadProductLineCandidates(companyTag?: string | null): Promise<string[]> {
@@ -249,7 +291,10 @@ export async function applyDemoProductLineDecode<
 export async function loadVendorCandidates(companyTag?: string | null): Promise<string[]> {
   const key = tenantRememberKey(companyTag);
   const hit = vendorCache[key];
-  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) return hit.rows;
+  if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
+    rememberVendorCandidates(key, hit.rows);
+    return hit.rows;
+  }
   const tag = companyTag == null ? null : companyTag;
   const sql = getSql();
   const [invoiceRows, apOpenRows, apPaidRows] = await Promise.all([
@@ -278,6 +323,7 @@ export async function loadVendorCandidates(companyTag?: string | null): Promise<
   ]);
   const labels = collectDistinctLabels([invoiceRows, apOpenRows, apPaidRows]);
   vendorCache[key] = { at: Date.now(), rows: labels };
+  rememberVendorCandidates(key, labels);
   return labels;
 }
 

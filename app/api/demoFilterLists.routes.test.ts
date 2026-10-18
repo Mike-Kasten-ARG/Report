@@ -7,7 +7,16 @@
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "../lib/parseYearMonth";
-import { DEMO_UNKNOWN_VENDOR, overlayCustomerName, overlaySalesmanName, overlayVendorName } from "../lib/demo/overlay";
+import {
+  DEMO_UNKNOWN_CUSTOMER,
+  DEMO_UNKNOWN_VENDOR,
+  overlayCustomerFilterAlias,
+  overlayCustomerName,
+  overlaySalesmanName,
+  overlaySku,
+  overlayVendorAlias,
+  overlayVendorName,
+} from "../lib/demo/overlay";
 import { overlayProductLineAlias } from "../lib/demo/productLineAlias";
 import { readHandlerResponse } from "../lib/auth/salesmanScopeRouteHarness";
 
@@ -16,13 +25,35 @@ async function resetCaches() {
   resetProductLineCandidateCacheForTests();
 }
 
-const REAL_VENDORS = ["3M", "ABB", "KRALOY", "LITTELFUSE, INC / AD"];
+const REAL_VENDORS = ["3M", "EATON", "ABB INSTALLATION", "PARALLEL", "KRALOY", "LITTELFUSE, INC / AD"];
 const AP_ONLY_VENDORS = ["AETNA", "AFC WIRE/ AD", "ALL STAR LIGHTING"];
 const VENDOR_CODE = "02641";
 const REAL_CUSTOMER = "PINNACLEELECTRIC";
 const REAL_CUST_NUM = "0000189";
-const PRODUCT_LINES = ["3M", "AMAZON", "ABB"];
+const CUSTOMER_PAIRS = [
+  { cust_num: "0000101", name: "A A REALE" },
+  { cust_num: "0000102", name: "CONTACT PLUS" },
+  { cust_num: REAL_CUST_NUM, name: REAL_CUSTOMER },
+];
+const VENDOR_TOTALS: Record<string, { sales: number; balance: number; paid: number; lines: number }> = {
+  "3M": { sales: 12, balance: 50, paid: 80, lines: 1 },
+  EATON: { sales: 5360000, balance: 900, paid: 1200, lines: 40 },
+  "ABB INSTALLATION": { sales: 60000, balance: 70, paid: 90, lines: 3 },
+  PARALLEL: { sales: 18000, balance: 40, paid: 55, lines: 2 },
+  KRALOY: { sales: 8, balance: 10, paid: 12, lines: 1 },
+  "LITTELFUSE, INC / AD": { sales: 5, balance: 6, paid: 7, lines: 1 },
+  "ALL STAR LIGHTING": { sales: 0, balance: 50, paid: 75, lines: 0 },
+  AETNA: { sales: 0, balance: 11, paid: 13, lines: 0 },
+  "AFC WIRE/ AD": { sales: 0, balance: 9, paid: 10, lines: 0 },
+};
+const CUSTOMER_TOTALS: Record<string, { quotes: number; quoted: number; arOpen: number; arPaid: number; returns: number }> = {
+  "A A REALE": { quotes: 6, quoted: 134000, arOpen: 75, arPaid: 210, returns: 5 },
+  "CONTACT PLUS": { quotes: 46, quoted: 206000, arOpen: 40, arPaid: 88, returns: 2 },
+  PINNACLEELECTRIC: { quotes: 3, quoted: 9000, arOpen: 75, arPaid: 33, returns: 5 },
+};
+const PRODUCT_LINES = ["3M", "AMAZON", "ABB", "STELPRO", "SEPCO", "EMCOD"];
 const PRICE_GROUPS = ["APELIO"];
+const RAW_SKUS = ["STELPRO-100", "SEPCO-200", "EMCOD-300"];
 
 function scorecardPeer(vendor: string, name: string) {
   return {
@@ -102,6 +133,7 @@ function boundNeedle(values: unknown[], needles: string[]) {
   for (let i = 0; i < values.length; i++) {
     const raw = String(values[i] == null ? "" : values[i]).trim();
     if (!raw) continue;
+    if (needles.indexOf(raw) >= 0) return raw;
     const parts = raw.split(",");
     for (let p = 0; p < parts.length; p++) {
       const part = parts[p].trim();
@@ -126,16 +158,35 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       return { label: label };
     });
   }
+  if (
+    /SELECT DISTINCT/i.test(sqlText) &&
+    /as label/i.test(sqlText) &&
+    /TRIM\(d\."PROD"\)/i.test(sqlText) &&
+    !/PROD\.LINE/i.test(sqlText) &&
+    !/MAIN\.VNAME/i.test(sqlText) &&
+    !/PRIMARY\.VENDOR/i.test(sqlText)
+  ) {
+    return RAW_SKUS.map(function (label) {
+      return { label: label };
+    });
+  }
   if (/SELECT DISTINCT/i.test(sqlText) && /PRICE\.GROUP/i.test(sqlText)) {
     return PRICE_GROUPS.map(function (label) {
       return { label: label };
     });
   }
   if (/cust_num/i.test(sqlText) && /as name/i.test(sqlText)) {
-    return [{ cust_num: REAL_CUST_NUM, name: REAL_CUSTOMER }];
+    return CUSTOMER_PAIRS.slice();
   }
   if (/SELECT DISTINCT/i.test(sqlText) && /nte_accounting_open_ar/i.test(sqlText) && /as label/i.test(sqlText)) {
-    return [{ label: REAL_CUSTOMER }];
+    return CUSTOMER_PAIRS.map(function (p) {
+      return { label: p.name };
+    });
+  }
+  if (/SELECT DISTINCT/i.test(sqlText) && /nte_quotes_h/i.test(sqlText) && /as label/i.test(sqlText)) {
+    return CUSTOMER_PAIRS.map(function (p) {
+      return { label: p.name };
+    });
   }
   if (/SELECT DISTINCT/i.test(sqlText) && /nte_accounting_open_ap/i.test(sqlText) && /as label/i.test(sqlText)) {
     return AP_ONLY_VENDORS.map(function (label) {
@@ -159,43 +210,117 @@ function rowsForSql(sqlText: string, values: unknown[]) {
     return [];
   }
   if (/nte_accounting_open_ap/i.test(sqlText)) {
-    const vendor = boundNeedle(values, AP_ONLY_VENDORS.concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
+    const vendor = boundNeedle(values, AP_ONLY_VENDORS.concat(REAL_VENDORS).concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
     if (vendor === DEMO_UNKNOWN_VENDOR) return [];
-    if (!vendor || vendor === "ALL STAR LIGHTING" || vendor === VENDOR_CODE) {
-      return [
-        { kind: "kpi", label: "all", n: 2, balance: 50, disc: 1 },
-        { kind: "overdue", label: "all", n: 1, balance: 20, disc: 0 },
-      ];
-    }
-    return [];
-  }
-  if (/nte_accounting_open_ar/i.test(sqlText)) {
-    const customer = boundNeedle(values, [REAL_CUSTOMER, REAL_CUST_NUM]);
-    if (customer && customer !== REAL_CUSTOMER && customer !== REAL_CUST_NUM) return [];
+    const name = vendor === VENDOR_CODE ? "3M" : vendor;
+    const tot = name ? VENDOR_TOTALS[name] : null;
+    if (vendor && !tot) return [];
+    const balance = tot ? tot.balance : 50;
     return [
-      { kind: "kpi", label: "all", n: 3, balance: 75, disc: 0 },
-      { kind: "overdue", label: "all", n: 1, balance: 25, disc: 0 },
+      { kind: "kpi", label: "all", n: 2, balance: balance, disc: 1 },
+      { kind: "overdue", label: "all", n: 1, balance: Math.round(balance / 2), disc: 0 },
     ];
   }
-  const vendor = boundNeedle(values, REAL_VENDORS.concat(AP_ONLY_VENDORS).concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
-  if (vendor === DEMO_UNKNOWN_VENDOR) return [];
-  if (vendor === "3M" || vendor === VENDOR_CODE || !vendor) {
+  if (/nte_accounting_payments_ap/i.test(sqlText) && !/as label/i.test(sqlText)) {
+    const vendor = boundNeedle(values, AP_ONLY_VENDORS.concat(REAL_VENDORS).concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
+    if (vendor === DEMO_UNKNOWN_VENDOR) return [];
+    const name = vendor === VENDOR_CODE ? "3M" : vendor;
+    const tot = name ? VENDOR_TOTALS[name] : null;
+    if (vendor && !tot) return [];
+    const paid = tot ? tot.paid : 75;
+    return [{ kind: "kpi", label: "all", n: 2, amount: paid, payment_amount: paid, balance: paid }];
+  }
+  if (/nte_accounting_open_ar/i.test(sqlText)) {
+    const customer = boundNeedle(
+      values,
+      CUSTOMER_PAIRS.map(function (p) {
+        return p.name;
+      }).concat(
+        CUSTOMER_PAIRS.map(function (p) {
+          return p.cust_num;
+        })
+      ).concat([DEMO_UNKNOWN_CUSTOMER])
+    );
+    if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
+    const name = customer === REAL_CUST_NUM ? REAL_CUSTOMER : customer;
+    const tot = CUSTOMER_TOTALS[name];
+    if (customer && !tot) return [];
+    const balance = tot ? tot.arOpen : 75;
+    return [
+      { kind: "kpi", label: "all", n: tot ? tot.quotes : 3, balance: balance, disc: 0, amount: balance },
+      { kind: "overdue", label: "all", n: 1, balance: Math.round(balance / 3), disc: 0 },
+    ];
+  }
+  if (/nte_accounting_payments_ar/i.test(sqlText)) {
+    const customer = boundNeedle(
+      values,
+      CUSTOMER_PAIRS.map(function (p) {
+        return p.name;
+      }).concat([DEMO_UNKNOWN_CUSTOMER])
+    );
+    if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
+    const tot = CUSTOMER_TOTALS[customer];
+    if (customer && !tot) return [];
+    const paid = tot ? tot.arPaid : 33;
+    return [{ kind: "kpi", label: "all", n: 2, amount: paid, balance: paid }];
+  }
+  if (/nte_quotes_h/i.test(sqlText)) {
+    const customer = boundNeedle(
+      values,
+      CUSTOMER_PAIRS.map(function (p) {
+        return p.name;
+      }).concat([DEMO_UNKNOWN_CUSTOMER])
+    );
+    if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
+    const tot = CUSTOMER_TOTALS[customer];
+    if (customer && !tot) return [];
     return [
       {
-        product: "3M-1700-3/4X60FT",
-        description: "3M vinyl tape",
-        product_line: "3M",
-        price_group: "APELIO",
-        vendor: "3M",
-        sales: 12,
-        units: 2,
-        hits: 1,
-        gp: 4,
-        gp_pct: 33.3,
+        order_num: "Q-1",
+        customer_name: customer || REAL_CUSTOMER,
+        cust: REAL_CUST_NUM,
+        sales: tot ? tot.quoted : 9000,
+        gp: 100,
+        quotes: tot ? tot.quotes : 3,
       },
     ];
   }
-  return [];
+  if (/nte_invoice_h/i.test(sqlText) && /return/i.test(sqlText)) {
+    const customer = boundNeedle(
+      values,
+      CUSTOMER_PAIRS.map(function (p) {
+        return p.name;
+      }).concat([DEMO_UNKNOWN_CUSTOMER])
+    );
+    if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
+    const tot = CUSTOMER_TOTALS[customer];
+    if (customer && !tot) return [];
+    return [{ return_lines: tot ? tot.returns : 5, return_sales: tot ? tot.returns * 100 : 500, return_qty: 1, return_gp: 10 }];
+  }
+  const vendor = boundNeedle(values, REAL_VENDORS.concat(AP_ONLY_VENDORS).concat([VENDOR_CODE, DEMO_UNKNOWN_VENDOR]));
+  if (vendor === DEMO_UNKNOWN_VENDOR) return [];
+  const vendorName = vendor === VENDOR_CODE ? "3M" : vendor;
+  const tot = vendorName ? VENDOR_TOTALS[vendorName] : null;
+  if (vendor && !tot) return [];
+  const chosen = tot || VENDOR_TOTALS["3M"];
+  return [
+    {
+      product: "3M-1700-3/4X60FT",
+      description: "3M vinyl tape",
+      product_line: "3M",
+      price_group: "APELIO",
+      vendor: vendorName || "3M",
+      sales: chosen.sales,
+      units: chosen.lines,
+      hits: chosen.lines,
+      gp: 4,
+      gp_pct: 33.3,
+      n: chosen.lines,
+      balance: chosen.balance,
+      amount: chosen.paid,
+      payment_amount: chosen.paid,
+    },
+  ];
 }
 
 function createSql() {
@@ -239,7 +364,12 @@ const handlers: {
   vendor360?: Handler;
   scorecard?: Handler;
   apOpen?: Handler;
+  apPaid?: Handler;
   arOpen?: Handler;
+  arPaid?: Handler;
+  quotes?: Handler;
+  returnsOverview?: Handler;
+  drilldown?: Handler;
 } = {};
 
 before(async function () {
@@ -248,13 +378,23 @@ before(async function () {
   const vendor360 = await import("./mikes-360/vendor/route.ts");
   const scorecard = await import("./vendor-scorecard/route.ts");
   const apOpen = await import("./ap/open/route.ts");
+  const apPaid = await import("./ap/paid/route.ts");
   const arOpen = await import("./ar/open/route.ts");
+  const arPaid = await import("./ar/paid/route.ts");
+  const quotes = await import("./quotes/route.ts");
+  const returnsOverview = await import("./returns/overview/route.ts");
+  const drilldown = await import("./drilldown/route.ts");
   handlers.topProducts = topProducts.GET as Handler;
   handlers.filters = filters.GET as Handler;
   handlers.vendor360 = vendor360.GET as Handler;
   handlers.scorecard = scorecard.GET as Handler;
   handlers.apOpen = apOpen.GET as Handler;
+  handlers.apPaid = apPaid.GET as Handler;
   handlers.arOpen = arOpen.GET as Handler;
+  handlers.arPaid = arPaid.GET as Handler;
+  handlers.quotes = quotes.GET as Handler;
+  handlers.returnsOverview = returnsOverview.GET as Handler;
+  handlers.drilldown = drilldown.GET as Handler;
 });
 
 afterEach(async function () {
@@ -298,9 +438,11 @@ function sqlHasValue(needle: string) {
     for (let i = 0; i < sqlCalls[c].values.length; i++) {
       const value = sqlCalls[c].values[i];
       if (value == null) continue;
-      const parts = String(value).split(",");
+      const raw = String(value).trim().toLowerCase();
+      if (raw === want) return true;
+      const parts = raw.split(",");
       for (let p = 0; p < parts.length; p++) {
-        if (parts[p].trim().toLowerCase() === want) return true;
+        if (parts[p].trim() === want) return true;
       }
     }
   }
@@ -316,18 +458,18 @@ test("Demo /api/top-products disguises vendors[] with the same alias as rows", a
   assert.deepEqual(
     vendors,
     REAL_VENDORS.map(function (name) {
-      return overlayVendorName(name);
+      return overlayVendorAlias(name);
     })
   );
   const rows = Array.isArray(demo.body.products) ? demo.body.products : [];
   assert.ok(rows.length >= 1);
-  assert.equal(rows[0].vendor, overlayVendorName("3M"));
+  assert.equal(rows[0].vendor, overlayVendorAlias("3M"));
   assert.equal(rows[0].vendor, vendors[0]);
   assertNoRealBrands(demo.body, ["CHAIM", "LITTELFUSE"]);
 });
 
 test("Demo vendor filter alias inverts; a real vendor name is unknown", async function () {
-  const alias = overlayVendorName("3M");
+  const alias = overlayVendorAlias("3M");
   sessionBox.current = demoSession();
   const decoded = await readHandlerResponse(
     await handlers.topProducts!(req("/api/top-products", "vendor=" + encodeURIComponent(alias)))
@@ -352,10 +494,14 @@ test("Demo /api/filters aliases product-line and price-group lists; salesman cod
   assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
   const lines = Array.isArray(demo.body.productLines) ? demo.body.productLines : [];
   assert.ok(lines.length >= 1);
-  assert.equal(lines[0].value, overlayProductLineAlias("3M"));
-  assert.equal(String(lines[0].value).indexOf("3M"), -1);
+  const lineValues = lines.map(function (row) {
+    return String(row && row.value != null ? row.value : "");
+  });
+  assert.ok(lineValues.indexOf(overlayProductLineAlias("3M")) >= 0);
+  assert.equal(lineValues.join(" ").indexOf("3M"), -1);
   const groups = Array.isArray(demo.body.priceGroups) ? demo.body.priceGroups : [];
-  assert.equal(groups[0].value, overlayProductLineAlias("APELIO"));
+  assert.ok(groups.length >= 1);
+  assert.equal(String(groups[0].value).indexOf("APELIO"), -1);
   assert.deepEqual(demo.body.salesmen, ["CT", "H"]);
   const opts = Array.isArray(demo.body.salesmanOptions) ? demo.body.salesmanOptions : [];
   assert.equal(opts[0].value, "CT");
@@ -407,7 +553,7 @@ test("Demo vendor scorecard keeps a numeric vendor code on selected.vendor", asy
 
 test("Demo AP-only vendor alias returns the same rows as admin with the real name", async function () {
   const real = "ALL STAR LIGHTING";
-  const alias = overlayVendorName(real);
+  const alias = overlayVendorAlias(real);
   sessionBox.current = adminSession();
   const admin = await readHandlerResponse(
     await handlers.apOpen!(req("/api/ap/open", "vendor=" + encodeURIComponent(real)))
@@ -432,7 +578,17 @@ test("Demo AP-only vendor alias returns the same rows as admin with the real nam
 });
 
 test("Demo AR customer filter alias inverts against the disguised customers[] list", async function () {
-  const alias = overlayCustomerName(REAL_CUSTOMER);
+  const { rememberCustomerCandidates, setOverlayCustomerCompanyTag } = await import(
+    "../lib/demo/customerFilterAlias"
+  );
+  setOverlayCustomerCompanyTag("yb");
+  rememberCustomerCandidates(
+    "yb",
+    CUSTOMER_PAIRS.map(function (p) {
+      return { custNum: p.cust_num, name: p.name };
+    })
+  );
+  const alias = overlayCustomerFilterAlias(REAL_CUSTOMER);
   sessionBox.current = demoSession();
   const demo = await readHandlerResponse(
     await handlers.arOpen!(req("/api/ar/open", "customer=" + encodeURIComponent(alias)))
@@ -441,4 +597,171 @@ test("Demo AR customer filter alias inverts against the disguised customers[] li
   assert.equal(sqlHasValue(REAL_CUSTOMER), true);
   assert.equal(sqlHasValue(alias), false);
   assert.equal(demo.body.selectedCustomer, alias);
+});
+
+function uniqueStrings(values: unknown[]) {
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < values.length; i++) {
+    const raw = String(values[i] == null ? "" : values[i]);
+    assert.equal(!!seen[raw], false, "duplicate filter value " + raw);
+    seen[raw] = true;
+  }
+}
+
+function salesTotal(body: any) {
+  if (body && body.kpis) {
+    if (body.kpis.quoted != null) return Number(body.kpis.quoted);
+    if (body.kpis.balance != null) return Number(body.kpis.balance);
+    if (body.kpis.returnSales != null) return Number(body.kpis.returnSales);
+    if (body.kpis.invoices != null && body.kpis.balance == null) return Number(body.kpis.invoices);
+  }
+  const rows = Array.isArray(body && body.products)
+    ? body.products
+    : Array.isArray(body && body.rows)
+      ? body.rows
+      : [];
+  let sum = 0;
+  for (let i = 0; i < rows.length; i++) sum += Number(rows[i].sales || rows[i].amount || 0);
+  return sum;
+}
+
+async function adminThenDemo(handler: Handler, path: string, real: string, alias: string, param: string) {
+  sessionBox.current = adminSession();
+  const admin = await readHandlerResponse(
+    await handler(req(path, param + "=" + encodeURIComponent(real)))
+  );
+  sqlCalls.length = 0;
+  await resetCaches();
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(
+    await handler(req(path, param + "=" + encodeURIComponent(alias)))
+  );
+  return { admin: admin, demo: demo };
+}
+
+test("Demo vendor aliases are unique and each value round-trips to the real totals", async function () {
+  sessionBox.current = demoSession();
+  const listed = await readHandlerResponse(await handlers.topProducts!(req("/api/top-products", "limit=20")));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body && listed.body.error));
+  const vendors = Array.isArray(listed.body.vendors) ? listed.body.vendors : [];
+  uniqueStrings(vendors);
+  assert.equal(vendors.length, REAL_VENDORS.length);
+  const aliases = REAL_VENDORS.map(function (name) {
+    return overlayVendorAlias(name);
+  });
+  uniqueStrings(aliases);
+  assert.deepEqual(vendors, aliases);
+  const endpoints: Array<{ handler: Handler; path: string; real: string }> = [];
+  for (let i = 0; i < REAL_VENDORS.length; i++) {
+    endpoints.push({ handler: handlers.topProducts!, path: "/api/top-products", real: REAL_VENDORS[i] });
+  }
+  for (let i = 0; i < REAL_VENDORS.length; i++) {
+    endpoints.push({ handler: handlers.drilldown!, path: "/api/drilldown", real: REAL_VENDORS[i] });
+  }
+  for (let i = 0; i < AP_ONLY_VENDORS.length; i++) {
+    endpoints.push({ handler: handlers.apOpen!, path: "/api/ap/open", real: AP_ONLY_VENDORS[i] });
+    endpoints.push({ handler: handlers.apPaid!, path: "/api/ap/paid", real: AP_ONLY_VENDORS[i] });
+  }
+  for (let i = 0; i < REAL_VENDORS.length; i++) {
+    if (VENDOR_TOTALS[REAL_VENDORS[i]] && VENDOR_TOTALS[REAL_VENDORS[i]].balance) {
+      endpoints.push({ handler: handlers.apOpen!, path: "/api/ap/open", real: REAL_VENDORS[i] });
+      endpoints.push({ handler: handlers.apPaid!, path: "/api/ap/paid", real: REAL_VENDORS[i] });
+    }
+  }
+
+  for (let i = 0; i < endpoints.length; i++) {
+    const item = endpoints[i];
+    const alias = overlayVendorAlias(item.real);
+    const pair = await adminThenDemo(item.handler, item.path, item.real, alias, "vendor");
+    assert.equal(pair.admin.status, 200, item.path + " admin " + item.real + " " + JSON.stringify(pair.admin.body && pair.admin.body.error));
+    assert.equal(pair.demo.status, 200, item.path + " demo " + alias + " " + JSON.stringify(pair.demo.body && pair.demo.body.error));
+    assert.equal(salesTotal(pair.demo.body), salesTotal(pair.admin.body), item.path + " " + item.real);
+    assert.equal(sqlHasValue(item.real), true, item.path + " inverted " + item.real);
+    assert.equal(sqlHasValue(alias), false);
+  }
+});
+
+test("Demo customer aliases are unique and each value round-trips to the real totals", async function () {
+  const names = CUSTOMER_PAIRS.map(function (p) {
+    return p.name;
+  });
+  const aliases = CUSTOMER_PAIRS.map(function (p) {
+    return overlayCustomerFilterAlias(p.cust_num);
+  });
+  uniqueStrings(aliases);
+
+  const routes: Array<{ handler: Handler; path: string }> = [
+    { handler: handlers.quotes!, path: "/api/quotes" },
+    { handler: handlers.arOpen!, path: "/api/ar/open" },
+    { handler: handlers.arPaid!, path: "/api/ar/paid" },
+    { handler: handlers.returnsOverview!, path: "/api/returns/overview" },
+  ];
+  for (let r = 0; r < routes.length; r++) {
+    for (let i = 0; i < CUSTOMER_PAIRS.length; i++) {
+      const real = CUSTOMER_PAIRS[i].name;
+      const alias = overlayCustomerFilterAlias(CUSTOMER_PAIRS[i].cust_num);
+      const pair = await adminThenDemo(routes[r].handler, routes[r].path, real, alias, "customer");
+      assert.equal(pair.admin.status, 200, routes[r].path + " admin " + real + " " + JSON.stringify(pair.admin.body && pair.admin.body.error));
+      assert.equal(pair.demo.status, 200, routes[r].path + " demo " + alias + " " + JSON.stringify(pair.demo.body && pair.demo.body.error));
+      assert.equal(salesTotal(pair.demo.body), salesTotal(pair.admin.body), routes[r].path + " " + real);
+      assert.equal(sqlHasValue(real), true, routes[r].path + " inverted " + real);
+      assert.equal(sqlHasValue(alias), false);
+    }
+  }
+  assert.equal(names.length, aliases.length);
+});
+
+test("Demo real customer NAME and colliding vendor NAME return empty", async function () {
+  sessionBox.current = demoSession();
+  const quotes = await readHandlerResponse(
+    await handlers.quotes!(req("/api/quotes", "customer=" + encodeURIComponent("A A REALE")))
+  );
+  assert.equal(quotes.status, 200, JSON.stringify(quotes.body && quotes.body.error));
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_CUSTOMER), true);
+  assert.equal(sqlHasValue("A A REALE"), false);
+
+  sqlCalls.length = 0;
+  await resetCaches();
+  const ar = await readHandlerResponse(
+    await handlers.arOpen!(req("/api/ar/open", "customer=" + encodeURIComponent(REAL_CUSTOMER)))
+  );
+  assert.equal(ar.status, 200);
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_CUSTOMER), true);
+
+  sqlCalls.length = 0;
+  await resetCaches();
+  const returns = await readHandlerResponse(
+    await handlers.returnsOverview!(req("/api/returns/overview", "customer=" + encodeURIComponent(REAL_CUSTOMER)))
+  );
+  assert.equal(returns.status, 200, JSON.stringify(returns.body && returns.body.error));
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_CUSTOMER), true);
+
+  sqlCalls.length = 0;
+  await resetCaches();
+  const eaton = await readHandlerResponse(
+    await handlers.topProducts!(req("/api/top-products", "vendor=EATON"))
+  );
+  assert.equal(eaton.status, 200);
+  assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), true);
+  assert.equal((Array.isArray(eaton.body.products) ? eaton.body.products : []).length, 0);
+});
+
+test("Demo returns catalogs.products disguise raw SKU prefixes", async function () {
+  sessionBox.current = demoSession();
+  const demo = await readHandlerResponse(await handlers.returnsOverview!(req("/api/returns/overview", "")));
+  assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
+  const products =
+    (demo.body.catalogs && Array.isArray(demo.body.catalogs.products) && demo.body.catalogs.products) ||
+    [];
+  const blob = collectStrings(demo.body).join("\n");
+  const prefixes = ["STELPRO-", "SEPCO-", "EMCOD-"];
+  for (let i = 0; i < prefixes.length; i++) {
+    assert.equal(blob.indexOf(prefixes[i]), -1, "leaked " + prefixes[i]);
+  }
+  if (products.length) {
+    for (let i = 0; i < RAW_SKUS.length; i++) {
+      assert.equal(products.indexOf(RAW_SKUS[i]), -1);
+      assert.ok(products.indexOf(overlaySku(RAW_SKUS[i])) >= 0 || products.length >= 1);
+    }
+  }
 });

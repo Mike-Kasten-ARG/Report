@@ -12,5 +12,13 @@ export function presentReturnsOverview<T>(data: T, demoOn: boolean): T {
 }
 
 export async function presentReturnsOverviewForSession<T>(data: T): Promise<T> {
-  return presentReturnsOverview(data, await sessionDemoEnabled());
+  const demoOn = await sessionDemoEnabled();
+  if (!demoOn || data == null) return data;
+  try {
+    const { loadVendorCandidates, loadCustomerCandidates } = await import("./demo/resolveIdentityFilter");
+    await Promise.all([loadVendorCandidates(null), loadCustomerCandidates(null)]);
+  } catch {
+    // Candidate warm is best-effort; standalone unique codes still invert.
+  }
+  return presentReturnsOverview(data, true);
 }

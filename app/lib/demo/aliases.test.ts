@@ -15,6 +15,7 @@ import {
 } from "./aliases";
 import {
   applyDemoOverlay,
+  DEMO_UNKNOWN_CUSTOMER,
   overlayCustomerName,
   resolveInformCustomer,
   resolveInformCustomerPair,
@@ -134,7 +135,7 @@ test("360 payload, brief/risks, variance, and scorecard share one Demo alias", f
 
   const pairs = [{ custNum: cust, name: real }];
   assert.equal(resolveInformCustomer(alias, pairs), real);
-  assert.equal(resolveInformCustomer(real, pairs), real);
+  assert.equal(resolveInformCustomer(real, pairs), DEMO_UNKNOWN_CUSTOMER);
   const resolved = resolveInformCustomerPair(alias, pairs);
   assert.equal(resolved.name, real);
   assert.equal(resolved.custNum, cust);
