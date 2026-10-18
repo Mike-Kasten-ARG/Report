@@ -29,6 +29,13 @@ import {
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
 import { sidebarYears } from "../lib/years";
+import {
+  applySearchParam,
+  commitLiveSearchParams,
+  hrefFromSearchParams,
+  liveSearchParams,
+  syncLiveSearchParams,
+} from "../lib/urlSearchMerge";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
@@ -111,46 +118,49 @@ export default function Sidebar() {
     },
     [tenantsLoaded, tenants, sessionTenants, session]
   );
-  const showAllTenants = !isMaster && !(session && session.user && session.user.forceDemo) && tenantOptions.length > 1;
+  const allowedTenantCount =
+    session && session.user && Array.isArray(session.user.allowedTenantIds) ? session.user.allowedTenantIds.length : 0;
+  const showAllTenants =
+    !isMaster &&
+    !(session && session.user && session.user.forceDemo) &&
+    (allowedTenantCount > 1 || tenantOptions.length > 1);
   const selectedFilterTenantId =
     urlTenant && urlTenant.toLowerCase() === "all"
       ? "all"
       : urlTenant
         ? urlTenant
-        : session && session.user && session.user.tenantSelection === "all" && showAllTenants
+        : session && session.user && session.user.tenantSelection === "all"
           ? "all"
           : currentTenantId;
 
+  syncLiveSearchParams(searchParams.toString());
+
   const updateFilter = useCallback(
     (key: string, value: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (value === "all") {
-        params.delete(key);
-      } else {
-        params.set(key, value);
-      }
-      const qs = params.toString();
-      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+      const params = liveSearchParams(searchParams);
+      applySearchParam(params, key, value);
+      commitLiveSearchParams(params);
+      router.replace(hrefFromSearchParams(pathname, params));
     },
     [searchParams, pathname, router]
   );
 
   const updateList = useCallback(
     (key: string, values: string[]) => {
-      const params = new URLSearchParams(searchParams.toString());
+      const params = liveSearchParams(searchParams);
       if (key === "salesman") writeSalesmanSearchParam(params, values);
       else setCsvParam(params, key, values);
       if (key === "productLine") params.delete("line");
-      const qs = params.toString();
-      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+      commitLiveSearchParams(params);
+      router.replace(hrefFromSearchParams(pathname, params));
     },
     [searchParams, pathname, router]
   );
 
   const clearFilters = useCallback(() => {
-    const params = stripSidebarFilterParams(new URLSearchParams(searchParams.toString()));
-    const qs = params.toString();
-    router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+    const params = stripSidebarFilterParams(liveSearchParams(searchParams));
+    commitLiveSearchParams(params);
+    router.replace(hrefFromSearchParams(pathname, params));
   }, [searchParams, pathname, router]);
 
   const onTenantChange = useCallback(
@@ -159,7 +169,7 @@ export default function Sidebar() {
       if (!nextId || nextId === selectedFilterTenantId || tenantPending) return;
       setTenantPending(true);
       try {
-        const params = new URLSearchParams(searchParams.toString());
+        const params = liveSearchParams(searchParams);
         params.delete("salesman");
         params.delete("branch");
         params.delete("productLine");
@@ -171,8 +181,8 @@ export default function Sidebar() {
         } else {
           params.set("tenant", nextId);
         }
-        const qs = params.toString();
-        router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+        commitLiveSearchParams(params);
+        router.replace(hrefFromSearchParams(pathname, params));
         router.refresh();
       } finally {
         setTenantPending(false);

@@ -146,11 +146,13 @@ export default function SidebarFilters({
       label: overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")",
     };
   });
+  const combinedSelected =
+    selectedTenantId === ALL_TENANTS_SELECTION || String(selectedTenantId || "").toLowerCase() === "all";
   const snapshot = {
-    tenantLabel: currentTenant
+    tenantLabel: combinedSelected
+      ? ALL_TENANTS_LABEL
+      : currentTenant
       ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
-      : selectedTenantId === ALL_TENANTS_SELECTION
-        ? ALL_TENANTS_LABEL
       : demoMode
         ? DEMO_COMPANY_NAME
         : "",
@@ -311,11 +313,13 @@ export default function SidebarFilters({
               inline
             />
           </div>
+          {showAllTenants || tenantOptions.length > 1 ? (
           <select
             value={selectedTenantId}
             onChange={(e) => onTenantChange(e.target.value)}
             className="ui-input mb-2"
             title="Tenant"
+            data-testid="sidebar-tenant-select"
           >
             {showAllTenants && !demoMode ? (
               <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option>
@@ -337,6 +341,7 @@ export default function SidebarFilters({
               </option>
             ))}
           </select>
+          ) : null}
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}
