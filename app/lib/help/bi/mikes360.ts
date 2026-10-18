@@ -68,7 +68,7 @@ export const CUSTOMER_360_ARTICLE: HelpArticle = {
           items: [
             "Ask Mike Summary — default prompt “How healthy is {name}, and what should I do next?” Health chips: Healthy, Mixed, Unscored, At risk, Strained, Needs attention.",
             "Follow-up chips: Score and rank · AR overdue · Orders and quotes · What to do next.",
-            "Sales & GP — YTD sales (trend vs LYTD), LYTD sales, YTD GP, Scorecard rank.",
+            "Sales & GP — YTD sales (trend vs LYTD), LYTD sales, and YTD GP all use the same calendar YTD window (Jan 1 through as-of, or the matching prior-year span for LYTD). Invoice counts on those cards match that window. Each card drills to invoices with explicit from/to dates so the drill total equals the card. Scorecard rank still follows the sidebar year range.",
             "Variance — current vs prior-year window. Products they are down on and Product lines they are down on. Filter chips All / Down / Up. Columns: SKU, Line, $ var, % var. Footnote: Line amount · Top downs first · click headers to sort.",
             "Charts — YTD vs LYTD and Open AR aging.",
             "Open AR · Overdue · Open orders · Quotes outstanding.",

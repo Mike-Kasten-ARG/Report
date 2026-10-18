@@ -1,6 +1,6 @@
 import { parseDimensionFilters } from "./dimensionFilters";
 import { applySalesmanScope, parseSalesmanParam, type SalesmanScope } from "./auth/salesmanFilter";
-import { capIsoToNyToday, nyCalendarIso, yoyYearWindow } from "./years";
+import { capIsoToNyToday, explicitDateRange, nyCalendarIso, yoyYearWindow } from "./years";
 
 export function parseYearMonth(request: Request, now = new Date(), scope?: SalesmanScope | null) {
   const { searchParams } = new URL(request.url);
@@ -19,14 +19,19 @@ export function parseYearMonth(request: Request, now = new Date(), scope?: Sales
 
   const yoy = yoyYearWindow(now);
   const today = nyCalendarIso(now);
-  const startDate = validYear
-    ? `${validYear}-${String(validMonth || 1).padStart(2, "0")}-01`
-    : yoy.startDate;
-  const rawEnd = validYear
-    ? validMonth
-      ? new Date(Date.UTC(validYear, validMonth, 0)).toISOString().slice(0, 10)
-      : `${validYear}-12-31`
-    : yoy.endDate;
+  const explicit = explicitDateRange(searchParams.get("from"), searchParams.get("to"), now);
+  const startDate = explicit
+    ? explicit.startDate
+    : validYear
+      ? `${validYear}-${String(validMonth || 1).padStart(2, "0")}-01`
+      : yoy.startDate;
+  const rawEnd = explicit
+    ? explicit.endDate
+    : validYear
+      ? validMonth
+        ? new Date(Date.UTC(validYear, validMonth, 0)).toISOString().slice(0, 10)
+        : `${validYear}-12-31`
+      : yoy.endDate;
   const endDate = capIsoToNyToday(rawEnd || today, now);
 
   const salesmanRaw = parseSalesmanParam(searchParams);

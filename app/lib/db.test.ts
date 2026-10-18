@@ -21,6 +21,18 @@ test("current year without a month still stops at today, not year-end", function
   assert.equal(parsed.endDate, "2026-09-19");
 });
 
+test("explicit from/to honor YTD over the 3-year default and keep salesman", function () {
+  const now = new Date("2026-10-18T16:00:00.000Z");
+  const dated = parseYearMonth(req("from=2026-01-01&to=2026-10-18&salesman=CT"), now);
+  assert.equal(dated.startDate, "2026-01-01");
+  assert.equal(dated.endDate, "2026-10-18");
+  assert.equal(dated.salesman, "CT");
+
+  const vsSidebar = parseYearMonth(req("year=2024&month=3&from=2025-01-01&to=2025-10-18"), now);
+  assert.equal(vsSidebar.startDate, "2025-01-01");
+  assert.equal(vsSidebar.endDate, "2025-10-18");
+});
+
 test("current month filter ends today; prior years keep month/year end", function () {
   const now = new Date("2026-09-19T16:00:00.000Z");
   const sept = parseYearMonth(req("year=2026&month=9"), now);

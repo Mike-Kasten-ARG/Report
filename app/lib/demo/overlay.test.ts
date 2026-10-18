@@ -828,6 +828,35 @@ test("disguised Returns customer filter value maps back to the real name", funct
   assert.equal(resolveInformBuyer(overlaySalesmanName("Pat"), ["Pat", "Lee"]), "Pat");
 });
 
+test("Demo 360 dated invoice drills keep real cust keys and from/to", function () {
+  const real = "M.R. ELECTRIC";
+  const cust = "0002381";
+  const href =
+    "/invoice-dash/drilldown?metric=invoices&cust=" +
+    cust +
+    "&from=2026-01-01&to=2026-10-18";
+  const lytd =
+    "/invoice-dash/drilldown?metric=invoices&cust=" +
+    cust +
+    "&from=2025-01-01&to=2025-10-18";
+  const payload = applyDemoOverlay({
+    identity: { cust: cust, name: real },
+    hrefs: { invoices: href, lytdInvoices: lytd },
+    sales: { ytd: 672000, gp: 80000, invoices: 2, ytdStart: "2026-01-01", ytdEnd: "2026-10-18" },
+  });
+  assert.equal(payload.identity.cust, cust);
+  assert.notEqual(payload.identity.name, real);
+  assert.equal(payload.identity.name, overlayCustomerName(cust));
+  assert.equal(JSON.stringify(payload).indexOf(real), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("cust=" + cust) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("from=2026-01-01") >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("to=2026-10-18") >= 0, true);
+  assert.equal(payload.hrefs.lytdInvoices.indexOf("from=2025-01-01") >= 0, true);
+  assert.equal(payload.sales.ytd, 672000);
+  assert.equal(payload.sales.gp, 80000);
+  assert.equal(payload.sales.invoices, 2);
+});
+
 test("Demo hrefs overlay Returns customer names; 360 and Invoice keys stay real", function () {
   const real = "A ELECTRICAL SUPPLY CORP";
   const payload = applyDemoOverlay({
