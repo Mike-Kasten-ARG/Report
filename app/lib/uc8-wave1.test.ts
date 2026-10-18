@@ -19,6 +19,7 @@ import {
   nteScopeFrag,
   recomputedAvgInvoice,
   recomputedMarginPct,
+  requireTenantScope,
   scopedSql,
 } from "./scope-sql";
 import { applyCombinedUnconverted, COMBINED_UNCONVERTED_SLICES } from "./executiveOverviewMode";
@@ -134,7 +135,8 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
   for (let i = 0; i < files.length; i++) {
     const src = readRepo(files[i]);
     assert.match(src, /nteScopeFrag\(/, files[i]);
-    assert.match(src, /requireApiTenantScope|scopeFromCompanyTag/, files[i]);
+    assert.match(src, /requireApiTenantScope|requireTenantScope/, files[i]);
+    assert.doesNotMatch(src, /scopeFromCompanyTag/, files[i]);
   }
 });
 
@@ -251,7 +253,8 @@ test("Wave 1 combined reports use nteScopeFrag so Combined equals CPG + BF", fun
   for (let i = 0; i < files.length; i++) {
     const src = readRepo(files[i]);
     assert.match(src, /nteScopeFrag\(/, files[i]);
-    assert.match(src, /requireApiTenantScope|scopeFromCompanyTag/, files[i]);
+    assert.match(src, /requireApiTenantScope|requireTenantScope/, files[i]);
+    assert.doesNotMatch(src, /scopeFromCompanyTag/, files[i]);
   }
   const sales = readRepo("app/api/sales/route.ts");
   assert.match(sales, /GROUP BY TRIM\(h\.tenant_id::text\)/);
@@ -350,4 +353,30 @@ test("loadInvoiceSalesmanCatalog is per-tenant and labelled in combined mode", a
   const src = readRepo("app/lib/invoiceSalesmanResolve.ts");
   assert.match(src, /nteScopeFrag\("h", scope\)/);
   assert.match(src, /tenant_tag/);
+});
+
+test("requireTenantScope throws on missing or empty scope and never invents a companyTag fallback", function () {
+  const ok = fixtureScope("single", ["cpg"], { cpg: ["CT"] }, false);
+  assert.equal(requireTenantScope(ok), ok);
+  assert.deepEqual(requireTenantScope(ok).salesmanByTenant.cpg, ["CT"]);
+  assert.throws(
+    function () {
+      requireTenantScope(null);
+    },
+    function (e: unknown) {
+      return e instanceof Error && /empty/i.test((e as Error).message);
+    }
+  );
+  assert.throws(
+    function () {
+      requireTenantScope({ tenants: [], tenantTags: [], mode: "single" } as never);
+    },
+    function (e: unknown) {
+      return e instanceof Error && /empty/i.test((e as Error).message);
+    }
+  );
+  const scopeSql = readRepo("app/lib/scope-sql.ts");
+  assert.match(scopeSql, /export function requireTenantScope/);
+  assert.doesNotMatch(scopeSql, /scopeFromCompanyTag/);
+  assert.doesNotMatch(scopeSql, /tag: "none"/);
 });

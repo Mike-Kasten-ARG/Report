@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   FORBIDDEN_TENANT,
   SELECT_TENANT_API_PATH,
+  canSelectAllTenants,
   matchMembershipTenantSelection,
   requestedSelectTenantValue,
   sanitizeJwtTenantSelection,
@@ -96,6 +97,60 @@ test("jwt update ignores tenantSelection that is not all or a membership uuid", 
   assert.equal(sanitizeJwtTenantSelection("cpg", [CPG, BF], CPG), CPG, "tag is not a jwt selection");
   assert.equal(sanitizeJwtTenantSelection("not-a-uuid", [CPG], CPG), CPG);
   assert.equal(sanitizeJwtTenantSelection("", [CPG], CPG), CPG);
+  assert.equal(
+    sanitizeJwtTenantSelection("all", [CPG], CPG),
+    CPG,
+    "single-membership forged all keeps previous"
+  );
+  assert.equal(
+    sanitizeJwtTenantSelection("all", [CPG, BF], CPG, { isMaster: true }),
+    CPG,
+    "Master forged all keeps previous"
+  );
+  assert.equal(
+    sanitizeJwtTenantSelection("all", [CPG, BF], CPG, { forceDemo: true }),
+    CPG,
+    "Demo forged all keeps previous"
+  );
+  assert.equal(canSelectAllTenants({ membershipCount: 2 }), true);
+  assert.equal(canSelectAllTenants({ membershipCount: 1 }), false);
+  assert.equal(canSelectAllTenants({ membershipCount: 2, isMaster: true }), false);
+  assert.equal(canSelectAllTenants({ membershipCount: 2, forceDemo: true }), false);
+});
+
+test("Master plus forged all is 403 on select-tenant", function () {
+  const denied = validateSelectTenantRequest({
+    requested: "all",
+    memberships: MEMBERSHIPS,
+    isMaster: true,
+  });
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.status, 403);
+    assert.equal(denied.error, FORBIDDEN_TENANT);
+  }
+  const demoDenied = validateSelectTenantRequest({
+    requested: "all",
+    memberships: MEMBERSHIPS,
+    forceDemo: true,
+  });
+  assert.equal(demoDenied.ok, false);
+  const singleDenied = validateSelectTenantRequest({
+    requested: "all",
+    memberships: [{ tenantId: CPG, tenantCompanyTag: "cpg" }],
+  });
+  assert.equal(singleDenied.ok, false);
+  const route = read("app/api/auth/select-tenant/route.ts");
+  assert.match(route, /requested\.toLowerCase\(\) !== "all"/);
+});
+
+test("middleware lets all past the select-tenant gate only for multi non-Master non-Demo", function () {
+  const mw = read("middleware.ts");
+  assert.match(mw, /allowedTenantIds\.length > 1/);
+  assert.match(mw, /!isMaster/);
+  assert.match(mw, /!forceDemo/);
+  assert.match(mw, /allowAllTenants/);
+  assert.doesNotMatch(mw, /!tenantId && tenantSelection\.toLowerCase\(\) !== "all"/);
 });
 
 test("auth.ts jwt callback sanitizes tenantSelection on trigger===update", function () {
@@ -103,6 +158,8 @@ test("auth.ts jwt callback sanitizes tenantSelection on trigger===update", funct
   assert.match(auth, /sanitizeJwtTenantSelection/);
   assert.match(auth, /trigger === "update"/);
   assert.match(auth, /tenantSelection/);
+  assert.match(auth, /isMaster:\s*isMaster/);
+  assert.match(auth, /forceDemo:\s*forceDemo/);
 });
 
 test("requestedSelectTenantValue reads tenantSelection, tenantId, tenant, or tag", function () {

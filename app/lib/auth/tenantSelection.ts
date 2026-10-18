@@ -66,6 +66,15 @@ export function matchMembershipTenantSelection(
   return null;
 }
 
+/** 'all' is only for users with 2+ memberships who are not Master and not Demo. */
+export function canSelectAllTenants(opts: {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  membershipCount: number;
+}): boolean {
+  return !opts.isMaster && !opts.forceDemo && Number(opts.membershipCount) >= 2;
+}
+
 /**
  * Select-tenant server route. Uuid or tag must be in memberships.
  * 'all' is allowed only for multi-tenant, non-Master, non-demo users.
@@ -82,7 +91,7 @@ export function validateSelectTenantRequest(opts: {
     return { ok: false, error: FORBIDDEN_TENANT, status: 403 };
   }
   if (requested.toLowerCase() === ALL_TENANTS_SELECTION) {
-    if (opts.isMaster || opts.forceDemo || memberships.length < 2) {
+    if (!canSelectAllTenants({ isMaster: opts.isMaster, forceDemo: opts.forceDemo, membershipCount: memberships.length })) {
       return { ok: false, error: FORBIDDEN_TENANT, status: 403 };
     }
     return { ok: true, tenantSelection: ALL_TENANTS_SELECTION, tenantId: null, tag: null };
@@ -101,20 +110,32 @@ export function validateSelectTenantRequest(opts: {
 
 /**
  * JWT trigger==='update' defense in depth.
- * Accept only 'all' or a uuid that is in memberships. Tags and foreign ids
- * keep the previous tenantSelection.
+ * Accept only 'all' (2+ memberships, not Master, not Demo) or a uuid that is
+ * in memberships. Tags, foreign ids, and forged 'all' keep the previous value.
  */
 export function sanitizeJwtTenantSelection(
   requested: unknown,
   membershipIds: string[],
-  previous: string | null | undefined
+  previous: string | null | undefined,
+  opts?: { isMaster?: boolean; forceDemo?: boolean }
 ): string | null {
   const prev = str(previous) || null;
   const raw = normalizeTenantSelection(requested);
   if (!raw) return prev;
-  if (raw.toLowerCase() === ALL_TENANTS_SELECTION) return ALL_TENANTS_SELECTION;
-  if (!isUuid(raw)) return prev;
   const ids = Array.isArray(membershipIds) ? membershipIds : [];
+  if (raw.toLowerCase() === ALL_TENANTS_SELECTION) {
+    if (
+      !canSelectAllTenants({
+        isMaster: opts && opts.isMaster,
+        forceDemo: opts && opts.forceDemo,
+        membershipCount: ids.length,
+      })
+    ) {
+      return prev;
+    }
+    return ALL_TENANTS_SELECTION;
+  }
+  if (!isUuid(raw)) return prev;
   for (let i = 0; i < ids.length; i++) {
     if (str(ids[i]) === raw) return raw;
   }
