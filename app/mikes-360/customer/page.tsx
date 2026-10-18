@@ -29,6 +29,7 @@ import {
   Mikes360Header,
   Mikes360Identity,
   Mikes360Loading,
+  Mikes360Retry,
   Mikes360SliceGate,
   Mikes360Trust,
   SliceError,
@@ -37,6 +38,7 @@ import {
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { customer360VarianceApiHref } from "../../lib/mikes360/customerVariance";
+import { presentCustomerScorecard, presentCustomerSales, scorecardLoadFromPayload, salesLoadFromPayload } from "../../lib/mikes360/scorecardLoadState";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
@@ -83,12 +85,21 @@ export default function Customer360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, customer]
   );
-  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
+  const { data, loading, error, filling, fromCache, cachedAt, fetchedAt, retry } = use360Load(
     customer ? "/api/mikes-360/customer" + suffix : ""
   );
 
-  const identity =
-    (data && data.identity) || (customer ? { cust: customer, name: customer, letter: "", letterLabel: "", salesman: "", branch: "" } : null);
+  const identity = data && data.identity;
+  const scorecardView = presentCustomerScorecard({
+    status: customer && loading && !(data && data.identity) ? "loading" : scorecardLoadFromPayload(data),
+    score: data && data.scorecard && data.scorecard.selected && data.scorecard.selected.score != null ? Number(data.scorecard.selected.score) : null,
+    error: data && data.scorecardError,
+  });
+  const salesView = presentCustomerSales({
+    status: customer && loading && !(data && data.salesLoad) ? "loading" : salesLoadFromPayload(data),
+    ytd: data && data.sales ? data.sales.ytd : null,
+    lytd: data && data.sales ? data.sales.lytd : null,
+  });
   const sales = data && data.sales;
   const hrefs = (data && data.hrefs) || {};
   const ar = data && data.ar && data.ar.data;
@@ -102,7 +113,11 @@ export default function Customer360Page() {
     (data && data.scorecard ? buildCustomerDigIn(data.scorecard, filters) : null) ||
     emptyDigIn("Customer", filters);
   const compare = [
-    { name: "Sales", thisSpan: (sales && sales.ytd) || 0, priorSpan: (sales && sales.lytd) || 0 },
+    {
+      name: "Sales",
+      thisSpan: salesView.status === "ready" ? salesView.ytd : null,
+      priorSpan: salesView.status === "ready" ? salesView.lytd : null,
+    },
   ];
 
   return (
@@ -116,12 +131,12 @@ export default function Customer360Page() {
           (query.salesman ? " · " + query.salesman : " · All salesmen") +
           (query.branch ? " · branch " + query.branch : " · All branches")
         }
-        action={identity ? <ScorecardDigIn model={digIn} /> : null}
+        action={identity && scorecardView.status === "scored" ? <ScorecardDigIn model={digIn} /> : null}
       />
 
       <div className="mb-6">
         <Customer360Picker
-          value={(identity && identity.cust) || customer}
+          value={customer || (identity && identity.cust) || ""}
           tenantId={query.tenantId || ""}
           year={query.year || "all"}
           month={query.month || "all"}
@@ -139,16 +154,16 @@ export default function Customer360Page() {
         loading={loading && !data}
         filling={filling}
       />
-      {error && !data ? <Mikes360Error title="Customer 360" error={error} /> : null}
-      {loading && !data ? <Mikes360Loading /> : null}
-      {!identity && !loading ? (
+      {error && !identity ? <Mikes360Error title="Customer 360" error={error} /> : null}
+      {loading && !identity ? <Mikes360Loading /> : null}
+      {!customer && !loading ? (
         <p className="text-m-text-muted">Search a customer # or name to open the 360.</p>
-      ) : identity && data ? (
+      ) : identity ? (
         <>
           <AskMikeSummary
             name={identity.name}
-            letter={identity.letter}
-            score={selected && selected.score != null ? Number(selected.score) : null}
+            letter={scorecardView.status === "scored" || scorecardView.status === "unscored" ? identity.letter : ""}
+            score={scorecardView.showUnscored || scorecardView.status === "error" || scorecardView.status === "loading" ? null : scorecardView.score}
             scoreHref={hrefs.scorecard || "/executive-scorecards/customer"}
             brief={data && data.mikeBrief}
             sources={(data && data.sources) || []}
@@ -164,7 +179,7 @@ export default function Customer360Page() {
               (identity.branch ? " · Branch " + identity.branch : "") +
               (identity.salesman ? " · " + identity.salesman : "")
             }
-            note={identity.letterLabel || undefined}
+            note={scorecardView.status === "scored" || scorecardView.status === "unscored" ? identity.letterLabel || undefined : undefined}
             links={[
               { href: hrefs.invoices, label: "Invoices" },
               { href: hrefs.ar, label: "Open AR" },
@@ -175,64 +190,103 @@ export default function Customer360Page() {
           />
 
           <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales &amp; GP</h2>
+          {salesView.status === "error" || scorecardView.status === "error" ? (
+            <div className="mb-6">
+              <Mikes360Retry
+                label="scorecard"
+                error={(data && (data.scorecardError || data.salesError)) || error}
+                onRetry={retry}
+              />
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
                 title={(sales && sales.salesTitle) || "YTD sales"}
-                value={money(sales && sales.ytd)}
-                trend={trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD")}
+                value={salesView.status === "loading" ? "Loading" : salesView.status === "error" ? "—" : money(salesView.ytd)}
+                subtitlePending={salesView.status === "loading"}
+                trend={salesView.status === "ready" ? trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD") : undefined}
                 trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
                 subtitle={
-                  sales && sales.invoices != null
-                    ? sales.invoices + " invoices" + (sales.currentLabel ? " · " + sales.currentLabel : "")
-                    : sales && sales.currentLabel
-                      ? sales.currentLabel
-                      : "From customer scorecard"
+                  salesView.status === "error"
+                    ? "Couldn't load — Retry"
+                    : salesView.status === "loading"
+                      ? "Loading YTD"
+                    : sales && sales.invoices != null
+                      ? sales.invoices + " invoices" + (sales.currentLabel ? " · " + sales.currentLabel : "")
+                      : sales && sales.currentLabel
+                        ? sales.currentLabel
+                        : "From customer scorecard"
                 }
               />
             </KpiLink>
             <KpiLink href={hrefs.lytdInvoices || hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
                 title={(sales && sales.priorSalesTitle) || "LYTD sales"}
-                value={money(sales && sales.lytd)}
+                value={salesView.status === "loading" ? "Loading" : salesView.status === "error" ? "—" : money(salesView.lytd)}
+                subtitlePending={salesView.status === "loading"}
                 subtitle={
-                  sales && sales.lytdInvoices != null
-                    ? sales.lytdInvoices + " invoices" + (sales.priorLabel ? " · " + sales.priorLabel : "")
-                    : sales && sales.priorLabel
-                      ? sales.priorLabel
-                      : sales && sales.vsLabel
-                        ? "Same span " + sales.vsLabel
-                        : "Last year to date"
+                  salesView.status === "error"
+                    ? "Couldn't load — Retry"
+                    : salesView.status === "loading"
+                      ? "Loading LYTD"
+                    : sales && sales.lytdInvoices != null
+                      ? sales.lytdInvoices + " invoices" + (sales.priorLabel ? " · " + sales.priorLabel : "")
+                      : sales && sales.priorLabel
+                        ? sales.priorLabel
+                        : sales && sales.vsLabel
+                          ? "Same span " + sales.vsLabel
+                          : "Last year to date"
                 }
               />
             </KpiLink>
             <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
                 title={(sales && sales.gpTitle) || "YTD GP"}
-                value={money(sales && sales.gp)}
+                value={salesView.status === "loading" ? "Loading" : salesView.status === "error" ? "—" : money(sales && sales.gp)}
+                subtitlePending={salesView.status === "loading"}
                 subtitle={
-                  sales && sales.gpPct != null
-                    ? sales.gpPct.toFixed(1) + "% of " + ((sales.currentKind || "YTD") + " sales")
-                    : "Gross profit $"
+                  salesView.status === "error"
+                    ? "Couldn't load — Retry"
+                    : sales && sales.gpPct != null
+                      ? sales.gpPct.toFixed(1) + "% of " + ((sales.currentKind || "YTD") + " sales")
+                      : "Gross profit $"
                 }
               />
             </KpiLink>
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/customer"}>
               <KPICard
                 title="Scorecard"
-                value={selected && selected.score != null ? Number(selected.score).toFixed(1) : "—"}
+                value={
+                  scorecardView.status === "loading"
+                    ? "Loading"
+                    : scorecardView.status === "error"
+                      ? "—"
+                      : scorecardView.status === "scored"
+                        ? Number(scorecardView.score).toFixed(1)
+                        : "—"
+                }
+                subtitlePending={scorecardView.status === "loading"}
                 subtitle={
-                  selected && selected.rank != null
-                    ? "Rank " + selected.rank + (data.scorecard && data.scorecard.peers ? " of " + data.scorecard.peers : "")
-                    : data.scorecard && data.scorecard.peers
-                      ? "— of " + data.scorecard.peers
-                      : "Peer rank"
+                  scorecardView.status === "error"
+                    ? "Couldn't load — Retry"
+                    : scorecardView.status === "loading"
+                      ? "Loading peer book"
+                      : scorecardView.status === "unscored"
+                        ? scorecardView.label
+                        : selected && selected.rank != null
+                          ? "Rank " + selected.rank + (data.scorecard && data.scorecard.peers ? " of " + data.scorecard.peers : "")
+                          : data.scorecard && data.scorecard.peers
+                            ? "— of " + data.scorecard.peers
+                            : "Peer rank"
                 }
               />
             </KpiLink>
           </div>
 
           <CustomerVarianceSection
+            enabled={!loading}
+            onRetryCore={retry}
             apiHref={customer360VarianceApiHref(identity.cust || customer)}
             filters={{
               year: query.year,

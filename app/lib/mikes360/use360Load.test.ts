@@ -24,6 +24,9 @@ test("empty Customer 360 URL does not fetch a chooser list", function () {
   assert.match(src, /cachedAt/);
   assert.match(src, /filling/);
   assert.match(src, /setFilling\(false\)/);
+  assert.match(src, /retryNonce/);
+  assert.match(src, /if \(!prev\) return null/);
+  assert.doesNotMatch(src, /entitySelectedOn360Url\(url\) \? \{\} : prev/);
 });
 
 test("entitySelectedOn360Url ignores salesman on customer/vendor list filters", function () {

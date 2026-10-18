@@ -17,6 +17,9 @@ import {
   type CustomerVarianceSoftness,
 } from "./customerVariance";
 
+/** Under the route maxDuration=60. SET LOCAL in the same transaction as the query. */
+export const VARIANCE_STATEMENT_TIMEOUT = "55s";
+
 export type LoadCustomerVarianceOpts = {
   request: Request;
   companyTag: string | null;
@@ -61,23 +64,21 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   const lytdEnd = period.lytdEnd;
   const sql = getSql();
 
-  const rows = await sql`
-    WITH line AS (
+  // Filter nte_invoice_h by tenant + date + cust_num first (existing
+  // nte_invoice_h_tenant_inv_date_idx / nte_invoice_h_tenant_invoice_num_idx),
+  // then join nte_invoice_d (nte_invoice_d_tenant_invoice_idx). SELECT only.
+  // SET LOCAL in the same neon transaction so statement_timeout actually applies.
+  const results = await sql.transaction([
+    sql`SET LOCAL statement_timeout = '55s'`,
+    sql`
+    WITH headers AS (
       SELECT
         h.inv_date::date as inv_date,
         NULLIF(TRIM(h.invoice_num), '') as invoice_num,
-        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), ${customer}) as customer_name,
-        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
-        COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
-        COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
-        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales
-      FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h
-        ON h.invoice_num = d."INVOICE#"
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), ${customer}) as customer_name
+      FROM public.nte_invoice_h h
       WHERE 1=1
-      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
         AND h.inv_date IS NOT NULL
         AND (
           h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
@@ -86,6 +87,22 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         AND LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customer})
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    ),
+    line AS (
+      SELECT
+        h.inv_date,
+        h.invoice_num,
+        h.customer_name,
+        COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
+        COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
+        COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales
+      FROM headers h
+      INNER JOIN public.nte_invoice_d d
+        ON d."INVOICE#" = h.invoice_num
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
         AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
     ),
@@ -115,7 +132,9 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         - COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0)
       ) ASC
     LIMIT 1500
-  `;
+    `,
+  ]);
+  const rows = Array.isArray(results) ? results[1] : [];
 
   const products = Array.isArray(rows) ? rows : [];
   let invoices = 0;
