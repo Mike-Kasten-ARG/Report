@@ -1077,18 +1077,23 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_gl_overview",
-    description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year.",
+    description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlOverview, scoped, "/api/gl/overview");
       if (!result.ok) return result;
       const d = result.data || {};
+      const futureMonths = (d.futureSeries || []).map(function (row: any) {
+        return row.month || row.key;
+      });
       return {
         ok: true,
         data: {
           kpis: d.kpis,
           compare: firstN(d.compare, 8),
+          futureMonths: futureMonths,
+          futureNote: d.futureNote || "",
         },
         sources: [
           source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
