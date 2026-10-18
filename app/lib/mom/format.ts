@@ -13,7 +13,7 @@ export function numOrNull(value: unknown): number | null {
 }
 
 export function formatMoney(value: number | null) {
-  return displayMoney(value, { compact: true, digits: 2 });
+  return displayMoney(value, { compact: true });
 }
 
 export function formatCount(value: number | null) {

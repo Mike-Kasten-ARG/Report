@@ -247,7 +247,7 @@ export default function ProductLine360Page() {
                     <XAxis dataKey="month" tick={TICK} />
                     <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
                     <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
-                    <Bar dataKey="revenue" name="LINE.EXT" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" name="Line Amount" fill="#c2185b" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -304,7 +304,7 @@ export default function ProductLine360Page() {
                 subtitle={
                   returns && returns.kpis && returns.kpis.pctOfSales != null
                     ? Number(returns.kpis.pctOfSales).toFixed(1) + "% of gross sales"
-                    : "QTY.SHP < 0 on this line"
+                    : "Return line amount"
                 }
               />
             </KpiLink>
@@ -387,7 +387,7 @@ export default function ProductLine360Page() {
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
                   { key: "prod", label: "Product" },
-                  { key: "lineExt", label: "LINE.EXT", format: "money" },
+                  { key: "lineExt", label: "Line Amount", format: "money" },
                   { key: "vendor", label: "Vendor" },
                 ]}
                 rows={(invoices && invoices.recent) || []}

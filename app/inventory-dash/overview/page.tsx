@@ -23,19 +23,15 @@ import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
-import { humanizeFieldLabel } from "../../lib/format/labels";
+import { formatShortDate } from "../../lib/format/display";
 import { fmtAcct } from "../../lib/glFormat";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function weekLabel(iso: string) {
-  const parts = String(iso || "").split("-");
-  const month = parseInt(parts[1] || "0", 10);
-  const day = parts[2] || "";
-  return (MONTHS[month - 1] || iso) + " " + day;
+  return formatShortDate(iso, String(iso || ""));
 }
 
 function fmtTurns(value: number | null, infinite: boolean) {
@@ -61,7 +57,7 @@ function RankTable({
       <table className="w-full text-xs min-w-[20rem]">
         <thead>
           <tr className="border-b border-m-border text-m-text-muted">
-            <th className="text-left py-1.5 pr-2 font-medium">{humanizeFieldLabel("OVERALL.RANK")}</th>
+            <th className="text-left py-1.5 pr-2 font-medium">Overall Rank</th>
             <th className="text-right py-1.5 px-2 font-medium">Uniform Demand</th>
             <th className="text-right py-1.5 pl-2 font-medium">Variable Demand</th>
           </tr>
@@ -217,7 +213,7 @@ export default function InventoryOverviewPage() {
             onChange={(v) => setParam("demand", v)}
           />
           <FilterMultiSelect
-            title="Rank"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -228,7 +224,7 @@ export default function InventoryOverviewPage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-6">
-        {query.warehouseLabel} · <AsOfStamp value={data?.asOf} /> · year and month filters do not apply to this snapshot
+        {query.warehouseLabel} · <AsOfStamp value={data?.asOf} /> · Current snapshot; month filter doesn't apply
       </p>
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading ranks, cover, and top SKUs…</p> : null}

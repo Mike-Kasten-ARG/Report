@@ -135,7 +135,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Wrong company. — Check Tenant in Filters. Mike never mixes tenants.",
-            "Filters (N active) after you thought you cleared. — Click Clear filters. Some pages also have local filters (Customer, Vendor, WHSE) that Clear filters does not wipe.",
+            "Filters (N active) after you thought you cleared. — Click Clear filters. Some pages also have local filters (Customer, Vendor, Warehouse) that Clear filters does not wipe.",
             "Salesman list empty after tenant switch. — Wait for / refresh. Lists load for the new tenant.",
             "Numbers look like last year. — Confirm Year is not a closed year, and Month is not still set from a drill.",
             "Inventory did not change when you picked a month. — Expected. Open Data freshness if the as-of date is old.",

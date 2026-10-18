@@ -72,7 +72,7 @@ export default function InventoryValuePage() {
         <h1 className="text-2xl font-bold text-white">Inventory Value</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="Rank"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"

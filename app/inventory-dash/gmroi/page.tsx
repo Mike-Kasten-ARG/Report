@@ -19,7 +19,6 @@ import { GmroiRankGroupChart, GmroiSkuBars, toSkuBarRows } from "../../component
 import KPICard from "../../components/KPICard";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { AsOfStamp } from "../../components/LocalTimestamp";
-import { humanizeFieldLabel } from "../../lib/format/labels";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { fmtDio, fmtGmPct, fmtTurns } from "../../lib/inventoryRatios";
@@ -42,7 +41,7 @@ function RankTable({
       <table className="w-full text-xs min-w-[20rem]">
         <thead>
           <tr className="border-b border-m-border text-m-text-muted">
-            <th className="text-left py-1.5 pr-2 font-medium">{humanizeFieldLabel("OVERALL.RANK")}</th>
+            <th className="text-left py-1.5 pr-2 font-medium">Overall Rank</th>
             <th className="text-right py-1.5 px-2 font-medium">Uniform Demand</th>
             <th className="text-right py-1.5 pl-2 font-medium">Variable Demand</th>
           </tr>
@@ -156,8 +155,8 @@ export default function InventoryGmroiPage() {
   }
 
   const skuCols = [
-    { key: "prod", label: "PROD#" },
-    { key: "rank", label: "Rank" },
+    { key: "prod", label: "Product" },
+    { key: "rank", label: "Overall Rank" },
     { key: "vendor", label: "Vendor" },
     { key: "value", label: "Stock $", format: (v: any) => compactMoney(Number(v || 0)) },
     { key: "gp12w", label: "12w GP $", format: (v: any) => compactMoney(Number(v || 0)) },
@@ -189,7 +188,7 @@ export default function InventoryGmroiPage() {
         <h1 className="text-2xl font-bold text-white">GMROI / Turns</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="Rank"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -243,7 +242,7 @@ export default function InventoryGmroiPage() {
         </div>
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        {query.rankLabel} · {query.lineLabel} · <AsOfStamp value={data?.asOf} /> · year and month filters do not apply
+        {query.rankLabel} · {query.lineLabel} · <AsOfStamp value={data?.asOf} /> · Current snapshot; month filter doesn't apply
       </p>
 
       <div className="bg-m-card rounded-lg p-4 border border-m-border mb-6">
@@ -261,7 +260,7 @@ export default function InventoryGmroiPage() {
         <KPICard
           title="Inventory turns"
           value={fmtTurns(kpis.turns, Boolean(kpis.turnsInfinite))}
-          subtitle="Same as Overview: 12-week LINE.EXT × 52/12 ÷ stock value"
+          subtitle="Same as Overview: 12-week sales × 52/12 ÷ stock value"
           drilldown={{ dash: "inventory", metric: "invTurns" }}
         />
         <KPICard

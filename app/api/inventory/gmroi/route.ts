@@ -10,7 +10,7 @@ export const maxDuration = 60;
 export const runtime = "nodejs";
 
 const EXPORT_COLUMNS = [
-  { key: "prod", label: "PROD#" },
+  { key: "prod", label: "Product" },
   { key: "warehouses", label: "Warehouse" },
   { key: "rank", label: "Overall rank" },
   { key: "vendor", label: "Primary vendor" },

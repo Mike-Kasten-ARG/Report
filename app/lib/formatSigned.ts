@@ -44,7 +44,8 @@ export function formatSignedMoney(value: unknown, opts?: { compact?: boolean; di
   if (compact) {
     let body = "$" + groupInt(abs);
     if (abs >= 1000000) body = "$" + (abs / 1000000).toFixed(2) + "M";
-    else if (abs >= 1000) body = "$" + (abs / 1000).toFixed(0) + "K";
+    else if (abs >= 10000) body = "$" + (abs / 1000).toFixed(0) + "K";
+    else body = "$" + groupInt(abs);
     return neg ? "−" + body : body;
   }
   const body = "$" + groupFixed(abs, digits);

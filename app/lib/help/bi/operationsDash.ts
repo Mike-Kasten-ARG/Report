@@ -97,7 +97,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Fill & Rates error banner. — Retry; confirm year/month. Then open Invoice Overview to confirm the tenant has shipments.",
-            "Backorder table truncated. — Narrow WHSE or writer.",
+            "Backorder table truncated. — Narrow warehouse or writer.",
             "Tab missing. — Operations Dash is a User Master grant.",
           ],
         },

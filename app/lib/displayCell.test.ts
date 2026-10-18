@@ -24,5 +24,9 @@ test("wrong/raw labels become human headers", function () {
   assert.equal(displayLabel("WRITER.NAME"), "Writer");
   assert.equal(displayLabel("YEARMONTH"), "Month");
   assert.equal(displayLabel("PRIMARY.VENDOR"), "Primary Vendor");
+  assert.equal(displayLabel("OVERALL.RANK"), "Overall Rank");
+  assert.equal(displayLabel("LINE.EXT"), "Line Amount / Sales");
+  assert.equal(displayLabel("LINE.NET.GP"), "Gross Profit");
+  assert.equal(displayLabel("QTY.SHP"), "Qty Shipped");
   assert.equal(displayLabel("Customer"), "Customer");
 });

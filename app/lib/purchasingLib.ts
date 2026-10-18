@@ -22,8 +22,8 @@ import {
 } from "./purchasingQuery";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
-function todoNote(todos: string[]) {
-  return todos.length ? "Some purchasing numbers are unavailable for this company." : "";
+function todoNote(_todos: string[]) {
+  return "";
 }
 
 function hIdent(schema, field: string) {
@@ -429,9 +429,7 @@ export async function loadPurchasingOverview(q, opts?) {
       windows: { ...windows, asOf },
       catalogs: emptyCatalogs(),
       todos,
-      ruleNote:
-        "Open POs are still-open purchase orders. Year-to-date ordered uses PO date; year-to-date received uses receipts. Salesman is ignored. " +
-        todoNote(todos),
+      ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
       kpiLabel: q.kpiLabel,
       vsLabel: q.vsLabel,
       kpis: {
@@ -549,9 +547,7 @@ export async function loadPurchasingOverview(q, opts?) {
       warehouses: uniqueSorted(labels(catalogRows, "whse")),
     },
     todos,
-    ruleNote:
-      "Open POs are still-open purchase orders. Year-to-date ordered uses PO date; year-to-date received uses receipts. Salesman is ignored. " +
-      todoNote(todos),
+    ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
     kpiLabel: q.kpiLabel,
     vsLabel: q.vsLabel,
     kpis: {

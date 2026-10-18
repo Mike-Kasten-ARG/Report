@@ -32,7 +32,7 @@ export async function GET(request: Request) {
       filenameBase: "inventory-shorts",
       sheetName: "Inventory Shorts",
       columns: [
-        { key: "prod", label: "PROD#" },
+        { key: "prod", label: "Product" },
         { key: "warehouses", label: "Warehouse" },
         { key: "rank", label: "Overall rank" },
         { key: "vendor", label: "Primary vendor" },

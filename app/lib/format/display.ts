@@ -45,10 +45,15 @@ export const MONTH_LONG = [
 
 export type MoneyStyle = "signed" | "accounting";
 
+/** Compact K/M starts here so values like $1,457 stay readable. */
+export const COMPACT_MONEY_THRESHOLD = 10000;
+
+export const UNAVAILABLE_LABEL = "Not available";
+
 export type MoneyOpts = {
   style?: MoneyStyle;
   compact?: boolean;
-  /** Exact money defaults to 2. Compact under-$1k defaults to 0. */
+  /** Exact money defaults to 2. Compact K/M defaults to 0 for K and 2 for M. */
   digits?: number;
   empty?: string;
 };
@@ -107,8 +112,8 @@ export function formatMoney(value: unknown, opts?: MoneyOpts): string {
     const kDigits = opts.digits != null ? opts.digits : 0;
     const mDigits = opts.digits != null ? opts.digits : 2;
     if (abs >= 1000000) return withMoneySign(n, moneyBody(abs / 1000000, mDigits) + "M", style);
-    if (abs >= 1000) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
-    return withMoneySign(n, moneyBody(abs, 0), style);
+    if (abs >= COMPACT_MONEY_THRESHOLD) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
+    return withMoneySign(n, moneyBody(abs, kDigits), style);
   }
   const digits = opts && opts.digits != null ? opts.digits : 2;
   return withMoneySign(n, moneyBody(abs, digits), style);
@@ -317,6 +322,17 @@ export function formatMonth(value: unknown, empty = "—"): string {
     return text ? text : empty;
   }
   return monthName(parts.month) + " " + String(parts.year);
+}
+
+/** Aug 24 — short axis / sparkline date, never a raw Date.toString() dump. */
+export function formatShortDate(value: unknown, empty = "—"): string {
+  const parts = parseDateParts(value);
+  if (!parts || parts.day == null) {
+    if (parts) return monthName(parts.month);
+    const text = String(value == null ? "" : value).trim();
+    return text ? text : empty;
+  }
+  return monthName(parts.month) + " " + Number(parts.day);
 }
 
 export function formatDate(value: unknown, empty = "—"): string {

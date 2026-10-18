@@ -21,7 +21,8 @@ test("near-zero money never shows --0 or -$0", function () {
 test("negative money uses accounting parentheses", function () {
   assert.equal(formatSignedMoney(-1234.5), "($1,234.50)");
   assert.equal(formatSignedMoney(1234.5), "$1,234.50");
-  assert.equal(formatSignedMoney(-1500, { compact: true }), "−$2K");
+  assert.equal(formatSignedMoney(-1500, { compact: true }), "−$1,500");
+  assert.equal(formatSignedMoney(25000, { compact: true }), "$25K");
   assert.ok(!formatSignedMoney(-42.1).includes("--"));
   assert.ok(!formatSignedMoney(-42.1).includes("$-"));
 });

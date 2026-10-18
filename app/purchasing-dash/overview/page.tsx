@@ -18,24 +18,24 @@ import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { UiError } from "../../components/UiStates";
-import { formatMonth } from "../../lib/format/display";
+import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function pctLabel(rate: any) {
-  if (rate == null || !Number.isFinite(rate)) return "—";
+  if (rate == null || !Number.isFinite(rate)) return UNAVAILABLE_LABEL;
   return (rate * 100).toFixed(1) + "%";
 }
 
 function kpiMoney(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactMoney(Number(value));
 }
 
 function kpiCount(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactCount(Number(value));
 }
 
@@ -147,7 +147,7 @@ export default function PurchasingOverviewPage() {
       </div>
       <DataTimestamp
         asOf={windows.asOf}
-        extra="Sidebar year/month drive YTD/MTD ordered and received. Branch applies; salesman is ignored."
+        extra="Year and month set ordered and received totals. Branch applies."
       />
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
@@ -162,7 +162,7 @@ export default function PurchasingOverviewPage() {
         <KPICard
           title="Open PO $"
           value={kpiMoney(kpis.openPoValue)}
-          subtitle="open_value > 0 and/or status"
+          subtitle="Still open or not marked closed"
           drilldown={{ dash: "purchasing", metric: "poOpenValue" }}
         />
         <KPICard

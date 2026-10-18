@@ -31,8 +31,8 @@ export async function GET(request: Request) {
         filenameBase: "ops-warehouse-exceptions",
         sheetName: "Ops Warehouse Exceptions",
         columns: [
-          { key: "prod", label: "PROD#" },
-          { key: "warehouse", label: "WHSE" },
+          { key: "prod", label: "Product" },
+          { key: "warehouse", label: "Warehouse" },
           { key: "rank", label: "Overall rank" },
           { key: "oh", label: "On hand", format: "number" },
           { key: "committed", label: "Committed", format: "number" },
@@ -40,12 +40,12 @@ export async function GET(request: Request) {
           { key: "avail", label: "Available", format: "number" },
           { key: "ordered", label: "Qty ordered (90d)", format: "number" },
           { key: "shipped", label: "Qty shipped (90d)", format: "number" },
-          { key: "bo", label: "QTY.BO (90d)", format: "number" },
+          { key: "bo", label: "Qty backordered (90d)", format: "number" },
           { key: "shortQty", label: "Short vs avail", format: "number" },
           { key: "reason", label: "Reason" },
         ],
         rows: rows,
-        note: "Exception SKUs invoiced in the last 90 days (within the sidebar window) with OH=0, avail<=0, or backorder qty above available. Stock is nte_inventory_status as-of.",
+        note: "Exception SKUs invoiced in the last 90 days (within the sidebar window) with on hand 0, available ≤ 0, or backorder qty above available. Stock is the current inventory snapshot.",
       });
     }
 

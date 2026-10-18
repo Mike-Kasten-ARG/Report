@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import ChartContainer from "./ChartContainer";
 import { compactCount } from "./OpenOrderControls";
+import { formatMonth } from "../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -37,7 +38,12 @@ export default function OpsOverviewCharts({
             <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={rates} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+              <LineChart
+                data={(rates || []).map(function (row) {
+                  return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                })}
+                margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+              >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis dataKey="yearmonth" tick={TICK} />
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
@@ -59,7 +65,12 @@ export default function OpsOverviewCharts({
               <p className="text-sm text-m-text-muted">No open orders for this filter.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={orderAge} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={(orderAge || []).map(function (row) {
+                    return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                  })}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} />
@@ -76,7 +87,12 @@ export default function OpsOverviewCharts({
               <p className="text-sm text-m-text-muted">No invoices for this filter.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={invoices} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <AreaChart
+                  data={(invoices || []).map(function (row) {
+                    return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                  })}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+                >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} tickFormatter={(v) => compactCount(Number(v))} />

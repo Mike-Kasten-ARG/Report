@@ -4,7 +4,24 @@ import path from "node:path";
 import { test } from "node:test";
 
 const ROOT = process.cwd();
-const FORBIDDEN = [/nte_invoice_h/i, /nte_so_h/i, /Power BI/i];
+const FORBIDDEN = [
+  /TODO\(backend\)/i,
+  /nte_invoice_h/i,
+  /nte_invoice_d/i,
+  /nte_so_h/i,
+  /nte_po_h/i,
+  /nte_po_d/i,
+  /nte_po_receipts/i,
+  /NTE_INVENTORY/i,
+  /Power BI/i,
+  /WRITER\.NAME/,
+  /YEARMONTH/,
+  /OVERALL\.RANK/,
+  /LINE\.EXT/,
+  /LINE\.NET\.GP/,
+  /QTY\.SHP/,
+  /PROD#/,
+];
 
 function shouldScan(rel: string): boolean {
   if (rel.indexOf(".test.") >= 0) return false;
@@ -29,7 +46,7 @@ function walk(dir: string, out: string[]) {
   }
 }
 
-test("customer-facing source does not mention nte_invoice_h, nte_so_h, or Power BI", function () {
+test("customer-facing source does not mention backend tables, TODO notes, or raw field keys", function () {
   const files: string[] = [];
   walk(path.join(ROOT, "app"), files);
   assert.ok(files.length > 20, "expected to scan customer-facing files");

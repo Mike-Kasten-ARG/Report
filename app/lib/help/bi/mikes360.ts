@@ -69,7 +69,7 @@ export const CUSTOMER_360_ARTICLE: HelpArticle = {
             "Ask Mike Summary — default prompt “How healthy is {name}, and what should I do next?” Health chips: Healthy, Mixed, Unscored, At risk, Strained, Needs attention.",
             "Follow-up chips: Score and rank · AR overdue · Orders and quotes · What to do next.",
             "Sales & GP — YTD sales (trend vs LYTD), LYTD sales, YTD GP, Scorecard rank.",
-            "Variance — current vs prior-year window. Products they are down on and Product lines they are down on. Filter chips All / Down / Up. Columns: SKU, Line, $ var, % var. Footnote: LINE.EXT · Top downs first · click headers to sort.",
+            "Variance — current vs prior-year window. Products they are down on and Product lines they are down on. Filter chips All / Down / Up. Columns: SKU, Line, $ var, % var. Footnote: Line amount · Top downs first · click headers to sort.",
             "Charts — YTD vs LYTD and Open AR aging.",
             "Open AR · Overdue · Open orders · Quotes outstanding.",
             "Tables — recent invoices, open orders, quotes, scorecard drivers (Dragging the mix / Lifting the mix).",

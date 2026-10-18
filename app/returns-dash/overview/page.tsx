@@ -19,24 +19,24 @@ import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
-import { formatMonth } from "../../lib/format/display";
+import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function pctLabel(rate: any) {
-  if (rate == null || !Number.isFinite(rate)) return "—";
+  if (rate == null || !Number.isFinite(rate)) return UNAVAILABLE_LABEL;
   return (rate * 100).toFixed(1) + "%";
 }
 
 function kpiMoney(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactMoney(Number(value));
 }
 
 function kpiCount(value: any) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactCount(Number(value));
 }
 
@@ -206,7 +206,7 @@ export default function ReturnsOverviewPage() {
         <KPICard
           title="Return GP $"
           value={kpiMoney(kpis.returnGp)}
-          subtitle="Abs LINE.NET.GP$"
+          subtitle="Absolute gross profit on return lines"
           drilldown={{ dash: "returns", metric: "returnGp" }}
         />
         <KPICard

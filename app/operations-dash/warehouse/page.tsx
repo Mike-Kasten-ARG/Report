@@ -116,7 +116,7 @@ export default function OpsWarehousePage() {
                 <YAxis yAxisId="right" orientation="right" tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip />
                 <Legend />
-                <Bar yAxisId="left" dataKey="boQty" name="QTY.BO" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                <Bar yAxisId="left" dataKey="boQty" name="Qty Backordered" fill="#c2185b" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="left" dataKey="oh" name="OH" fill="#60a5fa" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="left" dataKey="committed" name="Committed" fill="#a78bfa" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="right" dataKey="fill" name="Fill %" fill="#22c55e" radius={[4, 4, 0, 0]} />
@@ -134,13 +134,13 @@ export default function OpsWarehousePage() {
           <DataTable
             pageSize={15}
             columns={[
-              { key: "prod", label: "PROD#" },
-              { key: "warehouse", label: "WHSE" },
-              { key: "rank", label: "Rank" },
+              { key: "prod", label: "Product" },
+              { key: "warehouse", label: "Warehouse" },
+              { key: "rank", label: "Overall Rank" },
               { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
               { key: "avail", label: "Avail", format: (v) => compactQty(Number(v || 0)) },
               { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },
-              { key: "bo", label: "QTY.BO", format: (v) => compactQty(Number(v || 0)) },
+              { key: "bo", label: "Qty Backordered", format: (v) => compactQty(Number(v || 0)) },
               { key: "shortQty", label: "Short", format: (v) => compactQty(Number(v || 0)) },
               { key: "reason", label: "Reason" },
             ]}
@@ -154,18 +154,18 @@ export default function OpsWarehousePage() {
           title="Aging exceptions — open BO still short vs stock"
           loading={!!filling && !(data?.aging || []).length}
         >
-          <p className="text-[10px] text-m-text-muted mb-2">Live SO lines with QTY.BO, age ≥ 14 days, and inventory still OH=0 or avail≤0.</p>
+          <p className="text-[10px] text-m-text-muted mb-2">Open sales-order lines with backordered quantity, age ≥ 14 days, and inventory still on hand 0 or available ≤ 0.</p>
           {!(data?.aging || []).length ? (
             <p className="text-sm text-m-text-muted">No aged short backorders.</p>
           ) : (
             <DataTable
               pageSize={10}
               columns={[
-                { key: "orderNum", label: "ORD#" },
-                { key: "prod", label: "PROD#" },
-                { key: "warehouse", label: "WHSE" },
+                { key: "orderNum", label: "Order" },
+                { key: "prod", label: "Product" },
+                { key: "warehouse", label: "Warehouse" },
                 { key: "orderAge", label: "Age", format: (v) => Number(v || 0).toFixed(0) },
-                { key: "bo", label: "QTY.BO", format: (v) => compactQty(Number(v || 0)) },
+                { key: "bo", label: "Qty Backordered", format: (v) => compactQty(Number(v || 0)) },
                 { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
                 { key: "avail", label: "Avail", format: (v) => compactQty(Number(v || 0)) },
                 { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },

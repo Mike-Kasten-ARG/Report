@@ -98,7 +98,7 @@ export default function InventoryShortsPage() {
         <h1 className="text-2xl font-bold text-white">Inventory Shorts</h1>
         <div className="flex flex-wrap items-end gap-3">
           <FilterMultiSelect
-            title="Rank"
+            title="Overall Rank"
             values={query.ranks}
             options={catalogs.ranks || []}
             allLabel="All ranks"
@@ -233,9 +233,9 @@ export default function InventoryShortsPage() {
           filename="inventory-shorts"
           pageSize={20}
           columns={[
-            { key: "prod", label: "PROD#" },
-            { key: "warehouses", label: "WHSE" },
-            { key: "rank", label: "Rank" },
+            { key: "prod", label: "Product" },
+            { key: "warehouses", label: "Warehouse" },
+            { key: "rank", label: "Overall Rank" },
             { key: "vendor", label: "Vendor" },
             { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
             { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },
@@ -258,8 +258,8 @@ export default function InventoryShortsPage() {
           <DataTable
             pageSize={8}
             columns={[
-              { key: "prod", label: "PROD#" },
-              { key: "rank", label: "Rank" },
+              { key: "prod", label: "Product" },
+              { key: "rank", label: "Overall Rank" },
               { key: "vendor", label: "Vendor" },
               { key: "avgWeekly", label: "Avg wk", format: (v) => Number(v || 0).toFixed(2) },
               { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },
@@ -273,8 +273,8 @@ export default function InventoryShortsPage() {
           <DataTable
             pageSize={8}
             columns={[
-              { key: "prod", label: "PROD#" },
-              { key: "rank", label: "Rank" },
+              { key: "prod", label: "Product" },
+              { key: "rank", label: "Overall Rank" },
               { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
               {
                 key: "weeksCover",

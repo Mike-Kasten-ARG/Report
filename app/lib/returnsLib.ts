@@ -21,8 +21,8 @@ import {
   uniqueSorted,
 } from "./returnsQuery";
 
-function todoNote(todos: string[]) {
-  return todos.length ? "Return reason codes are not available on this book." : "";
+function todoNote(_todos: string[]) {
+  return "";
 }
 
 function sortRows(rows: any[], sortRaw: string | null) {
