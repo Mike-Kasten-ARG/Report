@@ -202,7 +202,9 @@ export default function Customer360Page() {
                 subtitle={
                   selected && selected.rank != null
                     ? "Rank " + selected.rank + (data.scorecard && data.scorecard.peers ? " of " + data.scorecard.peers : "")
-                    : "Peer rank"
+                    : data.scorecard && data.scorecard.peers
+                      ? "— of " + data.scorecard.peers
+                      : "Peer rank"
                 }
               />
             </KpiLink>
