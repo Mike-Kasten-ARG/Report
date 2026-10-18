@@ -627,6 +627,43 @@ function sortSql(key: string) {
   return "open_value";
 }
 
+/** Full-set header totals. Aggregate subquery has no LIMIT and no DISTINCT OVER. */
+export function buildPurchasingScopedListSql(opts) {
+  const sumAlias = opts.sumAlias || "amount_sum";
+  const distinctPo = opts.distinctPo !== false;
+  return (
+    "WITH scoped AS (SELECT " +
+    opts.selectList +
+    " FROM " +
+    opts.fromSql +
+    ") SELECT scoped.*, agg.total_rows, agg." +
+    sumAlias +
+    ", agg.po_count FROM scoped CROSS JOIN (" +
+    "SELECT COUNT(*)::int as total_rows, " +
+    (opts.sumExpr ? "COALESCE(SUM(" + opts.sumExpr + "), 0)" : "NULL") +
+    " as " +
+    sumAlias +
+    ", " +
+    (distinctPo ? "COUNT(DISTINCT NULLIF(TRIM(po_num), ''))" : "COUNT(*)") +
+    " as po_count FROM scoped) agg ORDER BY " +
+    opts.orderBy +
+    " LIMIT " +
+    opts.limit
+  );
+}
+
+export function buildReceiptsListSql(opts) {
+  return buildPurchasingScopedListSql({
+    fromSql: "public.nte_po_receipts r WHERE " + (opts.whereSql || "1=1"),
+    selectList: opts.selectList,
+    sumExpr: opts.sumExpr,
+    sumAlias: "received_sum",
+    distinctPo: opts.distinctPo,
+    orderBy: "rec_date DESC NULLS LAST",
+    limit: opts.limit || RECEIPT_ROW_MAX,
+  });
+}
+
 export async function loadOpenPos(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
@@ -635,7 +672,7 @@ export async function loadOpenPos(q) {
       todos,
       catalogs: emptyCatalogs(),
       rows: [],
-      totals: { matching: 0, loaded: 0, openValue: null },
+      totals: { matching: 0, loaded: 0, openValue: null, poCount: 0 },
       detail: null,
       ruleNote: todoNote(todos),
     };
@@ -658,25 +695,22 @@ export async function loadOpenPos(q) {
   }
   const sortKey = openSortKey(q.sort);
   const sortDir = openSortDir(q.sort);
-  const listSql =
-    "SELECT " +
-    bits.select +
-    ", COUNT(*) OVER() as total_rows FROM public.nte_po_h h WHERE " +
-    openPred +
-    filt.sql +
-    dateFilter +
-    " ORDER BY " +
-    sortSql(sortKey) +
-    " " +
-    sortDir +
-    " NULLS LAST LIMIT " +
-    OPEN_ROW_MAX;
+  const listSql = buildPurchasingScopedListSql({
+    fromSql: "public.nte_po_h h WHERE " + openPred + filt.sql + dateFilter,
+    selectList: bits.select,
+    sumExpr: schema.h.openValue ? "open_value" : null,
+    sumAlias: "open_sum",
+    distinctPo: Boolean(bits.poCol),
+    orderBy: sortSql(sortKey) + " " + sortDir + " NULLS LAST",
+    limit: OPEN_ROW_MAX,
+  });
   const rows = await runSql(listSql, params);
   const matching = rows[0] ? num(rows[0].total_rows) : 0;
+  const openSum = rows[0] ? numOrNull(rows[0].open_sum) : null;
+  const poCount = rows[0] ? num(rows[0].po_count) : 0;
   const out: any[] = [];
-  let openSum = 0;
   for (let i = 0; i < rows.length; i++) {
-    const row = {
+    out.push({
       poNum: text(rows[i].po_num),
       vendor: text(rows[i].vendor, "Unknown"),
       buyer: text(rows[i].buyer),
@@ -688,9 +722,7 @@ export async function loadOpenPos(q) {
       openValue: numOrNull(rows[i].open_value),
       status: text(rows[i].status),
       ageDays: numOrNull(rows[i].age_days),
-    };
-    openSum += num(row.openValue);
-    out.push(row);
+    });
   }
 
   const catalogSql =
@@ -717,7 +749,12 @@ export async function loadOpenPos(q) {
       warehouses: uniqueSorted(labels(catalogs, "whse")),
     },
     rows: out,
-    totals: { matching, loaded: out.length, openValue: schema.h.openValue ? openSum : null },
+    totals: {
+      matching,
+      loaded: out.length,
+      openValue: schema.h.openValue ? openSum : null,
+      poCount,
+    },
     detail,
     ruleNote:
       "Open purchase orders are still open or not marked closed, complete, or cancelled. " + todoNote(todos),
@@ -852,8 +889,7 @@ async function loadReceiptRows(schema, opts) {
     parts.push("TRIM(r.tenant_id::text) = $" + n);
     params.push(tag);
   }
-  const sqlTextQuery =
-    "SELECT " +
+  const selectList =
     (recDate ? sqlDate(recDate) + "::text" : "NULL") +
     " as rec_date, " +
     (recPo ? recPo + " as po_num" : "NULL as po_num") +
@@ -872,11 +908,14 @@ async function loadReceiptRows(schema, opts) {
     " as branch, " +
     (whse ? sqlWhse(whse) : "'Unknown'") +
     " as whse, " +
-    (ap ? ap + " as ap_invoice" : "NULL as ap_invoice") +
-    ", COUNT(*) OVER() as total_rows FROM public.nte_po_receipts r WHERE " +
-    parts.join(" AND ") +
-    " ORDER BY rec_date DESC NULLS LAST LIMIT " +
-    opts.limit;
+    (ap ? ap + " as ap_invoice" : "NULL as ap_invoice");
+  const sqlTextQuery = buildReceiptsListSql({
+    selectList: selectList,
+    whereSql: parts.join(" AND "),
+    sumExpr: extAmt ? "ext" : null,
+    distinctPo: Boolean(recPo),
+    limit: opts.limit,
+  });
   const rows = await runSql(sqlTextQuery, params);
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -892,6 +931,8 @@ async function loadReceiptRows(schema, opts) {
       whse: text(rows[i].whse, "Unknown"),
       apInvoice: text(rows[i].ap_invoice),
       totalRows: num(rows[i].total_rows),
+      receivedSum: numOrNull(rows[i].received_sum),
+      poCount: num(rows[i].po_count),
     });
   }
   return out;
@@ -909,7 +950,7 @@ export async function loadReceipts(q) {
       kpis: { mtdCount: null, mtdValue: null, ytdCount: null, ytdValue: null, distinctPos: null, avgLeadDays: null },
       monthly: [],
       rows: [],
-      totals: { matching: 0, loaded: 0 },
+      totals: { matching: 0, loaded: 0, totalValue: null, poCount: 0 },
       ruleNote: todoNote(todos),
     };
   }
@@ -921,6 +962,8 @@ export async function loadReceipts(q) {
   const mtd = executiveWindows(q.year, q.month);
   const rows = await loadReceiptRows(schema, { q: q, limit: RECEIPT_ROW_MAX, kpiStart: q.yearInUrl ? q.startDate : mtd.ytdStart, kpiEnd: q.yearInUrl ? q.endDate : mtd.ytdEnd });
   const matching = rows[0] ? rows[0].totalRows : 0;
+  const receivedSum = rows[0] ? rows[0].receivedSum : null;
+  const poCount = rows[0] ? rows[0].poCount : 0;
 
   async function spanAgg(start: string, end: string) {
     if (!recDate) return { count: null, value: null, pos: null };
@@ -1043,7 +1086,7 @@ export async function loadReceipts(q) {
     },
     monthly,
     rows,
-    totals: { matching, loaded: rows.length },
+    totals: { matching, loaded: rows.length, totalValue: recAmt ? receivedSum : null, poCount },
     ruleNote: "Receipt rows from posted purchase-order receipts. " + todoNote(todos),
   };
 }
@@ -1252,13 +1295,13 @@ export async function loadLateInbound(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   if (!schema.hasHeader) {
-    return { todos, rows: [], catalogs: emptyCatalogs(), totals: { matching: 0, loaded: 0, openValue: null }, ruleNote: todoNote(todos) };
+    return { todos, rows: [], catalogs: emptyCatalogs(), totals: { matching: 0, loaded: 0, openValue: null, poCount: 0 }, ruleNote: todoNote(todos) };
   }
   const dueCol = dueDateSql(schema);
   const dateCol = hIdent(schema, "poDate");
   if (!dueCol && !dateCol) {
     todos.push("TODO(backend): no request/est_del/po_date on nte_po_h; late inbound is empty.");
-    return { todos, rows: [], catalogs: emptyCatalogs(), totals: { matching: 0, loaded: 0, openValue: null }, ruleNote: todoNote(todos) };
+    return { todos, rows: [], catalogs: emptyCatalogs(), totals: { matching: 0, loaded: 0, openValue: null, poCount: 0 }, ruleNote: todoNote(todos) };
   }
   const bits = headerSelectList(schema);
   const openPred = openPredicate(schema);
@@ -1266,24 +1309,22 @@ export async function loadLateInbound(q) {
   const latePred = dueCol
     ? dueCol + " < CURRENT_DATE"
     : sqlDate(dateCol) + " < (CURRENT_DATE - " + AGED_OPEN_DAYS + ")";
-  const sqlTextQuery =
-    "SELECT " +
-    bits.select +
-    ", COUNT(*) OVER() as total_rows FROM public.nte_po_h h WHERE " +
-    openPred +
-    " AND (" +
-    latePred +
-    ")" +
-    filt.sql +
-    " ORDER BY due_date ASC NULLS LAST, age_days DESC NULLS LAST LIMIT " +
-    LATE_ROW_MAX;
+  const sqlTextQuery = buildPurchasingScopedListSql({
+    fromSql: "public.nte_po_h h WHERE " + openPred + " AND (" + latePred + ")" + filt.sql,
+    selectList: bits.select,
+    sumExpr: schema.h.openValue ? "open_value" : null,
+    sumAlias: "open_sum",
+    distinctPo: Boolean(bits.poCol),
+    orderBy: "due_date ASC NULLS LAST, age_days DESC NULLS LAST",
+    limit: LATE_ROW_MAX,
+  });
   const rows = await runSql(sqlTextQuery, filt.params);
   const matching = rows[0] ? num(rows[0].total_rows) : 0;
+  const openSum = rows[0] ? numOrNull(rows[0].open_sum) : null;
+  const poCount = rows[0] ? num(rows[0].po_count) : 0;
   const out: any[] = [];
-  let openSum = 0;
   for (let i = 0; i < rows.length; i++) {
     const openValue = numOrNull(rows[i].open_value);
-    openSum += num(openValue);
     out.push({
       poNum: text(rows[i].po_num),
       vendor: text(rows[i].vendor, "Unknown"),
@@ -1356,7 +1397,12 @@ export async function loadLateInbound(q) {
       buyers: uniqueSorted(labels(out, "buyer")),
       warehouses: uniqueSorted(labels(out, "whse")),
     },
-    totals: { matching, loaded: out.length, openValue: schema.h.openValue ? openSum : null },
+    totals: {
+      matching,
+      loaded: out.length,
+      openValue: schema.h.openValue ? openSum : null,
+      poCount,
+    },
     ruleNote:
       "Late inbound is still-open POs past the requested or estimated date, or aged past " +
       AGED_OPEN_DAYS +
@@ -1367,31 +1413,15 @@ export async function loadLateInbound(q) {
 
 /** Full-set totals without DISTINCT window aggregates (Postgres rejects those). */
 export function buildOrderedPosListSql(opts) {
-  const selectList = opts.selectList;
-  const filtSql = opts.filtSql || "";
-  const dateFilter = opts.dateFilter || "";
-  const sortKey = opts.sortKey || "open_value";
-  const sortDir = opts.sortDir || "DESC";
-  const sumExpr = opts.sumExpr;
-  const distinctPo = opts.distinctPo !== false;
-  return (
-    "WITH scoped AS (SELECT " +
-    selectList +
-    " FROM public.nte_po_h h WHERE 1=1" +
-    filtSql +
-    dateFilter +
-    ") SELECT scoped.*, agg.total_rows, agg.ordered_sum, agg.po_count FROM scoped CROSS JOIN (" +
-    "SELECT COUNT(*)::int as total_rows, " +
-    (sumExpr ? "COALESCE(SUM(" + sumExpr + "), 0)" : "NULL") +
-    " as ordered_sum, " +
-    (distinctPo ? "COUNT(DISTINCT NULLIF(TRIM(po_num), ''))" : "COUNT(*)") +
-    " as po_count FROM scoped) agg ORDER BY " +
-    sortSql(sortKey) +
-    " " +
-    sortDir +
-    " NULLS LAST LIMIT " +
-    OPEN_ROW_MAX
-  );
+  return buildPurchasingScopedListSql({
+    fromSql: "public.nte_po_h h WHERE 1=1" + (opts.filtSql || "") + (opts.dateFilter || ""),
+    selectList: opts.selectList,
+    sumExpr: opts.sumExpr,
+    sumAlias: "ordered_sum",
+    distinctPo: opts.distinctPo,
+    orderBy: sortSql(opts.sortKey || "open_value") + " " + (opts.sortDir || "DESC") + " NULLS LAST",
+    limit: OPEN_ROW_MAX,
+  });
 }
 
 export async function loadOrderedPos(q) {
