@@ -1,0 +1,127 @@
+import { captureDeliveryStatus } from "./delivery";
+import { buildInvoicePdf } from "./document";
+import { evaluateSendGates, type GateEnv } from "./gates";
+import { resendConfigured, sendInvoiceEmail, type FetchLike } from "./mail";
+import type { ArStore } from "./store";
+import {
+  HELD_CPO_LABEL,
+  serializeArEmail,
+  type ArEmailLog,
+  type ArInvoice,
+} from "./types";
+
+export type SendResult =
+  | { ok: true; email: ArEmailLog; created?: boolean }
+  | { ok: false; status: number; error: string; email?: ArEmailLog };
+
+export async function sendClaimedEmail(opts: {
+  store: ArStore;
+  invoice: ArInvoice;
+  email: ArEmailLog;
+  env?: GateEnv;
+  fetchImpl?: FetchLike;
+  now?: Date;
+}) {
+  const env = opts.env || process.env;
+  try {
+    if (!resendConfigured(env)) {
+      throw new Error("RESEND_API_KEY is not set");
+    }
+    const pdf = buildInvoicePdf(opts.invoice);
+    const sent = await sendInvoiceEmail({
+      invoice: opts.invoice,
+      toEmail: opts.email.to_email,
+      env: env,
+      fetchImpl: opts.fetchImpl,
+      pdf: pdf,
+    });
+    const now = opts.now || new Date();
+    let row: ArEmailLog = {
+      ...opts.email,
+      status: "sent",
+      resend_id: sent.resendId || null,
+      error: null,
+      sent_at: now.toISOString(),
+    };
+    row = await opts.store.saveEmailLog(row);
+    if (row.resend_id) {
+      row = await captureDeliveryStatus({
+        email: row,
+        store: opts.store,
+        env: env,
+        fetchImpl: opts.fetchImpl,
+        now: now,
+      });
+    }
+    return { email: row };
+  } catch (err) {
+    const message = err && (err as Error).message ? (err as Error).message : "Send failed";
+    const failed = await opts.store.saveEmailLog({
+      ...opts.email,
+      status: "failed",
+      error: message,
+    });
+    return { email: failed };
+  }
+}
+
+export async function sendInvoiceExplicit(opts: {
+  invoiceId: string;
+  store: ArStore;
+  env?: GateEnv;
+  fetchImpl?: FetchLike;
+  now?: Date;
+}): Promise<SendResult> {
+  const invoiceId = String(opts.invoiceId || "").trim();
+  if (!invoiceId) return { ok: false, status: 400, error: "Invoice id is required" };
+  const invoice = await opts.store.findInvoice(invoiceId);
+  if (!invoice) return { ok: false, status: 404, error: "Invoice not found" };
+  const template = invoice.template_id ? await opts.store.findTemplate(invoice.template_id) : null;
+  let email = await opts.store.findEmailByInvoice(invoice.id);
+  const toEmail = (email && email.to_email) || (template && template.recipient_email) || "";
+  if (!toEmail) return { ok: false, status: 400, error: "Recipient email is required" };
+  const gate = evaluateSendGates({
+    env: opts.env || process.env,
+    template: template,
+    invoice: invoice,
+    recipientEmail: toEmail,
+    explicit: true,
+  });
+  if (!email) {
+    email = await opts.store.insertEmailLog({
+      invoice_id: invoice.id,
+      to_email: toEmail,
+      status: gate.send ? "pending" : "held",
+      error: gate.send ? null : HELD_CPO_LABEL,
+    });
+  } else if (!gate.send && email.status !== "sent" && email.status !== "sending") {
+    email = await opts.store.saveEmailLog({ ...email, status: "held", error: HELD_CPO_LABEL });
+  }
+  if (!gate.send) {
+    return { ok: true, email: email };
+  }
+  if (email.status === "sent") {
+    return { ok: false, status: 409, error: "Invoice already sent", email: email };
+  }
+  const claimed = await opts.store.claimEmailLog(email.id);
+  if (!claimed) {
+    const latest = await opts.store.findEmailById(email.id);
+    return { ok: false, status: 409, error: "Send already in progress", email: latest || email };
+  }
+  const result = await sendClaimedEmail({
+    store: opts.store,
+    invoice: invoice,
+    email: claimed,
+    env: opts.env,
+    fetchImpl: opts.fetchImpl,
+    now: opts.now,
+  });
+  if (result.email.status === "failed") {
+    return { ok: false, status: 400, error: result.email.error || "Send failed", email: result.email };
+  }
+  return { ok: true, email: result.email };
+}
+
+export function sendEndpointBody(email: ArEmailLog) {
+  return { email: serializeArEmail(email) };
+}
