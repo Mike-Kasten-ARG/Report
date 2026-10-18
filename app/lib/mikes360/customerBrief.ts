@@ -57,6 +57,7 @@ export type Customer360Snap = {
   hrefs: {
     scorecard: string;
     invoices: string;
+    lytdInvoices?: string;
     ar: string;
     arOverdue: string;
     orders: string;

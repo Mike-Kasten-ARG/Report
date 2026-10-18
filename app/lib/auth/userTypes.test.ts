@@ -139,6 +139,18 @@ test("parseYearMonth reads CSV salesman and applies the active ALS scope", async
     }
   );
   assert.equal(forced.salesman, SALESMAN_NONE_SENTINEL);
+  const dated = runWithSalesmanScope(
+    { mode: "forced", userType: "salesman", assignedCodes: ["CT", "H"] },
+    function () {
+      return parseYearMonth(
+        new Request("http://local.test/api/drilldown?from=2026-01-01&to=2026-10-18&salesman=76&cust=0000189"),
+        new Date("2026-10-18T16:00:00.000Z")
+      );
+    }
+  );
+  assert.equal(dated.startDate, "2026-01-01");
+  assert.equal(dated.endDate, "2026-10-18");
+  assert.equal(dated.salesman, SALESMAN_NONE_SENTINEL);
 });
 
 test("Ask Mike tenant wrapper adds salesman codes for forced scope and keeps UC1", async function () {

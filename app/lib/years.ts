@@ -43,6 +43,37 @@ export function capIsoToNyToday(iso: string, now = new Date()) {
   return iso > today ? today : iso;
 }
 
+/** Strict YYYY-MM-DD calendar day. Rejects paths, timestamps, and impossible dates. */
+export function parseExplicitIsoDay(raw: string | null | undefined): string | null {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const y = parseInt(text.slice(0, 4), 10);
+  const m = parseInt(text.slice(5, 7), 10);
+  const d = parseInt(text.slice(8, 10), 10);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const iso = isoDay(y, m, d);
+  return iso === text ? iso : null;
+}
+
+/**
+ * Explicit drill `from`/`to` window. Wins over sidebar year/month when both
+ * bounds are valid ISO days. Caps the end at NY today. Swaps inverted ranges.
+ */
+export function explicitDateRange(
+  fromRaw: string | null | undefined,
+  toRaw: string | null | undefined,
+  now = new Date()
+): { startDate: string; endDate: string } | null {
+  const from = parseExplicitIsoDay(fromRaw);
+  const to = parseExplicitIsoDay(toRaw);
+  if (!from || !to) return null;
+  const start = from <= to ? from : to;
+  const rawEnd = from <= to ? to : from;
+  const end = capIsoToNyToday(rawEnd, now);
+  if (start > end) return null;
+  return { startDate: start, endDate: end };
+}
+
 export function yoyYearWindow(now = new Date()) {
   const asOf = asOfParts(now);
   const currentYear = asOf.year;

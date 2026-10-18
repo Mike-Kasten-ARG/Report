@@ -24,7 +24,12 @@ import {
   type Mikes360LoadMode,
 } from "./assemble";
 import { pickAsOfStamp } from "../format/display";
-import { ytdLytdWindow } from "../years";
+import {
+  buildCustomer360InvoiceHrefs,
+  customer360Period,
+  periodTotalsOf,
+  salesCardsFrom360Sources,
+} from "./customer360Period";
 import {
   buildCustomer360Brief,
   customer360Prompt,
@@ -65,12 +70,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   };
   const customer = text(opts.customer);
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
-  const yearNum = parseInt(String(opts.year || ""), 10);
-  const monthNum = parseInt(String(opts.month || ""), 10);
-  const windowAsOf = ytdLytdWindow(
-    Number.isInteger(yearNum) && yearNum >= 1900 ? yearNum : null,
-    Number.isInteger(monthNum) && monthNum >= 1 && monthNum <= 12 ? monthNum : null
-  ).ytdEnd;
+  const period = customer360Period(opts.year, opts.month);
+  const windowAsOf = period.ytdEnd;
   if (!customer) {
     return {
       customers: [],
@@ -99,6 +100,24 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     metric: "invoices",
     cust: customer,
     pageSize: "8",
+    from: period.ytdStart,
+    to: period.ytdEnd,
+  });
+  const ytdTotalsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
+    dash: "invoice",
+    metric: "invoices",
+    cust: customer,
+    pageSize: "1",
+    from: period.ytdStart,
+    to: period.ytdEnd,
+  });
+  const lytdInvoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
+    dash: "invoice",
+    metric: "invoices",
+    cust: customer,
+    pageSize: "1",
+    from: period.lytdStart,
+    to: period.lytdEnd,
   });
   const arRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "ar-open",
@@ -195,11 +214,32 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const salesman = firstText(invoiceRows, ["salesman"]) || firstText(openArRows, ["salesman"]) || firstText(openOrderList, ["salesman"]);
   const branch = firstText(openArRows, ["branch"]) || firstText(openOrderList, ["branch"]);
 
-  const ytd = num(selected && selected.ytd);
-  const lytd = num(selected && selected.lytd);
-  const gp = num(selected && selected.gp);
-  const growthPct = selected && selected.growthPct != null && Number.isFinite(Number(selected.growthPct)) ? Number(selected.growthPct) : null;
-  const gpPct = ytd > 0 ? (gp / ytd) * 100 : null;
+  const catchDrill = function (e: any) {
+    return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+  };
+  let ytdPeriodDrill: any = invoices;
+  let lytdPeriodDrill: any = emptyDrill;
+  if (mode === "core") {
+    const dated = await Promise.all([
+      loadInvoiceDrilldown(ytdTotalsReq).catch(catchDrill),
+      loadInvoiceDrilldown(lytdInvoiceReq).catch(catchDrill),
+    ]);
+    ytdPeriodDrill = dated[0];
+    lytdPeriodDrill = dated[1];
+  } else if (mode !== "slices") {
+    lytdPeriodDrill = await loadInvoiceDrilldown(lytdInvoiceReq).catch(catchDrill);
+  }
+  const salesCards = salesCardsFrom360Sources({
+    period: period,
+    selected: selected,
+    ytdTotals: periodTotalsOf(ytdPeriodDrill),
+    lytdTotals: periodTotalsOf(lytdPeriodDrill),
+  });
+  const ytd = salesCards.ytd;
+  const lytd = salesCards.lytd;
+  const gp = salesCards.gp;
+  const growthPct = salesCards.growthPct;
+  const gpPct = salesCards.gpPct;
   const arKpis = (ar.data && ar.data.kpis) || {};
   const orderKpis = (orders.data && orders.data.kpis) || {};
   const quoteKpis = (quotes.data && quotes.data.kpis) || {};
@@ -218,9 +258,11 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     }
   }
 
+  const invoiceHrefs = buildCustomer360InvoiceHrefs(filters, cust, period);
   const hrefs = {
     scorecard: dashHref("/executive-scorecards/customer", filters, { customer: cust }),
-    invoices: dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: cust }),
+    invoices: invoiceHrefs.invoices,
+    lytdInvoices: invoiceHrefs.lytdInvoices,
     ar: dashHref("/ar-ap-dash/open", filters, { customer: cust }),
     arOverdue: dashHref("/ar-ap-dash/open", filters, { customer: cust, overdue: "1" }),
     orders: dashHref("/open-order-dash/orders", filters, { customer: cust }),
@@ -257,7 +299,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     growthPct: growthPct,
     gp: gp,
     gpPct: gpPct,
-    invoices: num(selected && selected.invoices),
+    invoices: salesCards.invoices,
     arBalance: num(arKpis.balance),
     arOverdue: num(arKpis.overdueAmt),
     arOverduePct: num(arKpis.overduePct),
@@ -305,14 +347,26 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       letterLabel: letter.label,
     },
     sales: {
-      ytd: ytd,
-      lytd: lytd,
-      growth: num(selected && selected.growth),
-      growthPct: growthPct,
-      gp: gp,
-      gpPct: gpPct,
-      invoices: num(selected && selected.invoices),
-      vsLabel: text(scorecardData && scorecardData.vsLabel) || "LYTD",
+      ytd: salesCards.ytd,
+      lytd: salesCards.lytd,
+      growth: salesCards.growth,
+      growthPct: salesCards.growthPct,
+      gp: salesCards.gp,
+      gpPct: salesCards.gpPct,
+      invoices: salesCards.invoices,
+      lytdInvoices: salesCards.lytdInvoices,
+      lytdGp: salesCards.lytdGp,
+      vsLabel: salesCards.vsLabel,
+      currentKind: salesCards.currentKind,
+      currentLabel: salesCards.currentLabel,
+      priorLabel: salesCards.priorLabel,
+      ytdStart: salesCards.ytdStart,
+      ytdEnd: salesCards.ytdEnd,
+      lytdStart: salesCards.lytdStart,
+      lytdEnd: salesCards.lytdEnd,
+      salesTitle: salesCards.salesTitle,
+      priorSalesTitle: salesCards.priorSalesTitle,
+      gpTitle: salesCards.gpTitle,
     },
     ar: sliceOf(
       ar.ok

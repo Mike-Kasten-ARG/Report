@@ -4,6 +4,7 @@ import {
   briefSalesScanStart,
   capIsoToNyToday,
   executiveWindows,
+  explicitDateRange,
   inclusiveIsoDays,
   invoiceKpiCompare,
   invoiceKpiCompareWithCoverage,
@@ -11,11 +12,13 @@ import {
   invoiceKpiTrend,
   INVOICE_KPI_NO_PRIOR_LABEL,
   nyCalendarIso,
+  parseExplicitIsoDay,
   priorEquivalentPeriod,
   shiftIsoOneYear,
   sundayOnOrBefore,
   weekSalesWindows,
   yoyYearWindow,
+  ytdLytdWindow,
 } from "./years";
 
 test("sundayOnOrBefore uses calendar ISO dates, not the host timezone", function () {
@@ -77,6 +80,36 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(wedNy.thisWeekEnd, "2026-09-16");
   assert.equal(wedNy.lastWeekStart, "2026-09-06");
   assert.equal(wedNy.lastWeekEnd, "2026-09-12");
+});
+
+test("ytdLytdWindow is calendar YTD vs the same day-of-year last year", function () {
+  const live = ytdLytdWindow(null, null, new Date("2026-10-18T16:00:00.000Z"));
+  assert.equal(live.ytdStart, "2026-01-01");
+  assert.equal(live.ytdEnd, "2026-10-18");
+  assert.equal(live.lytdStart, "2025-01-01");
+  assert.equal(live.lytdEnd, "2025-10-18");
+  assert.equal(live.vsLabel, "LYTD");
+
+  const mtd = ytdLytdWindow(2026, 10, new Date("2026-10-18T16:00:00.000Z"));
+  assert.equal(mtd.ytdStart, "2026-10-01");
+  assert.equal(mtd.ytdEnd, "2026-10-18");
+  assert.equal(mtd.lytdStart, "2025-10-01");
+  assert.equal(mtd.lytdEnd, "2025-10-18");
+  assert.equal(mtd.vsLabel, "LMTD");
+});
+
+test("explicit from/to ISO days override the sidebar window", function () {
+  const now = new Date("2026-10-18T16:00:00.000Z");
+  assert.equal(parseExplicitIsoDay("/mikes-360/customer"), null);
+  assert.deepEqual(explicitDateRange("2026-01-01", "2026-10-18", now), {
+    startDate: "2026-01-01",
+    endDate: "2026-10-18",
+  });
+  assert.deepEqual(explicitDateRange("2026-12-31", "2026-01-01", now), {
+    startDate: "2026-01-01",
+    endDate: "2026-10-18",
+  });
+  assert.equal(explicitDateRange("2026-01-01", null, now), null);
 });
 
 test("default YoY / drill-down window ends on the NY current date, not Dec 31", function () {

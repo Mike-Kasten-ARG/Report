@@ -56,6 +56,7 @@ export type DrilldownQuery = {
   zeroOh?: string;
   belowCover?: string;
   from?: string;
+  to?: string;
   page?: string | number;
   po?: string;
 };

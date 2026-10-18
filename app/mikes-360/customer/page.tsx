@@ -178,21 +178,43 @@ export default function Customer360Page() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
-                title="YTD sales"
+                title={(sales && sales.salesTitle) || "YTD sales"}
                 value={money(sales && sales.ytd)}
                 trend={trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD")}
                 trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
-                subtitle={sales && sales.invoices ? sales.invoices + " invoices" : "From customer scorecard"}
+                subtitle={
+                  sales && sales.invoices != null
+                    ? sales.invoices + " invoices" + (sales.currentLabel ? " · " + sales.currentLabel : "")
+                    : sales && sales.currentLabel
+                      ? sales.currentLabel
+                      : "From customer scorecard"
+                }
+              />
+            </KpiLink>
+            <KpiLink href={hrefs.lytdInvoices || hrefs.invoices || "/invoice-dash/drilldown"}>
+              <KPICard
+                title={(sales && sales.priorSalesTitle) || "LYTD sales"}
+                value={money(sales && sales.lytd)}
+                subtitle={
+                  sales && sales.lytdInvoices != null
+                    ? sales.lytdInvoices + " invoices" + (sales.priorLabel ? " · " + sales.priorLabel : "")
+                    : sales && sales.priorLabel
+                      ? sales.priorLabel
+                      : sales && sales.vsLabel
+                        ? "Same span " + sales.vsLabel
+                        : "Last year to date"
+                }
               />
             </KpiLink>
             <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
-              <KPICard title="LYTD sales" value={money(sales && sales.lytd)} subtitle={sales && sales.vsLabel ? "Same span " + sales.vsLabel : "Last year to date"} />
-            </KpiLink>
-            <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
-                title="YTD GP"
+                title={(sales && sales.gpTitle) || "YTD GP"}
                 value={money(sales && sales.gp)}
-                subtitle={sales && sales.gpPct != null ? sales.gpPct.toFixed(1) + "% of sales" : "Gross profit $"}
+                subtitle={
+                  sales && sales.gpPct != null
+                    ? sales.gpPct.toFixed(1) + "% of " + ((sales.currentKind || "YTD") + " sales")
+                    : "Gross profit $"
+                }
               />
             </KpiLink>
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/customer"}>
