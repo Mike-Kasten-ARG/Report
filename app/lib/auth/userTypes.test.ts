@@ -143,7 +143,8 @@ test("parseYearMonth reads CSV salesman and applies the active ALS scope", async
     { mode: "forced", userType: "salesman", assignedCodes: ["CT", "H"] },
     function () {
       return parseYearMonth(
-        new Request("http://local.test/api/drilldown?from=2026-01-01&to=2026-10-18&salesman=76&cust=0002381")
+        new Request("http://local.test/api/drilldown?from=2026-01-01&to=2026-10-18&salesman=76&cust=0002381"),
+        new Date("2026-10-18T16:00:00.000Z")
       );
     }
   );
