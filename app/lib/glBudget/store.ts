@@ -534,7 +534,26 @@ export async function loadGlCatalog(scope: GlLoadScope | { tenantTags: string[] 
         reports
       FROM public.nte_gl_group
       WHERE TRIM(tenant_id::text) = ANY(${tags}::text[])
-      ORDER BY LOWER(TRIM(group_code)), CASE WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 1 ELSE 0 END, LENGTH(TRIM(reports)), TRIM(reports)
+      ORDER BY
+        LOWER(TRIM(group_code)),
+        CASE
+          WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
+          WHEN reports ILIKE '%income%'
+            OR UPPER(TRIM(reports)) = 'IS'
+            OR reports ILIKE '%P&L%'
+            OR reports ILIKE '%P AND L%'
+            OR reports ILIKE '%P & L%'
+            OR reports ILIKE '%profit and loss%'
+            OR reports ILIKE '%profit & loss%'
+            OR (
+              (reports ILIKE '%balance%' OR UPPER(TRIM(reports)) = 'BS' OR reports ILIKE '%sheet%')
+              AND reports NOT ILIKE '%trial balance%'
+            )
+          THEN 0
+          ELSE 1
+        END,
+        LENGTH(TRIM(reports)),
+        TRIM(reports)
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
     WHERE TRIM(b.tenant_id::text) = ANY(${tags}::text[])
     LIMIT ${rowLimit}

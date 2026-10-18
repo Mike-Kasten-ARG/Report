@@ -15,14 +15,15 @@ import {
   currentLiabilities,
   dedupeGlBalanceRows,
   emptyBuckets,
-  GL_GROUP_REPORTS_ORDER_BY,
   glBalanceIdentityKey,
   isCurrentLiabilityGroup,
   isGlCatchAllGroup,
   periodsFromGlBalanceRows,
-  pickGlGroupReports,
+  pickPreferredReport,
   presentAmount,
+  reportLabelRank,
   statementOf,
+  statementOfPreferred,
   unpackGlBalanceRows,
   type GlBalanceSourceRow,
 } from "./glLib";
@@ -388,7 +389,7 @@ test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", functi
   assert.equal(groupJoin > groupFrom, true);
   const groupSql = src.slice(groupFrom, groupJoin);
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ANY(${tags}::text[])") >= 0, true);
-  assert.equal(src.indexOf(GL_GROUP_REPORTS_ORDER_BY) >= 0, true);
+  assert.equal(src.indexOf("WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2") >= 0, true);
 });
 
 test("attachActuals and loadGlCatalog tenant-scope the group join and skip IS catch-all copies", function () {
@@ -406,7 +407,7 @@ test("attachActuals and loadGlCatalog tenant-scope the group join and skip IS ca
   assert.equal(groupJoin > groupFrom, true);
   const groupSql = catalogSql.slice(groupFrom, groupJoin);
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ANY(${tags}::text[])") >= 0, true);
-  assert.equal(src.indexOf(GL_GROUP_REPORTS_ORDER_BY) >= 0, true);
+  assert.equal(src.indexOf("WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2") >= 0, true);
 });
 
 function lineMoney(built: ReturnType<typeof buildStatement>, id: string, field: "current" | "ytd") {
@@ -426,11 +427,11 @@ test("aa-style many reports pick P&L over GL Trial Balance and budget, and trial
   ];
   const persLabels = ["GL Trial Balance", "P&L Statement Comparison", "P&L Statement"];
   const sheetLabels = ["GL Trial Balance", "Balance Sheet by QTR", "Balance Sheet"];
-  assert.equal(pickGlGroupReports(salesLabels), "P&L Statement");
-  assert.equal(pickGlGroupReports(persLabels), "P&L Statement");
-  assert.equal(pickGlGroupReports(sheetLabels), "Balance Sheet");
-  assert.equal(statementOf("GL Trial Balance", "SALES"), "IS");
-  assert.equal(statementOf("GL Trial Balance", "PERS"), "IS");
+  assert.equal(pickPreferredReport(salesLabels), "P&L Statement");
+  assert.equal(pickPreferredReport(persLabels), "P&L Statement");
+  assert.equal(pickPreferredReport(sheetLabels), "Balance Sheet");
+  assert.equal(statementOf("GL Trial Balance", "SALES"), "Other");
+  assert.equal(statementOf("GL Trial Balance", "PERS"), "Other");
   assert.equal(statementOf("GL Trial Balance", "CURASTS"), "BS");
   assert.equal(statementOf("P&L Statement", "SALES"), "IS");
   assert.equal(statementOf("Profit & Loss Statement", "OIOE"), "IS");
@@ -640,4 +641,130 @@ test("BI-01 ratios reuse the BS current-liability set including B TAXPAY and B O
   assert.equal(round2(r.quickRatio || 0), 4.81);
   assert.equal(round2(r.workingCapital || 0), 9595203.22);
 });
+
+const GROUP_REPORT_RANK_SQL = [
+  "WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2",
+  "OR reports ILIKE '%P&L%'",
+  "OR reports ILIKE '%profit and loss%'",
+  "AND reports NOT ILIKE '%trial balance%'",
+  "LENGTH(TRIM(reports))",
+  "TRIM(reports)",
+];
+
+function shuffleLabels(items: string[], seed: number): string[] {
+  const out = items.slice();
+  let s = seed >>> 0;
+  for (let i = out.length - 1; i > 0; i--) {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+const AA_GROUPS: { code: string; labels: string[]; expected: "IS" | "BS" | "Other" }[] = [
+  {
+    code: "SALES",
+    labels: [
+      "GL Trial Balance",
+      "Profit & Loss Statement",
+      "P&L Statement by QTR",
+      "P&L Statement Comparison",
+      "P&L Statement",
+      "Annual Budget",
+      "Comparative Balance Sheet",
+    ],
+    expected: "IS",
+  },
+  {
+    code: "PERS",
+    labels: [
+      "GL Trial Balance",
+      "P&L Statement Comparison",
+      "Profit & Loss Statement",
+      "Annual Budget",
+      "Comparative Balance Sheet",
+    ],
+    expected: "IS",
+  },
+  {
+    code: "COS",
+    labels: [
+      "Comparative Balance Sheet",
+      "GL Trial Balance",
+      "Profit & Loss Statement",
+      "Budget vs Actual",
+    ],
+    expected: "IS",
+  },
+  {
+    code: "CURASTS",
+    labels: [
+      "GL Trial Balance",
+      "Balance Sheet",
+      "Income Statement",
+      "Annual Budget",
+    ],
+    expected: "BS",
+  },
+  {
+    code: "SE",
+    labels: [
+      "Income Statement by QTR",
+      "GL Trial Balance",
+      "Balance Sheet",
+      "Budget",
+    ],
+    expected: "BS",
+  },
+];
+
+test("statementOf never files a TRIAL BALANCE label as the balance sheet", function () {
+  assert.equal(statementOf("GL Trial Balance"), "Other");
+  assert.equal(statementOf("gl trial balance", "SALES"), "Other");
+  assert.equal(statementOf("TRIAL BALANCE", "PERS"), "Other");
+  assert.equal(statementOf("GL Trial Balance Sheet"), "Other");
+  assert.equal(statementOf("Balance Sheet"), "BS");
+  assert.equal(statementOf("P&L Statement"), "IS");
+  assert.equal(statementOf("Profit & Loss Statement"), "IS");
+  assert.equal(statementOf("GL Trial Balance", "B CASH"), "BS");
+  assert.equal(statementOf("GL Trial Balance", "PSI"), "IS");
+});
+
+test("aa-style multi-label groups classify the same way regardless of input order", function () {
+  for (let g = 0; g < AA_GROUPS.length; g++) {
+    const group = AA_GROUPS[g];
+    const baselinePick = pickPreferredReport(group.labels);
+    const baseline = statementOfPreferred(group.labels, group.code);
+    assert.equal(baseline, group.expected, group.code + " baseline");
+    assert.equal(reportLabelRank(baselinePick) < 2, true, group.code + " must not pick TB/budget");
+
+    for (let seed = 1; seed <= 40; seed++) {
+      const shuffled = shuffleLabels(group.labels, seed * 17 + g);
+      assert.equal(pickPreferredReport(shuffled), baselinePick, group.code + " pick seed " + seed);
+      assert.equal(statementOfPreferred(shuffled, group.code), baseline, group.code + " class seed " + seed);
+    }
+  }
+});
+
+test("only a trial-balance label falls through to the default group classification", function () {
+  assert.equal(statementOfPreferred(["GL Trial Balance"], "SALES"), "Other");
+  assert.equal(statementOfPreferred(["GL Trial Balance", "Annual Budget"], "SALES"), "Other");
+  assert.equal(statementOfPreferred(["GL Trial Balance"], "B CASH"), "BS");
+  assert.equal(statementOfPreferred(["Annual Budget", "GL Trial Balance", "P&L Statement"], "SALES"), "IS");
+});
+
+test("loadGlPeriods and loadGlCatalog use the same report-label ranking ORDER BY", function () {
+  const files = ["app/lib/glLib.ts", "app/lib/glBudget/store.ts"];
+  for (let f = 0; f < files.length; f++) {
+    const src = readFileSync(files[f], "utf8");
+    assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true, files[f]);
+    for (let i = 0; i < GROUP_REPORT_RANK_SQL.length; i++) {
+      assert.equal(src.indexOf(GROUP_REPORT_RANK_SQL[i]) >= 0, true, files[f] + " " + GROUP_REPORT_RANK_SQL[i]);
+    }
+  }
+});
+
 

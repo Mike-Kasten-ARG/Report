@@ -153,53 +153,86 @@ const CPG_BF_IS_CODES = [
   "FREIGHT",
   "INS",
   "MARKET",
-  "SALES",
-  "PERS",
   "OIOE",
 ];
 const CPG_BF_BS_CODES = ["CURASTS", "CURLIA", "LTLIA", "SE", "FIXASTS", "OTHASTS", "SALES TAX"];
 
-/**
- * DISTINCT ON nte_gl_group pick. Keep this SQL byte-stable so the Coder 2
- * hotfix (trial-balance / budget labels last, then shortest reports) can
- * merge via main without a rewrite. Same clause lives in loadGlCatalog.
- */
-export const GL_GROUP_REPORTS_ORDER_BY =
-  "ORDER BY LOWER(TRIM(group_code)), CASE WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 1 ELSE 0 END, LENGTH(TRIM(reports)), TRIM(reports)";
-
-/** 1 = trial-balance / budget last; 0 = every other reports label. */
-export function glGroupReportsPriority(reports: string): number {
-  const r = String(reports || "").toUpperCase();
-  if (r.indexOf("TRIAL BALANCE") >= 0 || r.indexOf("BUDGET") >= 0) return 1;
-  return 0;
+function reportText(reports: string) {
+  return String(reports || "").toUpperCase();
 }
 
-export function pickGlGroupReports(reportsList: string[]): string {
-  const rows = reportsList.slice();
-  rows.sort(function (a, b) {
-    const pa = glGroupReportsPriority(a);
-    const pb = glGroupReportsPriority(b);
-    if (pa !== pb) return pa - pb;
-    const la = String(a || "").trim().length;
-    const lb = String(b || "").trim().length;
-    if (la !== lb) return la - lb;
-    return String(a || "").trim().localeCompare(String(b || "").trim());
-  });
-  return rows[0] || "";
+function isTrialBalanceLabel(reports: string) {
+  return reportText(reports).indexOf("TRIAL BALANCE") >= 0;
+}
+
+function isBudgetLabel(reports: string) {
+  return reportText(reports).indexOf("BUDGET") >= 0;
+}
+
+function isIncomeStatementLabel(reports: string) {
+  const r = reportText(reports);
+  return (
+    r.indexOf("INCOME") >= 0 ||
+    r.trim() === "IS" ||
+    r.indexOf("P&L") >= 0 ||
+    r.indexOf("P AND L") >= 0 ||
+    r.indexOf("P & L") >= 0 ||
+    r.indexOf("PROFIT AND LOSS") >= 0 ||
+    r.indexOf("PROFIT & LOSS") >= 0
+  );
+}
+
+function isBalanceSheetLabel(reports: string) {
+  if (isTrialBalanceLabel(reports)) return false;
+  const r = reportText(reports);
+  return r.indexOf("BALANCE") >= 0 || r.trim() === "BS" || r.indexOf("SHEET") >= 0;
+}
+
+/** IS/BS first (0), other labels (1), trial-balance and budget last (2). */
+export function reportLabelRank(reports: string): number {
+  const text = String(reports || "").trim();
+  if (isTrialBalanceLabel(text) || isBudgetLabel(text)) return 2;
+  if (isIncomeStatementLabel(text) || isBalanceSheetLabel(text)) return 0;
+  return 1;
+}
+
+/** Same pick as DISTINCT ON … ORDER BY rank, LENGTH(TRIM(reports)), TRIM(reports). */
+export function pickPreferredReport(labels: string[]): string {
+  let best = "";
+  let bestTrim = "";
+  let bestRank = 99;
+  let bestLen = 0;
+  let found = false;
+  for (let i = 0; i < labels.length; i++) {
+    const label = String(labels[i] == null ? "" : labels[i]);
+    const trimmed = label.trim();
+    if (!trimmed) continue;
+    const rank = reportLabelRank(trimmed);
+    const len = trimmed.length;
+    const better =
+      !found ||
+      rank < bestRank ||
+      (rank === bestRank && (len < bestLen || (len === bestLen && trimmed < bestTrim)));
+    if (better) {
+      found = true;
+      best = label;
+      bestTrim = trimmed;
+      bestRank = rank;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+
+export function statementOfPreferred(labels: string[], groupCode?: string): "IS" | "BS" | "Other" {
+  const picked = pickPreferredReport(labels);
+  if (picked) return statementOf(picked, groupCode);
+  return statementOf("", groupCode);
 }
 
 export function statementOf(reports: string, groupCode?: string): "IS" | "BS" | "Other" {
-  const r = String(reports || "").toUpperCase();
-  const trial = r.indexOf("TRIAL BALANCE") >= 0;
-  const is =
-    !trial &&
-    (r.indexOf("INCOME") >= 0 ||
-      r === "IS" ||
-      r.indexOf("P&L") >= 0 ||
-      r.indexOf("P AND L") >= 0 ||
-      r.indexOf("PROFIT AND LOSS") >= 0 ||
-      (r.indexOf("PROFIT") >= 0 && r.indexOf("LOSS") >= 0));
-  const bs = !trial && (r.indexOf("BALANCE") >= 0 || r === "BS" || r.indexOf("SHEET") >= 0);
+  const is = isIncomeStatementLabel(reports);
+  const bs = isBalanceSheetLabel(reports);
   if (is && !bs) return "IS";
   if (bs && !is) return "BS";
   if (is) return "IS";
@@ -477,7 +510,26 @@ async function loadGlPeriodsUncached(year: number | null, yearSpan: number, tags
         reports
       FROM public.nte_gl_group
       WHERE TRIM(tenant_id::text) = ANY(${tags}::text[])
-      ORDER BY LOWER(TRIM(group_code)), CASE WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 1 ELSE 0 END, LENGTH(TRIM(reports)), TRIM(reports)
+      ORDER BY
+        LOWER(TRIM(group_code)),
+        CASE
+          WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
+          WHEN reports ILIKE '%income%'
+            OR UPPER(TRIM(reports)) = 'IS'
+            OR reports ILIKE '%P&L%'
+            OR reports ILIKE '%P AND L%'
+            OR reports ILIKE '%P & L%'
+            OR reports ILIKE '%profit and loss%'
+            OR reports ILIKE '%profit & loss%'
+            OR (
+              (reports ILIKE '%balance%' OR UPPER(TRIM(reports)) = 'BS' OR reports ILIKE '%sheet%')
+              AND reports NOT ILIKE '%trial balance%'
+            )
+          THEN 0
+          ELSE 1
+        END,
+        LENGTH(TRIM(reports)),
+        TRIM(reports)
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND TRIM(b.tenant_id::text) = ANY(${tags}::text[])
