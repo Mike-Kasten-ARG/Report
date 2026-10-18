@@ -1,14 +1,15 @@
+import { COPY, formatForecastConfidence } from "../lib/copy/format";
 import { formatRelativeTime } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
 
 export type PredictionCredibilityItem = {
   confidence?: string;
-  confidencePct?: number;
   method?: string;
   insufficientData?: boolean;
   dataUsed?: string[];
   minSample?: { required: number; actual: number; unit: string } | null;
   confidenceReason?: string;
+  confidenceExplain?: string;
   calculatedAt?: string;
   drivers?: string[];
 };
@@ -30,11 +31,12 @@ export function PredictionCredibility({ item }: { item: PredictionCredibilityIte
       ) : (
         <p className="text-[11px] text-m-text-muted">
           {methodLabel(item.method)}
-          {item.confidence ? " · " + item.confidence : ""}
-          {item.confidencePct != null ? " · " + String(item.confidencePct) + "%" : ""}
+          {item.confidence ? " · " + formatForecastConfidence(item.confidence) : ""}
         </p>
       )}
-      {item.confidenceReason ? <p className="text-[11px] text-m-text-muted">{item.confidenceReason}</p> : null}
+      <p className="text-[11px] text-m-text-muted">
+        {item.confidenceExplain || item.confidenceReason || COPY.ruleBasedConfidenceExplain}
+      </p>
       {sample ? (
         <p className="text-[11px] text-m-text-muted">
           Sample: {String(sample.actual)} / {String(sample.required)} {sample.unit}

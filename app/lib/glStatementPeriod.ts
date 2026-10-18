@@ -32,7 +32,7 @@ function asOfFromReporting(period: ReportingPeriod): StatementAsOf {
 export function statementAsOfForColumns(periods: GlPeriod[], searchParams: URLSearchParams): StatementAsOf {
   const catalog = catalogReportingPeriods(periods);
   const query = parseReportingPeriodQuery(searchParams);
-  const selected = resolveReportingPeriod(catalog, query);
+  const selected = resolveReportingPeriod(catalog, query, { periods: periods });
   if (selected) return asOfFromReporting(selected);
   return {
     year: query.fiscalYear || 0,
@@ -48,5 +48,7 @@ export function reportingPeriodForColumns(
   periods: GlPeriod[],
   searchParams: URLSearchParams
 ): ReportingPeriod | null {
-  return resolveReportingPeriod(catalogReportingPeriods(periods), parseReportingPeriodQuery(searchParams));
+  return resolveReportingPeriod(catalogReportingPeriods(periods), parseReportingPeriodQuery(searchParams), {
+    periods: periods,
+  });
 }

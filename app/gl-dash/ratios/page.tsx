@@ -66,7 +66,7 @@ export default function GlRatiosPage() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-1">Financial Ratios</h1>
       <p className="text-sm text-m-text-muted mb-6">
-        Wholesale distribution metrics from the GL group balances as of {data?.asOf || "—"}. Inventory, AR, AP, and sales drive cash conversion.
+        Wholesale distribution metrics from GL actuals as of {data?.asOf || "—"}. Future / budget months are excluded from KPIs and the trend. Inventory, AR, AP, and sales drive cash conversion.
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

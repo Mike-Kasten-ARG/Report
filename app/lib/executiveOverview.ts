@@ -12,6 +12,7 @@ import { buildLacking, loadInventoryBundle, type InventoryBundle } from "./inven
 import { polish360Headline } from "./mikes360/assemble";
 import { clampRate, parseOpsQuery } from "./opsQuery";
 import { applyPredictionsToBrief, briefPredictions } from "./predictive/brief";
+import { publicPredictGroup, publicPrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
 import { loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -810,8 +811,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     hrefs: hrefs,
     exceptions: exceptions,
     exceptionsReady: true,
-    predictions: predictResult ? predictResult.predictions : [],
-    predictionGroups: predictResult ? predictResult.groups : [],
+    predictions: predictResult ? predictResult.predictions.map(publicPrediction) : [],
+    predictionGroups: predictResult ? predictResult.groups.map(publicPredictGroup) : [],
     predictDisclaimer: predictResult ? predictResult.disclaimer : "",
     predictAsOf: predictResult ? predictResult.asOf : "",
     question: "How healthy is my company?",

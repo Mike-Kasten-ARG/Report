@@ -30,6 +30,8 @@ export type WarehouseCell = {
   avail: number;
   whseRank: string;
   overallRank: string;
+  /** Per-warehouse demand when the extract has it. Company rollup lives on ProductMeta. */
+  avgWeekly?: number;
 };
 
 export type ProductMeta = {

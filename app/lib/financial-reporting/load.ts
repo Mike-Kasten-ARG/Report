@@ -97,7 +97,7 @@ export async function loadFinancialReportingPackage(opts: {
   const scope = opts.scope || consolidatedReportScope();
   const loaded = await loadGlPeriodsForReporting(opts.companyTag, opts.query.fiscalYear);
   const catalog = catalogReportingPeriods(loaded.periods);
-  const period = resolveReportingPeriod(catalog, opts.query);
+  const period = resolveReportingPeriod(catalog, opts.query, { periods: loaded.periods });
   if (!period) return emptyFinancialReportingPackage(catalog, scope);
 
   const periods = await periodsForResolved(opts.companyTag, loaded, period);

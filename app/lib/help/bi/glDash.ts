@@ -17,7 +17,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Overview — period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts.",
+            "Overview — as of the latest period with actuals, never a future or budget-only month. Period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts. Future months are labeled Budget / Future and stay out of actual KPIs and YTD.",
             "P&L / Balance Sheet — expandable statement lines (Actual, Actual YTD, prior year, Budget, vs prior year, Var $ / Var % versus budget), selected accounting period, Consolidated or Branch chip from Filters, reconciliation badge. Users see RECONCILED when net income ties to Income Summary within 0.1%. Masters also see the numeric difference. Click vs Prior year or Var $ to drill that line to accounts and monthly activity, Excel/PDF export, and Download PDF package or Download Excel package (P&L + Balance Sheet + Cash Flow + Actual vs Budget for the selected period and layout). Missing budget stays blank (—), not a silent $0. Annual budget amounts are spread evenly across fiscal periods P01–P12.",
             "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals. The same layout is used for consolidated and branch.",
             "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period. All branches is consolidated; one branch follows the Filters chip.",

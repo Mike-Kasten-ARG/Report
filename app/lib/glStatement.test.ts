@@ -337,12 +337,12 @@ test("Income Summary gap group is flagged reconciling and parked so the P&L is R
 
 test("current month defaults to the last period with P&L activity, not an empty P12", function () {
   const periods = [
-    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 8, amount: 90, endBal: 900 }),
-    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 0, endBal: 900 }),
-    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 8, amount: 30, endBal: 300 }),
-    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 0, endBal: 300 }),
-    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 8, amount: 600, endBal: 600 }),
-    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 600, endBal: 600 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 8, endDate: "2026-08-31", amount: 90, endBal: 900 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, endDate: "2026-12-31", amount: 0, endBal: 900 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 8, endDate: "2026-08-31", amount: 30, endBal: 300 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, endDate: "2026-12-31", amount: 0, endBal: 300 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 8, endDate: "2026-08-31", amount: 600, endBal: 600 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, endDate: "2026-12-31", amount: 600, endBal: 600 }),
   ];
   const auto = resolveStatementAsOf(periods, 2026, null);
   assert.equal(auto.period, 8);

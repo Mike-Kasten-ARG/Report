@@ -4,6 +4,7 @@
  */
 
 import { formatMonth } from "../format/display";
+import { actualCalendarKeysFromPeriods, currentCalendarMonthKey } from "../glAsOf";
 import { fiscalYearNum, type GlPeriod } from "../glLib";
 import { periodYear } from "../glStatement";
 import type {
@@ -153,6 +154,34 @@ function findByCalendar(catalog: ReportingPeriod[], calendarKey: string) {
   return null;
 }
 
+export type ResolveReportingPeriodOpts = {
+  now?: Date;
+  /** Calendar YYYY-MM keys that have P&L actuals. Future / budget-only months are omitted. */
+  actualCalendarKeys?: string[];
+  periods?: GlPeriod[];
+};
+
+function defaultPeriodAllowed(row: ReportingPeriod, capKey: string, actualKeys: string[]) {
+  if (row.calendarKey > capKey) return false;
+  if (actualKeys.length && actualKeys.indexOf(row.calendarKey) < 0) return false;
+  return true;
+}
+
+function latestAllowed(
+  catalog: ReportingPeriod[],
+  capKey: string,
+  actualKeys: string[],
+  fiscalYear?: number
+) {
+  for (let i = 0; i < catalog.length; i++) {
+    const row = catalog[i];
+    if (fiscalYear && row.fiscalYear !== fiscalYear) continue;
+    if (!defaultPeriodAllowed(row, capKey, actualKeys)) continue;
+    return row;
+  }
+  return null;
+}
+
 function latestInFiscalYear(catalog: ReportingPeriod[], fiscalYear: number) {
   for (let i = 0; i < catalog.length; i++) {
     if (catalog[i].fiscalYear === fiscalYear) return catalog[i];
@@ -160,14 +189,22 @@ function latestInFiscalYear(catalog: ReportingPeriod[], fiscalYear: number) {
   return null;
 }
 
+function resolveActualKeys(opts?: ResolveReportingPeriodOpts) {
+  if (opts && opts.actualCalendarKeys && opts.actualCalendarKeys.length) return opts.actualCalendarKeys;
+  if (opts && opts.periods && opts.periods.length) return actualCalendarKeysFromPeriods(opts.periods);
+  return [];
+}
+
 /**
  * Resolve the selected period.
  * Sidebar year/month (fiscal) win when present so GL Dash filters stay the source of truth.
- * `cal` then `periodKey` are fallbacks; otherwise the latest catalog period.
+ * `cal` then `periodKey` are fallbacks; otherwise the latest actuals period
+ * capped at the current calendar month (never a future / budget-only close).
  */
 export function resolveReportingPeriod(
   catalog: ReportingPeriod[],
-  query: ReportingPeriodQuery
+  query: ReportingPeriodQuery,
+  opts?: ResolveReportingPeriodOpts
 ): ReportingPeriod | null {
   if (!catalog.length) return null;
   if (query.fiscalYear && query.fiscalPeriod) {
@@ -184,10 +221,16 @@ export function resolveReportingPeriod(
     const hit = findByFiscal(catalog, fromKey.fiscalYear, fromKey.fiscalPeriod);
     if (hit) return hit;
   }
+  const capKey = currentCalendarMonthKey(opts && opts.now);
+  const actualKeys = resolveActualKeys(opts);
   if (query.fiscalYear) {
-    const hit = latestInFiscalYear(catalog, query.fiscalYear);
+    const hit = latestAllowed(catalog, capKey, actualKeys, query.fiscalYear);
     if (hit) return hit;
+    const fallback = latestInFiscalYear(catalog, query.fiscalYear);
+    if (fallback) return fallback;
   }
+  const latest = latestAllowed(catalog, capKey, actualKeys);
+  if (latest) return latest;
   return catalog[0];
 }
 
