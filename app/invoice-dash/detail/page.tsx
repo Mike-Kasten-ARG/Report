@@ -175,10 +175,10 @@ export default function InvoiceDetail() {
         </ChartContainer>
         <ChartContainer title="Key Metrics Over Time">
           <div className="flex gap-3 px-2 mb-2 text-xs">
-            <span className={data?.revenueTrendUp ? "text-green-400" : "text-red-400"}>
+            <span className={data?.revenueTrendUp ? "text-green-400" : "text-red-400"} title={data?.revenueTrendTitle}>
               Revenue {data?.revenueTrend || "N/A"}
             </span>
-            <span className={data?.invoiceTrendUp ? "text-green-400" : "text-red-400"}>
+            <span className={data?.invoiceTrendUp ? "text-green-400" : "text-red-400"} title={data?.invoiceTrendTitle}>
               Invoices {data?.invoiceTrend || "N/A"}
             </span>
             <span className="text-m-text-muted ml-auto">Click a month for raw invoices</span>

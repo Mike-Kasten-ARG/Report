@@ -25,6 +25,7 @@ import {
 import { WhyDownChip } from "../../components/WhyDownChip";
 import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { formatMoney } from "../../lib/format/display";
+import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
@@ -300,7 +301,11 @@ export default function InvoiceVariancePage() {
     if (by === "customer") {
       return dashHref("/mikes-360/customer", filters, { customer: row.id });
     }
-    const href = dashHref("/mikes-360/salesman", { ...filters, salesman: row.id }, undefined);
+    const href = dashHref(
+      "/mikes-360/salesman",
+      { ...filters, salesman: invoiceSalesmanDrillValue(row) || row.id },
+      undefined
+    );
     return demoMode ? overlayAskSalesmanHref(href) : href;
   }
 
@@ -308,7 +313,11 @@ export default function InvoiceVariancePage() {
     if (by === "customer") {
       return dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: row.id });
     }
-    const href = dashHref("/invoice-dash/drilldown", { ...filters, salesman: row.id }, { metric: "invoices" });
+    const href = dashHref(
+      "/invoice-dash/drilldown",
+      { ...filters, salesman: invoiceSalesmanDrillValue(row) || row.id },
+      { metric: "invoices" }
+    );
     return demoMode ? overlayAskSalesmanHref(href) : href;
   }
 
@@ -501,10 +510,10 @@ function VarianceBody({
                 currentLabel: undefined,
                 priorLabel: undefined,
                 entityKind: by,
-                entityId: row.id,
+                entityId: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : row.id,
                 entityName: row.name,
                 customer: by === "customer" ? row.id : undefined,
-                salesman: by === "salesman" ? row.id : undefined,
+                salesman: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : undefined,
               })}
             />
           ) : null}

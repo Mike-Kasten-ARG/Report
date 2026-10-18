@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
 import { pickAsOfStamp } from "../../lib/format/display";
-import { ytdLytdWindow } from "../../lib/years";
+import { invoiceKpiCompare, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { sessionDemoEnabled } from "../../lib/demo/session";
+import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,15 +25,24 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const demoMode = await sessionDemoEnabled();
+    const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseInvoiceYearMonth(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      { sql: sql, companyTag: companyTag, demoMode: demoMode }
+    );
     const ytd = ytdLytdWindow(year, month);
+    const compare = invoiceKpiCompare(startDate, endDate);
     const compareYear = ytd.compareYear;
     const yoyStart = ytd.ytdStart;
     const yoyEnd = ytd.ytdEnd;
     const prevStart = ytd.lytdStart;
     const prevEnd = ytd.lytdEnd;
-    const scanDates = [startDate, endDate, yoyStart, yoyEnd, prevStart, prevEnd].filter(Boolean).sort();
-    const scanStart = scanDates[0] || prevStart;
+    const priorStart = compare.priorStart;
+    const priorEnd = compare.priorEnd;
+    const scanDates = [startDate, endDate, yoyStart, yoyEnd, prevStart, prevEnd, priorStart, priorEnd].filter(Boolean).sort();
+    const scanStart = scanDates[0] || priorStart;
     const scanEnd = scanDates[scanDates.length - 1] || yoyEnd;
 
     const [totals, m] = await Promise.all([
@@ -45,6 +56,8 @@ export async function GET(request: Request) {
         COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date) as current_count,
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date), 0) as prev_mdse,
         COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${prevStart}::date AND ${prevEnd}::date) as prev_count,
+        COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date), 0) as prior_period_mdse,
+        COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_period_count,
         MAX(h.inv_date) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as max_inv_date
       FROM public.nte_invoice_h h
       WHERE 1=1
@@ -96,8 +109,10 @@ export async function GET(request: Request) {
     const previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
     const currentInvoices = Number(yoy[0]?.current_count) || 0;
     const previousInvoices = Number(yoy[0]?.prev_count) || 0;
-    const revTrend = trendLabel(currentRevenue, previousRevenue, ytd.vsLabel);
-    const invTrend = trendLabel(currentInvoices, previousInvoices, ytd.vsLabel);
+    const priorPeriodRevenue = Number(yoy[0]?.prior_period_mdse) || 0;
+    const priorPeriodInvoices = Number(yoy[0]?.prior_period_count) || 0;
+    const revTrend = trendLabel(totalRev, priorPeriodRevenue, compare.vsLabel);
+    const invTrend = trendLabel(invCount, priorPeriodInvoices, compare.vsLabel);
     const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
     return NextResponse.json({
       totalRevenue: totalRev,
@@ -107,8 +122,17 @@ export async function GET(request: Request) {
       grossProfitPct: totalRev > 0 ? Math.round((totalGp / totalRev) * 10000) / 100 : 0,
       revenueTrend: revTrend.text,
       revenueTrendUp: revTrend.up,
+      revenueTrendTitle: revTrend.text ? compare.tooltip : undefined,
       invoiceTrend: invTrend.text,
       invoiceTrendUp: invTrend.up,
+      invoiceTrendTitle: invTrend.text ? compare.tooltip : undefined,
+      compareLabel: compare.vsLabel,
+      compareStart: startDate,
+      compareEnd: endDate,
+      priorPeriodStart: compare.priorStart,
+      priorPeriodEnd: compare.priorEnd,
+      priorPeriodRevenue,
+      priorPeriodInvoices,
       compareYear,
       previousYear: compareYear - 1,
       currentPeriod: `${compareYear}${periodSuffix}`,

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { demoJson } from "../../../lib/demo/session";
 import {
   customBriefAsOf,
   customBriefColumnsReady,
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       ready = await customBriefColumnsReady();
     } catch (e: unknown) {
       if (isBriefingSetupError(e) || isMissingColumn(e)) {
-        return NextResponse.json({
+        return demoJson({
           enabled: false,
           ready: false,
           asOf: asOf,
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
       throw e;
     }
     if (!ready) {
-      return NextResponse.json({
+      return demoJson({
         enabled: false,
         ready: false,
         asOf: asOf,
@@ -64,7 +65,7 @@ export async function GET(request: Request) {
       settings = await getBriefingSettings(tenantId);
     } catch (e: unknown) {
       if (isBriefingSetupError(e)) {
-        return NextResponse.json({
+        return demoJson({
           enabled: false,
           ready: true,
           asOf: asOf,
@@ -79,7 +80,7 @@ export async function GET(request: Request) {
 
     const emptyReason = customBriefEmptyReason(settings.customBriefEnabled, settings.customBriefPromptIds);
     if (emptyReason) {
-      return NextResponse.json({
+      return demoJson({
         enabled: settings.customBriefEnabled,
         ready: true,
         asOf: asOf,
@@ -109,7 +110,7 @@ export async function GET(request: Request) {
       allowedTabs: scoped.tenant.allowedTabs,
       isMaster: scoped.tenant.isMaster,
     });
-    return NextResponse.json({
+    return demoJson({
       enabled: true,
       ready: true,
       asOf: asOf,

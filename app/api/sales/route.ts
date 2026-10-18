@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { getSql, parseYearMonth } from "../../lib/db";
+import { getSql } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
-import { demoJson } from "../../lib/demo/session";
+import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
+import { parseInvoiceYearMonth, shapeInvoiceSalesRows } from "../../lib/invoiceSalesmanResolve";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -12,11 +13,18 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const demoMode = await sessionDemoEnabled();
+    const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseInvoiceYearMonth(
+      request,
+      undefined,
+      scoped.salesmanScope,
+      { sql: sql, companyTag: companyTag, demoMode: demoMode }
+    );
 
     const result = await sql`
       SELECT
         COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+        STRING_AGG(DISTINCT NULLIF(TRIM(h.slsman), ''), ',' ORDER BY NULLIF(TRIM(h.slsman), '')) as slsman_codes,
         SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) as total,
         COUNT(*) as count,
         ROUND(
@@ -37,11 +45,11 @@ export async function GET(request: Request) {
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
-      GROUP BY h.slmn_name_full, h.slsman
+      GROUP BY COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
       ORDER BY total DESC NULLS LAST
       LIMIT 20
     `;
-    return demoJson(result);
+    return demoJson(shapeInvoiceSalesRows(result));
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
-import { scopedSalesmanFilterValue } from "../../../../lib/auth/salesmanFilter";
-import { getSql, parseYearMonth } from "../../../../lib/db";
+import { parseSalesmanValue } from "../../../../lib/auth/salesmanFilter";
+import { getSql } from "../../../../lib/db";
+import { sessionDemoEnabled } from "../../../../lib/demo/session";
+import {
+  loadInvoiceSalesmanCatalog,
+  parseInvoiceYearMonth,
+  scopedResolvedInvoiceSalesman,
+} from "../../../../lib/invoiceSalesmanResolve";
 import {
   INVOICE_VARIANCE_BREAKDOWN_LIMIT,
   invoiceDashWindows,
@@ -26,13 +32,26 @@ export async function GET(request: Request) {
     if (!entityId) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
-    const parsed = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const sql = getSql() as any;
+    const companyTag = scoped.companyTag;
+    const demoMode = await sessionDemoEnabled();
+    const parsed = await parseInvoiceYearMonth(request, undefined, scoped.salesmanScope, {
+      sql: sql,
+      companyTag: companyTag,
+      demoMode: demoMode,
+    });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
-    const sql = getSql() as any;
-    const companyTag = scoped.companyTag;
-    const salesman = by === "salesman" ? scopedSalesmanFilterValue(entityId, scoped.salesmanScope) : parsed.salesman;
+    const salesman =
+      by === "salesman"
+        ? scopedResolvedInvoiceSalesman(
+            parseSalesmanValue(entityId),
+            await loadInvoiceSalesmanCatalog(sql, companyTag),
+            scoped.salesmanScope,
+            { demoMode: demoMode }
+          ).salesman
+        : parsed.salesman;
     const customer = by === "customer" ? entityId : null;
     const branch = parsed.branch;
     const productLine = parsed.productLine;

@@ -30,6 +30,7 @@ export type InvoiceVarianceWindows = {
 export type InvoiceVarianceRow = {
   id: string;
   name: string;
+  slsmanCodes?: string[];
   current: number;
   prior: number;
   delta: number;
@@ -143,6 +144,8 @@ export function variancePct(current: number, prior: number): number | null {
 export function shapeVarianceRow(input: {
   id?: unknown;
   name?: unknown;
+  slsmanCodes?: unknown;
+  slsman_codes?: unknown;
   current?: unknown;
   prior?: unknown;
   invoices?: unknown;
@@ -154,9 +157,17 @@ export function shapeVarianceRow(input: {
   const prior = Number(input.prior) || 0;
   if (current === 0 && prior === 0) return null;
   const delta = Math.round((current - prior) * 100) / 100;
+  const rawCodes = input.slsmanCodes != null ? input.slsmanCodes : input.slsman_codes;
+  const slsmanCodes = Array.isArray(rawCodes)
+    ? rawCodes.map(function (code) { return String(code || "").trim(); }).filter(Boolean)
+    : String(rawCodes || "")
+        .split(",")
+        .map(function (code) { return code.trim(); })
+        .filter(Boolean);
   return {
     id: id,
     name: String(input.name || id).trim() || id,
+    slsmanCodes: slsmanCodes.length ? slsmanCodes : undefined,
     current: current,
     prior: prior,
     delta: delta,
@@ -173,6 +184,7 @@ export function shapeVarianceRows(raw: any[]): InvoiceVarianceRow[] {
     const row = shapeVarianceRow({
       id: raw[i].id,
       name: raw[i].name,
+      slsman_codes: raw[i].slsman_codes != null ? raw[i].slsman_codes : raw[i].slsmanCodes,
       current: raw[i].current,
       prior: raw[i].prior,
       invoices: raw[i].invoices,

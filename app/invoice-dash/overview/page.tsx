@@ -9,6 +9,7 @@ import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
+import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
@@ -102,13 +103,14 @@ export default function InvoiceOverview() {
   const salesmanTrend = sales.slice(0, 10).map(function (s: any, i: number) {
     const name = s.salesman || s.label || "Unknown";
     const total = Number(s.total) || 0;
+    const drillSalesman = invoiceSalesmanDrillValue(s);
     return {
       key: name + "-" + i,
       label: name,
       value: total,
       valueLabel: compactMoney(total),
       title: name + " · " + exactMoney(total),
-      drilldown: { metric: "invoices", salesman: name },
+      drilldown: { metric: "invoices", salesman: drillSalesman || name },
     };
   });
 
@@ -127,6 +129,7 @@ export default function InvoiceOverview() {
     return {
       salesman: s.salesman || s.label || "Unknown",
       label: s.salesman || s.label || "Unknown",
+      slsmanCodes: s.slsmanCodes || s.slsman_codes,
       total: Number(s.total) || 0,
       count: Number(s.count) || 0,
       avg: Number(s.avg) || 0,
@@ -150,10 +153,11 @@ export default function InvoiceOverview() {
           exactValue={exactMoney(kpis?.totalRevenue)}
           trend={kpis?.revenueTrend}
           trendUp={kpis?.revenueTrendUp}
+          trendTitle={kpis?.revenueTrendTitle}
           drilldown={{ metric: "totalRevenue" }}
           tone="primary"
         />
-        <KPICard title="Invoice Count" value={formatNumber(kpis?.invoiceCount, { empty: "0" })} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} drilldown={{ metric: "invoiceCount" }} />
+        <KPICard title="Invoice Count" value={formatNumber(kpis?.invoiceCount, { empty: "0" })} trend={kpis?.invoiceTrend} trendUp={kpis?.invoiceTrendUp} trendTitle={kpis?.invoiceTrendTitle} drilldown={{ metric: "invoiceCount" }} />
         <KPICard
           title="Avg Invoice Value"
           value={compactMoney(kpis?.avgInvoiceValue)}
@@ -179,7 +183,8 @@ export default function InvoiceOverview() {
           tickFormatter={compactMoney}
           tooltip={<SalesmanTooltip />}
           onSelect={function (row) {
-            if (row && row.salesman) go({ metric: "invoices", salesman: row.salesman });
+            const drillSalesman = invoiceSalesmanDrillValue(row);
+            if (drillSalesman) go({ metric: "invoices", salesman: drillSalesman });
           }}
           empty="No salesman sales for this filter."
         />
