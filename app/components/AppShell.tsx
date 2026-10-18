@@ -22,9 +22,12 @@ export default function AppShell({
   const isBareChrome =
     pathname.startsWith("/login") || isPublicLegalPath(pathname) || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
+  // /login/select-tenant uses useSession(). The login form must not mount
+  // SessionProvider: GET /api/auth/session is outside the middleware matcher
+  // and would re-issue a leftover Demo JWT while the signed-out marker is on.
+  const skipSessionProvider = pathname === "/login";
 
-  return (
-    <SessionProvider>
+  const inner = (
       <DemoModeHintProvider value={initialDemoMode}>
       <ThemeProvider>
         {isBareChrome ? (
@@ -42,6 +45,8 @@ export default function AppShell({
         )}
       </ThemeProvider>
       </DemoModeHintProvider>
-    </SessionProvider>
   );
+
+  if (skipSessionProvider) return inner;
+  return <SessionProvider>{inner}</SessionProvider>;
 }

@@ -12,15 +12,18 @@ import {
   formatSetCookie,
   isLiveSessionSetCookie,
   jwtMayWriteDemoCookie,
+  leftoverSessionTokenAfterLogout,
   loginGateRedirect,
   sessionExpireCookieSpecs,
   setCookieHeaderBytes,
+  shouldReturnEmptyAuthSession,
   SIGN_OUT_PATH,
   SIGN_OUT_REDIRECT,
   SIGNED_OUT_COOKIE,
   SIGNED_OUT_MAX_AGE,
   signOutCookieSpecs,
   signOutSetCookieHeaders,
+  signedOutBlocksPath,
   signedOutMarkerClearSpecs,
   signedOutMarkerSetSpecs,
 } from "./signOutCookies";
@@ -72,10 +75,12 @@ test("sign-out expires Auth.js v5 + Demo cookies, one host-only line per name", 
   assert.ok(names.indexOf("authjs.session-token") >= 0);
   assert.ok(names.indexOf("__Secure-authjs.session-token") >= 0);
   assert.ok(names.indexOf("__Secure-authjs.session-token.1") >= 0);
+  assert.ok(names.indexOf("__Secure-authjs.session-token.2") >= 0);
+  assert.ok(names.indexOf("__Secure-authjs.session-token.4") >= 0);
   assert.ok(names.indexOf("__Host-authjs.csrf-token") >= 0);
   assert.ok(names.indexOf(DEMO_COOKIE) >= 0);
   assert.equal(names.indexOf("next-auth.session-token") < 0, true);
-  assert.equal(names.indexOf("__Secure-authjs.session-token.2") < 0, true);
+  assert.equal(names.indexOf("__Secure-authjs.session-token.5") < 0, true);
   for (let i = 0; i < AUTHJS_COOKIE_BASES.length; i++) {
     assert.ok(names.indexOf(AUTHJS_COOKIE_BASES[i]) >= 0, AUTHJS_COOKIE_BASES[i]);
   }
@@ -195,7 +200,7 @@ test("(i) leftover Domain=askmike.tools marker is expired on continue; login is 
   assert.match(continuePage, /expireSignedOutMarkerInStore\(\s*cookies\(\)\s*\)/);
 });
 
-test("(ii) middleware with a stale marker plus a valid session lets /login/continue and / through", function () {
+test("(ii) middleware with a stale marker plus a valid session lets /login/continue through", function () {
   assert.equal(
     loginGateRedirect({
       path: "/login/continue",
@@ -231,6 +236,7 @@ test("(ii) middleware with a stale marker plus a valid session lets /login/conti
   assert.doesNotMatch(mw, /function signedOutResponse/);
   assert.doesNotMatch(mw, /setMarker:\s*true/);
   assert.match(mw, /loginGateRedirect/);
+  assert.match(mw, /signedOutBlocksPath/);
   assert.match(mw, /method:\s*req\.method/);
   assert.match(mw, /dropLiveSessionCookies/);
   assert.match(mw, /applySignedOutMarkerExpireToHeaders/);
@@ -269,6 +275,66 @@ test("jwt demo cookie writes only on login/update with a valid token", function 
   const client = read("app/lib/format/useDashCacheSession.ts");
   assert.match(client, /window\.location\.replace\(SIGN_OUT_PATH\)/);
   assert.doesNotMatch(client, /signOut\s*\(/);
+});
+
+test("leftover Demo session chunks after logout must not authenticate GET /", function () {
+  // Fails on 251f846: SESSION_CHUNKS stopped at .1, loginGateRedirect returned
+  // null for `/`, and GET /api/auth/session (outside the matcher) re-issued
+  // the leftover Demo JWT. Marker hid /login; GET / showed Welcome back, Demo.
+  const demoJwt =
+    "eyJhbGciOiJub25lIn0.eyJ1c2VybmFtZSI6IkRlbW8iLCJmb3JjZURlbW8iOnRydWUsInVzZXJJZCI6ImRlbW8ifQ.";
+  const demoJar = [
+    "__Secure-authjs.session-token.0=" + demoJwt.slice(0, 24),
+    "__Secure-authjs.session-token.1=" + demoJwt.slice(24, 48),
+    "__Secure-authjs.session-token.2=" + demoJwt.slice(48),
+    "askmike-signed-out=1",
+  ].join("; ");
+
+  assert.equal(leftoverSessionTokenAfterLogout(demoJar), "");
+  assert.equal(
+    leftoverSessionTokenAfterLogout("__Secure-authjs.session-token.2=" + demoJwt + "; askmike-signed-out=1"),
+    ""
+  );
+
+  assert.equal(signedOutBlocksPath({ path: "/", method: "GET", signedOut: true }), true);
+  assert.equal(signedOutBlocksPath({ path: "/invoices", method: "GET", signedOut: true }), true);
+  assert.equal(signedOutBlocksPath({ path: "/api/nav/group-default-report", method: "GET", signedOut: true }), true);
+  assert.equal(signedOutBlocksPath({ path: "/login", method: "GET", signedOut: true }), false);
+  assert.equal(signedOutBlocksPath({ path: "/login", method: "POST", signedOut: true }), false);
+  assert.equal(signedOutBlocksPath({ path: "/login/continue", method: "GET", signedOut: true }), false);
+  assert.equal(signedOutBlocksPath({ path: "/login/select-tenant", method: "GET", signedOut: true }), true);
+  assert.equal(signedOutBlocksPath({ path: "/", method: "GET", signedOut: false }), false);
+
+  assert.equal(
+    shouldReturnEmptyAuthSession({
+      path: "/api/auth/session",
+      method: "GET",
+      cookieHeader: "askmike-signed-out=1; __Secure-authjs.session-token.2=" + demoJwt,
+    }),
+    true
+  );
+  assert.equal(
+    shouldReturnEmptyAuthSession({
+      path: "/api/auth/session",
+      method: "GET",
+      cookieHeader: "__Secure-authjs.session-token=" + demoJwt,
+    }),
+    false
+  );
+
+  const mw = read("middleware.ts");
+  assert.match(mw, /signedOutBlocksPath/);
+  assert.match(mw, /sessionLoggedIn/);
+
+  const nextAuth = read("app/api/auth/[...nextauth]/route.ts");
+  assert.match(nextAuth, /shouldReturnEmptyAuthSession/);
+  assert.match(nextAuth, /setMarker:\s*false/);
+  assert.doesNotMatch(nextAuth, /setMarker:\s*true/);
+
+  const shell = read("app/components/AppShell.tsx");
+  assert.match(shell, /skipSessionProvider/);
+  assert.match(shell, /pathname === "\/login"/);
+  assert.match(shell, /SessionProvider/);
 });
 
 test("middleware drops live session Set-Cookie while the signed-out marker is present", function () {

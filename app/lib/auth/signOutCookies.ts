@@ -4,7 +4,9 @@
  * Logout expires session cookies with a small header set, hard-navigates to
  * /login, and never writes the Demo cookie during sign-out. A host-only 120s
  * marker is set ONLY by /api/auth/logout so a leftover JWT cannot bounce
- * GET /login → `/`.
+ * GET /login → `/` or authenticate GET `/` (Demo's JWT is large enough to
+ * chunk past `.1`, and Auth.js SessionStore joins every session-token*
+ * cookie that still has a value).
  */
 
 import { DEMO_COOKIE } from "../demo/persist";
@@ -24,7 +26,8 @@ export const AUTHJS_COOKIE_BASES = [
 ] as const;
 
 const SECURE_PREFIXES = ["", "__Secure-"] as const;
-const SESSION_CHUNKS = ["", ".0", ".1"] as const;
+/** Auth.js CHUNK_SIZE is 3936. Demo JWT (forceDemo + tenants/tabs/products) needs `.2+`. */
+const SESSION_CHUNKS = ["", ".0", ".1", ".2", ".3", ".4"] as const;
 
 export type SignOutCookieSpec = {
   name: string;
@@ -68,8 +71,9 @@ export function hasSignedOutMarkerFromCookieHeader(header: string | null | undef
 }
 
 /**
- * Login-gate redirects. The signed-out marker only suppresses the GET /login
+ * Login-gate redirects. The signed-out marker suppresses the GET /login
  * leftover-JWT bounce. POST /login and /login/continue ignore it.
+ * GET `/` is handled by signedOutBlocksPath — this function only sees /login*.
  */
 export function loginGateRedirect(opts: {
   path: string;
@@ -89,6 +93,45 @@ export function loginGateRedirect(opts: {
   if (opts.loggedIn && String(opts.tenantId || "").trim()) return "/";
   if (opts.loggedIn) return "/login/select-tenant";
   return null;
+}
+
+/**
+ * Leftover JWT after logout must not authenticate the app. Marker only used
+ * to hide GET /login on 251f846 — GET `/` still trusted req.auth. Demo fails
+ * here because its chunked session-token.2+ cookie survives logout.
+ *
+ * Continue and POST /login stay open so a real credentials login can finish.
+ */
+export function signedOutBlocksPath(opts: {
+  path: string;
+  method?: string;
+  signedOut: boolean;
+}): boolean {
+  if (!opts.signedOut) return false;
+  const path = String(opts.path || "");
+  const method = String(opts.method || "GET").toUpperCase();
+  if (path.startsWith("/login/continue")) return false;
+  if (path.startsWith("/login/select-tenant")) return true;
+  if (path.startsWith("/login")) return false;
+  if (method === "OPTIONS") return false;
+  return true;
+}
+
+export function isAuthSessionPath(path: string): boolean {
+  const clean = String(path || "").split("?")[0].replace(/\/+$/, "");
+  return clean === "/api/auth/session" || clean.endsWith("/api/auth/session");
+}
+
+/** GET /api/auth/session + marker must return {} so SessionProvider cannot mint a rolling Demo JWT. */
+export function shouldReturnEmptyAuthSession(opts: {
+  path: string;
+  method?: string;
+  cookieHeader?: string | null;
+}): boolean {
+  const method = String(opts.method || "GET").toUpperCase();
+  if (method !== "GET") return false;
+  if (!isAuthSessionPath(opts.path)) return false;
+  return hasSignedOutMarkerFromCookieHeader(opts.cookieHeader);
 }
 
 /** Registrable apex for leftover Domain= cookies. Skip Vercel / localhost. */
@@ -358,4 +401,65 @@ export function jwtMayWriteDemoCookie(opts: {
   const name = String(opts.username == null ? "" : opts.username).trim();
   if (!opts.hasUser && !id && !name) return false;
   return !!opts.hasUser || opts.trigger === "update";
+}
+
+export function parseCookieHeader(header: string | null | undefined): Record<string, string> {
+  const jar: Record<string, string> = {};
+  const parts = String(header || "").split(";");
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i].trim();
+    if (!part) continue;
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const name = part.slice(0, eq).trim();
+    if (!name) continue;
+    jar[name] = part.slice(eq + 1);
+  }
+  return jar;
+}
+
+/** Drop names logout expires. Leftover Demo session-token.2 was the 251f846 hole. */
+export function cookiesAfterLogoutClear(header: string | null | undefined): Record<string, string> {
+  const jar = parseCookieHeader(header);
+  const clear: Record<string, boolean> = {};
+  const names = authCookieNamesToClear();
+  for (let i = 0; i < names.length; i++) clear[names[i]] = true;
+  const surviving: Record<string, string> = {};
+  const keys = Object.keys(jar);
+  for (let i = 0; i < keys.length; i++) {
+    const name = keys[i];
+    if (clear[name]) continue;
+    if (!String(jar[name] || "").trim()) continue;
+    surviving[name] = jar[name];
+  }
+  return surviving;
+}
+
+/**
+ * Same join as Auth.js SessionStore.value: every cookie whose name starts with
+ * a session-token prefix, sorted by numeric suffix.
+ */
+export function joinSessionTokenCookies(jar: Record<string, string>): string {
+  const chunks: { name: string; value: string }[] = [];
+  const keys = Object.keys(jar);
+  for (let i = 0; i < keys.length; i++) {
+    const name = keys[i];
+    if (name.indexOf("authjs.session-token") < 0) continue;
+    if (!String(jar[name] || "").trim()) continue;
+    chunks.push({ name: name, value: jar[name] });
+  }
+  chunks.sort(function (a, b) {
+    const aSuffix = parseInt(a.name.split(".").pop() || "0", 10);
+    const bSuffix = parseInt(b.name.split(".").pop() || "0", 10);
+    const aNum = isNaN(aSuffix) ? 0 : aSuffix;
+    const bNum = isNaN(bSuffix) ? 0 : bSuffix;
+    return aNum - bNum;
+  });
+  let joined = "";
+  for (let i = 0; i < chunks.length; i++) joined += chunks[i].value;
+  return joined;
+}
+
+export function leftoverSessionTokenAfterLogout(header: string | null | undefined): string {
+  return joinSessionTokenCookies(cookiesAfterLogoutClear(header));
 }

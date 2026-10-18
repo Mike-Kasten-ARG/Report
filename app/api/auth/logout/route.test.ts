@@ -44,6 +44,7 @@ test("(b) GET /api/auth/logout 303s to /login with small expire headers", functi
   const lines = setCookieLines(res.headers);
   const joined = lines.join("\n");
   assert.match(joined, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(joined, /__Secure-authjs\.session-token\.2=; Path=\/; Max-Age=0/);
   assert.match(joined, /mcubed-demo-mode=; Path=\/; Max-Age=0/);
   assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
   assert.ok(lines.length < 60, "Set-Cookie count " + lines.length);
