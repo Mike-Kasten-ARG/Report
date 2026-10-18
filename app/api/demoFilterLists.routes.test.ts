@@ -17,6 +17,7 @@ import {
   overlayVendorAlias,
   overlayVendorName,
 } from "../lib/demo/overlay";
+import { standaloneVendorAlias } from "../lib/demo/vendorAlias";
 import { overlayProductLineAlias } from "../lib/demo/productLineAlias";
 import { readHandlerResponse } from "../lib/auth/salesmanScopeRouteHarness";
 
@@ -25,7 +26,9 @@ async function resetCaches() {
   resetProductLineCandidateCacheForTests();
 }
 
-const REAL_VENDORS = ["3M", "EATON", "ABB INSTALLATION", "PARALLEL", "KRALOY", "LITTELFUSE, INC / AD"];
+const COLLIDE_A = "Quadlogic Controls Corporation";
+const COLLIDE_B = "AMERICAN POLYWATER CORP/ AD";
+const REAL_VENDORS = ["3M", "EATON", "ABB INSTALLATION", "PARALLEL", "KRALOY", "LITTELFUSE, INC / AD", COLLIDE_A, COLLIDE_B];
 const AP_ONLY_VENDORS = ["AETNA", "AFC WIRE/ AD", "ALL STAR LIGHTING"];
 const VENDOR_CODE = "02641";
 const REAL_CUSTOMER = "PINNACLEELECTRIC";
@@ -42,6 +45,8 @@ const VENDOR_TOTALS: Record<string, { sales: number; balance: number; paid: numb
   PARALLEL: { sales: 18000, balance: 40, paid: 55, lines: 2 },
   KRALOY: { sales: 8, balance: 10, paid: 12, lines: 1 },
   "LITTELFUSE, INC / AD": { sales: 5, balance: 6, paid: 7, lines: 1 },
+  "Quadlogic Controls Corporation": { sales: 111, balance: 14, paid: 16, lines: 4 },
+  "AMERICAN POLYWATER CORP/ AD": { sales: 222, balance: 18, paid: 20, lines: 5 },
   "ALL STAR LIGHTING": { sales: 0, balance: 50, paid: 75, lines: 0 },
   AETNA: { sales: 0, balance: 11, paid: 13, lines: 0 },
   "AFC WIRE/ AD": { sales: 0, balance: 9, paid: 10, lines: 0 },
@@ -51,6 +56,15 @@ const CUSTOMER_TOTALS: Record<string, { quotes: number; quoted: number; arOpen: 
   "CONTACT PLUS": { quotes: 46, quoted: 206000, arOpen: 40, arPaid: 88, returns: 2 },
   PINNACLEELECTRIC: { quotes: 3, quoted: 9000, arOpen: 75, arPaid: 33, returns: 5 },
 };
+const CUSTOMER_TOTALS_BY_NUM: Record<string, { quotes: number; quoted: number; arOpen: number; arPaid: number; returns: number }> = {
+  "0000101": CUSTOMER_TOTALS["A A REALE"],
+  "0000102": CUSTOMER_TOTALS["CONTACT PLUS"],
+  [REAL_CUST_NUM]: CUSTOMER_TOTALS.PINNACLEELECTRIC,
+};
+
+function customerTotals(key: string) {
+  return CUSTOMER_TOTALS[key] || CUSTOMER_TOTALS_BY_NUM[key] || null;
+}
 const PRODUCT_LINES = ["3M", "AMAZON", "ABB", "STELPRO", "SEPCO", "EMCOD"];
 const PRICE_GROUPS = ["APELIO"];
 const RAW_SKUS = ["STELPRO-100", "SEPCO-200", "EMCOD-300"];
@@ -235,15 +249,16 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       values,
       CUSTOMER_PAIRS.map(function (p) {
         return p.name;
-      }).concat(
-        CUSTOMER_PAIRS.map(function (p) {
-          return p.cust_num;
-        })
-      ).concat([DEMO_UNKNOWN_CUSTOMER])
+      })
+        .concat(
+          CUSTOMER_PAIRS.map(function (p) {
+            return p.cust_num;
+          })
+        )
+        .concat([DEMO_UNKNOWN_CUSTOMER])
     );
     if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
-    const name = customer === REAL_CUST_NUM ? REAL_CUSTOMER : customer;
-    const tot = CUSTOMER_TOTALS[name];
+    const tot = customerTotals(customer);
     if (customer && !tot) return [];
     const balance = tot ? tot.arOpen : 75;
     return [
@@ -256,10 +271,16 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       values,
       CUSTOMER_PAIRS.map(function (p) {
         return p.name;
-      }).concat([DEMO_UNKNOWN_CUSTOMER])
+      })
+        .concat(
+          CUSTOMER_PAIRS.map(function (p) {
+            return p.cust_num;
+          })
+        )
+        .concat([DEMO_UNKNOWN_CUSTOMER])
     );
     if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
-    const tot = CUSTOMER_TOTALS[customer];
+    const tot = customerTotals(customer);
     if (customer && !tot) return [];
     const paid = tot ? tot.arPaid : 33;
     return [{ kind: "kpi", label: "all", n: 2, amount: paid, balance: paid }];
@@ -269,10 +290,16 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       values,
       CUSTOMER_PAIRS.map(function (p) {
         return p.name;
-      }).concat([DEMO_UNKNOWN_CUSTOMER])
+      })
+        .concat(
+          CUSTOMER_PAIRS.map(function (p) {
+            return p.cust_num;
+          })
+        )
+        .concat([DEMO_UNKNOWN_CUSTOMER])
     );
     if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
-    const tot = CUSTOMER_TOTALS[customer];
+    const tot = customerTotals(customer);
     if (customer && !tot) return [];
     return [
       {
@@ -290,10 +317,16 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       values,
       CUSTOMER_PAIRS.map(function (p) {
         return p.name;
-      }).concat([DEMO_UNKNOWN_CUSTOMER])
+      })
+        .concat(
+          CUSTOMER_PAIRS.map(function (p) {
+            return p.cust_num;
+          })
+        )
+        .concat([DEMO_UNKNOWN_CUSTOMER])
     );
     if (customer === DEMO_UNKNOWN_CUSTOMER) return [];
-    const tot = CUSTOMER_TOTALS[customer];
+    const tot = customerTotals(customer);
     if (customer && !tot) return [];
     return [{ return_lines: tot ? tot.returns : 5, return_sales: tot ? tot.returns * 100 : 500, return_qty: 1, return_gp: 10 }];
   }
@@ -594,7 +627,7 @@ test("Demo AR customer filter alias inverts against the disguised customers[] li
     await handlers.arOpen!(req("/api/ar/open", "customer=" + encodeURIComponent(alias)))
   );
   assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
-  assert.equal(sqlHasValue(REAL_CUSTOMER), true);
+  assert.equal(sqlHasValue(REAL_CUST_NUM), true);
   assert.equal(sqlHasValue(alias), false);
   assert.equal(demo.body.selectedCustomer, alias);
 });
@@ -698,13 +731,13 @@ test("Demo customer aliases are unique and each value round-trips to the real to
   ];
   for (let r = 0; r < routes.length; r++) {
     for (let i = 0; i < CUSTOMER_PAIRS.length; i++) {
-      const real = CUSTOMER_PAIRS[i].name;
+      const realNum = CUSTOMER_PAIRS[i].cust_num;
       const alias = overlayCustomerFilterAlias(CUSTOMER_PAIRS[i].cust_num);
-      const pair = await adminThenDemo(routes[r].handler, routes[r].path, real, alias, "customer");
-      assert.equal(pair.admin.status, 200, routes[r].path + " admin " + real + " " + JSON.stringify(pair.admin.body && pair.admin.body.error));
+      const pair = await adminThenDemo(routes[r].handler, routes[r].path, realNum, alias, "customer");
+      assert.equal(pair.admin.status, 200, routes[r].path + " admin " + realNum + " " + JSON.stringify(pair.admin.body && pair.admin.body.error));
       assert.equal(pair.demo.status, 200, routes[r].path + " demo " + alias + " " + JSON.stringify(pair.demo.body && pair.demo.body.error));
-      assert.equal(salesTotal(pair.demo.body), salesTotal(pair.admin.body), routes[r].path + " " + real);
-      assert.equal(sqlHasValue(real), true, routes[r].path + " inverted " + real);
+      assert.equal(salesTotal(pair.demo.body), salesTotal(pair.admin.body), routes[r].path + " " + realNum);
+      assert.equal(sqlHasValue(realNum), true, routes[r].path + " inverted " + realNum);
       assert.equal(sqlHasValue(alias), false);
     }
   }
@@ -744,6 +777,40 @@ test("Demo real customer NAME and colliding vendor NAME return empty", async fun
   assert.equal(eaton.status, 200);
   assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), true);
   assert.equal((Array.isArray(eaton.body.products) ? eaton.body.products : []).length, 0);
+});
+
+test("forced standalone vendor collision is unique through the list routes", async function () {
+  assert.equal(standaloneVendorAlias(COLLIDE_A), standaloneVendorAlias(COLLIDE_B));
+  sessionBox.current = demoSession();
+  const listed = await readHandlerResponse(await handlers.topProducts!(req("/api/top-products", "limit=20")));
+  assert.equal(listed.status, 200, JSON.stringify(listed.body && listed.body.error));
+  const vendors = Array.isArray(listed.body.vendors) ? listed.body.vendors : [];
+  uniqueStrings(vendors);
+  const aliasA = overlayVendorAlias(COLLIDE_A);
+  const aliasB = overlayVendorAlias(COLLIDE_B);
+  assert.notEqual(aliasA, aliasB);
+  assert.ok(vendors.indexOf(aliasA) >= 0);
+  assert.ok(vendors.indexOf(aliasB) >= 0);
+  assert.equal(vendors.indexOf(standaloneVendorAlias(COLLIDE_A)) < 0 || aliasA === standaloneVendorAlias(COLLIDE_A) || aliasB === standaloneVendorAlias(COLLIDE_B), true);
+
+  const routes: Array<{ handler: Handler; path: string }> = [
+    { handler: handlers.topProducts!, path: "/api/top-products" },
+    { handler: handlers.apOpen!, path: "/api/ap/open" },
+    { handler: handlers.apPaid!, path: "/api/ap/paid" },
+  ];
+  const reals = [COLLIDE_A, COLLIDE_B];
+  for (let r = 0; r < routes.length; r++) {
+    for (let i = 0; i < reals.length; i++) {
+      const real = reals[i];
+      const alias = overlayVendorAlias(real);
+      const pair = await adminThenDemo(routes[r].handler, routes[r].path, real, alias, "vendor");
+      assert.equal(pair.admin.status, 200, routes[r].path + " admin " + real);
+      assert.equal(pair.demo.status, 200, routes[r].path + " demo " + alias);
+      assert.equal(salesTotal(pair.demo.body), salesTotal(pair.admin.body), routes[r].path + " " + real);
+      assert.equal(sqlHasValue(real), true);
+      assert.equal(sqlHasValue(alias), false);
+    }
+  }
 });
 
 test("Demo returns catalogs.products disguise raw SKU prefixes", async function () {

@@ -64,19 +64,33 @@ export function looksLikeVendorCode(value: string): boolean {
   return /^\d+$/.test(String(value || "").trim());
 }
 
-function peekBoundAlias(real: string): string {
-  const current = slot();
-  if (!current.bound) {
-    const remembered = peekRememberedVendorCandidates();
-    if (remembered && remembered.length) {
-      const maps = vendorAliasMapsForCandidates(remembered, overlayVendorCompanyTag);
-      return maps.toAlias[real] || maps.toAlias[normalizeAliasKey(real)] || "";
-    }
-    return "";
+function usedAliasesFromMap(toReal: Record<string, string>): Record<string, true> {
+  const used: Record<string, true> = {};
+  const keys = Object.keys(toReal);
+  for (let i = 0; i < keys.length; i++) {
+    const alias = keys[i];
+    if (!alias || alias !== alias.toUpperCase()) continue;
+    used[alias] = true;
   }
+  return used;
+}
+
+function peekBoundMaps(): AliasMaps | null {
+  const remembered = peekRememberedVendorCandidates();
+  if (remembered && remembered.length) {
+    return vendorAliasMapsForCandidates(remembered, overlayVendorCompanyTag);
+  }
+  const current = slot();
+  if (!current.bound) return null;
+  return { fingerprint: "", toReal: current.map, toAlias: current.toAlias };
+}
+
+function peekBoundAlias(real: string): string {
+  const maps = peekBoundMaps();
+  if (!maps) return "";
   const key = String(real || "").trim();
   if (!key) return "";
-  return current.toAlias[key] || current.toAlias[normalizeAliasKey(key)] || "";
+  return maps.toAlias[key] || maps.toAlias[normalizeAliasKey(key)] || "";
 }
 
 /** Unique filter VALUE. Bound / remembered candidate map wins after collision resolve. */
@@ -86,8 +100,12 @@ export function overlayVendorAlias(name: string): string {
   if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") return raw;
   if (looksLikeVendorCode(raw)) return raw;
   if (isDemoVendorAlias(raw)) return raw;
-  const bound = peekBoundAlias(raw);
-  if (bound) return bound;
+  const maps = peekBoundMaps();
+  if (maps) {
+    const bound = maps.toAlias[raw] || maps.toAlias[normalizeAliasKey(raw)];
+    if (bound) return bound;
+    return uniqueVendorAlias(raw, usedAliasesFromMap(maps.toReal));
+  }
   return standaloneVendorAlias(raw);
 }
 
@@ -284,6 +302,8 @@ export function rememberVendorCandidates(companyTag: string | null | undefined, 
   }
   rememberedByTenant[key] = rows.slice();
   delete aliasMapsByTenant[key];
+  const maps = vendorAliasMapsForCandidates(rows, companyTag);
+  bindVendorAliasMap(maps.toReal);
 }
 
 export function peekRememberedVendorCandidates(companyTag?: string | null): string[] | null {

@@ -40,6 +40,37 @@ test("Demo reverse-map SQL is unbounded DISTINCT with ORDER BY and no NTE DDL", 
   assert.match(src, /nte_accounting_payments_ar/);
   assert.match(src, /nte_quotes_h/);
   assert.match(src, /resolveDemoArQuery/);
+  assert.match(src, /pay\.cust_num/);
+  assert.doesNotMatch(src, /pay\.name/);
+  assert.doesNotMatch(src, /pay\.shipto/);
+  assert.match(src, /loadCandidatesOrEmpty/);
+  assert.match(src, /if \(pair\.custNum\) return pair\.custNum/);
+});
+
+test("payments_ar candidate SQL only references real information_schema columns", async function () {
+  const { NTE_ACCOUNTING_PAYMENTS_AR_COLUMNS } = await import("./resolveIdentityFilter");
+  const start = src.indexOf("FROM public.nte_accounting_payments_ar");
+  assert.ok(start > 0);
+  const block = src.slice(Math.max(0, start - 400), start + 280);
+  assert.match(block, /TRIM\(pay\.cust_num\)/);
+  assert.doesNotMatch(block, /pay\.name/);
+  assert.doesNotMatch(block, /pay\.shipto/);
+  const refs = block.match(/pay\.[A-Za-z0-9_]+/g) || [];
+  for (let i = 0; i < refs.length; i++) {
+    const col = refs[i].slice("pay.".length);
+    assert.ok(
+      (NTE_ACCOUNTING_PAYMENTS_AR_COLUMNS as readonly string[]).indexOf(col) >= 0,
+      "unexpected payments_ar column " + col
+    );
+  }
+});
+
+test("candidate load failures fail-closed to empty", async function () {
+  const { loadCandidatesOrEmpty } = await import("./resolveIdentityFilter");
+  const rows = await loadCandidatesOrEmpty("test-loader", [] as string[], async function () {
+    throw new Error("column pay.name does not exist");
+  });
+  assert.deepEqual(rows, []);
 });
 
 test("reverse-map finds a disguised writer/customer past the old 400/4000 caps", function () {

@@ -4,7 +4,7 @@
  */
 
 import { applyDemoOverlay } from "./demo/overlay";
-import { sessionDemoEnabled } from "./demo/session";
+import { sessionDemoCompanyTag, sessionDemoEnabled, warmDemoIdentityCandidates } from "./demo/session";
 
 export function presentReturnsOverview<T>(data: T, demoOn: boolean): T {
   if (!demoOn || data == null) return data;
@@ -14,11 +14,7 @@ export function presentReturnsOverview<T>(data: T, demoOn: boolean): T {
 export async function presentReturnsOverviewForSession<T>(data: T): Promise<T> {
   const demoOn = await sessionDemoEnabled();
   if (!demoOn || data == null) return data;
-  try {
-    const { loadVendorCandidates, loadCustomerCandidates } = await import("./demo/resolveIdentityFilter");
-    await Promise.all([loadVendorCandidates(null), loadCustomerCandidates(null)]);
-  } catch {
-    // Candidate warm is best-effort; standalone unique codes still invert.
-  }
-  return presentReturnsOverview(data, true);
+  const tag = await sessionDemoCompanyTag();
+  await warmDemoIdentityCandidates(tag);
+  return applyDemoOverlay(data, undefined, undefined, tag);
 }

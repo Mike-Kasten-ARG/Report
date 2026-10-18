@@ -140,6 +140,10 @@ test("Returns overview loaders present through the Demo session overlay", functi
   assert.match(page, /applyDemoOverlay/);
   assert.match(page, /useDemoMode/);
   assert.match(present, /sessionDemoEnabled/);
+  assert.match(present, /sessionDemoCompanyTag/);
+  assert.match(present, /warmDemoIdentityCandidates/);
+  assert.doesNotMatch(present, /loadVendorCandidates\(null\)/);
+  assert.doesNotMatch(present, /loadCustomerCandidates\(null\)/);
   assert.doesNotMatch(lib, /ALTER\s+TABLE/i);
   assert.doesNotMatch(core, /ALTER\s+TABLE/i);
   assert.doesNotMatch(present, /ALTER\s+TABLE/i);

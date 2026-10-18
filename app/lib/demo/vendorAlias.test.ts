@@ -8,6 +8,8 @@ import {
   rememberVendorCandidates,
   resetVendorAliasMapForTests,
   resolveInformVendor,
+  setOverlayVendorCompanyTag,
+  standaloneVendorAlias,
 } from "./vendorAlias";
 
 test("vendor filter values are unique even when display labels collide", function () {
@@ -28,5 +30,21 @@ test("vendor filter values are unique even when display labels collide", functio
     assert.ok(overlayVendorPickerLabel(reals[i]).indexOf(aliases[i]) >= 0);
   }
   assert.equal(resolveInformVendor("02641", reals), "02641");
+  resetVendorAliasMapForTests();
+});
+
+test("prod standalone vendor hash collision is resolved by the bound map", function () {
+  resetVendorAliasMapForTests();
+  const a = "Quadlogic Controls Corporation";
+  const b = "AMERICAN POLYWATER CORP/ AD";
+  assert.equal(standaloneVendorAlias(a), standaloneVendorAlias(b));
+  assert.equal(standaloneVendorAlias(a), "MAPLE-A9E2");
+  setOverlayVendorCompanyTag("yb");
+  rememberVendorCandidates("yb", [a, b, "3M"]);
+  const aliasA = overlayVendorAlias(a);
+  const aliasB = overlayVendorAlias(b);
+  assert.notEqual(aliasA, aliasB);
+  assert.equal(resolveInformVendor(aliasA, [a, b, "3M"]), a);
+  assert.equal(resolveInformVendor(aliasB, [a, b, "3M"]), b);
   resetVendorAliasMapForTests();
 });

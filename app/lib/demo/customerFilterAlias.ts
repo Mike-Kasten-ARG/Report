@@ -146,49 +146,70 @@ export function customerAliasMapsForCandidates(
   return next;
 }
 
+function preferNamedPair(members: CustomerFilterCandidate[]): CustomerFilterCandidate {
+  for (let i = 0; i < members.length; i++) {
+    const name = String(members[i].name || "").trim();
+    if (name && name !== members[i].custNum && !looksLikeCustNum(name)) return members[i];
+  }
+  return members[0];
+}
+
+export function namesForCustNum(candidates: CustomerFilterCandidate[], custNum: string): string[] {
+  const want = normalizeAliasKey(custNum);
+  const out: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < candidates.length; i++) {
+    if (normalizeAliasKey(candidates[i].custNum) !== want) continue;
+    const name = String(candidates[i].name || "").trim();
+    const k = normalizeAliasKey(name);
+    if (!name || seen[k]) continue;
+    seen[k] = true;
+    out.push(name);
+  }
+  return out;
+}
+
 export function buildCustomerAliasMaps(candidates: CustomerFilterCandidate[]): {
   toReal: Record<string, CustomerFilterCandidate>;
   toAlias: Record<string, string>;
 } {
-  const unique: CustomerFilterCandidate[] = [];
-  const seenIdent: Record<string, true> = {};
+  const groups: Record<string, CustomerFilterCandidate[]> = {};
+  const order: string[] = [];
   for (let i = 0; i < candidates.length; i++) {
     const pair = candidates[i];
     if (!pair) continue;
     const ident = identityKey(pair);
-    if (!ident || seenIdent[ident]) continue;
-    seenIdent[ident] = true;
-    unique.push({ custNum: pair.custNum || "", name: pair.name || "" });
+    if (!ident) continue;
+    if (!groups[ident]) {
+      groups[ident] = [];
+      order.push(ident);
+    }
+    groups[ident].push({ custNum: pair.custNum || "", name: pair.name || "" });
   }
-  unique.sort(function (a, b) {
-    const na = identityKey(a);
-    const nb = identityKey(b);
-    if (na < nb) return -1;
-    if (na > nb) return 1;
-    return 0;
-  });
+  order.sort();
 
   const used: Record<string, true> = {};
   const toReal: Record<string, CustomerFilterCandidate> = {};
   const toAlias: Record<string, string> = {};
-  for (let i = 0; i < unique.length; i++) {
-    const pair = unique[i];
+  for (let i = 0; i < order.length; i++) {
+    const members = groups[order[i]];
+    const pair = preferNamedPair(members);
     const alias = uniqueCustomerAlias(pair, used);
     used[alias] = true;
     toReal[alias] = pair;
     toReal[normalizeAliasKey(alias)] = pair;
-    if (pair.custNum) {
-      toAlias[pair.custNum] = alias;
-      toAlias[normalizeAliasKey(pair.custNum)] = alias;
+    for (let m = 0; m < members.length; m++) {
+      const member = members[m];
+      if (member.custNum) {
+        toAlias[member.custNum] = alias;
+        toAlias[normalizeAliasKey(member.custNum)] = alias;
+      }
+      if (member.name) {
+        toAlias[member.name] = alias;
+        toAlias[normalizeAliasKey(member.name)] = alias;
+      }
     }
-    if (pair.name) {
-      toAlias[pair.name] = alias;
-      toAlias[normalizeAliasKey(pair.name)] = alias;
-      const nameAlias = standaloneCustomerFilterAlias(pair.name);
-      toReal[nameAlias] = pair;
-      toReal[normalizeAliasKey(nameAlias)] = pair;
-    }
-    toAlias[identityKey(pair)] = alias;
+    toAlias[order[i]] = alias;
   }
   return { toReal: toReal, toAlias: toAlias };
 }

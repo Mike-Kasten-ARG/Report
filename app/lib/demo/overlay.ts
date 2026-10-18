@@ -836,6 +836,25 @@ function overlayStringList(value: unknown, overlayFn: (raw: string) => string): 
   return out;
 }
 
+function overlayUniqueStringList(value: unknown, overlayFn: (raw: string) => string): unknown {
+  if (!isStringArray(value)) return value;
+  const out: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < value.length; i++) {
+    const raw = str(value[i]);
+    if (!raw || raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") {
+      out.push(raw);
+      continue;
+    }
+    const mapped = overlayFn(raw);
+    const k = mapped.toLowerCase();
+    if (seen[k]) continue;
+    seen[k] = true;
+    out.push(mapped);
+  }
+  return out;
+}
+
 function overlayLabeledIdentityList(value: unknown[], overlayFn: (raw: string) => string): unknown[] {
   const out: unknown[] = [];
   for (let i = 0; i < value.length; i++) {
@@ -969,7 +988,7 @@ function overlayHrefIdentity(value: string): string {
 }
 
 function overlayCatalogIdentityLists(rec: Record<string, unknown>): Record<string, unknown> {
-  if (isStringArray(rec.customers)) rec.customers = overlayStringList(rec.customers, overlayCustomerFilterAlias) as string[];
+  if (isStringArray(rec.customers)) rec.customers = overlayUniqueStringList(rec.customers, overlayCustomerFilterAlias) as string[];
   if (isStringArray(rec.products)) rec.products = overlayStringList(rec.products, overlaySku) as string[];
   if (isStringArray(rec.skus)) rec.skus = overlayStringList(rec.skus, overlaySku) as string[];
   if (isStringArray(rec.writers)) rec.writers = overlayStringList(rec.writers, overlaySalesmanName) as string[];
@@ -1395,11 +1414,11 @@ function overlayRecord(
       continue;
     }
     if ((key === "vendors" || key === "vendorOptions") && isStringArray(value)) {
-      out[key] = overlayStringList(value, overlayVendorAlias);
+      out[key] = overlayUniqueStringList(value, overlayVendorAlias);
       continue;
     }
     if (key === "customers" && isStringArray(value)) {
-      out[key] = overlayStringList(value, overlayCustomerFilterAlias);
+      out[key] = overlayUniqueStringList(value, overlayCustomerFilterAlias);
       continue;
     }
     if ((key === "productLines" || key === "priceGroups") && Array.isArray(value)) {
