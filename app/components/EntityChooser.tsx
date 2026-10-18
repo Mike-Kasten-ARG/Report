@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { identityMatchesSearch } from "../lib/demo/nameSearch";
+import { useDemoMode } from "../lib/demo/useDemoMode";
 
 export type EntityOption = {
   id: string;
@@ -25,6 +27,7 @@ export default function EntityChooser({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const { enabled: demoMode } = useDemoMode();
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,12 +38,14 @@ export default function EntityChooser({
       const out: EntityOption[] = [];
       for (let i = 0; i < options.length; i++) {
         const row = options[i];
-        const sub = row.sub || "";
         if (
-          !needle ||
-          row.name.toLowerCase().indexOf(needle) >= 0 ||
-          row.id.toLowerCase().indexOf(needle) >= 0 ||
-          sub.toLowerCase().indexOf(needle) >= 0
+          identityMatchesSearch({
+            needle: needle,
+            demo: demoMode,
+            displayName: row.name,
+            extraDisplay: row.sub,
+            rawId: row.id,
+          })
         ) {
           out.push(row);
           if (out.length >= 80) break;
@@ -48,7 +53,7 @@ export default function EntityChooser({
       }
       return out;
     },
-    [options, needle]
+    [options, needle, demoMode]
   );
 
   const selected = useMemo(

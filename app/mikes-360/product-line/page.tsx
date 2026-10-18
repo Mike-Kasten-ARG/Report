@@ -104,13 +104,9 @@ export default function ProductLine360Page() {
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
   ];
   const chooserOptions = ((data && data.productLines) || []).map(function (row: any) {
-    if (row && typeof row === "object") {
-      return {
-        id: row.id || row.value || row.name,
-        name: row.name || row.label || row.id || row.value,
-      };
-    }
-    return { id: String(row), name: String(row) };
+    const id = row && typeof row === "object" ? row.id || row.value || row.name : String(row);
+    const rawName = row && typeof row === "object" ? row.name || row.label || id : String(row);
+    return { id: id, name: demoMode ? overlayProductLine(id) : rawName };
   });
   const filterLine =
     (query.year ? query.year : "Last 3 years") +

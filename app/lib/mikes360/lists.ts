@@ -1,5 +1,6 @@
 import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
+import { filterCustomerSearchRows, isNumericIdentityQuery } from "../demo/nameSearch";
 import { resolve360SalesmanScope } from "./assemble";
 import {
   CUSTOMER_TOP_LIMIT,
@@ -58,7 +59,8 @@ function invoiceCustomerWhere(
   endDate: string | null,
   salesman: string | null,
   branch: string | null,
-  like: string | null
+  like: string | null,
+  matchRealName: boolean
 ) {
   return {
     companyTag: companyTag,
@@ -67,6 +69,7 @@ function invoiceCustomerWhere(
     salesman: salesman,
     branch: branch,
     like: like,
+    matchRealName: matchRealName,
   };
 }
 
@@ -76,16 +79,22 @@ export async function searchCustomersLite(
   companyTag: string | null,
   query: string,
   limit?: unknown,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  demoMode?: boolean
 ): Promise<CustomerListRow[]> {
   const needle = customerSearchNeedle(query);
   if (!needle) return [];
+  const cap = clampCustomerSearchLimit(limit);
+  const demo = !!demoMode;
+  if (demo && !isNumericIdentityQuery(needle)) {
+    const candidates = await listCustomersLite(request, companyTag, salesmanScope);
+    return filterCustomerSearchRows(candidates, needle, true, cap);
+  }
   const sql = getSql();
   const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const like = "%" + escapeLikePattern(needle.replace(/[%_]/g, "")) + "%";
   if (like === "%%") return [];
-  const cap = clampCustomerSearchLimit(limit);
-  const scope = invoiceCustomerWhere(companyTag, startDate, endDate, salesman, branch, like);
+  const scope = invoiceCustomerWhere(companyTag, startDate, endDate, salesman, branch, like, !demo);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -98,7 +107,10 @@ export async function searchCustomersLite(
       AND (${scope.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${scope.branch})
       AND (
         LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) LIKE LOWER(${scope.like})
-        OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), '')) LIKE LOWER(${scope.like})
+        OR (
+          ${scope.matchRealName}::boolean
+          AND LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), '')) LIKE LOWER(${scope.like})
+        )
       )
     GROUP BY 1
     ORDER BY name
