@@ -11,7 +11,6 @@ import {
   resolveInformCustomerPair,
   resolveInformVendor,
   resolveInformWriter,
-  type CustomerCandidate,
 } from "./overlay";
 import { parseYearMonth } from "../parseYearMonth";
 import type { SalesmanScope } from "../auth/salesmanFilter";
@@ -176,7 +175,7 @@ async function loadWriterCandidates(companyTag: string | null): Promise<string[]
   return collectDistinctLabels([invoiceRows, soRows]);
 }
 
-export async function loadCustomerCandidates(companyTag?: string | null): Promise<CustomerCandidate[]> {
+export async function loadCustomerCandidates(companyTag?: string | null): Promise<CustomerFilterCandidate[]> {
   const key = tenantRememberKey(companyTag);
   const hit = customerCache[key];
   if (hit && Date.now() - hit.at < CANDIDATE_TTL_MS) {
@@ -184,7 +183,10 @@ export async function loadCustomerCandidates(companyTag?: string | null): Promis
     return hit.rows;
   }
   const tag = companyTag == null ? null : companyTag;
-  const rows = await loadCandidatesOrEmpty("loadCustomerCandidates", [] as CustomerCandidate[], async function () {
+  const rows = await loadCandidatesOrEmpty(
+    "loadCustomerCandidates",
+    [] as CustomerFilterCandidate[],
+    async function () {
     const sql = getSql();
     const [invoiceRows, soRows, arOpenRows, arPaidRows, quoteRows] = await Promise.all([
       sql`
