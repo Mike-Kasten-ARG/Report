@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { getSql } from "./db";
 import type { TenantScope } from "./tenant-scope";
-import { nteScopeFrag, scopedSql, scopeFromCompanyTag } from "./scope-sql";
+import { nteScopeFrag, requireTenantScope, scopedSql } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
@@ -58,13 +58,13 @@ export function briefDashHrefs(filters: {
 export type LoadExecutiveOverviewCoreOpts = {
   request: Request;
   companyTag: string | null;
-  scope?: TenantScope | null;
+  scope: TenantScope;
   salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
 };
 
 export type BriefSalesFilterOpts = {
   companyTag: string | null;
-  scope?: TenantScope | null;
+  scope: TenantScope;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -79,7 +79,7 @@ export type BriefSalesFilterOpts = {
 export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
   const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
-  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
+  const tenantScope = requireTenantScope(opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -125,7 +125,7 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
-  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
+  const tenantScope = requireTenantScope(opts.scope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,

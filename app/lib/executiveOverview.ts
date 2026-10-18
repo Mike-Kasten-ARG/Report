@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { getSql } from "./db";
 import type { TenantScope } from "./tenant-scope";
-import { nteScopeFrag, scopedSql, scopeFromCompanyTag } from "./scope-sql";
+import { nteScopeFrag, requireTenantScope, scopedSql } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import {
   buildExecutiveExceptions,
@@ -105,11 +105,11 @@ async function mikeSays(request: Request, snap: any, exceptions: any[], predicti
 async function loadOpsSignals(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null,
-  tenantScope?: TenantScope | null
+  salesmanScope: import("./auth/salesmanFilter").SalesmanScope | null | undefined,
+  tenantScope: TenantScope
 ) {
   const sql = scopedSql(getSql() as any);
-  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
+  const tenantScopeResolved = requireTenantScope(tenantScope);
   const q = Object.assign({}, parseOpsQuery(request, salesmanScope), { companyTag: companyTag });
   const salesman = q.salesman;
   const branch = q.branch;
@@ -146,10 +146,10 @@ async function loadOpenOrderSignals(
   salesman: string | null,
   branch: string | null,
   companyTag: string | null,
-  tenantScope?: TenantScope | null
+  tenantScope: TenantScope
 ) {
   const sql = scopedSql(getSql() as any);
-  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
+  const tenantScopeResolved = requireTenantScope(tenantScope);
   const rows = await sql`
     SELECT
       COUNT(*)::numeric as orders,
@@ -210,10 +210,10 @@ async function loadExpiringQuotes(
   salesman: string | null,
   branch: string | null,
   companyTag: string | null,
-  tenantScope?: TenantScope | null
+  tenantScope: TenantScope
 ) {
   const sql = scopedSql(getSql() as any);
-  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
+  const tenantScopeResolved = requireTenantScope(tenantScope);
   const rows = await sql`
     SELECT
       COUNT(*)::numeric as quotes,
@@ -254,7 +254,7 @@ async function loadExpiringQuotes(
 
 async function loadCoreLedger(opts: {
   companyTag: string | null;
-  scope?: TenantScope | null;
+  scope: TenantScope;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -273,7 +273,7 @@ async function loadCoreLedger(opts: {
 }) {
   const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
-  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
+  const tenantScope = requireTenantScope(opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -399,7 +399,7 @@ const EMPTY_MONTH_SCORE_TOTALS = {
  */
 export async function loadBriefMonthScoreWindows(opts: {
   companyTag: string | null;
-  scope?: TenantScope | null;
+  scope: TenantScope;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -416,7 +416,7 @@ export async function loadBriefMonthScoreWindows(opts: {
   }
   const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
-  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
+  const tenantScope = requireTenantScope(opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -488,7 +488,7 @@ export async function loadBriefMonthScoreWindows(opts: {
 export type LoadExecutiveOverviewOpts = {
   request: Request;
   companyTag: string | null;
-  scope?: TenantScope | null;
+  scope: TenantScope;
   allowedTabs: string[] | null;
   isMaster: boolean;
   mode?: ExecutiveOverviewLoadMode;
@@ -499,7 +499,7 @@ export type LoadExecutiveOverviewOpts = {
 export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
-  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
+  const tenantScope = requireTenantScope(opts.scope);
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(

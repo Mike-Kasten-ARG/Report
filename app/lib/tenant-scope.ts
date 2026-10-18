@@ -362,6 +362,8 @@ export function shouldBlockLegacyCombined(
     return token.toLowerCase() !== ALL_TENANTS_SELECTION;
   });
   if (narrowed) return false;
+  const jwtSel = jwtTenantSelection(session);
+  if (jwtSel && jwtSel.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
   const allowed = Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds.filter(Boolean) : [];
   return allowed.length > 1;
 }
@@ -418,8 +420,9 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   try {
     const listed = await queryMembershipTenants(session.userId);
     if (listed.length) return listed;
-  } catch {
-    /* JWT is a fallback hint only — never trust client-supplied extras */
+  } catch (e) {
+    console.error("[tenant-scope] memberships query failed", e);
+    throw new TenantAuthError(503, "Tenant memberships unavailable");
   }
   return jwtFallbackTenants(session);
 }
@@ -549,7 +552,7 @@ export async function resolveTenantScope(
     throw new TenantAuthError(403, "Select a tenant");
   }
 
-  const requested = str(requestedTenantId);
+  const requested = str(requestedTenantId) || jwtTenantSelection(scoped) || "";
   let selected = accessible;
   let mode: "combined" | "single" = accessible.length > 1 ? "combined" : "single";
   if (requested && requested.toLowerCase() !== ALL_TENANTS_SELECTION) {

@@ -2,26 +2,20 @@
  * Wave 1 query helpers. Builds neon-safe fragments from Coder 2's TenantScope
  * SQL helpers. Do not hand-roll salesman predicates — always salesmanPredicateSql.
  */
+import { TenantAuthError } from "./auth/sessionTenant";
 import {
-  buildTenantScope,
+  EMPTY_TENANT_SCOPE,
   nteTenantInSql,
   salesmanPredicateSql,
   type TenantScope,
 } from "./tenant-scope";
 
-export function scopeFromCompanyTag(companyTag: string | null, fallback?: TenantScope | null): TenantScope {
-  if (fallback) return fallback;
-  const tag = String(companyTag || "").trim();
-  if (!tag) {
-    return buildTenantScope({
-      tenants: [{ id: "none", tag: "none", name: "none" }],
-      mode: "single",
-    });
+/** Scope is required. Missing/empty throws — never invent an unrestricted companyTag scope. */
+export function requireTenantScope(scope: TenantScope | null | undefined): TenantScope {
+  if (!scope || !Array.isArray(scope.tenants) || scope.tenants.length < 1) {
+    throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   }
-  return buildTenantScope({
-    tenants: [{ id: tag, tag: tag, name: tag }],
-    mode: "single",
-  });
+  return scope;
 }
 
 export type SqlFrag = {
