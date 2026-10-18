@@ -3,6 +3,7 @@
 // Live /api/schema has ORIG.ORD.QTY, QTY.SHP, QTY.BO — there is no QTY.TO.SHIP.
 // No reason / return-code column exists on nte_invoice_h or nte_invoice_d.
 import { getSql } from "./db";
+import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { trailingScoreMonths } from "./years";
 import {
   CATALOG_MAX,
@@ -305,7 +306,7 @@ export async function loadReturnsOverview(q) {
   }
 
   const asOf = isoDay(asOfRows[0]?.as_of) || q.kpiEnd;
-  return {
+  return presentReturnsOverviewForSession({
     windows: {
       asOf,
       startDate: q.startDate,
@@ -338,7 +339,7 @@ export async function loadReturnsOverview(q) {
     topProducts,
     needsAttention: attention,
     partial: "slices",
-  };
+  });
 }
 
 export async function loadReturnLines(q, options?: { allRows?: boolean; limit?: number }) {

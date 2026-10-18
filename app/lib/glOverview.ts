@@ -22,6 +22,7 @@ import {
 } from "./glLib";
 import { classifyGroup } from "./glLib";
 import {
+  budgetFutureNote,
   currentCalendarMonthKey,
   glMonthKind,
   includeInActualYearTotals,
@@ -239,6 +240,11 @@ export function buildGlOverviewModel(
     series: series,
     actualSeries: actualSeries,
     futureSeries: futureSeries,
+    futureNote: budgetFutureNote(
+      futureSeries.map(function (row) {
+        return row.key;
+      })
+    ),
     view: actualSeries.map(function (row) {
       return { month: row.month, key: row.key, kind: row.kind, kindLabel: row.kindLabel, value: row.value };
     }),
@@ -382,6 +388,7 @@ export function buildGlRatiosModel(
     cards: cards,
     trend: trend,
     futureTrend: futureTrend,
+    futureNote: budgetFutureNote(split.future),
     groups: bsRows,
     years: loaded.pair,
   };

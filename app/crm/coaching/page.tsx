@@ -6,6 +6,7 @@ import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { canViewCrmCoaching } from "../../lib/crm/coachingModel";
 import { loadCrmCoachingSafe } from "../../lib/crm/coachingLoad";
 import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import { demoPayload } from "../../lib/demo/session";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import { CRM_OPPORTUNITIES_DASH_HREF } from "../../lib/crm/opportunityRoutes";
 import { coachingEmptyCopy } from "../../lib/crm/coachingModel";
@@ -41,6 +42,7 @@ export default async function CrmCoachingPage() {
   }
 
   const loaded = await loadCrmCoachingSafe({ tenantId: ctx.tenantId, scope: ctx.scope });
+  const coaching = await demoPayload(loaded.data);
   const scopeLabel =
     ctx.scope.role === "master"
       ? "Master book — all owners."
@@ -64,7 +66,7 @@ export default async function CrmCoachingPage() {
           </Link>
         </div>
       </div>
-      <CrmCoachingWorkspace data={loaded.data} error={loaded.error} />
+      <CrmCoachingWorkspace data={coaching} error={loaded.error} />
     </div>
   );
 }

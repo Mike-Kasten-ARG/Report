@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const q = await resolveDemoReturnsQuery(
       Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
     );
-    return demoJson(await loadReturnsOverview(q));
+    return demoJson(await loadReturnsOverview(q), { headers: { "Cache-Control": "private, no-store" } });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

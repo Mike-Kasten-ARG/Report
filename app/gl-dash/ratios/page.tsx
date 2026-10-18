@@ -61,13 +61,23 @@ export default function GlRatiosPage() {
   const cards = data?.cards || [];
   const groups = data?.groups || [];
   const featured = cards.slice(0, 8);
+  const futureMonths = (data?.futureTrend || []).map(function (row: any) {
+    return row.month || row.key;
+  });
+  const futureNote =
+    data?.futureNote ||
+    (futureMonths.length
+      ? futureMonths.join(", ") + " labeled Budget / Future — not in actual KPIs, YTD, or variance."
+      : "");
+  const trend = (data?.trend || []).concat(data?.futureTrend || []);
 
   return (
     <div>
       <h1 className="text-2xl font-bold text-white mb-1">Financial Ratios</h1>
-      <p className="text-sm text-m-text-muted mb-6">
-        Wholesale distribution metrics from GL actuals as of {data?.asOf || "—"}. Future / budget months are excluded from KPIs and the trend. Inventory, AR, AP, and sales drive cash conversion.
+      <p className="text-sm text-m-text-muted mb-2">
+        Wholesale distribution metrics from GL actuals as of {data?.asOf || "—"}. Future / budget months after as-of are excluded from KPIs, YTD, and variance. Inventory, AR, AP, and sales drive cash conversion.
       </p>
+      {futureNote ? <p className="text-xs text-m-text-muted mb-6">{futureNote}</p> : <div className="mb-6" />}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {featured.map((card: any) => (
@@ -87,7 +97,7 @@ export default function GlRatiosPage() {
           <ChartContainer title="Ratio trend (24 months)">
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data?.trend || []} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="month" tick={TICK} />
                   <YAxis tick={TICK} />
@@ -105,7 +115,7 @@ export default function GlRatiosPage() {
           <ChartContainer title="Cash conversion (days)">
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data?.trend || []} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <LineChart data={trend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="month" tick={TICK} />
                   <YAxis tick={TICK} />

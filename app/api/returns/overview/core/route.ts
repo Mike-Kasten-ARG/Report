@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     const q = await resolveDemoReturnsQuery(
       Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
     );
-    return demoJson(await loadReturnsOverviewCore(q));
+    return demoJson(await loadReturnsOverviewCore(q), { headers: { "Cache-Control": "private, no-store" } });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
