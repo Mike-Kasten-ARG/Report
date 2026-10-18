@@ -8,6 +8,7 @@ import {
   SALESMAN_ALL_MINE_LABEL,
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
+  invoiceSalesmanDrillValue,
   isReadOnlySalesmanFilter,
   isSalesmanUserType,
   normalizeSalesmanOptions,
@@ -21,6 +22,15 @@ import {
 test("salesmanFilterUi stays browser-safe (no node:async_hooks)", function () {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "salesmanFilterUi.ts"), "utf8");
   assert.doesNotMatch(src, /async_hooks/);
+});
+
+test("invoiceSalesmanDrillValue prefers codes over the display name", function () {
+  assert.equal(
+    invoiceSalesmanDrillValue({ salesman: "SHLOMO BRAVER", slsmanCodes: ["SB", "SB2"] }),
+    "SB,SB2"
+  );
+  assert.equal(invoiceSalesmanDrillValue({ salesman: "SHLOMO BRAVER" }), "SHLOMO BRAVER");
+  assert.equal(invoiceSalesmanDrillValue({ slsman_codes: "SB, SB2", label: "SHLOMO BRAVER" }), "SB,SB2");
 });
 
 test("parseSalesmanCsv accepts CSV and drops all/empty/dupes", function () {

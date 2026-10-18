@@ -850,6 +850,24 @@ function overlayRecord(
       out[key] = contactParts.lastName;
       continue;
     }
+    if ((key === "slsmanCodes" || key === "slsman_codes") && Array.isArray(value)) {
+      const mapped: unknown[] = [];
+      for (let i = 0; i < value.length; i++) {
+        mapped.push(typeof value[i] === "string" ? overlaySalesmanCode(value[i]) : applyDemoOverlay(value[i], custId, accountName));
+      }
+      out[key] = mapped;
+      continue;
+    }
+    if ((key === "slsmanCodes" || key === "slsman_codes") && typeof value === "string" && value.trim()) {
+      const parts = value.split(",");
+      const mapped: string[] = [];
+      for (let i = 0; i < parts.length; i++) {
+        const code = parts[i].trim();
+        if (code) mapped.push(overlaySalesmanCode(code));
+      }
+      out[key] = mapped.join(",");
+      continue;
+    }
     if (SALESMAN_CODE_KEYS[key] && typeof value === "string" && value.trim()) {
       out[key] = overlaySalesmanCode(value);
       continue;

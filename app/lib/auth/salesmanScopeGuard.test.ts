@@ -30,7 +30,7 @@ const SKIP =
   /(?:^|\/)(?:.*\.test\.ts)$/;
 
 const SCOPED_PATH =
-  /parseYearMonth|scoped360SalesmanFromParams|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
+  /parseYearMonth|parseInvoiceYearMonth|scopedResolvedInvoiceSalesman|scoped360SalesmanFromParams|scoped360Salesman|scopedSalesmanFilterValue|applySalesmanScope|filterSalesmanOptions|parseArQuery|parseOpenOrderQuery|parseReturnsQuery|parseOpsQuery|runAskQuestion|askContextFromRequest/;
 
 function readsSalesmanFilter(src: string) {
   if (src.indexOf("${salesman}") >= 0) return true;
@@ -121,7 +121,7 @@ test("lib files that parse salesman off the request use the scoped helpers", fun
 
 test("BUG salesman leak: invoice variance breakdown by=salesman uses raw id/entity", function () {
   const src = readFileSync(join(ROOT, "app/api/invoice/variance/breakdown/route.ts"), "utf8");
-  assert.match(src, /parseYearMonth/);
+  assert.match(src, /parseYearMonth|parseInvoiceYearMonth/);
   const usesRawEntityId = /const salesman = by === ["']salesman["'] \? entityId : parsed\.salesman/.test(src);
   assert.equal(
     usesRawEntityId,

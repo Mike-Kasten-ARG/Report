@@ -311,3 +311,37 @@ export function trendScanBounds(windows: ScoreTrendWindow[]) {
   }
   return { start: start, end: end };
 }
+
+/**
+ * Shift a calendar ISO date back one year. Feb 29 clamps to Feb 28.
+ * Used for Invoice Overview KPI "vs prior period" — same span, one year earlier
+ * (not shifted by the full range length). A default Jan 2024–Oct 2026 window
+ * compares to Jan 2023–Oct 2025; a single year/month matches LYTD/LMTD dates.
+ */
+export function shiftIsoOneYear(iso: string): string {
+  const raw = String(iso || "").trim();
+  const y = parseInt(raw.slice(0, 4), 10);
+  const m = parseInt(raw.slice(5, 7), 10);
+  const d = parseInt(raw.slice(8, 10), 10);
+  if (!y || !m || !d) return raw;
+  return isoDay(y - 1, m, d);
+}
+
+export function priorEquivalentPeriod(startDate: string, endDate: string) {
+  return {
+    start: shiftIsoOneYear(startDate),
+    end: shiftIsoOneYear(endDate),
+  };
+}
+
+export const INVOICE_KPI_PRIOR_PERIOD_LABEL = "prior period";
+
+export function invoiceKpiCompare(startDate: string, endDate: string) {
+  const prior = priorEquivalentPeriod(startDate, endDate);
+  return {
+    priorStart: prior.start,
+    priorEnd: prior.end,
+    vsLabel: INVOICE_KPI_PRIOR_PERIOD_LABEL,
+    tooltip: "Compared " + prior.start + " to " + prior.end,
+  };
+}

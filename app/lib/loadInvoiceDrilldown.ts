@@ -1,6 +1,8 @@
-import { getSql, parseYearMonth } from "./db";
+import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { sessionDemoEnabled } from "./demo/session";
+import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -25,11 +27,13 @@ export async function loadInvoiceDrilldown(
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const { searchParams } = new URL(request.url);
-  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(
-    request,
-    undefined,
-    options && options.salesmanScope
-  );
+  const demoMode = await sessionDemoEnabled();
+  const parsed = await parseInvoiceYearMonth(request, undefined, options && options.salesmanScope, {
+    sql: sql,
+    companyTag: companyTag,
+    demoMode: demoMode,
+  });
+  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parsed;
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";
   const state = emptyToNull(searchParams.get("state"));
   const shipVia = emptyToNull(searchParams.get("shipVia"));
@@ -50,7 +54,7 @@ export async function loadInvoiceDrilldown(
 
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
-  if (salesman) filters.push(`Salesman: ${salesman}`);
+  if (parsed.requestedSalesman || salesman) filters.push(`Salesman: ${parsed.requestedSalesman || salesman}`);
   if (branch) filters.push(`Branch: ${branch}`);
   if (productLine) filters.push(`Product Line: ${productLine}`);
   if (priceGroup) filters.push(`Price Group: ${priceGroup}`);

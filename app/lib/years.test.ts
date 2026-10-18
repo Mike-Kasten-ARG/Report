@@ -4,7 +4,10 @@ import {
   briefSalesScanStart,
   capIsoToNyToday,
   executiveWindows,
+  invoiceKpiCompare,
   nyCalendarIso,
+  priorEquivalentPeriod,
+  shiftIsoOneYear,
   sundayOnOrBefore,
   weekSalesWindows,
   yoyYearWindow,
@@ -82,6 +85,24 @@ test("default YoY / drill-down window ends on the NY current date, not Dec 31", 
   assert.equal(capIsoToNyToday("2026-12-31", now), "2026-09-19");
   assert.equal(capIsoToNyToday("2026-09-22", now), "2026-09-19");
   assert.equal(capIsoToNyToday("2025-12-31", now), "2025-12-31");
+});
+
+test("prior equivalent period is the same span shifted back one year", function () {
+  assert.equal(shiftIsoOneYear("2024-02-29"), "2023-02-28");
+  assert.equal(shiftIsoOneYear("2026-10-17"), "2025-10-17");
+  const multi = priorEquivalentPeriod("2024-01-01", "2026-10-17");
+  assert.deepEqual(multi, { start: "2023-01-01", end: "2025-10-17" });
+  const ytd = priorEquivalentPeriod("2026-01-01", "2026-10-17");
+  assert.deepEqual(ytd, { start: "2025-01-01", end: "2025-10-17" });
+  const month = priorEquivalentPeriod("2026-10-01", "2026-10-17");
+  assert.deepEqual(month, { start: "2025-10-01", end: "2025-10-17" });
+
+  const compare = invoiceKpiCompare("2024-01-01", "2026-10-17");
+  assert.equal(compare.vsLabel, "prior period");
+  assert.equal(compare.priorStart, "2023-01-01");
+  assert.equal(compare.priorEnd, "2025-10-17");
+  assert.equal(compare.tooltip, "Compared 2023-01-01 to 2025-10-17");
+  assert.notEqual(compare.priorStart, "2025-01-01");
 });
 
 test("sidebar month as-of still uses Sunday–Saturday weeks through that month", function () {
