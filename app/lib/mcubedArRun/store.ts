@@ -4,11 +4,14 @@ import { getSql } from "../db";
 import type { MemoryArStore } from "../mcubedAr/testHarness";
 import {
   HELD_CPO_LABEL,
+  MAX_SEND_ATTEMPTS,
   emailIdempotencyKey,
   isTerminalDelivery,
   type ArEmailLog,
   type ArEmailStatus,
 } from "./types";
+
+export type ArSqlFn = (text: string, params?: unknown[]) => Promise<unknown>;
 
 export type ArStore = {
   findTemplate(id: string): Promise<TemplateRow | null>;
@@ -57,15 +60,24 @@ function neonRows(result: unknown): Record<string, unknown>[] {
   return [];
 }
 
-async function sqlQuery<T = Record<string, unknown>>(textSql: string, params: unknown[] = []): Promise<T[]> {
-  const sql = getSql() as unknown as { query?: (q: string, p?: unknown[]) => Promise<unknown> };
-  if (typeof sql.query !== "function") {
+async function sqlQuery<T = Record<string, unknown>>(
+  sql: ArSqlFn,
+  textSql: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  if (typeof sql !== "function") {
     throw new Error("SQL query interface is not available");
   }
-  return neonRows(await sql.query(textSql, params)) as T[];
+  return neonRows(await sql(textSql, params)) as T[];
 }
 
-export function createPostgresStore(): ArStore {
+function canClaimEmail(row: { resend_id?: unknown; attempts?: unknown }) {
+  if (row.resend_id != null && String(row.resend_id).trim() !== "") return false;
+  return (Number(row.attempts) || 0) < MAX_SEND_ATTEMPTS;
+}
+
+export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
+  const sql = opts && opts.sql ? opts.sql : (getSql() as unknown as ArSqlFn);
   let writes = 0;
   return {
     async findTemplate(id: string) {
@@ -75,9 +87,12 @@ export function createPostgresStore(): ArStore {
       return getInvoice(id);
     },
     async insertEmailLog(input) {
-      const existing = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [input.invoice_id]);
+      const existing = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [
+        input.invoice_id,
+      ]);
       if (existing[0]) {
         const rows = await sqlQuery(
+          sql,
           "UPDATE mcubed_ar_email_log SET to_email = $2, status = $3, error = $4 WHERE invoice_id = $1 RETURNING *",
           [input.invoice_id, input.to_email, input.status, input.error || null]
         );
@@ -86,6 +101,7 @@ export function createPostgresStore(): ArStore {
       }
       const id = randomUUID();
       const rows = await sqlQuery(
+        sql,
         "INSERT INTO mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) ON CONFLICT (invoice_id) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error RETURNING *",
         [id, input.invoice_id, input.to_email, emailIdempotencyKey(input.invoice_id), input.status, input.error || null]
       );
@@ -93,17 +109,20 @@ export function createPostgresStore(): ArStore {
       return mapEmail(rows[0]);
     },
     async findEmailByInvoice(invoiceId: string) {
-      const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [invoiceId]);
+      const rows = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [invoiceId]);
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async findEmailById(id: string) {
-      const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE id = $1", [id]);
+      const rows = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE id = $1", [id]);
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]) {
       const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       const rows = await sqlQuery(
-        "UPDATE mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) RETURNING *",
+        sql,
+        "UPDATE mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
+          MAX_SEND_ATTEMPTS +
+          " RETURNING *",
         [id, allowed]
       );
       if (!rows[0]) return null;
@@ -112,6 +131,7 @@ export function createPostgresStore(): ArStore {
     },
     async saveEmailLog(row: ArEmailLog) {
       const rows = await sqlQuery(
+        sql,
         "UPDATE mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 RETURNING *",
         [
           row.id,
@@ -128,11 +148,17 @@ export function createPostgresStore(): ArStore {
       return rows[0] ? mapEmail(rows[0]) : row;
     },
     async listSendableEmails() {
-      const rows = await sqlQuery("SELECT * FROM mcubed_ar_email_log WHERE status IN ('pending', 'failed') ORDER BY id");
+      const rows = await sqlQuery(
+        sql,
+        "SELECT * FROM mcubed_ar_email_log WHERE status IN ('pending', 'failed') AND resend_id IS NULL AND attempts < " +
+          MAX_SEND_ATTEMPTS +
+          " ORDER BY id"
+      );
       return rows.map(mapEmail);
     },
     async listDeliveryRefreshBatch(limit: number) {
       const rows = await sqlQuery(
+        sql,
         "SELECT * FROM mcubed_ar_email_log WHERE resend_id IS NOT NULL AND (delivery_status IS NULL OR delivery_status NOT IN ('delivered', 'bounced', 'failed', 'complained')) ORDER BY delivery_checked_at NULLS FIRST, id LIMIT $1",
         [limit]
       );
@@ -209,6 +235,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
         const row = memory.emailLog[i];
         if (String(row.id) !== id) continue;
         if (allowed.indexOf(text(row.status) as ArEmailStatus) < 0) return null;
+        if (!canClaimEmail(row)) return null;
         row.status = "sending";
         row.attempts = (Number(row.attempts) || 0) + 1;
         writes += 1;
@@ -240,8 +267,9 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
     async listSendableEmails() {
       const out: ArEmailLog[] = [];
       for (let i = 0; i < memory.emailLog.length; i++) {
-        const status = text(memory.emailLog[i].status);
-        if (status === "pending" || status === "failed") out.push(mapEmail(memory.emailLog[i]));
+        const row = memory.emailLog[i];
+        const status = text(row.status);
+        if ((status === "pending" || status === "failed") && canClaimEmail(row)) out.push(mapEmail(row));
       }
       return out;
     },

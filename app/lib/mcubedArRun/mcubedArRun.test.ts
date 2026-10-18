@@ -21,12 +21,14 @@ import {
   formatArAmountCents,
   invoiceEmailSubject,
 } from "./document";
-import { evaluateSendGates } from "./gates";
+import { cronAuthorized } from "./cronAuth";
+import { autosendEnabled, evaluateSendGates } from "./gates";
 import { dryRunPayload, runMcubedAr } from "./run";
 import { sendInvoiceExplicit } from "./send";
-import { createHarnessStore } from "./store";
+import { createHarnessStore, createPostgresStore } from "./store";
 import {
   HELD_CPO_LABEL,
+  MAX_SEND_ATTEMPTS,
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
@@ -68,7 +70,7 @@ after(function () {
 
 function sendEnv(extra?: Record<string, string>) {
   const env = {
-    MCUBED_AR_AUTOSEND: "1",
+    MCUBED_AR_AUTOSEND: "true",
     MCUBED_AR_SEND_ALLOWLIST: TEST_TO,
     RESEND_API_KEY: "test-resend-key",
     RESEND_FROM: "M Cubed Business Insights <info@mcubedbi.net>",
@@ -670,6 +672,201 @@ test("explicit send may claim a held row once the allowlist passes", async funct
   );
 });
 
+test("MCUBED_AR_AUTOSEND is on only when it is exactly true", function () {
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "true" }), true);
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "1" }), false);
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "yes" }), false);
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "on" }), false);
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "TRUE" }), false);
+  assert.equal(autosendEnabled({ MCUBED_AR_AUTOSEND: "true " }), false);
+  assert.equal(autosendEnabled({}), false);
+  assert.equal(
+    evaluateSendGates({
+      env: sendEnv({ MCUBED_AR_AUTOSEND: "1" }),
+      template: { autoSend: true, recipientEmail: TEST_TO },
+      invoice: { source: "template" },
+      recipientEmail: TEST_TO,
+    }).send,
+    false
+  );
+});
+
+test("cron Bearer CRON_SECRET is compared in constant time", function () {
+  const secret = "cron-secret-value";
+  const good = new Request("http://local/api/cron/mcubed-ar", {
+    headers: { authorization: "Bearer " + secret },
+  });
+  const wrong = new Request("http://local/api/cron/mcubed-ar", {
+    headers: { authorization: "Bearer other-secret-val" },
+  });
+  const short = new Request("http://local/api/cron/mcubed-ar", {
+    headers: { authorization: "Bearer x" },
+  });
+  const missing = new Request("http://local/api/cron/mcubed-ar");
+  assert.equal(cronAuthorized(good, { CRON_SECRET: secret }), true);
+  assert.equal(cronAuthorized(wrong, { CRON_SECRET: secret }), false);
+  assert.equal(cronAuthorized(short, { CRON_SECRET: secret }), false);
+  assert.equal(cronAuthorized(good, { CRON_SECRET: "" }), false);
+  assert.equal(cronAuthorized(good, {}), false);
+  assert.equal(cronAuthorized(missing, { CRON_SECRET: secret }), false);
+});
+
+test("createPostgresStore uses neon function form with no .query", async function () {
+  const calls: { text: string; params: unknown[] }[] = [];
+  const row = {
+    id: "e1",
+    invoice_id: "inv-1",
+    to_email: TEST_TO,
+    idempotency_key: "mcubed-ar-inv-1",
+    status: "pending",
+    resend_id: null,
+    error: null,
+    attempts: 0,
+    sent_at: null,
+    delivery_status: null,
+    delivery_checked_at: null,
+  };
+  async function sql(text: string, params?: unknown[]) {
+    assert.equal(typeof (sql as { query?: unknown }).query, "undefined");
+    calls.push({ text: text, params: params || [] });
+    if (text.indexOf("status = 'sending'") >= 0) {
+      return [{ ...row, status: "sending", attempts: 1 }];
+    }
+    return [row];
+  }
+  const store = createPostgresStore({ sql: sql });
+  const found = await store.findEmailById("e1");
+  assert.equal(found && found.id, "e1");
+  assert.equal(calls.length, 1);
+  const claimed = await store.claimEmailLog("e1");
+  assert.ok(claimed);
+  assert.equal(claimed && claimed.status, "sending");
+  assert.match(calls[1].text, /resend_id IS NULL/);
+  assert.match(calls[1].text, /attempts < 3/);
+  await store.listSendableEmails();
+  assert.match(calls[2].text, /resend_id IS NULL/);
+  assert.match(calls[2].text, /attempts < 3/);
+});
+
+test("send uses the constant From and does not require RESEND_FROM", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const env = sendEnv();
+  delete env.RESEND_FROM;
+  delete process.env.RESEND_FROM;
+  const fetchMock = mockFetch();
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: env,
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.sent.length, 1);
+  const posts = fetchMock.calls.filter(function (row) {
+    return row.method === "POST";
+  });
+  assert.equal(posts.length, 1);
+  assert.equal((posts[0].body as { from: string }).from, "M Cubed Business Insights <info@mcubedbi.net>");
+});
+
+test("failed rows stop after 3 attempts and are never claimed again", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  const email = await store.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  await store.saveEmailLog({ ...email!, status: "failed", error: "boom", attempts: 0, resend_id: null });
+  const impl = async function () {
+    return new Response("nope", { status: 500 });
+  };
+  for (let i = 0; i < MAX_SEND_ATTEMPTS; i++) {
+    const result = await runMcubedAr({
+      now: oct18Et(),
+      store: store,
+      env: sendEnv(),
+      fetchImpl: impl,
+    });
+    assert.equal(result.sent.length, 0, "attempt " + String(i + 1));
+    const row = await store.findEmailByInvoice(created.created[0].id);
+    assert.equal(row && row.status, "failed");
+    assert.equal(row && row.attempts, i + 1);
+  }
+  const terminal = await store.findEmailByInvoice(created.created[0].id);
+  assert.equal(terminal && terminal.attempts, MAX_SEND_ATTEMPTS);
+  assert.equal(await store.claimEmailLog(terminal!.id), null);
+  assert.equal((await store.listSendableEmails()).length, 0);
+  let posts = 0;
+  const fourth = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: async function (input, init) {
+      const method = String((init && init.method) || "GET").toUpperCase();
+      if (method === "POST") posts += 1;
+      return new Response("nope", { status: 500 });
+    },
+  });
+  assert.equal(fourth.sent.length, 0);
+  assert.equal(posts, 0);
+  const still = await store.findEmailByInvoice(created.created[0].id);
+  assert.equal(still && still.status, "failed");
+  assert.equal(still && still.attempts, MAX_SEND_ATTEMPTS);
+});
+
+test("a row with resend_id is never reclaimed; delivery is re-polled instead", async function () {
+  const memory = createMemoryArStore();
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  const email = await store.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  await store.saveEmailLog({
+    ...email!,
+    status: "failed",
+    error: "after accept",
+    attempts: 1,
+    resend_id: "re_existing",
+    delivery_status: null,
+  });
+  assert.equal(await store.claimEmailLog(email!.id), null);
+  assert.equal((await store.listSendableEmails()).length, 0);
+  let posts = 0;
+  let gets = 0;
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: async function (input, init) {
+      const method = String((init && init.method) || "GET").toUpperCase();
+      if (method === "POST") {
+        posts += 1;
+        return new Response(JSON.stringify({ id: "re_should_not" }), { status: 200 });
+      }
+      gets += 1;
+      return new Response(JSON.stringify({ id: "re_existing", last_event: "delivered" }), { status: 200 });
+    },
+  });
+  assert.equal(posts, 0);
+  assert.ok(gets >= 1);
+  assert.equal(result.sent.length, 0);
+  assert.equal(result.deliveryRefreshed, 1);
+  const latest = await store.findEmailByInvoice(created.created[0].id);
+  assert.equal(latest && latest.resend_id, "re_existing");
+  assert.equal(latest && latest.delivery_status, "delivered");
+});
+
 test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", function () {
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/prA.ts")), false);
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts")), false);
@@ -688,8 +885,14 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.doesNotMatch(vercel, /MCUBED_AR_AUTOSEND/);
 
   const cron = readFileSync(join(ROOT, "app/api/cron/mcubed-ar/route.ts"), "utf8");
-  assert.match(cron, /CRON_SECRET/);
-  assert.match(cron, /Bearer /);
+  assert.match(cron, /cronAuthorized/);
+  const cronAuth = readFileSync(join(ROOT, "app/lib/mcubedArRun/cronAuth.ts"), "utf8");
+  assert.match(cronAuth, /CRON_SECRET/);
+  assert.match(cronAuth, /timingSafeEqual/);
+  const storeSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/store.ts"), "utf8");
+  assert.match(storeSrc, /await sql\(textSql, params\)/);
+  assert.doesNotMatch(storeSrc, /sql\.query/);
+  assert.match(storeSrc, /resend_id IS NULL AND attempts </);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
   const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");

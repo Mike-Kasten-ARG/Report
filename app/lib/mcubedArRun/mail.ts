@@ -10,7 +10,7 @@ import { MCUBED_AR_FROM, MCUBED_AR_REPLY_TO, emailIdempotencyKey, type InvoiceDo
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export function resendConfigured(env: NodeJS.Dict<string> = process.env) {
-  return !!(env.RESEND_API_KEY || "").trim() && !!(env.RESEND_FROM || "").trim();
+  return !!(env.RESEND_API_KEY || "").trim();
 }
 
 async function readJson(res: Response) {
@@ -29,7 +29,6 @@ export async function sendInvoiceEmail(opts: {
   const env = opts.env || process.env;
   const key = (env.RESEND_API_KEY || "").trim();
   if (!key) throw new Error("RESEND_API_KEY is not set");
-  if (!(env.RESEND_FROM || "").trim()) throw new Error("RESEND_FROM is not set");
   const to = String(opts.toEmail || "").trim();
   if (!to) throw new Error("No recipients");
   const pdf = opts.pdf || buildInvoicePdf(opts.invoice);

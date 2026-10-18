@@ -11,6 +11,7 @@ export const MCUBED_AR_AUTOSEND_ENV = "MCUBED_AR_AUTOSEND";
 export const MCUBED_AR_ALLOWLIST_ENV = "MCUBED_AR_SEND_ALLOWLIST";
 export const TERMINAL_DELIVERY_STATUSES = ["delivered", "bounced", "failed", "complained"] as const;
 export const DELIVERY_REFRESH_BATCH = 25;
+export const MAX_SEND_ATTEMPTS = 3;
 
 export type { EmailDeliveryStatus, InvoiceEmail, InvoiceRow } from "../mcubedAr";
 export { formatInvoiceNumber as formatMcbiNumber };

@@ -13,13 +13,8 @@ function text(value: unknown) {
   return String(value == null ? "" : value).trim();
 }
 
-function truthyEnv(value: unknown) {
-  const s = text(value).toLowerCase();
-  return s === "1" || s === "true" || s === "yes" || s === "on";
-}
-
 export function autosendEnabled(env: GateEnv = process.env) {
-  return truthyEnv(env[MCUBED_AR_AUTOSEND_ENV]);
+  return env[MCUBED_AR_AUTOSEND_ENV] === "true";
 }
 
 export function recipientOnAllowlist(email: string, env: GateEnv = process.env) {
