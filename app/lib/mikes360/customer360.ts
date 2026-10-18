@@ -9,6 +9,7 @@ import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
 import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
+import { customer360ScorecardSelected } from "../customerScorecard";
 import { buildCustomerDigIn } from "../scorecardDigIn";
 import {
   bucketSums,
@@ -91,7 +92,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     };
   }
 
-  const scorecardExtra = { customer: customer, single: "1" };
+  // Selection only — score against the same full peer book as the customer scorecard.
+  const scorecardExtra = { customer: customer };
   const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "invoice",
     metric: "invoices",
@@ -172,12 +174,16 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     [ar, orders, quotes, invoices, arRows, orderRows, quoteRows, returns] = loaded[1];
   }
   const customers: { cust: string; name: string }[] = [];
-  const selected = scorecard.data && scorecard.data.selected ? scorecard.data.selected : null;
+  const selected = customer360ScorecardSelected(
+    scorecard.data && scorecard.data.selected ? scorecard.data.selected : null,
+    customer
+  );
+  const scorecardData = scorecard.data ? Object.assign({}, scorecard.data, { selected: selected }) : scorecard.data;
   const cust = customer;
   const name = text((selected && selected.name) || customer);
 
   const invoiceRows = !invoices.error && Array.isArray(invoices.rows) ? invoices.rows : [];
-  const invoiceAsOfs: unknown[] = [windowAsOf, invoices && invoices.asOf, scorecard.data && (scorecard.data.asOf || (scorecard.data.windows && scorecard.data.windows.asOf))];
+  const invoiceAsOfs: unknown[] = [windowAsOf, invoices && invoices.asOf, scorecardData && (scorecardData.asOf || (scorecardData.windows && scorecardData.windows.asOf))];
   for (let i = 0; i < invoiceRows.length; i++) {
     invoiceAsOfs.push(invoiceRows[i].lastInvoice || invoiceRows[i].last_invoice || invoiceRows[i].invDate || invoiceRows[i].inv_date);
   }
@@ -223,8 +229,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     returns: dashHref("/returns-dash/customers", filters, { customer: cust }),
   };
 
-  const digIn = scorecard.data
-    ? buildCustomerDigIn(scorecard.data, {
+  const digIn = scorecardData
+    ? buildCustomerDigIn(scorecardData, {
         year: filters.year,
         month: filters.month,
         salesman: filters.salesman,
@@ -244,7 +250,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     cust: cust,
     score: selected && selected.score != null ? Number(selected.score) : null,
     rank: selected && selected.rank != null ? Number(selected.rank) : null,
-    peers: num(scorecard.data && scorecard.data.peers),
+    peers: num(scorecardData && scorecardData.peers),
     letter: letter.letter,
     ytd: ytd,
     lytd: lytd,
@@ -306,7 +312,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       gp: gp,
       gpPct: gpPct,
       invoices: num(selected && selected.invoices),
-      vsLabel: text(scorecard.data && scorecard.data.vsLabel) || "LYTD",
+      vsLabel: text(scorecardData && scorecardData.vsLabel) || "LYTD",
     },
     ar: sliceOf(
       ar.ok
@@ -350,7 +356,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       quotes.error
     ),
     returns: sliceOf(returns.ok ? { kpis: returns.data && returns.data.kpis } : null, returns.ok ? "" : String(returns.error || "")),
-    scorecard: scorecard.data,
+    scorecard: scorecardData,
     digIn: digIn,
     hrefs: hrefs,
     sources: sources,
