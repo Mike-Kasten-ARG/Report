@@ -334,7 +334,8 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
   const ageFilter = filters.age || null;
   const dueFilter = filters.dueBucket || null;
   const termsFilter = filters.terms || null;
-  const overdueOnly = filters.overdueOnly === true || filters.overdueOnly === "1" || filters.overdueOnly === 1 ? "1" : null;
+  const overdueOnly =
+    filters.overdueOnly === true || String(filters.overdueOnly || "").trim() === "1" ? "1" : null;
   const joinHeader = shouldJoinInvoiceHForAr(salesman);
   const { getSql } = await import("./db");
   const sql = getSql();
