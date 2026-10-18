@@ -1,90 +1,32 @@
 /**
  * Demo product-line codes.
  *
- * Labels already use overlayProductLine (word bank). Codes (id / value /
- * productLine= params) must be a unique, invertible alias so 3M / ABB /
- * AMAZON never appear in Demo responses or URLs.
- *
- * Alias generation goes through local demoAlias(kind, key, opts?) — same
- * signature Coder 3's app/lib/demo/aliases.ts will export. Swap this file's
- * demoAlias to `import { demoAlias } from "./aliases"` when that PR lands.
- * Do not add aliases.ts here.
+ * Forward alias is Coder 3 `demoAlias('productLine', code)` from ./aliases.
+ * Reverse map (alias → real warehouse code) stays here so parseYearMonth and
+ * 360 routes can invert inbound params. Candidate SQL lives in
+ * resolveIdentityFilter.ts with the other Demo reverse-maps.
  */
 
 import * as React from "react";
+import { demoAlias, normalizeAliasKey } from "./aliases";
 
-export type DemoAliasKind = "customer" | "salesman" | "vendor" | "productLine" | string;
-
-export type DemoAliasOpts = {
-  prefix?: string;
+const PRODUCT_LINE_WORDS: Record<string, true> = {
+  ALDER: true,
+  BEACON: true,
+  CEDAR: true,
+  FLINT: true,
+  GROVE: true,
+  IVORY: true,
+  KEEL: true,
+  LUMEN: true,
+  RIDGE: true,
+  VALE: true,
+  WILLOW: true,
+  UMBER: true,
 };
 
-const PRODUCT_LINE_WORDS = [
-  "ALDER",
-  "BEACON",
-  "CEDAR",
-  "FLINT",
-  "GROVE",
-  "IVORY",
-  "KEEL",
-  "LUMEN",
-  "RIDGE",
-  "VALE",
-  "WILLOW",
-  "UMBER",
-];
-
-const ALIAS_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const PRODUCT_LINE_ALIAS_RE = new RegExp(
-  "^(" + PRODUCT_LINE_WORDS.join("|") + ")-[" + ALIAS_LETTERS + "]{2}$"
-);
-
-export function normalizeAliasKey(value: unknown): string {
-  return String(value == null ? "" : value).trim().toLowerCase();
-}
-
-function fnv1a(key: string): number {
-  let h = 2166136261;
-  const raw = String(key || "");
-  for (let i = 0; i < raw.length; i++) {
-    h ^= raw.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-function encodeProductLineAlias(h: number): string {
-  const word = PRODUCT_LINE_WORDS[h % PRODUCT_LINE_WORDS.length];
-  const a = ALIAS_LETTERS[Math.floor(h / PRODUCT_LINE_WORDS.length) % ALIAS_LETTERS.length];
-  const b =
-    ALIAS_LETTERS[
-      Math.floor(h / (PRODUCT_LINE_WORDS.length * ALIAS_LETTERS.length)) % ALIAS_LETTERS.length
-    ];
-  return word + "-" + a + b;
-}
-
-/**
- * Local stand-in for Coder 3 `demoAlias`. Deterministic FNV over
- * normalized kind+key. Product-line kind yields WORD-XX (no brand).
- */
-function demoAlias(kind: DemoAliasKind, key: string, opts?: DemoAliasOpts): string {
-  const raw = String(key == null ? "" : key).trim();
-  if (!raw) return "";
-  if (kind === "productLine" && isDemoProductLineAlias(raw)) return raw;
-  const norm = normalizeAliasKey(raw);
-  if (!norm || norm === "all" || norm === "unknown") return raw;
-  const h = fnv1a(String(kind || "") + ":" + norm);
-  if (kind === "productLine") return encodeProductLineAlias(h);
-  const prefix = opts && opts.prefix ? String(opts.prefix) : "MSH";
-  const letters = ALIAS_LETTERS;
-  const a = letters[h % letters.length];
-  const b = letters[Math.floor(h / letters.length) % letters.length];
-  const c = letters[Math.floor(h / (letters.length * letters.length)) % letters.length];
-  return prefix + a + b + c;
-}
-
 export function isDemoProductLineAlias(value: string): boolean {
-  return PRODUCT_LINE_ALIAS_RE.test(String(value || "").trim());
+  return !!PRODUCT_LINE_WORDS[String(value || "").trim().toUpperCase()];
 }
 
 /** Forward alias for a warehouse product-line / price-group code. */
@@ -92,6 +34,7 @@ export function overlayProductLineAlias(code: string): string {
   const raw = String(code == null ? "" : code).trim();
   if (!raw) return raw;
   if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") return raw;
+  if (isDemoProductLineAlias(raw)) return raw;
   return demoAlias("productLine", raw);
 }
 

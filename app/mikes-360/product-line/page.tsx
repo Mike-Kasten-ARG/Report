@@ -107,7 +107,7 @@ export default function ProductLine360Page() {
     const rawName = row && typeof row === "object" ? row.name || row.label || id : String(row);
     return {
       id: id,
-      name: demoMode ? (rawName && rawName !== id ? rawName : overlayProductLine(id)) : rawName,
+      name: demoMode ? rawName || overlayProductLine(id) : rawName,
     };
   });
   const filterLine =

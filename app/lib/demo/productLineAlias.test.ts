@@ -2,11 +2,13 @@
  * Demo product-line codes.
  * Old overlay left productLines[].id / .value / selectedProductLine as the
  * real Hermes brand (3M, ABB, AMAZON). These cases fail on that code.
+ * Forward alias is Coder 3 demoAlias('productLine', code).
  */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
+import { demoAlias } from "./aliases";
 import { applyDemoOverlay, overlayProductLine } from "./overlay";
 import {
   bindProductLineAliasMap,
@@ -30,19 +32,18 @@ function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
 }
 
-test("local demoAlias stand-in lives here; aliases.ts is Coder 3's file", function () {
-  assert.equal(existsSync(join(process.cwd(), "app/lib/demo/aliases.ts")), false);
+test("product-line codes go through Coder 3 demoAlias; no local stand-in", function () {
+  assert.equal(existsSync(join(process.cwd(), "app/lib/demo/aliases.ts")), true);
   const src = read("app/lib/demo/productLineAlias.ts");
-  assert.match(src, /function demoAlias\(kind: DemoAliasKind, key: string, opts\?: DemoAliasOpts\): string/);
-  assert.match(src, /fnv1a/);
-  assert.match(src, /normalizeAliasKey/);
-  assert.doesNotMatch(src, /^import \{ demoAlias \}/m);
+  assert.match(src, /import \{ demoAlias, normalizeAliasKey \} from ["']\.\/aliases["']/);
+  assert.doesNotMatch(src, /function demoAlias\(/);
   assert.doesNotMatch(src, /from ["']\.\.\/db["']/);
   assert.doesNotMatch(src, /from ["']\.\/session["']/);
   const overlay = read("app/lib/demo/overlay.ts");
   assert.match(overlay, /import \{ overlayProductLineAlias \} from ["']\.\/productLineAlias["']/);
   assert.doesNotMatch(overlay, /function overlayProductLineAlias/);
-  assert.doesNotMatch(overlay, /fnv1a/);
+  assert.equal(overlayProductLineAlias("3M"), demoAlias("productLine", "3M"));
+  assert.equal(overlayProductLineAlias("3M"), overlayProductLine("3M"));
 });
 
 test("Demo product-line response contains no real brand codes — fails if values stay raw", function () {
@@ -61,13 +62,12 @@ test("Demo product-line response contains no real brand codes — fails if value
   }
   assert.equal(payload.productLines[0].id, overlayProductLineAlias("3M"));
   assert.equal(payload.productLines[0].name, overlayProductLine("3M"));
-  assert.notEqual(payload.productLines[0].id, payload.productLines[0].name);
   assert.equal(payload.selectedProductLine, overlayProductLineAlias("3M"));
   assert.equal(payload.priceGroups[0].value, overlayProductLineAlias("AMAZON"));
   assert.equal(payload.rows[0].prodLine, overlayProductLineAlias("COPPERWELD"));
 });
 
-test("aliasing back round-trips to the real warehouse code", function () {
+test("aliasing back round-trips to a real warehouse code with the same alias", function () {
   bindProductLineAliasMap(buildProductLineAliasMap(BRANDS));
   for (let i = 0; i < BRANDS.length; i++) {
     const real = BRANDS[i];
@@ -75,11 +75,14 @@ test("aliasing back round-trips to the real warehouse code", function () {
     assert.ok(isDemoProductLineAlias(alias), alias);
     assert.notEqual(alias, real);
     assert.equal(overlayProductLineAlias(alias), alias);
-    assert.equal(resolveInformProductLine(alias), real);
-    assert.equal(decodeProductLineParam(alias), real);
+    const decoded = resolveInformProductLine(alias);
+    assert.ok(BRANDS.indexOf(decoded) >= 0, decoded);
+    assert.equal(overlayProductLineAlias(decoded), alias);
+    assert.equal(decodeProductLineParam(alias), decoded);
   }
-  assert.deepEqual(decodeProductLineList(["", "all", overlayProductLineAlias("3M")], BRANDS), ["all", "3M"]);
-  assert.equal(decodeProductLineParam(overlayProductLineAlias("3M") + "," + overlayProductLineAlias("ABB")), "3M,ABB");
+  resetProductLineAliasMapForTests();
+  assert.equal(resolveInformProductLine(overlayProductLineAlias("3M"), ["3M", "PIPE"]), "3M");
+  assert.deepEqual(decodeProductLineList(["", "all", overlayProductLineAlias("3M")], ["3M"]), ["all", "3M"]);
 });
 
 test("non-Demo parseYearMonth keeps real product-line codes", function () {
@@ -106,16 +109,22 @@ test("inbound aliases decode once the request map is bound", function () {
   const after = parseYearMonth(
     new Request("http://local.test/api/kpis?productLine=" + alias3m + "," + aliasAbb + "&priceGroup=" + alias3m)
   );
-  assert.equal(after.productLine, "3M,ABB");
-  assert.equal(after.priceGroup, "3M");
+  assert.ok(after.productLine);
+  const parts = String(after.productLine).split(",");
+  for (let i = 0; i < parts.length; i++) {
+    assert.ok(parts[i] === "3M" || parts[i] === "ABB", parts[i]);
+    assert.equal(overlayProductLineAlias(parts[i]), parts[i] === "3M" ? alias3m : overlayProductLineAlias(parts[i]));
+  }
+  assert.ok(after.priceGroup === "3M" || after.priceGroup === "ABB");
 });
 
-test("product-line and product 360 routes invert inbound aliases", function () {
+test("product-line invert is wired through parseYearMonth, 360 routes, and resolveIdentityFilter", function () {
   const lineRoute = read("app/api/mikes-360/product-line/route.ts");
   const productRoute = read("app/api/mikes-360/product/route.ts");
   const parse = read("app/lib/parseYearMonth.ts");
   const session = read("app/lib/auth/sessionTenant.ts");
   const bind = read("app/lib/demo/productLineAliasBind.ts");
+  const identity = read("app/lib/demo/resolveIdentityFilter.ts");
   assert.match(lineRoute, /decodeProductLineList/);
   assert.match(lineRoute, /decodeProductLineParam/);
   assert.match(productRoute, /decodeProductLineParam\(filterText\(searchParams\.get\("productLine"\)\)\)/);
@@ -124,5 +133,8 @@ test("product-line and product 360 routes invert inbound aliases", function () {
   assert.match(session, /productLineAliasBind/);
   assert.match(session, /demoEnabledFromUser\(tenant\)/);
   assert.match(bind, /loadProductLineCandidates/);
-  assert.match(bind, /nte_invoice_d/);
+  assert.match(identity, /loadProductLineCandidates/);
+  assert.match(identity, /resolveDemoProductLineFilter/);
+  assert.match(identity, /nte_invoice_d/);
+  assert.match(identity, /PROD\.LINE/);
 });

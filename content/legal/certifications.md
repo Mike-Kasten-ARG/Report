@@ -9,12 +9,12 @@
 
 | Framework | Status |
 |-----------|--------|
-| SOC 2 Type I | **Not obtained. Not pursuing.** Do not claim. |
-| SOC 2 Type II | **Not obtained. Not pursuing.** Do not claim. |
-| ISO/IEC 27001 | **Not obtained. Not pursuing.** Do not claim. |
-| Other (HIPAA, PCI, FedRAMP, etc.) | **Not claimed** unless separately approved |
+| SOC 2 Type I | **Not obtained. Not pursuing.** |
+| SOC 2 Type II | **Not obtained. Not pursuing.** |
+| ISO/IEC 27001 | **Not obtained. Not pursuing.** |
+| Other (HIPAA, PCI, FedRAMP, etc.) | **Not claimed** |
 
-There is **no** SOC 2 readiness program, observation period, auditor engagement, or “in progress” narrative for Ask Mike / MCubed unless Mike explicitly reverses this decision in writing.
+There is **no** SOC 2 readiness program, observation period, auditor engagement, or “in progress” narrative for Ask Mike / MCubed.
 
 ---
 
@@ -28,16 +28,3 @@ There is **no** SOC 2 readiness program, observation period, auditor engagement,
 6. OpenAI / model-vendor data controls as applicable — vendor facts only, not MCubed warranties. See [OpenAI MAM / ZDR checklist](/legal/openai-mam-checklist).  
 
 ---
-
-## Allowed sales language
-
-- “We provide our privacy/terms, DPA, subprocessors list, and security questionnaire under NDA / as part of diligence.”  
-- “We are not SOC 2 certified.” (if asked directly)
-
-## Forbidden language
-
-- “SOC 2 certified,” “SOC 2 compliant,” “SOC 2 in progress,” “working toward SOC 2,” “SOC 2 roadmap,” ISO claims, or implying an audit is underway.
-
----
-
-*If leadership later decides to pursue SOC 2, replace this document with a dated program plan; until then this file is the source of truth.*

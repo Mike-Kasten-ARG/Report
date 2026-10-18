@@ -13,6 +13,9 @@ const FORBIDDEN_PLACEHOLDERS = /\bTBD\b|\[Counsel/i;
 const FORBIDDEN_DRAFTING =
   /PLACEHOLDER|\bSTUB\b|\[confirm|\(confirm|counsel hardening|for counsel|\[Counsel|\bTBD\b|\bpending\b|\bdraft\b|\b[\w-]+\.md\b/i;
 const LEFTOVER_BRACKETS = /\[[^\]\n]{1,200}\]/;
+const FORBIDDEN_INTERNAL =
+  /do not claim|do not assert|do not conflate|copy\/adapt|unless mike|owner:/i;
+const BARE_MIKE = /(?<!Ask )\bMike\b(?!AI|\.tools)/i;
 
 type LegalRoute = {
   route: string;
@@ -211,6 +214,16 @@ function assertNoForbiddenLegalWording(src: string, label: string) {
   assert.doesNotMatch(text, FORBIDDEN_DRAFTING, label + " should not render drafting artifacts");
 }
 
+function assertNoInternalInstructions(src: string, label: string) {
+  const text = stripCssUtilities(src);
+  assert.doesNotMatch(
+    text,
+    FORBIDDEN_INTERNAL,
+    label + " should not render internal-instruction lines"
+  );
+  assert.doesNotMatch(text, BARE_MIKE, label + " should not render a bare Mike person reference");
+}
+
 function renderedBody(route: LegalRoute): string {
   const md = markdownFor(route);
   const html = md ? renderLegalMarkdown(stripCounselDraftHeading(md)) : "";
@@ -229,15 +242,21 @@ test("every legal route, privacy, terms, and login footer render no drafting art
       LEFTOVER_BRACKETS,
       route.route + " should not render leftover [bracketed] blanks"
     );
+    if (route.route !== "/privacy") {
+      assertNoInternalInstructions(visible, route.route);
+      assertNoInternalInstructions(renderedBody(route), route.route + " body");
+    }
   }
   assertNoForbiddenLegalWording(read("app/components/LegalDocument.tsx"), "LegalDocument");
   assertNoForbiddenLegalWording(read("app/components/AuthScreen.tsx"), "login footer");
+  assertNoInternalInstructions(read("app/components/AuthScreen.tsx"), "login footer");
   const mdFiles = readdirSync(legalDir).filter(function (name) {
     return name.endsWith(".md") && name !== "README.md" && name !== "privacy.md";
   });
   for (let i = 0; i < mdFiles.length; i++) {
     const src = readFileSync(join(legalDir, mdFiles[i]), "utf8");
     assertNoForbiddenLegalWording(src, mdFiles[i]);
+    assertNoInternalInstructions(src, mdFiles[i]);
     const html = renderLegalMarkdown(stripCounselDraftHeading(src));
     assert.doesNotMatch(html, LEFTOVER_BRACKETS, mdFiles[i] + " HTML leftover brackets");
   }

@@ -104,6 +104,11 @@ test("months render as Jan 2024 never 24-01", function () {
 
 test("dates never leak raw JS Date dumps", function () {
   assert.equal(formatDate("2025-03-04"), "Mar 4, 2025");
+  assert.equal(formatDate(new Date("2025-03-04T00:00:00.000Z")), "Mar 4, 2025");
+  assert.equal(formatDate({ value: "2025-03-04" }), "Mar 4, 2025");
+  assert.equal(formatDate({ value: new Date("2025-03-04T00:00:00.000Z") }), "Mar 4, 2025");
+  assert.equal(formatDate({ value: "2025-03-04T00:00:00.000Z" }), "Mar 4, 2025");
+  assert.equal(String(formatDate({ value: "2025-03-04" })).indexOf("[object Object]"), -1);
   assert.equal(formatDateLong("2025-03-04"), "March 4, 2025");
   assert.equal(formatDateISO("2025-03-04T00:00:00.000Z"), "2025-03-04");
   assert.equal(formatAsOf("2025-03-04"), "As of Mar 4, 2025");
