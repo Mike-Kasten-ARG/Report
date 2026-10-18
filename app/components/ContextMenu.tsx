@@ -56,6 +56,7 @@ export function useDrillMenu() {
         writer: searchParams.get("writer") || undefined,
         customer: searchParams.get("customer") || undefined,
         vendor: searchParams.get("vendor") || undefined,
+        buyer: searchParams.get("buyer") || undefined,
         product: searchParams.get("product") || undefined,
         rank: searchParams.get("rank") || undefined,
         line: searchParams.get("line") || undefined,

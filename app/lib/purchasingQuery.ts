@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { parseYearMonth } from "./db";
+import { parseYearMonth } from "./parseYearMonth";
 import { ytdLytdWindow } from "./years";
 
 export const OPEN_ROW_MAX = 400;
@@ -16,31 +16,120 @@ function emptyToNull(value: string | null) {
   return text && text !== "all" ? text : null;
 }
 
-export function purchasingKpiWindow(year, month) {
+export function purchasingKpiWindow(year, month, now = new Date()) {
   if (month) {
-    const w = ytdLytdWindow(year, month);
+    const w = ytdLytdWindow(year, month, now);
     return { ...w, kpiLabel: "MTD" };
   }
   if (year) {
-    const w = ytdLytdWindow(year, null);
+    const w = ytdLytdWindow(year, null, now);
     return { ...w, kpiLabel: "YTD" };
   }
-  const asOf = ytdLytdWindow(null, null);
+  const asOf = ytdLytdWindow(null, null, now);
   const parts = asOf.ytdEnd.split("-");
   const currentMonth = parseInt(parts[1], 10);
-  const w = ytdLytdWindow(null, currentMonth);
+  const w = ytdLytdWindow(null, currentMonth, now);
   return { ...w, kpiLabel: "MTD" };
 }
 
-export function parsePurchasingQuery(request) {
-  const base = parseYearMonth(request);
+/** Card + drill-through share this window so MTD/YTD cannot drift. */
+export function purchasingKpiBounds(q, now = new Date()) {
+  if (q && q.kpiStart && q.kpiEnd) {
+    return { start: q.kpiStart, end: q.kpiEnd, label: q.kpiLabel || "MTD" };
+  }
+  const w = purchasingKpiWindow(q && q.year, q && q.month, now);
+  return { start: w.ytdStart, end: w.ytdEnd, label: w.kpiLabel };
+}
+
+export function purchasingPeriodBounds(q, period, now = new Date()) {
+  const raw = String(period || (q && q.period) || "").trim().toLowerCase();
+  if (raw === "mtd") {
+    const live = purchasingKpiWindow(null, null, now);
+    const month = (q && q.month) || parseInt(live.ytdStart.slice(5, 7), 10);
+    const w = purchasingKpiWindow(q && q.year, month, now);
+    return { start: w.ytdStart, end: w.ytdEnd, label: "MTD" };
+  }
+  if (raw === "ytd") {
+    const year = (q && q.year) || ytdLytdWindow(null, null, now).compareYear;
+    const w = purchasingKpiWindow(year, null, now);
+    return { start: w.ytdStart, end: w.ytdEnd, label: "YTD" };
+  }
+  return purchasingKpiBounds(q, now);
+}
+
+/**
+ * Ordered $ card and Ordered $ drill-through: PO date, KPI window,
+ * no open-status filter, same tenant / branch / vendor / buyer / warehouse.
+ */
+export function purchasingOrderedScope(q, now = new Date()) {
+  const bounds = purchasingKpiBounds(q, now);
+  return {
+    start: bounds.start,
+    end: bounds.end,
+    label: bounds.label,
+    dateField: "poDate",
+    openOnly: false,
+    branch: (q && q.branch) || null,
+    vendor: (q && q.vendor) || null,
+    buyer: (q && q.buyer) || null,
+    warehouse: (q && q.warehouse) || null,
+    companyTag: (q && q.companyTag) || null,
+  };
+}
+
+export function sqlBetweenDates(expr, startIndex) {
+  return expr + " BETWEEN $" + startIndex + "::date AND $" + (startIndex + 1) + "::date";
+}
+
+export function applyPurchasingOrderedScope(rows, scope) {
+  const start = String((scope && scope.start) || "");
+  const end = String((scope && scope.end) || "");
+  const branch = scope && scope.branch;
+  const vendor = scope && scope.vendor ? String(scope.vendor).toLowerCase() : null;
+  const buyer = scope && scope.buyer ? String(scope.buyer).toLowerCase() : null;
+  const warehouse = scope && scope.warehouse ? String(scope.warehouse).toLowerCase() : null;
+  const companyTag = scope && scope.companyTag;
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const d = isoDay(row.poDate || row.po_date);
+    if (!d || d < start || d > end) continue;
+    if (branch && text(row.branch, "Unknown") !== branch) continue;
+    if (vendor && text(row.vendor, "Unknown").toLowerCase() !== vendor) continue;
+    if (buyer && text(row.buyer).toLowerCase() !== buyer) continue;
+    if (warehouse && text(row.whse || row.warehouse, "Unknown").toLowerCase() !== warehouse) continue;
+    if (companyTag && String(row.companyTag || row.tenant_id || "").trim() !== String(companyTag).trim()) continue;
+    out.push(row);
+  }
+  return out;
+}
+
+export function summarizePurchasingRows(rows, amountKey) {
+  const key = amountKey || "totalValue";
+  const pos = {};
+  let total = 0;
+  for (let i = 0; i < rows.length; i++) {
+    total += num(rows[i][key]);
+    const po = text(rows[i].poNum || rows[i].po_num);
+    if (po) pos[po] = true;
+  }
+  return {
+    total: total,
+    lineCount: rows.length,
+    poCount: Object.keys(pos).length,
+  };
+}
+
+export function parsePurchasingQuery(request, scope, now) {
+  const base = parseYearMonth(request, now || new Date(), scope);
   const { searchParams } = new URL(request.url);
   const yearInUrl = Boolean(emptyToNull(searchParams.get("year")));
-  const kpi = purchasingKpiWindow(base.year, base.month);
+  const kpi = purchasingKpiWindow(base.year, base.month, now || new Date());
   const qRaw = (searchParams.get("q") || "").trim();
   return {
     startDate: base.startDate,
     endDate: base.endDate,
+    salesman: base.salesman,
     branch: base.branch,
     year: base.year,
     month: base.month,
@@ -51,6 +140,7 @@ export function parsePurchasingQuery(request) {
     prevEnd: kpi.lytdEnd,
     vsLabel: kpi.vsLabel,
     kpiLabel: kpi.kpiLabel,
+    period: emptyToNull(searchParams.get("period")),
     vendor: emptyToNull(searchParams.get("vendor")),
     buyer: emptyToNull(searchParams.get("buyer")),
     warehouse: emptyToNull(searchParams.get("warehouse") || searchParams.get("whse")),
