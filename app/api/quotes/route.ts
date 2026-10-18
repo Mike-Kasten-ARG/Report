@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
+import {
+  accumulateQuoteDashboardKpis,
+  quoteDashboardStatus,
+} from "../../lib/quoteDashboardStatus";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../lib/demo/resolveIdentityFilter";
@@ -17,12 +21,6 @@ function parseDate(value: unknown) {
   }
   const d = new Date(text);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function quoteStatus(converted: boolean, exp: Date | null, now: Date) {
-  if (converted) return "Converted";
-  if (exp && exp.getTime() < now.getTime()) return "Expired";
-  return "Open";
 }
 
 export async function GET(request: Request) {
@@ -140,7 +138,7 @@ export async function GET(request: Request) {
         const exp = parseDate(r.exp_date);
         const quoteDate = parseDate(r.quote_date);
         const converted = Boolean(r.converted);
-        const status = quoteStatus(converted, exp, now);
+        const status = quoteDashboardStatus(converted, exp, now);
         const daysLeft = exp ? Math.ceil((exp.getTime() - now.getTime()) / 86400000) : null;
         return {
           sales: num(r.sales),
@@ -159,22 +157,15 @@ export async function GET(request: Request) {
         return true;
       });
 
-    const total = rows.length;
-    let sales = 0;
-    let gp = 0;
-    let converted = 0;
-    let expired = 0;
-    let open = 0;
+    const kpis = accumulateQuoteDashboardKpis(rows);
+    const converted = kpis.converted;
+    const expired = kpis.expired;
+    const open = kpis.open;
     const branchMap: Record<string, number> = {};
     const monthMap: Record<string, { quotes: number; converted: number }> = {};
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      sales += row.sales;
-      gp += row.gp;
-      if (row.status === "Converted") converted += 1;
-      else if (row.status === "Expired") expired += 1;
-      else open += 1;
       branchMap[row.branch] = (branchMap[row.branch] || 0) + 1;
       if (row.quoteDate) {
         const month =
@@ -207,19 +198,20 @@ export async function GET(request: Request) {
     const avgPct =
       timeline.length > 0
         ? timeline.reduce((sum, row) => sum + row.pct, 0) / timeline.length
-        : total
-          ? (converted / total) * 100
-          : 0;
+        : kpis.fulfilledPct;
 
     return demoJson({
       kpis: {
-        quoted: sales,
-        gp: gp,
-        gpPct: sales > 0 ? (gp / sales) * 100 : 0,
-        quotes: total,
-        fulfilledPct: total ? (converted / total) * 100 : 0,
-        expiredPct: total ? (expired / total) * 100 : 0,
-        openPct: total ? (open / total) * 100 : 0,
+        quoted: kpis.quoted,
+        gp: kpis.gp,
+        gpPct: kpis.gpPct,
+        quotes: kpis.quotes,
+        fulfilledPct: kpis.fulfilledPct,
+        expiredPct: kpis.expiredPct,
+        openPct: kpis.openPct,
+        openQuoted: kpis.openQuoted,
+        openQuotes: kpis.openQuotes,
+        openGp: kpis.openGp,
       },
       conversion: conversion,
       branches: branches,

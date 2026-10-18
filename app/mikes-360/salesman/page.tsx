@@ -262,12 +262,10 @@ export default function Salesman360Page() {
             <KpiLink href={hrefs.quotes || "/open-order-dash/quotes"}>
               <KPICard
                 title="Quotes outstanding"
-                value={money(quotes && quotes.kpis && quotes.kpis.quoted)}
+                value={money(quotes && quotes.kpis && quotes.kpis.openQuoted)}
                 subtitle={
                   quotes && quotes.kpis
-                    ? quotes.kpis.quotes +
-                      " quotes" +
-                      (quotes.kpis.openPct != null ? " · " + Number(quotes.kpis.openPct).toFixed(0) + "% open" : "")
+                    ? Number(quotes.kpis.openQuotes || 0) + " open quotes"
                     : "Open quotes"
                 }
               />

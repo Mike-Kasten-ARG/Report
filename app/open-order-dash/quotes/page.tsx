@@ -17,6 +17,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { outstandingQuoteTotals } from "../../lib/quoteDashboardStatus";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
@@ -61,13 +62,13 @@ export default function OpenQuotesPage() {
   }, [query.suffix]);
 
   if (loading && !data) {
-    return <DashPageSkeleton title="Open Quotes" kpis={4} charts={1} tables={1} />;
+    return <DashPageSkeleton title="Quotes" kpis={6} charts={1} tables={1} />;
   }
 
   if (error) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Open Quotes</h1>
+        <h1 className="text-2xl font-bold text-white mb-6">Quotes</h1>
         <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
           <p className="text-red-400 font-medium">API Error</p>
           <p className="text-red-300 text-sm mt-1">{error}</p>
@@ -77,12 +78,13 @@ export default function OpenQuotesPage() {
   }
 
   const kpis = data?.kpis || {};
+  const open = outstandingQuoteTotals(kpis);
   const timeline = data?.timeline || [];
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-        <h1 className="text-2xl font-bold text-white">Open Quotes</h1>
+        <h1 className="text-2xl font-bold text-white">Quotes</h1>
         <FilterSelect
           title="Days until expiration"
           value={query.expireDays}
@@ -103,6 +105,8 @@ export default function OpenQuotesPage() {
         <KPICard title="Quoted Gross Profit $" value={compactMoney(kpis.gp || 0)} drilldown={{ dash: "quotes", metric: "quotedGp" }} />
         <KPICard title="Quoted Gross Profit %" value={(kpis.gpPct || 0).toFixed(2)} drilldown={{ dash: "quotes", metric: "quotedGpPct" }} />
         <KPICard title="# of Quotes" value={compactCount(kpis.quotes || 0)} drilldown={{ dash: "quotes", metric: "quoteCount" }} />
+        <KPICard title="Open $" value={compactMoney(open.sales)} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
+        <KPICard title="Open #" value={compactCount(open.count)} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         <KPICard title="% Quotes Fulfilled" value={(kpis.fulfilledPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />

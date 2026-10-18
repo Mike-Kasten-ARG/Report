@@ -49,6 +49,8 @@ export type Salesman360Snap = {
   agedOpenOrders: number;
   quoteCount: number;
   quoteSales: number;
+  openQuoteCount: number;
+  openQuoteSales: number;
   quoteOpenPct: number | null;
   quoteExpiredPct: number | null;
   topCustomerName: string;
@@ -232,7 +234,7 @@ export function buildSalesman360Risks(snap: Salesman360Snap): Salesman360Risk[] 
       why: "Expired quotes are near-term revenue that dies if nobody follows up.",
       href: hrefs.quotes,
     });
-  } else if (snap.quoteCount > 0 && snap.quoteOpenPct != null && snap.quoteOpenPct >= 50) {
+  } else if (snap.openQuoteCount > 0 && snap.quoteOpenPct != null && snap.quoteOpenPct >= 50) {
     pushRisk(rows, {
       id: "quotes-open",
       weight: Math.min(62, 24 + snap.quoteOpenPct * 0.4),
@@ -240,9 +242,9 @@ export function buildSalesman360Risks(snap: Salesman360Snap): Salesman360Risk[] 
       metric:
         snap.quoteOpenPct.toFixed(0) +
         "% open · " +
-        countLabel(snap.quoteCount) +
-        " quotes · " +
-        compact(snap.quoteSales),
+        countLabel(snap.openQuoteCount) +
+        " open quotes · " +
+        compact(snap.openQuoteSales),
       why: "Open quotes are the next order if someone works them this week.",
       href: hrefs.quotes,
     });
@@ -419,6 +421,8 @@ export function salesman360Prompt(snap: Salesman360Snap, brief: Salesman360Brief
         openOrderSales: snap.openOrderSales,
         quoteCount: snap.quoteCount,
         quoteSales: snap.quoteSales,
+        openQuoteCount: snap.openQuoteCount,
+        openQuoteSales: snap.openQuoteSales,
         topCustomerName: snap.topCustomerName,
         topCustomerShare: snap.topCustomerShare,
         drivers: brief.drivers,
