@@ -3,6 +3,7 @@ import { loadPurchasingOverview } from "../../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { demoJson } from "../../../../lib/demo/session";
+import { resolveDemoPurchasingQuery } from "../../../../lib/purchasingDemoQuery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -14,7 +15,9 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag });
+    const q = await resolveDemoPurchasingQuery(
+      Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag })
+    );
     return demoJson(await loadPurchasingOverview(q, { coreOnly: true }));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

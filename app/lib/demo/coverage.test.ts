@@ -33,6 +33,7 @@ const IDENTITY_ROUTES = [
   "app/api/trends/route.ts",
   "app/api/drilldown/route.ts",
   "app/api/quotes/customers/route.ts",
+  "app/api/quotes/route.ts",
   "app/api/executive-overview/route.ts",
   "app/api/executive-overview/core/route.ts",
   "app/api/executive-overview/custom/route.ts",
@@ -46,6 +47,34 @@ const IDENTITY_ROUTES = [
   "app/api/top-products/route.ts",
   "app/api/purchasing/overview/route.ts",
   "app/api/purchasing/overview/core/route.ts",
+  "app/api/purchasing/vendors/route.ts",
+  "app/api/purchasing/open-pos/route.ts",
+  "app/api/purchasing/late-inbound/route.ts",
+  "app/api/purchasing/receipts/route.ts",
+  "app/api/returns/customers/route.ts",
+  "app/api/returns/overview/route.ts",
+  "app/api/returns/overview/core/route.ts",
+  "app/api/returns/lines/route.ts",
+  "app/api/returns/products/route.ts",
+  "app/api/ops/overview/route.ts",
+  "app/api/ops/overview/core/route.ts",
+  "app/api/ops/writers/route.ts",
+  "app/api/ops/backorders/route.ts",
+  "app/api/ops/cycle-times/route.ts",
+  "app/api/ops/warehouse/route.ts",
+  "app/api/ops/warehouse/core/route.ts",
+  "app/api/open-orders/route.ts",
+  "app/api/inventory/overview/route.ts",
+  "app/api/inventory/overview/core/route.ts",
+  "app/api/inventory/value/route.ts",
+  "app/api/inventory/lacking/route.ts",
+  "app/api/inventory/gmroi/route.ts",
+  "app/api/mikes-360/vendor/route.ts",
+  "app/api/mikes-360/product/route.ts",
+  "app/api/vendors/route.ts",
+  "app/api/invoice/margin/route.ts",
+  "app/api/invoice/variance/breakdown/route.ts",
+  "app/api/vendor-scorecard/route.ts",
   "app/api/crm/accounts/route.ts",
   "app/api/crm/accounts/[id]/route.ts",
   "app/api/crm/accounts/[id]/meeting-prep/route.ts",
@@ -69,12 +98,58 @@ const IDENTITY_ROUTES = [
   "app/lib/dashboards/resolve.ts",
 ];
 
+/** Coder 1 (#352) wraps this route with demoJson. Dual import would break the build. */
+const IDENTITY_OVERLAY_PENDING: Record<string, string> = {
+  "app/api/invoice/margin/route.ts": "#352",
+};
+
 test("identity list/detail paths apply demo overlay", function () {
   for (let i = 0; i < IDENTITY_ROUTES.length; i++) {
     const rel = IDENTITY_ROUTES[i];
+    if (IDENTITY_OVERLAY_PENDING[rel]) continue;
     const src = read(rel);
     const wired = /demoJson|demoPayload|applyDemoOverlay/.test(src);
     assert.equal(wired, true, rel + " must call demoJson/demoPayload/applyDemoOverlay");
+  }
+});
+
+test("pending identity overlay routes stay listed until the owning PR lands", function () {
+  const rel = "app/api/invoice/margin/route.ts";
+  assert.equal(IDENTITY_OVERLAY_PENDING[rel], "#352");
+  assert.equal(IDENTITY_ROUTES.indexOf(rel) >= 0, true);
+  const src = read(rel);
+  assert.equal(/demoJson|demoPayload|applyDemoOverlay/.test(src), false);
+});
+
+const FILTER_OPTION_ROUTES = [
+  "app/api/filters/route.ts",
+  "app/api/ops/overview/route.ts",
+  "app/api/ops/overview/core/route.ts",
+  "app/api/ops/writers/route.ts",
+  "app/api/ops/backorders/route.ts",
+  "app/api/ops/cycle-times/route.ts",
+  "app/api/ops/warehouse/route.ts",
+  "app/api/returns/overview/route.ts",
+  "app/api/returns/overview/core/route.ts",
+  "app/api/returns/customers/route.ts",
+  "app/api/returns/lines/route.ts",
+  "app/api/returns/products/route.ts",
+  "app/api/open-orders/route.ts",
+  "app/api/quotes/route.ts",
+  "app/api/quotes/customers/route.ts",
+  "app/api/purchasing/overview/route.ts",
+  "app/api/purchasing/overview/core/route.ts",
+  "app/api/purchasing/vendors/route.ts",
+  "app/api/purchasing/open-pos/route.ts",
+  "app/api/inventory/overview/route.ts",
+];
+
+test("option and filter APIs pass names through the demo overlay", function () {
+  for (let i = 0; i < FILTER_OPTION_ROUTES.length; i++) {
+    const rel = FILTER_OPTION_ROUTES[i];
+    const src = read(rel);
+    const wired = /demoJson|demoPayload|applyDemoOverlay/.test(src);
+    assert.equal(wired, true, rel + " must overlay filter/option payloads");
   }
 });
 

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { loadReturnsOverviewCore } from "../../../../lib/returnsOverviewCore";
 import { parseReturnsQuery } from "../../../../lib/returnsQuery";
+import { demoJson } from "../../../../lib/demo/session";
+import { resolveDemoReturnsQuery } from "../../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -15,8 +17,10 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
-    const q = Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag });
-    return NextResponse.json(await loadReturnsOverviewCore(q));
+    const q = await resolveDemoReturnsQuery(
+      Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
+    );
+    return demoJson(await loadReturnsOverviewCore(q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

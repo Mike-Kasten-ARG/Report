@@ -25,7 +25,11 @@ import {
   overlaySalesmanCode,
   overlaySalesmanName,
   overlaySalesmanQueryValue,
+  resolveInformBuyer,
+  resolveInformCustomer,
   resolveInformSalesman,
+  resolveInformVendor,
+  resolveInformWriter,
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
@@ -368,6 +372,14 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorName("3M"));
   assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLine("EATON"));
   assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLine("APELIO"));
+  assert.equal(overlayFilterOption("Customer", "A ELECTRICAL SUPPLY CORP"), overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
+  assert.equal(overlayFilterOption("Writer", "CHAIM KLEIN"), overlaySalesmanName("CHAIM KLEIN"));
+  assert.equal(overlayFilterOption("Buyer", "Pat"), overlaySalesmanName("Pat"));
+  assert.equal(
+    overlayFilterOption("Customer", overlayCustomerName("A ELECTRICAL SUPPLY CORP")),
+    overlayCustomerName("A ELECTRICAL SUPPLY CORP")
+  );
+  assert.equal(overlayFilterOption("Writer", overlaySalesmanName("CHAIM KLEIN")), overlaySalesmanName("CHAIM KLEIN"));
   assert.equal(overlaySku("ACU-1234").indexOf("ACU"), -1);
   assert.match(overlaySku("ACU-1234"), /1234/);
 
@@ -442,6 +454,8 @@ test("purchasing top-vendor chart labels overlay; dollars stay real", function (
   assert.equal(payload.topVendors[1].label, overlayVendorName("ELECTROCABLESUSA"));
   assert.equal(payload.topVendors[2].label, overlayVendorName("MERSEN / AD"));
   assert.deepEqual(payload.catalogs.vendors, ["EATONCORPORATION", "CHEMELEXLLC"]);
+  assert.equal(payload.catalogs.buyers[0], overlaySalesmanName("Pat"));
+  assert.notEqual(payload.catalogs.buyers[0], "Pat");
   assert.equal(payload.kpis.openPoValue, 257400.5);
 });
 
@@ -715,4 +729,200 @@ test("demo overlay never ALTERs warehouse tables", function () {
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);
   assert.doesNotMatch(src, /CREATE\s+TABLE/i);
   assert.doesNotMatch(src, /ALTER\s+TABLE\s+(?:public\.)?nte_/i);
+});
+
+test("Demo Returns customer rows and chart labels overlay; non-Demo payload is unchanged", function () {
+  const real = "A ELECTRICAL SUPPLY CORP";
+  const input = {
+    catalogs: { customers: [real, "A2K ELECTRIC"], products: ["SKU-1"] },
+    rows: [
+      { customer: real, custNum: "0001001", returnSales: 4400, salesman: "CHAIM KLEIN" },
+      { customer: "SHELBY ELECTRICAL", custNum: "0001002", returnSales: 1200, salesman: "Gary Lemberg" },
+    ],
+    topCustomers: [{ label: real, value: 4400 }],
+    needsAttention: [
+      {
+        id: "customer-" + real,
+        title: real,
+        detail: "Return $ 4,400 vs 800 LYTD",
+        href: "/returns-dash/lines?customer=" + encodeURIComponent(real),
+        value: 3600,
+      },
+    ],
+  };
+  const original = JSON.parse(JSON.stringify(input));
+  const payload = applyDemoOverlay(input);
+  assert.deepEqual(input, original);
+  assert.equal(payload.rows[0].custNum, "0001001");
+  assert.equal(payload.rows[0].returnSales, 4400);
+  assert.equal(payload.rows[0].customer, overlayCustomerName(real));
+  assert.notEqual(payload.rows[0].customer, real);
+  assert.equal(JSON.stringify(payload).indexOf(real), -1);
+  assert.equal(JSON.stringify(payload).indexOf("A2K ELECTRIC"), -1);
+  assert.equal(JSON.stringify(payload).indexOf("SHELBY ELECTRICAL"), -1);
+  assert.equal(JSON.stringify(payload).indexOf("CHAIM KLEIN"), -1);
+  assert.equal(payload.topCustomers[0].label, overlayCustomerName(real));
+  assert.equal(payload.topCustomers[0].value, 4400);
+  assert.equal(payload.needsAttention[0].title, overlayCustomerName(real));
+  assert.equal(payload.needsAttention[0].href.indexOf(real), -1);
+  assert.equal(payload.catalogs.customers[0], overlayCustomerName(real));
+  assert.deepEqual(original.catalogs.customers, [real, "A2K ELECTRIC"]);
+  assert.equal(original.rows[0].customer, real);
+});
+
+test("Demo Operations writer options overlay; selected fake writer maps back for SQL", function () {
+  const realWriters = ["CHAIM KLEIN", "Gary Lemberg", "SHLOMO BRAVER", "DDI ADMINISTRATOR"];
+  const input = {
+    catalogs: { warehouses: ["1"], writers: realWriters.slice(), yearMonths: ["2026-01"] },
+    writers: realWriters.slice(),
+    ordersByWriter: [{ label: "CHAIM KLEIN", value: 12 }],
+    linesByWriter: [{ label: "Gary Lemberg", value: 40 }],
+    openOrders: [{ orderNum: "SO-1", customer: "NET POWERELECTRICCORP", writer: "CHAIM KLEIN", openAmt: 88 }],
+  };
+  const original = JSON.parse(JSON.stringify(input));
+  const payload = applyDemoOverlay(input);
+  assert.deepEqual(input, original);
+  assert.equal(payload.catalogs.warehouses[0], "1");
+  for (let i = 0; i < realWriters.length; i++) {
+    const real = realWriters[i];
+    const fake = overlaySalesmanName(real);
+    assert.notEqual(fake, real);
+    assert.equal(payload.writers[i], fake);
+    assert.equal(payload.catalogs.writers[i], fake);
+    assert.equal(JSON.stringify(payload).indexOf(real), -1);
+    assert.equal(resolveInformWriter(fake, realWriters), real);
+    assert.equal(resolveInformWriter(real, realWriters), real);
+  }
+  assert.equal(payload.ordersByWriter[0].label, overlaySalesmanName("CHAIM KLEIN"));
+  assert.equal(payload.ordersByWriter[0].value, 12);
+  assert.equal(payload.openOrders[0].writer, overlaySalesmanName("CHAIM KLEIN"));
+  assert.equal(payload.openOrders[0].customer, overlayCustomerName("NET POWERELECTRICCORP"));
+  assert.equal(payload.openOrders[0].openAmt, 88);
+  const selected = payload.writers[0];
+  const resolved = resolveInformWriter(selected, original.writers);
+  const matches = original.openOrders.filter(function (row: { writer: string }) {
+    return row.writer === resolved;
+  });
+  assert.equal(resolved, "CHAIM KLEIN");
+  assert.equal(matches.length, 1);
+});
+
+test("disguised Returns customer filter value maps back to the real name", function () {
+  const real = "PINNACLEELECTRIC";
+  const candidates = [real, "CONTACTPLUS", "M.R. ELECTRIC"];
+  const fake = overlayCustomerName(real);
+  assert.notEqual(fake, real);
+  assert.equal(resolveInformCustomer(fake, candidates), real);
+  assert.equal(resolveInformCustomer(real, candidates), real);
+  assert.equal(resolveInformCustomer("all", candidates), "all");
+  const rows = [
+    { customer: real, returnSales: 900 },
+    { customer: "CONTACTPLUS", returnSales: 50 },
+  ];
+  const filtered = rows.filter(function (row) {
+    return row.customer === resolveInformCustomer(fake, candidates);
+  });
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].returnSales, 900);
+  assert.equal(resolveInformVendor(overlayVendorName("EATONCORPORATION"), ["EATONCORPORATION", "3M"]), "EATONCORPORATION");
+  assert.equal(resolveInformBuyer(overlaySalesmanName("Pat"), ["Pat", "Lee"]), "Pat");
+});
+
+test("Demo hrefs overlay Returns customer names; 360 and Invoice keys stay real", function () {
+  const real = "A ELECTRICAL SUPPLY CORP";
+  const payload = applyDemoOverlay({
+    needsAttention: [
+      {
+        title: real,
+        href: "/returns-dash/lines?customer=" + encodeURIComponent(real) + "&writer=" + encodeURIComponent("CHAIM KLEIN"),
+      },
+    ],
+    drill: { href: "/invoice-dash/drilldown?year=2026&month=9&salesman=Lee&cust=1001" },
+    customer360: { href: "/mikes-360/customer?year=2026&salesman=Lee&customer=1001" },
+  });
+  const returnsHref = decodeURIComponent(String(payload.needsAttention[0].href).replace(/\+/g, " "));
+  assert.equal(returnsHref.indexOf(real), -1);
+  assert.equal(returnsHref.indexOf("CHAIM KLEIN"), -1);
+  assert.equal(returnsHref.indexOf(overlayCustomerName(real)) >= 0, true);
+  assert.equal(returnsHref.indexOf(overlaySalesmanName("CHAIM KLEIN")) >= 0, true);
+  assert.equal(payload.drill.href.indexOf("cust=1001") >= 0, true);
+  assert.equal(payload.drill.href.indexOf("salesman=Lee") >= 0, true);
+  assert.equal(payload.customer360.href.indexOf("customer=1001") >= 0, true);
+  assert.equal(payload.customer360.href.indexOf("salesman=Lee") >= 0, true);
+});
+
+test("Quotes ranked customer rows overlay names; option string arrays stay real for reverse-map", function () {
+  const real = "AJSM SERVICES INC";
+  const payload = applyDemoOverlay({
+    topSales: [{ cust: "0001001", name: real, sales: 12 }],
+    customers: [real, "M.R. ELECTRIC"],
+  });
+  assert.deepEqual(payload.customers, [real, "M.R. ELECTRIC"]);
+  assert.equal(payload.topSales[0].name, overlayCustomerName("0001001"));
+  assert.notEqual(payload.topSales[0].name, real);
+  assert.equal(payload.topSales[0].cust, "0001001");
+  assert.equal(payload.topSales[0].sales, 12);
+});
+
+test("name dictionary rewrites sibling free-text; Coder 1 stamp stays id-based", function () {
+  const real = "M.R. ELECTRIC";
+  const cust = "0002381";
+  const disguised = overlayCustomerName(cust);
+  const input = {
+    mikeBrief: {
+      health: "Strained",
+      headline: "Strained. Overdue AR is heavy.",
+      drivers: ["Forecast: " + real + " is on track to keep giving back GP$."],
+      text: "Call " + real + " this morning.",
+      detail: real + " margin eroded.",
+      why: real + " GP$ versus last year.",
+    },
+    predictionGroups: [
+      {
+        type: "margin_erosion",
+        items: [
+          {
+            title: "Forecast margin erosion · " + real,
+            forecast: "Prediction: " + real + " is on track to keep giving back GP$.",
+            subject: { kind: "customer", key: cust, name: real },
+          },
+        ],
+      },
+    ],
+  };
+  const original = JSON.parse(JSON.stringify(input));
+  const payload = applyDemoOverlay(input);
+  assert.deepEqual(input, original);
+  assert.equal(JSON.stringify(payload).indexOf(real), -1);
+  assert.equal(payload.mikeBrief.drivers[0].indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.text.indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.detail.indexOf(disguised) >= 0, true);
+  assert.equal(payload.mikeBrief.why.indexOf(disguised) >= 0, true);
+  assert.equal(payload.predictionGroups[0].items[0].title.indexOf(disguised) >= 0, true);
+  assert.equal(payload.predictionGroups[0].items[0].subject.key, cust);
+  assert.equal(payload.predictionGroups[0].items[0].subject.name, disguised);
+
+  const stamped = applyDemoOverlay({
+    nteCustomerId: cust,
+    accountName: real,
+    drivers: [real + " YTD GP$ $8,800"],
+    forecast: real + " is on track.",
+  });
+  assert.equal(stamped.nteCustomerId, cust);
+  assert.equal(stamped.accountName, disguised);
+  assert.equal(stamped.drivers[0].indexOf(real), -1);
+  assert.equal(stamped.drivers[0].indexOf(disguised) >= 0, true);
+  assert.equal(stamped.forecast.indexOf(disguised) >= 0, true);
+  assert.equal(stamped.drivers[0].indexOf("YTD GP$ $8,800") >= 0, true);
+
+  const filters = applyDemoOverlay({
+    customers: [real],
+    selectedCustomer: real,
+    mikeBrief: { text: "See " + real },
+    overdue: [{ name: real, total: 12 }],
+  });
+  assert.deepEqual(filters.customers, [real]);
+  assert.equal(filters.selectedCustomer, real);
+  assert.equal(filters.mikeBrief.text.indexOf(real), -1);
+  assert.equal(filters.overdue[0].total, 12);
 });

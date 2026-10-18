@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { parseSalesmanValue } from "../../../../lib/auth/salesmanFilter";
 import { getSql } from "../../../../lib/db";
-import { sessionDemoEnabled } from "../../../../lib/demo/session";
+import { demoJson, sessionDemoEnabled } from "../../../../lib/demo/session";
 import {
   loadInvoiceSalesmanCatalog,
   parseInvoiceYearMonth,
@@ -149,7 +149,7 @@ export async function GET(request: Request) {
       `,
     ]);
 
-    return NextResponse.json({
+    return demoJson({
       partial: "breakdown",
       compare: windows.compare,
       by: by,
