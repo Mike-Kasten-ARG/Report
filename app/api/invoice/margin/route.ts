@@ -3,7 +3,8 @@ import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 import { executiveWindows, ytdLytdWindow } from "../../../lib/years";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, scopedSql } from "../../../lib/scope-sql";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -72,14 +73,15 @@ function mapProduct(row: any) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
+    const scope = scoped.scope;
+    const companyTag = scope.primary.tag;
+    const sql = scopedSql(getSql() as any);
     const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
       request,
       undefined,
-      scoped.salesmanScope,
+      (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
       companyTag
     );
     const ytd = ytdLytdWindow(year, month);
@@ -114,7 +116,7 @@ export async function GET(request: Request) {
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${mtdStart}::date AND ${mtdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as margin_mtd
         FROM public.nte_invoice_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND ${nteScopeFrag("h", scope)}
           AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -122,8 +124,9 @@ export async function GET(request: Request) {
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
             AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("ddim", scope)}
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
@@ -135,7 +138,7 @@ export async function GET(request: Request) {
           COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric), 0) as margin
         FROM public.nte_invoice_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND ${nteScopeFrag("h", scope)}
           AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -143,8 +146,9 @@ export async function GET(request: Request) {
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
             AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("ddim", scope)}
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
@@ -153,6 +157,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.cust,
           x.name,
           x.sales,
@@ -161,6 +166,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.cust,
             MAX(line.name) as name,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -168,6 +174,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(h.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
@@ -175,7 +182,7 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
-              AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("h", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -183,13 +190,14 @@ export async function GET(request: Request) {
               AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                 SELECT 1 FROM public.nte_invoice_d ddim
                 WHERE ddim."INVOICE#" = h.invoice_num
+                AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                 AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                  AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                  AND ${nteScopeFrag("ddim", scope)}
                   AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                   AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
               ))
           ) line
-          GROUP BY line.cust
+          GROUP BY line.tenant_tag, line.cust
         ) x
         WHERE x.sales <> 0 OR x.gp <> 0
         ORDER BY x.gp DESC NULLS LAST, x.sales DESC
@@ -197,6 +205,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.cust,
           x.name,
           x.sales,
@@ -205,6 +214,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.cust,
             MAX(line.name) as name,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -212,6 +222,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(h.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
@@ -219,7 +230,7 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
-              AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("h", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -227,13 +238,14 @@ export async function GET(request: Request) {
               AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                 SELECT 1 FROM public.nte_invoice_d ddim
                 WHERE ddim."INVOICE#" = h.invoice_num
+                AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                 AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                  AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                  AND ${nteScopeFrag("ddim", scope)}
                   AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                   AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
               ))
           ) line
-          GROUP BY line.cust
+          GROUP BY line.tenant_tag, line.cust
         ) x
         WHERE x.sales <> 0 OR x.gp <> 0
         ORDER BY x.gp ASC NULLS LAST, x.sales ASC
@@ -241,6 +253,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.product,
           x.description,
           x.sales,
@@ -249,6 +262,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.product,
             MAX(line.description) as description,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -256,6 +270,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(d.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
@@ -266,10 +281,10 @@ export async function GET(request: Request) {
                 0
               ) as gp
             FROM public.nte_invoice_d d
-            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
             WHERE 1=1
             AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("d", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -277,7 +292,7 @@ export async function GET(request: Request) {
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ) line
-          GROUP BY line.product
+          GROUP BY line.tenant_tag, line.product
         ) x
         WHERE x.sales <> 0 OR x.gp <> 0
         ORDER BY x.gp DESC NULLS LAST, x.sales DESC
@@ -285,6 +300,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.product,
           x.description,
           x.sales,
@@ -293,6 +309,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.product,
             MAX(line.description) as description,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -300,6 +317,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(d.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
@@ -310,10 +328,10 @@ export async function GET(request: Request) {
                 0
               ) as gp
             FROM public.nte_invoice_d d
-            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
             WHERE 1=1
             AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("d", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -321,7 +339,7 @@ export async function GET(request: Request) {
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ) line
-          GROUP BY line.product
+          GROUP BY line.tenant_tag, line.product
         ) x
         WHERE x.sales <> 0 OR x.gp <> 0
         ORDER BY x.gp ASC NULLS LAST, x.sales ASC
@@ -329,6 +347,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.cust,
           x.name,
           x.sales,
@@ -337,6 +356,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.cust,
             MAX(line.name) as name,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -344,6 +364,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(h.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
               COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
               h.inv_date::date as inv_date,
@@ -351,7 +372,7 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
-              AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("h", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -359,13 +380,14 @@ export async function GET(request: Request) {
               AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                 SELECT 1 FROM public.nte_invoice_d ddim
                 WHERE ddim."INVOICE#" = h.invoice_num
+                AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                 AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                  AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                  AND ${nteScopeFrag("ddim", scope)}
                   AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                   AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
               ))
           ) line
-          GROUP BY line.cust
+          GROUP BY line.tenant_tag, line.cust
         ) x
         WHERE (x.gp - x.gp_ly) < 0
         ORDER BY (x.gp - x.gp_ly) ASC NULLS LAST
@@ -373,6 +395,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.product,
           x.description,
           x.sales,
@@ -381,6 +404,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales <> 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.product,
             MAX(line.description) as description,
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
@@ -388,6 +412,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp_ly
           FROM (
             SELECT
+              TRIM(d.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               h.inv_date::date as inv_date,
@@ -398,10 +423,10 @@ export async function GET(request: Request) {
                 0
               ) as gp
             FROM public.nte_invoice_d d
-            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
             WHERE 1=1
             AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+              AND ${nteScopeFrag("d", scope)}
               AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -409,7 +434,7 @@ export async function GET(request: Request) {
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ) line
-          GROUP BY line.product
+          GROUP BY line.tenant_tag, line.product
         ) x
         WHERE (x.gp - x.gp_ly) < 0
         ORDER BY (x.gp - x.gp_ly) ASC NULLS LAST
@@ -441,10 +466,18 @@ export async function GET(request: Request) {
       };
     });
 
-    const topCustomers = topCustomerRows.map(mapCustomer);
-    const bottomCustomers = bottomCustomerRows.map(mapCustomer);
-    const topProducts = topProductRows.map(mapProduct);
-    const bottomProducts = bottomProductRows.map(mapProduct);
+    const topCustomers = topCustomerRows.map(function (row: any) {
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row));
+    });
+    const bottomCustomers = bottomCustomerRows.map(function (row: any) {
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row));
+    });
+    const topProducts = topProductRows.map(function (row: any) {
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row));
+    });
+    const bottomProducts = bottomProductRows.map(function (row: any) {
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row));
+    });
 
     const needsAttention: {
       kind: string;

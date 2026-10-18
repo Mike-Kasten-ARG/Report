@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { loadExecutiveOverviewCore } from "../../../lib/executiveOverviewCore";
 
@@ -13,12 +13,14 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
     const payload = await loadExecutiveOverviewCore({
       request: request,
-      companyTag: scoped.companyTag,
-      salesmanScope: scoped.salesmanScope,
+      companyTag: scope.primary.tag,
+      scope: scope,
+      salesmanScope: (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
     });
     return demoJson(payload);
   } catch (e: any) {

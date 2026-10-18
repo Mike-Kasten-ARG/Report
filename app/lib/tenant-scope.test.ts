@@ -87,6 +87,18 @@ test("cacheKey encodes sorted tenants plus per-tenant salesman scope; null vs []
   );
 });
 
+test("buildTenantScope forces single mode for Demo even when asked for combined", function () {
+  const demo = buildTenantScope({
+    tenants: [BF, CPG],
+    salesmanByTenant: { cpg: null, bf: null },
+    demo: true,
+    mode: "combined",
+  });
+  assert.equal(demo.demo, true);
+  assert.equal(demo.mode, "single");
+  assert.deepEqual(demo.tenantTags, ["bf", "cpg"]);
+});
+
 test("two users with the same tenants but different salesman scope get different cacheKeys", function () {
   const a = buildTenantScope({
     tenants: [CPG, BF],

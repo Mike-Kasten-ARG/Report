@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { runAskQuestion } from "../../lib/ask/run";
 import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
+import { requireApiTenantScope, requireSingleTenantScope } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
   try {
     const scoped = await requireApiTenantTab(request, "ask-mike");
     if (!scoped.ok) return scoped.response;
+    const gated = await requireApiTenantScope(request);
+    if (!gated.ok) return gated.response;
+    const single = requireSingleTenantScope(gated.scope);
+    if (!single.ok) return single.response;
     const body = await request.json().catch(function () {
       return {};
     });
