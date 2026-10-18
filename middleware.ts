@@ -1,6 +1,9 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
+
+applyPreviewAuthUrl();
 import {
   canAccessAnyTab,
   canAccessTab,
