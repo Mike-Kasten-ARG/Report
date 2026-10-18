@@ -1,11 +1,16 @@
 import { getSql, parseYearMonth } from "../db";
-import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import type { SalesmanScope } from "../auth/salesmanFilter";
+import { resolve360SalesmanScope } from "./assemble";
 import {
   CUSTOMER_TOP_LIMIT,
   clampCustomerSearchLimit,
   customerSearchNeedle,
   escapeLikePattern,
 } from "./customerSearch";
+
+function parseLiteYearMonth(request: Request, salesmanScope?: SalesmanScope | null) {
+  return parseYearMonth(request, undefined, resolve360SalesmanScope(salesmanScope));
+}
 
 export type CustomerListRow = { cust: string; name: string };
 export type VendorListRow = { vendor: string; name: string };
@@ -17,9 +22,13 @@ function rowText(value: unknown) {
 }
 
 /** Cheap invoice-header customer pick list. Avoids the full customer scorecard. */
-export async function listCustomersLite(request: Request, companyTag: string | null): Promise<CustomerListRow[]> {
+export async function listCustomersLite(
+  request: Request,
+  companyTag: string | null,
+  salesmanScope?: SalesmanScope | null
+): Promise<CustomerListRow[]> {
   const sql = getSql();
-  const { startDate, endDate, salesman, branch } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -66,12 +75,13 @@ export async function searchCustomersLite(
   request: Request,
   companyTag: string | null,
   query: string,
-  limit?: unknown
+  limit?: unknown,
+  salesmanScope?: SalesmanScope | null
 ): Promise<CustomerListRow[]> {
   const needle = customerSearchNeedle(query);
   if (!needle) return [];
   const sql = getSql();
-  const { startDate, endDate, salesman, branch } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const like = "%" + escapeLikePattern(needle.replace(/[%_]/g, "")) + "%";
   if (like === "%%") return [];
   const cap = clampCustomerSearchLimit(limit);
@@ -104,9 +114,13 @@ export async function searchCustomersLite(
 }
 
 /** Top YTD accounts for the Customer 360 empty state. Small cap only. */
-export async function listTopCustomersLite(request: Request, companyTag: string | null): Promise<CustomerListRow[]> {
+export async function listTopCustomersLite(
+  request: Request,
+  companyTag: string | null,
+  salesmanScope?: SalesmanScope | null
+): Promise<CustomerListRow[]> {
   const sql = getSql();
-  const { startDate, endDate, salesman, branch } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -133,9 +147,13 @@ export async function listTopCustomersLite(request: Request, companyTag: string 
 }
 
 /** Cheap billed-vendor pick list. Avoids the full vendor scorecard. */
-export async function listVendorsLite(request: Request, companyTag: string | null): Promise<VendorListRow[]> {
+export async function listVendorsLite(
+  request: Request,
+  companyTag: string | null,
+  salesmanScope?: SalesmanScope | null
+): Promise<VendorListRow[]> {
   const sql = getSql();
-  const { startDate, endDate, salesman, branch } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), NULLIF(TRIM(d."MAIN.VNAME"), ''), 'Unknown') as vendor,
@@ -165,9 +183,13 @@ export async function listVendorsLite(request: Request, companyTag: string | nul
 }
 
 /** Cheap billed-SKU pick list. Avoids inventory bundle + top-products ranking. */
-export async function listProductsLite(request: Request, companyTag: string | null): Promise<ProductListRow[]> {
+export async function listProductsLite(
+  request: Request,
+  companyTag: string | null,
+  salesmanScope?: SalesmanScope | null
+): Promise<ProductListRow[]> {
   const sql = getSql();
-  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
@@ -206,9 +228,13 @@ export async function listProductsLite(request: Request, companyTag: string | nu
 }
 
 /** Cheap billed product-line pick list. Honors salesman / branch / priceGroup, not the line itself. */
-export async function listProductLinesLite(request: Request, companyTag: string | null): Promise<ProductLineListRow[]> {
+export async function listProductLinesLite(
+  request: Request,
+  companyTag: string | null,
+  salesmanScope?: SalesmanScope | null
+): Promise<ProductLineListRow[]> {
   const sql = getSql();
-  const { startDate, endDate, salesman, branch, priceGroup } = parseYearMonth(request, undefined, peekRequestSalesmanScope());
+  const { startDate, endDate, salesman, branch, priceGroup } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
     SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
     FROM public.nte_invoice_d d

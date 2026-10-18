@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       year: filterText(searchParams.get("year")),
       month: filterText(searchParams.get("month")),
       salesman: scoped360SalesmanFromParams(searchParams, scoped.salesmanScope),
+      salesmanScope: scoped.salesmanScope,
       branch: filterText(searchParams.get("branch")),
       productLine: filterText(searchParams.get("productLine")),
       priceGroup: filterText(searchParams.get("priceGroup")),

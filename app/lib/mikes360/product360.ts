@@ -1,6 +1,6 @@
 import { dashHref } from "../dashHref";
 import { getSql, parseYearMonth } from "../db";
-import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { buildGmroi, buildLacking, buildOverview, loadInventoryBundle } from "../inventoryLib";
 import { parseInventoryQuery } from "../inventoryQuery";
@@ -10,6 +10,7 @@ import { ytdLytdWindow } from "../years";
 import {
   num,
   polish360Headline,
+  resolve360SalesmanScope,
   scopedRequest,
   sliceOf,
   text,
@@ -34,6 +35,7 @@ export type Product360LoadOpts = Mikes360Filters & {
   product: string;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
+  salesmanScope?: SalesmanScope | null;
 };
 
 function emptyCall() {
@@ -133,9 +135,10 @@ async function loadTopCustomersForProduct(opts: {
   product: string;
   ytdStart: string;
   ytdEnd: string;
+  salesmanScope?: SalesmanScope | null;
 }) {
   const sql = getSql();
-  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
+  const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
   const companyTag = opts.companyTag;
   const product = opts.product;
   const salesman = parsed.salesman;
@@ -187,7 +190,7 @@ async function loadTopCustomersForProduct(opts: {
 }
 
 export async function loadProduct360(opts: Product360LoadOpts) {
-  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
+  const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
   const filters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,
@@ -203,7 +206,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     let products: { product: string; name: string; productLine: string; vendor: string }[] = [];
     let listError = "";
     try {
-      products = await listProductsLite(opts.request, opts.companyTag);
+      products = await listProductsLite(opts.request, opts.companyTag, opts.salesmanScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Product list failed";
     }
@@ -322,7 +325,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const sliceCalls = async function () {
     const invReq = scopedRequest(opts.request, "/api/inventory/overview", filters, { prod: product });
     return Promise.all([
-      loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
+      loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
         return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
       }),
       (async function () {
@@ -371,6 +374,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         product: product,
         ytdStart: ytdStart,
         ytdEnd: ytdEnd,
+        salesmanScope: opts.salesmanScope,
       }).then(
         function (rows) {
           return { ok: true, error: "", data: rows };

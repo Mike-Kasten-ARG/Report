@@ -5,6 +5,9 @@
 
 import { getSql, parseYearMonth } from "../db";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
+import type { SalesmanScope } from "../auth/salesmanFilter";
+import { resolve360SalesmanScope } from "./assemble";
 import {
   buildCustomerVariancePayload,
   buildVarianceSoftness,
@@ -18,6 +21,10 @@ export type LoadCustomerVarianceOpts = {
   request: Request;
   companyTag: string | null;
   customer: string;
+  /** Session scope from requireApiTenantTab. 360 must pass this; missing/out-of-scope fail closed. */
+  salesmanScope?: SalesmanScope | null;
+  /** When true (Mike's 360), unbound peek is empty/0 — never the full book. */
+  failClosed?: boolean;
 };
 
 function emptyToNull(value: string | null | undefined) {
@@ -25,12 +32,22 @@ function emptyToNull(value: string | null | undefined) {
   return text && text !== "all" ? text : null;
 }
 
+function varianceSalesmanScope(opts: LoadCustomerVarianceOpts): SalesmanScope | undefined {
+  if (opts.salesmanScope) return opts.salesmanScope;
+  if (opts.failClosed) return resolve360SalesmanScope(opts.salesmanScope);
+  return peekRequestSalesmanScope();
+}
+
 export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Promise<CustomerVariancePayload> {
   const customer = String(opts.customer || "").trim();
-  const parsed = parseYearMonth(opts.request, undefined, peekRequestSalesmanScope());
+  const scope = varianceSalesmanScope(opts);
+  const parsed = parseYearMonth(opts.request, undefined, scope);
   const period = customerVariancePeriod(parsed.year, parsed.month);
   if (!customer) {
     return emptyCustomerVariancePayload("", period, "Customer is required");
+  }
+  if (parsed.salesman === SALESMAN_NONE_SENTINEL) {
+    return emptyCustomerVariancePayload(customer, period);
   }
 
   const companyTag = emptyToNull(opts.companyTag);

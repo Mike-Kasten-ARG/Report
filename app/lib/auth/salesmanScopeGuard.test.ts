@@ -162,12 +162,18 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
     "app/api/mikes-360/vendor/route.ts",
     "app/api/mikes-360/product/route.ts",
     "app/api/mikes-360/product-line/route.ts",
+    "app/api/mikes-360/customers/[id]/variance/route.ts",
   ];
   for (let i = 0; i < threeSixty.length; i++) {
     const src = readFileSync(join(ROOT, threeSixty[i]), "utf8");
     assert.match(src, /scoped360SalesmanFromParams\(searchParams,\s*scoped\.salesmanScope\)/, threeSixty[i]);
     assert.match(src, /requireApiTenantTab/, threeSixty[i]);
   }
+  const variance = readFileSync(join(ROOT, "app/api/mikes-360/customers/[id]/variance/route.ts"), "utf8");
+  assert.match(variance, /salesmanScope:\s*scoped\.salesmanScope/);
+  assert.match(variance, /failClosed:\s*true/);
+  const customersList = readFileSync(join(ROOT, "app/api/mikes-360/customers/route.ts"), "utf8");
+  assert.match(customersList, /scoped\.salesmanScope/);
 
   const filters = readFileSync(join(ROOT, "app/api/filters/route.ts"), "utf8");
   assert.match(filters, /filterSalesmanOptions/);
