@@ -86,7 +86,7 @@ export async function sendClaimedEmail(opts: {
         error: errorMessage(bookkeepErr, "Delivery follow-up failed"),
       });
     }
-    return { email: { ...row, status: "sent", resend_id: acceptedId } };
+    return { email: { ...row, status: "sent" as const, resend_id: acceptedId } };
   } catch (err) {
     const message = errorMessage(err, "Send failed");
     if (acceptedId) {
@@ -97,7 +97,7 @@ export async function sendClaimedEmail(opts: {
         sentAt: sentAt,
         error: message,
       });
-      return { email: { ...kept, status: "sent", resend_id: acceptedId } };
+      return { email: { ...kept, status: "sent" as const, resend_id: acceptedId } };
     }
     const failed = await opts.store.saveEmailLog({
       ...opts.email,
