@@ -937,11 +937,11 @@ function overlayProductLineList(value: unknown[]): unknown[] {
     if (item && typeof item === "object") {
       const rec = walkDemoOverlay(item) as Record<string, unknown>;
       const prior = item as Record<string, unknown>;
-      if (typeof rec.name === "string" && rec.name.trim() && rec.name === str(prior.name)) {
-        rec.name = overlayProductLinePickerLabel(str(prior.id) || rec.name);
+      if (typeof rec.name === "string" && rec.name.trim()) {
+        rec.name = overlayProductLinePickerLabel(str(prior.id) || str(prior.value) || str(prior.name));
       }
-      if (typeof rec.label === "string" && rec.label.trim() && rec.value != null && rec.label === str(prior.label)) {
-        rec.label = overlayProductLinePickerLabel(str(prior.value) || rec.label);
+      if (typeof rec.label === "string" && rec.label.trim()) {
+        rec.label = overlayProductLinePickerLabel(str(prior.value) || str(prior.id) || str(prior.label));
       }
       if (typeof rec.id === "string" && rec.id.trim()) {
         rec.id = overlayProductLineAlias(str(prior.id) || rec.id);
