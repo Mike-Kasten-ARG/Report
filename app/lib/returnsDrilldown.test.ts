@@ -69,7 +69,9 @@ test("returns drill tiles use unbounded SQL ABS totals, not the current page", f
   assert.notEqual(packed.totals.gp, pageGp);
   assert.equal(packed.totals.revenue, 6607.39);
   assert.equal(packed.totals.gp, 1439.9);
-  assert.equal(packed.totalRows, 123);
+  assert.equal(packed.totalRows, 50);
+  assert.equal(packed.totals.rows, 123);
+  assert.equal(packed.truncated, true);
   assert.equal(packed.dash, "returns");
   assert.equal(packed.amountLabel, "Return $");
   assert.equal(formatDrilldownTotal(undefined, packed.totals.revenue), "$6,607.39");
@@ -130,10 +132,48 @@ test("RawDataPage formats missing tile totals as unavailable", function () {
   const page = read("app/components/RawDataPage.tsx");
   assert.match(page, /formatDrilldownTotal/);
   assert.doesNotMatch(page, /formatMoney\(value \|\| 0\)/);
+  assert.match(page, /data\?\.dash === ["']returns["']/);
+  assert.match(page, /Showing the most recent/);
   const drill = read("app/lib/loadReturnsDrilldown.ts");
   assert.match(drill, /packReturnsDrilldown/);
   assert.match(drill, /dash:\s*["']returns["']/);
   assert.match(drill, /amountLabel:\s*["']Return \$["']/);
+  assert.match(drill, /totalRows:\s*rows\.length/);
+  assert.match(drill, /truncated:\s*matching != null && matching > rows\.length/);
   assert.doesNotMatch(drill, /ALTER\s+TABLE/i);
   assert.doesNotMatch(read("app/lib/returnsLib.ts"), /ALTER\s+TABLE/i);
+});
+
+test("yb 2026 YTD paging stays on the 400 loaded rows while tiles keep full-set totals", function () {
+  const rows = [];
+  for (let i = 0; i < 400; i++) {
+    rows.push({
+      date: "2026-10-01",
+      invoice: String(500000 + i),
+      customer: "CONTACT ELECTRIC",
+      salesman: "H",
+      product: "SKU-" + i,
+      qty: -1,
+      absQty: 1,
+      sales: 10,
+      gp: 2,
+    });
+  }
+  const packed = packReturnsDrilldown(
+    {
+      rows: rows,
+      totals: { matching: 1498, loaded: 400, returnSales: 88421.55, returnGp: 16204.12 },
+    },
+    { page: 7, pageSize: 50 }
+  );
+  assert.equal(packed.totalRows, 400);
+  assert.equal(packed.totals.rows, 1498);
+  assert.equal(packed.truncated, true);
+  assert.equal(packed.rows.length, 50);
+  assert.equal(Math.ceil(packed.totalRows / packed.pageSize), 8);
+  assert.equal(packed.totals.revenue, 88421.55);
+  assert.equal(packed.totals.gp, 16204.12);
+  assert.notEqual(packed.totals.revenue, 50 * 10);
+  assert.equal(formatDrilldownTotal(undefined, packed.totals.revenue), "$88,421.55");
+  assert.equal(formatDrilldownTotal(undefined, packed.totals.gp), "$16,204.12");
 });

@@ -57,7 +57,8 @@ export function packReturnsDrilldown(
     rows: sliced,
     page,
     pageSize,
-    totalRows: matching != null ? matching : rows.length,
+    totalRows: rows.length,
+    truncated: matching != null && matching > rows.length,
     totals: {
       revenue: returnSales,
       gp: returnGp,
