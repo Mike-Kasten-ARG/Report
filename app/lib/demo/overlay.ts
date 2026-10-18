@@ -660,6 +660,8 @@ const PROSE_KEYS: Record<string, true> = {
   message: true,
   headline: true,
   opener: true,
+  forecast: true,
+  action: true,
 };
 
 const EMAIL_KEYS: Record<string, true> = {
@@ -705,6 +707,42 @@ const SKIP_KEYS: Record<string, true> = {
   titleSource: true,
 };
 
+function predictionSubject(obj: Record<string, unknown>): Record<string, unknown> | null {
+  const nested =
+    obj.subject && typeof obj.subject === "object" && !Array.isArray(obj.subject)
+      ? (obj.subject as Record<string, unknown>)
+      : null;
+  if (nested) return nested;
+  const kind = str(obj.kind);
+  if (kind === "customer" || kind === "account" || kind === "customer-line") return obj;
+  return null;
+}
+
+function predictionCustomerId(obj: Record<string, unknown>): string {
+  const subject = predictionSubject(obj);
+  if (!subject) return "";
+  const kind = str(subject.kind);
+  const key = str(subject.key);
+  if (kind === "customer-line") {
+    const pipe = key.indexOf("|");
+    return pipe >= 0 ? key.slice(0, pipe) : key;
+  }
+  if (kind === "customer" || kind === "account") return key;
+  return "";
+}
+
+function predictionAccountName(obj: Record<string, unknown>): string {
+  const subject = predictionSubject(obj);
+  if (!subject) return "";
+  const raw = str(subject.name);
+  if (str(subject.kind) === "customer-line") {
+    const sep = " · ";
+    const at = raw.indexOf(sep);
+    return at >= 0 ? raw.slice(0, at) : raw;
+  }
+  return raw;
+}
+
 function overlayRecord(
   obj: Record<string, unknown>,
   parentCustId?: string,
@@ -712,9 +750,15 @@ function overlayRecord(
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const keys = Object.keys(obj);
-  const custId = customerStableId(obj) || str(parentCustId);
+  const predCustId = predictionCustomerId(obj);
+  const predAccountName = predictionAccountName(obj);
+  const custId = predCustId || customerStableId(obj) || str(parentCustId);
   const accountName =
-    str(obj.accountName) || str(obj.customerName) || str(obj.companyName) || str(parentAccountName);
+    str(obj.accountName) ||
+    str(obj.customerName) ||
+    str(obj.companyName) ||
+    predAccountName ||
+    str(parentAccountName);
   const contactId = str(obj.id) || str(obj.contactId) || custId;
   const contactParts = isContactish(obj) ? overlayContactParts(contactId || "contact") : null;
 
@@ -830,6 +874,19 @@ function overlayRecord(
         continue;
       }
     }
+    if (key === "drivers" && Array.isArray(value)) {
+      const drivers: unknown[] = [];
+      for (let d = 0; d < value.length; d++) {
+        const item = value[d];
+        if (typeof item === "string") {
+          drivers.push(overlayCustomerMentions(item, custId, accountName));
+          continue;
+        }
+        drivers.push(applyDemoOverlay(item, custId, accountName));
+      }
+      out[key] = drivers;
+      continue;
+    }
     if (PROSE_KEYS[key] && typeof value === "string" && value.trim()) {
       if (key === "title" && str(obj.titleSource) === "override") {
         out[key] = value;
@@ -881,6 +938,19 @@ function overlayRecord(
       continue;
     }
     if (key === "name" && typeof value === "string" && value.trim()) {
+      const kind = str(obj.kind);
+      if (kind === "customer" || kind === "account") {
+        out[key] = overlayCustomerName(str(obj.key) || custId || value);
+        continue;
+      }
+      if (kind === "customer-line") {
+        const id = str(obj.key).split("|")[0] || custId || value;
+        const disguised = overlayCustomerName(id);
+        const sep = " · ";
+        const at = value.indexOf(sep);
+        out[key] = at >= 0 ? disguised + value.slice(at) : disguised;
+        continue;
+      }
       if (isContactish(obj) && contactParts) {
         out[key] = contactParts.name;
         continue;

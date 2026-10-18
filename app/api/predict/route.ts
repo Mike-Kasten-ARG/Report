@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { demoJson } from "../../lib/demo/session";
 import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { canAccessTab } from "../../lib/nav/tabs";
 import { parseYearMonth } from "../../lib/db";
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
         surface: "crm",
         scope: crmScope,
       });
-      return NextResponse.json(result);
+      return demoJson(result);
     }
     const result = await runPredictions({
       request: request,
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
       allowedTabs: tenant ? tenant.allowedTabs : null,
       isMaster: tenant ? tenant.isMaster : true,
     });
-    return NextResponse.json(result);
+    return demoJson(result);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Predict failed" }, { status: 500 });
   }

@@ -583,6 +583,55 @@ test("invoice variance by-salesman rows overlay display names", function () {
   assert.equal(customers.rows[0].name, overlayCustomerName("1001"));
 });
 
+test("Morning Brief prediction overlay disguises customer names in title, forecast, action, and subject", function () {
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+  assert.notEqual(disguised, realName);
+  assert.equal(demoEnabledFromUser({ username: "Demo", isMaster: false, demoMode: false }), true);
+  assert.equal(demoEnabledFromUser({ force_demo: true, username: "pat", isMaster: false, demoMode: false }), true);
+
+  const payload = applyDemoOverlay({
+    predictionGroups: [
+      {
+        type: "churn",
+        typeLabel: "Churn / at-risk customers",
+        items: [
+          {
+            title: "Forecast churn risk · " + realName,
+            forecast:
+              realName + " looks like emerging churn — last 90 days $2,349 versus a $54,819 prior baseline.",
+            action: "Open Customer 360 and call before the gap hardens.",
+            drivers: ["Last invoice 2026-01-15 · " + realName],
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: {
+              bucket: "emerging",
+              last90: 2349,
+              prior90: 54819,
+              exposure: 1053670,
+              materiality: 22458,
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const item = payload.predictionGroups[0].items[0];
+  const escaped = disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  assert.equal(item.subject.key, cust);
+  assert.equal(item.subject.name, disguised);
+  assert.equal(item.title.indexOf(realName), -1);
+  assert.equal(item.forecast.indexOf(realName), -1);
+  assert.equal(item.action.indexOf(realName), -1);
+  assert.equal(item.drivers[0].indexOf(realName), -1);
+  assert.match(item.title, new RegExp(escaped));
+  assert.match(item.forecast, new RegExp(escaped));
+  assert.match(item.drivers[0], new RegExp(escaped));
+  assert.equal(item.action, "Open Customer 360 and call before the gap hardens.");
+  assert.equal(item.metrics.exposure, 1053670);
+  assert.equal(item.metrics.bucket, "emerging");
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);
