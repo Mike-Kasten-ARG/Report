@@ -394,6 +394,9 @@ export async function loadGlPeriods(year: number | null, yearSpan = 2, companyTa
         "desc",
         reports
       FROM public.nte_gl_group
+      -- Same companyTag equality as nte_glb. Must ship with dedupeGlBalanceRows:
+      -- an unscoped IS lookup can be another tenant's BS row (hides the extra copy);
+      -- a tenant-scoped IS lookup can be Income Statement and would double P&L.
       WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
       ORDER BY LOWER(TRIM(group_code))
     ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))

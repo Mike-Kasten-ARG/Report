@@ -10,6 +10,7 @@ import {
   isGlCatchAllGroup,
   periodsFromGlBalanceRows,
   statementOf,
+  unpackGlBalanceRows,
   type GlBalanceSourceRow,
 } from "./glLib";
 
@@ -219,12 +220,98 @@ test("CPG September 4xxx revenue matches the deduped expected figure", function 
   assert.equal(round2(overview.kpis.netSales), 12655468.46);
 });
 
+test("duplicate nte_glb rows differ by group, so DISTINCT would keep both", function () {
+  const bals = balsAt({ p8: -100, p9: -200 });
+  const pair = withIsCopy(source({ glNum: "41000000", groupCode: "REV", bals: bals }));
+  assert.equal(pair.length, 2);
+  assert.equal(pair[0].groupCode, "REV");
+  assert.equal(pair[1].groupCode, "IS");
+  assert.deepEqual(pair[0].bals, pair[1].bals);
+  assert.notEqual(JSON.stringify(pair[0]), JSON.stringify(pair[1]));
+  const distinctish = dedupeGlBalanceRows(pair);
+  assert.equal(distinctish.length, 1);
+  assert.equal(distinctish[0].groupCode, "REV");
+});
+
+test("prod-like IS=BS hides the extra copy; IS=income keeps both unpacked rows until dedupe", function () {
+  assert.equal(statementOf("Balance Sheet by QTR", "IS"), "BS");
+  assert.equal(statementOf("INCOME STATEMENT", "IS"), "IS");
+  const bals = balsAt({ p8: 0, p9: -100 });
+  const rev = source({ glNum: "41000000", groupCode: "REV", reports: "INCOME STATEMENT", bals: bals });
+  const isBs = Object.assign({}, rev, { groupCode: "IS", reports: "Balance Sheet by QTR" });
+  const isIncome = Object.assign({}, rev, { groupCode: "IS", reports: "INCOME STATEMENT" });
+
+  function sepRows(rows: GlBalanceSourceRow[], dedupe: boolean) {
+    const periods = dedupe
+      ? periodsFromGlBalanceRows(rows, 2026, 2).periods
+      : unpackGlBalanceRows(rows).unfiltered;
+    return periods.filter(function (row) {
+      return row.glNum === "41000000" && row.period === 9;
+    });
+  }
+
+  const prodToday = sepRows([rev, isBs], false);
+  assert.equal(prodToday.length, 2);
+  assert.deepEqual(
+    prodToday
+      .map(function (row) {
+        return row.statement;
+      })
+      .sort(),
+    ["BS", "IS"]
+  );
+  const prodPl = buildStatement({ kind: "pl", periods: unpackGlBalanceRows([rev, isBs]).unfiltered, year: 2026, month: 9 });
+  const prodSales = prodPl.lines.find(function (row) {
+    return row.id === "sales-product";
+  });
+  assert.equal(round2((prodSales && prodSales.money.current) || 0), 100);
+  assert.equal(
+    prodPl.accounts.filter(function (row) {
+      return row.glNum === "41000000";
+    }).length,
+    1
+  );
+
+  const bothIncome = sepRows([rev, isIncome], false);
+  assert.equal(bothIncome.length, 2);
+  assert.equal(
+    round2(
+      bothIncome.reduce(function (sum, row) {
+        return sum + row.amount;
+      }, 0)
+    ),
+    200
+  );
+
+  const afterFix = sepRows([rev, isIncome], true);
+  assert.equal(afterFix.length, 1);
+  assert.equal(afterFix[0].groupCode, "REV");
+  assert.equal(round2(afterFix[0].amount), 100);
+});
+
 test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", function () {
   const src = readFileSync("app/lib/glLib.ts", "utf8");
   assert.equal(src.indexOf("FROM public.nte_glb") >= 0, true);
   assert.equal(src.indexOf("dedupeGlBalanceRows") >= 0, true);
   assert.equal(src.indexOf("periodsFromGlBalanceRows") >= 0, true);
   assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true);
-  assert.equal(src.indexOf("FROM public.nte_gl_group") >= 0, true);
-  assert.equal(src.indexOf("OR TRIM(tenant_id::text) = ${companyTag}") >= 0, true);
+  const groupFrom = src.indexOf("FROM public.nte_gl_group");
+  const groupJoin = src.indexOf(") g ON", groupFrom);
+  assert.equal(groupFrom >= 0, true);
+  assert.equal(groupJoin > groupFrom, true);
+  const groupSql = src.slice(groupFrom, groupJoin);
+  assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ${companyTag}") >= 0, true);
+});
+
+test("attachActuals sums via loadGlPeriods; loadGlCatalog still has its own unscoped group lookup", function () {
+  const src = readFileSync("app/lib/glBudget/store.ts", "utf8");
+  const attachAt = src.indexOf("export async function attachActuals");
+  const catalogAt = src.indexOf("export async function loadGlCatalog");
+  assert.equal(attachAt >= 0, true);
+  assert.equal(src.indexOf("loadGlPeriods(", attachAt) >= 0, true);
+  assert.equal(catalogAt >= 0, true);
+  const catalogSqlEnd = src.indexOf("LIMIT 8000", catalogAt);
+  const catalogSql = src.slice(catalogAt, catalogSqlEnd > catalogAt ? catalogSqlEnd : catalogAt + 1800);
+  assert.equal(catalogSql.indexOf("FROM public.nte_gl_group") >= 0, true);
+  assert.equal(catalogSql.indexOf("TRIM(tenant_id::text) = ${companyTag}") >= 0, false);
 });
