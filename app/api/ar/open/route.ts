@@ -33,15 +33,7 @@ export async function GET(request: Request) {
       const truncated = Number(data.totalRows || 0) > rows.length;
       return respondTableExport({
         request: request,
-        tenant: scoped.tenant
-          ? scoped.tenant
-          : {
-              userId: "",
-              username: "",
-              tenantId: scope.primary.id,
-              tenantCompanyTag: scope.primary.tag,
-              tenantName: scope.primary.name,
-            },
+        tenant: scoped.tenant,
         format: format,
         action: AUDIT_ACTIONS.EXPORT_AR_OPEN,
         entityId: "ar-open",
