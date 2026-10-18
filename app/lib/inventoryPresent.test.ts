@@ -377,7 +377,7 @@ test("zero stock turnover is null / em dash, never Infinity, and sorts last", fu
 test("core and slices warehouse totals match when nte_inventory_value has whole-row duplicates", function () {
   const rows = [
     {
-      id: 1,
+      tenant_id: "demo",
       prod_num: "SKU-A",
       loaded_at: "2026-10-01T00:00:00.000Z",
       "01_stock_value": 3913006.96,
@@ -388,7 +388,7 @@ test("core and slices warehouse totals match when nte_inventory_value has whole-
       "03_oh": 8,
     },
     {
-      id: 2,
+      tenant_id: "demo",
       prod_num: " SKU-A ",
       loaded_at: "2026-10-18T06:00:00.000Z",
       "01_stock_value": 3913006.96,
@@ -399,7 +399,7 @@ test("core and slices warehouse totals match when nte_inventory_value has whole-
       "03_oh": 8,
     },
     {
-      id: 3,
+      tenant_id: "demo",
       prod_num: "SKU-B",
       loaded_at: "2026-10-18T06:00:00.000Z",
       "01_stock_value": 100,

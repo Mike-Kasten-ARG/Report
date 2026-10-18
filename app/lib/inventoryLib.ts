@@ -128,11 +128,11 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v.c2_cost_wh01), ',', ''), ' ', ''), '')::numeric, 0) as unit_cost,
         v.loaded_at
       FROM (
-        SELECT DISTINCT ON (TRIM(v.prod_num))
+        SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
           v.*
         FROM public.nte_inventory_value v
         WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
-        ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC
+        ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
       CROSS JOIN LATERAL (
         VALUES

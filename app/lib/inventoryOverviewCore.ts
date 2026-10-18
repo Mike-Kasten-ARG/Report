@@ -87,11 +87,11 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val07,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val08
       FROM (
-        SELECT DISTINCT ON (TRIM(v.prod_num))
+        SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
           v.*
         FROM public.nte_inventory_value v
         WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
-        ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC
+        ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
     `,
     sql`

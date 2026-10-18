@@ -139,14 +139,22 @@ export function groupWarehouseDonut(
 
 export const INV_VALUE_WHSE_CODES = ["01", "02", "03", "04", "05", "06", "07", "08"] as const;
 
-/** Postgres DISTINCT ON grain + latest-load tie-break used by core inventory SUMs. */
+/** Columns that exist on public.nte_inventory_value. There is no id. */
+export const NTE_INVENTORY_VALUE_COLUMNS = [
+  "tenant_id",
+  "prod_num",
+  "loaded_at",
+  ...INV_VALUE_WHSE_CODES.flatMap((code) => [code + "_oh", code + "_stock_value"]),
+] as const;
+
+/** Postgres DISTINCT ON grain: latest load per tenant + product. No id column. */
 export const INV_VALUE_DEDUP_SQL = {
-  distinctOn: "DISTINCT ON (TRIM(v.prod_num))",
-  orderBy: "ORDER BY TRIM(v.prod_num), v.loaded_at DESC NULLS LAST, v.id DESC",
+  distinctOn: "DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))",
+  orderBy: "ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST",
 };
 
 export type InventoryValueSnapshotRow = {
-  id?: unknown;
+  tenant_id?: unknown;
   prod_num?: unknown;
   loaded_at?: unknown;
   [key: string]: unknown;
@@ -163,22 +171,24 @@ export function inventoryValueProdKey(prodNum: unknown): string {
   return t || "Unknown";
 }
 
-/** Same pick as DISTINCT ON (TRIM(prod_num)) ORDER BY loaded_at DESC, id DESC. */
+function inventoryValueDedupKey(row: InventoryValueSnapshotRow): string {
+  return String(row.tenant_id == null ? "" : row.tenant_id).trim() + "\t" + inventoryValueProdKey(row.prod_num);
+}
+
+/** Same pick as DISTINCT ON (tenant, prod_num) ORDER BY loaded_at DESC. */
 export function pickLatestInventoryValueRows<T extends InventoryValueSnapshotRow>(rows: T[]): T[] {
   const byProd: Record<string, T> = {};
   const keys: string[] = [];
   for (let i = 0; i < (rows || []).length; i++) {
     const row = rows[i];
-    const key = inventoryValueProdKey(row.prod_num);
+    const key = inventoryValueDedupKey(row);
     const prev = byProd[key];
     if (!prev) {
       byProd[key] = row;
       keys.push(key);
       continue;
     }
-    const a = stampMs(row.loaded_at);
-    const b = stampMs(prev.loaded_at);
-    if (a > b || (a === b && Number(row.id) > Number(prev.id))) byProd[key] = row;
+    if (stampMs(row.loaded_at) > stampMs(prev.loaded_at)) byProd[key] = row;
   }
   return keys.map((key) => byProd[key]);
 }
