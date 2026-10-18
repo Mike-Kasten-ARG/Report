@@ -92,9 +92,10 @@ export function isCombinedScope(q: TenantScopedQuery | TenantScope | string | nu
   return scopeModeFrom(q) === "combined";
 }
 
-export function tenantTagOf(row: { tenant?: unknown; tenant_tag?: unknown; tenant_id?: unknown; companyTag?: unknown } | null | undefined): string {
-  if (!row) return "";
-  return String(row.tenant || row.tenant_tag || row.tenant_id || row.companyTag || "").trim();
+export function tenantTagOf(row: unknown): string {
+  if (!row || typeof row !== "object") return "";
+  const rec = row as { tenant?: unknown; tenant_tag?: unknown; tenant_id?: unknown; companyTag?: unknown };
+  return String(rec.tenant || rec.tenant_tag || rec.tenant_id || rec.companyTag || "").trim();
 }
 
 /** Attach `tenant` only in combined mode. Single-tenant objects stay unchanged. */
@@ -108,8 +109,8 @@ export function withTenantField<T extends object>(row: T, tenant: unknown, combi
 /** Drill/predict query extras: `tenant` only in combined mode. */
 export function combinedTenantParams(
   q: TenantScopedQuery | TenantScope | string | null | undefined,
-  row?: { tenant?: unknown; tenant_tag?: unknown; tenant_id?: unknown; companyTag?: unknown } | null
-): { tenant: string } | Record<string, never> {
+  row?: unknown
+): Record<string, string> {
   if (!isCombinedScope(q)) return {};
   const tag = tenantTagOf(row);
   return tag ? { tenant: tag } : {};

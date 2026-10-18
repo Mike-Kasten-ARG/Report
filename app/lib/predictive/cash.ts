@@ -207,7 +207,9 @@ export async function predictCollections(
     out.push.apply(
       out,
       customerCollectionsFromRows(rows as Array<Record<string, unknown>>, function (cust: string, tenant?: string) {
-        return href(ctx, "/ar-ap-dash/open", Object.assign({ customer: cust, overdue: "1" }, tenant ? { tenant: tenant } : {}));
+        const extra: Record<string, string> = { customer: cust, overdue: "1" };
+        if (tenant) extra.tenant = tenant;
+        return href(ctx, "/ar-ap-dash/open", extra);
       }, ctx)
     );
   } catch (_e) {
