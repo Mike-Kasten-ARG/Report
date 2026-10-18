@@ -319,6 +319,8 @@ const CUST_NAME_FIELDS = [
   "custName",
   "cust_name",
   "name",
+  "label",
+  "title",
 ];
 
 function pickCustNumFromRecord(obj: Record<string, unknown>): string {

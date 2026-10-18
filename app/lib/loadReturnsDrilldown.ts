@@ -3,13 +3,16 @@ import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { loadReturnLines } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { resolveDemoReturnsQuery } from "./demo/resolveIdentityFilter";
 
 export async function loadReturnsDrilldown(
   request: Request,
   options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
 ) {
   const companyTag = await resolveCompanyTag(request);
-  const q = Object.assign({}, parseReturnsQuery(request, options && options.salesmanScope), { companyTag: companyTag });
+  const q = await resolveDemoReturnsQuery(
+    Object.assign({}, parseReturnsQuery(request, options && options.salesmanScope), { companyTag: companyTag })
+  );
   const metric = emptyToNull(new URL(request.url).searchParams.get("metric")) || "returnSales";
   const page = Math.max(0, parseInt(new URL(request.url).searchParams.get("page") || "0", 10) || 0);
   const pageSize = 50;

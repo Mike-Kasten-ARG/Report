@@ -138,6 +138,12 @@ test("year bugs 2206 / 206 / 06 parse to 2006, never a 22xx book date", function
   assert.equal(formatAsOf("2206-07-21"), "As of Jul 21, 2006");
 });
 
+test("Inform YYYYMMDD and full ISO timestamps format as calendar dates", function () {
+  assert.equal(formatDate("2026-10-16T00:00:00.000Z"), "Oct 16, 2026");
+  assert.equal(formatDate("20261016"), "Oct 16, 2026");
+  assert.equal(formatDate(20261016), "Oct 16, 2026");
+});
+
 test("as-of stamps cap at the NY review date and pick the latest real book date", function () {
   const now = new Date("2026-09-19T16:00:00.000Z");
   assert.equal(pickAsOfStamp(["2026-09-22", "2026-09-18"], now), "2026-09-19");

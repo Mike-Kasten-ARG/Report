@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import {
   CUSTOMER_SCORE_METRIC_IDS,
@@ -18,9 +19,10 @@ import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import {
   SCORECARD_PEER_CACHE_TTL_MS,
+  SCORECARD_PEER_REVALIDATE_SECONDS,
+  SCORECARD_STATEMENT_TIMEOUT,
   customerScorecardPeerCacheKey,
-  runtimeCacheGet,
-  runtimeCacheSet,
+  runtimeCacheGetOrLoad,
 } from "../../lib/runtimeCache";
 
 export const dynamic = "force-dynamic";
@@ -140,17 +142,18 @@ export async function GET(request: Request) {
       weights: weights,
     });
     type PeerSourceRows = { invoiceRows: any; paidRows: any; quoteRows: any };
-    const cachedPeers = runtimeCacheGet<PeerSourceRows>(peerCacheKey);
-    let invoiceRows: any;
-    let paidRows: any;
-    let quoteRows: any;
-    if (cachedPeers) {
-      invoiceRows = cachedPeers.invoiceRows;
-      paidRows = cachedPeers.paidRows;
-      quoteRows = cachedPeers.quoteRows;
-    } else {
-    const loadedPeers = await Promise.all([
-      sql`
+    // SET LOCAL cannot take a bound parameter; keep the literal in lockstep.
+    if (SCORECARD_STATEMENT_TIMEOUT !== "55s") {
+      throw new Error("customer-scorecard SET LOCAL must match SCORECARD_STATEMENT_TIMEOUT");
+    }
+    const loadedPeers = await runtimeCacheGetOrLoad<PeerSourceRows>(
+      peerCacheKey,
+      function () {
+        const readPeers = unstable_cache(
+          async function () {
+            const results = await sql.transaction([
+              sql`SET LOCAL statement_timeout = '55s'`,
+              sql`
         SELECT
           x.cust,
           x.name,
@@ -255,7 +258,9 @@ export async function GET(request: Request) {
               ELSE NULL
             END as due_date
           FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '') AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          LEFT JOIN public.nte_invoice_h h
+            ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
+            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
           WHERE 1=1
         AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
         AND (${startDate}::date IS NULL OR (
@@ -317,16 +322,25 @@ export async function GET(request: Request) {
         WHERE x.quotes > 0
         LIMIT 8000
       `,
-    ]);
-      invoiceRows = loadedPeers[0];
-      paidRows = loadedPeers[1];
-      quoteRows = loadedPeers[2];
-      runtimeCacheSet(
-        peerCacheKey,
-        { invoiceRows: invoiceRows, paidRows: paidRows, quoteRows: quoteRows },
-        SCORECARD_PEER_CACHE_TTL_MS
-      );
-    }
+            ]);
+            return JSON.parse(
+              JSON.stringify({
+                invoiceRows: results[1],
+                paidRows: results[2],
+                quoteRows: results[3],
+              })
+            );
+          },
+          [peerCacheKey],
+          { revalidate: SCORECARD_PEER_REVALIDATE_SECONDS }
+        );
+        return readPeers();
+      },
+      SCORECARD_PEER_CACHE_TTL_MS
+    );
+    const invoiceRows = loadedPeers.invoiceRows;
+    const paidRows = loadedPeers.paidRows;
+    const quoteRows = loadedPeers.quoteRows;
 
     const peers: Record<string, PeerRow> = {};
     for (let i = 0; i < invoiceRows.length; i++) {

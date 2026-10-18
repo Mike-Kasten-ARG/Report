@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatDate, formatMoneyCompact, formatPct } from "../../lib/format/display";
+import { formatDate, formatMoneyCompact, formatPct, pickDisplayDate } from "../../lib/format/display";
 import { displayText } from "../../lib/format/quality";
 import {
   ChartSkeleton,
@@ -83,10 +83,10 @@ export function MiniTable({
             return (
               <tr key={idx} className="border-b border-m-border/60">
                 {columns.map(function (col: any) {
-                  const raw = row[col.key];
+                  const raw = col.format === "date" ? pickDisplayDate(row, col.key) : row[col.key];
                   const value =
                     col.format === "money"
-                      ? money(raw)
+                      ? money(row[col.key])
                       : col.format === "date"
                         ? fmtDate(raw)
                         : col.format === "pct"

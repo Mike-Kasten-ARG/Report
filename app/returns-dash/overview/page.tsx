@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { DashPageSkeleton, TableSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
@@ -48,7 +48,7 @@ export default function ReturnsOverviewPage() {
   const demo = useDemoMode();
   const { go } = useDrillMenu();
   const urls = progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", query.suffix);
-  const { data, loading, error } = useCoreThenSlices(urls.core, urls.slices);
+  const { data, loading, error, filling } = useCoreThenSlices(urls.core, urls.slices);
   const view = useMemo(
     function () {
       if (!data) return data;
@@ -96,7 +96,9 @@ export default function ReturnsOverviewPage() {
       </li>
     );
   }
-  const attentionBody = !attention.length ? (
+  const attentionBody = filling && !attention.length ? (
+    <TableSkeleton rows={4} />
+  ) : !attention.length ? (
     <p className="text-sm text-m-text-muted">No accounts or SKUs with rising returns vs the prior period.</p>
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
@@ -230,7 +232,7 @@ export default function ReturnsOverviewPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
-          <ChartContainer title="Return $ vs prior year (last 12 months)">
+          <ChartContainer title="Return $ vs prior year (last 12 months)" loading={filling && !monthly.length}>
             <div className="h-72">{monthlyBody}</div>
           </ChartContainer>
         </div>
@@ -243,10 +245,10 @@ export default function ReturnsOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartContainer title="Top customers by return $">
+        <ChartContainer title="Top customers by return $" loading={filling && !topCustomers.length}>
           <div className="h-56">{customerBody}</div>
         </ChartContainer>
-        <ChartContainer title="Top products by return $">
+        <ChartContainer title="Top products by return $" loading={filling && !topProducts.length}>
           <div className="h-56">{productBody}</div>
         </ChartContainer>
       </div>
