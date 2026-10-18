@@ -13,7 +13,7 @@
  * | Exception: inventory shorts | Inventory Shorts | Product / Product Line / Vendor 360 | Why are inventory shorts flashing? |
  * | Exception: fill / backorders | Operations Overview / Backorders | Salesman / Product Line 360 | Why is fill/backorder off? |
  * | Exception: aged open orders | Open Orders | Customer / Salesman 360 | Why are open orders aging? |
- * | Exception: expiring quotes | Open Quotes | Customer / Salesman 360 | Why are quotes expiring? |
+ * | Exception: expiring quotes | Quotes | Customer / Salesman 360 | Why are quotes expiring? |
  * | Exception: late inbound POs | Purchasing late inbound | Vendor 360 | Why are inbound POs late? |
  * | Forecasts | existing prediction href | same family as the forecast | Ask why (Predict mode) |
  * | Current AR / working capital | AR Open | Customer 360, else Salesman 360 | Why is AR / working capital this size? |
@@ -168,7 +168,7 @@ export const BRIEF_CARD_DRILL_DOCS = [
   },
   {
     card: "Exception · expiring quotes",
-    dash: "Open Quotes (14 days)",
+    dash: "Quotes (14 days)",
     mike360: "Customer or Salesman 360",
     askWhy: "Why are quotes expiring?",
   },

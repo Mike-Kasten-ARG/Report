@@ -428,6 +428,12 @@ export default function Customer360Page() {
                 rows={(quotes && quotes.recent) || []}
                 filling={filling}
               />
+              {quotes && quotes.truncated ? (
+                <p className="text-[11px] text-m-text-muted mt-2">
+                  Showing {((quotes.recent && quotes.recent.length) || 0).toLocaleString("en-US")} of{" "}
+                  {Number(quotes.matching || 0).toLocaleString("en-US")}
+                </p>
+              ) : null}
               <SliceError label="Quotes" error={data && data.quotes && data.quotes.error} />
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">

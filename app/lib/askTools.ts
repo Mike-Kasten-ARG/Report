@@ -1030,7 +1030,7 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", extra)));
       }
       if (quotes.ok) {
-        sources.push(source("Open Quotes", href(scoped, "/open-order-dash/quotes", extra), "quote $ / conversion / expired"));
+        sources.push(source("Quotes", href(scoped, "/open-order-dash/quotes", extra), "quote $ / conversion / expired"));
         nextSteps.push(
           step(
             "Quotes expiring in 14 days",

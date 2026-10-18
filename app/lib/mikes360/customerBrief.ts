@@ -514,6 +514,6 @@ export function defaultCustomer360Sources(hrefs: Customer360Snap["hrefs"]): Cust
     { label: "Invoice invoices", href: hrefs.invoices, metric: "recent invoices" },
     { label: "AR Open", href: hrefs.ar, metric: "open AR / aging" },
     { label: "Open Orders", href: hrefs.orders, metric: "open SO $" },
-    { label: "Open Quotes", href: hrefs.quotes, metric: "quotes outstanding" },
+    { label: "Quotes", href: hrefs.quotes, metric: "quotes outstanding" },
   ];
 }

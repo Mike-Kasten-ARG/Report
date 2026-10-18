@@ -174,7 +174,7 @@ export const NAV_SECTIONS: NavSection[] = [
     apiPrefixes: ["/api/open-orders", "/api/quotes"],
     subtabs: [
       { name: "Open Orders", path: "/open-order-dash/orders" },
-      { name: "Open Quotes", path: "/open-order-dash/quotes" },
+      { name: "Quotes", path: "/open-order-dash/quotes" },
       { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
     ],
   },

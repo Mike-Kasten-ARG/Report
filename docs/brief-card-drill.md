@@ -16,7 +16,7 @@ Runtime source of truth: `app/lib/briefCardDrill.ts` (`BRIEF_CARD_DRILL_DOCS`, `
 | Exception · fill rate | Operations Overview | Salesman or Product Line 360 | Why is fill rate off? |
 | Exception · backorders | Operations Backorders | Salesman or Product Line 360 | Why are backorders elevated? |
 | Exception · aged open orders | Open Orders | Customer or Salesman 360 | Why are open orders aging? |
-| Exception · expiring quotes | Open Quotes (14 days) | Customer or Salesman 360 | Why are quotes expiring? |
+| Exception · expiring quotes | Quotes (14 days) | Customer or Salesman 360 | Why are quotes expiring? |
 | Exception · late inbound POs | Purchasing late inbound | Vendor 360 | Why are inbound POs late? |
 | Forecasts | The prediction's existing dash href | Same family as the forecast | Ask why in Predict mode |
 | Current AR / AR + Inv − AP | AR Open | Customer 360, else Salesman 360 | Why is AR / working capital this size? |

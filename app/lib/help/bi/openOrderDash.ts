@@ -18,7 +18,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Open Orders — Open Orders count, Open Merchandise $, Open Order $, Open Gross Profit $. Page filters: Age bucket (0-30 through 150+), Order status (Back Order, Shippable), Warehouse, Writer, Ship via, Customer. Click the US map to slice by state.",
-            "Open Quotes — Quoted $, Quoted GP $ / %, quote counts, % Quotes Fulfilled / Expired / Open. Days until expiration: 7, 14, 30, 60, or expired.",
+            "Quotes — Quoted $, Quoted GP $ / %, quote counts, % Quotes Fulfilled / Expired / Open. Days until expiration: 7, 14, 30, 60, or expired.",
             "Customer Breakdown — ranked open-order and quote metrics by customer.",
           ],
         },
@@ -47,7 +47,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
           items: [
             "Set Filters, then pick an Age bucket or Order status on Open Orders.",
             "Use Order Status Breakdown, Open Orders by Branch, Aging Breakdown, and Open Orders Mapped.",
-            "On Open Quotes, set Days until expiration to match the Brief (14) or your own window.",
+            "On Quotes, set Days until expiration to match the Brief (14) or your own window.",
             "Customer Breakdown bars drill toward quote or order detail for that account.",
           ],
         },
@@ -81,7 +81,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
             {
               title: "Expiring quotes",
               prompt: "Which quotes expire in the next 14 days, and what is quote conversion?",
-              why: "Open Quotes — same window Morning Brief uses for Quotes expiring.",
+              why: "Quotes — same window Morning Brief uses for Quotes expiring.",
             },
           ],
         },

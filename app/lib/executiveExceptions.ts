@@ -287,7 +287,7 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
       title: "Quotes expiring",
       metric: countLabel(quoteCount) + " open quotes · " + compact(quoteDollars) + " expire in 14 days",
       why: "Expiring quotes are near-term revenue that dies if nobody calls today.",
-      action: "Work Open Quotes expiring in 14 days.",
+      action: "Work Quotes expiring in 14 days.",
       href: hrefs.quotesExpiring,
     });
   }

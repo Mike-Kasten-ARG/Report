@@ -36,7 +36,7 @@ import {
   type Salesman360Snap,
   type Salesman360Source,
 } from "./salesmanBrief";
-import { outstandingQuoteTotals } from "../quoteDashboardStatus";
+import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
 
 export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
@@ -147,7 +147,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   const quoteRowsReq = scopedRequest(opts.request, "/api/drilldown", filters, {
     dash: "quotes",
     metric: "quoteOpen",
-    pageSize: "8",
+    pageSize: String(OPEN_QUOTE_TABLE_LIMIT),
   });
 
   const emptyCall = { ok: true as const, error: "", data: null };
@@ -421,10 +421,12 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     ),
     quotes: sliceOf(
       quotes.ok
-        ? {
-            kpis: quoteKpis,
-            recent: openQuoteList.slice(0, 8),
-          }
+        ? Object.assign(
+            {
+              kpis: quoteKpis,
+            },
+            clipOpenQuoteTable(openQuoteList, quoteRows && quoteRows.totals && quoteRows.totals.rows)
+          )
         : null,
       quotes.error
     ),

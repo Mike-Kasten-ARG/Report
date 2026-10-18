@@ -465,6 +465,6 @@ export function defaultSalesman360Sources(hrefs: Salesman360Snap["hrefs"]): Sale
     { label: "Top Customers", href: hrefs.topCustomers, metric: "sales / GP by account" },
     { label: "Margin Report", href: hrefs.margin, metric: "GP$ drop signals" },
     { label: "Open Orders", href: hrefs.orders, metric: "open SO $" },
-    { label: "Open Quotes", href: hrefs.quotes, metric: "quotes outstanding" },
+    { label: "Quotes", href: hrefs.quotes, metric: "quotes outstanding" },
   ];
 }
