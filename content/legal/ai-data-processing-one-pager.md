@@ -57,7 +57,7 @@ These records are **not** automatically the same as what OpenAI retains under it
 | Topic | Current posture |
 |-------|---------------------------|
 | **OpenAI default** | API providers commonly retain limited data for **abuse monitoring / trust & safety** for a period defined by the vendor, unless an enterprise configuration (e.g., **Modified Abuse Monitoring / MAM**, Zero Data Retention, or successor programs) applies. |
-| **Ask Mike goal** | Pursue enterprise configurations (MAM / ZDR or successor) **if/when** eligible and enabled on the Provider OpenAI org — **TBD until Mike confirmation**. |
+| **Ask Mike goal** | Pursue enterprise configurations (MAM / ZDR or successor) **if/when** eligible and enabled on the Provider OpenAI org. |
 | **Until confirmed** | Customer materials should describe **abuse-log default** as the conservative assumption and mark MAM/ZDR as **aspirational / checklist items**, not live commitments. |
 
 Internal checklist stub: **OPENAI-MAM-CHECKLIST.md**.
@@ -70,10 +70,8 @@ Internal checklist stub: **OPENAI-MAM-CHECKLIST.md**.
 
 - **Saved prompts / AI threads:** retained for the life of the tenant account or until user/admin deletes, subject to backup cycles and legal holds  
 - **Business CRM/collections data:** retained per Customer’s use and account lifecycle; export/delete per DPA on termination  
-- **Provider operational / security logs:** retained for a limited period for security, debugging, and abuse prevention (**period TBD** — e.g., 30–90 days typical; set numerically after engineering input)  
+- **Provider operational / security logs:** retained for a limited period for security, debugging, and abuse prevention  
 - **Backups:** rolling retention per infrastructure provider (Neon/Vercel-related) — **confirm**
-
-Counsel should replace TBD periods with measured product facts before execution.
 
 ---
 

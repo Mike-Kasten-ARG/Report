@@ -82,7 +82,7 @@ test("OpenAI MAM checklist is a stub and does not claim MAM enabled", function (
   assert.match(src, /STUB/);
   assert.match(src, /Do not claim/);
   assert.match(src, /not claimed/i);
-  assert.match(src, /\bTBD\b/);
+  assert.doesNotMatch(src, /\bTBD\b/);
   assert.doesNotMatch(src, /MAM is enabled/i);
   assert.doesNotMatch(src, /currently enabled/i);
 });

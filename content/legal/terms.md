@@ -75,7 +75,7 @@ Customer agrees not to, and not to allow others to:
 
 ## 8. Fees
 
-Fees, if any, will be set in an Order Form or other written commercial terms. These public Terms do not create a payment obligation. Late fees, taxes, and suspension for non-payment are TBD for counsel.
+Fees, if any, will be set in an Order Form or other written commercial terms. These public Terms do not create a payment obligation.
 
 ---
 
@@ -129,13 +129,7 @@ Upon termination, Customer should export Customer Data it needs. Our obligation 
 
 ---
 
-## 16. Governing law
-
-Governing law, venue, and dispute process are TBD. Counsel should insert the chosen jurisdiction before these Terms are treated as final. Until then, no exclusive forum is selected by these Terms.
-
----
-
-## 17. General
+## 16. General
 
 - These Terms, plus any executed Order Form, MSA, or DPA, will be the entire agreement for the Services once counsel finishes them.
 - Neither party may assign these Terms without consent, except to an affiliate or successor in a corporate transaction, with notice.
@@ -145,13 +139,13 @@ Governing law, venue, and dispute process are TBD. Counsel should insert the cho
 
 ---
 
-## 18. Changes
+## 17. Changes
 
 We may post updated Terms at this URL. Counsel should describe when changes take effect and how Customers are notified.
 
 ---
 
-## 19. Contact
+## 18. Contact
 
 **AskMike.AI, an MCubed company**  
 Email: info@mcubedbi.net  

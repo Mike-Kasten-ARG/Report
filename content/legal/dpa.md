@@ -39,7 +39,7 @@ Capitalized terms not defined here have the meaning in the MSA.
 
 2.2 **Provider as Processor (or Service Provider).** Provider Processes Personal Data only on documented instructions from Customer as set out in this DPA, the MSA, Order Forms, and Customer’s configuration/use of the Services.
 
-2.3 **Independent controller activities.** Provider may Process limited account, billing, and Usage Data as an independent controller (or business) for its own legitimate purposes (operating the platform, security, billing, product analytics). Such Processing is outside this DPA’s processor scope and should be described in Provider’s privacy notice. **[Counsel: privacy notice alignment.]**
+2.3 **Independent controller activities.** Provider may Process limited account, billing, and Usage Data as an independent controller (or business) for its own legitimate purposes (operating the platform, security, billing, product analytics). Such Processing is outside this DPA’s processor scope and should be described in Provider’s privacy notice.
 
 2.4 **AI Features.** Where Customer uses AI Features, Personal Data included in prompts/context may be transmitted to model Subprocessors under this DPA and SUBPROCESSORS.md. See also AI-data-processing-one-pager.md (non-contractual explainer unless incorporated).
 
@@ -67,7 +67,7 @@ Capitalized terms not defined here have the meaning in the MSA.
 | **Duration** | Subscription Term + retention/deletion period in Section 10 |
 | **Nature & purpose** | Storage, retrieval, transmission, display, backup, support, and (where enabled) AI inference via Subprocessors |
 | **Types of Personal Data** | As determined by Customer; may include names, contact details, account identifiers, CRM/collections notes, payment-status related business data, prompts/chat content, and similar — **Customer controls what is uploaded** |
-| **Special categories** | Not intended for Processing of special-category / sensitive data unless Customer configures otherwise; Customer should not submit such data unless covered by a written addendum — **[Counsel: harden]** |
+| **Special categories** | Not intended for Processing of special-category / sensitive data unless Customer configures otherwise; Customer should not submit such data unless covered by a written addendum |
 | **Categories of data subjects** | Customer’s personnel (Authorized Users); Customer’s own customers/debtors/contacts as Customer elects to store |
 | **Frequency** | Continuous / as initiated by Customer |
 
@@ -100,11 +100,11 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 ## 7. Subprocessors
 
-7.1 Customer authorizes Provider to engage Subprocessors listed in **SUBPROCESSORS.md**, including current core infrastructure and AI providers: **Vercel**, **Neon**, and **OpenAI** (and email/auth providers marked TBD therein).
+7.1 Customer authorizes Provider to engage Subprocessors listed in **SUBPROCESSORS.md**, including current core infrastructure and AI providers: **Vercel**, **Neon**, and **OpenAI**.
 
 7.2 Provider will impose data-protection obligations on Subprocessors substantially no less protective than those in this DPA, to the extent applicable to the subcontracted Processing.
 
-7.3 **Notice of changes.** Provider will update SUBPROCESSORS.md and provide notice (e.g., email to Customer admin or in-product notice) at least **[10 / 30]** days before adding or replacing a Subprocessor, where practicable. Customer may object on reasonable data-protection grounds within that period; Parties will discuss in good faith. If unresolved, Customer may terminate the affected Services as its exclusive remedy (pro-rata refund of prepaid unused fees). **[Counsel: set notice period and objection mechanics.]**
+7.3 **Notice of changes.** Provider will update SUBPROCESSORS.md and provide notice (e.g., email to Customer admin or in-product notice) at least **[10 / 30]** days before adding or replacing a Subprocessor, where practicable. Customer may object on reasonable data-protection grounds within that period; Parties will discuss in good faith. If unresolved, Customer may terminate the affected Services as its exclusive remedy (pro-rata refund of prepaid unused fees).
 
 7.4 Provider remains responsible for Subprocessors’ performance of delegated Processing obligations under this DPA.
 
@@ -119,7 +119,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 (b) any applicable adequacy decision; and/or  
 (c) other lawful transfer mechanisms.
 
-8.3 Customer authorizes Provider to enter into SCCs with Subprocessors on Customer’s behalf where needed, or to flow down transfer terms. **[Counsel: choose agency vs. direct Customer-Subprocessor approach.]**
+8.3 Customer authorizes Provider to enter into SCCs with Subprocessors on Customer’s behalf where needed, or to flow down transfer terms.
 
 8.4 **Do not claim** specific transfer frameworks (e.g., Data Privacy Framework certification) unless verified.
 
@@ -129,7 +129,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 9.1 Taking into account the nature of Processing, Provider will assist Customer by appropriate technical and organizational measures, insofar as possible, for Customer to respond to data subject requests. Customer remains primarily responsible for responding; Provider will not respond directly to Customer’s end users except to redirect to Customer, unless legally required.
 
-9.2 Provider will assist with DPIAs and prior consultations reasonably required, at Customer’s expense if assistance is material. **[Counsel: commercial terms.]**
+9.2 Provider will assist with DPIAs and prior consultations reasonably required, at Customer’s expense if assistance is material.
 
 9.3 **Audits.** Upon reasonable written notice (no more than once annually, absent Security Incident or regulator request), Provider will make available information reasonably necessary to demonstrate compliance (e.g., security questionnaire responses, high-level architecture summary). On-site audits only if questionnaire/docs are insufficient and under NDA, during business hours, without unreasonable disruption; Customer bears costs unless material non-compliance is found. **No SOC 2 report is currently available** (see certifications-roadmap.md).
 
@@ -143,7 +143,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
  • backup copies retained for a limited period under standard backup cycles, isolated from production use; and  
  • retention required by law or needed for dispute resolution (restricted access).
 
-10.2 Provider will confirm deletion upon written request. **[Counsel: align with product data-retention for saved prompts — see AI one-pager.]**
+10.2 Provider will confirm deletion upon written request.
 
 ---
 
@@ -159,7 +159,7 @@ Details suitable for vendor questionnaires appear in **security-questionnaire-pa
 
 ## 12. CCPA/CPRA service provider terms (PLACEHOLDER)
 
-Where CCPA/CPRA applies: Provider shall not: (a) sell or share Personal Information; (b) retain, use, or disclose Personal Information outside the business purpose of providing the Services or as otherwise permitted by CPRA for service providers; (c) combine Personal Information with personal information from other sources except as permitted for service providers. Provider certifies it understands these restrictions. Customer may take reasonable steps to ensure compliance. **[Counsel: insert full CPRA §1798.140 / contract requirements language.]**
+Where CCPA/CPRA applies: Provider shall not: (a) sell or share Personal Information; (b) retain, use, or disclose Personal Information outside the business purpose of providing the Services or as otherwise permitted by CPRA for service providers; (c) combine Personal Information with personal information from other sources except as permitted for service providers. Provider certifies it understands these restrictions. Customer may take reasonable steps to ensure compliance.
 
 ---
 
@@ -173,7 +173,7 @@ Where CCPA/CPRA applies: Provider shall not: (a) sell or share Personal Informat
 
 ## 14. Liability
 
-Liability arising under this DPA is subject to the limitations and exclusions in the MSA, except where Applicable Data Protection Law prohibits limitation of certain liabilities. **[Counsel: verify interaction with GDPR Art. 82 etc.]**
+Liability arising under this DPA is subject to the limitations and exclusions in the MSA, except where Applicable Data Protection Law prohibits limitation of certain liabilities.
 
 ---
 
@@ -193,7 +193,7 @@ Signature / Name / Title / Date: _______________________
 
 ---
 
-### Annexes TBD for counsel
+### Annexes
 
 - Annex I — Processing details (expand)  
 - Annex II — Technical & organizational measures (expand)  

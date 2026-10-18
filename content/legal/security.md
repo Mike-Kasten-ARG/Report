@@ -9,7 +9,7 @@
 
 ## How to use
 
-Copy/adapt responses into customer security questionnaires. Replace **[TBD]** after engineering confirmation. Do not assert SOC 2 / ISO / pen-test completion unless evidence exists.
+Copy/adapt responses into customer security questionnaires. Do not assert SOC 2 / ISO / pen-test completion unless evidence exists.
 
 ---
 
@@ -30,8 +30,8 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | Q | Answer |
 |---|---------|
 | Data in transit | TLS for HTTPS access to the Services (as terminated/managed by hosting/CDN edge — Vercel). |
-| Data at rest | Application data stored in **Neon Postgres**; encryption at rest relies on Neon’s platform capabilities — **[confirm Neon project settings / region]**. Other assets (e.g., object storage, if any) — **[TBD if used]**. |
-| Key management | Managed by infrastructure Subprocessors unless Customer-managed keys offered — **Customer-managed keys: not claimed / TBD**. |
+| Data at rest | Application data stored in **Neon Postgres**; encryption at rest relies on Neon’s platform capabilities — **[confirm Neon project settings / region]**. |
+| Key management | Managed by infrastructure Subprocessors unless Customer-managed keys offered — **Customer-managed keys: not claimed**. |
 | Secrets | Application secrets/env vars managed via hosting platform practices — **[confirm Vercel env / secret handling; no secrets in client code]**. |
 
 ---
@@ -40,8 +40,6 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 | Q | Answer |
 |---|---------|
-| User authentication | **[TBD — email/password, magic link, SSO/SAML, OAuth provider]** — mark auth vendor in SUBPROCESSORS.md when known. |
-| MFA | **[TBD — available / required for admins / not yet]** |
 | Role-based access | Product supports tenant-scoped roles/permissions as implemented — **[describe roles: admin, user, etc. after product confirm]**. |
 | Privileged Provider access | Limited to personnel with need-to-know for support, operations, and security; access logged where tooling permits — **[expand after access-runbook exists]**. |
 | Customer admin controls | Customer admins manage Authorized Users within their tenant — **[confirm invite/offboarding flows]**. |
@@ -54,7 +52,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 |---|---------|
 | Isolation model | **Logical multi-tenant isolation** in a shared application and shared database platform (Neon), with tenant scoping enforced in application queries/authorization — **[engineering: confirm tenant_id enforcement patterns, testing]**. |
 | Cross-tenant access | Not permitted by design; treated as a critical defect if discovered. |
-| Dedicated instance / VPC | Not generally offered unless separately contracted — **[TBD commercial]**. |
+| Dedicated instance / VPC | Not generally offered unless separately contracted. |
 
 ---
 
@@ -63,11 +61,9 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | Q | Answer |
 |---|---------|
 | Secure development | Reasonable secure coding practices for company stage; dependency updates — **[formalize]**. |
-| Code review | **[TBD — PR review required Y/N]** |
-| Dependency scanning | **[TBD]** |
 | Vulnerability management | Critical issues prioritized; contact info@mcubedbi.net for coordinated disclosure. |
 | Pen test | **Status: UNKNOWN / not claimed.** No customer-facing claim of recent independent penetration test unless a report exists and counsel approves sharing under NDA. |
-| Bug bounty | **Not claimed / TBD**. |
+| Bug bounty | **Not claimed**. |
 
 ---
 
@@ -78,7 +74,6 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | Primary hosting | **Vercel** (application hosting / edge) |
 | Primary database | **Neon** (Postgres) |
 | AI inference | **OpenAI** API (assumed) for AI Features |
-| Email / auth | **TBD** — see SUBPROCESSORS.md |
 | Subprocessor list | Published/maintained in SUBPROCESSORS.md; changes per DPA notice process |
 | Data residency | Default processing may occur in the **United States** and Subprocessor regions — **[confirm Neon/Vercel regions used]** |
 
@@ -89,10 +84,8 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | Q | Answer |
 |---|---------|
 | Backups | Database backups per **Neon** backup/PITR capabilities as configured — **[confirm retention window]**. |
-| Restore testing | **[TBD — frequency]** |
-| RPO / RTO | **Not formally published / TBD** — do not invent numbers. |
+| RPO / RTO | **Not formally published** — do not invent numbers. |
 | High availability | Relies on Subprocessor platform HA — **[no custom multi-region claim unless true]** |
-| Status page | **[TBD URL if any]** |
 
 ---
 
@@ -100,10 +93,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 | Q | Answer |
 |---|---------|
-| Application / access logs | Security- and operations-relevant logging as implemented — **[tools TBD]**. |
-| Admin / support access logging | **[TBD]** |
-| Log retention | **[TBD — e.g., 30–90 days]** |
-| Customer-accessible audit log | **[TBD — available in-product Y/N]** |
+| Application / access logs | Security- and operations-relevant logging as implemented. |
 | SIEM | **Not claimed unless deployed**. |
 
 ---
@@ -115,7 +105,6 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 | IR contact | **info@mcubedbi.net** |
 | Process | Provider investigates suspected Security Incidents, contains, remediates, and notifies affected Customers per DPA (target notice without undue delay / within **[72 hours]** where feasible). |
 | Customer notification | Via account admin email and/or info@mcubedbi.net coordination |
-| Tabletop / IR plan | **[TBD — informal vs. documented plan]** |
 | Breach history | Answer truthfully per counsel; do not invent. Default answer: “No reportable Security Incidents involving Customer Personal Data to disclose as of this date — **confirm before sending**.” |
 
 ---
@@ -124,10 +113,8 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 | Q | Answer |
 |---|---------|
-| Background checks | **[TBD — performed Y/N / jurisdiction limits]** |
 | Confidentiality | Personnel with access bound by confidentiality obligations (employment/contractor agreements). |
-| Security awareness training | **[TBD — frequency]** |
-| Device / endpoint | Reasonable device security for personnel with production access — **[formal MDM not claimed / TBD]** |
+| Device / endpoint | Reasonable device security for personnel with production access — **[formal MDM not claimed]** |
 | Least privilege | Production access limited by role; offboarding includes access revocation — **[confirm checklist]** |
 
 ---
@@ -155,15 +142,7 @@ Copy/adapt responses into customer security questionnaires. Replace **[TBD]** af
 
 ---
 
-### 13. Insurance
-
-| Q | Answer |
-|---|---------|
-| Cyber / E&O insurance | **[TBD — carriers, limits; provide COI under NDA when available]** |
-
----
-
-### 14. Customer responsibilities (for questionnaires that ask)
+### 13. Customer responsibilities (for questionnaires that ask)
 
 Customer should: manage user access; use strong authentication; avoid submitting unnecessary sensitive data to AI prompts; configure integrations lawfully; export data before account closure if desired; report suspected account compromise to info@mcubedbi.net promptly.
 
