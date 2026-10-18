@@ -102,7 +102,7 @@ export function errorFrom360Payload(d: any): string | null {
   return String(d.errors[0] || "");
 }
 
-function is360Body(d: any) {
+export function is360Body(d: any) {
   if (!d || typeof d !== "object") return false;
   return !!(
     d.identity ||
@@ -118,6 +118,80 @@ function is360Body(d: any) {
     d.selectedProductLine ||
     d.selectedSalesman
   );
+}
+
+export type Live360Trust = {
+  fromCache: boolean;
+  cachedAt: string | null;
+  fetchedAt: string | null;
+  error: string | null;
+};
+
+export type Live360Apply = Live360Trust & {
+  data: any;
+  writeCache: boolean;
+};
+
+function next360Error(payload: any, prevError: string | null): string | null {
+  const payloadError = errorFrom360Payload(payload);
+  if (payload && payload.partial === "slices") {
+    return payloadError || prevError;
+  }
+  if (payloadError) return payloadError;
+  return null;
+}
+
+function canCommit360Cache(payload: any, merged: any): boolean {
+  if (!merged || typeof merged !== "object") return false;
+  if (!payload || payload.partial === "core") return false;
+  if (merged.partial === "core" || merged.partial === "slices") return false;
+  if (errorFrom360Payload(payload) || errorFrom360Payload(merged)) return false;
+  if (merged.scorecardLoad === "error" || merged.salesLoad === "error") return false;
+  return true;
+}
+
+/** Core never clears the cached badge or rewrites sessionStorage. Slices success does both. */
+export function apply360Fetch(prev: any, payload: any, trust: Live360Trust, now: string): Live360Apply {
+  const error = next360Error(payload, trust.error);
+  if (!is360Body(payload)) {
+    return {
+      data: prev,
+      fromCache: trust.fromCache,
+      cachedAt: trust.cachedAt,
+      fetchedAt: trust.fetchedAt,
+      error: error,
+      writeCache: false,
+    };
+  }
+  const data = merge360(prev, payload);
+  if (!canCommit360Cache(payload, data)) {
+    return {
+      data: data,
+      fromCache: trust.fromCache,
+      cachedAt: trust.cachedAt,
+      fetchedAt: trust.fetchedAt,
+      error: error,
+      writeCache: false,
+    };
+  }
+  return {
+    data: data,
+    fromCache: false,
+    cachedAt: trust.cachedAt,
+    fetchedAt: now,
+    error: error,
+    writeCache: true,
+  };
+}
+
+export function fail360Fetch(trust: Live360Trust, err: any): Live360Trust {
+  if (err && err.name === "AbortError") return trust;
+  return {
+    fromCache: trust.fromCache,
+    cachedAt: trust.cachedAt,
+    fetchedAt: trust.fetchedAt,
+    error: err && err.message ? String(err.message) : "Failed to fetch data",
+  };
 }
 
 export function use360Load(url: string) {
@@ -147,11 +221,14 @@ export function use360Load(url: string) {
       const cached = readListCache<any>(MIKES_360_CACHE_KIND, url, demoOn);
       setError(null);
       let latest: any = null;
+      let trust: Live360Trust = { fromCache: false, cachedAt: null, fetchedAt: null, error: null };
       if (cached && cached.data && is360Body(cached.data)) {
         latest = cached.data;
+        trust = { fromCache: true, cachedAt: cached.cachedAt, fetchedAt: null, error: null };
         setData(cached.data);
         setFromCache(true);
         setCachedAt(cached.cachedAt);
+        setFetchedAt(null);
         setLoading(false);
         setFilling(true);
       } else {
@@ -173,25 +250,33 @@ export function use360Load(url: string) {
       }
 
       function apply(d: any) {
-        const payloadError = errorFrom360Payload(d);
-        if (d && d.partial === "slices") {
-          if (payloadError) setError(payloadError);
-        } else if (payloadError) setError(payloadError);
-        else setError(null);
+        const result = apply360Fetch(latest, d, trust, new Date().toISOString());
+        trust = {
+          fromCache: result.fromCache,
+          cachedAt: result.cachedAt,
+          fetchedAt: result.fetchedAt,
+          error: result.error,
+        };
         if (is360Body(d)) {
-          latest = merge360(latest, d);
+          latest = result.data;
           setData(latest);
-          setFetchedAt(new Date().toISOString());
-          if (latest && !errorFrom360Payload(latest) && latest.scorecardLoad !== "error" && latest.salesLoad !== "error") {
-            writeListCache(MIKES_360_CACHE_KIND, url, latest, demoOn);
-            setFromCache(false);
-          }
+        }
+        setFromCache(trust.fromCache);
+        setCachedAt(trust.cachedAt);
+        setFetchedAt(trust.fetchedAt);
+        setError(trust.error);
+        if (result.writeCache && latest) {
+          writeListCache(MIKES_360_CACHE_KIND, url, latest, demoOn);
         }
       }
 
       function fail(err: any) {
         if (err && err.name === "AbortError") return;
-        setError(err && err.message ? err.message : "Failed to fetch data");
+        trust = fail360Fetch(trust, err);
+        setFromCache(trust.fromCache);
+        setCachedAt(trust.cachedAt);
+        setFetchedAt(trust.fetchedAt);
+        setError(trust.error);
         setLoading(false);
         setFilling(false);
       }

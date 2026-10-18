@@ -154,7 +154,7 @@ export default function Customer360Page() {
         loading={loading && !data}
         filling={filling}
       />
-      {error && !identity ? <Mikes360Error title="Customer 360" error={error} /> : null}
+      {error ? <Mikes360Error title="Customer 360" error={error} /> : null}
       {loading && !identity ? <Mikes360Loading /> : null}
       {!customer && !loading ? (
         <p className="text-m-text-muted">Search a customer # or name to open the 360.</p>
