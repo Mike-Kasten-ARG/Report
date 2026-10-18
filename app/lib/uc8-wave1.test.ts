@@ -3,12 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import {
-  buildTenantScopeCacheKey,
-  makeTenantScope,
+  buildTenantScope,
   nteTenantInSql,
+  PICK_ONE_TENANT,
   requireSingleTenantScope,
   salesmanPredicateSql,
-  TenantScopeError,
+  tenantScopeCacheKey,
   uuidTenantInSql,
   type TenantScope,
 } from "./tenant-scope";
@@ -49,7 +49,7 @@ function fixtureScope(mode: "combined" | "single", tags: string[], salesman?: Re
       name: tag === "cpg" ? "Consolidated Paper" : tag === "bf" ? "BF" : tag,
     };
   });
-  return makeTenantScope({
+  return buildTenantScope({
     tenants: tenants,
     salesmanByTenant: salesman,
     demo: demo,
@@ -143,13 +143,13 @@ test("Wave 1 cacheKey uses sorted tags + per-tenant salesman + demo, not ids alo
   assert.notEqual(a.cacheKey, b.cacheKey);
   assert.notEqual(a.cacheKey, c.cacheKey);
   assert.notEqual(b.cacheKey, demo.cacheKey);
-  assert.equal(a.cacheKey, buildTenantScopeCacheKey(a.tenantTags, a.salesmanByTenant, false));
+  assert.equal(a.cacheKey, tenantScopeCacheKey(a.tenantTags, a.salesmanByTenant, false));
   assert.equal(a.cacheKey.indexOf(CPG), -1);
   const kpis = readRepo("app/api/kpis/route.ts");
   assert.match(kpis, /cacheKey: scope\.cacheKey/);
 });
 
-test("single-tenant shim output matches current one-tag filter shape", function () {
+test("single-tenant scope matches current one-tag filter shape", function () {
   const scope = fixtureScope("single", ["cpg"], { cpg: null }, false);
   assert.equal(scope.mode, "single");
   assert.deepEqual(scope.tenantTags, ["cpg"]);
@@ -169,9 +169,9 @@ test("single-tenant shim output matches current one-tag filter shape", function 
   assert.equal(single.grossProfitPct, 22.51);
 });
 
-test("demo scope stays single and flips the cacheKey demo bit", function () {
+test("demo flips the cacheKey demo bit; resolveTenantScope keeps Demo single", function () {
   const live = fixtureScope("single", ["cpg"], { cpg: null }, false);
-  const demo = fixtureScope("combined", ["cpg", "bf"], { cpg: null, bf: null }, true);
+  const demo = fixtureScope("single", ["cpg"], { cpg: null }, true);
   assert.equal(demo.mode, "single");
   assert.equal(demo.demo, true);
   assert.notEqual(live.cacheKey, demo.cacheKey);
@@ -211,21 +211,18 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   }));
 });
 
-test("Ask Mike combined mode must Pick one tenant", function () {
+test("Ask Mike combined mode must Pick one tenant", async function () {
   const combined = fixtureScope("combined", ["bf", "cpg"]);
-  assert.throws(function () {
-    requireSingleTenantScope(combined);
-  }, TenantScopeError);
-  try {
-    requireSingleTenantScope(combined);
-  } catch (e) {
-    assert.ok(e instanceof TenantScopeError);
-    assert.equal(e.status, 400);
-    assert.equal(e.message, "Pick one tenant");
+  const blocked = requireSingleTenantScope(combined);
+  assert.equal(blocked.ok, false);
+  if (!blocked.ok) {
+    assert.equal(blocked.response.status, 400);
+    const body = await blocked.response.json();
+    assert.equal(body.error, PICK_ONE_TENANT);
   }
   const single = requireSingleTenantScope(fixtureScope("single", ["cpg"]));
-  assert.equal(single.mode, "single");
+  assert.equal(single.ok, true);
   const ask = readRepo("app/api/ask/route.ts");
   assert.match(ask, /requireSingleTenantScope/);
-  assert.match(ask, /Pick one tenant/);
+  assert.match(ask, /if \(!single\.ok\) return single\.response/);
 });

@@ -3,7 +3,7 @@
  * SQL helpers. Do not hand-roll salesman predicates — always salesmanPredicateSql.
  */
 import {
-  makeTenantScope,
+  buildTenantScope,
   nteTenantInSql,
   salesmanPredicateSql,
   type TenantScope,
@@ -13,12 +13,12 @@ export function scopeFromCompanyTag(companyTag: string | null, fallback?: Tenant
   if (fallback) return fallback;
   const tag = String(companyTag || "").trim();
   if (!tag) {
-    return makeTenantScope({
+    return buildTenantScope({
       tenants: [{ id: "none", tag: "none", name: "none" }],
       mode: "single",
     });
   }
-  return makeTenantScope({
+  return buildTenantScope({
     tenants: [{ id: tag, tag: tag, name: tag }],
     mode: "single",
   });
