@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { formatCount, formatMoney } from "./format/display";
 import {
   QUOTE_DASHBOARD_STATUS_SQL,
   accumulateQuoteDashboardKpis,
@@ -63,9 +64,45 @@ test("outstanding totals never fall back to all-book quoted/quotes", function ()
   assert.equal(shelby.sales, 463070.42);
 });
 
+test("M.R. ELECTRIC quotes dashboard Open $0 / Open 0 while Quoted stays $34.4M / 263", function () {
+  const kpis = {
+    quoted: 34_398_092.66,
+    quotes: 263,
+    gp: 0,
+    gpPct: 0,
+    fulfilledPct: (85 / 263) * 100,
+    expiredPct: (178 / 263) * 100,
+    openPct: 0,
+    openQuoted: 0,
+    openQuotes: 0,
+    openGp: 0,
+  };
+  const open = outstandingQuoteTotals(kpis);
+  assert.equal(formatMoney(kpis.quoted, { compact: true, empty: "$0" }), "$34.40M");
+  assert.equal(formatCount(kpis.quotes, "0"), "263");
+  assert.equal(formatMoney(open.sales, { compact: true, empty: "$0" }), "$0");
+  assert.equal(formatCount(open.count, "0"), "0");
+  assert.notEqual(open.sales, kpis.quoted);
+  assert.notEqual(open.count, kpis.quotes);
+
+  const page = read("app/open-order-dash/quotes/page.tsx");
+  assert.match(page, /outstandingQuoteTotals/);
+  assert.match(page, /<h1 className="text-2xl font-bold text-white">Quotes<\/h1>/);
+  assert.match(page, /title="Quotes"/);
+  assert.doesNotMatch(page, />Open Quotes</);
+  assert.match(page, /title="Quoted \$"/);
+  assert.match(page, /compactMoney\(kpis\.quoted \|\| 0\)/);
+  assert.match(page, /compactCount\(kpis\.quotes \|\| 0\)/);
+  assert.match(page, /title="Open \$"/);
+  assert.match(page, /title="Open #"/);
+  assert.match(page, /compactMoney\(open\.sales\)/);
+  assert.match(page, /compactCount\(open\.count\)/);
+});
+
 test("quotes API and quote drilldown share the dashboard open CASE", function () {
   const api = read("app/api/quotes/route.ts");
   const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const quotesPage = read("app/open-order-dash/quotes/page.tsx");
   const customerPage = read("app/mikes-360/customer/page.tsx");
   const salesmanPage = read("app/mikes-360/salesman/page.tsx");
   const customer360 = read("app/lib/mikes360/customer360.ts");
@@ -78,6 +115,7 @@ test("quotes API and quote drilldown share the dashboard open CASE", function ()
   const caseRe = new RegExp(escapeRegExp(QUOTE_DASHBOARD_STATUS_SQL), "g");
   const cases = drill.match(caseRe) || [];
   assert.equal(cases.length, 3, "quote drilldown SQL must use the shared open CASE three times");
+  assert.match(quotesPage, /outstandingQuoteTotals\(kpis\)/);
   assert.match(customerPage, /kpis\.openQuoted/);
   assert.match(customerPage, /kpis\.openQuotes/);
   assert.doesNotMatch(

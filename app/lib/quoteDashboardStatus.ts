@@ -1,5 +1,5 @@
 /**
- * Quote-dashboard "open" truth used by Open Quotes KPIs, the 360 outstanding
+ * Quote-dashboard "open" truth used by Quotes KPIs, the 360 outstanding
  * card, and quote drilldown SQL. Converted wins, then expired by exp_date
  * vs today, else Open. Do not use this for quote→order conversion rates.
  */
