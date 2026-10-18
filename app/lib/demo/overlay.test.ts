@@ -632,6 +632,84 @@ test("Morning Brief prediction overlay disguises customer names in title, foreca
   assert.equal(item.metrics.bucket, "emerging");
 });
 
+test("shared overdue collections and brief AR fields overlay without leaking customer names", function () {
+  const realName = "JW ELECTRIC CORP";
+  const cust = "0004419";
+  const disguised = overlayCustomerName(cust);
+
+  const payload = applyDemoOverlay({
+    ar: 7900000,
+    arOverdue: 5610000,
+    arOverduePct: 0.7095,
+    arOverdueReady: true,
+    arOverdueError: null,
+    exceptionsReady: true,
+    sections: { arOverdue: "ready", collections: "ready", exceptions: "ready" },
+    exceptions: [
+      {
+        id: "ar-overdue",
+        title: "Overdue AR",
+        metric: "$5.61M overdue · 71%",
+        why: "Past-due invoices are sitting on the books.",
+        action: "Work AR Open overdue.",
+      },
+    ],
+    predictionGroups: [
+      {
+        type: "collections",
+        typeLabel: "Collections risk",
+        items: [
+          {
+            title: "Forecast collections risk · open AR",
+            forecast: "Open AR $7.90M has $5.61M past due (71%) — collections pressure is already on the books.",
+            action: "Work AR Open overdue invoices.",
+            drivers: ["Shared overdue source with AR Open · $5.61M overdue (71%)"],
+            subject: { kind: "ledger", key: "open-ar", name: "Open AR" },
+            metrics: { openAr: 7900000, overdue: 5610000 },
+          },
+          {
+            title: "Forecast collections risk · " + realName,
+            forecast:
+              realName +
+              " looks like aging is accelerating — new invoices are still landing while older balances sit past due.",
+            action: "Work AR Open overdue for this account before the next invoice ages.",
+            drivers: ["Open AR $88,500 · overdue $40,000 (45%)"],
+            subject: { kind: "customer", key: cust, name: realName },
+            metrics: { openAr: 88500, overdue: 40000 },
+          },
+        ],
+      },
+    ],
+    overdue: [{ name: realName, total: 40000, count: 3, pct: 45 }],
+  });
+
+  assert.equal(payload.ar, 7900000);
+  assert.equal(payload.arOverdue, 5610000);
+  assert.equal(payload.arOverduePct, 0.7095);
+  assert.equal(payload.arOverdueReady, true);
+  assert.equal(payload.exceptions[0].title, "Overdue AR");
+  assert.equal(payload.exceptions[0].metric, "$5.61M overdue · 71%");
+
+  const company = payload.predictionGroups[0].items[0];
+  assert.equal(company.subject.kind, "ledger");
+  assert.equal(company.subject.name, "Open AR");
+  assert.equal(company.metrics.overdue, 5610000);
+  assert.equal(company.title.indexOf(realName), -1);
+  assert.equal(company.forecast.indexOf(realName), -1);
+
+  const customer = payload.predictionGroups[0].items[1];
+  assert.equal(customer.subject.key, cust);
+  assert.equal(customer.subject.name, disguised);
+  assert.equal(customer.title.indexOf(realName), -1);
+  assert.equal(customer.forecast.indexOf(realName), -1);
+  assert.match(customer.title, new RegExp(disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(customer.forecast, new RegExp(disguised.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.equal(customer.metrics.overdue, 40000);
+
+  assert.equal(payload.overdue[0].name, overlayCustomerName(realName));
+  assert.equal(payload.overdue[0].total, 40000);
+});
+
 test("demo overlay never ALTERs warehouse tables", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.doesNotMatch(src, /ALTER\s+TABLE/i);

@@ -131,4 +131,8 @@ export const COPY = {
   emptyHome: "No workspaces are available for this tenant yet. A master user can grant access in User Master.",
   emptyExceptions: "No exceptions on the books right now.",
   emptyForecasts: "No forecast signal from the current books.",
+  unavailableExceptions: "Needs attention is unavailable. The books did not finish loading.",
+  unavailableOverdue: "Overdue is unavailable.",
+  unavailableGrowth: "Growth versus last year is unavailable.",
+  unavailableForecasts: "Forecasts are unavailable.",
 };

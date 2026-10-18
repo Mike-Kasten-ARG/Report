@@ -49,6 +49,14 @@ test("heavy Brief GET no longer runs CREATE INDEX on the request path", function
   assert.equal(src.indexOf("CREATE INDEX"), -1);
 });
 
+test("core first paint no longer hardcodes arOverdue 0", function () {
+  const src = readRepo("app/lib/executiveOverviewCore.ts");
+  assert.equal(src.indexOf("loadOpenArPosition") >= 0, true);
+  assert.equal(src.indexOf("arOverdue: 0"), -1);
+  assert.equal(src.indexOf("lytd: 0"), -1);
+  assert.equal(src.indexOf("exceptionsReady: false") >= 0, true);
+});
+
 test("Morning Brief sales row includes this week and last week cards", function () {
   const src = readRepo("app/executive-overview/page.tsx");
   assert.equal(src.indexOf("This Week's Sales") >= 0, true);

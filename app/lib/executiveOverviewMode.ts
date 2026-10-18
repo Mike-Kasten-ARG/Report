@@ -54,5 +54,11 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
   if ("momDelta" in payload) out.momDelta = payload.momDelta;
   if ("monthScore" in payload) out.monthScore = payload.monthScore;
   if ("priorMonthScore" in payload) out.priorMonthScore = payload.priorMonthScore;
+  if ("arOverdue" in payload) out.arOverdue = payload.arOverdue;
+  if ("arOverduePct" in payload) out.arOverduePct = payload.arOverduePct;
+  if ("arOverdueReady" in payload) out.arOverdueReady = payload.arOverdueReady;
+  if ("arOverdueError" in payload) out.arOverdueError = payload.arOverdueError;
+  if ("exceptionsReady" in payload) out.exceptionsReady = payload.exceptionsReady;
+  if ("sections" in payload) out.sections = payload.sections;
   return out;
 }

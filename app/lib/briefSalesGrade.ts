@@ -107,6 +107,7 @@ const SALES_EXCEPTION_IDS: Record<string, boolean> = {
   "sales-grade": true,
   ytd: true,
   "sales-mom": true,
+  "ar-overdue": true,
 };
 
 function sortExceptions(rows: ExecutiveException[]) {
@@ -141,6 +142,7 @@ export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeig
     if (!id || SALES_EXCEPTION_IDS[id]) continue;
     kept.push(existing[i]);
   }
+  const arReady = finiteNumberOrNull(merged.arOverdue) != null && merged.arOverdueReady !== false;
   const salesRows = buildExecutiveExceptions({
     gradeLetter: graded.letter,
     gradeScore: graded.score,
@@ -150,6 +152,10 @@ export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeig
     ytdVsLytdPct: merged.ytdVsLytdPct,
     momDelta: merged.momDelta,
     syncGapMonth: merged.syncGapMonth,
+    ar: arReady ? merged.ar : null,
+    arOverdue: arReady ? merged.arOverdue : null,
+    arOverduePct: arReady ? merged.arOverduePct : null,
+    exceptionsReady: merged.exceptionsReady !== false,
     hrefs: merged.hrefs,
   });
   merged.exceptions = sortExceptions(salesRows.concat(kept));

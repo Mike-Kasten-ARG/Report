@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  isBriefCacheable,
+  mergeBriefSections,
+  pickCoreMoneyFields,
+  sanitizePartialBrief,
+} from "./briefReadiness";
 import { applyMergedBriefSalesGrade, briefWeightsFromSuffix, scoredSalesGrade } from "./briefSalesGrade";
 import { BRIEF_CACHE_KIND, briefCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 
@@ -64,8 +70,25 @@ function slicesLayer(a: any, b: any) {
 
 export function mergeBrief(prev: any, next: any, suffix?: string) {
   if (!next) return prev;
-  if (!prev) return next;
-  if (prev.partial === "full" && next.partial === "slices") return prev;
+  if (!prev) return sanitizePartialBrief(next);
+  if (prev.partial === "full" && next.partial === "core") {
+    const merged = Object.assign({}, prev, pickCoreMoneyFields(next), { partial: "full" });
+    merged.sections = mergeBriefSections(prev, next);
+    return applyMergedBriefSalesGrade(sanitizePartialBrief(merged), briefWeightsFromSuffix(suffix || ""));
+  }
+  if (prev.partial === "full" && next.partial === "slices") {
+    const merged = Object.assign({}, prev, next, { partial: "full" });
+    const coreScored = !!scoredSalesGrade(prev);
+    for (let i = 0; i < BRIEF_CORE_KPI_KEYS.length; i++) {
+      const key = BRIEF_CORE_KPI_KEYS[i];
+      if (prev[key] === undefined) continue;
+      if (!coreScored && isNarrativeKey(key)) continue;
+      if (next[key] === undefined) merged[key] = prev[key];
+    }
+    merged.sections = mergeBriefSections(prev, next);
+    if (Array.isArray(next.exceptions)) merged.exceptions = next.exceptions.slice();
+    return applyMergedBriefSalesGrade(sanitizePartialBrief(merged), briefWeightsFromSuffix(suffix || ""));
+  }
   const core = coreLayer(next, prev);
   const slices = slicesLayer(next, prev);
   if (core && slices) {
@@ -78,12 +101,18 @@ export function mergeBrief(prev: any, next: any, suffix?: string) {
       if (!coreScored && isNarrativeKey(key)) continue;
       merged[key] = core[key];
     }
+    if (core.arOverdueReady === true && (slices.arOverdueReady !== true || slices.arOverdue == null)) {
+      merged.arOverdue = core.arOverdue;
+      merged.arOverduePct = core.arOverduePct;
+      merged.arOverdueReady = true;
+    }
     // Replace, do not union. Core leftovers (sales-grade — · 0.0/100) stay
     // if slices correctly omitted them because the live grade is ~C+.
     merged.exceptions = Array.isArray(slices.exceptions) ? slices.exceptions.slice() : [];
-    return applyMergedBriefSalesGrade(merged, briefWeightsFromSuffix(suffix || ""));
+    merged.sections = mergeBriefSections(core, slices);
+    return applyMergedBriefSalesGrade(sanitizePartialBrief(merged), briefWeightsFromSuffix(suffix || ""));
   }
-  return next;
+  return sanitizePartialBrief(next);
 }
 
 export function useBriefLoad(suffix: string) {
@@ -94,6 +123,7 @@ export function useBriefLoad(suffix: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [slicesFailed, setSlicesFailed] = useState(false);
 
   useEffect(
     function () {
@@ -102,8 +132,9 @@ export function useBriefLoad(suffix: string) {
       const cacheKey = briefCacheKey(suffix, demoOn);
       const cached = readDashCache(cacheKey);
       setError(null);
+      setSlicesFailed(false);
       if (cached && cached.data) {
-        setData(cached.data);
+        setData(sanitizePartialBrief(cached.data));
         setFromCache(true);
         setCachedAt(cached.cachedAt);
         setLoading(false);
@@ -128,8 +159,10 @@ export function useBriefLoad(suffix: string) {
           setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
             const next = mergeBrief(prev, d, suffix);
-            if (next && !next.error) {
+            if (next && !next.error && isBriefCacheable(next)) {
               writeDashCache(cacheKey, BRIEF_CACHE_KIND, suffix, next, demoOn);
+              setFromCache(false);
+            } else if (next && !next.error) {
               setFromCache(false);
             }
             return next;
@@ -148,6 +181,7 @@ export function useBriefLoad(suffix: string) {
         if (!d || ac.signal.aborted || coreFailed) return;
         if (d.error) {
           slicesDone = true;
+          setSlicesFailed(true);
           setFilling(false);
           return;
         }
@@ -195,6 +229,7 @@ export function useBriefLoad(suffix: string) {
           .catch(function (err) {
             if (err && err.name === "AbortError") return;
             slicesDone = true;
+            setSlicesFailed(true);
             setFilling(false);
           });
       }, BRIEF_SLICES_START_DELAY_MS);
@@ -215,5 +250,6 @@ export function useBriefLoad(suffix: string) {
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    slicesFailed: slicesFailed,
   };
 }

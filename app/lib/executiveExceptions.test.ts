@@ -97,6 +97,46 @@ test("Number(null) YoY pct is not 0.0% ahead of last year", function () {
   );
 });
 
+test("missing AR overdue does not raise a collections warning or claim $0", function () {
+  const missing = buildExecutiveExceptions({
+    ytd: 23_060_000,
+    ar: 7_900_000,
+    arOverdue: null,
+    arOverduePct: null,
+  });
+  assert.equal(
+    missing.some(function (row) {
+      return row.id === "ar-overdue";
+    }),
+    false
+  );
+  const zeroDefault = buildExecutiveExceptions({
+    ytd: 23_060_000,
+    ar: 7_900_000,
+  });
+  assert.equal(
+    zeroDefault.some(function (row) {
+      return row.id === "ar-overdue";
+    }),
+    false
+  );
+});
+
+test("shared overdue source at 70.95% raises Overdue AR", function () {
+  const rows = buildExecutiveExceptions({
+    ar: 7_900_000,
+    arOverdue: 5_610_000,
+    arOverduePct: 0.7095,
+    hrefs: { arOverdue: "/ar-ap-dash/open?overdue=1" },
+  });
+  const ar = rows.find(function (row) {
+    return row.id === "ar-overdue";
+  });
+  assert.ok(ar);
+  assert.equal(ar.title, "Overdue AR");
+  assert.match(ar.metric, /71%/);
+});
+
 test("LIVE Y&B: C+ ~64 with YTD ahead of LYTD must not flag sales-grade", function () {
   // Scorecard on LIVE: C+ 63.9 · YTD $23.06M +10.1% vs LYTD $20.95M
   assert.equal(salesGradeToFlag({ gradeLetter: "C+", gradeScore: 63.9, ytd: 23_060_000, lytd: 20_950_000, ytdVsLytdPct: 0.101 }), null);
