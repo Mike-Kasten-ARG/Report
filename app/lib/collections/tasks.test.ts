@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { customer360Href } from "../mikes360/customerHref";
 import {
   agingBucketFromDue,
+  collectionTaskId,
   filterCollectionTasks,
   isCollectionsWork,
   priorityFromAging,
   summarizeCollectionTasks,
+  taskFromArAgingRow,
   taskListAgingBanner,
   tasksFromArAging,
   type ArAgingCustomerRow,
@@ -149,4 +151,34 @@ test("Task List consumes Coder 1 loadEligibleInvoicePopulation — no parallel o
   assert.equal(loadTasks.indexOf("loadOpenArAgingInvoices") < 0, true);
   assert.equal(loadTasks.indexOf('from "./loadEligibleInvoices"') < 0, true);
   assert.equal(taskList.indexOf("taskListAgingBanner") >= 0, true);
+});
+
+test("shared cust# yields two distinct tenant-qualified task ids", function () {
+  assert.equal(collectionTaskId("cpg", "1001"), "cust:cpg|1001");
+  assert.equal(collectionTaskId("bf", "1001"), "cust:bf|1001");
+  assert.notEqual(collectionTaskId("cpg", "1001"), collectionTaskId("bf", "1001"));
+  const tasks = tasksFromArAging([
+    row({
+      customerKey: "1001",
+      customerName: "Shared",
+      tenantTag: "cpg",
+      overdueBalance: 40,
+      daysPastDue: 20,
+      due_1_30: 40,
+      current: 0,
+    }),
+    row({
+      customerKey: "1001",
+      customerName: "Shared",
+      tenantTag: "bf",
+      overdueBalance: 25,
+      daysPastDue: 80,
+      due_61_90: 25,
+      current: 0,
+    }),
+  ]);
+  assert.equal(tasks.length, 2);
+  const ids = tasks.map(function (task) { return task.id; }).sort();
+  assert.deepEqual(ids, ["cust:bf|1001", "cust:cpg|1001"]);
+  assert.equal(taskFromArAgingRow(row({ customerKey: "C1" })).id, "cust:C1");
 });

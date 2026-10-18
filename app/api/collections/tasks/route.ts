@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
-import { customerKeyFromTaskId, parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
+import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
+import { collectionTaskCustomerKey } from "../../../lib/collections/tasks";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
 import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
@@ -45,7 +46,15 @@ export async function PATCH(request: Request) {
   if (!scoped.ok) return scoped.response;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single.response;
-  if (!scoped.tenant) {
+  const tenant = scoped.tenant
+    ? {
+        ...scoped.tenant,
+        tenantId: scoped.scope.primary.id,
+        tenantCompanyTag: scoped.scope.primary.tag,
+        tenantName: scoped.scope.primary.name,
+      }
+    : null;
+  if (!tenant) {
     return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
   }
   let body: { taskId?: unknown; followUpAt?: unknown; owner?: unknown; customerName?: unknown } = {};
@@ -74,10 +83,10 @@ export async function PATCH(request: Request) {
     let savedFollowUp: { taskId: string; followUpAt: string | null } | null = null;
     if (hasFollowUp) {
       const saved = await upsertFollowUp({
-        tenantId: scoped.tenant.tenantId,
+        tenantId: tenant.tenantId,
         taskId: taskId,
         followUpAt: followUpAt,
-        userId: scoped.tenant.userId,
+        userId: tenant.userId,
         source: "task",
       });
       savedFollowUp = { taskId: saved.taskId, followUpAt: saved.followUpAt };
@@ -85,19 +94,19 @@ export async function PATCH(request: Request) {
     let owner: string | null = null;
     if (hasOwner) {
       const parsed = parseAssignBody({
-        customerKey: customerKeyFromTaskId(taskId),
+        customerKey: collectionTaskCustomerKey(taskId),
         customerName: body.customerName,
         owner: body.owner != null ? body.owner : (body as { collector?: unknown }).collector,
       });
       const assigned = await assignCollector({
-        tenantId: scoped.tenant.tenantId,
+        tenantId: tenant.tenantId,
         customerKey: parsed.customerKey,
         customerName: parsed.customerName,
         owner: parsed.owner,
         unassign: parsed.unassign,
         reason: parsed.reason,
-        actorLabel: scoped.tenant.username,
-        actorUserId: scoped.tenant.userId,
+        actorLabel: tenant.username,
+        actorUserId: tenant.userId,
       });
       owner = assigned ? assigned.owner : null;
     }
@@ -133,7 +142,15 @@ export async function POST(request: Request) {
   if (!scoped.ok) return scoped.response;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single.response;
-  if (!scoped.tenant) {
+  const tenant = scoped.tenant
+    ? {
+        ...scoped.tenant,
+        tenantId: scoped.scope.primary.id,
+        tenantCompanyTag: scoped.scope.primary.tag,
+        tenantName: scoped.scope.primary.name,
+      }
+    : null;
+  if (!tenant) {
     return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
   }
   let body: unknown = {};
@@ -151,10 +168,10 @@ export async function POST(request: Request) {
   }
   try {
     const saved = await upsertFollowUp({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: tenant.tenantId,
       taskId: parsed.taskId,
       followUpAt: parsed.followUpAt,
-      userId: scoped.tenant.userId,
+      userId: tenant.userId,
       source: "task",
       customerName: parsed.customerName,
     });
@@ -172,14 +189,14 @@ export async function POST(request: Request) {
           owner: rawBody.owner != null ? rawBody.owner : rawBody.collector,
         });
         const assigned = await assignCollector({
-          tenantId: scoped.tenant.tenantId,
+          tenantId: tenant.tenantId,
           customerKey: assign.customerKey,
           customerName: assign.customerName,
           owner: assign.owner,
           unassign: assign.unassign,
           reason: assign.reason,
-          actorLabel: scoped.tenant.username,
-          actorUserId: scoped.tenant.userId,
+          actorLabel: tenant.username,
+          actorUserId: tenant.userId,
         });
         task.owner = assigned ? assigned.owner : null;
       } catch {
@@ -187,7 +204,7 @@ export async function POST(request: Request) {
       }
     }
     try {
-      const actor = auditActorFromTenant(scoped.tenant);
+      const actor = auditActorFromTenant(tenant);
       await writeAuditEvent({
         request: request,
         tenantId: actor.tenantId,

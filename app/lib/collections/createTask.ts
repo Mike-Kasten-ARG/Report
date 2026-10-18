@@ -8,7 +8,12 @@
 
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "./followUp";
 import { promiseTaskId } from "./promiseModel";
-import type { CollectionTask } from "./tasks";
+import {
+  collectionTaskCustomerKey,
+  collectionTaskId,
+  collectionTaskTenantTag,
+  type CollectionTask,
+} from "./tasks";
 
 export { FOLLOW_UP_AT_FIELD };
 
@@ -56,13 +61,17 @@ export function taskFromFollowUp(opts: {
   customerId: string;
   customerName?: string | null;
   followUpAt: string;
+  tenantTag?: string | null;
 }): CollectionTask {
-  const customerId = customerKeyFromTaskId(opts.customerId);
+  const raw = String(opts.customerId || "").trim();
+  const tenantTag = String(opts.tenantTag || collectionTaskTenantTag(raw) || "").trim() || undefined;
+  const customerId = collectionTaskCustomerKey(raw) || customerKeyFromTaskId(raw);
   const followUpAt = normalizeFollowUpAt(opts.followUpAt);
   const name = String(opts.customerName || customerId).trim() || customerId;
   return {
-    id: promiseTaskId(customerId),
+    id: collectionTaskId(tenantTag, customerId),
     customerKey: customerId,
+    tenantTag: tenantTag,
     customerName: name,
     balance: 0,
     overdueBalance: 0,
@@ -104,6 +113,7 @@ export function mergeFollowUpTasks(agingTasks: CollectionTask[], followUps: Stor
         customerId: taskId,
         customerName: row.customerName,
         followUpAt: followUpAt,
+        tenantTag: collectionTaskTenantTag(taskId),
       })
     );
   }

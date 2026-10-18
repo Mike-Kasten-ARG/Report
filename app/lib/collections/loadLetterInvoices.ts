@@ -153,19 +153,43 @@ export async function loadLetterInvoices(opts: {
           )
         )
     `;
-    const found: LetterInvoice[] = [];
-    const seenInv: Record<string, boolean> = {};
+    const byKey: Record<string, LetterInvoice> = {};
     for (let i = 0; i < rows.length; i++) {
       const invoice = rowToInvoice(rows[i] as Record<string, unknown>);
       if (!invoice.invoiceId) continue;
       if (customerId && !invoice.customerId) invoice.customerId = customerId;
-      found.push(invoice);
-      seenInv[invoice.invoiceId.toLowerCase()] = true;
+      const key = String(invoice.tenantTag || "").trim() + "|" + invoice.invoiceId.toLowerCase();
+      if (!byKey[key]) byKey[key] = invoice;
     }
-    const out: LetterInvoice[] = found.slice();
-    for (let i = 0; i < stubs.length; i++) {
-      if (seenInv[stubs[i].invoiceId.toLowerCase()]) continue;
-      out.push(stubs[i]);
+    const out: LetterInvoice[] = [];
+    const seen: Record<string, boolean> = {};
+    const requested = invoiceKeys.length
+      ? invoiceKeys.map(function (k) {
+          return { tag: String(k.tag || "").trim(), invoice: String(k.invoice || "").trim() };
+        })
+      : ids.map(function (id) {
+          return { tag: "", invoice: String(id || "").trim() };
+        });
+    for (let i = 0; i < requested.length; i++) {
+      const req = requested[i];
+      if (!req.invoice) continue;
+      const exact = req.tag + "|" + req.invoice.toLowerCase();
+      const loose = "|" + req.invoice.toLowerCase();
+      let found = byKey[exact];
+      if (!found && !req.tag) {
+        const keys = Object.keys(byKey);
+        for (let k = 0; k < keys.length; k++) {
+          if (keys[k].slice(keys[k].indexOf("|") + 1) === req.invoice.toLowerCase()) {
+            found = byKey[keys[k]];
+            break;
+          }
+        }
+      }
+      if (!found) found = byKey[loose];
+      const seenKey = found ? String(found.tenantTag || req.tag) + "|" + found.invoiceId.toLowerCase() : exact;
+      if (seen[seenKey]) continue;
+      seen[seenKey] = true;
+      out.push(found || stubInvoice(req.invoice, customerId));
     }
     return out;
   } catch {

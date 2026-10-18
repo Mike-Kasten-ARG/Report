@@ -685,3 +685,57 @@ test("salesman-restricted combined AR KPIs bind unnest on every open_ar / invoic
   assert.match(drill, /nte_accounting_open_ar[\s\S]{0,2500}unnest\(/);
   assert.match(drill, /nte_accounting_invoice_paid[\s\S]{0,2500}unnest\(/);
 });
+
+test("S1 task writes use the selected single-tenant scope, not the session tenant", async function () {
+  const src = repoSrc("app/api/collections/tasks/route.ts");
+  assert.match(src, /tenantId: scoped\.scope\.primary\.id/);
+  assert.doesNotMatch(src, /tenantId: scoped\.tenant\.tenantId/);
+  useSession(combinedUser());
+  const res = await invoke(
+    "tasksPatch",
+    routeRequest("/api/collections/tasks", "tenant=bf", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ taskId: "cust:1001", followUpAt: "2026-10-20" }),
+    })
+  );
+  assert.ok(res.status < 500, "tasks PATCH " + res.status + " " + JSON.stringify(res.body));
+  let wroteBf = false;
+  let wroteCpg = false;
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("collection_task_follow_ups") < 0) continue;
+    if (text.indexOf("INSERT") < 0 && text.indexOf("DELETE") < 0) continue;
+    const values = sqlCalls[i].values;
+    for (let v = 0; v < values.length; v++) {
+      if (values[v] === BF_ID) wroteBf = true;
+      if (values[v] === CPG_ID) wroteCpg = true;
+    }
+  }
+  assert.equal(wroteBf, true, "expected follow-up write bound to BF");
+  assert.equal(wroteCpg, false, "session CPG must not receive the BF-scoped write");
+});
+
+test("S2 ar/open joins the invoice header when salesman scope is needed", async function () {
+  const src = repoSrc("app/api/ar/open/route.ts");
+  assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
+  salesmanRows = [
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+    { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
+  ];
+  useSession(combinedUser({ userType: "salesman", slsmanCodes: ["CT"] }));
+  const res = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const joined = sqlJoined();
+  assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON \(/);
+  let sawJoinTrue = false;
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("nte_accounting_open_ar") < 0 || text.indexOf("nte_invoice_h") < 0) continue;
+    const values = sqlCalls[i].values;
+    for (let v = 0; v < values.length; v++) {
+      if (values[v] === true) sawJoinTrue = true;
+    }
+  }
+  assert.equal(sawJoinTrue, true, "expected joinHeader true when sm.needed");
+});

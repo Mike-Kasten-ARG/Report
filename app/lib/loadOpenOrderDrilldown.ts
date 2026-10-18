@@ -139,7 +139,7 @@ export async function loadOpenOrderDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(h.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -331,7 +331,7 @@ export async function loadOpenOrderDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(h.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -505,7 +505,7 @@ export async function loadOpenOrderDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(h.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${startDate}::date IS NULL OR (
             CASE
@@ -630,7 +630,7 @@ export async function loadOpenOrderDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(h.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${startDate}::date IS NULL OR (
             CASE
@@ -800,7 +800,7 @@ export async function loadOpenOrderDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(h.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${startDate}::date IS NULL OR (
         CASE

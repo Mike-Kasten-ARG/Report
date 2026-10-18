@@ -26,6 +26,25 @@ function asRecord(row: unknown): Record<string, unknown> {
   return {};
 }
 
+function combineCountMetrics(parts: StripCountMetric[]): StripCountMetric {
+  let count = 0;
+  let amount = 0;
+  let available = false;
+  let note: string | null = null;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part || part.available === false) {
+      if (!note && part && part.note) note = part.note;
+      continue;
+    }
+    available = true;
+    count += Number(part.count) || 0;
+    amount += Number(part.amount) || 0;
+  }
+  if (!available) return emptyCountMetric(note);
+  return countMetric({ count: count, amount: amount });
+}
+
 /** Same loader as GET /api/collections/aging (Coder 1 / Big Dog). */
 export async function loadAgingFromCollectionsApi(
   companyTag: string,
@@ -214,21 +233,23 @@ export async function loadCollectionsManagerStrip(opts: {
 }): Promise<CollectionsManagerStripPayload> {
   const companyTag = String(opts.companyTag || "");
   const tenantId = opts.tenantId;
-  const firstId = Array.isArray(tenantId) ? String(tenantId[0] || "") : String(tenantId || "");
+  const ids = Array.isArray(tenantId)
+    ? tenantId.map(function (id) { return String(id || "").trim(); }).filter(Boolean)
+    : [String(tenantId || "").trim()].filter(Boolean);
 
-  const [agingApi, openPtp, lettersSent, overdueFollowUps, exceedingPromise] = await Promise.all([
+  const [agingApi, ptpParts, letterParts, followUpParts, exceedingPromise] = await Promise.all([
     loadAgingFromCollectionsApi(companyTag, opts.scope),
-    loadOpenPtp(firstId),
-    loadLettersSent(firstId),
-    loadOverdueFollowUpsFromStore(firstId),
+    Promise.all(ids.map(function (id) { return loadOpenPtp(id); })),
+    Promise.all(ids.map(function (id) { return loadLettersSent(id); })),
+    Promise.all(ids.map(function (id) { return loadOverdueFollowUpsFromStore(id); })),
     loadExceedingPromiseKpi({ companyTag: companyTag, tenantId: tenantId, scope: opts.scope }),
   ]);
 
   return {
     aging: agingApi || (await loadAgingFromOpenAr(companyTag, opts.scope)),
-    openPtp: openPtp,
-    lettersSent: lettersSent,
-    overdueFollowUps: overdueFollowUps,
+    openPtp: combineCountMetrics(ptpParts),
+    lettersSent: combineCountMetrics(letterParts),
+    overdueFollowUps: combineCountMetrics(followUpParts),
     exceedingPromise: exceedingPromise,
   };
 }

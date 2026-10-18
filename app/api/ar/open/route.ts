@@ -60,7 +60,7 @@ export async function GET(request: Request) {
     const dueFilter = q.dueBucket;
     const termsFilter = q.terms;
     const overdueFilter = q.overdue;
-    const joinHeader = shouldJoinInvoiceHForAr(salesman);
+    const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
 
     const positionP = loadOpenArPosition({
       companyTag: companyTag,

@@ -245,6 +245,12 @@ export function customerTenantKey(tag: string, cust: string): string {
   return t ? t + "|" + c : c;
 }
 
+export function invoiceTenantKey(tag: string, invoice: string): string {
+  const inv = invoiceIdKey(invoice);
+  const t = text(tag);
+  return t ? t + "|" + inv : inv;
+}
+
 /** Customers with an open/broken PTP, keyed (tenant, cust#) when a tag is known. */
 export function uniqueCustomerTenantKeys(
   promises: OverPromisePromiseInput[],
@@ -309,8 +315,9 @@ export function promisedCoverByInvoice(
     const customerId = text(row.customerId);
     const customerName = text(row.customerName, customerId);
     const followUpAt = promiseFollowUpAt(row);
+    const tag = promiseTenantTag(row);
     for (let j = 0; j < ids.length; j++) {
-      const key = invoiceIdKey(ids[j]);
+      const key = invoiceTenantKey(tag, ids[j]);
       if (!key) continue;
       let cover = byKey[key];
       if (!cover) {
@@ -419,9 +426,9 @@ export function buildOverPromiseRows(opts: {
     const invoiceId = text(invoice.invoiceId) || invoiceNum;
     const invKey = invoiceIdKey(invoiceId) || invoiceIdKey(invoiceNum);
     const tag = text(invoice.tenantTag);
-    const key = tag ? tag + "|" + invKey : invKey;
+    const key = invoiceTenantKey(tag, invKey);
     if (!invKey || seen[key]) continue;
-    const cover = covers[invKey];
+    const cover = covers[key] || (!tag ? covers[invKey] : undefined);
     if (!cover) continue;
     const openAmount = money(invoice.openAmount);
     if (openAmount <= 0) continue;
@@ -583,7 +590,12 @@ export function buildExceedingPromiseCustomers(opts: {
     if (customerName && (!bucket.customerName || bucket.customerName === bucket.customerId)) {
       bucket.customerName = customerName;
     }
-    const invoiceCover = invoiceCovers[invoiceIdKey(invoiceId)] || invoiceCovers[invoiceIdKey(invoiceNum)];
+    const invoiceCover =
+      invoiceCovers[invoiceTenantKey(text(invoice.tenantTag), invoiceId)] ||
+      invoiceCovers[invoiceTenantKey(text(invoice.tenantTag), invoiceNum)] ||
+      (!text(invoice.tenantTag)
+        ? invoiceCovers[invoiceIdKey(invoiceId)] || invoiceCovers[invoiceIdKey(invoiceNum)]
+        : undefined);
     const promisedAmount = invoiceCover ? money(invoiceCover.promisedAmount) : 0;
     bucket.openAmount = money(bucket.openAmount + openAmount);
     bucket.invoices.push({

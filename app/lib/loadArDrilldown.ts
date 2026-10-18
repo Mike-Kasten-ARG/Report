@@ -285,7 +285,7 @@ export async function loadArDrilldown(
         AND EXISTS (
           SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           WHERE TRIM(p.tenant_id::text) = s.tag
-            AND (NOT s.r OR TRIM(h.slsman) = ANY(string_to_array(s.c, ',')))
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${startDate}::date IS NULL OR (
         CASE

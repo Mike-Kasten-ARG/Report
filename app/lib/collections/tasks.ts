@@ -5,10 +5,11 @@ export type CollectionTaskPriority = "high" | "medium" | "normal";
 export type AgingBucket = "Current" | "1-30" | "31-60" | "61-90" | "91-150" | "150+";
 
 export type CollectionTask = {
-  /** Internal queue id (`cust:<customerKey>`). Not the 360 query value. */
+  /** Internal queue id (`cust:<customerKey>` or `cust:<tag>|<customerKey>`). */
   id: string;
   /** Open-AR cust_num. Deep-link with customer360Href({ customerKey }). */
   customerKey: string;
+  tenantTag?: string;
   customerName: string;
   balance: number;
   overdueBalance: number;
@@ -123,14 +124,39 @@ export function isCollectionsWork(row: ArAgingCustomerRow): boolean {
   return bucket !== "Current";
 }
 
+export function collectionTaskId(tag: string | undefined | null, customerKey: string): string {
+  let cust = String(customerKey || "").trim();
+  if (cust.slice(0, 5).toLowerCase() === "cust:") cust = cust.slice(5).trim();
+  const pipe = cust.indexOf("|");
+  if (pipe > 0) return "cust:" + cust;
+  const t = String(tag || "").trim();
+  return t ? "cust:" + t + "|" + cust : "cust:" + cust;
+}
+
+export function collectionTaskCustomerKey(taskId: string): string {
+  let key = String(taskId || "").trim();
+  if (key.slice(0, 5).toLowerCase() === "cust:") key = key.slice(5).trim();
+  const pipe = key.indexOf("|");
+  return pipe > 0 ? key.slice(pipe + 1).trim() : key;
+}
+
+export function collectionTaskTenantTag(taskId: string): string {
+  let key = String(taskId || "").trim();
+  if (key.slice(0, 5).toLowerCase() === "cust:") key = key.slice(5).trim();
+  const pipe = key.indexOf("|");
+  return pipe > 0 ? key.slice(0, pipe).trim() : "";
+}
+
 export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
   const customerKey = text(row.customerKey, "Unknown");
+  const tenantTag = text(row.tenantTag, "") || undefined;
   const agingBucket = agingBucketFromDue(row);
   const daysPastDue = Math.max(0, int(row.daysPastDue));
   const overdueBalance = money(row.overdueBalance);
   return {
-    id: "cust:" + customerKey,
+    id: collectionTaskId(tenantTag, customerKey),
     customerKey: customerKey,
+    tenantTag: tenantTag,
     customerName: text(row.customerName, customerKey),
     balance: money(row.balance),
     overdueBalance: overdueBalance,
