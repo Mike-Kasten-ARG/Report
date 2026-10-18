@@ -172,10 +172,10 @@ export async function applyDemoProductLineDecode<
     priceGroups?: string[];
   },
 >(parsed: T, companyTag?: string | null): Promise<T> {
-  if (!(await sessionDemoEnabled())) return parsed;
   const hasLine = !!(parsed.productLine && parsed.productLine !== "all") || !!(parsed.productLines && parsed.productLines.length);
   const hasGroup = !!(parsed.priceGroup && parsed.priceGroup !== "all") || !!(parsed.priceGroups && parsed.priceGroups.length);
   if (!hasLine && !hasGroup) return parsed;
+  if (!(await sessionDemoEnabled())) return parsed;
   const candidates = await loadProductLineCandidates(companyTag == null ? null : companyTag);
   const next = Object.assign({}, parsed);
   if (parsed.productLines && parsed.productLines.length) {
