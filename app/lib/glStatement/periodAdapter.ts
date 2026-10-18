@@ -68,7 +68,7 @@ export async function resolveStatementPeriod(
   const query = parseStatementPeriodQuery(request);
   const loaded = await loadGlPeriodsForReporting(companyTag, query.fiscalYear);
   const catalog = catalogReportingPeriods(loaded.periods);
-  const period = resolveReportingPeriod(catalog, query);
+  const period = resolveReportingPeriod(catalog, query, { periods: loaded.periods });
   return {
     query: query,
     catalog: catalog,

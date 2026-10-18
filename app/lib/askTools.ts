@@ -29,6 +29,7 @@ import { loadProductLine360 } from "./mikes360/productLine360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
+import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -1511,7 +1512,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_predictions",
     description:
-      "Rule-based forecasts (not facts): stockout, slow-movers, overstock, location imbalance, churn, buy-gap, margin erosion, late POs, supplier reliability, collections. Each item has confidence, drivers, and one action. Types without location data are skipped.",
+      "Rule-based forecasts (not facts): stockout, slow-movers, overstock, location imbalance, churn, buy-gap, margin erosion, late POs, supplier reliability, collections. Each item has a rule-based High/Medium/Low label (not a probability), drivers, and one action. Types without location data are skipped.",
     parameters: schema({
       type: {
         type: "string",
@@ -1546,17 +1547,7 @@ const ASK_TOOLS: AskToolDef[] = [
           skipped: group.skipped,
           skipReason: group.skipReason,
           items: firstN(group.items, 5).map(function (item: any) {
-            return pick(item, [
-              "id",
-              "kind",
-              "title",
-              "forecast",
-              "confidence",
-              "confidencePct",
-              "drivers",
-              "action",
-              "href",
-            ]);
+            return askMikePrediction(item);
           }),
         };
       });

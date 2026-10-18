@@ -124,11 +124,9 @@ function renderForecastHtml(exec: any | null) {
     } else {
       body =
         item.forecast +
-        " Confidence " +
-        String(item.confidence || "") +
-        " (" +
-        String(item.confidencePct) +
-        "%). " +
+        " Rule-based " +
+        (item.confidence === "High" ? "High" : item.confidence === "Low" ? "Low" : "Medium") +
+        ". " +
         (Array.isArray(item.drivers) ? item.drivers.slice(0, 2).join(" · ") : "");
     }
     const href = item && item.href ? item.href : "/executive-overview";

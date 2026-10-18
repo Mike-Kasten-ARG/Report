@@ -28,25 +28,37 @@ function rankBoost(rank: string) {
   return 0;
 }
 
-function stockedWarehouses(cells: WarehouseCell[]) {
+function locationWarehouses(cells: WarehouseCell[]) {
   const out: string[] = [];
   for (let i = 0; i < cells.length; i++) {
-    const cell = cells[i];
-    const w = String(cell.warehouse || "").trim();
+    const w = String(cells[i].warehouse || "").trim();
     if (!w || w.toLowerCase() === "unknown") continue;
-    if (cell.oh > 0 || cell.avail > 0 || cell.onPo > 0 || cell.inbound > 0) {
-      if (out.indexOf(w) < 0) out.push(w);
-    }
+    if (out.indexOf(w) < 0) out.push(w);
   }
   return out;
 }
 
 export function locationSkipReason(cells: WarehouseCell[]) {
-  const warehouses = stockedWarehouses(cells);
+  const warehouses = locationWarehouses(cells);
   if (warehouses.length <= 1) {
     return "No location data — inventory is in one warehouse (or none), so imbalance is skipped.";
   }
   return null;
+}
+
+export const COMPANY_DEMAND_TRANSFER_NOTE =
+  "Based on company-wide demand; per-warehouse demand unavailable";
+
+export const TRANSFER_ACTION = "Open Inventory Overview and consider a warehouse transfer.";
+export const NO_LOCATION_DEMAND_ACTION = "Open Inventory Overview to review on-hand by warehouse.";
+
+/** True when warehouse cells carry their own demand, not only company rollup. */
+export function hasPerWarehouseDemand(cells: WarehouseCell[]) {
+  for (let i = 0; i < cells.length; i++) {
+    const n = Number(cells[i].avgWeekly);
+    if (Number.isFinite(n) && n > 0) return true;
+  }
+  return false;
 }
 
 export function predictStockouts(
@@ -275,6 +287,7 @@ export function predictLocationImbalance(
     if (deficit.avail <= 0) score += 6;
     if (share >= 0.85) score += 10;
     if (info.avgWeekly > 0) score += 8;
+    const locDemand = hasPerWarehouseDemand(cells);
 
     out.push(
       makePrediction({
@@ -282,23 +295,31 @@ export function predictLocationImbalance(
         typeLabel: "Multi-location imbalance",
         subjectKey: keys[i],
         title: "Forecast location imbalance · " + keys[i],
-        forecast:
-          keys[i] +
-          " looks imbalanced — warehouse " +
-          surplus.warehouse +
-          " holds most stock while " +
-          deficit.warehouse +
-          " is thin, if company demand stays mixed across locations.",
+        forecast: locDemand
+          ? keys[i] +
+            " looks imbalanced — warehouse " +
+            surplus.warehouse +
+            " holds most stock while " +
+            deficit.warehouse +
+            " is thin."
+          : keys[i] +
+            " looks imbalanced on on-hand — warehouse " +
+            surplus.warehouse +
+            " holds most stock while " +
+            deficit.warehouse +
+            " is thin. " +
+            COMPANY_DEMAND_TRANSFER_NOTE +
+            ".",
         confidencePct: score,
         drivers: [
           "WH " + surplus.warehouse + " on hand " + qtyLabel(surplus.oh, 0),
           "WH " + deficit.warehouse + " on hand " + qtyLabel(deficit.oh, 0),
           "Surplus share " + Math.round(share * 100) + "% of company OH",
-          info.avgWeekly > 0
-            ? "Company 12-week avg " + qtyLabel(info.avgWeekly) + "/wk (not warehouse-split)"
-            : "Demand not split by warehouse on the inventory extract",
+          locDemand
+            ? "Warehouse 12-week demand is on the extract"
+            : COMPANY_DEMAND_TRANSFER_NOTE,
         ],
-        action: "Open Inventory Overview and consider a warehouse transfer.",
+        action: locDemand ? TRANSFER_ACTION : NO_LOCATION_DEMAND_ACTION,
         href: href(ctx, "/inventory-dash/overview", { product: keys[i] }),
         subject: { kind: "sku", key: keys[i], name: keys[i] },
         metrics: {

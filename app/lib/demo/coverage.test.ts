@@ -162,10 +162,11 @@ test("AR Open and Morning Brief success JSON go through demoJson, not raw NextRe
   assert.match(arOpen, /overdue:\s*overdueTop/);
   assert.match(brief, /return demoJson\(payload\)/);
   assert.match(briefCore, /return demoJson\(payload\)/);
-  assert.match(predict, /return demoJson\(result\)/);
+  assert.match(predict, /return demoJson\(toPublicPredictResult\(result\)\)/);
   assert.doesNotMatch(arOpen, /return NextResponse\.json\(\{[\s\S]*overdue/);
   assert.doesNotMatch(brief, /return NextResponse\.json\(payload\)/);
   assert.doesNotMatch(briefCore, /return NextResponse\.json\(payload\)/);
+  assert.doesNotMatch(predict, /return NextResponse\.json\(result\)/);
 });
 
 test("BI Demo toggle is not on the wordmark row", function () {

@@ -26,6 +26,7 @@ import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { listCrmProspects } from "./prospects";
 import { runCrmPredictions } from "../predictive/crm";
+import { askMikePrediction } from "../predictive/public";
 import {
   CRM_ASK_TOOL_NAMES,
   compactAccountsForAsk,
@@ -505,17 +506,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
           skipped: group.skipped,
           skipReason: group.skipReason,
           items: group.items.slice(0, 5).map(function (item) {
-            return {
-              id: item.id,
-              kind: item.kind,
-              title: item.title,
-              forecast: item.forecast,
-              confidence: item.confidence,
-              confidencePct: item.confidencePct,
-              drivers: item.drivers,
-              action: item.action,
-              href: item.href,
-            };
+            return askMikePrediction(item);
           }),
         };
       });

@@ -227,6 +227,8 @@ test("prediction contract is labeled and includes confidence, drivers, action", 
   assert.equal(row.method, "rules");
   assert.equal(row.insufficientData, false);
   assert.ok(row.confidenceReason);
+  assert.equal(row.confidenceReason.indexOf("%") < 0, true);
+  assert.match(row.confidenceReason, /not a statistical probability/);
   assert.ok(row.calculatedAt);
   assert.ok(row.dataUsed.length);
 });

@@ -22,6 +22,7 @@ import {
   glBooksVariance,
   type DollarReconStatus,
 } from "./importDollarRecon";
+import { latestActualsFiscalPeriod } from "./glAsOf";
 import {
   fiscalYearNum,
   naturalBalance,
@@ -510,20 +511,8 @@ export function periodYear(row: GlPeriod) {
   return 0;
 }
 
-export function latestActivePeriod(periods: GlPeriod[], year: number): number {
-  const activity: Record<number, number> = {};
-  let latest = 0;
-  for (let i = 0; i < periods.length; i++) {
-    const row = periods[i];
-    if (periodYear(row) !== year) continue;
-    if (row.period > latest) latest = row.period;
-    if (row.statement !== "IS") continue;
-    activity[row.period] = (activity[row.period] || 0) + Math.abs(row.amount || 0);
-  }
-  for (let p = 12; p >= 1; p--) {
-    if ((activity[p] || 0) > 0.005) return p;
-  }
-  return latest || 12;
+export function latestActivePeriod(periods: GlPeriod[], year: number, now?: Date): number {
+  return latestActualsFiscalPeriod(periods, year, now) || 12;
 }
 
 function uniqueYears(periods: GlPeriod[]) {
