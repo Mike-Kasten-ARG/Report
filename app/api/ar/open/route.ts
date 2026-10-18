@@ -8,7 +8,6 @@ import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 import { demoJson } from "../../../lib/demo/session";
-import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,9 +38,7 @@ export async function GET(request: Request) {
     }
     const companyTag = scoped.companyTag;
     const sql = getSql();
-    const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag })
-    );
+    const q = Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;

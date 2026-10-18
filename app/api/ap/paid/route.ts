@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { demoJson } from "../../../lib/demo/session";
-import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,7 +15,7 @@ export async function GET(request: Request) {
     const q = Object.assign({}, parseArQuery(request, "paid", scoped.salesmanScope), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
-    const vendor = await resolveDemoVendorFilter(q.vendor, companyTag);
+    const vendor = q.vendor;
     const payStatus = q.payStatus;
     const period = q.period;
 
@@ -400,7 +398,7 @@ export async function GET(request: Request) {
       if (label && statusOptions.indexOf(label) < 0) statusOptions.push(label);
     }
 
-    return demoJson({
+    return NextResponse.json({
       kpis: {
         payments: num(k.payments),
         paid: num(k.paid),
