@@ -12,6 +12,7 @@ import {
   shortVsCover,
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import { isCombinedScope, masterKey } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -97,7 +98,7 @@ export function predictStockouts(
       makePrediction({
         type: "stockout",
         typeLabel: "Stockout / reorder risk",
-        subjectKey: row.prod,
+        subjectKey: isCombinedScope(ctx) ? masterKey(row.tenant || "", row.prod) : row.prod,
         title: "Forecast stockout risk · " + row.prod,
         forecast:
           row.prod +
@@ -147,7 +148,7 @@ export function predictSlowMovers(ctx: PredictContext, bundle: InventoryBundle):
       makePrediction({
         type: "slow_mover",
         typeLabel: "Dead / slow-movers",
-        subjectKey: row.prod,
+        subjectKey: isCombinedScope(ctx) ? masterKey(row.tenant || "", row.prod) : row.prod,
         title: (noDemand ? "Forecast dead stock · " : "Forecast slow-mover · ") + row.prod,
         forecast: noDemand
           ? row.prod + " looks like dead stock if the last 12 weeks of zero shipments continue."
@@ -198,7 +199,7 @@ export function predictOverstock(ctx: PredictContext, bundle: InventoryBundle): 
       makePrediction({
         type: "overstock",
         typeLabel: "Excess / overstock",
-        subjectKey: row.prod,
+        subjectKey: isCombinedScope(ctx) ? masterKey(row.tenant || "", row.prod) : row.prod,
         title: "Forecast overstock · " + row.prod,
         forecast:
           row.prod +

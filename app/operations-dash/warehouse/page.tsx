@@ -18,6 +18,7 @@ import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
 import { fmtPct } from "../../lib/glFormat";
 import { useOpsQuery } from "../../lib/useOpsQuery";
+import { tenantListColumns } from "../../lib/tenantListColumn";
 import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
@@ -134,6 +135,7 @@ export default function OpsWarehousePage() {
           <DataTable
             pageSize={15}
             columns={[
+              ...tenantListColumns(data?.exceptions || []),
               { key: "prod", label: "Product" },
               { key: "warehouse", label: "Warehouse" },
               { key: "rank", label: "Overall Rank" },
@@ -161,6 +163,7 @@ export default function OpsWarehousePage() {
             <DataTable
               pageSize={10}
               columns={[
+                ...tenantListColumns(data.aging),
                 { key: "orderNum", label: "Order" },
                 { key: "prod", label: "Product" },
                 { key: "warehouse", label: "Warehouse" },

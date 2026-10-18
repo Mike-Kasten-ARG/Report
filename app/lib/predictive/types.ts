@@ -40,6 +40,7 @@ export type PredictionSample = {
 
 export type Prediction = {
   id: string;
+  tenant?: string;
   type: PredictorId;
   typeLabel: string;
   kind: PredictionKind;

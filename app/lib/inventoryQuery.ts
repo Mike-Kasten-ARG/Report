@@ -86,9 +86,9 @@ export const DEMAND_TYPE_NOTE =
 export const DEMAND_RULE =
   "Uniform if sold in 4+ of last 12 invoice weeks and peak < 3× 12-week average; else Variable if any demand; else No Demand";
 
-export function groupTopN(rows: { label: string; value: number }[], n: number) {
+export function groupTopN<T extends { label: string; value: number }>(rows: T[], n: number) {
   const sorted = rows.slice().sort((a, b) => b.value - a.value);
-  const top: { label: string; value: number }[] = [];
+  const top: Array<T | { label: string; value: number }> = [];
   for (let i = 0; i < sorted.length && i < n; i++) top.push(sorted[i]);
   let other = 0;
   for (let i = n; i < sorted.length; i++) other += sorted[i].value;

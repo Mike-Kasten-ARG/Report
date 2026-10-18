@@ -16,6 +16,7 @@ import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { rowEntityKey, showTenantColumn } from "../../lib/tenantListColumn";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const CHART_LIMIT = 15;
@@ -108,11 +109,12 @@ export default function ReturnsProductsPage() {
     const row = rows[i];
     rowItems.push(
       <tr
-        key={row.product}
+        key={rowEntityKey(row, row.product)}
         className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
         title="Click for raw data · export Excel from the drilldown"
         onClick={() => openProduct(row.product)}
       >
+        {showTenantColumn(rows) ? <td className="px-4 py-3">{row.tenant}</td> : null}
         <td className="px-4 py-3 text-white">{row.product}</td>
         <td className="px-4 py-3">{row.prodDesc || "—"}</td>
         <td className="px-4 py-3">{row.productLine || "—"}</td>
@@ -205,6 +207,7 @@ export default function ReturnsProductsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-m-border">
+                {showTenantColumn(rows) ? <th className="px-4 py-3 text-left text-m-text-muted font-medium">Tenant</th> : null}
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Product</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Description</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Line</th>

@@ -8,7 +8,7 @@ import {
   type OpsQuery,
 } from "./opsQuery";
 import type { TenantScope } from "./tenant-scope";
-import { tenantTagsFrom } from "./tenantScopeQuery";
+import { masterKey, tenantTagsFrom, withTenantField } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice / status row. */
 export const OPS_WAREHOUSE_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -32,6 +32,7 @@ export const OPS_WAREHOUSE_CORE_QUERY_CONTRACT = {
 };
 
 export type WarehouseException = {
+  tenant?: string;
   prod: string;
   warehouse: string;
   rank: string;
@@ -53,14 +54,19 @@ export function sortWhse(a: string, b: string) {
   return a.localeCompare(b);
 }
 
+function stockKey(row: { tenant?: string; prod: string; warehouse: string }) {
+  return masterKey(row.tenant || "", row.prod) + "\t" + row.warehouse;
+}
+
 export function exceptionRows(
-  demand: { prod: string; warehouse: string; ordered: number; shipped: number; bo: number }[],
-  stock: Record<string, { oh: number; committed: number; onPo: number; avail: number; rank: string }>
+  demand: { tenant?: string; prod: string; warehouse: string; ordered: number; shipped: number; bo: number }[],
+  stock: Record<string, { oh: number; committed: number; onPo: number; avail: number; rank: string }>,
+  combined?: boolean
 ) {
   const rows: WarehouseException[] = [];
   for (let i = 0; i < demand.length; i++) {
     const d = demand[i];
-    const key = d.prod + "\t" + d.warehouse;
+    const key = stockKey(d);
     const s = stock[key] || { oh: 0, committed: 0, onPo: 0, avail: 0, rank: "" };
     const shortQty = Math.max(0, d.bo - Math.max(0, s.avail));
     const zeroOh = s.oh <= 0 && (d.bo > 0 || d.ordered > 0);
@@ -70,7 +76,7 @@ export function exceptionRows(
     if (zeroOh) reasons.push("OH=0");
     if (unavail) reasons.push("Avail≤0");
     if (shortQty > 0) reasons.push("Short vs BO");
-    rows.push({
+    rows.push(withTenantField({
       prod: d.prod,
       warehouse: d.warehouse,
       rank: s.rank || "Unranked",
@@ -83,21 +89,21 @@ export function exceptionRows(
       bo: d.bo,
       shortQty: shortQty,
       reason: reasons.join(", "),
-    });
+    }, d.tenant, !!combined));
   }
   rows.sort((a, b) => b.shortQty - a.shortQty || b.bo - a.bo || b.ordered - a.ordered);
   return rows;
 }
 
 export function fillFromStockRate(
-  demand: { prod: string; warehouse: string; bo: number }[],
+  demand: { tenant?: string; prod: string; warehouse: string; bo: number }[],
   stock: Record<string, { avail: number }>
 ) {
   let readyOh = 0;
   let readyNeed = 0;
   for (let i = 0; i < demand.length; i++) {
     const d = demand[i];
-    const st = stock[d.prod + "\t" + d.warehouse];
+    const st = stock[stockKey(d)];
     const need = Math.max(d.bo, 0);
     readyNeed += need;
     readyOh += Math.min(need, st ? Math.max(0, st.avail) : 0);

@@ -18,6 +18,7 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
 import { compactCount, clip } from "../../components/OpenOrderControls";
+import { tenantListColumns } from "../../lib/tenantListColumn";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
@@ -230,6 +231,7 @@ export default function OpsCycleTimesPage() {
             <DataTable
               pageSize={8}
               columns={[
+                ...tenantListColumns(data.outliers),
                 { key: "orderNum", label: "Invoice #" },
                 { key: "customer", label: "Customer", format: (v) => clip(String(v || ""), 28) },
                 { key: "warehouse", label: "Warehouse" },

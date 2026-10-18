@@ -19,7 +19,7 @@ import {
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
 import type { TenantScope } from "../tenant-scope";
-import { tenantTagsFrom } from "../tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -53,6 +53,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
   const priceGroup = ym.priceGroup;
   const rows = await sql`
     SELECT
+      x.tenant_tag,
       x.cust,
       x.name,
       x.last_invoice,
@@ -65,6 +66,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
       SUM(x.prior90) OVER () as tenant_prior90
     FROM (
       SELECT
+        TRIM(h.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
         MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
         MAX(h.inv_date::date) as last_invoice,
@@ -87,7 +89,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
-      GROUP BY 1
+      GROUP BY 1, 2
     ) x
     WHERE x.prior90 > 0 OR x.lytd > 0 OR x.last90 > 0
     ORDER BY GREATEST(x.prior90, x.lytd) DESC, GREATEST(0, CURRENT_DATE - x.last_invoice) DESC
@@ -121,7 +123,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
       makePrediction({
         type: "churn",
         typeLabel: copy.typeLabel,
-        subjectKey: cust || name,
+        subjectKey: isCombinedScope(ctx) ? masterKey(tenantTagOf(row), cust || name) : cust || name,
         title: copy.title,
         forecast: copy.forecast,
         confidencePct: classified.score,
@@ -134,8 +136,8 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
             : "Win-back baseline " + moneyLabel(classified.baseline),
         ],
         action: copy.action,
-        href: href(ctx, "/mikes-360/customer", { customer: cust }),
-        subject: { kind: "customer", key: cust, name: name },
+        href: href(ctx, "/mikes-360/customer", Object.assign({ customer: cust }, isCombinedScope(ctx) && tenantTagOf(row) ? { tenant: tenantTagOf(row) } : {})),
+        subject: withTenantField({ kind: "customer", key: cust, name: name }, tenantTagOf(row), isCombinedScope(ctx)),
         minSample: { required: 1, actual: Number(row.prior90Sales) > 0 || Number(row.lytd) > 0 ? 1 : 0, unit: "prior-activity windows" },
         metrics: {
           daysSinceLast: daysSince,
@@ -299,7 +301,8 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
   const priceGroup = ym.priceGroup;
   const [customers, products] = await Promise.all([
     sql`
-      SELECT
+        SELECT
+        x.tenant_tag,
         x.cust,
         x.name,
         x.sales,
@@ -308,6 +311,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
         (x.gp - x.gp_ly) as drop
       FROM (
         SELECT
+          TRIM(h.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
           MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales,
@@ -328,14 +332,15 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
-        GROUP BY 1
+        GROUP BY 1, 2
       ) x
       WHERE (x.gp - x.gp_ly) < 0 AND x.sales > 0
       ORDER BY (x.gp - x.gp_ly) ASC
       LIMIT 8
     `,
     sql`
-      SELECT
+        SELECT
+        x.tenant_tag,
         x.product,
         x.description,
         x.sales,
@@ -344,6 +349,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
         (x.gp - x.gp_ly) as drop
       FROM (
         SELECT
+          TRIM(d.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
           MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) as description,
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as sales,
@@ -359,6 +365,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           ) ELSE 0 END), 0) as gp_ly
         FROM public.nte_invoice_d d
         INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
+          AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
           AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
@@ -369,7 +376,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
-        GROUP BY 1
+        GROUP BY 1, 2
       ) x
       WHERE (x.gp - x.gp_ly) < 0 AND x.sales > 0
       ORDER BY (x.gp - x.gp_ly) ASC
@@ -393,7 +400,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
       makePrediction({
         type: "margin_erosion",
         typeLabel: "Margin-erosion accounts & SKUs",
-        subjectKey: "cust:" + cust,
+        subjectKey: "cust:" + (isCombinedScope(ctx) ? masterKey(tenantTagOf(row), cust) : cust),
         title: "Forecast margin erosion · " + name,
         forecast:
           name +
@@ -424,7 +431,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
       makePrediction({
         type: "margin_erosion",
         typeLabel: "Margin-erosion accounts & SKUs",
-        subjectKey: "sku:" + prod,
+        subjectKey: "sku:" + (isCombinedScope(ctx) ? masterKey(tenantTagOf(row), prod) : prod),
         title: "Forecast margin erosion · " + prod,
         forecast:
           prod +

@@ -7,6 +7,7 @@ import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { rowEntityKey, showTenantColumn } from "../../lib/tenantListColumn";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -98,7 +99,8 @@ export default function ReturnsLinesPage() {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     rowItems.push(
-      <tr key={row.invoice + "-" + row.product + "-" + i} className="border-b border-m-border/50 hover:bg-m-card/50">
+      <tr key={rowEntityKey(row, row.invoice + "-" + row.product, String(i))} className="border-b border-m-border/50 hover:bg-m-card/50">
+        {showTenantColumn(rows) ? <td className="px-4 py-3">{row.tenant}</td> : null}
         <td className="px-4 py-3">{row.date || "—"}</td>
         <td className="px-4 py-3">
           <button className="text-white hover:text-m-accent" onClick={() => router.push("/invoice-dash/drilldown" + keepFilters({ metric: "lines", invoice: row.invoice }))}>
@@ -177,6 +179,7 @@ export default function ReturnsLinesPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-m-border">
+                {showTenantColumn(rows) ? <th className="px-4 py-3 text-left text-m-text-muted font-medium">Tenant</th> : null}
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Date</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Invoice</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Customer</th>

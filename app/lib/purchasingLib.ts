@@ -26,7 +26,7 @@ import {
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 import type { TenantScope } from "./tenant-scope";
-import { nteTenantAnyLiteral, pushNteTenantAny, tenantTagsFrom } from "./tenantScopeQuery";
+import { isCombinedScope, masterKey, nteTenantAnyLiteral, pushNteTenantAny, tenantTagOf, tenantTagsFrom, withTenantField } from "./tenantScopeQuery";
 
 function todoNote(_todos: string[]) {
   return "";
@@ -262,16 +262,16 @@ export async function loadPurchasingOverview(q, opts?) {
 
   const vendorSqlText =
     poCol && (schema.h.vendor || schema.h.vendorNum)
-      ? "SELECT " +
+      ? "SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
         vendorExpr +
         " as vendor, COUNT(*)::int as open_count, " +
         (openCol ? "COALESCE(SUM(" + sqlMoney(openCol) + "), 0)" : "0") +
         " as open_value FROM public.nte_po_h h WHERE " +
         openPred +
         filt.sql +
-        " GROUP BY 1 ORDER BY open_value DESC NULLS LAST LIMIT " +
+        " GROUP BY 1, 2 ORDER BY open_value DESC NULLS LAST LIMIT " +
         TOP_VENDORS
-      : "SELECT NULL::text as vendor, 0 as open_count, 0::numeric as open_value WHERE FALSE";
+      : "SELECT NULL::text as tenant_tag, NULL::text as vendor, 0 as open_count, 0::numeric as open_value WHERE FALSE";
 
   const months = trailingScoreMonths(q.year, q.month, MONTHLY_MONTHS);
   const monthStart =
@@ -506,13 +506,20 @@ export async function loadPurchasingOverview(q, opts?) {
     });
   }
 
-  const topVendors: { label: string; value: number; count: number }[] = [];
+  const combinedOverview = isCombinedScope(q);
+  const topVendors: { label: string; value: number; count: number; tenant?: string }[] = [];
   for (let i = 0; i < vendorRows.length; i++) {
-    topVendors.push({
-      label: text(vendorRows[i].vendor, "Unknown"),
-      value: num(vendorRows[i].open_value),
-      count: num(vendorRows[i].open_count),
-    });
+    topVendors.push(
+      withTenantField(
+        {
+          label: text(vendorRows[i].vendor, "Unknown"),
+          value: num(vendorRows[i].open_value),
+          count: num(vendorRows[i].open_count),
+        },
+        tenantTagOf(vendorRows[i]),
+        combinedOverview
+      )
+    );
   }
 
   const needsAttention: { id: string; title: string; detail: string; href: string }[] = [];
@@ -576,6 +583,7 @@ function headerSelectList(schema) {
   const dueCol = dueDateSql(schema);
   return {
     select:
+      "TRIM(h.tenant_id::text) as tenant_tag, " +
       (poCol ? poCol + " as po_num" : "NULL::text as po_num") +
       ", " +
       vendorExpr +
@@ -699,19 +707,25 @@ export async function loadOpenPos(q) {
   const poCount = rows[0] ? num(rows[0].po_count) : 0;
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
-    out.push({
-      poNum: text(rows[i].po_num),
-      vendor: text(rows[i].vendor, "Unknown"),
-      buyer: text(rows[i].buyer),
-      branch: text(rows[i].branch, "Unknown"),
-      whse: text(rows[i].whse, "Unknown"),
-      poDate: isoDay(rows[i].po_date),
-      dueDate: isoDay(rows[i].due_date),
-      totalValue: numOrNull(rows[i].total_value),
-      openValue: numOrNull(rows[i].open_value),
-      status: text(rows[i].status),
-      ageDays: numOrNull(rows[i].age_days),
-    });
+    out.push(
+      withTenantField(
+        {
+          poNum: text(rows[i].po_num),
+          vendor: text(rows[i].vendor, "Unknown"),
+          buyer: text(rows[i].buyer),
+          branch: text(rows[i].branch, "Unknown"),
+          whse: text(rows[i].whse, "Unknown"),
+          poDate: isoDay(rows[i].po_date),
+          dueDate: isoDay(rows[i].due_date),
+          totalValue: numOrNull(rows[i].total_value),
+          openValue: numOrNull(rows[i].open_value),
+          status: text(rows[i].status),
+          ageDays: numOrNull(rows[i].age_days),
+        },
+        tenantTagOf(rows[i]),
+        isCombinedScope(q)
+      )
+    );
   }
 
   const catalogSql =
@@ -874,6 +888,7 @@ async function loadReceiptRows(schema, opts) {
   }
   n = pushNteTenantAny("r", parts, params, (qq && qq.tenantScope) || qq || opts, n) + 1;
   const selectList =
+    "TRIM(r.tenant_id::text) as tenant_tag, " +
     (recDate ? sqlDate(recDate) + "::text" : "NULL") +
     " as rec_date, " +
     (recPo ? recPo + " as po_num" : "NULL as po_num") +
@@ -903,7 +918,7 @@ async function loadReceiptRows(schema, opts) {
   const rows = await runSql(sqlTextQuery, params);
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
-    out.push({
+    out.push(withTenantField({
       recDate: isoDay(rows[i].rec_date),
       poNum: text(rows[i].po_num),
       rcvngNum: text(rows[i].rcvng_num),
@@ -917,7 +932,7 @@ async function loadReceiptRows(schema, opts) {
       totalRows: num(rows[i].total_rows),
       receivedSum: numOrNull(rows[i].received_sum),
       poCount: num(rows[i].po_count),
-    });
+    }, tenantTagOf(rows[i]), isCombinedScope(qq || opts)));
   }
   return out;
 }
@@ -1087,21 +1102,21 @@ export async function loadVendors(q) {
   const filt = headerFilters(schema, { ...q, vendor: null }, 1);
 
   const openSql =
-    "SELECT " +
+    "SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
     vendorExpr +
     " as vendor, COUNT(*)::int as open_count, " +
     (openCol ? "COALESCE(SUM(" + sqlMoney(openCol) + "), 0)" : "NULL") +
     " as open_value FROM public.nte_po_h h WHERE " +
     openPred +
     filt.sql +
-    " GROUP BY 1";
+    " GROUP BY 1, 2";
   const openRows = await runSql(openSql, filt.params);
 
   let orderedSql = "SELECT NULL::text as vendor, NULL::numeric as ordered WHERE FALSE";
   const orderedParams = filt.params.slice();
   if (dateCol && totalCol) {
     orderedSql =
-      "SELECT " +
+      "SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
       vendorExpr +
       " as vendor, COALESCE(SUM(" +
       sqlMoney(totalCol) +
@@ -1113,7 +1128,7 @@ export async function loadVendors(q) {
       (filt.params.length + 2) +
       "::date" +
       filt.sql +
-      " GROUP BY 1";
+      " GROUP BY 1, 2";
     const vendorOrdered = purchasingKpiBounds(q);
     orderedParams.push(vendorOrdered.start, vendorOrdered.end);
   }
@@ -1122,7 +1137,7 @@ export async function loadVendors(q) {
   let overdueSql = "SELECT NULL::text as vendor, 0 as overdue WHERE FALSE";
   if (dueCol) {
     overdueSql =
-      "SELECT " +
+      "SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
       vendorExpr +
       " as vendor, COUNT(*)::int as overdue FROM public.nte_po_h h WHERE " +
       openPred +
@@ -1130,7 +1145,7 @@ export async function loadVendors(q) {
       dueCol +
       " < CURRENT_DATE" +
       filt.sql +
-      " GROUP BY 1";
+      " GROUP BY 1, 2";
   }
   const overdueRows = await runSql(overdueSql, filt.params);
 
@@ -1140,7 +1155,7 @@ export async function loadVendors(q) {
   let receivedRows: any[] = [];
   if (schema.hasReceipts && recAmt && recDate && recVendor) {
     receivedRows = await runSql(
-      "SELECT " +
+      "SELECT TRIM(r.tenant_id::text) as tenant_tag, " +
         sqlText(recVendor, "Unknown") +
         " as vendor, COALESCE(SUM(" +
         recAmt +
@@ -1148,7 +1163,7 @@ export async function loadVendors(q) {
         sqlDate(recDate) +
         " BETWEEN $1::date AND $2::date" +
         tenantAnd("r", q) +
-        " GROUP BY 1",
+        " GROUP BY 1, 2",
       [q.kpiStart, q.kpiEnd]
     );
   }
@@ -1159,8 +1174,8 @@ export async function loadVendors(q) {
   let leadRows: any[] = [];
   if (schema.hasHeader && schema.hasReceipts && recPo && recDate && hPo && hDate) {
     leadRows = await runSql(
-      "SELECT x.vendor as vendor, AVG(x.lead)::numeric as avg_lead FROM (" +
-        " SELECT " +
+      "SELECT x.tenant_tag as tenant_tag, x.vendor as vendor, AVG(x.lead)::numeric as avg_lead FROM (" +
+        " SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
         vendorExpr +
         " as vendor, MIN(" +
         sqlDate(recDate) +
@@ -1170,18 +1185,19 @@ export async function loadVendors(q) {
         recPo +
         ")::text) = TRIM((" +
         hPo +
-        ")::text) WHERE " +
+        ")::text) AND TRIM(r.tenant_id::text) = TRIM(h.tenant_id::text) WHERE " +
         sqlDate(hDate) +
         " IS NOT NULL" +
         tenantAnd("h", q) +
         tenantAnd("r", q) +
         " GROUP BY " +
+        "TRIM(h.tenant_id::text), " +
         vendorExpr +
         ", " +
         hPo +
         ", " +
         sqlDate(hDate) +
-        ") x GROUP BY 1",
+        ") x GROUP BY 1, 2",
       []
     );
   }
@@ -1199,7 +1215,7 @@ export async function loadVendors(q) {
     if (complete) doneParts.push("LOWER(TRIM((" + complete + ")::text)) IN ('y','1','c','complete','completed','closed','yes')");
     const doneExpr = doneParts.length ? "CASE WHEN " + doneParts.join(" OR ") + " THEN 1 ELSE 0 END" : "0";
     completeRows = await runSql(
-      "SELECT " +
+      "SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
         vendorExpr +
         " as vendor, SUM(" +
         doneExpr +
@@ -1207,18 +1223,19 @@ export async function loadVendors(q) {
         dPo +
         ")::text) = TRIM((" +
         hPo +
-        ")::text) WHERE 1=1" +
+        ")::text) AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) WHERE 1=1" +
         tenantAnd("d", q) +
         tenantAnd("h", q) +
-        " GROUP BY 1",
+        " GROUP BY 1, 2",
       []
     );
   }
 
-  function bag(rows, key, field) {
+  const combinedVendors = isCombinedScope(q);
+  function bag(rows, _key, field) {
     const map: Record<string, number> = {};
     for (let i = 0; i < rows.length; i++) {
-      map[text(rows[i].vendor, "Unknown")] = num(rows[i][field]);
+      map[masterKey(tenantTagOf(rows[i]), text(rows[i].vendor, "Unknown"))] = num(rows[i][field]);
     }
     return map;
   }
@@ -1231,33 +1248,47 @@ export async function loadVendors(q) {
   const completeN = bag(completeRows, "vendor", "complete_n");
   const lineN = bag(completeRows, "vendor", "line_n");
 
-  const names: string[] = [];
+  const names: { key: string; vendor: string; tenant: string }[] = [];
+  const nameSeen: Record<string, boolean> = {};
   function addNames(rows) {
     for (let i = 0; i < rows.length; i++) {
-      const v = text(rows[i].vendor, "Unknown");
-      if (v && names.indexOf(v) < 0) names.push(v);
+      const vendor = text(rows[i].vendor, "Unknown");
+      const tenant = tenantTagOf(rows[i]);
+      const key = masterKey(tenant, vendor);
+      if (!vendor || nameSeen[key]) continue;
+      nameSeen[key] = true;
+      names.push({ key: key, vendor: vendor, tenant: tenant });
     }
   }
   addNames(openRows);
   addNames(orderedRows);
   addNames(receivedRows);
-  names.sort();
+  names.sort(function (a, b) {
+    return a.vendor.localeCompare(b.vendor) || a.tenant.localeCompare(b.tenant);
+  });
 
   const out: any[] = [];
   for (let i = 0; i < names.length && i < VENDOR_ROW_MAX; i++) {
-    const v = names[i];
-    out.push({
-      vendor: v,
-      openCount: openCount[v] || 0,
-      openValue: schema.h.openValue ? openValue[v] || 0 : null,
-      orderedYtd: schema.h.totalValue && schema.h.poDate ? ordered[v] || 0 : null,
-      receivedYtd: schema.hasReceipts && recAmt ? received[v] || 0 : null,
-      avgLeadDays: lead[v] != null ? lead[v] : null,
-      pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
-      completeCount: completeN[v] || 0,
-      lineCount: lineN[v] || 0,
-      overdueOpens: dueCol ? overdue[v] || 0 : null,
-    });
+    const v = names[i].vendor;
+    const key = names[i].key;
+    out.push(
+      withTenantField(
+        {
+          vendor: v,
+          openCount: openCount[key] || 0,
+          openValue: schema.h.openValue ? openValue[key] || 0 : null,
+          orderedYtd: schema.h.totalValue && schema.h.poDate ? ordered[key] || 0 : null,
+          receivedYtd: schema.hasReceipts && recAmt ? received[key] || 0 : null,
+          avgLeadDays: lead[key] != null ? lead[key] : null,
+          pctComplete: lineN[key] ? clampRate(completeN[key] || 0, lineN[key]) : null,
+          completeCount: completeN[key] || 0,
+          lineCount: lineN[key] || 0,
+          overdueOpens: dueCol ? overdue[key] || 0 : null,
+        },
+        names[i].tenant,
+        combinedVendors
+      )
+    );
   }
   out.sort(function (a, b) {
     return num(b.openValue) - num(a.openValue);
@@ -1266,7 +1297,7 @@ export async function loadVendors(q) {
   return {
     todos,
     rows: out,
-    catalogs: { vendors: names.slice(), buyers: [], warehouses: [] },
+    catalogs: { vendors: uniqueSorted(names.map(function (n) { return n.vendor; })), buyers: [], warehouses: [] },
     ruleNote: "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos),
   };
 }
@@ -1305,19 +1336,25 @@ export async function loadLateInbound(q) {
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
     const openValue = numOrNull(rows[i].open_value);
-    out.push({
-      poNum: text(rows[i].po_num),
-      vendor: text(rows[i].vendor, "Unknown"),
-      buyer: text(rows[i].buyer),
-      branch: text(rows[i].branch, "Unknown"),
-      whse: text(rows[i].whse, "Unknown"),
-      poDate: isoDay(rows[i].po_date),
-      dueDate: isoDay(rows[i].due_date),
-      totalValue: numOrNull(rows[i].total_value),
-      openValue,
-      status: text(rows[i].status),
-      ageDays: numOrNull(rows[i].age_days),
-    });
+    out.push(
+      withTenantField(
+        {
+          poNum: text(rows[i].po_num),
+          vendor: text(rows[i].vendor, "Unknown"),
+          buyer: text(rows[i].buyer),
+          branch: text(rows[i].branch, "Unknown"),
+          whse: text(rows[i].whse, "Unknown"),
+          poDate: isoDay(rows[i].po_date),
+          dueDate: isoDay(rows[i].due_date),
+          totalValue: numOrNull(rows[i].total_value),
+          openValue,
+          status: text(rows[i].status),
+          ageDays: numOrNull(rows[i].age_days),
+        },
+        tenantTagOf(rows[i]),
+        isCombinedScope(q)
+      )
+    );
   }
 
   let lineRows: any[] = [];
@@ -1328,7 +1365,7 @@ export async function loadLateInbound(q) {
     const ext = dIdent(schema, "ext");
     const prod = dIdent(schema, "prod");
     const lineSql =
-      "SELECT TRIM((" +
+      "SELECT TRIM(d.tenant_id::text) as tenant_tag, TRIM((" +
       dPo +
       ")::text) as po_num, " +
       (prod ? prod + " as prod" : "NULL as prod") +
@@ -1340,7 +1377,7 @@ export async function loadLateInbound(q) {
       dPo +
       ")::text) = TRIM((" +
       hPo +
-      ")::text) WHERE " +
+      ")::text) AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) WHERE " +
       openPred +
       " AND (" +
       latePred +
@@ -1355,7 +1392,7 @@ export async function loadLateInbound(q) {
 
   const linesByPo: Record<string, { qtyOpen: number; ext: number; prods: string[] }> = {};
   for (let i = 0; i < lineRows.length; i++) {
-    const po = text(lineRows[i].po_num);
+    const po = masterKey(tenantTagOf(lineRows[i]), text(lineRows[i].po_num));
     if (!linesByPo[po]) linesByPo[po] = { qtyOpen: 0, ext: 0, prods: [] };
     linesByPo[po].qtyOpen += num(lineRows[i].qty_open);
     linesByPo[po].ext += num(lineRows[i].ext);
@@ -1363,7 +1400,7 @@ export async function loadLateInbound(q) {
     if (prod && linesByPo[po].prods.indexOf(prod) < 0 && linesByPo[po].prods.length < 4) linesByPo[po].prods.push(prod);
   }
   for (let i = 0; i < out.length; i++) {
-    const extra = linesByPo[out[i].poNum];
+    const extra = linesByPo[masterKey(out[i].tenant || tenantTagOf(out[i]), out[i].poNum)];
     out[i].qtyOpen = extra ? extra.qtyOpen : null;
     out[i].openLineValue = extra ? extra.ext : out[i].openValue;
     out[i].products = extra ? extra.prods.join(", ") : "";
@@ -1445,19 +1482,25 @@ export async function loadOrderedPos(q) {
   const poCount = rows[0] ? num(rows[0].po_count) : 0;
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
-    out.push({
-      poNum: text(rows[i].po_num),
-      vendor: text(rows[i].vendor, "Unknown"),
-      buyer: text(rows[i].buyer),
-      branch: text(rows[i].branch, "Unknown"),
-      whse: text(rows[i].whse, "Unknown"),
-      poDate: isoDay(rows[i].po_date),
-      dueDate: isoDay(rows[i].due_date),
-      totalValue: numOrNull(rows[i].total_value),
-      openValue: numOrNull(rows[i].open_value),
-      status: text(rows[i].status),
-      ageDays: numOrNull(rows[i].age_days),
-    });
+    out.push(
+      withTenantField(
+        {
+          poNum: text(rows[i].po_num),
+          vendor: text(rows[i].vendor, "Unknown"),
+          buyer: text(rows[i].buyer),
+          branch: text(rows[i].branch, "Unknown"),
+          whse: text(rows[i].whse, "Unknown"),
+          poDate: isoDay(rows[i].po_date),
+          dueDate: isoDay(rows[i].due_date),
+          totalValue: numOrNull(rows[i].total_value),
+          openValue: numOrNull(rows[i].open_value),
+          status: text(rows[i].status),
+          ageDays: numOrNull(rows[i].age_days),
+        },
+        tenantTagOf(rows[i]),
+        isCombinedScope(q)
+      )
+    );
   }
 
   return {

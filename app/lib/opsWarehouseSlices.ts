@@ -17,7 +17,7 @@ import {
   fillFromStockRate,
 } from "./opsWarehouseCore";
 import type { TenantScope } from "./tenant-scope";
-import { tenantTagsFrom } from "./tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "./tenantScopeQuery";
 
 /**
  * Exception SKUs + aging + catalogs. One MATERIALIZED 90-day BO demand scan
@@ -44,6 +44,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
     sql`
       WITH demand AS MATERIALIZED (
         SELECT
+          TRIM(d.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
           CASE
             WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
@@ -56,6 +57,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         FROM public.nte_invoice_h h
         INNER JOIN public.nte_invoice_d d
           ON d."INVOICE#" = h.invoice_num
+          AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
           AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         WHERE 1=1
@@ -79,10 +81,11 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
               END
             ) = LOWER(${warehouse})
           )
-        GROUP BY 1, 2
+        GROUP BY 1, 2, 3
         HAVING COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) > 0
       )
       SELECT
+        demand.tenant_tag,
         demand.prod,
         demand.warehouse,
         demand.qty_ord,
@@ -95,7 +98,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         COALESCE(NULLIF(TRIM(s.overall_rank), ''), NULLIF(TRIM(s.whse_rank), ''), 'Unranked') as rank
       FROM demand
       LEFT JOIN public.nte_inventory_status s
-        ON TRIM(s.tenant_id::text) = ANY(${tags}::text[])
+        ON TRIM(s.tenant_id::text) = demand.tenant_tag
         AND COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') = demand.prod
         AND CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -106,6 +109,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
     sql`
       WITH aged AS MATERIALIZED (
         SELECT
+          TRIM(d.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
           CASE
             WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
@@ -118,6 +122,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         FROM public.nte_so_d d
         INNER JOIN (
           SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
             h.order_num,
             h.whse,
             CASE
@@ -134,7 +139,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
-        ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
+        ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND h.tenant_tag = TRIM(d.tenant_id::text)
         WHERE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
           AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
           AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
@@ -148,12 +153,13 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
               END
             ) = LOWER(${warehouse})
           )
-        GROUP BY 1, 2, 3, 4
+        GROUP BY 1, 2, 3, 4, 5
         HAVING GREATEST(0, CURRENT_DATE - MAX(h.ord_date)) >= ${AGED_OPEN_DAYS}
         ORDER BY 4 DESC
         LIMIT 80
       )
       SELECT
+        aged.tenant_tag,
         aged.prod,
         aged.warehouse,
         aged.order_num,
@@ -164,7 +170,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0) as on_po
       FROM aged
       LEFT JOIN public.nte_inventory_status s
-        ON TRIM(s.tenant_id::text) = ANY(${tags}::text[])
+        ON TRIM(s.tenant_id::text) = aged.tenant_tag
         AND COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') = aged.prod
         AND CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -199,19 +205,22 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
     `,
   ]);
 
+  const combined = isCombinedScope(q);
   const stock: Record<string, { oh: number; committed: number; onPo: number; avail: number; rank: string }> = {};
-  const demand: { prod: string; warehouse: string; ordered: number; shipped: number; bo: number }[] = [];
+  const demand: { tenant?: string; prod: string; warehouse: string; ordered: number; shipped: number; bo: number }[] = [];
   for (let i = 0; i < demandRows.length; i++) {
+    const tenant = tenantTagOf(demandRows[i]);
     const prod = text(demandRows[i].prod, "Unknown");
     const whse = text(demandRows[i].warehouse, "Unknown");
     demand.push({
+      tenant: tenant || undefined,
       prod: prod,
       warehouse: whse,
       ordered: num(demandRows[i].qty_ord),
       shipped: num(demandRows[i].qty_shp),
       bo: num(demandRows[i].qty_bo),
     });
-    stock[prod + "\t" + whse] = {
+    stock[masterKey(tenant, prod) + "\t" + whse] = {
       oh: num(demandRows[i].oh),
       committed: num(demandRows[i].committed),
       onPo: num(demandRows[i].on_po),
@@ -220,7 +229,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
     };
   }
 
-  const allExceptions = exceptionRows(demand, stock);
+  const allExceptions = exceptionRows(demand, stock, combined);
   const exceptions = allExceptions.slice(0, limit);
 
   const aging: {
@@ -237,7 +246,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
     const oh = num(agedRows[i].oh);
     const avail = num(agedRows[i].avail);
     if (avail > 0 && oh > 0) continue;
-    aging.push({
+    aging.push(withTenantField({
       orderNum: text(agedRows[i].order_num, "Unknown"),
       prod: text(agedRows[i].prod, "Unknown"),
       warehouse: text(agedRows[i].warehouse, "Unknown"),
@@ -246,7 +255,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
       oh: oh,
       avail: avail,
       onPo: num(agedRows[i].on_po),
-    });
+    }, tenantTagOf(agedRows[i]), combined));
   }
 
   return {

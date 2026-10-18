@@ -11,6 +11,7 @@ import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { mapPoDetailLines } from "../../lib/poLineMap";
+import { rowEntityKey, showTenantColumn } from "../../lib/tenantListColumn";
 
 function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -82,11 +83,12 @@ export default function PurchasingOpenPosPage() {
       "border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer" + (query.po === row.poNum ? " bg-m-card" : "");
     rowItems.push(
       <tr
-        key={row.poNum}
+        key={rowEntityKey(row, row.poNum)}
         className={rowClass}
         title="Click for PO lines and receipts"
         onClick={() => setParam("po", row.poNum)}
       >
+        {showTenantColumn(rows) ? <td className="px-4 py-3">{row.tenant}</td> : null}
         <td className="px-4 py-3 text-white">{row.poNum}</td>
         <td className="px-4 py-3">{row.vendor}</td>
         <td className="px-4 py-3">{row.buyer}</td>
@@ -206,6 +208,7 @@ export default function PurchasingOpenPosPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-m-border">
+                {showTenantColumn(rows) ? <th className="px-4 py-3 text-left text-m-text-muted font-medium">Tenant</th> : null}
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">PO</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Buyer</th>

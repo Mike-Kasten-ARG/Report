@@ -22,6 +22,7 @@ import { FilterMultiSelect, FilterSelect, compactMoney, compactQty } from "../..
 import { AsOfStamp } from "../../components/LocalTimestamp";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
+import { drillTenant, tenantListColumns } from "../../lib/tenantListColumn";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -233,6 +234,7 @@ export default function InventoryShortsPage() {
           filename="inventory-shorts"
           pageSize={20}
           columns={[
+            ...tenantListColumns(data?.worst || []),
             { key: "prod", label: "Product" },
             { key: "warehouses", label: "Warehouse" },
             { key: "rank", label: "Overall Rank" },
@@ -249,7 +251,7 @@ export default function InventoryShortsPage() {
             },
           ]}
           data={data?.worst || []}
-          drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod })}
+          drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod, ...drillTenant(row) })}
         />
       </ChartContainer>
 
@@ -258,6 +260,7 @@ export default function InventoryShortsPage() {
           <DataTable
             pageSize={8}
             columns={[
+              ...tenantListColumns(data?.zeroOh || []),
               { key: "prod", label: "Product" },
               { key: "rank", label: "Overall Rank" },
               { key: "vendor", label: "Vendor" },
@@ -266,13 +269,14 @@ export default function InventoryShortsPage() {
               { key: "shortValue", label: "Short $", format: (v) => compactMoney(Number(v || 0)) },
             ]}
             data={data?.zeroOh || []}
-            drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod })}
+            drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod, ...drillTenant(row) })}
           />
         </ChartContainer>
         <ChartContainer title="Below 4 weeks of cover">
           <DataTable
             pageSize={8}
             columns={[
+              ...tenantListColumns(data?.belowCover || []),
               { key: "prod", label: "Product" },
               { key: "rank", label: "Overall Rank" },
               { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
@@ -285,7 +289,7 @@ export default function InventoryShortsPage() {
               { key: "shortQty", label: "Short", format: (v) => compactQty(Number(v || 0)) },
             ]}
             data={data?.belowCover || []}
-            drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod })}
+            drilldown={(row) => ({ dash: "inventory", metric: "cells", product: row.prod, ...drillTenant(row) })}
           />
         </ChartContainer>
       </div>

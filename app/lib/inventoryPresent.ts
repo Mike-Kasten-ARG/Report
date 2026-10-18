@@ -228,7 +228,7 @@ export function slicesWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotR
     for (let w = 0; w < INV_VALUE_WHSE_CODES.length; w++) {
       const code = INV_VALUE_WHSE_CODES[w];
       const warehouse = normalizeWarehouseKey(code);
-      map[prod + "\t" + warehouse] = {
+      map[inventoryValueDedupKey(row) + "\t" + warehouse] = {
         warehouse: warehouse,
         value: moneyCell(row, code, "stock_value"),
         oh: moneyCell(row, code, "oh"),

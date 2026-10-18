@@ -4,11 +4,14 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   attachTenantScope,
+  isCombinedScope,
   masterKey,
   nteTenantAnyLiteral,
   pushNteTenantAny,
   tenantCacheKeyFrom,
+  tenantTagOf,
   tenantTagsFrom,
+  withTenantField,
 } from "./tenantScopeQuery";
 import type { TenantScope } from "./tenant-scope";
 
@@ -119,6 +122,10 @@ test("SQL helpers are fail-closed ANY(tags) fragments", function () {
   assert.deepEqual(params[1], ["yb"]);
   assert.equal(nteTenantAnyLiteral("d", combinedScope()), "TRIM(d.tenant_id::text) = ANY(ARRAY['bf','cpg']::text[])");
   assert.equal(masterKey("cpg", "1001"), "cpg|1001");
+  assert.equal(isCombinedScope(combinedScope()), true);
+  assert.equal(tenantTagOf({ tenant_tag: "bf" }), "bf");
+  assert.deepEqual(withTenantField({ prod: "1" }, "cpg", false), { prod: "1" });
+  assert.deepEqual(withTenantField({ prod: "1" }, "cpg", true), { prod: "1", tenant: "cpg" });
 });
 
 test("CRM predict route uses the server-side 400 Pick one tenant guard", function () {

@@ -9,6 +9,7 @@ import ExportButtons from "../../components/ExportButtons";
 import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+import { rowEntityKey, showTenantColumn } from "../../lib/tenantListColumn";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -85,11 +86,12 @@ export default function PurchasingVendorsPage() {
     const lead = row.avgLeadDays == null ? "—" : Number(row.avgLeadDays).toFixed(1) + "d";
     rowItems.push(
       <tr
-        key={row.vendor}
+        key={rowEntityKey(row, row.vendor)}
         className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
         title="Open this vendor POs"
         onClick={() => openVendor(row.vendor)}
       >
+        {showTenantColumn(rows) ? <td className="px-4 py-3">{row.tenant}</td> : null}
         <td className="px-4 py-3 text-white">{row.vendor}</td>
         <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
         <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
@@ -128,6 +130,7 @@ export default function PurchasingVendorsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-m-border">
+                {showTenantColumn(rows) ? <th className="px-4 py-3 text-left text-m-text-muted font-medium">Tenant</th> : null}
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open POs</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>

@@ -10,6 +10,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { rowEntityKey, showTenantColumn } from "../../lib/tenantListColumn";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -81,11 +82,12 @@ export default function PurchasingLateInboundPage() {
     const openAmt = row.openLineValue != null ? row.openLineValue : row.openValue;
     rowItems.push(
       <tr
-        key={row.poNum}
+        key={rowEntityKey(row, row.poNum)}
         className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
         title="Click for PO detail"
         onClick={() => openPo(row.poNum)}
       >
+        {showTenantColumn(rows) ? <td className="px-4 py-3">{row.tenant}</td> : null}
         <td className="px-4 py-3 text-white">{row.poNum}</td>
         <td className="px-4 py-3">{row.vendor}</td>
         <td className="px-4 py-3">{row.buyer}</td>
@@ -145,6 +147,7 @@ export default function PurchasingLateInboundPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-m-border">
+                {showTenantColumn(rows) ? <th className="px-4 py-3 text-left text-m-text-muted font-medium">Tenant</th> : null}
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">PO</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Vendor</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Buyer</th>

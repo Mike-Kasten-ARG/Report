@@ -24,7 +24,7 @@ import {
   uniqueSorted,
 } from "./returnsQuery";
 import type { TenantScope } from "./tenant-scope";
-import { tenantTagsFrom } from "./tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "./tenantScopeQuery";
 
 function todoNote(_todos: string[]) {
   return "";
@@ -73,6 +73,7 @@ export async function loadReturnsOverview(q) {
   const bundled = await sql`
     WITH lines AS MATERIALIZED (
       SELECT
+        TRIM(h.tenant_id::text) as tenant_tag,
         h.inv_date::date as inv_date,
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
         COALESCE(NULLIF(TRIM(h.cust_num), ''), '') as cust_num,
@@ -88,6 +89,7 @@ export async function loadReturnsOverview(q) {
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
+        AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
@@ -106,7 +108,7 @@ export async function loadReturnsOverview(q) {
         )
         AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
     )
-    SELECT kind, label, n, sales, gp, qty, extra, ident
+    SELECT kind, label, n, sales, gp, qty, extra, ident, tenant
     FROM (
       SELECT
         'kpi'::text as kind,
@@ -116,7 +118,8 @@ export async function loadReturnsOverview(q) {
         COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as gp,
         COALESCE(SUM(ABS(qty)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as qty,
         COALESCE(SUM(ext) FILTER (WHERE qty > 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as extra,
-        ''::text as ident
+        ''::text as ident,
+        ''::text as tenant
       FROM lines
       UNION ALL
       SELECT 'yoy',
@@ -126,24 +129,25 @@ export async function loadReturnsOverview(q) {
         0::numeric,
         0::numeric,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0),
+        ''::text,
         ''::text
       FROM lines
       UNION ALL
       SELECT
         'asof',
         COALESCE(MAX(inv_date)::text, ''),
-        0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, ''::text
+        0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, ''::text, ''::text
       FROM lines
       WHERE ${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date
       UNION ALL
-      SELECT 'monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text
+      SELECT 'monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text, ''::text
       FROM lines
       WHERE qty < 0
         AND inv_date >= ${monthStart}::date
         AND inv_date <= (${monthEnd}::date + INTERVAL '1 month' - INTERVAL '1 day')
       GROUP BY yearmonth
       UNION ALL
-      SELECT 'prior_monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text
+      SELECT 'prior_monthly', yearmonth, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text, ''::text
       FROM lines
       WHERE qty < 0
         AND inv_date >= ${priorStart}::date
@@ -151,19 +155,19 @@ export async function loadReturnsOverview(q) {
       GROUP BY yearmonth
       UNION ALL
       SELECT * FROM (
-        SELECT 'cust'::text, MAX(customer), 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, cust_num
+        SELECT 'cust'::text, MAX(customer), 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, cust_num, tenant_tag
         FROM lines
         WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        GROUP BY cust_num
+        GROUP BY tenant_tag, cust_num
         ORDER BY 4 DESC NULLS LAST
         LIMIT ${TOP_N}
       ) top_cust
       UNION ALL
       SELECT * FROM (
-        SELECT 'prod'::text, product, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text
+        SELECT 'prod'::text, product, 0::numeric, COALESCE(SUM(ABS(ext)), 0), 0::numeric, 0::numeric, 0::numeric, ''::text, tenant_tag
         FROM lines
         WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        GROUP BY product
+        GROUP BY tenant_tag, product
         ORDER BY 4 DESC NULLS LAST
         LIMIT ${TOP_N}
       ) top_prod
@@ -172,33 +176,35 @@ export async function loadReturnsOverview(q) {
         COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
         0::numeric, 0::numeric,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0),
-        cust_num
+        cust_num,
+        tenant_tag
       FROM lines
       WHERE qty < 0
-      GROUP BY cust_num
+      GROUP BY tenant_tag, cust_num
       UNION ALL
       SELECT 'rise_prod', product, 0::numeric,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
         0::numeric, 0::numeric,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0),
-        ''::text
+        ''::text,
+        tenant_tag
       FROM lines
       WHERE qty < 0
-      GROUP BY product
+      GROUP BY tenant_tag, product
       UNION ALL
       SELECT * FROM (
-        SELECT DISTINCT ON (cust_num) 'cust_cat'::text, customer, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, cust_num
+        SELECT DISTINCT ON (tenant_tag, cust_num) 'cust_cat'::text, customer, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, cust_num, tenant_tag
         FROM lines
         WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        ORDER BY cust_num, customer
+        ORDER BY tenant_tag, cust_num, customer
         LIMIT ${CATALOG_MAX}
       ) cust_cat
       UNION ALL
       SELECT * FROM (
-        SELECT DISTINCT ON (product) 'prod_cat'::text, product, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, ''::text
+        SELECT DISTINCT ON (tenant_tag, product) 'prod_cat'::text, product, 0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric, ''::text, tenant_tag
         FROM lines
         WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
-        ORDER BY product
+        ORDER BY tenant_tag, product
         LIMIT ${CATALOG_MAX}
       ) prod_cat
     ) x
@@ -237,19 +243,19 @@ export async function loadReturnsOverview(q) {
     } else if (kind === "prior_monthly") {
       priorMonthlyRows.push({ yearmonth: row.label, return_sales: row.sales });
     } else if (kind === "cust") {
-      topCustRows.push({ label: row.label, value: row.sales, custNum: text(row.ident, "") });
+      topCustRows.push({ label: row.label, value: row.sales, custNum: text(row.ident, ""), tenant: tenantTagOf(row) });
     } else if (kind === "prod") {
-      topProdRows.push({ label: row.label, value: row.sales });
+      topProdRows.push({ label: row.label, value: row.sales, tenant: tenantTagOf(row) });
     } else if (kind === "rise_cust") {
-      riseCustNow.push({ label: row.label, value: row.sales, custNum: text(row.ident, "") });
-      riseCustPrev.push({ label: row.label, value: row.extra, custNum: text(row.ident, "") });
+      riseCustNow.push({ label: row.label, value: row.sales, custNum: text(row.ident, ""), tenant: tenantTagOf(row) });
+      riseCustPrev.push({ label: row.label, value: row.extra, custNum: text(row.ident, ""), tenant: tenantTagOf(row) });
     } else if (kind === "rise_prod") {
-      riseProdNow.push({ label: row.label, value: row.sales });
-      riseProdPrev.push({ label: row.label, value: row.extra });
+      riseProdNow.push({ label: row.label, value: row.sales, tenant: tenantTagOf(row) });
+      riseProdPrev.push({ label: row.label, value: row.extra, tenant: tenantTagOf(row) });
     } else if (kind === "cust_cat") {
-      custCatalog.push({ label: row.label, custNum: text(row.ident, "") });
+      custCatalog.push({ label: row.label, custNum: text(row.ident, ""), tenant: tenantTagOf(row) });
     } else if (kind === "prod_cat") {
-      prodCatalog.push({ label: row.label });
+      prodCatalog.push({ label: row.label, tenant: tenantTagOf(row) });
     }
   }
 
@@ -272,22 +278,26 @@ export async function loadReturnsOverview(q) {
     });
   }
 
+  const combined = isCombinedScope(q);
   function rising(nowRows: any[], prevRows: any[], hrefKind: string) {
     const prev: Record<string, number> = {};
-    for (let i = 0; i < prevRows.length; i++) prev[String(prevRows[i].label)] = num(prevRows[i].value);
+    for (let i = 0; i < prevRows.length; i++) {
+      prev[masterKey(text(prevRows[i].tenant, ""), text(prevRows[i].custNum, "") || text(prevRows[i].label, ""))] = num(prevRows[i].value);
+    }
     const out = [];
     for (let i = 0; i < nowRows.length; i++) {
       const label = text(nowRows[i].label, "");
       const custNum = text(nowRows[i].custNum, "");
+      const tenant = text(nowRows[i].tenant, "");
       const nowVal = num(nowRows[i].value);
-      const prevVal = prev[label] || 0;
+      const prevVal = prev[masterKey(tenant, custNum || label)] || 0;
       if (!label || !(nowVal > 0) || !(nowVal > prevVal) || !(nowVal >= 250)) continue;
       const href =
         hrefKind === "customer"
           ? "/returns-dash/lines?customer=" + encodeURIComponent(label)
           : "/returns-dash/lines?product=" + encodeURIComponent(label);
-      out.push({
-        id: hrefKind + "-" + (custNum || label),
+      out.push(withTenantField({
+        id: hrefKind + "-" + (tenant ? tenant + "-" : "") + (custNum || label),
         title: label,
         custNum: hrefKind === "customer" ? custNum : undefined,
         detail:
@@ -299,7 +309,7 @@ export async function loadReturnsOverview(q) {
           q.vsLabel,
         href,
         value: nowVal - prevVal,
-      });
+      }, tenant, combined));
     }
     out.sort((a, b) => b.value - a.value);
     return out.slice(0, 4);
@@ -313,29 +323,37 @@ export async function loadReturnsOverview(q) {
 
   const topCustomers = [];
   for (let i = 0; i < topCustRows.length; i++) {
-    topCustomers.push({
-      label: text(topCustRows[i].label, "Unknown"),
-      value: num(topCustRows[i].value),
-      custNum: text(topCustRows[i].custNum, ""),
-    });
+    topCustomers.push(
+      withTenantField(
+        {
+          label: text(topCustRows[i].label, "Unknown"),
+          value: num(topCustRows[i].value),
+          custNum: text(topCustRows[i].custNum, ""),
+        },
+        topCustRows[i].tenant,
+        combined
+      )
+    );
   }
   const customerPairs = [];
   const pairSeen: Record<string, true> = {};
-  function rememberPair(custNum: unknown, name: unknown) {
+  function rememberPair(custNum: unknown, name: unknown, tenant?: unknown) {
     const numKey = text(custNum, "");
     const nm = text(name, "");
     if (!numKey && !nm) return;
-    const k = numKey.toLowerCase() + "\0" + nm.toLowerCase();
+    const k = masterKey(text(tenant, ""), numKey.toLowerCase() + "\0" + nm.toLowerCase());
     if (pairSeen[k]) return;
     pairSeen[k] = true;
-    customerPairs.push({ custNum: numKey, name: nm, customer: nm });
+    customerPairs.push(withTenantField({ custNum: numKey, name: nm, customer: nm }, tenant, combined));
   }
-  for (let i = 0; i < custCatalog.length; i++) rememberPair(custCatalog[i].custNum, custCatalog[i].label);
-  for (let i = 0; i < topCustRows.length; i++) rememberPair(topCustRows[i].custNum, topCustRows[i].label);
-  for (let i = 0; i < attention.length; i++) rememberPair(attention[i].custNum, attention[i].title);
+  for (let i = 0; i < custCatalog.length; i++) rememberPair(custCatalog[i].custNum, custCatalog[i].label, custCatalog[i].tenant);
+  for (let i = 0; i < topCustRows.length; i++) rememberPair(topCustRows[i].custNum, topCustRows[i].label, topCustRows[i].tenant);
+  for (let i = 0; i < attention.length; i++) rememberPair(attention[i].custNum, attention[i].title, attention[i].tenant);
   const topProducts = [];
   for (let i = 0; i < topProdRows.length; i++) {
-    topProducts.push({ label: text(topProdRows[i].label, "Unknown"), value: num(topProdRows[i].value) });
+    topProducts.push(
+      withTenantField({ label: text(topProdRows[i].label, "Unknown"), value: num(topProdRows[i].value) }, topProdRows[i].tenant, combined)
+    );
   }
 
   const asOf = isoDay(asOfRows[0]?.as_of) || q.kpiEnd;
@@ -446,6 +464,7 @@ export async function loadReturnLines(
     `,
     sql`
       SELECT
+        TRIM(h.tenant_id::text) as tenant_tag,
         h.invoice_num,
         h.inv_date,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
@@ -477,6 +496,7 @@ export async function loadReturnLines(
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
+        AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
@@ -510,10 +530,11 @@ export async function loadReturnLines(
     `,
   ]);
 
+  const combined = isCombinedScope(q);
   const mapped = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    mapped.push({
+    mapped.push(withTenantField({
       invoice: text(r.invoice_num, ""),
       date: isoDay(r.inv_date),
       customer: text(r.customer, "Unknown"),
@@ -527,7 +548,7 @@ export async function loadReturnLines(
       absQty: num(r.abs_qty),
       sales: num(r.sales),
       gp: num(r.gp),
-    });
+    }, tenantTagOf(r), combined));
   }
   const sorted = sortRows(mapped, q.sort);
   const skipCatalogs = !!(options && options.skipCatalogs);
@@ -541,6 +562,7 @@ export async function loadReturnLines(
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
+        AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
@@ -559,6 +581,7 @@ export async function loadReturnLines(
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
+        AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
@@ -619,8 +642,9 @@ export async function loadReturnCustomers(q) {
   const tags = tenantTagsFrom(q);
   const rows = await sql`
     SELECT
-      COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
-      MAX(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) as cust_num,
+      TRIM(h.tenant_id::text) as tenant_tag,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as customer,
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), '') as cust_num,
       COUNT(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN 1 END) as line_count,
       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_qty,
       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) as return_sales,
@@ -644,17 +668,18 @@ export async function loadReturnCustomers(q) {
           OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer})
         )
       AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-    GROUP BY 1
+    GROUP BY 1, 3
     HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) > 0
     ORDER BY return_sales DESC NULLS LAST
     LIMIT ${ROLLUP_ROW_MAX}
   `;
+  const combined = isCombinedScope(q);
   const mapped = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const returnSales = num(r.return_sales);
     const sales = num(r.sales);
-    mapped.push({
+    mapped.push(withTenantField({
       customer: text(r.customer, "Unknown"),
       custNum: text(r.cust_num, ""),
       lineCount: num(r.line_count),
@@ -663,7 +688,7 @@ export async function loadReturnCustomers(q) {
       sales,
       pctOfSales: clampRate(returnSales, sales),
       lastReturn: isoDay(r.last_return),
-    });
+    }, tenantTagOf(r), combined));
   }
   const catalogs = { customers: uniqueSorted(mapped.map((r) => r.customer)), products: [] as string[] };
   return { catalogs, qtyColumn: "QTY.SHP", rows: mapped };
@@ -674,6 +699,7 @@ export async function loadReturnProducts(q) {
   const tags = tenantTagsFrom(q);
   const rows = await sql`
     SELECT
+      TRIM(d.tenant_id::text) as tenant_tag,
       COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
       MAX(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) as prod_desc,
       MAX(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), '')) as product_line,
@@ -699,17 +725,18 @@ export async function loadReturnProducts(q) {
           OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer})
         )
       AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-    GROUP BY 1
+    GROUP BY 1, 2
     HAVING COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)) ELSE 0 END), 0) > 0
     ORDER BY return_sales DESC NULLS LAST
     LIMIT ${ROLLUP_ROW_MAX}
   `;
+  const combined = isCombinedScope(q);
   const mapped = [];
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     const returnSales = num(r.return_sales);
     const sales = num(r.sales);
-    mapped.push({
+    mapped.push(withTenantField({
       product: text(r.product, "Unknown"),
       prodDesc: text(r.prod_desc, ""),
       productLine: text(r.product_line, ""),
@@ -718,7 +745,7 @@ export async function loadReturnProducts(q) {
       returnSales,
       sales,
       pctOfSales: clampRate(returnSales, sales),
-    });
+    }, tenantTagOf(r), combined));
   }
   return {
     catalogs: { customers: [] as string[], products: uniqueSorted(mapped.map((r) => r.product)) },

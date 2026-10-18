@@ -6,6 +6,7 @@ import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from 
 import type { Prediction, PredictContext } from "./types";
 import type { TenantScope } from "../tenant-scope";
 import { tenantTagsFrom } from "../tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -70,7 +71,7 @@ export function customerCollectionsFromRows(
       makePrediction({
         type: "collections",
         typeLabel: "Collections risk",
-        subjectKey: cust || name,
+        subjectKey: isCombinedScope(ctx) ? masterKey(tenantTagOf(row), cust || name) : cust || name,
         title: "Forecast collections risk · " + name,
         forecast:
           name +
@@ -121,6 +122,7 @@ export async function predictCollections(
     const sql = getSql();
     const rows = await sql`
     SELECT
+      x.tenant_tag,
       x.cust,
       x.name,
       x.open_ar,
@@ -130,6 +132,7 @@ export async function predictCollections(
       x.aged_91
     FROM (
       SELECT
+        ar.tenant_tag,
         COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
         MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown')) as name,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as open_ar,
@@ -155,6 +158,7 @@ export async function predictCollections(
         END), 0) as aged_91
       FROM (
         SELECT
+          TRIM(ar.tenant_id::text) as tenant_tag,
           ar.cust_num,
           ar.shipto,
           ar.slsmn,
@@ -185,11 +189,12 @@ export async function predictCollections(
       ) ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+        AND TRIM(h.tenant_id::text) = ar.tenant_tag
         AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
         AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-      GROUP BY 1
+      GROUP BY 1, 2
     ) x
     WHERE x.open_ar > 0
     ORDER BY x.aged_61 DESC, x.overdue DESC

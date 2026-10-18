@@ -1,5 +1,6 @@
 // @ts-nocheck
-import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
+import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productEntityKey, productRollup } from "./inventoryLib";
+import { isCombinedScope, withTenantField } from "./tenantScopeQuery";
 import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
 import { skuInventoryRatios } from "./inventoryRatios";
 import { compareNullableNumber, normalizeWeekIso } from "./inventoryPresent";
@@ -30,7 +31,14 @@ function cloneQuery(q: InventoryQuery): InventoryQuery {
     vendors: q.vendors.slice(),
     demand: q.demand,
     valueAnalysis: q.valueAnalysis,
+    companyTag: q.companyTag,
+    tenantScope: q.tenantScope,
   };
+}
+
+function columnsWithTenant(columns: DrillColumn[], combined: boolean): DrillColumn[] {
+  if (!combined) return columns;
+  return [{ key: "tenant", label: "Tenant" }].concat(columns);
 }
 
 function grainFor(metric: string, week: string | null): Grain {
@@ -97,10 +105,10 @@ function demandFields(product: { demandType: string; avgWeekly: number; peakWeek
   };
 }
 
-function productView(row: RollupRow) {
+function productView(row: RollupRow, combined: boolean) {
   const demand = demandFields(row);
   const ratios = skuInventoryRatios({ sales12w: row.revenue12w, gp12w: row.gp12w, inventoryValue: row.value });
-  return {
+  return withTenantField({
     prod: row.prod,
     warehouses: row.warehouses.join(", ") || "none",
     rank: row.overallRank,
@@ -133,10 +141,11 @@ function productView(row: RollupRow) {
     shortValue: row.shortValue,
     weeksCover: row.weeksCover,
     atRisk: row.atRisk,
-  };
+  }, row.tenant, combined);
 }
 
 function cellView(cell: {
+  tenant?: string;
   prod: string;
   warehouse: string;
   oh: number;
@@ -149,9 +158,9 @@ function cellView(cell: {
   avail: number;
   whseRank: string;
   overallRank: string;
-}, product: { productLine: string; vendor: string; overallRank: string; demandType: string; avgWeekly: number; peakWeekly: number; weeksSold: number } | undefined) {
+}, product: { productLine: string; vendor: string; overallRank: string; demandType: string; avgWeekly: number; peakWeekly: number; weeksSold: number } | undefined, combined: boolean) {
   const demand = demandFields(product);
-  return {
+  return withTenantField({
     prod: cell.prod,
     warehouse: cell.warehouse,
     rank: product && product.overallRank ? product.overallRank : cell.overallRank || cell.whseRank || "Unranked",
@@ -172,7 +181,7 @@ function cellView(cell: {
     committed: cell.committed,
     avail: cell.avail,
     weeksCover: demand.avgWeekly > 0 ? cell.oh / demand.avgWeekly : null,
-  };
+  }, cell.tenant, combined);
 }
 
 type DrillColumn = { key: string; label: string; format?: string };
@@ -311,8 +320,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     rolled = rolled.filter((row) => row.overallRank === "A" && row.atRisk);
   }
 
+  const combined = isCombinedScope(incomingQ) || isCombinedScope(companyTag);
   const prodSet: Record<string, boolean> = {};
-  for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
+  for (let i = 0; i < rolled.length; i++) prodSet[productEntityKey(rolled[i])] = true;
 
   const filters: string[] = [];
   if (q.products.length) {
@@ -349,11 +359,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     let sales = 0;
     for (let i = 0; i < bundle.weekly.length; i++) {
       const point = bundle.weekly[i];
-      if (!prodSet[point.prod]) continue;
+      if (!prodSet[productEntityKey(point)]) continue;
       if (week && normalizeWeekIso(point.week) !== normalizeWeekIso(week)) continue;
-      const product = meta[point.prod];
+      const product = meta[productEntityKey(point)];
       const demand = demandFields(product);
-      weeklyRows.push({
+      weeklyRows.push(withTenantField({
         prod: point.prod,
         week: point.week,
         units: point.units,
@@ -366,7 +376,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
         peakWeekly: demand.peakWeekly,
         weeksSold: demand.weeksSold,
         demandRule: demand.demandRule,
-      });
+      }, point.tenant, combined));
       units += point.units;
       sales += point.sales;
     }
@@ -384,7 +394,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
       amountFormat: "money",
       gpFormat: "number",
       totals: { rows: totalRows, revenue: sales, gp: units },
-      columns: WEEKLY_COLUMNS,
+      columns: columnsWithTenant(WEEKLY_COLUMNS, combined),
       rows: rows,
       page: page,
       pageSize: pageSize,
@@ -399,8 +409,8 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     let oh = 0;
     for (let i = 0; i < filtered.cells.length; i++) {
       const cell = filtered.cells[i];
-      if (!prodSet[cell.prod]) continue;
-      const view = cellView(cell, meta[cell.prod]);
+      if (!prodSet[productEntityKey(cell)]) continue;
+      const view = cellView(cell, meta[productEntityKey(cell)], combined);
       cellRows.push(view);
       value += view.value;
       oh += view.oh;
@@ -418,7 +428,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
       amountFormat: "money",
       gpFormat: "number",
       totals: { rows: totalRows, revenue: value, gp: oh },
-      columns: CELL_COLUMNS,
+      columns: columnsWithTenant(CELL_COLUMNS, combined),
       rows: cellRows.slice(offset, offset + pageSize),
       page: page,
       pageSize: pageSize,
@@ -426,7 +436,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     };
   }
 
-  const views = rolled.map(productView);
+  const views = rolled.map((row) => productView(row, combined));
   const gmroiMetric =
     metric === "gmroi" ||
     metric === "periodGmroi" ||
@@ -471,7 +481,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     amountFormat: "money",
     gpFormat: gmroiMetric ? "money" : "number",
     totals: { rows: totalRows, revenue: amount, gp: qty },
-    columns: PRODUCT_COLUMNS,
+    columns: columnsWithTenant(PRODUCT_COLUMNS, combined),
     rows: views.slice(offset, offset + pageSize),
     page: page,
     pageSize: pageSize,

@@ -80,3 +80,27 @@ export function nteTenantAnyLiteral(alias: string, q: TenantScopedQuery | Tenant
 export function masterKey(tenantTag: string, code: string): string {
   return String(tenantTag || "").trim() + "|" + String(code || "").trim();
 }
+
+export function scopeModeFrom(q: TenantScopedQuery | TenantScope | string | null | undefined): "combined" | "single" {
+  if (typeof q === "string") return "single";
+  const scope = asScope(q) || (q && asScope((q as TenantScopedQuery).tenantScope));
+  if (scope) return scope.mode;
+  return "single";
+}
+
+export function isCombinedScope(q: TenantScopedQuery | TenantScope | string | null | undefined): boolean {
+  return scopeModeFrom(q) === "combined";
+}
+
+export function tenantTagOf(row: { tenant?: unknown; tenant_tag?: unknown; tenant_id?: unknown; companyTag?: unknown } | null | undefined): string {
+  if (!row) return "";
+  return String(row.tenant || row.tenant_tag || row.tenant_id || row.companyTag || "").trim();
+}
+
+/** Attach `tenant` only in combined mode. Single-tenant objects stay unchanged. */
+export function withTenantField<T extends object>(row: T, tenant: unknown, combined: boolean): T {
+  if (!combined) return row;
+  const tag = String(tenant == null ? "" : tenant).trim();
+  if (!tag) return row;
+  return Object.assign({}, row, { tenant: tag });
+}

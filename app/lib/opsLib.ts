@@ -17,7 +17,7 @@ import {
   type OpsQuery,
 } from "./opsQuery";
 import type { TenantScope } from "./tenant-scope";
-import { tenantTagsFrom } from "./tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "./tenantScopeQuery";
 
 export type OpsCatalogs = {
   warehouses: string[];
@@ -59,7 +59,7 @@ export async function loadOpsCatalogs(q: OpsQuery): Promise<OpsCatalogs> {
           ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
         END as label
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -210,7 +210,7 @@ export async function loadBackorders(q: OpsQuery) {
         END as warehouse,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -237,10 +237,11 @@ export async function loadBackorders(q: OpsQuery) {
     `,
     sql`
       SELECT
+        TRIM(d.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -260,7 +261,7 @@ export async function loadBackorders(q: OpsQuery) {
             END
           ) = LOWER(${warehouse})
         )
-      GROUP BY 1
+      GROUP BY 1, 2
       HAVING COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) > 0
       ORDER BY qty_bo DESC
       LIMIT 40
@@ -271,7 +272,7 @@ export async function loadBackorders(q: OpsQuery) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -297,6 +298,7 @@ export async function loadBackorders(q: OpsQuery) {
     `,
     sql`
       SELECT
+        TRIM(d.tenant_id::text) as tenant_tag,
         NULLIF(TRIM(d."ORDER#"), '') as order_num,
         COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as prod,
@@ -322,6 +324,7 @@ export async function loadBackorders(q: OpsQuery) {
       FROM public.nte_so_d d
       INNER JOIN (
         SELECT
+          TRIM(h.tenant_id::text) as tenant_tag,
           h.order_num,
           h.cname,
           h.name,
@@ -346,7 +349,7 @@ export async function loadBackorders(q: OpsQuery) {
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
-      ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
+      ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND h.tenant_tag = TRIM(d.tenant_id::text)
       WHERE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
@@ -377,9 +380,16 @@ export async function loadBackorders(q: OpsQuery) {
     loadOpsCatalogsLite(q),
   ]);
 
-  const prodSlices: { label: string; value: number }[] = [];
+  const combined = isCombinedScope(q);
+  const prodSlices: { label: string; value: number; tenant?: string }[] = [];
   for (let i = 0; i < prodRows.length; i++) {
-    prodSlices.push({ label: text(prodRows[i].prod, "Unknown"), value: num(prodRows[i].qty_bo) });
+    prodSlices.push(
+      withTenantField(
+        { label: text(prodRows[i].prod, "Unknown"), value: num(prodRows[i].qty_bo) },
+        tenantTagOf(prodRows[i]),
+        combined
+      )
+    );
   }
 
   const boByMonth: { yearmonth: string; bo: number }[] = [];
@@ -407,21 +417,27 @@ export async function loadBackorders(q: OpsQuery) {
   let totalQty = 0;
   let totalMatching = 0;
   for (let i = 0; i < openRows.length; i++) {
-    const row = {
-      orderNum: text(openRows[i].order_num, "Unknown"),
-      customer: text(openRows[i].customer, "Unknown"),
-      prod: text(openRows[i].prod, "Unknown"),
-      warehouse: text(openRows[i].warehouse, "Unknown"),
-      writer: text(openRows[i].writer, "Unknown"),
-      branch: text(openRows[i].branch, "Unknown"),
-      date: isoDay(openRows[i].ord_date),
-      orderAge: num(openRows[i].order_age),
-      qtyBo: num(openRows[i].qty_bo),
-      openAmt: num(openRows[i].open_amt),
-    };
+    const tenant = tenantTagOf(openRows[i]);
+    const row = withTenantField(
+      {
+        orderNum: text(openRows[i].order_num, "Unknown"),
+        customer: text(openRows[i].customer, "Unknown"),
+        prod: text(openRows[i].prod, "Unknown"),
+        warehouse: text(openRows[i].warehouse, "Unknown"),
+        writer: text(openRows[i].writer, "Unknown"),
+        branch: text(openRows[i].branch, "Unknown"),
+        date: isoDay(openRows[i].ord_date),
+        orderAge: num(openRows[i].order_age),
+        qtyBo: num(openRows[i].qty_bo),
+        openAmt: num(openRows[i].open_amt),
+      },
+      tenant,
+      combined
+    );
     openOrders.push(row);
-    if (!orderSeen[row.orderNum]) {
-      orderSeen[row.orderNum] = true;
+    const orderKey = masterKey(tenant, row.orderNum);
+    if (!orderSeen[orderKey]) {
+      orderSeen[orderKey] = true;
       uniqueOrders += 1;
     }
     totalAge += row.orderAge;
@@ -510,7 +526,7 @@ export async function loadWriters(q: OpsQuery) {
         COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
         COUNT(*)::numeric as lines
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -542,7 +558,7 @@ export async function loadWriters(q: OpsQuery) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_ord
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -677,6 +693,7 @@ export async function loadCycleTimes(q: OpsQuery) {
     sql`
       WITH dated AS (
         SELECT
+          TRIM(h.tenant_id::text) as tenant_tag,
           NULLIF(TRIM(h.invoice_num), '') as invoice_num,
           COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), NULLIF(TRIM(h.invoice_num), ''), 'Unknown') as customer,
           COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
@@ -739,6 +756,7 @@ export async function loadCycleTimes(q: OpsQuery) {
       ),
       cycled AS (
         SELECT
+          tenant_tag,
           invoice_num,
           customer,
           writer,
@@ -746,6 +764,7 @@ export async function loadCycleTimes(q: OpsQuery) {
           ABS(inv_day - ship_day)::numeric as cycle_days
         FROM (
           SELECT
+            tenant_tag,
             invoice_num,
             customer,
             writer,
@@ -791,7 +810,7 @@ export async function loadCycleTimes(q: OpsQuery) {
         (
           SELECT COALESCE(json_agg(l), '[]'::json)
           FROM (
-            SELECT invoice_num as order_num, customer, writer, warehouse, cycle_days
+            SELECT tenant_tag, invoice_num as order_num, customer, writer, warehouse, cycle_days
             FROM cycled
             WHERE cycle_days > 0 AND cycle_days <= ${CYCLE_TYPICAL_MAX}
             ORDER BY cycle_days DESC, invoice_num
@@ -801,7 +820,7 @@ export async function loadCycleTimes(q: OpsQuery) {
         (
           SELECT COALESCE(json_agg(o), '[]'::json)
           FROM (
-            SELECT invoice_num as order_num, customer, writer, warehouse, cycle_days
+            SELECT tenant_tag, invoice_num as order_num, customer, writer, warehouse, cycle_days
             FROM cycled
             WHERE cycle_days > ${CYCLE_TYPICAL_MAX}
             ORDER BY cycle_days DESC, invoice_num
@@ -815,7 +834,7 @@ export async function loadCycleTimes(q: OpsQuery) {
         TO_CHAR(h.inv_date::date, 'YYYY-MM') as yearmonth,
         COUNT(*)::numeric as lines
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
@@ -857,25 +876,38 @@ export async function loadCycleTimes(q: OpsQuery) {
     histogram.push({ label: label, value: binMap[label] || 0 });
   }
 
-  const largest: { orderNum: string; customer: string; writer: string; warehouse: string; days: number }[] = [];
+  const combined = isCombinedScope(q);
+  const largest: { orderNum: string; customer: string; writer: string; warehouse: string; days: number; tenant?: string }[] = [];
   for (let i = 0; i < typicalRows.length; i++) {
-    largest.push({
-      orderNum: text(typicalRows[i].order_num, "Unknown"),
-      customer: text(typicalRows[i].customer, "Unknown"),
-      writer: text(typicalRows[i].writer, "Unknown"),
-      warehouse: text(typicalRows[i].warehouse, "Unknown"),
-      days: num(typicalRows[i].cycle_days),
-    });
+    largest.push(
+      withTenantField(
+        {
+          orderNum: text(typicalRows[i].order_num, "Unknown"),
+          customer: text(typicalRows[i].customer, "Unknown"),
+          writer: text(typicalRows[i].writer, "Unknown"),
+          warehouse: text(typicalRows[i].warehouse, "Unknown"),
+          days: num(typicalRows[i].cycle_days),
+        },
+        tenantTagOf(typicalRows[i]),
+        combined
+      )
+    );
   }
-  const outliers: { orderNum: string; customer: string; writer: string; warehouse: string; days: number }[] = [];
+  const outliers: { orderNum: string; customer: string; writer: string; warehouse: string; days: number; tenant?: string }[] = [];
   for (let i = 0; i < outlierRows.length; i++) {
-    outliers.push({
-      orderNum: text(outlierRows[i].order_num, "Unknown"),
-      customer: text(outlierRows[i].customer, "Unknown"),
-      writer: text(outlierRows[i].writer, "Unknown"),
-      warehouse: text(outlierRows[i].warehouse, "Unknown"),
-      days: num(outlierRows[i].cycle_days),
-    });
+    outliers.push(
+      withTenantField(
+        {
+          orderNum: text(outlierRows[i].order_num, "Unknown"),
+          customer: text(outlierRows[i].customer, "Unknown"),
+          writer: text(outlierRows[i].writer, "Unknown"),
+          warehouse: text(outlierRows[i].warehouse, "Unknown"),
+          days: num(outlierRows[i].cycle_days),
+        },
+        tenantTagOf(outlierRows[i]),
+        combined
+      )
+    );
   }
 
   const typicalAvg = num(pack.typical_avg);

@@ -23,6 +23,7 @@ import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { fmtDio, fmtGmPct, fmtTurns } from "../../lib/inventoryRatios";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { drillTenant, tenantListColumns } from "../../lib/tenantListColumn";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -155,6 +156,7 @@ export default function InventoryGmroiPage() {
   }
 
   const skuCols = [
+    ...tenantListColumns(data?.topGmroi || data?.lowGmroi || []),
     { key: "prod", label: "Product" },
     { key: "rank", label: "Overall Rank" },
     { key: "vendor", label: "Vendor" },
@@ -415,7 +417,7 @@ export default function InventoryGmroiPage() {
           pageSize={12}
           columns={skuCols}
           data={tableRows(data?.topGmroi || [])}
-          drilldown={(row) => ({ dash: "inventory", metric: "gmroi", product: row.prod })}
+          drilldown={(row) => ({ dash: "inventory", metric: "gmroi", product: row.prod, ...drillTenant(row) })}
         />
       </ChartContainer>
 
@@ -425,7 +427,7 @@ export default function InventoryGmroiPage() {
             pageSize={12}
             columns={skuCols}
             data={tableRows(data?.lowGmroi || [])}
-            drilldown={(row) => ({ dash: "inventory", metric: "gmroi", product: row.prod })}
+            drilldown={(row) => ({ dash: "inventory", metric: "gmroi", product: row.prod, ...drillTenant(row) })}
           />
         </ChartContainer>
       </div>

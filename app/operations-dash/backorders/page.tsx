@@ -18,6 +18,7 @@ import OpsFilters from "../../components/OpsFilters";
 import { compactMoney, compactQty, clip } from "../../components/OpenOrderControls";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { drillTenant, tenantListColumns } from "../../lib/tenantListColumn";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -209,6 +210,7 @@ export default function OpsBackordersPage() {
             key={needle}
             pageSize={15}
             columns={[
+              ...tenantListColumns(openRows),
               { key: "orderNum", label: "Order #" },
               { key: "customer", label: "Customer" },
               { key: "prod", label: "Product" },
@@ -222,7 +224,7 @@ export default function OpsBackordersPage() {
             data={openRows}
             drilldown={(row) =>
               row.orderNum && row.orderNum !== "Unknown"
-                ? { dash: "orders", metric: "lines", order: row.orderNum, status: "Back Order" }
+                ? { dash: "orders", metric: "lines", order: row.orderNum, status: "Back Order", ...drillTenant(row) }
                 : null
             }
           />

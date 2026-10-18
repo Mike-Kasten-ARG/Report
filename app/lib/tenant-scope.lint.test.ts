@@ -36,6 +36,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/lib/inventoryLib.ts",
   "app/lib/inventoryOverviewCore.ts",
   "app/lib/inventoryQuery.ts",
+  "app/lib/loadInventoryDrilldown.ts",
   "app/lib/opsLib.ts",
   "app/lib/opsOverviewCore.ts",
   "app/lib/opsOverviewSlices.ts",
