@@ -23,6 +23,7 @@ import {
   trendLabel,
   uniqueSorted,
 } from "./purchasingQuery";
+import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
 function todoNote(_todos: string[]) {
@@ -757,53 +758,22 @@ async function loadPoDetail(schema, po: string, q) {
   let lines: any[] = [];
   if (schema.hasDetail && schema.d.poNum) {
     const dPo = dIdent(schema, "poNum");
-    const prod = dIdent(schema, "prod");
-    const desc = dIdent(schema, "prodDesc");
-    const qtyOrd = dIdent(schema, "qtyOrd");
-    const qtyRcv = dIdent(schema, "qtyRcv");
-    const qtyOpen = dIdent(schema, "qtyOpen");
-    const price = dIdent(schema, "price");
-    const ext = dIdent(schema, "ext");
-    const whse = dIdent(schema, "whse");
-    const complete = dIdent(schema, "complete");
+    const sourceCols = pickPoLineSourceColumns(schema.dCols || []);
+    const select = sourceCols.length
+      ? sourceCols.map(function (col) {
+          return "d." + qi(col) + " as " + qi(col);
+        }).join(", ")
+      : "NULL as prod";
     const lineSql =
       "SELECT " +
-      (prod ? prod + " as prod" : "NULL as prod") +
-      ", " +
-      (desc ? desc + " as prod_desc" : "NULL as prod_desc") +
-      ", " +
-      (qtyOrd ? sqlMoney(qtyOrd) : "NULL") +
-      " as qty_ord, " +
-      (qtyRcv ? sqlMoney(qtyRcv) : "NULL") +
-      " as qty_rcv, " +
-      (qtyOpen ? sqlMoney(qtyOpen) : "NULL") +
-      " as qty_open, " +
-      (price ? sqlMoney(price) : "NULL") +
-      " as price, " +
-      (ext ? sqlMoney(ext) : "NULL") +
-      " as ext, " +
-      (whse ? sqlWhse(whse) : "NULL") +
-      " as whse, " +
-      (complete ? complete + " as complete" : "NULL as complete") +
+      select +
       " FROM public.nte_po_d d WHERE TRIM((" +
       dPo +
       ")::text) = TRIM($1)" +
       tenantAnd("d", q) +
       " LIMIT 500";
     const lineRows = await runSql(lineSql, [po]);
-    for (let i = 0; i < lineRows.length; i++) {
-      lines.push({
-        prod: text(lineRows[i].prod),
-        prodDesc: text(lineRows[i].prod_desc),
-        qtyOrd: numOrNull(lineRows[i].qty_ord),
-        qtyRcv: numOrNull(lineRows[i].qty_rcv),
-        qtyOpen: numOrNull(lineRows[i].qty_open),
-        price: numOrNull(lineRows[i].price),
-        ext: numOrNull(lineRows[i].ext),
-        whse: text(lineRows[i].whse),
-        complete: text(lineRows[i].complete),
-      });
-    }
+    lines = mapPoDetailLines(lineRows, { whse: header && header.whse });
   } else {
     todos.push("TODO(backend): nte_po_d missing; PO lines unavailable.");
   }
