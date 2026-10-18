@@ -29,7 +29,7 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { periodizeBudgetLines } from "./glBudget/allocate";
-import { GL_INSUFFICIENT_DATA } from "./glScope";
+import { GL_INSUFFICIENT_DATA } from "./glCopy";
 import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";

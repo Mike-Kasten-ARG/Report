@@ -14,7 +14,8 @@ import {
   type BucketKindSeen,
   type GlPeriod,
 } from "./glLib";
-import { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA, requireGlRead, requireGlWrite } from "./glScope";
+import { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
+import { requireGlRead, requireGlWrite } from "./glScope";
 import { defaultBsLayout, defaultPlLayout } from "./glStatement";
 import {
   packageBudgetEmptyLinesMessage,
@@ -254,9 +255,11 @@ test("budget vs actual copy is insufficient data when there is no budget", funct
 test("COA banner text is exact and shown from every GL page layout", function () {
   assert.equal(GL_ALIGN_BANNER, "GLs do not align please use single tenant");
   const banner = read("app/components/GlAlignBanner.tsx");
+  const copy = read("app/lib/glCopy.ts");
   const layout = read("app/gl-dash/layout.tsx");
   const alignRoute = read("app/api/gl/alignment/route.ts");
-  assert.match(banner, /GLs do not align please use single tenant/);
+  assert.match(copy, /GLs do not align please use single tenant/);
+  assert.match(banner, /GL_ALIGN_BANNER/);
   assert.match(layout, /GlAlignBanner/);
   assert.match(alignRoute, /requireGlRead/);
   assert.match(alignRoute, /loadCoaAlignment/);

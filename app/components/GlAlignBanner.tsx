@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { GL_ALIGN_BANNER } from "../lib/glCopy";
 import { useGlQuery } from "../lib/useGlQuery";
-
-const BANNER = "GLs do not align please use single tenant";
 
 export default function GlAlignBanner() {
   const query = useGlQuery();
@@ -18,8 +17,8 @@ export default function GlAlignBanner() {
         })
         .then(function (data) {
           if (cancelled) return;
-          const text = data && (data.glAlignBanner || (data.glsAlign === false ? BANNER : null));
-          setBanner(text ? BANNER : null);
+          const show = !!(data && (data.glAlignBanner || data.glsAlign === false));
+          setBanner(show ? GL_ALIGN_BANNER : null);
         })
         .catch(function () {
           if (!cancelled) setBanner(null);

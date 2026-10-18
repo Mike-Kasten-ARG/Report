@@ -1,6 +1,6 @@
 import { getSql } from "./db";
 import { yoyYearWindow } from "./years";
-import { requireGlTenantTags, type GlLoadScope } from "./glScope";
+import type { GlLoadScope } from "./glScope";
 import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 
 // Coder 2 (GL Budgets): after import / budget-settings writes, call
@@ -239,7 +239,10 @@ export function glYearPair(selectedYear: number | null, available: number[]) {
 }
 
 export async function loadGlPeriods(year: number | null, yearSpan = 2, scope: GlLoadScope) {
-  const tags = requireGlTenantTags(scope);
+  const tags = scope && Array.isArray(scope.tenantTags) ? scope.tenantTags.filter(Boolean) : [];
+  if (!tags.length) {
+    throw new Error("Tenant scope is empty");
+  }
   const cacheKey = runtimeCacheKey(["gl-periods", scope.cacheKey, year == null ? "" : String(year), yearSpan]);
   return runtimeCacheGetOrLoad(cacheKey, function () {
     return loadGlPeriodsUncached(year, yearSpan, tags);

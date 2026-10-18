@@ -111,7 +111,7 @@ test("package budget picker prefers the active version and honors budgetId", fun
   assert.equal(missing.reason, packageBudgetNotFoundMessage("nope", 2026));
   const none = pickPackageBudget([otherYear], 2026, null);
   assert.equal(none.selected, null);
-  assert.match(none.reason || "", /No stored budget/);
+  assert.equal(none.reason, "insufficient data");
   assert.doesNotMatch(none.reason || "", /\$125000|invented 4000/);
 });
 

@@ -16,9 +16,9 @@ import {
   type TenantScope,
 } from "./tenant-scope";
 import { TenantAuthError, type SessionTenant } from "./auth/sessionTenant";
+import { GL_ALIGN_BANNER } from "./glCopy";
 
-export const GL_ALIGN_BANNER = "GLs do not align please use single tenant";
-export const GL_INSUFFICIENT_DATA = "insufficient data";
+export { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
 
 export type GlLoadScope = {
   tenantTags: string[];

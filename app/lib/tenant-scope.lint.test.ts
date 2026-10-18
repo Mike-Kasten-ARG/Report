@@ -9,6 +9,7 @@ import { join, relative } from "node:path";
  * are protected by the legacy fail-closed (400 Pick one tenant).
  */
 export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
+  "app/lib/glCopy.ts",
   "app/lib/glScope.ts",
   "app/lib/glCoaAlign.ts",
   "app/lib/glLib.ts",

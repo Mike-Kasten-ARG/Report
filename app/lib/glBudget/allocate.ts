@@ -26,6 +26,8 @@
  * Empty / non-finite / $0 annual → no period lines (not a silent $0).
  */
 
+import { GL_INSUFFICIENT_DATA } from "../glCopy";
+
 export const FISCAL_PERIODS_PER_YEAR = 12;
 
 function padPeriod(n: number) {
@@ -318,5 +320,5 @@ export function periodizeBudgetLines(
 export function budgetEmptyMessage(kind: "empty" | "insufficient", budgetName?: string | null) {
   void kind;
   void budgetName;
-  return "insufficient data";
+  return GL_INSUFFICIENT_DATA;
 }
