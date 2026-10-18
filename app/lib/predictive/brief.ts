@@ -43,12 +43,25 @@ export function applyPredictionsToBrief(brief: MorningBrief, predictions: Predic
     drivers: drivers.slice(0, 3),
     actions: actions.slice(0, 3),
   };
+  const subject = top.subject;
+  const kind = subject && subject.kind ? String(subject.kind) : "";
+  const customerId =
+    kind === "customer" || kind === "account" || kind === "customer-line"
+      ? String(subject && subject.key ? String(subject.key).split("|")[0] : "").trim()
+      : "";
+  const accountName = kind === "customer-line"
+    ? String(subject && subject.name ? subject.name : "").split(" · ")[0]
+    : kind === "customer" || kind === "account"
+      ? String(subject && subject.name ? subject.name : "")
+      : "";
   return {
     health: next.health,
     headline: next.headline,
     drivers: next.drivers,
     actions: next.actions,
     text: formatMorningBriefText(next),
+    nteCustomerId: customerId || null,
+    accountName: accountName || null,
   };
 }
 
