@@ -21,6 +21,7 @@ import {
   overlayFilterOption,
   overlayPhone,
   overlayProductLine,
+  overlayProductLinePickerLabel,
   isDemoSalesmanDisplayName,
   overlaySalesmanCode,
   overlaySalesmanName,
@@ -36,6 +37,7 @@ import {
   overlayTenantLeadIn,
   overlayVendorName,
 } from "./overlay";
+import { overlayProductLineAlias } from "./productLineAlias";
 import { formatWhyDownNarrative } from "../bi/whyDown";
 import { makePrediction } from "../predictive/format";
 import {
@@ -412,7 +414,7 @@ test("Filters group summary overlays tenant name while Demo is on", function () 
   const filters = readFileSync(join(process.cwd(), "app/components/SidebarFilters.tsx"), "utf8");
   assert.match(filters, /tenantOptionLabel\(currentTenant, demoMode, selectedTenantId\)/);
   assert.match(filters, /demoMode\s*\?\s*DEMO_COMPANY_NAME/);
-  assert.match(filters, /demoMode \? selectedProductLines\.map\(overlayProductLine\)/);
+  assert.match(filters, /dimensionChipLabels\(selectedProductLines, productLineOptions, demoMode, overlayProductLinePickerLabel\)/);
 });
 
 test("BI home destination subtitle overlays Mike's Supply House while Demo is on", function () {
@@ -447,8 +449,8 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.notEqual(overlayProductLine("EATON"), "EATON");
   assert.notEqual(overlayProductLine("LITTELFUSE"), overlayProductLine("MCAL"));
   assert.equal(overlayFilterOption("Vendor", "3M"), overlayVendorName("3M"));
-  assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLine("EATON"));
-  assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLine("APELIO"));
+  assert.equal(overlayFilterOption("Product Line", "EATON"), overlayProductLinePickerLabel("EATON"));
+  assert.equal(overlayFilterOption("Price Group", "APELIO"), overlayProductLinePickerLabel("APELIO"));
   assert.equal(overlayFilterOption("Customer", "A ELECTRICAL SUPPLY CORP"), overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
   assert.equal(overlayFilterOption("Writer", "CHAIM KLEIN"), overlaySalesmanName("CHAIM KLEIN"));
   assert.equal(overlayFilterOption("Buyer", "Pat"), overlaySalesmanName("Pat"));
@@ -484,12 +486,12 @@ test("emails, phones, vendors, SKU prefixes, and softness labels overlay", funct
   assert.equal(payload.opportunity.name.indexOf("ANY BREAKERS"), -1);
   assert.equal(payload.opportunity.name.indexOf("NET POWER"), -1);
   assert.equal(payload.softness.topDownLine.label, overlayProductLine("EATON"));
-  assert.equal(payload.softness.topDownLine.productLine, overlayProductLine("EATON"));
+  assert.equal(payload.softness.topDownLine.productLine, overlayProductLineAlias("EATON"));
   assert.equal(payload.softness.reason.indexOf("EATON"), -1);
   assert.match(payload.softness.reason, /\$12\.3K/);
 });
 
-test("product-line filter lists keep real values and overlay display labels", function () {
+test("product-line filter lists alias values and overlay display labels", function () {
   const payload = applyDemoOverlay({
     productLines: ["3M", "ABB", "EATON REBA", "LITTELFUSE"],
     priceGroups: ["APELIO"],
@@ -497,19 +499,25 @@ test("product-line filter lists keep real values and overlay display labels", fu
     vendors: ["EATONCORPORATION", "ELECTROCABLESUSA"],
     selectedVendor: "EATONCORPORATION",
   });
-  assert.equal(payload.selectedProductLine, "3M");
+  assert.equal(payload.selectedProductLine, overlayProductLineAlias("3M"));
+  assert.notEqual(payload.selectedProductLine, "3M");
   assert.equal(payload.selectedVendor, "EATONCORPORATION");
   assert.deepEqual(payload.vendors, ["EATONCORPORATION", "ELECTROCABLESUSA"]);
   assert.equal(payload.productLines.length, 4);
-  assert.equal(payload.productLines[0].value, "3M");
-  assert.equal(payload.productLines[0].label, overlayProductLine("3M"));
+  assert.equal(payload.productLines[0].value, overlayProductLineAlias("3M"));
+  assert.notEqual(payload.productLines[0].value, "3M");
+  assert.equal(payload.productLines[0].label, overlayProductLinePickerLabel("3M"));
   assert.notEqual(payload.productLines[0].label, "3M");
-  assert.equal(payload.productLines[2].value, "EATON REBA");
-  assert.equal(payload.productLines[2].label, overlayProductLine("EATON REBA"));
+  assert.ok(payload.productLines[0].label.indexOf(overlayProductLine("3M")) >= 0);
+  assert.ok(payload.productLines[0].label.indexOf(overlayProductLineAlias("3M")) >= 0);
+  assert.equal(payload.productLines[2].value, overlayProductLineAlias("EATON REBA"));
+  assert.equal(payload.productLines[2].label, overlayProductLinePickerLabel("EATON REBA"));
   assert.equal(payload.productLines[2].label.indexOf("EATON"), -1);
-  assert.equal(payload.priceGroups[0].value, "APELIO");
-  assert.equal(payload.priceGroups[0].label, overlayProductLine("APELIO"));
-  assert.equal(payload.productLines[1].value, "ABB");
+  assert.equal(payload.productLines[2].value.indexOf("EATON"), -1);
+  assert.equal(payload.priceGroups[0].value, overlayProductLineAlias("APELIO"));
+  assert.equal(payload.priceGroups[0].label, overlayProductLinePickerLabel("APELIO"));
+  assert.equal(payload.productLines[1].value, overlayProductLineAlias("ABB"));
+  assert.notEqual(payload.productLines[1].value, "ABB");
   assert.notEqual(payload.productLines[1].label, "ABB");
 });
 
@@ -536,7 +544,7 @@ test("purchasing top-vendor chart labels overlay; dollars stay real", function (
   assert.equal(payload.kpis.openPoValue, 257400.5);
 });
 
-test("product-line chooser and 360 identity overlay names and keep ids", function () {
+test("product-line chooser and 360 identity overlay names and alias ids", function () {
   const payload = applyDemoOverlay({
     productLines: [
       { id: "SIEMENS", name: "SIEMENS" },
@@ -545,15 +553,36 @@ test("product-line chooser and 360 identity overlay names and keep ids", functio
     selectedProductLine: "SIEMENS",
     identity: { name: "SIEMENS", letter: "B", letterLabel: "Watch", score: 72, skus: 12, customers: 4 },
   });
-  assert.equal(payload.selectedProductLine, "SIEMENS");
-  assert.equal(payload.productLines[0].id, "SIEMENS");
-  assert.equal(payload.productLines[0].name, overlayProductLine("SIEMENS"));
+  assert.equal(payload.selectedProductLine, overlayProductLineAlias("SIEMENS"));
+  assert.notEqual(payload.selectedProductLine, "SIEMENS");
+  assert.equal(payload.productLines[0].id, overlayProductLineAlias("SIEMENS"));
+  assert.notEqual(payload.productLines[0].id, "SIEMENS");
+  assert.equal(payload.productLines[0].name, overlayProductLinePickerLabel("SIEMENS"));
   assert.notEqual(payload.productLines[0].name, "SIEMENS");
-  assert.equal(payload.productLines[1].id, "HUBBELL");
-  assert.equal(payload.productLines[1].name, overlayProductLine("HUBBELL"));
+  assert.equal(payload.productLines[1].id, overlayProductLineAlias("HUBBELL"));
+  assert.equal(payload.productLines[1].name, overlayProductLinePickerLabel("HUBBELL"));
   assert.equal(payload.identity.name, overlayProductLine("SIEMENS"));
   assert.equal(payload.identity.letter, "B");
   assert.equal(payload.identity.score, 72);
+});
+
+test("Demo invoice lines and hrefs alias product-line codes", function () {
+  const payload = applyDemoOverlay({
+    rows: [{ prodLine: "3M", productLine: "ABB", qty: 4, ext: 120 }],
+    hrefs: {
+      invoices: "/invoice-dash/drilldown?productLine=COPPERWELD&line=CEMENTEX&priceGroup=AMAZON",
+    },
+  });
+  assert.equal(payload.rows[0].prodLine, overlayProductLineAlias("3M"));
+  assert.equal(payload.rows[0].productLine, overlayProductLineAlias("ABB"));
+  assert.equal(payload.rows[0].qty, 4);
+  assert.equal(payload.rows[0].ext, 120);
+  assert.equal(payload.hrefs.invoices.indexOf("COPPERWELD"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("CEMENTEX"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("AMAZON"), -1);
+  assert.equal(payload.hrefs.invoices.indexOf("productLine=" + overlayProductLineAlias("COPPERWELD")) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("line=" + overlayProductLineAlias("CEMENTEX")) >= 0, true);
+  assert.equal(payload.hrefs.invoices.indexOf("priceGroup=" + overlayProductLineAlias("AMAZON")) >= 0, true);
 });
 
 test("meeting Brief payload overlays account name in headline and text", function () {
