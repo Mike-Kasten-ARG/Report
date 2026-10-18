@@ -8,8 +8,10 @@ import {
   demoDealTitle,
   demoHash,
   demoSisterCompanyName,
+  isCustomerIdentityKind,
   isDemoCompanyDisplayName,
   isDemoSalesmanDisplayName,
+  isLedgerOrCompanyKey,
   looksLikeCustNum,
   withCustomerAliasBindings,
 } from "./aliases";
@@ -20,8 +22,10 @@ export {
   demoAlias,
   demoCustomerAlias,
   demoHash,
+  isCustomerIdentityKind,
   isDemoCompanyDisplayName,
   isDemoSalesmanDisplayName,
+  isLedgerOrCompanyKey,
   normalizeAliasKey,
 } from "./aliases";
 
@@ -534,7 +538,14 @@ function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unkn
 }
 
 function customerStableId(obj: Record<string, unknown>): string {
-  return (
+  const kind = str(obj.kind);
+  if (kind && !isCustomerIdentityKind(kind)) return "";
+  const nested =
+    obj.subject && typeof obj.subject === "object" && !Array.isArray(obj.subject)
+      ? str((obj.subject as Record<string, unknown>).kind)
+      : "";
+  if (nested && !isCustomerIdentityKind(nested)) return "";
+  const explicit =
     str(obj.nteCustomerId) ||
     str(obj.nte_customer_id) ||
     str(obj.customerId) ||
@@ -552,9 +563,12 @@ function customerStableId(obj: Record<string, unknown>): string {
     str(obj.account_cust_num) ||
     str(obj.accountId) ||
     str(obj.accountNumber) ||
-    str(obj.account_number) ||
-    (str(obj.id).indexOf("customer-") === 0 || str(obj.id).indexOf("product-") === 0 ? "" : str(obj.id))
-  );
+    str(obj.account_number);
+  if (explicit) return isLedgerOrCompanyKey(explicit) ? "" : explicit;
+  const id = str(obj.id);
+  if (!id || isLedgerOrCompanyKey(id)) return "";
+  if (id.indexOf("customer-") === 0 || id.indexOf("product-") === 0) return "";
+  return looksLikeCustNum(id) ? id : "";
 }
 
 function isCustomerish(obj: Record<string, unknown>): boolean {
@@ -933,8 +947,10 @@ function predictionCustomerId(obj: Record<string, unknown>): string {
 function predictionAccountName(obj: Record<string, unknown>): string {
   const subject = predictionSubject(obj);
   if (!subject) return "";
+  const kind = str(subject.kind);
+  if (!isCustomerIdentityKind(kind)) return "";
   const raw = str(subject.name);
-  if (str(subject.kind) === "customer-line") {
+  if (kind === "customer-line") {
     const sep = " · ";
     const at = raw.indexOf(sep);
     return at >= 0 ? raw.slice(0, at) : raw;

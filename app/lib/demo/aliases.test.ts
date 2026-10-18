@@ -7,6 +7,8 @@ import {
   demoAlias,
   demoCustomerAlias,
   demoHash,
+  isCustomerIdentityKind,
+  isLedgerOrCompanyKey,
   normalizeAliasKey,
   withCustomerAliasBindings,
 } from "./aliases";
@@ -24,6 +26,33 @@ test("demoAlias is stable per kind+key and distinct across kinds", function () {
   assert.notEqual(demoAlias("customer", "0000189"), demoAlias("vendor", "0000189"));
   assert.notEqual(demoAlias("salesman", "H"), demoAlias("customer", "H"));
   assert.match(demoAlias("productLine", "WIRE"), /^[A-Z]+$/);
+});
+
+test("ledger and company subjects are not customer identities", function () {
+  assert.equal(isCustomerIdentityKind("customer"), true);
+  assert.equal(isCustomerIdentityKind("account"), true);
+  assert.equal(isCustomerIdentityKind("customer-line"), true);
+  assert.equal(isCustomerIdentityKind("ledger"), false);
+  assert.equal(isCustomerIdentityKind("company"), false);
+  assert.equal(isLedgerOrCompanyKey("collections:open-ar"), true);
+  assert.equal(isLedgerOrCompanyKey("open-ar"), true);
+  assert.equal(isLedgerOrCompanyKey("Open AR"), true);
+  assert.equal(isLedgerOrCompanyKey("0000189"), false);
+  assert.equal(demoAlias("customer", "collections:open-ar"), "collections:open-ar");
+  assert.equal(demoCustomerAlias("Open AR"), "Open AR");
+  assert.notEqual(demoCustomerAlias("0000189"), "0000189");
+
+  const payload = applyDemoOverlay({
+    items: [
+      { id: "collections:open-ar", kind: "ledger", name: "Open AR", title: "Open AR watch" },
+      { subject: { kind: "ledger", key: "open-ar", name: "Open AR" }, title: "Ledger Open AR" },
+    ],
+  });
+  assert.equal(payload.items[0].id, "collections:open-ar");
+  assert.equal(payload.items[0].name, "Open AR");
+  assert.equal(payload.items[0].title.indexOf("Open AR") >= 0, true);
+  assert.equal(payload.items[1].subject.name, "Open AR");
+  assert.equal(payload.items[1].title.indexOf("Open AR") >= 0, true);
 });
 
 test("demoCustomerAlias maps cust_num and the real name to the same alias", function () {

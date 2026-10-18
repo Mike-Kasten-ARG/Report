@@ -777,7 +777,10 @@ test("shared overdue collections and brief AR fields overlay without leaking cus
 
   const company = payload.predictionGroups[0].items[0];
   assert.equal(company.subject.kind, "ledger");
+  assert.equal(company.subject.key, "open-ar");
   assert.equal(company.subject.name, "Open AR");
+  assert.equal(company.forecast.indexOf("Open AR") >= 0, true);
+  assert.equal(company.title.toLowerCase().indexOf("open ar") >= 0, true);
   assert.equal(company.metrics.overdue, 5610000);
   assert.equal(company.title.indexOf(realName), -1);
   assert.equal(company.forecast.indexOf(realName), -1);

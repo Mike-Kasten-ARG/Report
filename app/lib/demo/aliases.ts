@@ -17,6 +17,8 @@
  * - `collectCustomerAliasBindings(data)` / `withCustomerAliasBindings(bindings, fn)`
  *   — harvest (cust_num, name) pairs from a payload so free-text uses the same alias
  * - `applyCustomerAliasMentions(text, opts?)` — replace bound real names in prose
+ * - `isCustomerIdentityKind(kind)` — customer / account / customer-line only
+ * - `isLedgerOrCompanyKey(value)` — skip ledger/company ids such as collections:open-ar
  * - `isDemoCompanyDisplayName` / `isDemoSalesmanDisplayName` — already-overlaid guards
  *
  * Tenant is optional. Default customer hashes stay `cust:` + cust_num so existing
@@ -181,8 +183,27 @@ export function looksLikeCustNum(value: unknown): boolean {
   if (!v) return false;
   if (/^\d+$/.test(v)) return true;
   if (/^[A-Za-z]?\d+[A-Za-z]?$/.test(v)) return true;
-  if (v.length <= 6 && !/\s/.test(v)) return true;
   return false;
+}
+
+const CUSTOMER_IDENTITY_KINDS: Record<string, true> = {
+  customer: true,
+  account: true,
+  "customer-line": true,
+};
+
+/** Only these prediction/subject kinds are customer identities. Ledger/company are not. */
+export function isCustomerIdentityKind(kind: unknown): boolean {
+  return !!CUSTOMER_IDENTITY_KINDS[str(kind)];
+}
+
+/** Book/ledger ids such as `collections:open-ar` or `open-ar` — never hash as a customer. */
+export function isLedgerOrCompanyKey(value: unknown): boolean {
+  const v = str(value);
+  if (!v) return false;
+  if (/^(collections|ledger|company)[:/]/i.test(v)) return true;
+  const n = normalizeAliasKey(v);
+  return n === "open-ar" || n === "open ar";
 }
 
 function kindPrefix(kind: string): string {
@@ -243,10 +264,13 @@ function rememberCustomerPair(out: CustomerAliasBindings, custNum: unknown, name
   const nm = str(name);
   if (!num || !looksLikeCustNum(num)) return;
   if (!nm || looksLikeCustNum(nm) || nm.length < 3) return;
+  if (isLedgerOrCompanyKey(num) || isLedgerOrCompanyKey(nm)) return;
   const nameKey = normalizeAliasKey(nm);
   const numKey = normalizeAliasKey(num);
   if (!nameKey || !numKey) return;
   if (isDemoCompanyDisplayName(nm)) return;
+  const lower = nameKey;
+  if (lower === "unknown" || lower === "all" || lower === "open ar") return;
   if (!out.nameToCust[nameKey]) {
     out.nameToCust[nameKey] = numKey;
     if (!out.rawNames) out.rawNames = [];
@@ -301,9 +325,23 @@ function pickCustNumFromRecord(obj: Record<string, unknown>): string {
 function pickNameFromRecord(obj: Record<string, unknown>): string {
   for (let i = 0; i < CUST_NAME_FIELDS.length; i++) {
     const v = str(obj[CUST_NAME_FIELDS[i]]);
-    if (v && !looksLikeCustNum(v) && v.length >= 3) return v;
+    if (v && !looksLikeCustNum(v) && v.length >= 3 && !isLedgerOrCompanyKey(v)) return v;
+  }
+  const customer = str(obj.customer);
+  if (customer && !looksLikeCustNum(customer) && customer.length >= 3 && !isLedgerOrCompanyKey(customer)) {
+    return customer;
   }
   return "";
+}
+
+function recordIdentityKind(obj: Record<string, unknown>): string {
+  const own = str(obj.kind);
+  if (own) return own;
+  const nested =
+    obj.subject && typeof obj.subject === "object" && !Array.isArray(obj.subject)
+      ? (obj.subject as Record<string, unknown>)
+      : null;
+  return nested ? str(nested.kind) : "";
 }
 
 /**
@@ -321,9 +359,31 @@ export function collectCustomerAliasBindings(
   }
   if (typeof data !== "object") return out;
   const obj = data as Record<string, unknown>;
-  const num = pickCustNumFromRecord(obj);
-  const name = pickNameFromRecord(obj);
-  if (num && name) rememberCustomerPair(out, num, name);
+  const kind = recordIdentityKind(obj);
+  const nested =
+    obj.subject && typeof obj.subject === "object" && !Array.isArray(obj.subject)
+      ? (obj.subject as Record<string, unknown>)
+      : isCustomerIdentityKind(obj.kind)
+        ? obj
+        : null;
+  if (nested && isCustomerIdentityKind(nested.kind)) {
+    const key = str(nested.key);
+    const nm = str(nested.name);
+    if (str(nested.kind) === "customer-line") {
+      const pipe = key.indexOf("|");
+      const cust = pipe >= 0 ? key.slice(0, pipe) : key;
+      const sep = " · ";
+      const at = nm.indexOf(sep);
+      rememberCustomerPair(out, cust, at >= 0 ? nm.slice(0, at) : nm);
+    } else {
+      rememberCustomerPair(out, key, nm);
+    }
+  }
+  if (!kind || isCustomerIdentityKind(kind)) {
+    const num = pickCustNumFromRecord(obj);
+    const name = pickNameFromRecord(obj);
+    if (num && name) rememberCustomerPair(out, num, name);
+  }
   const keys = Object.keys(obj);
   for (let i = 0; i < keys.length; i++) collectCustomerAliasBindings(obj[keys[i]], out);
   return out;
@@ -378,6 +438,13 @@ export function demoAlias(kind: DemoAliasKind, key: string, opts?: DemoAliasOpts
   const rawKey = str(key);
   const k = normalizeAliasKey(kind) || "unknown";
   if (k === "customer") {
+    if (
+      isLedgerOrCompanyKey(rawKey) ||
+      isLedgerOrCompanyKey(opts && opts.custNum) ||
+      isLedgerOrCompanyKey(opts && opts.name)
+    ) {
+      return rawKey || str(opts && opts.name);
+    }
     if (rawKey && isDemoCompanyDisplayName(rawKey)) return rawKey;
     const canonical = canonicalCustomerAliasKey(rawKey || str(opts && opts.custNum) || str(opts && opts.name), opts);
     return renderCompanyLabel(demoHash(hashSeed("customer", canonical, opts && opts.tenant)));
@@ -394,6 +461,9 @@ export function demoAlias(kind: DemoAliasKind, key: string, opts?: DemoAliasOpts
  */
 export function demoCustomerAlias(key: string, opts?: DemoAliasOpts): string {
   const raw = str(key);
+  if (isLedgerOrCompanyKey(raw) || isLedgerOrCompanyKey(opts && opts.custNum) || isLedgerOrCompanyKey(opts && opts.name)) {
+    return raw || str(opts && opts.name);
+  }
   if (raw && isDemoCompanyDisplayName(raw)) return raw;
   const num = opts && opts.custNum ? str(opts.custNum) : looksLikeCustNum(raw) ? raw : "";
   const name = opts && opts.name ? str(opts.name) : !looksLikeCustNum(raw) ? raw : "";
@@ -418,7 +488,7 @@ export function applyCustomerAliasMentions(
   const replacements: Array<{ raw: string; fake: string }> = [];
   const account = str(opts && opts.accountName);
   const custId = str(opts && opts.custNum);
-  if (account && account.length >= 3 && !looksLikeCustNum(account)) {
+  if (account && account.length >= 3 && !looksLikeCustNum(account) && !isLedgerOrCompanyKey(account) && !isLedgerOrCompanyKey(custId)) {
     replacements.push({
       raw: account,
       fake: demoCustomerAlias(custId || account, {
