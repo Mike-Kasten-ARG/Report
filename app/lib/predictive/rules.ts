@@ -84,25 +84,8 @@ export function isLocationImbalance(row: ImbalanceInput) {
   return share >= 0.7 && thin;
 }
 
-export type ChurnInput = {
-  daysSinceLast: number;
-  prior90Sales: number;
-  last90Sales: number;
-  ytd: number;
-  lytd: number;
-};
-
-export function churnScore(row: ChurnInput) {
-  if (!(row.prior90Sales > 0 || row.lytd > 0)) return 0;
-  if (!(row.daysSinceLast >= 45)) return 0;
-  let score = 40;
-  if (row.daysSinceLast >= 90) score += 25;
-  else if (row.daysSinceLast >= 60) score += 15;
-  if (row.last90Sales <= 0 && row.prior90Sales > 0) score += 20;
-  if (row.lytd > 0 && row.ytd < row.lytd * 0.7) score += 15;
-  if (row.lytd > 0 && row.ytd <= 0) score += 10;
-  return clampScore(score);
-}
+export type { ChurnInput } from "./churn";
+export { churnScore } from "./churn";
 
 export type BuyGapInput = {
   invoices: number;
