@@ -830,7 +830,7 @@ test("disguised Returns customer filter value maps back to the real name", funct
 
 test("Demo 360 dated invoice drills keep real cust keys and from/to", function () {
   const real = "M.R. ELECTRIC";
-  const cust = "0002381";
+  const cust = "0000189";
   const href =
     "/invoice-dash/drilldown?metric=invoices&cust=" +
     cust +
@@ -895,7 +895,7 @@ test("Quotes ranked customer rows overlay names; option string arrays stay real 
 
 test("name dictionary rewrites sibling free-text; Coder 1 stamp stays id-based", function () {
   const real = "M.R. ELECTRIC";
-  const cust = "0002381";
+  const cust = "0000189";
   const disguised = overlayCustomerName(cust);
   const input = {
     mikeBrief: {

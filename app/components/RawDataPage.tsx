@@ -90,6 +90,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         key: col.key,
         label: col.label,
         format: (v: any) => formatCell(col.format, v),
+        total: col.total,
       })),
     [data]
   );
@@ -170,20 +171,40 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
-          <p className="text-xs text-m-text-muted">Rows</p>
-          <p className="text-xl font-bold text-white">{Number(totalRows).toLocaleString("en-US")}</p>
+          <p className="text-xs text-m-text-muted">{data?.dash === "purchasing" ? "Line count" : "Rows"}</p>
+          <p className="text-xl font-bold text-white">
+            {Number(data?.dash === "purchasing" ? data?.totals?.lineCount ?? totalRows : totalRows).toLocaleString(
+              "en-US"
+            )}
+          </p>
         </div>
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
           <p className="text-xs text-m-text-muted">
-            {data?.amountLabel
-              ? humanizeFieldLabel(data.amountLabel)
-              : data?.grain === "lines"
-                ? "Line Amount / Sales"
-                : "Merchandise Amount"}
+            {data?.dash === "purchasing"
+              ? data?.amountLabel || "Total $"
+              : data?.amountLabel
+                ? humanizeFieldLabel(data.amountLabel)
+                : data?.grain === "lines"
+                  ? "Line Amount / Sales"
+                  : "Merchandise Amount"}
           </p>
           <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>
-        {data?.grain !== "lines" || data?.dash === "orders" || data?.dash === "quotes" || data?.dash === "ar-open" || data?.dash === "ar-paid" || data?.dash === "ap-open" || data?.dash === "ap-paid" || data?.dash === "inventory" ? (
+        {data?.dash === "purchasing" || data?.hideGp ? (
+          <div className="bg-m-card rounded-lg p-4 border border-m-border">
+            <p className="text-xs text-m-text-muted">POs</p>
+            <p className="text-xl font-bold text-white">
+              {Number(data?.totals?.poCount || 0).toLocaleString("en-US")}
+            </p>
+          </div>
+        ) : data?.grain !== "lines" ||
+          data?.dash === "orders" ||
+          data?.dash === "quotes" ||
+          data?.dash === "ar-open" ||
+          data?.dash === "ar-paid" ||
+          data?.dash === "ap-open" ||
+          data?.dash === "ap-paid" ||
+          data?.dash === "inventory" ? (
           <div className="bg-m-card rounded-lg p-4 border border-m-border">
             <p className="text-xs text-m-text-muted">{data?.gpLabel || "GP $"}</p>
             <p className="text-xl font-bold text-white">{formatTotal(data?.gpFormat, data?.totals?.gp)}</p>

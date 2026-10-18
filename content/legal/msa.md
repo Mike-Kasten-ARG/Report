@@ -2,42 +2,17 @@
 **Product:** AskMike.AI (askmike.tools)  
 **Provider:** AskMike.AI, an MCubed company  
 **Contact:** info@mcubedbi.net  
-**Status:** Outline and terms for counsel hardening  
 
 ---
 
 ## Purpose
 
-This document is a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI. It is intended for review and revision by qualified counsel before any customer execution.
-
----
-
-## Outline (for counsel navigation)
-
-1. Definitions  
-2. Scope of Services; Order Forms  
-3. Access and Use Rights; Restrictions  
-4. Customer Responsibilities  
-5. Fees, Invoicing, Taxes (placeholder)  
-6. Intellectual Property  
-7. Confidentiality  
-8. Data Protection (cross-reference to DPA)  
-9. Artificial Intelligence / Model Features (high-level; see AI one-pager)  
-10. Warranties and Disclaimers  
-11. Indemnification  
-12. Limitation of Liability  
-13. Term and Termination  
-14. Suspension  
-15. Publicity  
-16. Export / Sanctions (placeholder)  
-17. Injunctive Relief  
-18. General Provisions  
-19. Order of Precedence  
+This document is a B2B SaaS Master Service Agreement for Ask Mike / AskMike.AI.
 
 **Schedules / Attachments (referenced):**  
 - Order Form / Statement of Work  
-- Data Processing Addendum (DPA.md)  
-- Subprocessors list (SUBPROCESSORS.md)
+- [Data Processing Addendum](/legal/dpa)  
+- [Subprocessors](/legal/subprocessors)
 
 ---
 
@@ -87,7 +62,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 2.2 **Order Forms.** Each Order Form is incorporated into this Agreement. If Customer’s procurement forms conflict with this Agreement, this Agreement controls unless the Order Form expressly states otherwise and is signed by both Parties.
 
-2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause as specified by counsel.
+2.3 **Changes.** Provider may modify the Services (including features, UI, and integrations) provided such modifications do not materially degrade core subscribed functionality during a paid term. Material adverse changes may be addressed via notice and, where required by the Order Form, Customer’s termination rights for convenience or for cause.
 
 2.4 **Beta / Preview.** Features labeled alpha, beta, preview, or experimental are provided **AS IS**, may be withdrawn at any time, and may be excluded from uptime or support commitments.
 
@@ -119,17 +94,17 @@ Each a “**Party**” and together the “**Parties**.”
 
 ---
 
-## 5. Fees, Invoicing, Taxes (PLACEHOLDER)
+## 5. Fees, Invoicing, Taxes
 
-5.1 **Fees.** Customer will pay fees set forth in the Order Form. [PLACEHOLDER — pricing model: subscription / usage / seats — to be inserted.]
+5.1 **Fees.** Customer will pay fees set forth in the Order Form.
 
-5.2 **Invoicing.** Unless otherwise stated, fees are invoiced [annually / monthly] in advance and due within [Net 30] days of invoice date. Late amounts may accrue interest at [1.5% per month] or the maximum allowed by law, whichever is less.
+5.2 **Invoicing.** Unless otherwise stated, fees are invoiced in advance. Late amounts may accrue interest at the maximum allowed by law.
 
 5.3 **Taxes.** Fees exclude taxes. Customer is responsible for applicable sales, use, VAT, and similar taxes (excluding taxes based on Provider’s net income).
 
 5.4 **No refunds.** Except as expressly stated (e.g., termination for Provider uncured material breach), fees are non-refundable.
 
-5.5 **Fee changes.** Provider may change fees upon renewal with at least [30/60] days’ prior notice.
+5.5 **Fee changes.** Provider may change fees upon renewal with prior notice.
 
 ---
 
@@ -143,7 +118,7 @@ Each a “**Party**” and together the “**Parties**.”
 
 6.4 **AI Outputs.** Subject to third-party model provider terms and Customer’s compliance with this Agreement, Provider does not claim ownership of outputs generated uniquely for Customer from Customer’s prompts solely by virtue of generation; however, outputs may not be unique and similar outputs may be provided to others. Customer is responsible for reviewing AI outputs before reliance.
 
-6.5 **No training claim in this MSA.** Any statements about whether Customer Data is used to train third-party models are addressed in the AI data-processing one-pager and vendor policies, not as a warranty in this Agreement unless expressly added after verification. [Do not insert ZDR/MAM warranties until confirmed.]
+6.5 **No training claim in this MSA.** Any statements about whether Customer Data is used to train third-party models are addressed in the [AI data processing](/legal/ai-data) page and vendor policies, not as a warranty in this Agreement unless expressly added after verification. This Agreement does not warrant Zero Data Retention or Modified Abuse Monitoring.
 
 ---
 
@@ -155,23 +130,23 @@ Each a “**Party**” and together the “**Parties**.”
 
 7.3 **Obligations.** Recipient will: (a) use Confidential Information only to perform under this Agreement; (b) protect it with at least reasonable care; (c) not disclose it except to employees, contractors, and advisors with a need to know who are bound by confidentiality obligations at least as protective; and (d) not disclose to third parties except as required by law with prior notice where legally permitted.
 
-7.4 **Duration.** Confidentiality obligations survive for [three (3) / five (5)] years after termination; trade secrets for so long as they remain trade secrets; Customer Data obligations as set in the DPA.
+7.4 **Duration.** Confidentiality obligations survive after termination; trade secrets for so long as they remain trade secrets; Customer Data obligations as set in the DPA.
 
 ---
 
 ## 8. Data Protection
 
-8.1 The Parties’ roles and processing terms for personal data are set out in the **Data Processing Addendum (DPA)**, which is incorporated by reference when Customer Data includes personal data and/or when required by applicable law.
+8.1 The Parties’ roles and processing terms for personal data are set out in the **Data Processing Addendum (DPA)**, which is incorporated by reference when Customer Data includes personal data and/or when required by applicable law. See the [DPA](/legal/dpa).
 
-8.2 Subprocessors are listed in **SUBPROCESSORS.md** (as updated from time to time per the DPA).
+8.2 Subprocessors are listed on the [Subprocessors](/legal/subprocessors) page (as updated from time to time per the DPA).
 
-8.3 Security measures are described at a high level in the DPA and security questionnaire pack; they do not constitute certifications unless separately issued by an independent auditor.
+8.3 Security measures are described at a high level in the DPA and [security questionnaire pack](/legal/security); they do not constitute certifications unless separately issued by an independent auditor.
 
 ---
 
 ## 9. Artificial Intelligence / Model Features
 
-9.1 AI Features may send prompts, context, and related inputs to third-party model providers (see SUBPROCESSORS.md). Customer controls whether and how Authorized Users use AI Features [to the extent product controls exist — counsel/product to confirm].
+9.1 AI Features may send prompts, context, and related inputs to third-party model providers (see [Subprocessors](/legal/subprocessors)). Customer controls whether and how Authorized Users use AI Features.
 
 9.2 Provider does **not**, in this Agreement, warrant Zero Data Retention (ZDR), Modified Abuse Monitoring (MAM), or similar vendor enterprise configurations unless and until expressly documented in an Order Form after Provider verification of account settings.
 
@@ -201,11 +176,9 @@ Each a “**Party**” and together the “**Parties**.”
 
 12.1 **Exclusion of damages.** TO THE MAXIMUM EXTENT PERMITTED BY LAW, NEITHER PARTY WILL BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, PUNITIVE, OR LOST PROFITS/REVENUE/GOODWILL/DATA DAMAGES, EVEN IF ADVISED OF THE POSSIBILITY.
 
-12.2 **Cap.** EACH PARTY’S TOTAL AGGREGATE LIABILITY UNDER THIS AGREEMENT WILL NOT EXCEED THE AMOUNTS PAID OR PAYABLE BY CUSTOMER TO PROVIDER IN THE [TWELVE (12)] MONTHS PRECEDING THE CLAIM.
+12.2 **AI Features.** Without limiting the above, Customer remains responsible for decisions made using AI Feature outputs.
 
-12.3 **AI Features.** Without limiting the above, Provider’s liability arising from AI Feature outputs is subject to the same cap, and Customer remains responsible for decisions made using such outputs.
-
-12.4 Nothing in this Agreement limits liability that cannot be limited under applicable law.
+12.3 Nothing in this Agreement limits liability that cannot be limited under applicable law.
 
 ---
 
@@ -213,13 +186,11 @@ Each a “**Party**” and together the “**Parties**.”
 
 13.1 **Term.** This Agreement starts on the Effective Date and continues while any Order Form remains in effect. Each Order Form has a Subscription Term as stated therein and renews as stated (or year-to-year if silent).
 
-13.2 **Termination for cause.** Either Party may terminate this Agreement or an Order Form for material breach if the breach remains uncured [thirty (30)] days after written notice (or immediately for incurable breach such as payment failure after [10] days’ notice, or violation of Section 3).
+13.2 **Termination for cause.** Either Party may terminate this Agreement or an Order Form for material breach if the breach remains uncured after written notice (or immediately for incurable breach such as payment failure after notice, or violation of Section 3).
 
-13.3 **Termination for convenience.** [Optional — counsel/commercial: e.g., Customer may terminate for convenience effective end of then-current term with [30] days’ notice; no refund of prepaid fees.]
+13.3 **Effect.** Upon termination: (a) access ends; (b) Customer must cease use; (c) Provider will make Customer Data available for export upon written request, then delete per the DPA, except copies retained for legal/compliance backups under isolation. Fees owed become immediately due.
 
-13.4 **Effect.** Upon termination: (a) access ends; (b) Customer must cease use; (c) Provider will make Customer Data available for export for [thirty (30)] days upon written request, then delete per DPA, except copies retained for legal/compliance backups under isolation. Fees owed become immediately due.
-
-13.5 **Survival.** Sections 6–12, 13.4, 15–18, and any accrued payment obligations survive.
+13.4 **Survival.** Sections 6–12, 13.3, 15–18, and any accrued payment obligations survive.
 
 ---
 
@@ -235,7 +206,7 @@ Neither Party will issue a press release using the other’s name without prior 
 
 ---
 
-## 16. Export / Sanctions (PLACEHOLDER)
+## 16. Export / Sanctions
 
 Customer represents it is not barred under U.S. export or sanctions laws from receiving the Services and will not use the Services in prohibited jurisdictions or for prohibited end uses.
 
@@ -251,9 +222,9 @@ Either Party may seek injunctive relief for IP or confidentiality breaches in an
 
 18.1 **Entire agreement.** This Agreement (including Order Forms, DPA, and incorporated policies) is the entire agreement and supersedes prior proposals regarding its subject matter.
 
-18.2 **Amendments.** Amendments must be in writing signed by both Parties, except Provider may update SUBPROCESSORS.md and non-material Documentation per the DPA notice process.
+18.2 **Amendments.** Amendments must be in writing signed by both Parties, except Provider may update the [Subprocessors](/legal/subprocessors) page and non-material Documentation per the DPA notice process.
 
-18.3 **Assignment.** Neither Party may assign without prior written consent, except to an Affiliate or successor in connection with merger, acquisition, or sale of substantially all assets, provided the assignee assumes this Agreement and is not a direct competitor [optional]. This Agreement binds successors.
+18.3 **Assignment.** Neither Party may assign without prior written consent, except to an Affiliate or successor in connection with merger, acquisition, or sale of substantially all assets, provided the assignee assumes this Agreement and is not a direct competitor. This Agreement binds successors.
 
 18.4 **Notices.** Legal notices to Provider: info@mcubedbi.net. Notices to Customer: address/email on the Order Form.
 
@@ -270,7 +241,7 @@ In case of conflict: (1) Order Form (solely for commercial terms expressly state
 
 ---
 
-## Signature block (for executed version — do not execute until completed)
+## Signature block
 
 **AskMike.AI, an MCubed company**  
 Signature: _______________________  
@@ -285,4 +256,4 @@ Date: _______________________
 
 ---
 
-*End of MSA. Counsel should insert commercial fee schedules, select governing law/venue, align AI IP with vendor ToS, and remove placeholders before customer use.*
+*End of MSA.*

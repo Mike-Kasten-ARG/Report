@@ -140,7 +140,74 @@ export function sortRows<T extends Record<string, unknown>>(
 const SKIP_TOTAL_KEY = /rank|pct|percent|week|age|day|rate|ratio|cover|gmroi|share/i;
 const SKIP_TOTAL_LABEL = /rank|%|week|age|day|rate|ratio|cover|gmroi|share/i;
 
+/** Codes / ids that look numeric but must never footer-sum. */
+export const IDENTIFIER_COLUMN_KEYS = [
+  "branch",
+  "whse",
+  "warehouse",
+  "location",
+  "loc",
+  "company",
+  "vendornum",
+  "vendnum",
+  "vendorno",
+  "vendorcode",
+  "custnum",
+  "customernum",
+  "custno",
+  "customerno",
+  "customercode",
+  "ponum",
+  "po",
+  "ordernum",
+  "ordnum",
+  "orderno",
+  "invoicenum",
+  "invnum",
+  "invoiceno",
+  "invno",
+  "salesman",
+  "slsman",
+  "slmn",
+  "buyer",
+  "linenum",
+  "lineno",
+  "line",
+  "linenumber",
+  "year",
+  "period",
+  "zip",
+  "zipcode",
+  "postal",
+  "phone",
+  "tel",
+  "telephone",
+  "rcvngnum",
+  "apinvoice",
+] as const;
+
+const IDENTIFIER_KEY_SET = new Set<string>(IDENTIFIER_COLUMN_KEYS);
+const ENTITY_ID_KEY =
+  /^(vendor|vend|cust|customer|po|order|ord|invoice|inv|salesman|slsman|buyer|line|whse|warehouse|branch|company|loc|location).*(num|no|code|id)$/;
+const IDENTIFIER_LABEL =
+  /^(branch|whse|warehouse|location|company|vendor\s*(#|num|number|code)?|customer\s*(#|num|number|code)?|cust\s*(#|num)?|po(\s*#)?|order\s*(#|num|number)?|invoice\s*(#|num|number)?|salesman|buyer|line\s*(#|num|number)?|year|period|zip|phone|rcvng#|ap invoice)$/i;
+
+function normalizeColumnKey(key: string) {
+  return String(key || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+export function isIdentifierColumn(key: string, label = ""): boolean {
+  const k = normalizeColumnKey(key);
+  if (IDENTIFIER_KEY_SET.has(k)) return true;
+  if (ENTITY_ID_KEY.test(k)) return true;
+  if (label && IDENTIFIER_LABEL.test(String(label).trim())) return true;
+  return false;
+}
+
 export function looksTotalable(key: string, label: string, rows: Record<string, unknown>[]): boolean {
+  if (isIdentifierColumn(key, label)) return false;
   if (SKIP_TOTAL_KEY.test(key) || SKIP_TOTAL_LABEL.test(label)) return false;
   let seen = 0;
   let nums = 0;

@@ -17,7 +17,7 @@ import {
 } from "./customer360Period";
 
 const NOW = new Date("2026-10-18T16:00:00.000Z");
-const CUST = "0002381";
+const CUST = "0000189";
 const FILTERS = { year: "", month: "", salesman: "", branch: "" };
 
 /** M.R. Electric-style mix: 3-year sidebar dollars vs calendar YTD. */

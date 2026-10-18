@@ -61,6 +61,7 @@ const handlers: {
   ask?: Handler;
   mikes360?: Handler;
   export?: Handler;
+  drilldown?: Handler;
 } = {};
 
 before(async function () {
@@ -70,12 +71,14 @@ before(async function () {
   const ask = await import("./ask/route.ts");
   const mikes360 = await import("./mikes-360/salesman/route.ts");
   const exportRoute = await import("./drilldown/export/route.ts");
+  const drilldown = await import("./drilldown/route.ts");
   handlers.kpis = kpis.GET as Handler;
   handlers.filters = filters.GET as Handler;
   handlers.variance = variance.GET as Handler;
   handlers.ask = ask.POST as Handler;
   handlers.mikes360 = mikes360.GET as Handler;
   handlers.export = exportRoute.GET as Handler;
+  handlers.drilldown = drilldown.GET as Handler;
 });
 
 function useSession(kind: SessionKind) {
@@ -283,6 +286,30 @@ test("/api/mikes-360/salesman salesman: foreign 76 is empty/__none__; mixed keep
   assertOk(omit.status, "/api/mikes-360/salesman omit");
   assert.equal(omit.body && omit.body.selectedSalesman, "CT,H");
   assertSalesmanSqlCsv(omit.calls, "CT,H", "/api/mikes-360/salesman omit");
+});
+
+test("/api/drilldown purchasing salesman: foreign 76 never reaches SQL; buyer is a page filter", async function () {
+  useSession("salesman");
+  const foreign = await invoke(
+    requireHandler("drilldown"),
+    routeRequest("/api/drilldown", "dash=purchasing&metric=poOrderedYtd&salesman=76&buyer=Pat")
+  );
+  assertOk(foreign.status, "/api/drilldown purchasing foreign");
+  assertNoForeignSql(foreign.calls, "/api/drilldown purchasing foreign");
+
+  const mixed = await invoke(
+    requireHandler("drilldown"),
+    routeRequest("/api/drilldown", "dash=purchasing&metric=poOrderedYtd&salesman=CT,76&buyer=Pat")
+  );
+  assertOk(mixed.status, "/api/drilldown purchasing mixed");
+  assertNoForeignSql(mixed.calls, "/api/drilldown purchasing mixed");
+
+  const omit = await invoke(
+    requireHandler("drilldown"),
+    routeRequest("/api/drilldown", "dash=purchasing&metric=poOrderedYtd&buyer=Pat")
+  );
+  assertOk(omit.status, "/api/drilldown purchasing omit");
+  assertNoForeignSql(omit.calls, "/api/drilldown purchasing omit");
 });
 
 test("/api/drilldown/export salesman: foreign 76 is __none__; mixed CT; omit CT,H", async function () {

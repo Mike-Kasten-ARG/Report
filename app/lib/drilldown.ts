@@ -25,6 +25,7 @@ export type DrilldownQuery = {
   shpvia?: string;
   product?: string;
   vendor?: string;
+  buyer?: string;
   invoice?: string;
   order?: string;
   quote?: string;
