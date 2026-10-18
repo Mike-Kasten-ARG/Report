@@ -36,6 +36,7 @@ import {
   overlayVendorAlias,
   overlayVendorPickerLabel,
   overlayCustomerFilterAlias,
+  overlayReferenceText,
   overlaySisterCompany,
   overlaySku,
   overlayTenantLabel,
@@ -44,6 +45,16 @@ import {
 } from "./overlay";
 import { formatDate, pickDisplayDate } from "../format/display";
 import { overlayProductLineAlias } from "./productLineAlias";
+import {
+  rememberVendorCandidates,
+  resetVendorAliasMapForTests,
+  setOverlayVendorCompanyTag,
+} from "./vendorAlias";
+import {
+  rememberCustomerCandidates,
+  resetCustomerFilterAliasForTests,
+  setOverlayCustomerCompanyTag,
+} from "./customerFilterAlias";
 import { formatWhyDownNarrative } from "../bi/whyDown";
 import { makePrediction } from "../predictive/format";
 import {
@@ -1822,4 +1833,40 @@ test("Returns overview alias from Needs Attention resolves on lines with the sam
   });
   assert.equal(lines.rows[0].customer, alias);
   assert.equal(lines.catalogs.customers[0], filterAlias);
+});
+
+test("Demo PO ref matching another vendor's real name uses the full alias map", function () {
+  resetVendorAliasMapForTests();
+  resetCustomerFilterAliasForTests();
+  setOverlayVendorCompanyTag("yb");
+  setOverlayCustomerCompanyTag("yb");
+  rememberVendorCandidates("yb", ["3M", "ALL STAR LIGHTING"]);
+  rememberCustomerCandidates("yb", [{ custNum: "0000189", name: "PINNACLEELECTRIC" }]);
+  const otherVendor = "ALL STAR LIGHTING";
+  const alias = overlayVendorAlias(otherVendor);
+  const customerAlias = overlayCustomerFilterAlias("PINNACLEELECTRIC");
+  const payload = applyDemoOverlay(
+    {
+      dash: "ap-open",
+      rows: [
+        { invoiceNum: "A-1", vendor: "3M", poRef: otherVendor, balance: 50 },
+        { invoiceNum: "A-2", vendor: "3M", poRef: "4500123", balance: 12 },
+        { invoiceNum: "A-3", vendor: "3M", poRef: "JOB-WEST", balance: 8 },
+        { invoiceNum: "A-4", vendor: "3M", custPo: "PINNACLEELECTRIC", balance: 4 },
+      ],
+    },
+    undefined,
+    undefined,
+    "yb"
+  );
+  assert.equal(payload.rows[0].poRef, alias);
+  assert.notEqual(payload.rows[0].poRef, otherVendor);
+  assert.equal(payload.rows[1].poRef, "4500123");
+  assert.match(payload.rows[2].poRef, /^REF-[0-9A-F]{8}$/);
+  assert.equal(payload.rows[2].poRef, overlayReferenceText("JOB-WEST"));
+  assert.equal(payload.rows[3].custPo, customerAlias);
+  assert.equal(overlayReferenceText("4500123"), "4500123");
+  assert.equal(overlayReferenceText(otherVendor), alias);
+  resetVendorAliasMapForTests();
+  resetCustomerFilterAliasForTests();
 });
