@@ -120,11 +120,11 @@ export function summarizePurchasingRows(rows, amountKey) {
   };
 }
 
-export function parsePurchasingQuery(request, scope, now) {
-  const base = parseYearMonth(request, now || new Date(), scope);
+export function parsePurchasingQuery(request, scope = null, now = new Date()) {
+  const base = parseYearMonth(request, now, scope);
   const { searchParams } = new URL(request.url);
   const yearInUrl = Boolean(emptyToNull(searchParams.get("year")));
-  const kpi = purchasingKpiWindow(base.year, base.month, now || new Date());
+  const kpi = purchasingKpiWindow(base.year, base.month, now);
   const qRaw = (searchParams.get("q") || "").trim();
   return {
     startDate: base.startDate,
