@@ -336,17 +336,17 @@ test("returns and purchasing list rows keep shared codes as two tenants and omit
 
 test("ops fill rate is recomputed from summed ready/need, not averaged", function () {
   const demand = [
-    { tenant: "cpg", prod: "1001", warehouse: "1", bo: 6 },
-    { tenant: "bf", prod: "1001", warehouse: "1", bo: 6 },
+    { tenant: "cpg", prod: "1001", warehouse: "1", bo: 4 },
+    { tenant: "bf", prod: "1001", warehouse: "1", bo: 8 },
   ];
   const stock = {
     [masterKey("cpg", "1001") + "\t1"]: { avail: 0 },
-    [masterKey("bf", "1001") + "\t1"]: { avail: 3 },
+    [masterKey("bf", "1001") + "\t1"]: { avail: 4 },
   };
   const combined = fillFromStockRate(demand, stock);
   const cpg = fillFromStockRate([demand[0]], stock);
   const bf = fillFromStockRate([demand[1]], stock);
-  assert.equal(combined, 3 / 12);
+  assert.equal(combined, 4 / 12);
   assert.notEqual(combined, ((cpg || 0) + (bf || 0)) / 2);
 });
 

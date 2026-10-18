@@ -33,7 +33,6 @@ const WAVE2_LIBS = [
   "app/lib/predictive/sales.ts",
   "app/lib/predictive/purchasing.ts",
   "app/lib/predictive/cash.ts",
-  "app/lib/predictive/inventory.ts",
 ];
 
 const WAVE2_ROUTES = [
