@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { overlayCustomerName, resolveInformCustomer } from "./demo/overlay";
+import {
+  DEMO_UNKNOWN_CUSTOMER,
+  overlayCustomerFilterAlias,
+  overlayCustomerName,
+  overlaySku,
+  resolveInformCustomer,
+} from "./demo/overlay";
 import { presentReturnsOverview } from "./returnsOverviewPresent";
 
 const REAL_CUSTOMERS = [
@@ -34,7 +40,7 @@ function overviewPayload() {
     topCustomers.push({ label: REAL_CUSTOMERS[i], value: 9000 - i * 100 });
   }
   return {
-    catalogs: { customers: REAL_CUSTOMERS.slice(), products: ["WH-100"] },
+    catalogs: { customers: REAL_CUSTOMERS.slice(), products: ["WH-100", "STELPRO-100"] },
     topCustomers: topCustomers,
     topProducts: [{ label: "WH-100", value: 12 }],
     needsAttention: attention,
@@ -60,6 +66,9 @@ test("Returns overview server presenter hides real names in titles, charts, and 
   assert.equal(view.topCustomers[0].value, 8600);
   assert.equal(view.needsAttention[0].title, overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
   assert.equal(view.kpis.returnSales, 4400);
+  assert.equal(view.catalogs.customers[0], overlayCustomerFilterAlias("A ELECTRICAL SUPPLY CORP"));
+  assert.equal(view.catalogs.products[1], overlaySku("STELPRO-100"));
+  assert.equal(String(view.catalogs.products[1]).indexOf("STELPRO"), -1);
 });
 
 test("disguised Needs Attention href still reverse-maps for the lines drill-down", function () {
@@ -70,9 +79,9 @@ test("disguised Needs Attention href still reverse-maps for the lines drill-down
   const qs = href.slice(href.indexOf("?") + 1).replace(/\+/g, " ");
   const fake = new URLSearchParams(qs).get("customer") || "";
   const decoded = decodeURIComponent(fake);
-  assert.equal(decoded, overlayCustomerName("A ELECTRICAL SUPPLY CORP"));
+  assert.equal(decoded, overlayCustomerFilterAlias("A ELECTRICAL SUPPLY CORP"));
   assert.equal(resolveInformCustomer(decoded, REAL_CUSTOMERS), "A ELECTRICAL SUPPLY CORP");
-  assert.equal(resolveInformCustomer("A ELECTRICAL SUPPLY CORP", REAL_CUSTOMERS), "A ELECTRICAL SUPPLY CORP");
+  assert.equal(resolveInformCustomer("A ELECTRICAL SUPPLY CORP", REAL_CUSTOMERS), DEMO_UNKNOWN_CUSTOMER);
 });
 
 test("Returns presenter is idempotent including href names and salesman fields", function () {

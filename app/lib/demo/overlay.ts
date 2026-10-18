@@ -2,6 +2,21 @@ import { isForcedDemoUser } from "./forceFlag";
 import { isDemoProductLineAlias, overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
 import { overlaySkuAlias, rememberedProductLineCodes, skuBrandPrefix } from "./skuAlias";
 import {
+  DEMO_UNKNOWN_VENDOR,
+  looksLikeVendorCode,
+  overlayVendorAlias,
+  overlayVendorPickerLabel,
+  resolveInformVendor,
+  setOverlayVendorCompanyTag,
+} from "./vendorAlias";
+import {
+  DEMO_UNKNOWN_CUSTOMER,
+  overlayCustomerFilterAlias,
+  overlayCustomerPickerLabel,
+  resolveCustomerFilterPair,
+  setOverlayCustomerCompanyTag,
+} from "./customerFilterAlias";
+import {
   applyCustomerAliasMentions,
   collectCustomerAliasBindings,
   demoAlias,
@@ -33,6 +48,17 @@ export {
   normalizeAliasKey,
 } from "./aliases";
 export { overlayProductLineAlias, overlayProductLinePickerLabel } from "./productLineAlias";
+export {
+  DEMO_UNKNOWN_VENDOR,
+  overlayVendorAlias,
+  overlayVendorPickerLabel,
+  resolveInformVendor,
+} from "./vendorAlias";
+export {
+  DEMO_UNKNOWN_CUSTOMER,
+  overlayCustomerFilterAlias,
+  overlayCustomerPickerLabel,
+} from "./customerFilterAlias";
 
 /**
  * Demo Mode overlay (Master toggle or forced customer-demo login).
@@ -303,9 +329,10 @@ function resolvedCustomerPair(pair: { custNum: string; name: string }): Resolved
 }
 
 /**
- * Map a Demo customer display name back to the warehouse name SQL filters on.
- * Match order: exact name or cust_num; demoCustomerAlias(name, { custNum });
- * then the legacy alias of the name (old links hashed the name alone).
+ * Map a Demo customer filter VALUE back to the warehouse name SQL filters on.
+ * Unique codes invert 1:1. Raw cust_num passes through. A pretty
+ * demoCustomerAlias maps only when it hits exactly one candidate. A real
+ * warehouse NAME becomes DEMO_UNKNOWN_CUSTOMER so SQL returns empty.
  */
 export function resolveInformCustomerPair(
   query: string,
@@ -315,29 +342,15 @@ export function resolveInformCustomerPair(
   if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") {
     return { name: key, custNum: "" };
   }
+  if (!Array.isArray(candidates)) {
+    return { name: key, custNum: looksLikeCustNum(key) ? key : "" };
+  }
   const list = coerceCustomerCandidates(candidates);
-  for (let i = 0; i < list.length; i++) {
-    if (list[i].name === key || list[i].custNum === key) return resolvedCustomerPair(list[i]);
+  const resolved = resolveCustomerFilterPair(key, list);
+  if (resolved.name === DEMO_UNKNOWN_CUSTOMER) {
+    return { name: DEMO_UNKNOWN_CUSTOMER, custNum: "" };
   }
-  const lower = key.toLowerCase();
-  for (let i = 0; i < list.length; i++) {
-    if (list[i].name.toLowerCase() === lower || list[i].custNum.toLowerCase() === lower) {
-      return resolvedCustomerPair(list[i]);
-    }
-  }
-  for (let i = 0; i < list.length; i++) {
-    const name = list[i].name;
-    const custNum = list[i].custNum;
-    if (!name && !custNum) continue;
-    if (demoCustomerAlias(name || custNum, { custNum: custNum || undefined, name: name || undefined }) === key) {
-      return resolvedCustomerPair(list[i]);
-    }
-  }
-  for (let i = 0; i < list.length; i++) {
-    const name = list[i].name;
-    if (name && overlayCustomerName(name) === key) return resolvedCustomerPair(list[i]);
-  }
-  return { name: key, custNum: "" };
+  return resolvedCustomerPair(resolved);
 }
 
 export function resolveInformCustomer(
@@ -354,26 +367,6 @@ export function resolveInformWriter(query: string, candidates?: string[] | null)
 
 export function resolveInformBuyer(query: string, candidates?: string[] | null): string {
   return resolveMappedName(query, candidates, overlaySalesmanName);
-}
-
-/** SQL sentinel: Demo real-vendor / unknown alias filters match zero warehouse rows. */
-export const DEMO_UNKNOWN_VENDOR = "__demo_unknown_vendor__";
-
-function looksLikeVendorCode(value: string): boolean {
-  return /^\d+$/.test(str(value));
-}
-
-export function resolveInformVendor(query: string, candidates?: string[] | null): string {
-  const key = str(query);
-  if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
-  if (looksLikeVendorCode(key)) return key;
-  if (!Array.isArray(candidates)) return key;
-  if (key === DEMO_UNKNOWN_VENDOR) return DEMO_UNKNOWN_VENDOR;
-  for (let i = 0; i < candidates.length; i++) {
-    const raw = str(candidates[i]);
-    if (raw && overlayVendorName(raw) === key) return raw;
-  }
-  return DEMO_UNKNOWN_VENDOR;
 }
 
 export function overlaySalesmanCode(code: string): string {
@@ -443,7 +436,7 @@ export function overlayFilterOption(title: string, value: string): string {
   const raw = str(value);
   if (!raw || raw.toLowerCase() === "all") return raw;
   const t = String(title || "").toLowerCase();
-  if (t.indexOf("vendor") >= 0) return overlayVendorName(raw);
+  if (t.indexOf("vendor") >= 0) return overlayVendorPickerLabel(raw);
   if (t.indexOf("product line") >= 0 || t.indexOf("price group") >= 0) return overlayProductLinePickerLabel(raw);
   if (t.indexOf("sku") >= 0 || t.indexOf("prefix") >= 0) return overlaySku(raw);
   if (t.indexOf("customer") >= 0) return overlayCustomerName(raw);
@@ -894,7 +887,7 @@ function overlayHrefIdentity(value: string): string {
   let changed = false;
   const customer = params.get("customer");
   if (customer && !isAccountishQueryValue(customer)) {
-    params.set("customer", overlayCustomerName(customer));
+    params.set("customer", overlayCustomerFilterAlias(customer));
     changed = true;
   }
   const writer = params.get("writer");
@@ -967,7 +960,7 @@ function overlayHrefIdentity(value: string): string {
   }
   const vendor = params.get("vendor");
   if (vendor && !looksLikeVendorCode(vendor)) {
-    params.set("vendor", overlayVendorName(vendor));
+    params.set("vendor", overlayVendorAlias(vendor));
     changed = true;
   }
   if (!changed) return raw;
@@ -976,7 +969,9 @@ function overlayHrefIdentity(value: string): string {
 }
 
 function overlayCatalogIdentityLists(rec: Record<string, unknown>): Record<string, unknown> {
-  if (isStringArray(rec.customers)) rec.customers = overlayStringList(rec.customers, overlayCustomerName) as string[];
+  if (isStringArray(rec.customers)) rec.customers = overlayStringList(rec.customers, overlayCustomerFilterAlias) as string[];
+  if (isStringArray(rec.products)) rec.products = overlayStringList(rec.products, overlaySku) as string[];
+  if (isStringArray(rec.skus)) rec.skus = overlayStringList(rec.skus, overlaySku) as string[];
   if (isStringArray(rec.writers)) rec.writers = overlayStringList(rec.writers, overlaySalesmanName) as string[];
   if (isStringArray(rec.buyers)) rec.buyers = overlayStringList(rec.buyers, overlaySalesmanName) as string[];
   return rec;
@@ -998,7 +993,7 @@ function overlayVendorChartList(value: unknown[]): unknown[] {
       continue;
     }
     if (typeof item === "string") {
-      out.push(overlayVendorName(item));
+      out.push(overlayVendorAlias(item));
       continue;
     }
     out.push(item);
@@ -1310,11 +1305,11 @@ function overlayRecord(
       continue;
     }
     if (key === "selectedVendor" && typeof value === "string" && value.trim()) {
-      out[key] = looksLikeVendorCode(value) ? value : overlayVendorName(value);
+      out[key] = looksLikeVendorCode(value) ? value : overlayVendorAlias(value);
       continue;
     }
     if (key === "selectedCustomer" && typeof value === "string" && value.trim()) {
-      out[key] = overlayCustomerName(value);
+      out[key] = looksLikeCustNum(value) ? value : overlayCustomerFilterAlias(value);
       continue;
     }
     if (key === "selectedProductLines" && Array.isArray(value)) {
@@ -1400,11 +1395,11 @@ function overlayRecord(
       continue;
     }
     if ((key === "vendors" || key === "vendorOptions") && isStringArray(value)) {
-      out[key] = overlayStringList(value, overlayVendorName);
+      out[key] = overlayStringList(value, overlayVendorAlias);
       continue;
     }
     if (key === "customers" && isStringArray(value)) {
-      out[key] = overlayStringList(value, overlayCustomerName);
+      out[key] = overlayStringList(value, overlayCustomerFilterAlias);
       continue;
     }
     if ((key === "productLines" || key === "priceGroups") && Array.isArray(value)) {
@@ -1462,7 +1457,7 @@ function overlayRecord(
         obj.value != null ||
         obj.sales != null
       ) {
-        out[key] = overlayVendorName(value);
+        out[key] = looksLikeVendorCode(value) ? value : overlayVendorAlias(value);
         continue;
       }
     }
@@ -1717,6 +1712,8 @@ export function applyDemoOverlay<T>(
 ): T {
   const prevTag = overlayCompanyTag;
   overlayCompanyTag = companyTag == null ? null : String(companyTag);
+  setOverlayVendorCompanyTag(overlayCompanyTag);
+  setOverlayCustomerCompanyTag(overlayCompanyTag);
   try {
     const bindings = collectCustomerAliasBindings(data);
     if (parentCustId && parentAccountName) {

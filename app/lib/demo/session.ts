@@ -14,6 +14,12 @@ export async function demoPayload<T>(data: T): Promise<T> {
   const session = await auth();
   if (!demoEnabledFromUser(session && session.user)) return data;
   const tag = session && session.user ? String(session.user.tenantCompanyTag || "") : "";
+  try {
+    const { loadVendorCandidates, loadCustomerCandidates } = await import("./resolveIdentityFilter");
+    await Promise.all([loadVendorCandidates(tag || null), loadCustomerCandidates(tag || null)]);
+  } catch {
+    // Candidate warm is best-effort; standalone unique codes still invert.
+  }
   return applyDemoOverlay(data, undefined, undefined, tag || null);
 }
 
