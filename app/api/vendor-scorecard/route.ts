@@ -12,6 +12,7 @@ import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -438,7 +439,7 @@ export async function GET(request: Request) {
     const sixHint = "Last 6 months compares this calendar month to the score from 6 months ago.";
 
     if (!selectedKey || !peers[selectedKey]) {
-      return NextResponse.json({
+      return demoJson({
         weights: weights,
         vsLabel: ytd.vsLabel,
         peers: keys.length,
@@ -494,7 +495,7 @@ export async function GET(request: Request) {
         ? Math.round((lastScore - sixScore) * 10) / 10
         : null;
 
-    return NextResponse.json({
+    return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
       peers: keys.length,

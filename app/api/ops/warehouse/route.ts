@@ -6,6 +6,8 @@ import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadWarehouse, warehouseLoadMode } from "../../../lib/opsWarehouseMode";
 import { loadWarehouseCore } from "../../../lib/opsWarehouseCore";
 import { loadWarehouseSlices, warehouseExportRows } from "../../../lib/opsWarehouseSlices";
+import { demoJson } from "../../../lib/demo/session";
+import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,7 +18,9 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag });
+    const q = await resolveDemoOpsQuery(
+      Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+    );
     const format = parseExportFormat(request);
     const mode = warehouseLoadMode(new URL(request.url).searchParams);
 
@@ -49,9 +53,9 @@ export async function GET(request: Request) {
       });
     }
 
-    if (mode === "core") return NextResponse.json(await loadWarehouseCore(q));
-    if (mode === "slices") return NextResponse.json(await loadWarehouseSlices(q));
-    return NextResponse.json(await loadWarehouse(q));
+    if (mode === "core") return demoJson(await loadWarehouseCore(q));
+    if (mode === "slices") return demoJson(await loadWarehouseSlices(q));
+    return demoJson(await loadWarehouse(q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

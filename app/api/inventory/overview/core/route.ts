@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { loadInventoryOverviewCore } from "../../../../lib/inventoryOverviewCore";
+import { demoJson } from "../../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
-    return NextResponse.json(await loadInventoryOverviewCore(scoped.companyTag));
+    return demoJson(await loadInventoryOverviewCore(scoped.companyTag));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
