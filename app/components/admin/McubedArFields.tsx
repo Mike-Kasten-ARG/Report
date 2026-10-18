@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { formatEtDateTime } from "../../lib/mcubedAr/dates";
 import { formatCentsUsd } from "../../lib/mcubedAr/money";
 import type { ArEmailStatus, ArInvoiceStatus, ArSendGate } from "../../lib/mcubedAr/types";
 
@@ -60,7 +61,9 @@ export function ArEmailStatusLabel({
     <span className="text-white/90">
       {label}
       {toEmail ? <span className="block text-xs text-m-text-muted">{toEmail}</span> : null}
-      {sentAt && status === "sent" ? <span className="block text-xs text-m-text-muted">{sentAt}</span> : null}
+      {sentAt && status === "sent" ? (
+        <span className="block text-xs text-m-text-muted">{formatEtDateTime(sentAt)}</span>
+      ) : null}
     </span>
   );
 }
