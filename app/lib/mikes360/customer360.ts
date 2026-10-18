@@ -43,7 +43,7 @@ import {
   type Customer360Source,
 } from "./customerBrief";
 import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadState";
-import { outstandingQuoteTotals } from "../quoteDashboardStatus";
+import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
 
@@ -143,7 +143,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     dash: "quotes",
     metric: "quoteOpen",
     customer: customer,
-    pageSize: "8",
+    pageSize: String(OPEN_QUOTE_TABLE_LIMIT),
   });
 
   const emptyCall = { ok: true as const, error: "", data: null };
@@ -455,11 +455,13 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     ),
     quotes: sliceOf(
       quotes.ok
-        ? {
-            kpis: quoteKpis,
-            conversion: Array.isArray(quotes.data && quotes.data.conversion) ? quotes.data.conversion : [],
-            recent: openQuoteList.slice(0, 8),
-          }
+        ? Object.assign(
+            {
+              kpis: quoteKpis,
+              conversion: Array.isArray(quotes.data && quotes.data.conversion) ? quotes.data.conversion : [],
+            },
+            clipOpenQuoteTable(openQuoteList, quoteRows && quoteRows.totals && quoteRows.totals.rows)
+          )
         : null,
       quotes.error
     ),

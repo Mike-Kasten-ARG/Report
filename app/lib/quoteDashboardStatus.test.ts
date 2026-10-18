@@ -3,10 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { formatCount, formatMoney } from "./format/display";
+import { nyCalendarIso } from "./years";
 import {
+  OPEN_QUOTE_TABLE_LIMIT,
+  QUOTE_DASHBOARD_DAYS_LEFT_SQL,
   QUOTE_DASHBOARD_STATUS_SQL,
+  QUOTE_DASHBOARD_TODAY_SQL,
   accumulateQuoteDashboardKpis,
+  clipOpenQuoteTable,
   outstandingQuoteTotals,
+  quoteDashboardDaysLeft,
   quoteDashboardStatus,
 } from "./quoteDashboardStatus";
 
@@ -19,13 +25,32 @@ function escapeRegExp(value: string) {
 }
 
 test("quote dashboard status is converted, then expired by date, else open", function () {
-  const now = new Date("2026-10-18T00:00:00");
-  assert.equal(quoteDashboardStatus(true, new Date("2026-12-01T00:00:00"), now), "Converted");
-  assert.equal(quoteDashboardStatus(true, new Date("2020-01-01T00:00:00"), now), "Converted");
-  assert.equal(quoteDashboardStatus(false, new Date("2026-10-17T00:00:00"), now), "Expired");
-  assert.equal(quoteDashboardStatus(false, new Date("2026-10-18T00:00:00"), now), "Open");
-  assert.equal(quoteDashboardStatus(false, new Date("2027-01-01T00:00:00"), now), "Open");
+  const now = new Date("2026-10-18T16:00:00.000Z");
+  assert.equal(quoteDashboardStatus(true, new Date("2026-12-01T00:00:00.000Z"), now), "Converted");
+  assert.equal(quoteDashboardStatus(true, new Date("2020-01-01T00:00:00.000Z"), now), "Converted");
+  assert.equal(quoteDashboardStatus(false, new Date("2026-10-17T00:00:00.000Z"), now), "Expired");
+  assert.equal(quoteDashboardStatus(false, new Date("2026-10-18T00:00:00.000Z"), now), "Open");
+  assert.equal(quoteDashboardStatus(false, new Date("2027-01-01T00:00:00.000Z"), now), "Open");
   assert.equal(quoteDashboardStatus(false, null, now), "Open");
+});
+
+test("quote expiry today is America/New_York, not UTC", function () {
+  const stillOct18Et = new Date("2026-10-19T03:30:00.000Z");
+  const exp = new Date("2026-10-18T00:00:00.000Z");
+  assert.equal(nyCalendarIso(stillOct18Et), "2026-10-18");
+  assert.equal(quoteDashboardStatus(false, exp, stillOct18Et), "Open");
+  assert.equal(quoteDashboardDaysLeft(exp, stillOct18Et), 0);
+  const oct19Et = new Date("2026-10-19T04:00:00.000Z");
+  assert.equal(nyCalendarIso(oct19Et), "2026-10-19");
+  assert.equal(quoteDashboardStatus(false, exp, oct19Et), "Expired");
+  assert.equal(quoteDashboardDaysLeft(exp, oct19Et), -1);
+  assert.match(QUOTE_DASHBOARD_STATUS_SQL, /America\/New_York/);
+  assert.doesNotMatch(QUOTE_DASHBOARD_STATUS_SQL, /CURRENT_DATE/);
+  const api = read("app/api/quotes/route.ts");
+  assert.match(api, /quoteDashboardDaysLeft/);
+  assert.doesNotMatch(api, /setHours\(0,\s*0,\s*0,\s*0\)/);
+  assert.match(api, /T00:00:00Z/);
+  assert.doesNotMatch(read("app/lib/crm/quoteTruth.ts"), /quoteDashboardStatus/);
 });
 
 test("M.R. ELECTRIC 0000189 outstanding card is 0 open / $0, not the 263-quote book", function () {
@@ -97,6 +122,46 @@ test("M.R. ELECTRIC quotes dashboard Open $0 / Open 0 while Quoted stays $34.4M 
   assert.match(page, /title="Open #"/);
   assert.match(page, /compactMoney\(open\.sales\)/);
   assert.match(page, /compactCount\(open\.count\)/);
+  assert.match(page, /grid-cols-2 sm:grid-cols-3 xl:grid-cols-6/);
+  assert.doesNotMatch(page, /lg:grid-cols-4/);
+});
+
+test("quote dashboard nav label is Quotes, not Open Quotes", function () {
+  const tabs = read("app/lib/nav/tabs.ts");
+  assert.match(tabs, /name: "Quotes", path: "\/open-order-dash\/quotes"/);
+  assert.doesNotMatch(tabs, /name: "Open Quotes"/);
+  assert.match(read("app/lib/mikes360/customerBrief.ts"), /label: "Quotes"/);
+  assert.match(read("app/lib/askTools.ts"), /source\("Quotes", href\(scoped, "\/open-order-dash\/quotes"/);
+  assert.match(read("app/lib/crm/askTools.ts"), /step\("Open Quotes", CRM_QUOTES_HREF\)/);
+});
+
+test("360 open quotes table shows all 12 for 0007287 and notes a 50-row cap", function () {
+  const twelve = [];
+  for (let i = 0; i < 12; i++) twelve.push({ quoteNum: "Q" + String(i + 1) });
+  const all = clipOpenQuoteTable(twelve, 12);
+  assert.equal(all.recent.length, 12);
+  assert.equal(all.matching, 12);
+  assert.equal(all.truncated, false);
+  const sixty = [];
+  for (let i = 0; i < 60; i++) sixty.push({ quoteNum: "Q" + String(i + 1) });
+  const capped = clipOpenQuoteTable(sixty, 60);
+  assert.equal(OPEN_QUOTE_TABLE_LIMIT, 50);
+  assert.equal(capped.recent.length, 50);
+  assert.equal(capped.matching, 60);
+  assert.equal(capped.truncated, true);
+  const customer360 = read("app/lib/mikes360/customer360.ts");
+  const salesman360 = read("app/lib/mikes360/salesman360.ts");
+  const customerPage = read("app/mikes-360/customer/page.tsx");
+  const salesmanPage = read("app/mikes-360/salesman/page.tsx");
+  assert.match(customer360, /clipOpenQuoteTable\(openQuoteList/);
+  assert.match(salesman360, /clipOpenQuoteTable\(openQuoteList/);
+  assert.match(customer360, /metric: "quoteOpen"/);
+  assert.match(customer360, /pageSize: String\(OPEN_QUOTE_TABLE_LIMIT\)/);
+  assert.match(salesman360, /pageSize: String\(OPEN_QUOTE_TABLE_LIMIT\)/);
+  assert.match(customerPage, /Showing \{/);
+  assert.match(salesmanPage, /Showing \{/);
+  assert.match(customerPage, /quotes\.truncated/);
+  assert.match(salesmanPage, /quotes\.truncated/);
 });
 
 test("quotes API and quote drilldown share the dashboard open CASE", function () {
@@ -115,6 +180,11 @@ test("quotes API and quote drilldown share the dashboard open CASE", function ()
   const caseRe = new RegExp(escapeRegExp(QUOTE_DASHBOARD_STATUS_SQL), "g");
   const cases = drill.match(caseRe) || [];
   assert.equal(cases.length, 3, "quote drilldown SQL must use the shared open CASE three times");
+  const daysRe = new RegExp(escapeRegExp(QUOTE_DASHBOARD_DAYS_LEFT_SQL), "g");
+  const days = drill.match(daysRe) || [];
+  assert.equal(days.length, 3, "quote drilldown days_left must use ET today three times");
+  assert.doesNotMatch(drill, /exp_date < CURRENT_DATE/);
+  assert.doesNotMatch(drill, /exp_date - CURRENT_DATE/);
   assert.match(quotesPage, /outstandingQuoteTotals\(kpis\)/);
   assert.match(customerPage, /kpis\.openQuoted/);
   assert.match(customerPage, /kpis\.openQuotes/);
@@ -128,7 +198,11 @@ test("quotes API and quote drilldown share the dashboard open CASE", function ()
   assert.match(read("app/lib/mikes360/customerBrief.ts"), /openQuoteSales/);
   assert.match(read("app/lib/mikes360/salesmanBrief.ts"), /openQuoteSales/);
   assert.match(brief, /converted = false/);
-  assert.match(brief, /exp_date >= CURRENT_DATE/);
+  assert.equal(QUOTE_DASHBOARD_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+  assert.match(brief, new RegExp("exp_date >= " + escapeRegExp(QUOTE_DASHBOARD_TODAY_SQL)));
+  assert.match(brief, new RegExp("exp_date <= \\(" + escapeRegExp(QUOTE_DASHBOARD_TODAY_SQL) + " \\+ 14\\)"));
+  assert.doesNotMatch(brief, /exp_date >= CURRENT_DATE/);
+  assert.doesNotMatch(brief, /CURRENT_DATE \+ 14/);
   assert.doesNotMatch(api, /ALTER\s+TABLE/i);
   assert.doesNotMatch(drill, /ALTER\s+TABLE/i);
 });

@@ -100,7 +100,7 @@ export default function OpenQuotesPage() {
         <FilterSelect title="Customer" value={query.customer} options={data?.customers || []} allLabel="All customers" onChange={(v) => setParam("customer", v)} />
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-4">
         <KPICard title="Quoted $" value={compactMoney(kpis.quoted || 0)} drilldown={{ dash: "quotes", metric: "quoted" }} />
         <KPICard title="Quoted Gross Profit $" value={compactMoney(kpis.gp || 0)} drilldown={{ dash: "quotes", metric: "quotedGp" }} />
         <KPICard title="Quoted Gross Profit %" value={(kpis.gpPct || 0).toFixed(2)} drilldown={{ dash: "quotes", metric: "quotedGpPct" }} />

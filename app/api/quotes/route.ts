@@ -3,6 +3,7 @@ import { getSql } from "../../lib/db";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import {
   accumulateQuoteDashboardKpis,
+  quoteDashboardDaysLeft,
   quoteDashboardStatus,
 } from "../../lib/quoteDashboardStatus";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
@@ -16,7 +17,7 @@ function parseDate(value: unknown) {
   const text = String(value || "").trim();
   if (!text) return null;
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) {
-    const d = new Date(text.slice(0, 10) + "T00:00:00");
+    const d = new Date(text.slice(0, 10) + "T00:00:00Z");
     return Number.isNaN(d.getTime()) ? null : d;
   }
   const d = new Date(text);
@@ -132,14 +133,13 @@ export async function GET(request: Request) {
     ]);
 
     const now = new Date();
-    now.setHours(0, 0, 0, 0);
     const rows = quoteRows
       .map((r: any) => {
         const exp = parseDate(r.exp_date);
         const quoteDate = parseDate(r.quote_date);
         const converted = Boolean(r.converted);
         const status = quoteDashboardStatus(converted, exp, now);
-        const daysLeft = exp ? Math.ceil((exp.getTime() - now.getTime()) / 86400000) : null;
+        const daysLeft = quoteDashboardDaysLeft(exp, now);
         return {
           sales: num(r.sales),
           gp: num(r.gp),

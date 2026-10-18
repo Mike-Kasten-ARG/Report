@@ -225,8 +225,8 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
     ) x
     WHERE converted = false
       AND exp_date IS NOT NULL
-      AND exp_date >= CURRENT_DATE
-      AND exp_date <= (CURRENT_DATE + 14)
+      AND exp_date >= (now() AT TIME ZONE 'America/New_York')::date
+      AND exp_date <= ((now() AT TIME ZONE 'America/New_York')::date + 14)
   `;
   return {
     count: num(rows[0] && rows[0].quotes),

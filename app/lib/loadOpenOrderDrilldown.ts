@@ -484,8 +484,8 @@ export async function loadOpenOrderDrilldown(
         computed AS (
           SELECT
             *,
-            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
-            CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
+            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < (now() AT TIME ZONE 'America/New_York')::date THEN 'Expired' ELSE 'Open' END as status,
+            CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - (now() AT TIME ZONE 'America/New_York')::date) END as days_left
           FROM parsed
         ),
         filtered AS (
@@ -602,8 +602,8 @@ export async function loadOpenOrderDrilldown(
         computed AS (
           SELECT
             *,
-            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
-            CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
+            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < (now() AT TIME ZONE 'America/New_York')::date THEN 'Expired' ELSE 'Open' END as status,
+            CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - (now() AT TIME ZONE 'America/New_York')::date) END as days_left
           FROM parsed
         ),
         filtered AS (
@@ -759,8 +759,8 @@ export async function loadOpenOrderDrilldown(
     computed AS (
       SELECT
         *,
-        CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
-        CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
+        CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < (now() AT TIME ZONE 'America/New_York')::date THEN 'Expired' ELSE 'Open' END as status,
+        CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - (now() AT TIME ZONE 'America/New_York')::date) END as days_left
       FROM parsed
     ),
     filtered AS (
