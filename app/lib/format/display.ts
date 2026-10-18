@@ -245,12 +245,24 @@ export function parseDateParts(value: unknown): DateParts | null {
   }
   const text = String(value).trim();
   if (!text) return null;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 19000101 && value <= 20991231) {
+    const stamp = String(value);
+    return parseDateParts(stamp.slice(0, 4) + "-" + stamp.slice(4, 6) + "-" + stamp.slice(6, 8));
+  }
   const iso = /^(\d{3,4})-(\d{2})(?:-(\d{2}))?(?:[T\s].*)?$/.exec(text);
   if (iso) {
     const year = sanitizeCalendarYear(Number(iso[1]));
     const month = Number(iso[2]);
     const day = iso[3] ? Number(iso[3]) : undefined;
     return withSanitizedYear(year == null ? null : { year: year, month: month, day: day });
+  }
+  const yyyymmdd = /^(\d{4})(\d{2})(\d{2})$/.exec(text);
+  if (yyyymmdd) {
+    return withSanitizedYear({
+      year: Number(yyyymmdd[1]),
+      month: Number(yyyymmdd[2]),
+      day: Number(yyyymmdd[3]),
+    });
   }
   const yyyymm = /^(\d{4})(\d{2})$/.exec(text);
   if (yyyymm) {
@@ -346,6 +358,52 @@ export function formatShortDate(value: unknown, empty = "—"): string {
     return text ? text : empty;
   }
   return monthName(parts.month) + " " + Number(parts.day);
+}
+
+/** Keys MiniTable / 360 open-orders may carry a date under besides the column key. */
+export const DATE_FIELD_FALLBACKS = [
+  "ordDate",
+  "ord_date",
+  "invDate",
+  "inv_date",
+  "quoteDate",
+  "quote_date",
+  "date",
+  "shipDate",
+  "ship_date",
+  "reqDate",
+  "req_date",
+  "promiseDate",
+  "promise_date",
+  "orderDate",
+  "order_date",
+];
+
+function dateHasDay(value: unknown): boolean {
+  const parts = parseDateParts(value);
+  return !!(parts && parts.day);
+}
+
+/**
+ * Prefer `primary`, then other real date columns on the row. Used when the
+ * chosen field is empty or a Date the overlay emptied, while ship/req/promise
+ * still has a value.
+ */
+export function pickDisplayDate(row: unknown, primary?: string): unknown {
+  if (row == null) return row;
+  if (typeof row !== "object") return row;
+  const rec = row as Record<string, unknown>;
+  const keys = primary ? [primary].concat(DATE_FIELD_FALLBACKS) : DATE_FIELD_FALLBACKS;
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (seen[key]) continue;
+    seen[key] = true;
+    const value = rec[key];
+    if (value == null || value === "") continue;
+    if (dateHasDay(value)) return value;
+  }
+  return primary ? rec[primary] : null;
 }
 
 export function formatDate(value: unknown, empty = "—"): string {

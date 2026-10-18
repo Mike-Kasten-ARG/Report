@@ -64,6 +64,10 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   const lytdEnd = period.lytdEnd;
   const sql = getSql();
 
+  if (VARIANCE_STATEMENT_TIMEOUT !== "55s") {
+    throw new Error("variance SET LOCAL must match VARIANCE_STATEMENT_TIMEOUT");
+  }
+
   // Filter nte_invoice_h by tenant + date + cust_num first (existing
   // nte_invoice_h_tenant_inv_date_idx / nte_invoice_h_tenant_invoice_num_idx),
   // then join nte_invoice_d (nte_invoice_d_tenant_invoice_idx). SELECT only.

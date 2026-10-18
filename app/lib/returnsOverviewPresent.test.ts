@@ -113,6 +113,14 @@ test("Returns presenter is idempotent including href names and salesman fields",
   assert.equal(String(once.needsAttention[0].href).indexOf(encodeURIComponent(realWriter)), -1);
 });
 
+test("Returns overview loading uses filling, not the empty customer copy", function () {
+  const page = readFileSync(join(process.cwd(), "app/returns-dash/overview/page.tsx"), "utf8");
+  assert.match(page, /filling/);
+  assert.match(page, /loading=\{filling && !topCustomers\.length\}/);
+  const drill = readFileSync(join(process.cwd(), "app/lib/loadReturnsDrilldown.ts"), "utf8");
+  assert.match(drill, /resolveDemoReturnsQuery/);
+});
+
 test("Returns overview loaders present through the Demo session overlay", function () {
   const lib = readFileSync(join(process.cwd(), "app/lib/returnsLib.ts"), "utf8");
   const core = readFileSync(join(process.cwd(), "app/lib/returnsOverviewCore.ts"), "utf8");

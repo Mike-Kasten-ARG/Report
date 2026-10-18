@@ -10,6 +10,7 @@ import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
 import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
 import { customer360ScorecardSelected } from "../customerScorecard";
+import { pickDisplayDate } from "../format/display";
 import { buildCustomerDigIn } from "../scorecardDigIn";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import {
@@ -200,7 +201,15 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     scorecard.data && scorecard.data.selected ? scorecard.data.selected : null,
     customer
   );
-  const scorecardData = scorecard.data ? Object.assign({}, scorecard.data, { selected: selected }) : scorecard.data;
+  const scorecardData = scorecard.data
+    ? Object.assign({}, scorecard.data, {
+        selected: selected,
+        // 360 only needs selected + peer count. The scorecard picker is ~8k
+        // {cust,name} rows; Demo overlay of that list is what made 360 cold
+        // load time out while a tenant-admin scorecard call returned in ~1s.
+        customers: [],
+      })
+    : scorecard.data;
   const cust = customer;
   const name = text((selected && selected.name) || customer);
 
@@ -414,7 +423,14 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
             kpis: orderKpis,
             status: Array.isArray(orders.data && orders.data.status) ? orders.data.status : [],
             aging: orderAging,
-            recent: openOrderList.slice(0, 8),
+            recent: openOrderList.slice(0, 8).map(function (row: any) {
+              if (!row || typeof row !== "object") return row;
+              const next = Object.assign({}, row);
+              const picked = pickDisplayDate(row, "ordDate");
+              if (picked instanceof Date) next.ordDate = picked.toISOString();
+              else if (picked != null && picked !== "") next.ordDate = picked;
+              return next;
+            }),
           }
         : null,
       orders.error

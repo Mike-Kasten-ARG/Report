@@ -495,7 +495,7 @@ function rememberCustomerName(out: IdentityDictEntry[], raw: unknown, stableId?:
  * stamp nteCustomerId + accountName: mentions keep overlayCustomerName(id).
  */
 function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = []): IdentityDictEntry[] {
-  if (data == null) return out;
+  if (data == null || isDateValue(data)) return out;
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) collectIdentityDictionary(data[i], out);
     return out;
@@ -550,8 +550,26 @@ function collectIdentityDictionary(data: unknown, out: IdentityDictEntry[] = [])
     }
   }
   const keys = Object.keys(obj);
-  for (let i = 0; i < keys.length; i++) collectIdentityDictionary(obj[keys[i]], out);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (skipIdentityDictCatalog(key, obj[key])) continue;
+    collectIdentityDictionary(obj[key], out);
+  }
   return out;
+}
+
+/** Peer-picker / scored-book arrays are already aliased in walkDemoOverlay.
+ *  Harvesting thousands of names into the free-text dict is O(n²) and is
+ *  why Demo 360 timed out while the same tenant-admin scorecard SQL is ~1s. */
+const IDENTITY_DICT_CATALOG_KEYS: Record<string, true> = {
+  customers: true,
+  scored: true,
+};
+const IDENTITY_DICT_CATALOG_MIN = 64;
+const IDENTITY_DICT_MAX = 400;
+
+function skipIdentityDictCatalog(key: string, value: unknown): boolean {
+  return !!(IDENTITY_DICT_CATALOG_KEYS[key] && Array.isArray(value) && value.length > IDENTITY_DICT_CATALOG_MIN);
 }
 
 const DICT_SKIP_APPLY: Record<string, true> = {
@@ -604,7 +622,7 @@ function replaceIdentityNames(text: string, dict: IdentityDictEntry[]): string {
 }
 
 function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unknown {
-  if (!dict.length || data == null) return data;
+  if (!dict.length || data == null || isDateValue(data)) return data;
   if (typeof data === "string") return replaceIdentityNames(data, dict);
   if (Array.isArray(data)) {
     const out: unknown[] = [];
@@ -618,7 +636,7 @@ function applyIdentityDictionary(data: unknown, dict: IdentityDictEntry[]): unkn
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     const value = obj[key];
-    if (DICT_SKIP_APPLY[key] || SKIP_KEYS[key]) {
+    if (DICT_SKIP_APPLY[key] || SKIP_KEYS[key] || skipIdentityDictCatalog(key, value)) {
       out[key] = value;
       continue;
     }
@@ -1043,6 +1061,17 @@ function predictionCustomerId(obj: Record<string, unknown>): string {
   return "";
 }
 
+function isDateValue(value: unknown): boolean {
+  if (value instanceof Date) return true;
+  return Object.prototype.toString.call(value) === "[object Date]";
+}
+
+function isScorecardDriverRecord(obj: Record<string, unknown>): boolean {
+  const kind = str(obj.kind);
+  if (kind === "help" || kind === "hurt") return true;
+  return obj.scoreLabel != null && (obj.detail != null || obj.contribution != null);
+}
+
 function overlaySubjectIdentityName(kind: string, key: string, name: string): string {
   const k = str(kind);
   const rawKey = str(key);
@@ -1050,6 +1079,7 @@ function overlaySubjectIdentityName(kind: string, key: string, name: string): st
   if (isAggregateSubjectKind(k) || isLedgerOrCompanyKey(rawName) || isLedgerOrCompanyKey(rawKey)) {
     return rawName || rawKey;
   }
+  if (k === "help" || k === "hurt" || k === "metric" || k === "driver") return rawName || rawKey;
   if (k === "vendor") return overlayVendorName(rawKey || rawName);
   if (k === "contact") return overlayContactName(rawKey || rawName);
   if (k === "opportunity" || k === "quote") return overlayDealTitle(rawKey || rawName);
@@ -1064,8 +1094,7 @@ function overlaySubjectIdentityName(kind: string, key: string, name: string): st
   if (k === "customer" || k === "account" || k === "prospect") {
     return overlayCustomerName(rawKey || rawName);
   }
-  if (k) return demoAlias(k, rawKey || rawName);
-  return overlayCustomerName(rawName);
+  return rawName || rawKey;
 }
 
 function predictionAccountName(obj: Record<string, unknown>): string {
@@ -1119,6 +1148,10 @@ function overlayRecord(
     const key = keys[i];
     const value = obj[key];
     if (SKIP_KEYS[key]) {
+      out[key] = value;
+      continue;
+    }
+    if (isDateValue(value)) {
       out[key] = value;
       continue;
     }
@@ -1405,6 +1438,10 @@ function overlayRecord(
     }
     if (key === "name" && typeof value === "string" && value.trim()) {
       const kind = str(obj.kind);
+      if (isScorecardDriverRecord(obj)) {
+        out[key] = value;
+        continue;
+      }
       if (isAggregateSubjectKind(kind) || isLedgerOrCompanyKey(value) || isLedgerOrCompanyKey(obj.key)) {
         out[key] = value;
         continue;
@@ -1473,6 +1510,7 @@ function overlayRecord(
 
 function walkDemoOverlay<T>(data: T, parentCustId?: string, parentAccountName?: string): T {
   if (data == null) return data;
+  if (isDateValue(data)) return data;
   if (typeof data === "string") return overlayBrandText(data) as T;
   if (Array.isArray(data)) {
     const out: unknown[] = [];
@@ -1505,6 +1543,7 @@ export function applyDemoOverlay<T>(data: T, parentCustId?: string, parentAccoun
     dict.sort(function (a, b) {
       return b.raw.length - a.raw.length;
     });
-    return applyIdentityDictionary(overlaid, dict) as T;
+    const capped = dict.length > IDENTITY_DICT_MAX ? dict.slice(0, IDENTITY_DICT_MAX) : dict;
+    return applyIdentityDictionary(overlaid, capped) as T;
   });
 }
