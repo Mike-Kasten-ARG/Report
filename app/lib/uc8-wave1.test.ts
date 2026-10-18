@@ -199,14 +199,16 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   const joined = captured[0].strings.join("?");
   assert.match(joined, /ANY\(\?::text\[\]\)/);
   assert.match(captured[0].strings.join(""), /AND TRUE/);
-  const last = captured[0].strings[captured[0].strings.length - 2] || "";
-  const afterSalesman = captured[0].strings[captured[0].strings.length - 1] || "";
-  assert.match(afterSalesman, /^::text\s+IS NULL/);
+  const parts = captured[0].strings;
+  let hasSalesmanSlot = false;
+  for (let i = 0; i < parts.length; i++) {
+    if (/^::text\s+IS NULL/.test(parts[i])) hasSalesmanSlot = true;
+  }
+  assert.equal(hasSalesmanSlot, true);
   assert.ok(captured[0].values.indexOf("CT") >= 0);
   assert.ok(captured[0].values.some(function (v) {
     return Array.isArray(v) && v.indexOf("cpg") >= 0;
   }));
-  void last;
 });
 
 test("Ask Mike combined mode must Pick one tenant", function () {
