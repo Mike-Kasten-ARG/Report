@@ -16,7 +16,11 @@ function logoutResponse(req: NextRequest) {
   const host = req.headers.get("host");
   if (host) url.host = host;
   const res = NextResponse.redirect(url, 303);
-  applySignOutCookiesToHeaders(res.headers, { host: host, setMarker: true });
+  applySignOutCookiesToHeaders(res.headers, {
+    host: host,
+    setMarker: true,
+    cookieHeader: req.headers.get("cookie"),
+  });
   return res;
 }
 

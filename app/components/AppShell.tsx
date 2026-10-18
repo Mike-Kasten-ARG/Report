@@ -1,7 +1,7 @@
 "use client";
 
 import { SessionProvider } from "next-auth/react";
-import { Suspense } from "react";
+import React, { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import CollectionsShell from "./CollectionsShell";
 import GroupDefaultReportControl from "./GroupDefaultReportControl";
@@ -10,6 +10,19 @@ import { ThemeProvider } from "./ThemeProvider";
 import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
 import { isPublicLegalPath } from "../lib/legal/publicPaths";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
+
+/**
+ * next-auth 5.0.0-beta.25: `hasInitialSession = props.session !== undefined`.
+ * `session={null}` sets `__NEXTAUTH._session = null`, so the mount `_getSession()`
+ * does not call GET /api/auth/session (that fetch only runs when `_session === undefined`
+ * or a BroadcastChannel storage event). refetchOnWindowFocus / refetchInterval stay off
+ * so /login cannot re-issue a leftover Demo JWT. /login/select-tenant still fetches.
+ */
+export const LOGIN_FORM_SESSION_PROVIDER_PROPS = {
+  session: null,
+  refetchOnWindowFocus: false,
+  refetchInterval: 0,
+} as const;
 
 export default function AppShell({
   children,
@@ -22,12 +35,10 @@ export default function AppShell({
   const isBareChrome =
     pathname.startsWith("/login") || isPublicLegalPath(pathname) || isBareProductPath(pathname);
   const isCollections = isCollectionsPath(pathname);
-  // /login/select-tenant uses useSession(). The login form must not mount
-  // SessionProvider: GET /api/auth/session is outside the middleware matcher
-  // and would re-issue a leftover Demo JWT while the signed-out marker is on.
-  const skipSessionProvider = pathname === "/login";
+  const onLoginForm = pathname === "/login";
 
-  const inner = (
+  return (
+    <SessionProvider {...(onLoginForm ? LOGIN_FORM_SESSION_PROVIDER_PROPS : {})}>
       <DemoModeHintProvider value={initialDemoMode}>
       <ThemeProvider>
         {isBareChrome ? (
@@ -45,8 +56,6 @@ export default function AppShell({
         )}
       </ThemeProvider>
       </DemoModeHintProvider>
+    </SessionProvider>
   );
-
-  if (skipSessionProvider) return inner;
-  return <SessionProvider>{inner}</SessionProvider>;
 }

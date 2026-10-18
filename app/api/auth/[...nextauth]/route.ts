@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
     applySignOutCookiesToHeaders(res.headers, {
       host: req.headers.get("host"),
       setMarker: false,
+      cookieHeader: req.headers.get("cookie"),
     });
     return res;
   }

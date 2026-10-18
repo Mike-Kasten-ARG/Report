@@ -26,8 +26,9 @@ export const AUTHJS_COOKIE_BASES = [
 ] as const;
 
 const SECURE_PREFIXES = ["", "__Secure-"] as const;
-/** Auth.js CHUNK_SIZE is 3936. Demo JWT (forceDemo + tenants/tabs/products) needs `.2+`. */
-const SESSION_CHUNKS = ["", ".0", ".1", ".2", ".3", ".4"] as const;
+/** Auth.js CHUNK_SIZE is 3936. Demo JWT needs at least `.2`; request leftovers go higher. */
+const SESSION_CHUNKS = ["", ".0", ".1", ".2"] as const;
+export const SESSION_TOKEN_COOKIE_NAME_RE = /authjs\.session-token(\.\d+)?$/;
 
 export type SignOutCookieSpec = {
   name: string;
@@ -149,7 +150,22 @@ export function isSessionTokenCookieName(name: string): boolean {
   return name.indexOf("authjs.session-token") >= 0;
 }
 
-export function authCookieNamesToClear(): string[] {
+export function requestSessionTokenCookieNames(header: string | null | undefined): string[] {
+  const jar = parseCookieHeader(header);
+  const names: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const keys = Object.keys(jar);
+  for (let i = 0; i < keys.length; i++) {
+    const name = keys[i];
+    if (!SESSION_TOKEN_COOKIE_NAME_RE.test(name)) continue;
+    if (seen[name]) continue;
+    seen[name] = true;
+    names.push(name);
+  }
+  return names;
+}
+
+export function authCookieNamesToClear(cookieHeader?: string | null): string[] {
   const names: string[] = [];
   const seen: Record<string, boolean> = {};
   function add(name: string) {
@@ -169,6 +185,8 @@ export function authCookieNamesToClear(): string[] {
     if (base.indexOf("csrf-token") >= 0) add("__Host-authjs.csrf-token");
   }
   add(DEMO_COOKIE);
+  const extra = requestSessionTokenCookieNames(cookieHeader);
+  for (let i = 0; i < extra.length; i++) add(extra[i]);
   return names;
 }
 
@@ -204,9 +222,9 @@ function defaultExpireFlags(name: string): { secure?: boolean; httpOnly?: boolea
  * Domain=<apex> (askmike.tools on prod) and a non-Secure variant for the
  * non-__Secure name, so a leftover Demo session in a long-lived profile dies.
  */
-export function sessionExpireCookieSpecs(host?: string | null): SignOutCookieSpec[] {
+export function sessionExpireCookieSpecs(host?: string | null, cookieHeader?: string | null): SignOutCookieSpec[] {
   const specs: SignOutCookieSpec[] = [];
-  const names = authCookieNamesToClear();
+  const names = authCookieNamesToClear(cookieHeader);
   const apex = apexFromHost(host);
   for (let i = 0; i < names.length; i++) {
     const name = names[i];
@@ -267,8 +285,9 @@ export function signedOutMarkerClearSpecs(host?: string | null): SignOutCookieSp
 export function signOutCookieSpecs(opts?: {
   host?: string | null;
   setMarker?: boolean;
+  cookieHeader?: string | null;
 }): SignOutCookieSpec[] {
-  const specs = sessionExpireCookieSpecs(opts && opts.host);
+  const specs = sessionExpireCookieSpecs(opts && opts.host, opts && opts.cookieHeader);
   if (opts && opts.setMarker) {
     const marker = signedOutMarkerSetSpecs();
     for (let i = 0; i < marker.length; i++) specs.push(marker[i]);
@@ -287,7 +306,11 @@ export function formatSetCookie(spec: SignOutCookieSpec): string {
   return line;
 }
 
-export function signOutSetCookieHeaders(opts?: { host?: string | null; setMarker?: boolean }): string[] {
+export function signOutSetCookieHeaders(opts?: {
+  host?: string | null;
+  setMarker?: boolean;
+  cookieHeader?: string | null;
+}): string[] {
   const specs = signOutCookieSpecs(opts);
   const lines: string[] = [];
   for (let i = 0; i < specs.length; i++) lines.push(formatSetCookie(specs[i]));
@@ -311,7 +334,7 @@ export function applySetCookieSpecsToHeaders(
 
 export function applySignOutCookiesToHeaders(
   headers: { append(name: string, value: string): void },
-  opts?: { host?: string | null; setMarker?: boolean }
+  opts?: { host?: string | null; setMarker?: boolean; cookieHeader?: string | null }
 ) {
   applySetCookieSpecsToHeaders(headers, signOutCookieSpecs(opts));
 }
@@ -422,7 +445,7 @@ export function parseCookieHeader(header: string | null | undefined): Record<str
 export function cookiesAfterLogoutClear(header: string | null | undefined): Record<string, string> {
   const jar = parseCookieHeader(header);
   const clear: Record<string, boolean> = {};
-  const names = authCookieNamesToClear();
+  const names = authCookieNamesToClear(header);
   for (let i = 0; i < names.length; i++) clear[names[i]] = true;
   const surviving: Record<string, string> = {};
   const keys = Object.keys(jar);

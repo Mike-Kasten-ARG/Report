@@ -14,6 +14,7 @@ import {
   jwtMayWriteDemoCookie,
   leftoverSessionTokenAfterLogout,
   loginGateRedirect,
+  requestSessionTokenCookieNames,
   sessionExpireCookieSpecs,
   setCookieHeaderBytes,
   shouldReturnEmptyAuthSession,
@@ -76,11 +77,11 @@ test("sign-out expires Auth.js v5 + Demo cookies, one host-only line per name", 
   assert.ok(names.indexOf("__Secure-authjs.session-token") >= 0);
   assert.ok(names.indexOf("__Secure-authjs.session-token.1") >= 0);
   assert.ok(names.indexOf("__Secure-authjs.session-token.2") >= 0);
-  assert.ok(names.indexOf("__Secure-authjs.session-token.4") >= 0);
   assert.ok(names.indexOf("__Host-authjs.csrf-token") >= 0);
   assert.ok(names.indexOf(DEMO_COOKIE) >= 0);
   assert.equal(names.indexOf("next-auth.session-token") < 0, true);
-  assert.equal(names.indexOf("__Secure-authjs.session-token.5") < 0, true);
+  assert.equal(names.indexOf("__Secure-authjs.session-token.3") < 0, true);
+  assert.equal(names.indexOf("__Secure-authjs.session-token.4") < 0, true);
   for (let i = 0; i < AUTHJS_COOKIE_BASES.length; i++) {
     assert.ok(names.indexOf(AUTHJS_COOKIE_BASES[i]) >= 0, AUTHJS_COOKIE_BASES[i]);
   }
@@ -332,9 +333,39 @@ test("leftover Demo session chunks after logout must not authenticate GET /", fu
   assert.doesNotMatch(nextAuth, /setMarker:\s*true/);
 
   const shell = read("app/components/AppShell.tsx");
-  assert.match(shell, /skipSessionProvider/);
-  assert.match(shell, /pathname === "\/login"/);
+  assert.match(shell, /LOGIN_FORM_SESSION_PROVIDER_PROPS/);
+  assert.match(shell, /session:\s*null/);
+  assert.match(shell, /refetchOnWindowFocus:\s*false/);
+  assert.match(shell, /refetchInterval:\s*0/);
   assert.match(shell, /SessionProvider/);
+  assert.doesNotMatch(shell, /skipSessionProvider/);
+});
+
+test("logout expires request session-token chunks .0 through .7 under 8 KB", function () {
+  const parts: string[] = [];
+  for (let i = 0; i <= 7; i++) {
+    parts.push("__Secure-authjs.session-token." + i + "=chunk" + i);
+  }
+  const cookieHeader = parts.join("; ");
+  const extra = requestSessionTokenCookieNames(cookieHeader);
+  assert.equal(extra.length, 8);
+
+  const lines = signOutSetCookieHeaders({
+    host: "askmike.tools",
+    setMarker: true,
+    cookieHeader: cookieHeader,
+  });
+  const joined = lines.join("\n");
+  for (let i = 0; i <= 7; i++) {
+    assert.match(
+      joined,
+      new RegExp("__Secure-authjs\\.session-token\\." + i + "=; Path=/; Max-Age=0")
+    );
+  }
+  const bytes = setCookieHeaderBytes(lines);
+  assert.ok(bytes < HEADER_BUDGET_BYTES, "bytes " + bytes);
+  assert.ok(lines.length < HEADER_BUDGET_LINES, "lines " + lines.length);
+  assert.equal(leftoverSessionTokenAfterLogout(cookieHeader + "; askmike-signed-out=1"), "");
 });
 
 test("middleware drops live session Set-Cookie while the signed-out marker is present", function () {

@@ -49,3 +49,28 @@ test("(b) GET /api/auth/logout 303s to /login with small expire headers", functi
   assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
   assert.ok(lines.length < 60, "Set-Cookie count " + lines.length);
 });
+
+test("GET /api/auth/logout expires request session-token .0 through .7", function () {
+  const parts: string[] = [];
+  for (let i = 0; i <= 7; i++) {
+    parts.push("__Secure-authjs.session-token." + i + "=chunk" + i);
+  }
+  const req = new NextRequest("https://askmike.tools/api/auth/logout", {
+    method: "GET",
+    headers: {
+      cookie: parts.join("; "),
+      host: "askmike.tools",
+    },
+  });
+  const res = GET(req);
+  assert.equal(res.status, 303);
+  const bytes = responseHeaderBytes(res.headers);
+  assert.ok(bytes < 8 * 1024, "response headers " + bytes + " bytes");
+  const joined = setCookieLines(res.headers).join("\n");
+  for (let i = 0; i <= 7; i++) {
+    assert.match(
+      joined,
+      new RegExp("__Secure-authjs\\.session-token\\." + i + "=; Path=/; Max-Age=0")
+    );
+  }
+});

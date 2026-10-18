@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import {
@@ -28,8 +28,18 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/** next-auth 5 production: useSession() is undefined with no SessionProvider. */
+export function sessionFromUseSession(sess: { data?: unknown; status?: string } | null | undefined) {
+  return {
+    session: (sess?.data ?? null) as { user?: { tenantId?: string | null } } | null,
+    status: sess?.status ?? "unauthenticated",
+  };
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const { data: session, status } = useSession();
+  const sess = useSession();
+  const session = sess?.data ?? null;
+  const status = sess?.status ?? "unauthenticated";
   const pathname = usePathname() || "";
   const onLoginGate = isLoginGatePath(pathname);
   const tenantId = session && session.user ? session.user.tenantId : null;
