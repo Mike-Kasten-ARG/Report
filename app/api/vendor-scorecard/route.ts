@@ -13,6 +13,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
+import { resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -92,7 +93,7 @@ export async function GET(request: Request) {
     let scanEnd = maxIso(endDate, ytdEnd);
     scanStart = minIso(scanStart, trendBounds.start);
     scanEnd = maxIso(scanEnd, trendBounds.end);
-    const vendor = emptyToNull(searchParams.get("vendor"));
+    const vendor = await resolveDemoVendorFilter(emptyToNull(searchParams.get("vendor")), companyTag);
     const singleOnly = searchParams.get("single") === "1";
     const vendorMatch = singleOnly ? vendor : null;
     const weights = parseVendorScoreWeightsFromSearch(searchParams);

@@ -4,6 +4,7 @@ import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mike
 import { loadVendor360 } from "../../../lib/mikes360/vendor360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 import { demoJson } from "../../../lib/demo/session";
+import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
       salesman: scoped360SalesmanFromParams(searchParams, scoped.salesmanScope),
       salesmanScope: scoped.salesmanScope,
       branch: filterText(searchParams.get("branch")),
-      vendor: String(searchParams.get("vendor") || "").trim(),
+      vendor: (await resolveDemoVendorFilter(searchParams.get("vendor") || "", scoped.companyTag)) || "",
       skipNarrative: searchParams.get("skipNarrative") !== "0",
       mode: mikes360LoadMode(searchParams),
     });

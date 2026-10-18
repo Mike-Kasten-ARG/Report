@@ -2,6 +2,7 @@ import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { resolveDemoArQuery } from "./demo/resolveIdentityFilter";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -15,7 +16,9 @@ export async function loadArDrilldown(
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const kind = dash === "ar-paid" ? "paid" : "open";
-  const q = parseArQuery(request, kind, options && options.salesmanScope);
+  const q = await resolveDemoArQuery(
+    Object.assign({}, parseArQuery(request, kind, options && options.salesmanScope), { companyTag: companyTag })
+  );
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || (dash === "ar-paid" ? "arPaid" : "arOpen");
   const startDate = q.startDate;

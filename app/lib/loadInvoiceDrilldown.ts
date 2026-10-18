@@ -2,7 +2,7 @@ import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { sessionDemoEnabled } from "./demo/session";
-import { resolveDemoSkuFilter } from "./demo/resolveIdentityFilter";
+import { resolveDemoSkuFilter, resolveDemoVendorFilter } from "./demo/resolveIdentityFilter";
 import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
 
 const PAGE_SIZE_MAX = 100;
@@ -47,7 +47,7 @@ export async function loadInvoiceDrilldown(
     productRaw && !(options && options.skuAlreadyDecoded)
       ? await resolveDemoSkuFilter(productRaw, companyTag)
       : productRaw;
-  const vendor = emptyToNull(searchParams.get("vendor"));
+  const vendor = await resolveDemoVendorFilter(emptyToNull(searchParams.get("vendor")), companyTag);
   const invoice = emptyToNull(searchParams.get("invoice"));
   const period = emptyToNull(searchParams.get("period"));
   const cust = emptyToNull(searchParams.get("cust"));
