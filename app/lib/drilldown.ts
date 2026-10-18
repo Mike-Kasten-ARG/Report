@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { formatDate as formatDisplayDate, formatMoneyExact, UNAVAILABLE_LABEL } from "./format/display";
+import { formatDate as formatDisplayDate, formatMoneyExact, formatPct, UNAVAILABLE_LABEL } from "./format/display";
 
 export type DrilldownDash =
   | "invoice"
@@ -141,6 +141,7 @@ export const DRILLDOWN_METRICS = {
   returnQty: "Return qty",
   returnGp: "Return GP $",
   returnRate: "Returns % of sales",
+  grossSales: "Gross sales $",
 } as const;
 
 export function drilldownPath(dash?: string | null) {
@@ -174,6 +175,7 @@ export function formatMoney(n: number | null | undefined) {
 export function formatDrilldownTotal(format: string | undefined, value: unknown) {
   if (value == null || value === "") return UNAVAILABLE_LABEL;
   if (format === "number") return Number(value).toLocaleString("en-US");
+  if (format === "pct") return formatPct(value, { empty: UNAVAILABLE_LABEL });
   return formatMoneyExact(value, "signed", UNAVAILABLE_LABEL);
 }
 
