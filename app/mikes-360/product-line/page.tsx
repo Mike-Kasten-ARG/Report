@@ -35,7 +35,7 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
-import { overlayProductLine } from "../../lib/demo/overlay";
+import { overlayProductLinePickerLabel } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -56,7 +56,6 @@ export default function ProductLine360Page() {
   );
   const { enabled: demoMode } = useDemoMode();
   const productLine = query.productLines.length === 1 ? query.productLines[0] : "";
-  const productLineLabel = demoMode && productLine ? overlayProductLine(productLine) : productLine;
 
   const setProductLine = useCallback(
     function (next: string) {
@@ -106,15 +105,18 @@ export default function ProductLine360Page() {
   const chooserOptions = ((data && data.productLines) || []).map(function (row: any) {
     const id = row && typeof row === "object" ? row.id || row.value || row.name : String(row);
     const rawName = row && typeof row === "object" ? row.name || row.label || id : String(row);
-    return { id: id, name: demoMode ? overlayProductLine(id) : rawName };
+    return {
+      id: id,
+      name: demoMode ? rawName || overlayProductLinePickerLabel(id) : rawName,
+    };
   });
   const filterLine =
     (query.year ? query.year : "Last 3 years") +
     (query.month ? " · month " + query.month : "") +
     (query.salesman ? " · " + query.salesman : " · All salesmen") +
     (query.branch ? " · branch " + query.branch : " · All branches") +
-    (productLine ? " · " + productLineLabel : " · Pick a product line") +
-    (query.priceGroup ? " · price group " + (demoMode ? overlayProductLine(query.priceGroup) : query.priceGroup) : "");
+    (productLine ? " · " + (demoMode ? (identity && identity.name) || productLine : productLine) : " · Pick a product line") +
+    (query.priceGroup ? " · price group " + query.priceGroup : "");
 
   return (
     <div>

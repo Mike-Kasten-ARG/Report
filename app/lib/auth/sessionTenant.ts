@@ -8,6 +8,8 @@ import {
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
+import { demoEnabledFromUser } from "../demo/overlay";
+import { bindDemoProductLineRequest } from "../demo/productLineAliasBind";
 
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
@@ -239,6 +241,9 @@ export async function requireApiTenant(request: Request): Promise<
       )
     ) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    if (demoEnabledFromUser(tenant)) {
+      await bindDemoProductLineRequest(request, companyTag, true);
     }
     return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };
   } catch (e) {

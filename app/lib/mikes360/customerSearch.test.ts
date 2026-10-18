@@ -25,6 +25,9 @@ test("customer 360 row shows # and name together", function () {
 });
 
 test("search helpers clamp and escape", function () {
+  assert.equal(clampCustomerSearchLimit(null), 40);
+  assert.equal(clampCustomerSearchLimit(undefined), 40);
+  assert.equal(clampCustomerSearchLimit(""), 40);
   assert.equal(clampCustomerSearchLimit("nope"), 40);
   assert.equal(clampCustomerSearchLimit(400), CUSTOMER_SEARCH_LIMIT);
   assert.equal(clampCustomerSearchLimit(0), 1);

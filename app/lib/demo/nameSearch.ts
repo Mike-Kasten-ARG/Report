@@ -7,7 +7,7 @@
  * Non-Demo keeps matching real names.
  */
 
-import { overlayCustomerName, overlayProductLine, overlaySalesmanName, overlayVendorName } from "./overlay";
+import { overlayCustomerName, overlayProductLinePickerLabel, overlaySalesmanName, overlayVendorName } from "./overlay";
 
 export function isNumericIdentityQuery(query: string): boolean {
   return /^[0-9]+$/.test(String(query || "").trim());
@@ -139,7 +139,7 @@ export function filterProductLineSearchRows(
     demo,
     function (row) {
       return {
-        displayName: demo ? overlayProductLine(row.id || row.name) : row.name,
+        displayName: demo ? overlayProductLinePickerLabel(row.id || row.name) : row.name,
         rawId: row.id,
         rawName: row.name,
       };

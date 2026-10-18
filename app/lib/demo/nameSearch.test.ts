@@ -117,5 +117,6 @@ test("360 customer search and Demo pickers wire the disguised-name filter", func
   assert.doesNotMatch(vendor, /row\.name\.toLowerCase\(\)\.indexOf\(needle\)/);
   assert.match(salesman, /identityMatchesSearch/);
   assert.match(filters, /identityMatchesSearch/);
-  assert.match(productLine, /overlayProductLine\(id\)/);
+  assert.match(productLine, /overlayProductLinePickerLabel\(id\)/);
+  assert.match(productLine, /rawName \|\| overlayProductLinePickerLabel\(id\)/);
 });

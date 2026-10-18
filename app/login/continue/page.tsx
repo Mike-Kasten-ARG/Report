@@ -1,11 +1,22 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "../../../auth";
+import { expireSignedOutMarkerInStore } from "../../lib/auth/signOutCookies";
 import { OVERVIEW_HREF, loginContinueGate } from "../../lib/homeDashboard/landing";
 import { resolvePostLoginPath } from "../../lib/homeDashboard/resolve";
 
 export const dynamic = "force-dynamic";
 
+function expireSignedOutMarkerOnRequest() {
+  try {
+    expireSignedOutMarkerInStore(cookies());
+  } catch {
+    /* RSC cookie writes may be rejected; middleware still expires Domain leftovers */
+  }
+}
+
 export default async function LoginContinuePage() {
+  expireSignedOutMarkerOnRequest();
   const session = await auth();
   const user = session && session.user;
   if (!user) {

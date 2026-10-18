@@ -12,6 +12,7 @@ import {
   resolveInformWriter,
   type CustomerCandidate,
 } from "./overlay";
+import { decodeProductLineParam } from "./productLineAlias";
 import { sessionDemoEnabled } from "./session";
 
 export function collectDistinctLabels(rowSets: unknown[], key = "label"): string[] {
@@ -101,6 +102,40 @@ async function loadCustomerCandidates(companyTag: string | null): Promise<Custom
     `,
   ]);
   return collectDistinctCustomerPairs([invoiceRows, soRows]);
+}
+
+export async function loadProductLineCandidates(companyTag?: string | null): Promise<string[]> {
+  const sql = getSql();
+  const tag = companyTag == null ? null : companyTag;
+  const [lineRows, groupRows] = await Promise.all([
+    sql`
+      SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
+      FROM public.nte_invoice_d d
+      WHERE 1=1
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+        AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+      ORDER BY 1
+    `,
+    sql`
+      SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
+      FROM public.nte_invoice_d d
+      WHERE 1=1
+        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+        AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+      ORDER BY 1
+    `,
+  ]);
+  return collectDistinctLabels([lineRows, groupRows]);
+}
+
+export async function resolveDemoProductLineFilter(
+  value: string | null | undefined,
+  companyTag?: string | null
+): Promise<string | null> {
+  const raw = String(value || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return value == null ? null : value;
+  if (!(await sessionDemoEnabled())) return value == null ? null : value;
+  return decodeProductLineParam(raw, await loadProductLineCandidates(companyTag == null ? null : companyTag));
 }
 
 export async function resolveDemoWriterFilter(
