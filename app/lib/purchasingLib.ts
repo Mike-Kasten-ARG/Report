@@ -1365,6 +1365,35 @@ export async function loadLateInbound(q) {
   };
 }
 
+/** Full-set totals without DISTINCT window aggregates (Postgres rejects those). */
+export function buildOrderedPosListSql(opts) {
+  const selectList = opts.selectList;
+  const filtSql = opts.filtSql || "";
+  const dateFilter = opts.dateFilter || "";
+  const sortKey = opts.sortKey || "open_value";
+  const sortDir = opts.sortDir || "DESC";
+  const sumExpr = opts.sumExpr;
+  const distinctPo = opts.distinctPo !== false;
+  return (
+    "WITH scoped AS (SELECT " +
+    selectList +
+    " FROM public.nte_po_h h WHERE 1=1" +
+    filtSql +
+    dateFilter +
+    ") SELECT scoped.*, agg.total_rows, agg.ordered_sum, agg.po_count FROM scoped CROSS JOIN (" +
+    "SELECT COUNT(*)::int as total_rows, " +
+    (sumExpr ? "COALESCE(SUM(" + sumExpr + "), 0)" : "NULL") +
+    " as ordered_sum, " +
+    (distinctPo ? "COUNT(DISTINCT NULLIF(TRIM(po_num), ''))" : "COUNT(*)") +
+    " as po_count FROM scoped) agg ORDER BY " +
+    sortSql(sortKey) +
+    " " +
+    sortDir +
+    " NULLS LAST LIMIT " +
+    OPEN_ROW_MAX
+  );
+}
+
 export async function loadOrderedPos(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
@@ -1391,22 +1420,15 @@ export async function loadOrderedPos(q) {
   }
   const sortKey = openSortKey(q.sort);
   const sortDir = openSortDir(q.sort);
-  const listSql =
-    "SELECT " +
-    bits.select +
-    ", COUNT(*) OVER() as total_rows, " +
-    (schema.h.totalValue ? "COALESCE(SUM(" + sqlMoney(hIdent(schema, "totalValue")) + ") OVER(), 0)" : "NULL") +
-    " as ordered_sum, " +
-    (bits.poCol ? "COUNT(DISTINCT TRIM((" + bits.poCol + ")::text)) OVER()" : "COUNT(*) OVER()") +
-    " as po_count FROM public.nte_po_h h WHERE 1=1" +
-    filt.sql +
-    dateFilter +
-    " ORDER BY " +
-    sortSql(sortKey) +
-    " " +
-    sortDir +
-    " NULLS LAST LIMIT " +
-    OPEN_ROW_MAX;
+  const listSql = buildOrderedPosListSql({
+    selectList: bits.select,
+    filtSql: filt.sql,
+    dateFilter: dateFilter,
+    sortKey: sortKey,
+    sortDir: sortDir,
+    sumExpr: schema.h.totalValue ? "total_value" : null,
+    distinctPo: Boolean(bits.poCol),
+  });
   const rows = bits.dateCol ? await runSql(listSql, params) : [];
   const matching = rows[0] ? num(rows[0].total_rows) : 0;
   const orderedSum = rows[0] ? numOrNull(rows[0].ordered_sum) : null;

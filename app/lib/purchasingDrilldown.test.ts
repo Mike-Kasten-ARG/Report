@@ -72,6 +72,54 @@ test("drilldown GET stays on the explicit salesmanScope path and demoJson", func
   assert.match(loader, /resolveDemoPurchasingQuery/);
 });
 
+const DISTINCT_WINDOW =
+  /\b(?:COUNT|SUM|AVG|MIN|MAX)\s*\(\s*DISTINCT[\s\S]{0,240}?\)\s*OVER\s*\(/i;
+
+function purchasingDrillBuilders() {
+  return [
+    read("app/lib/purchasingLib.ts"),
+    read("app/lib/loadPurchasingDrilldown.ts"),
+    read("app/lib/purchasingQuery.ts"),
+  ];
+}
+
+test("purchasing drill SQL never uses DISTINCT inside a window aggregate", function () {
+  const oldWindow =
+    "COUNT(DISTINCT TRIM((h.\"PO#\")::text)) OVER() as po_count FROM public.nte_po_h h";
+  assert.equal(DISTINCT_WINDOW.test(oldWindow), true, "regex must reject the prod-failing DISTINCT OVER SQL");
+  const builders = purchasingDrillBuilders();
+  for (let i = 0; i < builders.length; i++) {
+    assert.equal(DISTINCT_WINDOW.test(builders[i]), false, "builder " + i + " has DISTINCT window aggregate");
+  }
+  const lib = builders[0];
+  const ordered = lib.slice(lib.indexOf("export async function loadOrderedPos"));
+  assert.equal(ordered.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(ordered.indexOf(") OVER()"), -1);
+  assert.match(lib, /COUNT\(DISTINCT NULLIF\(TRIM\(po_num\), ''\)\)/);
+  assert.match(lib, /CROSS JOIN/);
+});
+
+test("generated ordered-drill SQL keeps full-set totals without DISTINCT OVER", async function () {
+  const { buildOrderedPosListSql } = await import("./purchasingLib.ts");
+  const sql = buildOrderedPosListSql({
+    selectList: "h.po_num as po_num, h.total_value as total_value",
+    filtSql: " AND TRIM(h.tenant_id::text) = $1 AND COALESCE(NULLIF(TRIM((h.branch)::text), ''), 'Unknown') = $2",
+    dateFilter: " AND h.po_date::date BETWEEN $3::date AND $4::date",
+    sortKey: "total_value",
+    sortDir: "DESC",
+    sumExpr: "total_value",
+    distinctPo: true,
+  });
+  assert.equal(DISTINCT_WINDOW.test(sql), false);
+  assert.doesNotMatch(sql, /\bDISTINCT\b[\s\S]{0,80}\bOVER\s*\(/i);
+  assert.match(sql, /WITH scoped AS/);
+  assert.match(sql, /COUNT\(DISTINCT NULLIF\(TRIM\(po_num\), ''\)\)/);
+  assert.match(sql, /COALESCE\(SUM\(total_value\), 0\)/);
+  assert.match(sql, /COUNT\(\*\)::int as total_rows/);
+  assert.match(sql, /BETWEEN \$3::date AND \$4::date/);
+  assert.match(sql, /TRIM\(h\.tenant_id::text\) = \$1/);
+});
+
 test("ordered drill-through does not touch PO line-detail loading", function () {
   const lib = read("app/lib/purchasingLib.ts");
   const orderedStart = lib.indexOf("export async function loadOrderedPos");
