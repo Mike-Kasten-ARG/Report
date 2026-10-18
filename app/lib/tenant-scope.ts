@@ -1,0 +1,604 @@
+/**
+ * UC8 multi-tenant TenantScope (S1).
+ *
+ * Converted routes call resolveTenantScope / requireApiTenantScope.
+ * Legacy single-tenant helpers (getSessionTenant / requireApiTenant) fail-closed
+ * when the selected scope is combined — they must never silently return one
+ * tenant's or all tenants' data.
+ *
+ * salesmanByTenant[tag] === null → no restriction
+ * salesmanByTenant[tag] === []   → no rows
+ * salesmanByTenant[tag] === [..] → only those Inform codes
+ *
+ * SQL helpers THROW on an empty tenant set (never NULL-escape to all tenants).
+ */
+
+import { NextResponse } from "next/server";
+import {
+  INTERNAL_BRIEF_COMPANY_TAG_HEADER,
+  TenantAuthError,
+  isInternalBriefRequest,
+  type SessionTenant,
+} from "./auth/sessionTenant";
+import {
+  SalesmanScopeUnavailableError,
+  ensureUserSalesmanScopeSchema,
+  loadUserSalesmanScopes,
+  type UserSalesmanScopeRow,
+} from "./auth/userSalesmanScope";
+import { getSql } from "./db";
+import { DEMO_COOKIE, parseDemoFlag } from "./demo/persist";
+import { isForcedDemoUser } from "./demo/forceFlag";
+import { gatedProductIdForPath } from "./products";
+import { canAccessProduct } from "./auth/productAccess";
+
+export type TenantRef = { id: string /*tenants.id uuid*/; tag: string /*company_tag = nte tenant_id*/; name: string };
+
+export type TenantScope = {
+  mode: "combined" | "single";
+  tenants: TenantRef[]; // sorted by tag; length>=1
+  tenantIds: string[]; // uuids, same order (app tables)
+  tenantTags: string[]; // company tags, same order (NTE_* tables)
+  salesmanByTenant: Record<string /*tag*/, string[] | null>; // null = unrestricted; [] = no rows; [..] = only these codes
+  demo: boolean; // forceDemo || demo-mode: apply alias overlay
+  cacheKey: string; // 'tenants=' + tenantTags.join(',') + '|s=' + hash(salesmanByTenant) + '|d=' + demo
+  primary: TenantRef; // the single tenant, or tenants[0]; for single-tenant-only pages
+};
+
+export const PICK_ONE_TENANT = "Pick one tenant";
+export const PICK_ONE_TENANT_STATUS = 400;
+export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";
+export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
+export const ALL_TENANTS_SELECTION = "all";
+export const TENANT_QUERY_PARAM = "tenant";
+export const TENANT_REQUEST_PARAM_KEYS = ["tenant", "tenantId", "companyTag", "_tenant"] as const;
+
+export type TenantScopeSession = {
+  userId: string;
+  username?: string;
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  demoMode?: boolean;
+  tenantId: string;
+  tenantCompanyTag: string;
+  tenantName?: string;
+  allowedTenantIds?: string[];
+  tenantSelection?: string | null;
+  userType?: string;
+  slsmanCodes?: string[];
+};
+
+type MembershipLoader = (userId: string) => Promise<TenantRef[]>;
+type SalesmanScopeLoader = (userId: string) => Promise<UserSalesmanScopeRow[]>;
+type ScopeReadableProbe = () => Promise<boolean>;
+
+let membershipLoaderForTests: MembershipLoader | null = null;
+let salesmanLoaderForTests: SalesmanScopeLoader | null = null;
+let scopeReadableForTests: ScopeReadableProbe | null = null;
+
+/** Test hook: inject membership + salesman-scope readers (never hits prod). */
+export function setTenantScopeReadersForTests(
+  readers: {
+    memberships?: MembershipLoader | null;
+    salesmanScopes?: SalesmanScopeLoader | null;
+    scopeReadable?: ScopeReadableProbe | null;
+  } | null
+) {
+  membershipLoaderForTests = readers && readers.memberships ? readers.memberships : null;
+  salesmanLoaderForTests = readers && readers.salesmanScopes ? readers.salesmanScopes : null;
+  scopeReadableForTests = readers && readers.scopeReadable ? readers.scopeReadable : null;
+}
+
+function str(value: unknown): string {
+  return String(value == null ? "" : value).trim();
+}
+
+function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
+  const out = tenants.slice();
+  out.sort(function (a, b) {
+    const tagCmp = a.tag.localeCompare(b.tag);
+    if (tagCmp !== 0) return tagCmp;
+    return a.id.localeCompare(b.id);
+  });
+  return out;
+}
+
+function salesmanToken(codes: string[] | null | undefined): string {
+  if (codes === null || codes === undefined) return "null";
+  const sorted = codes.slice().sort();
+  return "[" + sorted.join(",") + "]";
+}
+
+/** FNV-1a 32-bit hex. Distinguishes null vs [] per tag. */
+export function stableScopeHash(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+export function hashSalesmanByTenant(
+  salesmanByTenant: Record<string, string[] | null>,
+  tenantTags: string[]
+): string {
+  const parts: string[] = [];
+  for (let i = 0; i < tenantTags.length; i++) {
+    const tag = tenantTags[i];
+    const codes = Object.prototype.hasOwnProperty.call(salesmanByTenant, tag) ? salesmanByTenant[tag] : null;
+    parts.push(tag + "=" + salesmanToken(codes));
+  }
+  return stableScopeHash(parts.join(";"));
+}
+
+export function tenantScopeCacheKey(
+  tenantTags: string[],
+  salesmanByTenant: Record<string, string[] | null>,
+  demo: boolean
+): string {
+  const tags = tenantTags.slice();
+  return (
+    "tenants=" +
+    tags.join(",") +
+    "|s=" +
+    hashSalesmanByTenant(salesmanByTenant, tags) +
+    "|d=" +
+    (demo ? "1" : "0")
+  );
+}
+
+export function pickOneTenantResponse(): NextResponse {
+  return NextResponse.json({ error: PICK_ONE_TENANT }, { status: PICK_ONE_TENANT_STATUS });
+}
+
+export function requireSingleTenantScope(
+  scope: TenantScope
+): { ok: true } | { ok: false; response: NextResponse } {
+  if (!scope || scope.mode === "combined" || !scope.tenants || scope.tenants.length !== 1) {
+    return { ok: false, response: pickOneTenantResponse() };
+  }
+  return { ok: true };
+}
+
+function throwEmptyScope(): never {
+  throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
+}
+
+/** `TRIM(alias.tenant_id::text) = ANY(p::text[])`. Empty/undefined p throws — never all tenants. */
+export function nteTenantInSql(alias: string, p: string): string {
+  if (p == null || String(p).trim() === "") throwEmptyScope();
+  return "TRIM(" + alias + ".tenant_id::text) = ANY(" + p + "::text[])";
+}
+
+/** `alias.tenant_id = ANY(p::uuid[])`. Empty/undefined p throws — never all tenants. */
+export function uuidTenantInSql(alias: string, p: string): string {
+  if (p == null || String(p).trim() === "") throwEmptyScope();
+  return alias + ".tenant_id = ANY(" + p + "::uuid[])";
+}
+
+function pushParam(params: unknown[], value: unknown): string {
+  params.push(value);
+  return "$" + params.length;
+}
+
+/**
+ * Per-tenant salesman OR:
+ *   (TRIM(h.tenant_id::text)=$tag AND <rule>)
+ * rule = TRUE (null) | FALSE ([]) | TRIM(h.slsman) = ANY($codes)
+ * Empty tenant set throws.
+ */
+export function salesmanPredicateSql(alias: string, scope: TenantScope, params: unknown[]): string {
+  if (!scope || !scope.tenants || !scope.tenants.length || !scope.tenantTags || !scope.tenantTags.length) {
+    throwEmptyScope();
+  }
+  const parts: string[] = [];
+  for (let i = 0; i < scope.tenants.length; i++) {
+    const tag = scope.tenants[i].tag;
+    const tagSql = pushParam(params, tag);
+    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)
+      ? scope.salesmanByTenant[tag]
+      : null;
+    let rule = "TRUE";
+    if (codes === null || codes === undefined) {
+      rule = "TRUE";
+    } else if (!codes.length) {
+      rule = "FALSE";
+    } else {
+      const codesSql = pushParam(params, codes.slice());
+      rule = "TRIM(" + alias + ".slsman) = ANY(" + codesSql + "::text[])";
+    }
+    parts.push("(TRIM(" + alias + ".tenant_id::text) = " + tagSql + " AND " + rule + ")");
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
+export function buildTenantScope(opts: {
+  tenants: TenantRef[];
+  salesmanByTenant?: Record<string, string[] | null>;
+  demo?: boolean;
+  mode?: "combined" | "single";
+}): TenantScope {
+  const tenants = sortTenantRefs(opts.tenants.filter(function (row) {
+    return !!(row && str(row.id) && str(row.tag));
+  }));
+  if (!tenants.length) throwEmptyScope();
+  const tenantIds: string[] = [];
+  const tenantTags: string[] = [];
+  const salesmanByTenant: Record<string, string[] | null> = {};
+  for (let i = 0; i < tenants.length; i++) {
+    tenantIds.push(tenants[i].id);
+    tenantTags.push(tenants[i].tag);
+    const incoming = opts.salesmanByTenant && Object.prototype.hasOwnProperty.call(opts.salesmanByTenant, tenants[i].tag)
+      ? opts.salesmanByTenant[tenants[i].tag]
+      : null;
+    salesmanByTenant[tenants[i].tag] = incoming === undefined ? null : incoming;
+  }
+  const demo = !!opts.demo;
+  const mode = opts.mode || (tenants.length > 1 ? "combined" : "single");
+  return {
+    mode: mode,
+    tenants: tenants,
+    tenantIds: tenantIds,
+    tenantTags: tenantTags,
+    salesmanByTenant: salesmanByTenant,
+    demo: demo,
+    cacheKey: tenantScopeCacheKey(tenantTags, salesmanByTenant, demo),
+    primary: tenants[0],
+  };
+}
+
+export function findAccessibleTenant(tenants: TenantRef[], requested: string | null | undefined): TenantRef | null {
+  const wanted = str(requested);
+  if (!wanted || wanted.toLowerCase() === ALL_TENANTS_SELECTION) return null;
+  const lower = wanted.toLowerCase();
+  for (let i = 0; i < tenants.length; i++) {
+    if (tenants[i].id === wanted) return tenants[i];
+    if (tenants[i].tag === wanted) return tenants[i];
+    if (tenants[i].tag.toLowerCase() === lower) return tenants[i];
+  }
+  return null;
+}
+
+export function requestTenantTokens(request: Request): string[] {
+  let search: URLSearchParams;
+  try {
+    search = new URL(request.url).searchParams;
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    const raw = str(search.get(TENANT_REQUEST_PARAM_KEYS[i]));
+    if (!raw) continue;
+    const key = raw.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push(raw);
+  }
+  return out;
+}
+
+export function requestedTenantFromSearch(search: URLSearchParams | null | undefined): string | null {
+  if (!search) return null;
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    const raw = str(search.get(TENANT_REQUEST_PARAM_KEYS[i]));
+    if (!raw) continue;
+    if (raw.toLowerCase() === ALL_TENANTS_SELECTION) return null;
+    return raw;
+  }
+  return null;
+}
+
+export function requestedTenantFromRequest(request: Request | null | undefined): string | null {
+  if (!request) return null;
+  try {
+    return requestedTenantFromSearch(new URL(request.url).searchParams);
+  } catch {
+    return null;
+  }
+}
+
+function requestDemoCookie(request: Request | null | undefined): string | null {
+  if (!request) return null;
+  const raw = request.headers.get("cookie") || request.headers.get("Cookie") || "";
+  const parts = raw.split(";");
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i].trim();
+    if (part.indexOf(DEMO_COOKIE + "=") === 0) {
+      try {
+        return decodeURIComponent(part.slice(DEMO_COOKIE.length + 1)).trim();
+      } catch {
+        return part.slice(DEMO_COOKIE.length + 1).trim();
+      }
+    }
+  }
+  return null;
+}
+
+export function sessionLooksDemo(session: TenantScopeSession, request?: Request | null): boolean {
+  if (isForcedDemoUser({ forceDemo: !!session.forceDemo, username: session.username || "" })) return true;
+  if (session.demoMode) return true;
+  if (session.isMaster && parseDemoFlag(requestDemoCookie(request))) return true;
+  return false;
+}
+
+export function jwtTenantSelection(session: TenantScopeSession): string | null {
+  const raw = str(session.tenantSelection);
+  if (raw) return raw;
+  const allowed = Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds.filter(Boolean) : [];
+  if (!session.isMaster && allowed.length > 1) return ALL_TENANTS_SELECTION;
+  return str(session.tenantId) || null;
+}
+
+/**
+ * Legacy helpers refuse combined mode (400 Pick one tenant).
+ * Master / Demo / forceDemo / single-tenant are never combined.
+ */
+export function shouldBlockLegacyCombined(
+  session: TenantScopeSession,
+  request?: Request | null
+): boolean {
+  if (session.isMaster) return false;
+  if (sessionLooksDemo(session, request)) return false;
+  const tokens = request ? requestTenantTokens(request) : [];
+  const narrowed = tokens.some(function (token) {
+    return token.toLowerCase() !== ALL_TENANTS_SELECTION;
+  });
+  if (narrowed) return false;
+  const selection = jwtTenantSelection(session);
+  if (selection && selection.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
+  const allowed = Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds.filter(Boolean) : [];
+  return allowed.length > 1;
+}
+
+function jwtFallbackTenants(session: TenantScopeSession): TenantRef[] {
+  const primary: TenantRef = {
+    id: str(session.tenantId),
+    tag: str(session.tenantCompanyTag),
+    name: str(session.tenantName) || str(session.tenantCompanyTag),
+  };
+  if (!primary.id || !primary.tag) return [];
+  return [primary];
+}
+
+async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
+  const uid = str(userId);
+  if (!uid) return [];
+  const sql = getSql();
+  const rows = await sql`
+    SELECT t.id, t.name, t.company_tag
+    FROM public.memberships m
+    INNER JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE CAST(m.user_id AS text) = ${uid}
+      AND t.active IS TRUE
+  `;
+  const out: TenantRef[] = [];
+  if (!Array.isArray(rows)) return out;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] as Record<string, unknown>;
+    const id = str(row.id);
+    const tag = str(row.company_tag || row.companyTag);
+    if (!id || !tag) continue;
+    out.push({
+      id: id,
+      tag: tag,
+      name: str(row.name) || tag,
+    });
+  }
+  return sortTenantRefs(out);
+}
+
+async function loadAccessibleTenants(session: TenantScopeSession): Promise<TenantRef[]> {
+  if (session.isMaster) {
+    const only = jwtFallbackTenants(session);
+    if (!only.length) {
+      throw new TenantAuthError(403, "Select a tenant");
+    }
+    return only;
+  }
+  if (membershipLoaderForTests) {
+    const listed = await membershipLoaderForTests(session.userId);
+    return sortTenantRefs(listed);
+  }
+  try {
+    const listed = await queryMembershipTenants(session.userId);
+    if (listed.length) return listed;
+  } catch {
+    /* JWT is a fallback hint only — never trust client-supplied extras */
+  }
+  return jwtFallbackTenants(session);
+}
+
+async function loadSalesmanByTenant(
+  session: TenantScopeSession,
+  tenants: TenantRef[],
+  demo: boolean
+): Promise<Record<string, string[] | null>> {
+  const out: Record<string, string[] | null> = {};
+  for (let i = 0; i < tenants.length; i++) out[tenants[i].tag] = null;
+  if (session.isMaster || demo) return out;
+
+  let readable = true;
+  if (scopeReadableForTests) {
+    readable = await scopeReadableForTests();
+  } else {
+    readable = await ensureUserSalesmanScopeSchema();
+  }
+  if (!readable) {
+    throw new SalesmanScopeUnavailableError("scope_table");
+  }
+
+  let rows: UserSalesmanScopeRow[] = [];
+  try {
+    rows = salesmanLoaderForTests
+      ? await salesmanLoaderForTests(session.userId)
+      : await loadUserSalesmanScopes(session.userId);
+  } catch (e: unknown) {
+    if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
+      throw e;
+    }
+    throw new SalesmanScopeUnavailableError("scope_table", e);
+  }
+
+  const byId: Record<string, UserSalesmanScopeRow> = {};
+  for (let i = 0; i < rows.length; i++) {
+    byId[rows[i].tenantId] = rows[i];
+  }
+  for (let i = 0; i < tenants.length; i++) {
+    const row = byId[tenants[i].id];
+    if (!row) {
+      out[tenants[i].tag] = null;
+      continue;
+    }
+    if (row.userType === "salesman") {
+      out[tenants[i].tag] = Array.isArray(row.slsmanCodes) ? row.slsmanCodes.slice() : [];
+    } else {
+      out[tenants[i].tag] = null;
+    }
+  }
+  return out;
+}
+
+function assertTokensInAccess(tenants: TenantRef[], tokens: string[]): void {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.toLowerCase() === ALL_TENANTS_SELECTION) continue;
+    if (!findAccessibleTenant(tenants, token)) {
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+    }
+  }
+}
+
+export async function resolveTenantScope(
+  session: SessionTenant | TenantScopeSession,
+  requestedTenantId?: string | null
+): Promise<TenantScope> {
+  const scoped: TenantScopeSession = {
+    userId: str(session.userId),
+    username: str(session.username),
+    isMaster: !!session.isMaster,
+    forceDemo: !!session.forceDemo,
+    demoMode: !!(session as TenantScopeSession).demoMode,
+    tenantId: str(session.tenantId),
+    tenantCompanyTag: str(session.tenantCompanyTag),
+    tenantName: str(session.tenantName),
+    allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
+    tenantSelection: (session as TenantScopeSession).tenantSelection,
+    userType: session.userType,
+    slsmanCodes: session.slsmanCodes,
+  };
+
+  const demo = sessionLooksDemo(scoped);
+  if (demo || scoped.isMaster) {
+    const tenants = jwtFallbackTenants(scoped);
+    if (!tenants.length) {
+      throw new TenantAuthError(403, "Select a tenant");
+    }
+    if (requestedTenantId && !findAccessibleTenant(tenants, requestedTenantId)) {
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+    }
+    const chosen = requestedTenantId ? findAccessibleTenant(tenants, requestedTenantId) || tenants[0] : tenants[0];
+    return buildTenantScope({
+      tenants: [chosen],
+      salesmanByTenant: { [chosen.tag]: null },
+      demo: demo,
+      mode: "single",
+    });
+  }
+
+  const accessible = await loadAccessibleTenants(scoped);
+  if (!accessible.length) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+
+  const requested = str(requestedTenantId);
+  let selected = accessible;
+  let mode: "combined" | "single" = accessible.length > 1 ? "combined" : "single";
+  if (requested && requested.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    const match = findAccessibleTenant(accessible, requested);
+    if (!match) {
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+    }
+    selected = [match];
+    mode = "single";
+  } else {
+    const stored = jwtTenantSelection(scoped);
+    if (stored && stored.toLowerCase() !== ALL_TENANTS_SELECTION) {
+      const match = findAccessibleTenant(accessible, stored);
+      if (!match) {
+        throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+      }
+      selected = [match];
+      mode = "single";
+    }
+  }
+
+  const salesmanByTenant = await loadSalesmanByTenant(scoped, selected, demo);
+  return buildTenantScope({
+    tenants: selected,
+    salesmanByTenant: salesmanByTenant,
+    demo: demo,
+    mode: selected.length > 1 ? "combined" : mode,
+  });
+}
+
+export async function requireApiTenantScope(
+  req: Request
+): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
+  if (isInternalBriefRequest(req)) {
+    const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
+    }
+    const ref: TenantRef = { id: companyTag, tag: companyTag, name: companyTag };
+    const scope = buildTenantScope({
+      tenants: [ref],
+      salesmanByTenant: { [companyTag]: null },
+      demo: false,
+      mode: "single",
+    });
+    return { ok: true, scope: scope, tenant: null };
+  }
+
+  try {
+    const { getSessionTenant } = await import("./auth/sessionTenant");
+    const tenant = await getSessionTenant();
+    const accessible = await loadAccessibleTenants(tenant);
+    const tokens = requestTenantTokens(req);
+    assertTokensInAccess(accessible, tokens);
+    const requested = requestedTenantFromRequest(req);
+    const scope = await resolveTenantScope(tenant, requested);
+    let productPath = "";
+    try {
+      productPath = new URL(req.url).pathname;
+    } catch {
+      productPath = "";
+    }
+    const productId = productPath ? gatedProductIdForPath(productPath) : null;
+    if (
+      productId &&
+      !canAccessProduct(
+        {
+          isMaster: tenant.isMaster,
+          forceDemo: !!tenant.forceDemo,
+          username: tenant.username,
+          allowedProducts: tenant.allowedProducts,
+        },
+        productId
+      )
+    ) {
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    return { ok: true, scope: scope, tenant: tenant };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    throw e;
+  }
+}
