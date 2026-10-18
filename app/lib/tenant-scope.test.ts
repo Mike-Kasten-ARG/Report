@@ -5,6 +5,7 @@ import {
   buildTenantScope,
   findAccessibleTenant,
   nteTenantInSql,
+  querySalesmanScope,
   requestedTenantFromRequest,
   requireApiTenantScope,
   requireSingleTenantScope,
@@ -13,11 +14,13 @@ import {
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
   tenantScopeCacheKey,
+  tenantScopeHasProductAccess,
   uuidTenantInSql,
   EMPTY_TENANT_SCOPE,
   PICK_ONE_TENANT,
   TENANT_NOT_IN_MEMBERSHIPS,
 } from "./tenant-scope";
+import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -284,9 +287,21 @@ test("SQL helpers throw on an empty tenant set and never NULL-escape", function 
     }),
     params
   );
-  assert.match(pred, /TRUE/);
-  assert.match(pred, /TRIM\(h\.slsman\) = ANY/);
+  assert.match(pred, /EXISTS \(SELECT 1 FROM unnest/);
+  assert.match(pred, /LOWER\(TRIM\(h\.slsman\)\)/);
   assert.equal(params.length, 3);
+  assert.deepEqual(params[0], ["bf", "cpg"]);
+  assert.deepEqual(params[1], [false, true]);
+  assert.deepEqual(params[2], ["", "CT"]);
+  const skip = salesmanPredicateSql(
+    "h",
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: null, bf: null },
+    }),
+    []
+  );
+  assert.equal(skip, "");
 });
 
 test("legacy helpers fail-closed when combined; narrowed ?tenant= or jwt uuid is allowed", function () {
@@ -461,4 +476,125 @@ test("Master ?tenant= for a tenant other than the JWT tenant is 403", async func
   const same = await resolveTenantScope(session({ isMaster: true }), CPG_ID);
   assert.equal(same.mode, "single");
   assert.deepEqual(same.tenantTags, ["cpg"]);
+});
+
+test("querySalesmanScope ignores JWT assigned codes in combined mode", function () {
+  const jwt = { mode: "forced" as const, userType: "salesman" as const, assignedCodes: ["18"] };
+  const combined = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["18"], bf: null },
+  });
+  const skipped = querySalesmanScope(combined, jwt);
+  assert.equal(skipped.mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+  assert.deepEqual(skipped.assignedCodes, []);
+  const single = buildTenantScope({
+    tenants: [CPG],
+    salesmanByTenant: { cpg: ["18"] },
+  });
+  const kept = querySalesmanScope(single, jwt);
+  assert.equal(kept.mode, "forced");
+  assert.deepEqual(kept.assignedCodes, ["18"]);
+  assert.equal(querySalesmanScope(single, undefined).mode, "unrestricted");
+});
+
+test("combined product access requires the product on every selected tenant", async function () {
+  const combined = buildTenantScope({ tenants: [CPG, BF] });
+  const jwtCrm = session({ allowedProducts: ["bi", "crm"] });
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function (tenantId) {
+      if (tenantId === CPG_ID) return ["bi", "crm"];
+      if (tenantId === BF_ID) return ["bi"];
+      return ["bi"];
+    },
+  });
+  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "crm"), false);
+  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "bi"), true);
+
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi", "crm"];
+    },
+  });
+  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "crm"), true);
+
+  const singleCpg = buildTenantScope({ tenants: [CPG] });
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+  });
+  assert.equal(
+    await tenantScopeHasProductAccess(jwtCrm, singleCpg, "crm"),
+    true,
+    "single tenant matching JWT uses session.allowedProducts"
+  );
+
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: "all", allowedProducts: ["bi", "crm"] }) };
+  });
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function (tenantId) {
+      if (tenantId === CPG_ID) return ["bi", "crm"];
+      return ["bi"];
+    },
+  });
+  const blocked = await requireApiTenantScope(req("/api/crm/accounts"));
+  assert.equal(blocked.ok, false);
+  if (!blocked.ok) assert.equal(blocked.response.status, 403);
+
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi", "crm"];
+    },
+  });
+  const allowed = await requireApiTenantScope(req("/api/crm/accounts"));
+  assert.equal(allowed.ok, true);
+
+  const masterOk = await tenantScopeHasProductAccess(session({ isMaster: true, allowedProducts: [] }), combined, "crm");
+  assert.equal(masterOk, true);
 });

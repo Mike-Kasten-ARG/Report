@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import {
+  assertSalesmanAliasNotDetail,
+  buildTenantScope,
+  isNteDetailAlias,
+  nteSalesmanColumn,
+  salesmanPredicateSql,
+} from "./tenant-scope";
+import { nteScopeFrag, nteTenantFrag, salesmanFrag } from "./scope-sql";
 
 /**
  * Wave 1: FAIL only for files listed here (Coder 1 appends as each report is converted).
@@ -105,4 +113,209 @@ test("tenant NULL-escape lint: fail converted allowlist only; report-only otherw
         })
         .join(", ")
   );
+});
+
+const SALES_SCOPE = buildTenantScope({
+  tenants: [
+    { id: "11111111-1111-1111-1111-111111111111", tag: "cpg", name: "CPG" },
+    { id: "22222222-2222-2222-2222-222222222222", tag: "bf", name: "BF" },
+  ],
+  salesmanByTenant: { cpg: ["18"], bf: null },
+});
+
+function sqlTemplatesFromSource(source: string): string[] {
+  const out: string[] = [];
+  const re = /(?:sql|run)`([\s\S]*?)`/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source))) out.push(match[1]);
+  return out;
+}
+
+function queryAliasTables(sql: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re =
+    /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?(?:public\.)?("?[A-Za-z_][\w.]*"?)\s+(?:AS\s+)?([A-Za-z_][\w]*)\b/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    const table = match[1].replace(/"/g, "").replace(/^public\./i, "");
+    const alias = match[2];
+    if (/^(ON|WHERE|SET|INNER|LEFT|RIGHT|FULL|CROSS|JOIN|SELECT|AND|OR|WHEN|THEN)$/i.test(alias)) continue;
+    if (/^unnest$/i.test(table)) continue;
+    out[alias] = table;
+  }
+  return out;
+}
+
+type SalesmanCall = { fn: string; alias: string; salesmanAlias: string | null; column: string };
+
+function salesmanCallsInTemplate(tpl: string): SalesmanCall[] {
+  const out: SalesmanCall[] = [];
+  const re =
+    /\b(nteTenantFrag|nteScopeFrag|salesmanFrag|salesmanPredicateSql)\(\s*"([A-Za-z_][\w]*)"([^)]*)\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(tpl))) {
+    const fn = match[1];
+    const alias = match[2];
+    const rest = match[3] || "";
+    if (fn === "nteTenantFrag") {
+      out.push({ fn: fn, alias: alias, salesmanAlias: null, column: "slsman" });
+      continue;
+    }
+    if (/salesmanAlias\s*:\s*false/.test(rest) || /,\s*false\s*$/.test(rest.trim())) {
+      out.push({ fn: fn, alias: alias, salesmanAlias: null, column: "slsman" });
+      continue;
+    }
+    const named = rest.match(/salesmanAlias\s*:\s*"([A-Za-z_][\w]*)"/);
+    const colMatch = rest.match(/salesmanColumn\s*:\s*"([A-Za-z_][\w]*)"/);
+    const third = rest.match(/,\s*"([A-Za-z_][\w]*)"\s*$/);
+    const salesmanAlias = named ? named[1] : alias;
+    const column = colMatch ? colMatch[1] : fn === "salesmanPredicateSql" && third ? third[1] : "slsman";
+    out.push({ fn: fn, alias: alias, salesmanAlias: salesmanAlias, column: column });
+  }
+  return out;
+}
+
+function expandSalesmanSql(call: SalesmanCall): string {
+  if (!call.salesmanAlias) {
+    return nteTenantFrag(call.alias, SALES_SCOPE).text;
+  }
+  if (call.fn === "salesmanFrag" || call.fn === "salesmanPredicateSql") {
+    return salesmanFrag(call.salesmanAlias, SALES_SCOPE, call.column).text;
+  }
+  return nteScopeFrag(call.alias, SALES_SCOPE, {
+    alias: call.salesmanAlias,
+    column: call.column,
+  }).text;
+}
+
+test("salesman-scoped SQL aliases exist in every converted route query", function () {
+  const failures: string[] = [];
+  const covered: string[] = [];
+  for (let i = 0; i < CONVERTED_TENANT_SCOPE_FILES.length; i++) {
+    const rel = CONVERTED_TENANT_SCOPE_FILES[i];
+    const src = readFileSync(join(process.cwd(), rel), "utf8");
+    const templates = sqlTemplatesFromSource(src);
+    covered.push(rel);
+    for (let t = 0; t < templates.length; t++) {
+      const tpl = templates[t];
+      const aliases = queryAliasTables(tpl);
+      const calls = salesmanCallsInTemplate(tpl);
+      for (let c = 0; c < calls.length; c++) {
+        const call = calls[c];
+        const built = expandSalesmanSql(call);
+        if (!call.salesmanAlias) {
+          if (/\.slsman\b|\.slsmn\b/i.test(built)) {
+            failures.push(rel + " query " + (t + 1) + " tenant-only frag still emits salesman on " + call.alias);
+          }
+          continue;
+        }
+        if (isNteDetailAlias(call.alias) || isNteDetailAlias(call.salesmanAlias)) {
+          failures.push(
+            rel +
+              " query " +
+              (t + 1) +
+              " " +
+              call.fn +
+              " applies salesman on detail alias `" +
+              (isNteDetailAlias(call.salesmanAlias) ? call.salesmanAlias : call.alias) +
+              "`"
+          );
+          continue;
+        }
+        if (!Object.prototype.hasOwnProperty.call(aliases, call.salesmanAlias)) {
+          failures.push(
+            rel +
+              " query " +
+              (t + 1) +
+              " salesman alias `" +
+              call.salesmanAlias +
+              "` is not defined in FROM/JOIN"
+          );
+          continue;
+        }
+        const table = aliases[call.salesmanAlias];
+        const col = nteSalesmanColumn(table);
+        if (!col) {
+          failures.push(
+            rel +
+              " query " +
+              (t + 1) +
+              " salesman alias `" +
+              call.salesmanAlias +
+              "` is " +
+              table +
+              " which has no salesman column"
+          );
+          continue;
+        }
+        if (built.indexOf(call.salesmanAlias + "." + col) < 0) {
+          failures.push(
+            rel +
+              " query " +
+              (t + 1) +
+              " built SQL missing " +
+              call.salesmanAlias +
+              "." +
+              col
+          );
+        }
+      }
+    }
+  }
+  assert.deepEqual(
+    covered,
+    CONVERTED_TENANT_SCOPE_FILES,
+    "alias-validation test must cover every converted route"
+  );
+  const kpis = nteScopeFrag("h", SALES_SCOPE);
+  assert.match(kpis.text, /unnest\(/);
+  assert.match(kpis.text, /LOWER\(TRIM\(h\.slsman\)\)/);
+  assert.equal(nteTenantFrag("ddim", SALES_SCOPE).text.indexOf("slsman") < 0, true);
+  assert.equal(salesmanPredicateSql("h", SALES_SCOPE, []).indexOf("ddim") < 0, true);
+  assert.deepEqual(failures, [], failures.join("\n"));
+});
+
+function salesmanHelperDetailAliasHits(src: string): string[] {
+  const compact = src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/.*$/gm, " ")
+    .replace(/\s+/g, " ");
+  const hits: string[] = [];
+  const re = /\b(nteScopeFrag|salesmanFrag|salesmanPredicateSql)\(\s*["'](d|ddim)["']([^)]*)\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(compact))) {
+    const fn = match[1];
+    const alias = match[2];
+    const rest = match[3] || "";
+    if (fn === "nteScopeFrag" && (/,\s*false\s*$/.test(rest.trim()) || /salesman\s*:\s*false/.test(rest))) {
+      continue;
+    }
+    hits.push(fn + "(\"" + alias + "\")");
+  }
+  return hits;
+}
+
+test("salesman-applying helpers are never called with detail aliases d/ddim", function () {
+  const root = process.cwd();
+  const files: string[] = [];
+  for (let i = 0; i < ROOTS.length; i++) walk(join(root, ROOTS[i]), files);
+  const hits: { file: string; call: string }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const rel = relative(root, files[i]).split("\\").join("/");
+    const src = readFileSync(files[i], "utf8");
+    const found = salesmanHelperDetailAliasHits(src);
+    for (let j = 0; j < found.length; j++) hits.push({ file: rel, call: found[j] });
+  }
+  assert.deepEqual(hits, [], hits.map(function (row) { return row.file + " " + row.call; }).join("\n"));
+  assert.equal(isNteDetailAlias("d"), true);
+  assert.equal(isNteDetailAlias("ddim"), true);
+  assert.equal(isNteDetailAlias("h"), false);
+  assert.throws(function () { assertSalesmanAliasNotDetail("ddim"); });
+  assert.throws(function () { nteScopeFrag("ddim", SALES_SCOPE); });
+  assert.throws(function () { nteScopeFrag("d", SALES_SCOPE); });
+  assert.throws(function () { salesmanFrag("ddim", SALES_SCOPE); });
+  assert.throws(function () { salesmanPredicateSql("d", SALES_SCOPE, []); });
+  assert.doesNotThrow(function () { nteTenantFrag("ddim", SALES_SCOPE); });
+  assert.doesNotThrow(function () { nteScopeFrag("ddim", SALES_SCOPE, false); });
+  assert.doesNotThrow(function () { nteScopeFrag("h", SALES_SCOPE); });
 });

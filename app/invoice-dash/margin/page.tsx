@@ -19,6 +19,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
+import { combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -68,7 +69,7 @@ function CustomerTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.name}</p>
+      <p className="text-white mb-1">{combinedCustomerChartLabel(row)}</p>
       <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
       <p className="text-m-text-muted">GP%: {pct(Number(row.marginPct) || 0)}</p>
@@ -81,7 +82,7 @@ function ProductTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.product}</p>
+      <p className="text-white mb-1">{combinedProductChartLabel(row)}</p>
       {row.description ? <p className="text-m-text-muted mb-1">{row.description}</p> : null}
       <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
@@ -189,22 +190,22 @@ export default function InvoiceMargin() {
   ];
   const topCustomers = (data?.topCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.name,
+    label: combinedCustomerChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const bottomCustomers = (data?.bottomCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.name,
+    label: combinedCustomerChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const topProducts = (data?.topProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.product,
+    label: combinedProductChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const bottomProducts = (data?.bottomProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.product,
+    label: combinedProductChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const attention = (data?.needsAttention || []).slice(0, 12).map((row: any) => ({
