@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { demoJson } from "../../../lib/demo/session";
-import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,7 +16,7 @@ export async function GET(request: Request) {
     const startDate = q.startDate;
     const endDate = q.endDate;
     const branch = q.branch;
-    const vendor = await resolveDemoVendorFilter(q.vendor, companyTag);
+    const vendor = q.vendor;
     const ageFilter = q.age;
     const dueFilter = q.dueBucket;
     const termsFilter = q.terms;
@@ -181,7 +179,7 @@ export async function GET(request: Request) {
       .map((label) => ({ label: label + " Days", value: ageMap[label] || 0 }))
       .filter((row) => row.value > 0);
 
-    return demoJson({
+    return NextResponse.json({
       kpis: {
         ...kpi,
         overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
