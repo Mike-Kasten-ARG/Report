@@ -25,6 +25,8 @@ import { AsOfStamp } from "../../components/LocalTimestamp";
 import { UiError } from "../../components/UiStates";
 import { formatShortDate } from "../../lib/format/display";
 import { fmtAcct } from "../../lib/glFormat";
+import { toDemandChartSeries } from "../../lib/inventoryPresent";
+import { fmtTurns } from "../../lib/inventoryRatios";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
@@ -32,12 +34,6 @@ const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function weekLabel(iso: string) {
   return formatShortDate(iso, String(iso || ""));
-}
-
-function fmtTurns(value: number | null, infinite: boolean) {
-  if (infinite) return "Infinity";
-  if (value == null || !Number.isFinite(value)) return "—";
-  return Number(value).toFixed(2);
 }
 
 function RankTable({
@@ -152,10 +148,7 @@ export default function InventoryOverviewPage() {
 
   const kpis = data?.kpis || {};
   const catalogs = data?.catalogs || {};
-  const series = (data?.demandSeries || []).map((row: any) => ({
-    ...row,
-    label: weekLabel(row.week),
-  }));
+  const series = toDemandChartSeries(data?.demandSeries || [], weekLabel);
 
   return (
     <div>

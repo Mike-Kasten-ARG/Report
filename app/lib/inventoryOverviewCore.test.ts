@@ -42,4 +42,15 @@ test("inventory bundle demand no longer groups all-time invoice_d attributes", f
   assert.equal(src.indexOf('MAX(NULLIF(TRIM(d."PROD.LINE"), \'\')) as product_line') >= 0, true);
   assert.equal(src.indexOf("AND h.inv_date::date >= (CURRENT_DATE - make_interval") >= 0, true);
   assert.equal(src.indexOf("AND NULLIF(TRIM(d.\"PROD\"), '') IS NOT NULL"), -1);
+  assert.equal(src.indexOf("ORDER BY 2") >= 0, true);
+  assert.equal(src.indexOf("fillAndSortDemandSeries") >= 0, true);
+  assert.equal(src.indexOf("groupWarehouseDonut") >= 0, true);
+  assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
+});
+
+test("inventory core demand SQL orders by the week date, not a label", function () {
+  const src = readRepo("app/lib/inventoryOverviewCore.ts");
+  assert.equal(src.indexOf("ORDER BY week") >= 0, true);
+  assert.equal(src.indexOf("fillAndSortDemandSeries") >= 0, true);
+  assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
 });

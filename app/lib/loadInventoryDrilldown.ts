@@ -2,6 +2,7 @@
 import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
 import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
 import { skuInventoryRatios } from "./inventoryRatios";
+import { compareNullableNumber, normalizeWeekIso } from "./inventoryPresent";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
@@ -349,7 +350,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     for (let i = 0; i < bundle.weekly.length; i++) {
       const point = bundle.weekly[i];
       if (!prodSet[point.prod]) continue;
-      if (week && point.week !== week) continue;
+      if (week && normalizeWeekIso(point.week) !== normalizeWeekIso(week)) continue;
       const product = meta[point.prod];
       const demand = demandFields(product);
       weeklyRows.push({
@@ -436,9 +437,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   if (grain === "shorts") {
     views.sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || String(a.prod).localeCompare(String(b.prod)));
   } else if (metric === "gmroi" || metric === "periodGmroi") {
-    views.sort((a, b) => (b.gmroi || 0) - (a.gmroi || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => compareNullableNumber(a.gmroi, b.gmroi, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
   } else if (metric === "invTurns" || metric === "invCogsTurns") {
-    views.sort((a, b) => (b.turns || 0) - (a.turns || 0) || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
+    views.sort((a, b) => compareNullableNumber(a.turns, b.turns, "desc") || b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
   } else {
     views.sort((a, b) => b.value - a.value || String(a.prod).localeCompare(String(b.prod)));
   }

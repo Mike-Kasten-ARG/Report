@@ -50,10 +50,10 @@ test("period GMROI is not annualized (GL-shaped GP / inventory)", function () {
   assert.notEqual(periodGmroi(gp, inv).value, annualizedGmroi(gp, inv).value);
 });
 
-test("zero inventory with sales or GP is infinite, not a made-up number", function () {
-  assert.deepEqual(annualizedTurns(100, 0), { value: null, infinite: true });
-  assert.deepEqual(annualizedGmroi(40, 0), { value: null, infinite: true });
-  assert.deepEqual(ratioOrInfinite(0, 0), { value: 0, infinite: false });
+test("zero inventory with sales or GP is null, not Infinity", function () {
+  assert.deepEqual(annualizedTurns(100, 0), { value: null, infinite: false });
+  assert.deepEqual(annualizedGmroi(40, 0), { value: null, infinite: false });
+  assert.deepEqual(ratioOrInfinite(0, 0), { value: null, infinite: false });
 });
 
 test("COGS turns use sales − GP (invoice-implied COGS)", function () {

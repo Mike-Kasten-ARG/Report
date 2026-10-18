@@ -11,15 +11,14 @@ export type RatioResult = {
 };
 
 /**
- * Divide `numerator / denominator`. Infinite when the numerator is nonzero and
- * the denominator is not positive (sold or earned GP with no stock $).
+ * Divide `numerator / denominator`. Zero / null inventory is not a rate:
+ * return null so the table, tooltip, and export can show an em dash.
  */
 export function ratioOrInfinite(numerator: number, denominator: number): RatioResult {
   const num = Number(numerator) || 0;
-  const den = Number(denominator) || 0;
-  if (den > 0) return { value: num / den, infinite: false };
-  if (num !== 0) return { value: null, infinite: true };
-  return { value: 0, infinite: false };
+  const den = Number(denominator);
+  if (!Number.isFinite(den) || !(den > 0)) return { value: null, infinite: false };
+  return { value: num / den, infinite: false };
 }
 
 /** Inventory Overview turns: annualized 12-week LINE.EXT / stock value. */
@@ -96,8 +95,7 @@ export function skuInventoryRatios(input: { sales12w: number; gp12w: number; inv
 }
 
 export function fmtTurns(value: number | null, infinite?: boolean) {
-  if (infinite) return "Infinity";
-  if (value == null || !Number.isFinite(value)) return "—";
+  if (infinite || value == null || !Number.isFinite(value)) return "—";
   return Number(value).toFixed(2);
 }
 

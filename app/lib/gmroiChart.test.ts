@@ -40,13 +40,13 @@ test("negative SKUs stay red; high vs low tones stay distinct", function () {
   assert.notEqual(String(high.fill), String(low.fill));
 });
 
-test("rank chart maps Infinity to a null bar but keeps the Infinity label", function () {
+test("rank chart maps missing stock to a null bar and an em dash, not Infinity", function () {
   const rows = toRankChartRows([
     { rank: "A", uniform: 4.2, variable: null, variableInfinite: true },
   ]);
   assert.equal(rows[0].uniform, 4.2);
   assert.equal(rows[0].variable, null);
-  assert.equal(rows[0].variableLabel, "Infinity");
+  assert.equal(rows[0].variableLabel, "—");
   const domain = rankGmroiDomain(rows);
   assert.equal(domain[0], 0);
   assert.ok(domain[1] > 4.2);
