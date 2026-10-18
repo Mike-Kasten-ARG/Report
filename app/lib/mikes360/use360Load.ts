@@ -52,10 +52,36 @@ function keepLists(prev: any, next: any) {
   return out;
 }
 
-function merge360(prev: any, next: any) {
+function panelRecentCount(panel: any): number {
+  if (!panel) return 0;
+  const data = panel.data && typeof panel.data === "object" ? panel.data : panel;
+  const recent = data && data.recent;
+  return Array.isArray(recent) ? recent.length : 0;
+}
+
+/** Core payloads ship empty quote/order/invoice lists; keep the previous table until slices arrive. */
+function keepCachedSlicePanels(prev: any, next: any) {
+  if (!prev || !next) return next;
+  const keys = ["quotes", "orders", "invoices", "ar", "returns"];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (panelRecentCount(next[key]) === 0 && panelRecentCount(prev[key]) > 0) {
+      next[key] = prev[key];
+    }
+  }
+  if ((!Array.isArray(next.sources) || !next.sources.length) && Array.isArray(prev.sources) && prev.sources.length) {
+    next.sources = prev.sources;
+  }
+  return next;
+}
+
+export function merge360(prev: any, next: any) {
   if (!next) return prev;
   if (next.partial === "slices" && prev) {
     return keepLists(prev, Object.assign({}, prev, next, { partial: "full" }));
+  }
+  if (next.partial === "core" && prev) {
+    return keepCachedSlicePanels(prev, keepLists(prev, next));
   }
   return keepLists(prev, next);
 }

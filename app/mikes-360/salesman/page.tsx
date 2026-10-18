@@ -379,7 +379,7 @@ export default function Salesman360Page() {
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-sm font-medium text-m-text-muted">Quotes outstanding</h3>
                 <Link href={hrefs.quotes || "#"} className="text-[11px] text-m-accent">
-                  Open quotes dash →
+                  Quotes dash →
                 </Link>
               </div>
               <MiniTable

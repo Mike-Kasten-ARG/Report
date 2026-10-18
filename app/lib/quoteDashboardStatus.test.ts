@@ -15,6 +15,9 @@ import {
   quoteDashboardDaysLeft,
   quoteDashboardStatus,
 } from "./quoteDashboardStatus";
+import { defaultCustomer360Sources } from "./mikes360/customerBrief";
+import { defaultSalesman360Sources } from "./mikes360/salesmanBrief";
+import { MIKES_360_CACHE_KIND } from "./format/listCache";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -158,10 +161,53 @@ test("360 open quotes table shows all 12 for 0007287 and notes a 50-row cap", fu
   assert.match(customer360, /metric: "quoteOpen"/);
   assert.match(customer360, /pageSize: String\(OPEN_QUOTE_TABLE_LIMIT\)/);
   assert.match(salesman360, /pageSize: String\(OPEN_QUOTE_TABLE_LIMIT\)/);
+  assert.doesNotMatch(customer360, /openQuoteList\.slice\(0,\s*8\)/);
+  assert.doesNotMatch(salesman360, /openQuoteList\.slice\(0,\s*8\)/);
+  assert.match(customerPage, /rows=\{\(quotes && quotes\.recent\) \|\| \[\]\}/);
+  assert.match(salesmanPage, /rows=\{\(quotes && quotes\.recent\) \|\| \[\]\}/);
+  assert.doesNotMatch(customerPage, /quotes\.recent\) \|\| \[\]\)\.slice/);
+  assert.doesNotMatch(salesmanPage, /quotes\.recent\) \|\| \[\]\)\.slice/);
   assert.match(customerPage, /Showing \{/);
   assert.match(salesmanPage, /Showing \{/);
   assert.match(customerPage, /quotes\.truncated/);
   assert.match(salesmanPage, /quotes\.truncated/);
+});
+
+test("360 quotes dash link and sources say Quotes, not Open Quotes", function () {
+  const customerPage = read("app/mikes-360/customer/page.tsx");
+  const salesmanPage = read("app/mikes-360/salesman/page.tsx");
+  const customerBrief = read("app/lib/mikes360/customerBrief.ts");
+  const salesmanBrief = read("app/lib/mikes360/salesmanBrief.ts");
+  const askMike = read("app/components/AskMikeSummary.tsx");
+  assert.match(customerPage, /Quotes dash →/);
+  assert.match(salesmanPage, /Quotes dash →/);
+  assert.doesNotMatch(customerPage, /Open quotes dash/);
+  assert.doesNotMatch(salesmanPage, /Open quotes dash/);
+  assert.match(customerBrief, /label: "Quotes"/);
+  assert.match(salesmanBrief, /label: "Quotes"/);
+  assert.doesNotMatch(customerBrief, /label: "Open Quotes"/);
+  assert.doesNotMatch(salesmanBrief, /label: "Open Quotes"/);
+  assert.match(askMike, /from \{src\.label\}/);
+  const hrefs = {
+    scorecard: "/scorecard",
+    invoices: "/invoices",
+    ar: "/ar",
+    arOverdue: "/ar?overdue=1",
+    orders: "/orders",
+    quotes: "/open-order-dash/quotes",
+    customerScorecard: "/customer-scorecard",
+    topCustomers: "/top",
+    margin: "/margin",
+  };
+  const customerQuote = defaultCustomer360Sources(hrefs).find(function (src) {
+    return src.href === hrefs.quotes;
+  });
+  const salesmanQuote = defaultSalesman360Sources(hrefs).find(function (src) {
+    return src.href === hrefs.quotes;
+  });
+  assert.equal(customerQuote && customerQuote.label, "Quotes");
+  assert.equal(salesmanQuote && salesmanQuote.label, "Quotes");
+  assert.notEqual(MIKES_360_CACHE_KIND, "mikes-360");
 });
 
 test("quotes API and quote drilldown share the dashboard open CASE", function () {

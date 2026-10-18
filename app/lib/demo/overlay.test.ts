@@ -1870,3 +1870,26 @@ test("Demo PO ref matching another vendor's real name uses the full alias map", 
   resetVendorAliasMapForTests();
   resetCustomerFilterAliasForTests();
 });
+
+test("Demo overlay copies all 360 open-quote rows, not the first 8", function () {
+  const recent = [];
+  for (let i = 0; i < 12; i++) {
+    recent.push({
+      quoteNum: "Q0700" + String(40 + i),
+      quoted: 5000,
+      cust: "0007287",
+      status: "Open",
+    });
+  }
+  const overlaid = applyDemoOverlay({
+    quotes: {
+      ok: true,
+      data: { kpis: { openQuotes: 12, openQuoted: 60000 }, recent: recent, matching: 12, truncated: false },
+    },
+    sources: [{ label: "Quotes", href: "/open-order-dash/quotes", metric: "quotes outstanding" }],
+  });
+  assert.equal(overlaid.quotes.data.recent.length, 12);
+  assert.equal(overlaid.quotes.data.recent[7].quoteNum, "Q070047");
+  assert.equal(overlaid.quotes.data.recent[11].quoteNum, "Q070051");
+  assert.equal(overlaid.sources[0].label, "Quotes");
+});
