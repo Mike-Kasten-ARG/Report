@@ -10,7 +10,7 @@ import McubedArBankTab from "./McubedArBankTab";
 import McubedArInvoicesTab from "./McubedArInvoicesTab";
 import McubedArPayablesTab from "./McubedArPayablesTab";
 import McubedArTemplatesTab from "./McubedArTemplatesTab";
-import { catchArError, getMcubedArClientMode, loadArTenants, probeMcubedArApi } from "../../lib/mcubedAr/client";
+import { formatArHttpError, getMcubedArClientMode, loadArTenants, probeMcubedArApi } from "../../lib/mcubedAr/client";
 import { MCUBED_AR_HREF, isMcubedArTab, type McubedArTab } from "../../lib/mcubedAr/routes";
 import type { ArTenantOption } from "../../lib/mcubedAr/types";
 
@@ -30,6 +30,7 @@ export default function McubedArWorkspace() {
   const [tenants, setTenants] = useState<ArTenantOption[]>([]);
   const [mode, setMode] = useState<"unknown" | "live" | "stub">("unknown");
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(
@@ -49,7 +50,9 @@ export default function McubedArWorkspace() {
         })
         .catch(function (err: unknown) {
           if (cancelled) return;
-          setError(catchArError(err, "Failed to load Accounts Receivable"));
+          const formatted = formatArHttpError(err, "Failed to load Accounts Receivable");
+          setErrorTitle(formatted.title);
+          setError(formatted.message);
         })
         .finally(function () {
           if (!cancelled) {
@@ -111,7 +114,7 @@ export default function McubedArWorkspace() {
       </nav>
 
       <div className="mt-6">
-        {error ? <AskMikeAdminErrorState error={error} /> : null}
+        {error ? <AskMikeAdminErrorState title={errorTitle || undefined} error={error} /> : null}
         {!ready && !error ? <AskMikeAdminLoading label="Loading accounts receivable" /> : null}
         {ready && !error && tab === "bank" ? <McubedArBankTab /> : null}
         {ready && !error && tab === "payables" ? <McubedArPayablesTab /> : null}

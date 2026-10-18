@@ -195,6 +195,7 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   const middleware = read("middleware.ts");
   const usersApi = read("app/api/admin/users/route.ts");
   const arPage = read("app/admin/ar/page.tsx");
+  const arLayout = read("app/admin/ar/layout.tsx");
   const arGuard = read("app/lib/mcubedAr/guard.ts");
   const tabs = read("app/lib/nav/tabs.ts");
   assert.doesNotMatch(contract, /from ["']\.\.\/\.\.\/\.\.\/auth["']/);
@@ -232,11 +233,12 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.match(middleware, /redirectTo\(req, "\/forbidden"\)/);
   assert.match(middleware, /path === "\/forbidden"/);
   assert.match(usersApi, /requireAskMikeAdminApi/);
-  assert.match(arPage, /requireMcubedArAdmin/);
-  assert.match(arGuard, /STUB/);
+  assert.match(arPage, /requireMcubedArAdminPage/);
+  assert.match(arLayout, /requireMcubedArAdminPage/);
+  assert.match(arGuard, /requireMcubedArAdminPage/);
   assert.match(arGuard, /canAccessMcubedArAdmin/);
-  assert.doesNotMatch(arPage + arGuard, /CREATE TABLE/i);
-  assert.doesNotMatch(arPage + arGuard, /NTE_/);
+  assert.doesNotMatch(arPage + arLayout + arGuard, /CREATE TABLE/i);
+  assert.doesNotMatch(arPage + arLayout + arGuard, /NTE_/);
   assert.match(tabs, /\{ name: "Ask Mike Admin", path: "\/admin" \}/);
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /CREATE TABLE/i);
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /ALTER TABLE/i);

@@ -8,6 +8,7 @@ import {
   ArCell,
   ArEmailStatusLabel,
   ArField,
+  ArInlineError,
   ArMoney,
   ArRow,
   ArStatusBadge,
@@ -19,6 +20,7 @@ import {
   arInvoicePdfUrl,
   catchArError,
   createArManualInvoice,
+  formatArHttpError,
   loadArInvoices,
   markArInvoicePaid,
   sendArInvoice,
@@ -33,7 +35,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
   const [rows, setRows] = useState<ArInvoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("");
   const [formError, setFormError] = useState("");
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState("");
   const [status, setStatus] = useState<ArInvoiceStatus | "">("");
   const [source, setSource] = useState<ArInvoiceSource | "">("");
@@ -54,6 +58,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
   const reload = useCallback(
     async function () {
       setError("");
+      setErrorTitle("");
       const data = await loadArInvoices({
         status: status,
         source: source,
@@ -69,7 +74,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
       setLoading(true);
       reload()
         .catch(function (err: unknown) {
-          setError(catchArError(err, "Failed to load invoices"));
+          const formatted = formatArHttpError(err, "Failed to load invoices");
+          setErrorTitle(formatted.title);
+          setError(formatted.message);
         })
         .finally(function () {
           setLoading(false);
@@ -157,12 +164,21 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
   async function onUndo(id: string) {
     if (pending) return;
     setPending("undo:" + id);
-    setError("");
+    setRowErrors(function (prev) {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     try {
       await undoArInvoicePaid(id);
       await reload();
     } catch (err) {
-      setError(catchArError(err, "Could not undo paid"));
+      const message = catchArError(err, "Could not undo paid");
+      setRowErrors(function (prev) {
+        const next = { ...prev };
+        next[id] = message;
+        return next;
+      });
     }
     setPending("");
   }
@@ -204,7 +220,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
+          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
         </div>
       ) : null}
 
@@ -215,8 +231,8 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
           on a row when you are ready (allowlist-gated).
         </div>
         {formError && !paidId && !voidId && !sendId ? (
-          <div className="mb-4">
-            <AskMikeAdminErrorState title="Could not record invoice" error={formError} />
+          <div className="mb-3">
+            <ArInlineError message={formError} />
           </div>
         ) : null}
         <div className="grid gap-3 md:grid-cols-2">
@@ -387,68 +403,71 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
                     toEmail={row.email ? row.email.toEmail : null}
                   />
                 </ArCell>
-                <ArCell nowrap>
-                  <div className="flex flex-wrap gap-1.5">
-                    {row.status === "open" ? (
+                <ArCell>
+                  <div className="flex flex-col items-start gap-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {row.status === "open" ? (
+                        <button
+                          type="button"
+                          className="ui-btn px-3 text-xs"
+                          disabled={busy}
+                          onClick={function () {
+                            setFormError("");
+                            setPaidDate(defaultEtDateInput());
+                            setPaidId(row.id);
+                          }}
+                        >
+                          Mark paid
+                        </button>
+                      ) : null}
+                      {row.status === "paid" ? (
+                        <button
+                          type="button"
+                          className="ui-btn px-3 text-xs"
+                          disabled={busy}
+                          onClick={function () {
+                            onUndo(row.id);
+                          }}
+                        >
+                          {pending === "undo:" + row.id ? "Working…" : "Undo paid"}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="ui-btn px-3 text-xs"
-                        disabled={busy}
+                        disabled={busy || row.status === "paid" || row.status === "void"}
+                        title={row.status === "paid" ? "Un-pay first" : undefined}
                         onClick={function () {
                           setFormError("");
-                          setPaidDate(defaultEtDateInput());
-                          setPaidId(row.id);
+                          setVoidReason("");
+                          setVoidId(row.id);
                         }}
                       >
-                        Mark paid
+                        Void
                       </button>
-                    ) : null}
-                    {row.status === "paid" ? (
-                      <button
-                        type="button"
+                      {row.status !== "void" ? (
+                        <button
+                          type="button"
+                          className="ui-btn px-3 text-xs"
+                          disabled={busy}
+                          onClick={function () {
+                            setFormError("");
+                            setSendId(row.id);
+                          }}
+                        >
+                          Send email
+                        </button>
+                      ) : null}
+                      <a
                         className="ui-btn px-3 text-xs"
-                        disabled={busy}
-                        onClick={function () {
-                          onUndo(row.id);
-                        }}
+                        href={arInvoicePdfUrl(row.id)}
+                        target="_blank"
+                        rel="noreferrer"
                       >
-                        {pending === "undo:" + row.id ? "Working…" : "Undo paid"}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="ui-btn px-3 text-xs"
-                      disabled={busy || row.status === "paid" || row.status === "void"}
-                      title={row.status === "paid" ? "Un-pay first" : undefined}
-                      onClick={function () {
-                        setFormError("");
-                        setVoidReason("");
-                        setVoidId(row.id);
-                      }}
-                    >
-                      Void
-                    </button>
-                    {row.status !== "void" ? (
-                      <button
-                        type="button"
-                        className="ui-btn px-3 text-xs"
-                        disabled={busy}
-                        onClick={function () {
-                          setFormError("");
-                          setSendId(row.id);
-                        }}
-                      >
-                        Send email
-                      </button>
-                    ) : null}
-                    <a
-                      className="ui-btn px-3 text-xs"
-                      href={arInvoicePdfUrl(row.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      PDF
-                    </a>
+                        PDF
+                      </a>
+                    </div>
+                    {rowErrors[row.id] ? <ArInlineError message={rowErrors[row.id]} /> : null}
                   </div>
                 </ArCell>
               </ArRow>
@@ -470,7 +489,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
         >
           {formError ? (
             <div className="mb-3">
-              <AskMikeAdminErrorState title="Could not mark paid" error={formError} />
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <ArField id="ar-inv-paid-date" label="Paid date" hint="Defaults to today in America/New_York.">
@@ -504,7 +523,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
         >
           {formError ? (
             <div className="mb-3">
-              <AskMikeAdminErrorState title="Could not void" error={formError} />
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <p className="mb-3 text-sm text-m-text-muted">Voiding an open invoice has no ledger impact. A reason is required.</p>
@@ -553,7 +572,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantOpti
         >
           {formError ? (
             <div className="mb-3">
-              <AskMikeAdminErrorState title="Could not send" error={formError} />
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <p className="text-sm text-m-text-muted">

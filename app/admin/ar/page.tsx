@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import AskMikeAdminLoading from "../../components/admin/AskMikeAdminLoading";
 import McubedArWorkspace from "../../components/admin/McubedArWorkspace";
-import { requireMcubedArAdmin } from "../../lib/mcubedAr/guard";
+import { requireMcubedArAdminPage } from "../../lib/mcubedAr";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 };
 
 /**
- * PR C (UC7): admin UI only. Gate is `requireMcubedArAdmin` — stubbed here until
- * Coder 2's PR A lands the real guard at the same path.
+ * PR C (UC7): admin UI only. Layout already awaits requireMcubedArAdminPage;
+ * the page repeats it so this route stays gated if the layout is ever skipped.
  */
 export default async function AdminArPage() {
-  await requireMcubedArAdmin();
+  await requireMcubedArAdminPage();
   return (
     <Suspense fallback={<AskMikeAdminLoading label="Loading accounts receivable" />}>
       <McubedArWorkspace />

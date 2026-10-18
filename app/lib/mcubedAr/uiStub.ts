@@ -152,6 +152,7 @@ function seedState(): StubState {
       externalInvNo: null,
       tenantId: "tenant-mg",
       customerName: "MG",
+      customerKey: "t:tenant-mg",
       amountCents: 240000,
       invoiceDate: "2026-10-18",
       periodStart: "2026-10-18",
@@ -159,8 +160,11 @@ function seedState(): StubState {
       templateId: tplMg,
       status: "open",
       paidDate: null,
+      paidLedgerId: null,
       email: {
         status: "sent",
+        deliveryStatus: "delivered",
+        resendId: "re_sample_mg",
         sentAt: "2026-10-18T14:05:00.000Z",
         toEmail: ALLOWLIST_EMAIL,
       },
@@ -173,6 +177,7 @@ function seedState(): StubState {
       externalInvNo: "1041",
       tenantId: null,
       customerName: "Acme Distributing",
+      customerKey: "n:acme distributing",
       amountCents: 125000,
       invoiceDate: "2026-10-08",
       periodStart: null,
@@ -180,7 +185,14 @@ function seedState(): StubState {
       templateId: null,
       status: "open",
       paidDate: null,
-      email: { status: "held", sentAt: null, toEmail: "ap@acme.example" },
+      paidLedgerId: null,
+      email: {
+        status: "held",
+        deliveryStatus: null,
+        resendId: null,
+        sentAt: null,
+        toEmail: "ap@acme.example",
+      },
     },
     {
       id: paidInv,
@@ -190,6 +202,7 @@ function seedState(): StubState {
       externalInvNo: "1042",
       tenantId: "tenant-yb",
       customerName: "Y&B",
+      customerKey: "t:tenant-yb",
       amountCents: 96000,
       invoiceDate: "2026-10-03",
       periodStart: null,
@@ -197,6 +210,7 @@ function seedState(): StubState {
       templateId: null,
       status: "paid",
       paidDate: today,
+      paidLedgerId: paidLed,
       email: null,
     },
   ];
@@ -213,6 +227,7 @@ function seedState(): StubState {
       anchorDay: 18,
       autoSend: true,
       active: true,
+      pausedAt: null,
       nextRunDate: "2027-01-18",
       lastInvoice: { displayNumber: "MCBI-000001", invoiceDate: "2026-10-18" },
       sendGate: "allowed",
@@ -228,6 +243,7 @@ function seedState(): StubState {
       anchorDay: 1,
       autoSend: false,
       active: true,
+      pausedAt: null,
       nextRunDate: "2026-11-01",
       lastInvoice: null,
       sendGate: "held",
@@ -277,25 +293,43 @@ function appendLedger(row: Omit<ArLedgerRow, "runningBalanceCents">): ArLedgerRo
   return state.ledger[state.ledger.length - 1];
 }
 
+function requireId(id: string, label: string): string {
+  const trimmed = String(id || "").trim();
+  if (!trimmed) throw Object.assign(new Error(label + " not found"), { status: 404 });
+  return trimmed;
+}
+
 function invoiceById(id: string): ArInvoice {
+  const needle = requireId(id, "Invoice");
   for (let i = 0; i < state.invoices.length; i++) {
-    if (state.invoices[i].id === id) return state.invoices[i];
+    if (state.invoices[i].id === needle) return state.invoices[i];
   }
   throw Object.assign(new Error("Invoice not found"), { status: 404 });
 }
 
 function payableById(id: string): ArPayable {
+  const needle = requireId(id, "Payable");
   for (let i = 0; i < state.payables.length; i++) {
-    if (state.payables[i].id === id) return state.payables[i];
+    if (state.payables[i].id === needle) return state.payables[i];
   }
   throw Object.assign(new Error("Payable not found"), { status: 404 });
 }
 
 function templateById(id: string): ArTemplate {
+  const needle = requireId(id, "Template");
   for (let i = 0; i < state.templates.length; i++) {
-    if (state.templates[i].id === id) return state.templates[i];
+    if (state.templates[i].id === needle) return state.templates[i];
   }
   throw Object.assign(new Error("Template not found"), { status: 404 });
+}
+
+function templateHasInvoices(id: string): boolean {
+  const tpl = templateById(id);
+  if (tpl.lastInvoice) return true;
+  for (let i = 0; i < state.invoices.length; i++) {
+    if (state.invoices[i].templateId === id) return true;
+  }
+  return false;
 }
 
 function replaceInvoice(next: ArInvoice): ArInvoice {
@@ -444,7 +478,7 @@ export const mcubedArUiStub = {
       paidDate: input.paidDate,
       payee: payee,
       amountCents: input.amountCents,
-      memo: String(input.memo || "").trim(),
+      memo: String(input.memo || "").trim() || null,
       voidedAt: null,
       voidReason: null,
     };
@@ -527,7 +561,7 @@ export const mcubedArUiStub = {
       if (inv.source !== "manual") continue;
       if (customerKey(inv.tenantId, inv.customerName) !== key) continue;
       if (String(inv.externalInvNo || "").toLowerCase() === needle) {
-        throw Object.assign(new Error("An invoice with this number already exists for this customer"), {
+        throw Object.assign(new Error("Duplicate external invoice number for this customer"), {
           status: 409,
         });
       }
@@ -540,6 +574,7 @@ export const mcubedArUiStub = {
       externalInvNo: externalInvNo,
       tenantId: tenantId,
       customerName: customerName,
+      customerKey: key,
       amountCents: input.amountCents,
       invoiceDate: input.invoiceDate,
       periodStart: null,
@@ -547,6 +582,7 @@ export const mcubedArUiStub = {
       templateId: null,
       status: "open",
       paidDate: null,
+      paidLedgerId: null,
       email: null,
     };
     state.invoices = [invoice].concat(state.invoices);
@@ -557,9 +593,10 @@ export const mcubedArUiStub = {
     const inv = invoiceById(id);
     if (inv.status !== "open") throw Object.assign(new Error("Invoice is not open"), { status: 409 });
     const when = String(paidDate || todayEtIso());
-    const next = replaceInvoice({ ...inv, status: "paid", paidDate: when });
+    const ledId = nid("led");
+    const next = replaceInvoice({ ...inv, status: "paid", paidDate: when, paidLedgerId: ledId });
     appendLedger({
-      id: nid("led"),
+      id: ledId,
       entryType: "invoice_paid",
       amountCents: inv.amountCents,
       effectiveDate: when,
@@ -575,7 +612,7 @@ export const mcubedArUiStub = {
   undoPaid(id: string): ArMarkPaidResult {
     const inv = invoiceById(id);
     if (inv.status !== "paid") throw Object.assign(new Error("Invoice is not paid"), { status: 409 });
-    const next = replaceInvoice({ ...inv, status: "open", paidDate: null });
+    const next = replaceInvoice({ ...inv, status: "open", paidDate: null, paidLedgerId: null });
     appendLedger({
       id: nid("led"),
       entryType: "invoice_unpaid",
@@ -595,7 +632,7 @@ export const mcubedArUiStub = {
     if (!why) throw Object.assign(new Error("Reason is required"), { status: 400 });
     const inv = invoiceById(id);
     if (inv.status === "paid") {
-      throw Object.assign(new Error("Paid invoices must be un-paid before voiding"), { status: 409 });
+      throw Object.assign(new Error("Unpay the invoice before voiding"), { status: 409 });
     }
     if (inv.status === "void") throw Object.assign(new Error("Invoice is already void"), { status: 409 });
     const next = replaceInvoice({ ...inv, status: "void" });
@@ -608,8 +645,14 @@ export const mcubedArUiStub = {
     const gate = to ? sendGateFor(to) : "held";
     const email: ArInvoiceEmail =
       gate === "held"
-        ? { status: "held", sentAt: null, toEmail: to || null }
-        : { status: "sent", sentAt: nowIso(), toEmail: to || ALLOWLIST_EMAIL };
+        ? { status: "held", deliveryStatus: null, resendId: null, sentAt: null, toEmail: to || "" }
+        : {
+            status: "sent",
+            deliveryStatus: "delivered",
+            resendId: nid("re"),
+            sentAt: nowIso(),
+            toEmail: to || ALLOWLIST_EMAIL,
+          };
     replaceInvoice({ ...inv, email: email });
     return { email: email };
   },
@@ -657,6 +700,7 @@ export const mcubedArUiStub = {
       anchorDay: anchorDay,
       autoSend: !!input.autoSend,
       active: true,
+      pausedAt: null,
       nextRunDate: startDate,
       lastInvoice: null,
       sendGate: sendGateFor(recipientEmail),
@@ -681,17 +725,30 @@ export const mcubedArUiStub = {
   ): { template: ArTemplate } {
     const row = templateById(id);
     const next: ArTemplate = { ...row };
+    const nextCycle = patch.cycle === "monthly" || patch.cycle === "quarterly" ? patch.cycle : row.cycle;
+    const nextStart = patch.startDate ? String(patch.startDate) : row.startDate;
+    const nextAnchor = patch.startDate ? Number(String(patch.startDate).slice(8, 10)) || row.anchorDay : row.anchorDay;
+    const scheduleChanged = nextCycle !== row.cycle || nextStart !== row.startDate || nextAnchor !== row.anchorDay;
+    if (scheduleChanged && templateHasInvoices(id)) {
+      throw Object.assign(
+        new Error("Cannot change start date, cycle, or anchor on a template that already has invoices"),
+        { status: 409 }
+      );
+    }
     if (patch.tenantId !== undefined) next.tenantId = patch.tenantId ? String(patch.tenantId) : null;
     if (patch.customerName != null) next.customerName = String(patch.customerName).trim() || next.customerName;
-    if (patch.cycle === "monthly" || patch.cycle === "quarterly") next.cycle = patch.cycle;
+    next.cycle = nextCycle;
     if (typeof patch.amountCents === "number") next.amountCents = patch.amountCents;
     if (patch.recipientEmail != null) next.recipientEmail = String(patch.recipientEmail).trim() || next.recipientEmail;
     if (patch.startDate) {
-      next.startDate = patch.startDate;
-      next.anchorDay = Number(patch.startDate.slice(8, 10)) || next.anchorDay;
+      next.startDate = nextStart;
+      next.anchorDay = nextAnchor;
     }
     if (typeof patch.autoSend === "boolean") next.autoSend = patch.autoSend;
-    if (typeof patch.active === "boolean") next.active = patch.active;
+    if (typeof patch.active === "boolean") {
+      next.active = patch.active;
+      next.pausedAt = patch.active ? null : nowIso();
+    }
     next.sendGate = sendGateFor(next.recipientEmail);
     next.nextRunDate = computeNextRun(next);
     return { template: replaceTemplate(next) };

@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
-import { ArCell, ArField, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
+import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
 import {
   catchArError,
+  formatArHttpError,
   loadArBalanceAudit,
   loadArLedger,
   loadArSummary,
@@ -33,6 +34,7 @@ export default function McubedArBankTab() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("");
   const [pending, setPending] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [newBalance, setNewBalance] = useState("");
@@ -41,6 +43,7 @@ export default function McubedArBankTab() {
 
   const reload = useCallback(async function () {
     setError("");
+    setErrorTitle("");
     const [sum, aud, led] = await Promise.all([loadArSummary(), loadArBalanceAudit(), loadArLedger({ limit: 25 })]);
     setSummary(sum);
     setAudit(aud.rows || []);
@@ -52,7 +55,9 @@ export default function McubedArBankTab() {
     function () {
       reload()
         .catch(function (err: unknown) {
-          setError(catchArError(err, "Failed to load bank"));
+          const formatted = formatArHttpError(err, "Failed to load bank");
+          setErrorTitle(formatted.title);
+          setError(formatted.message);
         })
         .finally(function () {
           setLoading(false);
@@ -65,6 +70,7 @@ export default function McubedArBankTab() {
     if (!nextCursor || pending) return;
     setPending("more");
     setError("");
+    setErrorTitle("");
     try {
       const led = await loadArLedger({ limit: 25, cursor: nextCursor });
       setLedger(function (prev) {
@@ -72,7 +78,9 @@ export default function McubedArBankTab() {
       });
       setNextCursor(led.nextCursor || null);
     } catch (err) {
-      setError(catchArError(err, "Failed to load ledger"));
+      const formatted = formatArHttpError(err, "Failed to load ledger");
+      setErrorTitle(formatted.title);
+      setError(formatted.message);
     }
     setPending("");
   }
@@ -112,7 +120,7 @@ export default function McubedArBankTab() {
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
+          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
         </div>
       ) : null}
 
@@ -218,8 +226,8 @@ export default function McubedArBankTab() {
             (new − current) plus an audit row.
           </p>
           {formError ? (
-            <div className="mb-3" role="alert">
-              <AskMikeAdminErrorState title="Could not save" error={formError} />
+            <div className="mb-3">
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <div className="grid gap-3">

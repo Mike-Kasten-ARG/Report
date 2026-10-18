@@ -1,11 +1,12 @@
 /**
  * Browser client for `/api/admin/ar`.
  * On a 404 from GET /summary (PR A not deployed), latches the UI stub so the
- * four tabs can be reviewed. Remove the stub latch after rebasing onto PR A.
+ * four tabs can be reviewed — never in production, only local/test or a Vercel
+ * preview. Remove the stub latch after rebasing onto PR A.
  */
 
 import { arApiPath, arInvoicePdfHref } from "./routes";
-import { mcubedArUiStub } from "./uiStub";
+import { isMcubedArUiStubAllowed } from "./uiStubGate";
 import type {
   ArBalanceAuditRow,
   ArBalancePostResult,
@@ -39,6 +40,25 @@ export function arErrorMessage(data: unknown, fallback = "Request failed"): stri
   return fallback;
 }
 
+export type ArFormattedError = {
+  status: number;
+  title: string;
+  message: string;
+};
+
+export function formatArHttpError(err: unknown, fallback = "Request failed"): ArFormattedError {
+  const api = asError(err, fallback);
+  const status = api.status;
+  const raw = String(api.message || fallback).trim() || fallback;
+  if (status === 404) {
+    return { status: status, title: "Not found", message: "Not found" };
+  }
+  if (status >= 500 || status === 0) {
+    return { status: status || 500, title: "Something went wrong", message: raw };
+  }
+  return { status: status, title: fallback, message: raw };
+}
+
 export type McubedArClientMode = "unknown" | "live" | "stub";
 
 let mode: McubedArClientMode = "unknown";
@@ -69,6 +89,20 @@ function asError(err: unknown, fallback: string, status = 400): McubedArApiError
   return new McubedArApiError(message, code);
 }
 
+type McubedArUiStubApi = typeof import("./uiStub").mcubedArUiStub;
+
+async function withStub<T>(fallback: string, run: (stub: McubedArUiStubApi) => T): Promise<T> {
+  if (!isMcubedArUiStubAllowed()) {
+    throw new McubedArApiError("Not found", 404);
+  }
+  const { mcubedArUiStub } = await import("./uiStub");
+  try {
+    return run(mcubedArUiStub);
+  } catch (err) {
+    throw asError(err, fallback);
+  }
+}
+
 async function liveJson<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(arApiPath(path), {
     method: method,
@@ -87,6 +121,9 @@ export async function probeMcubedArApi(): Promise<McubedArClientMode> {
   try {
     const res = await fetch(arApiPath("summary"), { method: "GET" });
     if (res.status === 404) {
+      if (!isMcubedArUiStubAllowed()) {
+        throw new McubedArApiError("Not found", 404);
+      }
       mode = "stub";
       return mode;
     }
@@ -108,7 +145,9 @@ export async function probeMcubedArApi(): Promise<McubedArClientMode> {
 
 export async function loadArSummary(): Promise<ArSummary> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.summary();
+  if (current === "stub") return withStub("Failed to load AR summary", function (stub) {
+    return stub.summary();
+  });
   return liveJson<ArSummary>("GET", "summary");
 }
 
@@ -116,7 +155,11 @@ export async function loadArLedger(opts?: { limit?: number; cursor?: string | nu
   const current = await probeMcubedArApi();
   const limit = opts && opts.limit != null ? opts.limit : 25;
   const cursor = opts && opts.cursor ? opts.cursor : "";
-  if (current === "stub") return mcubedArUiStub.ledger(limit, cursor);
+  if (current === "stub") {
+    return withStub("Failed to load ledger", function (stub) {
+      return stub.ledger(limit, cursor);
+    });
+  }
   const qs = new URLSearchParams();
   qs.set("limit", String(limit));
   if (cursor) qs.set("cursor", cursor);
@@ -126,24 +169,30 @@ export async function loadArLedger(opts?: { limit?: number; cursor?: string | nu
 export async function postArBalance(input: { newBalanceCents: number; note: string }): Promise<ArBalancePostResult> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.postBalance(input.newBalanceCents, input.note);
-    } catch (err) {
-      throw asError(err, "Could not update balance");
-    }
+    return withStub("Could not update balance", function (stub) {
+      return stub.postBalance(input.newBalanceCents, input.note);
+    });
   }
   return liveJson<ArBalancePostResult>("POST", "balance", input);
 }
 
 export async function loadArBalanceAudit(): Promise<{ rows: ArBalanceAuditRow[] }> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.balanceAudit();
+  if (current === "stub") {
+    return withStub("Failed to load balance audit", function (stub) {
+      return stub.balanceAudit();
+    });
+  }
   return liveJson<{ rows: ArBalanceAuditRow[] }>("GET", "balance/audit");
 }
 
 export async function loadArPayables(): Promise<{ rows: ArPayable[] }> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.payables();
+  if (current === "stub") {
+    return withStub("Failed to load payables", function (stub) {
+      return stub.payables();
+    });
+  }
   return liveJson<{ rows: ArPayable[] }>("GET", "payables");
 }
 
@@ -155,11 +204,9 @@ export async function createArPayable(input: {
 }): Promise<{ payable: ArPayable }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.createPayable(input);
-    } catch (err) {
-      throw asError(err, "Could not add payable");
-    }
+    return withStub("Could not add payable", function (stub) {
+      return stub.createPayable(input);
+    });
   }
   return liveJson<{ payable: ArPayable }>("POST", "payables", input);
 }
@@ -167,11 +214,9 @@ export async function createArPayable(input: {
 export async function voidArPayable(id: string, reason: string): Promise<{ payable: ArPayable }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.voidPayable(id, reason);
-    } catch (err) {
-      throw asError(err, "Could not void payable");
-    }
+    return withStub("Could not void payable", function (stub) {
+      return stub.voidPayable(id, reason);
+    });
   }
   return liveJson<{ payable: ArPayable }>("POST", "payables/" + encodeURIComponent(id) + "/void", { reason: reason });
 }
@@ -182,7 +227,11 @@ export async function loadArInvoices(query?: {
   customer?: string;
 }): Promise<{ rows: ArInvoice[] }> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.invoices(query);
+  if (current === "stub") {
+    return withStub("Failed to load invoices", function (stub) {
+      return stub.invoices(query);
+    });
+  }
   const qs = new URLSearchParams();
   if (query && query.status) qs.set("status", query.status);
   if (query && query.source) qs.set("source", query.source);
@@ -200,11 +249,9 @@ export async function createArManualInvoice(input: {
 }): Promise<{ invoice: ArInvoice }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.createInvoice(input);
-    } catch (err) {
-      throw asError(err, "Could not record invoice");
-    }
+    return withStub("Could not record invoice", function (stub) {
+      return stub.createInvoice(input);
+    });
   }
   return liveJson<{ invoice: ArInvoice }>("POST", "invoices", input);
 }
@@ -212,11 +259,9 @@ export async function createArManualInvoice(input: {
 export async function markArInvoicePaid(id: string, paidDate?: string): Promise<ArMarkPaidResult> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.markPaid(id, paidDate);
-    } catch (err) {
-      throw asError(err, "Could not mark paid");
-    }
+    return withStub("Could not mark paid", function (stub) {
+      return stub.markPaid(id, paidDate);
+    });
   }
   return liveJson<ArMarkPaidResult>("POST", "invoices/" + encodeURIComponent(id) + "/mark-paid", {
     paidDate: paidDate,
@@ -226,11 +271,9 @@ export async function markArInvoicePaid(id: string, paidDate?: string): Promise<
 export async function undoArInvoicePaid(id: string): Promise<ArMarkPaidResult> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.undoPaid(id);
-    } catch (err) {
-      throw asError(err, "Could not undo paid");
-    }
+    return withStub("Could not undo paid", function (stub) {
+      return stub.undoPaid(id);
+    });
   }
   return liveJson<ArMarkPaidResult>("POST", "invoices/" + encodeURIComponent(id) + "/undo-paid");
 }
@@ -238,11 +281,9 @@ export async function undoArInvoicePaid(id: string): Promise<ArMarkPaidResult> {
 export async function voidArInvoice(id: string, reason: string): Promise<{ invoice: ArInvoice }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.voidInvoice(id, reason);
-    } catch (err) {
-      throw asError(err, "Could not void invoice");
-    }
+    return withStub("Could not void invoice", function (stub) {
+      return stub.voidInvoice(id, reason);
+    });
   }
   return liveJson<{ invoice: ArInvoice }>("POST", "invoices/" + encodeURIComponent(id) + "/void", { reason: reason });
 }
@@ -250,11 +291,9 @@ export async function voidArInvoice(id: string, reason: string): Promise<{ invoi
 export async function sendArInvoice(id: string): Promise<{ email: ArEmailSendResult }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.sendInvoice(id);
-    } catch (err) {
-      throw asError(err, "Could not send email");
-    }
+    return withStub("Could not send email", function (stub) {
+      return stub.sendInvoice(id);
+    });
   }
   return liveJson<{ email: ArEmailSendResult }>("POST", "invoices/" + encodeURIComponent(id) + "/send");
 }
@@ -265,7 +304,11 @@ export function arInvoicePdfUrl(id: string): string {
 
 export async function loadArTemplates(): Promise<{ rows: ArTemplate[] }> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.templates();
+  if (current === "stub") {
+    return withStub("Failed to load templates", function (stub) {
+      return stub.templates();
+    });
+  }
   return liveJson<{ rows: ArTemplate[] }>("GET", "templates");
 }
 
@@ -280,11 +323,9 @@ export async function createArTemplate(input: {
 }): Promise<{ template: ArTemplate }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.createTemplate(input);
-    } catch (err) {
-      throw asError(err, "Could not create template");
-    }
+    return withStub("Could not create template", function (stub) {
+      return stub.createTemplate(input);
+    });
   }
   return liveJson<{ template: ArTemplate }>("POST", "templates", input);
 }
@@ -304,21 +345,30 @@ export async function patchArTemplate(
 ): Promise<{ template: ArTemplate }> {
   const current = await probeMcubedArApi();
   if (current === "stub") {
-    try {
-      return mcubedArUiStub.patchTemplate(id, patch);
-    } catch (err) {
-      throw asError(err, "Could not update template");
-    }
+    return withStub("Could not update template", function (stub) {
+      return stub.patchTemplate(id, patch);
+    });
   }
   return liveJson<{ template: ArTemplate }>("PATCH", "templates/" + encodeURIComponent(id), patch);
 }
 
 export async function loadArTenants(): Promise<{ rows: ArTenantOption[] }> {
   const current = await probeMcubedArApi();
-  if (current === "stub") return mcubedArUiStub.tenants();
+  if (current === "stub") {
+    return withStub("Failed to load tenants", function (stub) {
+      return stub.tenants();
+    });
+  }
   return liveJson<{ rows: ArTenantOption[] }>("GET", "tenants");
 }
 
 export function catchArError(err: unknown, fallback: string): string {
-  return asError(err, fallback).message;
+  const formatted = formatArHttpError(err, fallback);
+  if (formatted.status >= 500 || formatted.status === 0) {
+    if (formatted.message && formatted.message !== formatted.title) {
+      return formatted.title + ". " + formatted.message;
+    }
+    return formatted.title;
+  }
+  return formatted.message;
 }

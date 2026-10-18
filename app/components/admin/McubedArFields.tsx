@@ -30,6 +30,16 @@ export function ArField({
 export const arInputClass =
   "ui-input w-full bg-m-dark disabled:cursor-not-allowed disabled:opacity-50";
 
+/** Compact action/form error. Keeps tables intact (no full-page error shell). */
+export function ArInlineError({ message }: { message: string }) {
+  if (!message) return null;
+  return (
+    <p className="mt-1 max-w-md whitespace-normal text-xs leading-snug text-red-300" role="alert">
+      {message}
+    </p>
+  );
+}
+
 export function ArStatusBadge({ status }: { status: ArInvoiceStatus | string }) {
   if (status === "paid") {
     return <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Paid</span>;

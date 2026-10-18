@@ -7,6 +7,7 @@ import AskMikeAdminLoading from "./AskMikeAdminLoading";
 import {
   ArCell,
   ArField,
+  ArInlineError,
   ArMoney,
   ArRow,
   ArSendGateBadge,
@@ -14,7 +15,7 @@ import {
   arInputClass,
 } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
-import { catchArError, createArTemplate, loadArTemplates, patchArTemplate } from "../../lib/mcubedAr/client";
+import { catchArError, createArTemplate, formatArHttpError, loadArTemplates, patchArTemplate } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
 import { formatCentsInput, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTemplate, ArTemplateCycle, ArTenantOption } from "../../lib/mcubedAr/types";
@@ -57,7 +58,9 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
   const [rows, setRows] = useState<ArTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("");
   const [formError, setFormError] = useState("");
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState("");
   const [form, setForm] = useState<TemplateForm>(emptyForm);
   const [editId, setEditId] = useState("");
@@ -65,6 +68,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
 
   const reload = useCallback(async function () {
     setError("");
+    setErrorTitle("");
     const data = await loadArTemplates();
     setRows(data.rows || []);
   }, []);
@@ -73,7 +77,9 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
     function () {
       reload()
         .catch(function (err: unknown) {
-          setError(catchArError(err, "Failed to load templates"));
+          const formatted = formatArHttpError(err, "Failed to load templates");
+          setErrorTitle(formatted.title);
+          setError(formatted.message);
         })
         .finally(function () {
           setLoading(false);
@@ -179,12 +185,21 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
   async function toggleActive(row: ArTemplate) {
     if (pending) return;
     setPending("pause:" + row.id);
-    setError("");
+    setRowErrors(function (prev) {
+      const next = { ...prev };
+      delete next[row.id];
+      return next;
+    });
     try {
       await patchArTemplate(row.id, { active: !row.active });
       await reload();
     } catch (err) {
-      setError(catchArError(err, "Could not update template"));
+      const message = catchArError(err, "Could not update template");
+      setRowErrors(function (prev) {
+        const next = { ...prev };
+        next[row.id] = message;
+        return next;
+      });
     }
     setPending("");
   }
@@ -199,12 +214,12 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
+          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
         </div>
       ) : null}
       {formError && !editId ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title="Could not save" error={formError} />
+          <ArInlineError message={formError} />
         </div>
       ) : null}
 
@@ -359,28 +374,31 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
                     <span className="mt-1 block text-xs text-m-text-muted">Auto-send off</span>
                   )}
                 </ArCell>
-                <ArCell nowrap>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      className="ui-btn px-3 text-xs"
-                      disabled={busy}
-                      onClick={function () {
-                        openEdit(row);
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="ui-btn px-3 text-xs"
-                      disabled={busy}
-                      onClick={function () {
-                        toggleActive(row);
-                      }}
-                    >
-                      {pending === "pause:" + row.id ? "Working…" : row.active ? "Pause" : "Resume"}
-                    </button>
+                <ArCell>
+                  <div className="flex flex-col items-start gap-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        disabled={busy}
+                        onClick={function () {
+                          openEdit(row);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-btn px-3 text-xs"
+                        disabled={busy}
+                        onClick={function () {
+                          toggleActive(row);
+                        }}
+                      >
+                        {pending === "pause:" + row.id ? "Working…" : row.active ? "Pause" : "Resume"}
+                      </button>
+                    </div>
+                    {rowErrors[row.id] ? <ArInlineError message={rowErrors[row.id]} /> : null}
                   </div>
                 </ArCell>
               </ArRow>
@@ -402,7 +420,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantOpt
         >
           {formError ? (
             <div className="mb-3">
-              <AskMikeAdminErrorState title="Could not save" error={formError} />
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <div className="grid gap-3">

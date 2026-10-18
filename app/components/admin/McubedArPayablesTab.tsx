@@ -4,9 +4,9 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
-import { ArCell, ArField, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
+import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
-import { catchArError, createArPayable, loadArPayables, voidArPayable } from "../../lib/mcubedAr/client";
+import { catchArError, createArPayable, formatArHttpError, loadArPayables, voidArPayable } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/dates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArPayable } from "../../lib/mcubedAr/types";
@@ -15,6 +15,7 @@ export default function McubedArPayablesTab() {
   const [rows, setRows] = useState<ArPayable[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [errorTitle, setErrorTitle] = useState("");
   const [formError, setFormError] = useState("");
   const [pending, setPending] = useState("");
   const [paidDate, setPaidDate] = useState(defaultEtDateInput);
@@ -26,6 +27,7 @@ export default function McubedArPayablesTab() {
 
   const reload = useCallback(async function () {
     setError("");
+    setErrorTitle("");
     const data = await loadArPayables();
     setRows(data.rows || []);
   }, []);
@@ -34,7 +36,9 @@ export default function McubedArPayablesTab() {
     function () {
       reload()
         .catch(function (err: unknown) {
-          setError(catchArError(err, "Failed to load payables"));
+          const formatted = formatArHttpError(err, "Failed to load payables");
+          setErrorTitle(formatted.title);
+          setError(formatted.message);
         })
         .finally(function () {
           setLoading(false);
@@ -108,12 +112,12 @@ export default function McubedArPayablesTab() {
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
+          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
         </div>
       ) : null}
       {formError && !voidId ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title="Could not save" error={formError} />
+          <ArInlineError message={formError} />
         </div>
       ) : null}
 
@@ -242,7 +246,7 @@ export default function McubedArPayablesTab() {
         >
           {formError ? (
             <div className="mb-3">
-              <AskMikeAdminErrorState title="Could not void" error={formError} />
+              <ArInlineError message={formError} />
             </div>
           ) : null}
           <p className="mb-3 text-sm text-m-text-muted">This posts a reversing ledger row. A reason is required.</p>
