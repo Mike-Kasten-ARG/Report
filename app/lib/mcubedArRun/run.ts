@@ -49,9 +49,9 @@ function asTemplateRow(template: ArTemplate): TemplateRow {
   };
 }
 
-function pendingEmail(toEmail: string): InvoiceEmail {
+function emailShape(toEmail: string, status: "pending" | "held"): InvoiceEmail {
   return {
-    status: "pending",
+    status: status,
     deliveryStatus: null,
     resendId: null,
     toEmail: toEmail,
@@ -59,7 +59,13 @@ function pendingEmail(toEmail: string): InvoiceEmail {
   };
 }
 
-export function hooksFromStore(store: ArStore): McubedArGenerateHooks {
+function generateEmailStatus(template: ArTemplate, recipientEmail: string, env: GateEnv): "pending" | "held" {
+  const allow = sendGateForEmail(recipientEmail, env);
+  if (allow === "allowed" && template.auto_send) return "pending";
+  return "held";
+}
+
+export function hooksFromStore(store: ArStore, env: GateEnv = process.env): McubedArGenerateHooks {
   return {
     async listActiveTemplates() {
       const rows = await store.listActiveTemplates();
@@ -82,11 +88,12 @@ export function hooksFromStore(store: ArStore): McubedArGenerateHooks {
         invoice_date: input.invoiceDate,
       });
       if (!inserted) return null;
+      const status = generateEmailStatus(template, input.recipientEmail, env);
       await store.insertEmailLog({
         invoice_id: inserted.id,
         to_email: input.recipientEmail,
-        status: "pending",
-        error: null,
+        status: status,
+        error: status === "held" ? HELD_CPO_LABEL : null,
       });
       return {
         id: inserted.id,
@@ -105,7 +112,7 @@ export function hooksFromStore(store: ArStore): McubedArGenerateHooks {
         status: inserted.status,
         paidDate: inserted.paid_date,
         paidLedgerId: inserted.paid_ledger_id,
-        email: pendingEmail(input.recipientEmail),
+        email: emailShape(input.recipientEmail, status),
       };
     },
   };
@@ -187,7 +194,7 @@ export async function runMcubedAr(opts?: {
   const store = opts && opts.store ? opts.store : createPostgresStore();
   const today = todayEt(opts && opts.now ? opts.now : new Date());
   const env = (opts && opts.env) || process.env;
-  setMcubedArGenerateHooks(hooksFromStore(store));
+  setMcubedArGenerateHooks(hooksFromStore(store, env));
   try {
     const generated = await generateDueInvoices(today, { dryRun: !!(opts && opts.dryRun) });
     if (opts && opts.dryRun) {
@@ -203,6 +210,11 @@ export async function runMcubedAr(opts?: {
         heldEmails: [],
         deliveryRefreshed: 0,
       };
+    }
+    const heldFromCreate: ArEmailLog[] = [];
+    for (let i = 0; i < generated.created.length; i++) {
+      const email = await store.findEmailByInvoice(generated.created[i].id);
+      if (email && email.status === "held") heldFromCreate.push(email);
     }
     const sent = await sendPendingArEmails({
       store: store,
@@ -223,7 +235,7 @@ export async function runMcubedAr(opts?: {
       held: [],
       created: generated.created,
       sent: sent.sent,
-      heldEmails: sent.heldEmails,
+      heldEmails: heldFromCreate.concat(sent.heldEmails),
       deliveryRefreshed: delivery.updated,
     };
   } finally {

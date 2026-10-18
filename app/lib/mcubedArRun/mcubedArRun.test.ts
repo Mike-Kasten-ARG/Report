@@ -311,6 +311,10 @@ test("each send gate holds the email and still creates the invoice", async funct
     assert.equal(result.heldEmails.length, 1, cases[i].label + " held");
     assert.equal(result.heldEmails[0].status, "held");
     assert.equal(result.heldEmails[0].error, HELD_CPO_LABEL);
+    assert.equal(store.state.emails.length, 1);
+    if (cases[i].label !== "autosend") {
+      assert.equal(store.state.emails[0].attempts, 0, cases[i].label + " generate-held is not claimed");
+    }
     assert.equal(
       fetchMock.calls.filter(function (row) {
         return row.method === "POST";
@@ -507,6 +511,23 @@ test("nextInvoiceNumber claims via tagged-template UPDATE RETURNING", async func
   assert.equal(await nextInvoiceNumber(tx), "MCBI-000002");
 });
 
+test("paused templates do not generate and there is no resume backfill", async function () {
+  const store = createMemoryStore({
+    templates: [mgTemplate({ active: false, paused_at: "2026-10-01T00:00:00.000Z" })],
+    nextNo: 1,
+  });
+  const fetchMock = mockFetch();
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.created.length, 0);
+  assert.equal(store.state.invoices.length, 0);
+  assert.equal(store.state.emails.length, 0);
+});
+
 test("one email_log row per invoice even after rerun and explicit send", async function () {
   const store = createMemoryStore({ templates: [mgTemplate()], nextNo: 1 });
   const fetchMock = mockFetch();
@@ -650,8 +671,13 @@ test("explicit send may claim a held row once the allowlist passes", async funct
   );
 });
 
-test("wiring: no B schema ALTER, cron, admin guard, and PR A shims", function () {
-  assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/schema.sql")), false);
+test("wiring: idempotent delivery ALTERs, cron, admin guard, and PR A shims", function () {
+  const schema = readFileSync(join(ROOT, "app/lib/mcubedAr/schema.sql"), "utf8");
+  assert.match(schema, /ALTER TABLE public\.mcubed_ar_email_log/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_status text/);
+  assert.match(schema, /ADD COLUMN IF NOT EXISTS delivery_checked_at timestamptz/);
+  assert.doesNotMatch(schema, /ALTER TABLE\s+\S*nte_/i);
+  assert.doesNotMatch(schema, /^\s*CREATE TABLE/m);
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedAr/index.ts")), false);
 
   const vercel = readFileSync(join(ROOT, "vercel.json"), "utf8");
