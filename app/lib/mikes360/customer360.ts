@@ -43,6 +43,7 @@ import {
   type Customer360Source,
 } from "./customerBrief";
 import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadState";
+import { outstandingQuoteTotals } from "../quoteDashboardStatus";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
 
@@ -260,6 +261,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const arKpis = (ar.data && ar.data.kpis) || {};
   const orderKpis = (orders.data && orders.data.kpis) || {};
   const quoteKpis = (quotes.data && quotes.data.kpis) || {};
+  const outstandingQuotes = outstandingQuoteTotals(quoteKpis);
   const aging = bucketSums(openArRows, "age", "balance", ["0-30", "31-60", "61-90", "91-150", "150+"]);
   const dueAging = bucketSums(openArRows, "dueBucket", "balance", ["Current", "1-30", "31-60", "61-90", "91-150", "150+"]);
   let agedAr = 0;
@@ -350,6 +352,8 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     agedOpenOrders: agedOpenOrders,
     quoteCount: num(quoteKpis.quotes),
     quoteSales: num(quoteKpis.quoted),
+    openQuoteCount: outstandingQuotes.count,
+    openQuoteSales: outstandingQuotes.sales,
     quoteOpenPct: quoteKpis.openPct != null ? num(quoteKpis.openPct) : null,
     quoteExpiredPct: quoteKpis.expiredPct != null ? num(quoteKpis.expiredPct) : null,
     quoteFulfilledPct: quoteKpis.fulfilledPct != null ? num(quoteKpis.fulfilledPct) : null,

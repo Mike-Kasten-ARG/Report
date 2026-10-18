@@ -484,11 +484,7 @@ export async function loadOpenOrderDrilldown(
         computed AS (
           SELECT
             *,
-            CASE
-              WHEN converted THEN 'Converted'
-              WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired'
-              ELSE 'Open'
-            END as status,
+            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
             CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
           FROM parsed
         ),
@@ -606,11 +602,7 @@ export async function loadOpenOrderDrilldown(
         computed AS (
           SELECT
             *,
-            CASE
-              WHEN converted THEN 'Converted'
-              WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired'
-              ELSE 'Open'
-            END as status,
+            CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
             CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
           FROM parsed
         ),
@@ -767,11 +759,7 @@ export async function loadOpenOrderDrilldown(
     computed AS (
       SELECT
         *,
-        CASE
-          WHEN converted THEN 'Converted'
-          WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired'
-          ELSE 'Open'
-        END as status,
+        CASE WHEN converted THEN 'Converted' WHEN exp_date IS NOT NULL AND exp_date < CURRENT_DATE THEN 'Expired' ELSE 'Open' END as status,
         CASE WHEN exp_date IS NULL THEN NULL ELSE (exp_date - CURRENT_DATE) END as days_left
       FROM parsed
     ),
