@@ -22,7 +22,7 @@ When an Authorized User uses AI Features, the following **may** be sent to the m
 
 **Customer / Admin control:** Limit what users paste into prompts; use product scoping where available; avoid special-category or unnecessary personal data in free-text fields.
 
-**Stack reminder:** App infrastructure is **Vercel + Neon Postgres**; model inference is via **OpenAI API**. Do not conflate “data in Neon” with “data sent to OpenAI.”
+App infrastructure is **Vercel + Neon Postgres**; model inference is via **OpenAI API**.
 
 ---
 
@@ -45,8 +45,8 @@ These records are **not** automatically the same as what OpenAI retains under it
 **Stated as vendor policy awareness, not as a Provider warranty:**
 
 - OpenAI’s **API** data-usage policies have historically provided that, **by default**, data sent via the API is **not used to train** OpenAI models for the broader public training sets, subject to OpenAI’s then-current terms and any enterprise agreements.  
-- Policies change. **Always verify** the then-current OpenAI API documentation / DPA / enterprise agreement applicable to the Ask Mike organization account.  
-- **AskMike.AI / MCubed does not independently warrant** OpenAI’s training practices. Any contractual “no training” commitment to Customer must be: (1) verified against the live OpenAI org/account terms, then (2) expressly written into an Order Form or Schedule.
+- Policies change.  
+- **AskMike.AI / MCubed does not independently warrant** OpenAI’s training practices. Any contractual “no training” commitment to Customer must be expressly written into an Order Form or Schedule.
 
 AskMike.AI does **not** claim Zero Data Retention (ZDR) or Modified Abuse Monitoring (MAM). See the [OpenAI MAM / ZDR checklist](/legal/openai-mam-checklist).
 
@@ -71,7 +71,7 @@ AskMike.AI does **not** claim Zero Data Retention (ZDR) or Modified Abuse Monito
 
 ---
 
-## 7. What we do NOT claim
+## 7. What is not claimed
 
 AskMike.AI / MCubed **does not claim**:
 
@@ -84,5 +84,3 @@ AskMike.AI / MCubed **does not claim**:
 7. That the product is designed for special-category health data, children’s data, or similar regulated sets without a further addendum  
 
 ---
-
-*One page intended; expand only with verified engineering facts.*
