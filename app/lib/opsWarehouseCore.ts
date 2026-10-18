@@ -55,7 +55,8 @@ export function sortWhse(a: string, b: string) {
 }
 
 function stockKey(row: { tenant?: string; prod: string; warehouse: string }) {
-  return masterKey(row.tenant || "", row.prod) + "\t" + row.warehouse;
+  if (!row.tenant) return row.prod + "\t" + row.warehouse;
+  return masterKey(row.tenant, row.prod) + "\t" + row.warehouse;
 }
 
 export function exceptionRows(

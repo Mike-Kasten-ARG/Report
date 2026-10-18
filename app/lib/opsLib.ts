@@ -489,6 +489,7 @@ export async function loadWriters(q: OpsQuery) {
   const [writerRows, writerLineRows, monthRows, monthHeaderRows, catalogs] = await Promise.all([
     sql`
       SELECT
+        TRIM(h.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
         COUNT(*)::numeric as orders
       FROM public.nte_invoice_h h
@@ -517,12 +518,13 @@ export async function loadWriters(q: OpsQuery) {
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
-      GROUP BY 1
+      GROUP BY 1, 2
       ORDER BY orders DESC
       LIMIT 40
     `,
     sql`
       SELECT
+        TRIM(d.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as writer,
         COUNT(*)::numeric as lines
       FROM public.nte_invoice_d d
@@ -547,7 +549,7 @@ export async function loadWriters(q: OpsQuery) {
             END
           ) = LOWER(${warehouse})
         )
-      GROUP BY 1
+      GROUP BY 1, 2
       ORDER BY lines DESC
       LIMIT 40
     `,
@@ -619,13 +621,26 @@ export async function loadWriters(q: OpsQuery) {
     loadOpsCatalogsLite(q),
   ]);
 
-  const orderSlices: { label: string; value: number }[] = [];
-  const lineSlices: { label: string; value: number }[] = [];
+  const combinedWriters = isCombinedScope(q);
+  const orderSlices: { label: string; value: number; tenant?: string }[] = [];
+  const lineSlices: { label: string; value: number; tenant?: string }[] = [];
   for (let i = 0; i < writerRows.length; i++) {
-    orderSlices.push({ label: text(writerRows[i].writer, "Unknown"), value: num(writerRows[i].orders) });
+    orderSlices.push(
+      withTenantField(
+        { label: text(writerRows[i].writer, "Unknown"), value: num(writerRows[i].orders) },
+        tenantTagOf(writerRows[i]),
+        combinedWriters
+      )
+    );
   }
   for (let i = 0; i < writerLineRows.length; i++) {
-    lineSlices.push({ label: text(writerLineRows[i].writer, "Unknown"), value: num(writerLineRows[i].lines) });
+    lineSlices.push(
+      withTenantField(
+        { label: text(writerLineRows[i].writer, "Unknown"), value: num(writerLineRows[i].lines) },
+        tenantTagOf(writerLineRows[i]),
+        combinedWriters
+      )
+    );
   }
 
   const invoiceMap: Record<string, number> = {};

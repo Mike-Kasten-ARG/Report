@@ -1,5 +1,6 @@
 import { COPY } from "../copy/format";
 import { scrubJsDateDumps } from "../format/display";
+import { withTenantField } from "../tenantScopeQuery";
 import type { Prediction, PredictionMethod, PredictionSample } from "./types";
 import { confidenceBand, predictionSentence } from "./rules";
 
@@ -33,6 +34,7 @@ export function makePrediction(opts: {
   minSample?: PredictionSample | null;
   confidenceReason?: string;
   calculatedAt?: string;
+  tenant?: string;
 }): Prediction {
   const pct = Math.max(0, Math.min(100, Math.round(opts.confidencePct)));
   const insufficient = !!opts.insufficientData;
@@ -41,7 +43,7 @@ export function makePrediction(opts: {
   const drivers = opts.drivers.filter(Boolean).slice(0, 4).map(function (row) {
     return scrubJsDateDumps(row);
   });
-  return {
+  return withTenantField({
     id: opts.type + ":" + opts.subjectKey,
     type: opts.type,
     typeLabel: opts.typeLabel,
@@ -62,5 +64,5 @@ export function makePrediction(opts: {
     confidenceReason:
       opts.confidenceReason || defaultConfidenceReason(band, insufficient ? 0 : pct, insufficient, method),
     calculatedAt: opts.calculatedAt || new Date().toISOString(),
-  };
+  }, opts.tenant, !!opts.tenant);
 }

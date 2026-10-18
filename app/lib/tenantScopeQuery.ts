@@ -104,3 +104,13 @@ export function withTenantField<T extends object>(row: T, tenant: unknown, combi
   if (!tag) return row;
   return Object.assign({}, row, { tenant: tag });
 }
+
+/** Drill/predict query extras: `tenant` only in combined mode. */
+export function combinedTenantParams(
+  q: TenantScopedQuery | TenantScope | string | null | undefined,
+  row?: { tenant?: unknown; tenant_tag?: unknown; tenant_id?: unknown; companyTag?: unknown } | null
+): { tenant: string } | Record<string, never> {
+  if (!isCombinedScope(q)) return {};
+  const tag = tenantTagOf(row);
+  return tag ? { tenant: tag } : {};
+}

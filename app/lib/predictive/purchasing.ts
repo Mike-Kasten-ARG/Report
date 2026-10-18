@@ -8,7 +8,7 @@ import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
 import type { Prediction, PredictContext } from "./types";
 import type { TenantScope } from "../tenant-scope";
-import { nteTenantAnyLiteral, tenantTagsFrom } from "../tenantScopeQuery";
+import { combinedTenantParams, isCombinedScope, masterKey, nteTenantAnyLiteral, tenantTagOf, tenantTagsFrom } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -78,10 +78,12 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
   const tags = tenantTagsFrom(ctx);
   const rows = await sql`
     SELECT
+      x.tenant_tag,
       x.vendor,
       CASE WHEN x.orig_qty > 0 THEN (1 - LEAST(x.bo_qty, x.orig_qty) / x.orig_qty) ELSE NULL END as fill
     FROM (
       SELECT
+        TRIM(d.tenant_id::text) as tenant_tag,
         COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as vendor,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as orig_qty,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
@@ -93,17 +95,19 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
         AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date
-      GROUP BY 1
+      GROUP BY 1, 2
     ) x
     WHERE x.orig_qty >= 20
     ORDER BY x.orig_qty DESC
     LIMIT 80
   `;
+  const combined = isCombinedScope(ctx);
   const map: Record<string, number> = {};
   for (let i = 0; i < rows.length; i++) {
     const name = String(rows[i].vendor || "").trim().toLowerCase();
     const fill = Number(rows[i].fill);
-    if (name && Number.isFinite(fill)) map[name] = fill;
+    const key = combined ? masterKey(tenantTagOf(rows[i]), name) : name;
+    if (name && Number.isFinite(fill)) map[key] = fill;
   }
   return map;
 }
@@ -127,11 +131,11 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
     const due = req && est ? "COALESCE(" + sqlDate(req) + ", " + sqlDate(est) + ")" : sqlDate(dueCol);
     const tenant = " AND " + nteTenantAnyLiteral("h", ctx) + " AND " + nteTenantAnyLiteral("r", ctx);
     const rows = await runSql(
-      "SELECT x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
-        " SELECT " +
+      "SELECT x.tenant_tag as tenant_tag, x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
+        " SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
         vendor +
         " as vendor, SUM(CASE WHEN x.first_rec <= x.due THEN 1 ELSE 0 END)::numeric as on_time, COUNT(*)::numeric as n FROM (" +
-        " SELECT " +
+        " SELECT TRIM(h.tenant_id::text) as tenant_tag, " +
         vendor +
         " as vendor, MIN(" +
         sqlDate(recDate) +
@@ -145,20 +149,22 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
         due +
         " IS NOT NULL" +
         tenant +
-        " GROUP BY " +
+        " GROUP BY 1, " +
         vendor +
         ", " +
         hPo +
         ", " +
         due +
-        ") x GROUP BY 1) x WHERE x.n >= 3",
+        ") x GROUP BY 1, 2) x WHERE x.n >= 3",
       []
     );
+    const combined = isCombinedScope(ctx);
     const map: Record<string, number> = {};
     for (let i = 0; i < rows.length; i++) {
       const name = String(rows[i].vendor || "").trim().toLowerCase();
       const onTime = Number(rows[i].on_time);
-      if (name && Number.isFinite(onTime)) map[name] = onTime;
+      const key = combined ? masterKey(tenantTagOf(rows[i]), name) : name;
+      if (name && Number.isFinite(onTime)) map[key] = onTime;
     }
     return map;
   } catch {
@@ -208,7 +214,7 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
       makePrediction({
         type: "late_po",
         typeLabel: "Late PO / inbound risk",
-        subjectKey: po,
+        subjectKey: isCombinedScope(ctx) ? masterKey(tenantTagOf(row), po) : po,
         title: "Forecast late inbound · PO " + po,
         forecast:
           "PO " +
@@ -226,8 +232,9 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
           row.products ? "Open lines " + String(row.products) : "Header-level late PO",
         ],
         action: "Open this late PO and expedite or split the receipt.",
-        href: href(ctx, "/purchasing-dash/late-inbound", { po: po }),
+        href: href(ctx, "/purchasing-dash/late-inbound", Object.assign({ po: po }, combinedTenantParams(ctx, row))),
         subject: { kind: "po", key: po, name: po },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: {
           ageDays: age,
           openValue: row.openValue == null ? null : Number(row.openValue) || 0,
@@ -255,7 +262,8 @@ export function predictSupplierReliability(
     const vendor = String(row.vendor || "").trim();
     if (!vendor) continue;
     scanned += 1;
-    const key = vendor.toLowerCase();
+    const nameKey = vendor.toLowerCase();
+    const key = isCombinedScope(ctx) ? masterKey(tenantTagOf(row), nameKey) : nameKey;
     const risk = supplierRiskScore({
       openCount: Number(row.openCount) || 0,
       overdueOpens: row.overdueOpens == null ? null : Number(row.overdueOpens),
@@ -298,7 +306,7 @@ export function predictSupplierReliability(
       makePrediction({
         type: "supplier_reliability",
         typeLabel: "Supplier reliability",
-        subjectKey: vendor,
+        subjectKey: isCombinedScope(ctx) ? masterKey(tenantTagOf(row), vendor) : vendor,
         title: "Forecast supplier risk · " + vendor,
         forecast:
           vendor +
@@ -306,8 +314,9 @@ export function predictSupplierReliability(
         confidencePct: risk.score,
         drivers: drivers,
         action: "Open Vendor 360 and reset stocking or dual-source.",
-        href: href(ctx, "/mikes-360/vendor", { vendor: vendor }),
+        href: href(ctx, "/mikes-360/vendor", Object.assign({ vendor: vendor }, combinedTenantParams(ctx, row))),
         subject: { kind: "vendor", key: vendor, name: vendor },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         method: "rules",
         calculatedAt: calculatedAt,
         minSample: {

@@ -27,6 +27,7 @@ import { formatShortDate } from "../../lib/format/display";
 import { fmtAcct } from "../../lib/glFormat";
 import { toDemandChartSeries } from "../../lib/inventoryPresent";
 import { fmtTurns } from "../../lib/inventoryRatios";
+import { drillTenant } from "../../lib/tenantListColumn";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
@@ -363,20 +364,24 @@ export default function InventoryOverviewPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={data?.topOh || []}
+                data={(data?.topOh || []).map((row: any) => ({
+                  ...row,
+                  axis: row.tenant ? row.prod + " · " + row.tenant : row.prod,
+                }))}
                 layout="vertical"
                 margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
                 onClick={(e: any) => {
-                  const prod =
+                  const payload =
                     e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
-                      ? e.activePayload[0].payload.prod
-                      : "";
-                  if (prod) go({ dash: "inventory", metric: "invOnHand", product: String(prod) });
+                      ? e.activePayload[0].payload
+                      : null;
+                  const prod = payload ? payload.prod : "";
+                  if (prod) go({ dash: "inventory", metric: "invOnHand", product: String(prod), ...drillTenant(payload) });
                 }}
               >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
-                <YAxis type="category" dataKey="prod" tick={TICK} width={110} interval={0} />
+                <YAxis type="category" dataKey="axis" tick={TICK} width={110} interval={0} />
                 <Tooltip formatter={(v: any) => compactQty(Number(v || 0))} />
                 <Bar dataKey="value" name="On hand" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>
@@ -387,20 +392,24 @@ export default function InventoryOverviewPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={data?.topValue || []}
+                data={(data?.topValue || []).map((row: any) => ({
+                  ...row,
+                  axis: row.tenant ? row.prod + " · " + row.tenant : row.prod,
+                }))}
                 layout="vertical"
                 margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
                 onClick={(e: any) => {
-                  const prod =
+                  const payload =
                     e && e.activePayload && e.activePayload[0] && e.activePayload[0].payload
-                      ? e.activePayload[0].payload.prod
-                      : "";
-                  if (prod) go({ dash: "inventory", metric: "invTotalValue", product: String(prod) });
+                      ? e.activePayload[0].payload
+                      : null;
+                  const prod = payload ? payload.prod : "";
+                  if (prod) go({ dash: "inventory", metric: "invTotalValue", product: String(prod), ...drillTenant(payload) });
                 }}
               >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                <YAxis type="category" dataKey="prod" tick={TICK} width={110} interval={0} />
+                <YAxis type="category" dataKey="axis" tick={TICK} width={110} interval={0} />
                 <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
                 <Bar dataKey="value" name="Value" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>

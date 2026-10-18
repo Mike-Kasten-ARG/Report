@@ -4,9 +4,22 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildGmroi, buildLacking, buildOverview, productRollup, type InventoryBundle, type ProductMeta, type WarehouseCell } from "./inventoryLib";
 import { skuInventoryRatios } from "./inventoryRatios";
-import { exceptionRows } from "./opsWarehouseCore";
+import { fillFromStockRate, exceptionRows } from "./opsWarehouseCore";
+import { customerCollectionsFromRows } from "./predictive/cash";
+import { predictSlowMovers } from "./predictive/inventory";
+import { predictLatePos } from "./predictive/purchasing";
+import type { PredictContext } from "./predictive/types";
+import {
+  PICK_ONE_TENANT,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  requireApiTenantScope,
+  requireSingleTenantScope,
+  setTenantScopeReadersForTests,
+} from "./tenant-scope";
+import { setSessionAuthForTests } from "./auth/sessionTenant";
+import { drillTenant, rowEntityKey, showTenantColumn, tenantListColumns } from "./tenantListColumn";
 import type { TenantScope } from "./tenant-scope";
-import { isCombinedScope, masterKey, withTenantField } from "./tenantScopeQuery";
+import { combinedTenantParams, isCombinedScope, masterKey, withTenantField } from "./tenantScopeQuery";
 
 function scopeOf(tags: string[]): TenantScope {
   const tenants = tags.map(function (tag) {
@@ -174,16 +187,99 @@ test("ops warehouse exceptions do not merge the same SKU across tenants", functi
   assert.equal(Object.prototype.hasOwnProperty.call(single[0], "tenant"), false);
 });
 
-test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope helpers", function () {
+function predictCtx(tags: string[]): PredictContext {
+  return {
+    request: new Request("http://local.test/api/predict"),
+    companyTag: tags[0],
+    tenantScope: scopeOf(tags),
+    year: "2026",
+    month: "all",
+    salesman: "all",
+    branch: "all",
+  };
+}
+
+const CPG_ID = "11111111-1111-1111-1111-111111111111";
+const BF_ID = "22222222-2222-2222-2222-222222222222";
+const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+test("Wave 2 routes 403 out-of-access tenant and 400 combined writes via scope helpers", async function () {
+  const routes = [
+    "app/api/ops/overview/route.ts",
+    "app/api/ops/backorders/route.ts",
+    "app/api/ops/writers/route.ts",
+    "app/api/inventory/overview/route.ts",
+    "app/api/inventory/gmroi/route.ts",
+    "app/api/returns/customers/route.ts",
+    "app/api/purchasing/vendors/route.ts",
+    "app/api/purchasing/open-pos/route.ts",
+    "app/api/predict/route.ts",
+  ];
+  for (let i = 0; i < routes.length; i++) {
+    const src = fs.readFileSync(path.join(process.cwd(), routes[i]), "utf8");
+    assert.match(src, /requireApiTenantScope/, routes[i] + " should use requireApiTenantScope");
+  }
   const predict = fs.readFileSync(path.join(process.cwd(), "app/api/predict/route.ts"), "utf8");
-  assert.match(predict, /requireApiTenantScope/);
   assert.match(predict, /requireSingleTenantScope/);
   assert.match(predict, /surface === "crm"/);
-  const tenantScope = fs.readFileSync(path.join(process.cwd(), "app/lib/tenant-scope.ts"), "utf8");
-  assert.match(tenantScope, /403/);
-  assert.match(tenantScope, /Pick one tenant/);
-  assert.equal(isCombinedScope(scopeOf(["bf", "cpg"])), true);
-  assert.equal(isCombinedScope(scopeOf(["cpg"])), false);
+
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [
+        { id: CPG_ID, tag: "cpg", name: "CPG" },
+        { id: BF_ID, tag: "bf", name: "BF" },
+      ];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "pat",
+        isMaster: false,
+        forceDemo: false,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        tenantName: "CPG",
+        tenantSelection: "all",
+        allowedTenantIds: [CPG_ID, BF_ID],
+        allowedTabs: null,
+        allowedProducts: null,
+        userType: "tenant_admin",
+        slsmanCodes: [],
+        salesmanScope: { mode: "unrestricted", userType: "tenant_admin", assignedCodes: [] },
+      },
+    };
+  });
+  try {
+    const tamper = await requireApiTenantScope(new Request("http://local.test/api/ops/overview?tenant=yb"));
+    assert.equal(tamper.ok, false);
+    if (!tamper.ok) {
+      assert.equal(tamper.response.status, 403);
+      const body = await tamper.response.json();
+      assert.equal(body.error, TENANT_NOT_IN_MEMBERSHIPS);
+    }
+    const combined = await requireApiTenantScope(new Request("http://local.test/api/predict"));
+    assert.equal(combined.ok, true);
+    if (combined.ok) {
+      const write = requireSingleTenantScope(combined.scope);
+      assert.equal(write.ok, false);
+      if (!write.ok) {
+        assert.equal(write.response.status, 400);
+        const body = await write.response.json();
+        assert.equal(body.error, PICK_ONE_TENANT);
+      }
+    }
+  } finally {
+    setTenantScopeReadersForTests(null);
+    setSessionAuthForTests(null);
+  }
 });
 
 test("Wave 2 entity SQL groups by tenant plus the business code", function () {
@@ -193,6 +289,7 @@ test("Wave 2 entity SQL groups by tenant plus the business code", function () {
     "app/lib/opsWarehouseSlices.ts",
     "app/lib/purchasingLib.ts",
     "app/lib/predictive/sales.ts",
+    "app/lib/predictive/purchasing.ts",
     "app/lib/inventoryLib.ts",
   ];
   for (let i = 0; i < files.length; i++) {
@@ -200,4 +297,134 @@ test("Wave 2 entity SQL groups by tenant plus the business code", function () {
     assert.match(src, /tenant_tag/, files[i] + " should select tenant_tag");
     assert.match(src, /GROUP BY 1, 2|GROUP BY tenant_tag/, files[i] + " should group by tenant plus code");
   }
+});
+
+test("returns and purchasing list rows keep shared codes as two tenants and omit tenant in single mode", function () {
+  const raw = [
+    { tenant: "cpg", code: "1001", returnSales: 40, sales: 80 },
+    { tenant: "bf", code: "1001", returnSales: 10, sales: 120 },
+  ];
+  function mapRows(rows: typeof raw, combined: boolean) {
+    return rows.map(function (row) {
+      return withTenantField(
+        {
+          custNum: row.code,
+          vendor: row.code,
+          poNum: "PO-" + row.code,
+          returnSales: row.returnSales,
+          sales: row.sales,
+          pctOfSales: row.sales ? row.returnSales / row.sales : null,
+        },
+        row.tenant,
+        combined
+      );
+    });
+  }
+  const cpg = mapRows(raw.filter(function (row) { return row.tenant === "cpg"; }), false);
+  const bf = mapRows(raw.filter(function (row) { return row.tenant === "bf"; }), false);
+  const combined = mapRows(raw, true);
+  assert.equal(combined.length, 2);
+  assert.equal(cpg[0].returnSales + bf[0].returnSales, combined[0].returnSales + combined[1].returnSales);
+  assert.equal(cpg[0].sales + bf[0].sales, combined[0].sales + combined[1].sales);
+  const summedPct = (40 + 10) / (80 + 120);
+  const averagedPct = ((40 / 80) + (10 / 120)) / 2;
+  assert.notEqual(summedPct, averagedPct);
+  assert.deepEqual(combined.map(function (row) { return row.tenant; }).sort(), ["bf", "cpg"]);
+  assert.equal(Object.prototype.hasOwnProperty.call(cpg[0], "tenant"), false);
+  assert.equal(rowEntityKey(combined[0], combined[0].custNum) !== rowEntityKey(combined[1], combined[1].custNum), true);
+});
+
+test("ops fill rate is recomputed from summed ready/need, not averaged", function () {
+  const demand = [
+    { tenant: "cpg", prod: "1001", warehouse: "1", bo: 6 },
+    { tenant: "bf", prod: "1001", warehouse: "1", bo: 6 },
+  ];
+  const stock = {
+    [masterKey("cpg", "1001") + "\t1"]: { avail: 0 },
+    [masterKey("bf", "1001") + "\t1"]: { avail: 3 },
+  };
+  const combined = fillFromStockRate(demand, stock);
+  const cpg = fillFromStockRate([demand[0]], stock);
+  const bf = fillFromStockRate([demand[1]], stock);
+  assert.equal(combined, 3 / 12);
+  assert.notEqual(combined, ((cpg || 0) + (bf || 0)) / 2);
+});
+
+test("predict lists keep shared customer/item/PO codes as two rows with tenant only in combined", function () {
+  const slowBundle = {
+    asOf: "2026-10-01",
+    weekly: [],
+    cells: [
+      cell({ tenant: "cpg", prod: "1001", warehouse: "1", oh: 20, value: 400 }),
+      cell({ tenant: "bf", prod: "1001", warehouse: "1", oh: 15, value: 300 }),
+    ],
+    products: [
+      product("1001", { tenant: "cpg", avgWeekly: 0, weeksSold: 0, revenue12w: 0, units12w: 0 }),
+      product("1001", { tenant: "bf", avgWeekly: 0, weeksSold: 0, revenue12w: 0, units12w: 0 }),
+    ],
+  };
+  const single = predictSlowMovers(predictCtx(["cpg"]), {
+    asOf: slowBundle.asOf,
+    weekly: [],
+    cells: [slowBundle.cells[0]],
+    products: [slowBundle.products[0]],
+  });
+  const combined = predictSlowMovers(predictCtx(["bf", "cpg"]), slowBundle);
+  assert.equal(single.length, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(single[0], "tenant"), false);
+  assert.equal(combined.length, 2);
+  assert.deepEqual(combined.map(function (row) { return row.tenant; }).sort(), ["bf", "cpg"]);
+  assert.equal(combined.filter(function (row) { return row.id.indexOf("1001") >= 0; }).length, 2);
+
+  const late = predictLatePos(predictCtx(["bf", "cpg"]), {
+    late: {
+      rows: [
+        { tenant: "cpg", poNum: "PO1", vendor: "ACME", ageDays: 21, openValue: 6000, dueDate: "2026-09-01", products: "2" },
+        { tenant: "bf", poNum: "PO1", vendor: "ACME", ageDays: 28, openValue: 8000, dueDate: "2026-09-01", products: "1" },
+      ],
+      totals: { matching: 2, openValue: 14000 },
+      ruleNote: "Late inbound",
+    },
+    vendors: { rows: [] },
+    fillByVendor: {},
+    onTimeByVendor: {},
+    leadByVendor: {},
+  } as never);
+  const poRows = late.filter(function (row) { return row.subject && row.subject.kind === "po"; });
+  assert.equal(poRows.length, 2);
+  assert.deepEqual(poRows.map(function (row) { return row.tenant; }).sort(), ["bf", "cpg"]);
+  assert.notEqual(poRows[0].id, poRows[1].id);
+
+  const collections = customerCollectionsFromRows(
+    [
+      { tenant_tag: "cpg", cust: "1001", name: "Acme", open_ar: 10000, overdue: 4000, current_age: 2000, aged_61: 5000, aged_91: 3000 },
+      { tenant_tag: "bf", cust: "1001", name: "Acme BF", open_ar: 8000, overdue: 3000, current_age: 1500, aged_61: 4000, aged_91: 2000 },
+    ],
+    function (cust, tenant) {
+      return "/ar-ap-dash/open?customer=" + cust + (tenant ? "&tenant=" + tenant : "");
+    },
+    predictCtx(["bf", "cpg"])
+  );
+  assert.equal(collections.length, 2);
+  assert.deepEqual(collections.map(function (row) { return row.tenant; }).sort(), ["bf", "cpg"]);
+  const singleCollections = customerCollectionsFromRows(
+    [{ tenant_tag: "cpg", cust: "1001", name: "Acme", open_ar: 10000, overdue: 4000, current_age: 2000, aged_61: 5000, aged_91: 3000 }],
+    function (cust) {
+      return "/ar-ap-dash/open?customer=" + cust;
+    }
+  );
+  assert.equal(singleCollections.length, 1);
+  assert.equal(Object.prototype.hasOwnProperty.call(singleCollections[0], "tenant"), false);
+});
+
+test("tenant column helpers stay empty unless a row already carries tenant", function () {
+  assert.equal(showTenantColumn([{ prod: "1001" }]), false);
+  assert.deepEqual(tenantListColumns([{ prod: "1001" }]), []);
+  assert.deepEqual(drillTenant({ prod: "1001" }), {});
+  assert.equal(showTenantColumn([{ prod: "1001", tenant: "cpg" }]), true);
+  assert.deepEqual(tenantListColumns([{ prod: "1001", tenant: "cpg" }]), [{ key: "tenant", label: "Tenant" }]);
+  assert.deepEqual(drillTenant({ tenant: "cpg" }), { tenant: "cpg" });
+  assert.equal(rowEntityKey({ tenant: "cpg" }, "1001"), "cpg|1001|");
+  assert.deepEqual(combinedTenantParams(scopeOf(["cpg"]), { tenant: "cpg" }), {});
+  assert.deepEqual(combinedTenantParams(scopeOf(["bf", "cpg"]), { tenant: "bf" }), { tenant: "bf" });
 });

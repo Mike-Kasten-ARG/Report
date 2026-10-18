@@ -1,5 +1,5 @@
 import { dashHref } from "../dashHref";
-import { COVER_WEEKS, productRollup, type InventoryBundle, type WarehouseCell } from "../inventoryLib";
+import { COVER_WEEKS, productEntityKey, productRollup, type InventoryBundle, type WarehouseCell } from "../inventoryLib";
 import { makePrediction } from "./format";
 import {
   coverWeeksFromLead,
@@ -12,7 +12,7 @@ import {
   shortVsCover,
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
-import { isCombinedScope, masterKey } from "../tenantScopeQuery";
+import { combinedTenantParams, isCombinedScope, masterKey, tenantTagOf } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -111,8 +111,9 @@ export function predictStockouts(
           weeksCover != null ? "Weeks of cover " + qtyLabel(weeksCover) : "No cover (zero OH)",
         ],
         action: "Cover this SKU on Inventory Shorts — A items first.",
-        href: href(ctx, "/inventory-dash/shorts", { product: row.prod }),
+        href: href(ctx, "/inventory-dash/shorts", Object.assign({ product: row.prod }, combinedTenantParams(ctx, row))),
         subject: { kind: "sku", key: row.prod, name: row.prod },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: {
           oh: row.oh,
           avgWeekly: row.avgWeekly,
@@ -163,8 +164,9 @@ export function predictSlowMovers(ctx: PredictContext, bundle: InventoryBundle):
           row.overallRank ? "Rank " + row.overallRank : "Unranked",
         ],
         action: "Review Inventory Value — consider return-to-vendor or transfer.",
-        href: href(ctx, "/inventory-dash/value", { product: row.prod }),
+        href: href(ctx, "/inventory-dash/value", Object.assign({ product: row.prod }, combinedTenantParams(ctx, row))),
         subject: { kind: "sku", key: row.prod, name: row.prod },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: {
           value: Math.round(row.value),
           oh: row.oh,
@@ -212,8 +214,9 @@ export function predictOverstock(ctx: PredictContext, bundle: InventoryBundle): 
           "12-week avg " + qtyLabel(row.avgWeekly) + "/wk",
         ],
         action: "Open Inventory Value and trim buys or transfer surplus.",
-        href: href(ctx, "/inventory-dash/value", { product: row.prod }),
+        href: href(ctx, "/inventory-dash/value", Object.assign({ product: row.prod }, combinedTenantParams(ctx, row))),
         subject: { kind: "sku", key: row.prod, name: row.prod },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: {
           oh: row.oh,
           need: row.need,
@@ -239,14 +242,20 @@ export function predictLocationImbalance(
     const cell = bundle.cells[i];
     const w = String(cell.warehouse || "").trim();
     if (!w || w.toLowerCase() === "unknown") continue;
-    if (!byProd[cell.prod]) byProd[cell.prod] = [];
-    byProd[cell.prod].push(cell);
+    const entity = productEntityKey(cell);
+    if (!byProd[entity]) byProd[entity] = [];
+    byProd[entity].push(cell);
   }
 
-  const meta: Record<string, { avgWeekly: number; value: number }> = {};
+  const meta: Record<string, { avgWeekly: number; value: number; prod: string; tenant?: string }> = {};
   const rolled = productRollup(bundle.cells, bundle.products);
   for (let i = 0; i < rolled.length; i++) {
-    meta[rolled[i].prod] = { avgWeekly: rolled[i].avgWeekly, value: rolled[i].value };
+    meta[productEntityKey(rolled[i])] = {
+      avgWeekly: rolled[i].avgWeekly,
+      value: rolled[i].value,
+      prod: rolled[i].prod,
+      tenant: rolled[i].tenant,
+    };
   }
 
   const out: Prediction[] = [];
@@ -268,7 +277,13 @@ export function predictLocationImbalance(
     }
     if (!hasLocationSplit(warehouses)) continue;
     splitCount += 1;
-    const info = meta[keys[i]] || { avgWeekly: 0, value: 0 };
+    const info = meta[keys[i]] || {
+      avgWeekly: 0,
+      value: 0,
+      prod: cells[0] ? cells[0].prod : keys[i],
+      tenant: cells[0] ? cells[0].tenant : undefined,
+    };
+    const prod = info.prod || (cells[0] && cells[0].prod) || keys[i];
     if (!(info.avgWeekly > 0 || info.value > 250)) continue;
     if (
       !isLocationImbalance({
@@ -294,16 +309,16 @@ export function predictLocationImbalance(
       makePrediction({
         type: "location_imbalance",
         typeLabel: "Multi-location imbalance",
-        subjectKey: keys[i],
-        title: "Forecast location imbalance · " + keys[i],
+        subjectKey: isCombinedScope(ctx) ? masterKey(info.tenant || tenantTagOf(cells[0]), prod) : prod,
+        title: "Forecast location imbalance · " + prod,
         forecast: locDemand
-          ? keys[i] +
+          ? prod +
             " looks imbalanced — warehouse " +
             surplus.warehouse +
             " holds most stock while " +
             deficit.warehouse +
             " is thin."
-          : keys[i] +
+          : prod +
             " looks imbalanced on on-hand — warehouse " +
             surplus.warehouse +
             " holds most stock while " +
@@ -321,8 +336,9 @@ export function predictLocationImbalance(
             : COMPANY_DEMAND_TRANSFER_NOTE,
         ],
         action: locDemand ? TRANSFER_ACTION : NO_LOCATION_DEMAND_ACTION,
-        href: href(ctx, "/inventory-dash/overview", { product: keys[i] }),
-        subject: { kind: "sku", key: keys[i], name: keys[i] },
+        href: href(ctx, "/inventory-dash/overview", Object.assign({ product: prod }, combinedTenantParams(ctx, cells[0]))),
+        subject: { kind: "sku", key: prod, name: prod },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(cells[0]) : undefined,
         metrics: {
           surplusOh: surplus.oh,
           deficitOh: deficit.oh,

@@ -293,9 +293,10 @@ export async function loadReturnsOverview(q) {
       const prevVal = prev[masterKey(tenant, custNum || label)] || 0;
       if (!label || !(nowVal > 0) || !(nowVal > prevVal) || !(nowVal >= 250)) continue;
       const href =
-        hrefKind === "customer"
+        (hrefKind === "customer"
           ? "/returns-dash/lines?customer=" + encodeURIComponent(label)
-          : "/returns-dash/lines?product=" + encodeURIComponent(label);
+          : "/returns-dash/lines?product=" + encodeURIComponent(label)) +
+        (combined && tenant ? "&tenant=" + encodeURIComponent(tenant) : "");
       out.push(withTenantField({
         id: hrefKind + "-" + (tenant ? tenant + "-" : "") + (custNum || label),
         title: label,

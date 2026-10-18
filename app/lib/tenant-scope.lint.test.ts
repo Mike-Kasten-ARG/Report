@@ -35,6 +35,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/returns/products/route.ts",
   "app/lib/inventoryLib.ts",
   "app/lib/inventoryOverviewCore.ts",
+  "app/lib/inventoryPresent.ts",
   "app/lib/inventoryQuery.ts",
   "app/lib/loadInventoryDrilldown.ts",
   "app/lib/opsLib.ts",
@@ -44,6 +45,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/lib/opsWarehouseCore.ts",
   "app/lib/opsWarehouseSlices.ts",
   "app/lib/predictive/cash.ts",
+  "app/lib/predictive/inventory.ts",
   "app/lib/predictive/purchasing.ts",
   "app/lib/predictive/run.ts",
   "app/lib/predictive/sales.ts",
@@ -52,6 +54,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/lib/purchasingQuery.ts",
   "app/lib/returnsLib.ts",
   "app/lib/returnsOverviewCore.ts",
+  "app/lib/tenantListColumn.ts",
   "app/lib/tenantScopeQuery.ts",
 ];
 

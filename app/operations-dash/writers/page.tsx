@@ -61,11 +61,11 @@ export default function OpsWritersPage() {
 
   const catalogs = data?.catalogs || {};
   const orders = (data?.ordersByWriter || []).map((row: any) => ({
-    writer: clip(row.label, 22),
+    writer: clip(row.tenant ? row.label + " · " + row.tenant : row.label, 22),
     value: row.value,
   }));
   const lines = (data?.linesByWriter || []).map((row: any) => ({
-    writer: clip(row.label, 22),
+    writer: clip(row.tenant ? row.label + " · " + row.tenant : row.label, 22),
     value: row.value,
   }));
 

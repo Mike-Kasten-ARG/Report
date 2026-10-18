@@ -19,7 +19,7 @@ import {
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
 import type { TenantScope } from "../tenant-scope";
-import { isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "../tenantScopeQuery";
+import { combinedTenantParams, isCombinedScope, masterKey, tenantTagOf, tenantTagsFrom, withTenantField } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -136,8 +136,9 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
             : "Win-back baseline " + moneyLabel(classified.baseline),
         ],
         action: copy.action,
-        href: href(ctx, "/mikes-360/customer", Object.assign({ customer: cust }, isCombinedScope(ctx) && tenantTagOf(row) ? { tenant: tenantTagOf(row) } : {})),
+        href: href(ctx, "/mikes-360/customer", Object.assign({ customer: cust }, combinedTenantParams(ctx, row))),
         subject: withTenantField({ kind: "customer", key: cust, name: name }, tenantTagOf(row), isCombinedScope(ctx)),
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         minSample: { required: 1, actual: Number(row.prior90Sales) > 0 || Number(row.lytd) > 0 ? 1 : 0, unit: "prior-activity windows" },
         metrics: {
           daysSinceLast: daysSince,
@@ -260,7 +261,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
       makePrediction({
         type: "buy_gap",
         typeLabel: "Buy-gap (stopped buying a line)",
-        subjectKey: cust + "|" + line,
+        subjectKey: (isCombinedScope(ctx) ? masterKey(tenantTagOf(row), cust) : cust) + "|" + line,
         title: "Forecast buy-gap · " + name + " / " + line,
         forecast:
           name +
@@ -275,8 +276,9 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
           "Still invoicing elsewhere (last any invoice " + String(daysSinceAny) + " days ago)",
         ],
         action: "Open Invoice Detail for this account and offer the missing line.",
-        href: href(ctx, "/invoice-dash/detail", { customer: cust }),
+        href: href(ctx, "/invoice-dash/detail", Object.assign({ customer: cust }, combinedTenantParams(ctx, row))),
         subject: { kind: "customer-line", key: cust + "|" + line, name: name + " · " + line },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: {
           daysSinceLine: daysSinceLine,
           typicalGapDays: Math.round(typical),
@@ -412,8 +414,9 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           "YTD sales " + moneyLabel(sales),
         ],
         action: "Open the Margin Report and price-review this account.",
-        href: href(ctx, "/invoice-dash/margin", { customer: cust }),
+        href: href(ctx, "/invoice-dash/margin", Object.assign({ customer: cust }, combinedTenantParams(ctx, row))),
         subject: { kind: "customer", key: cust, name: name },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: { sales: sales, gp: Number(row.gp) || 0, gpLy: Number(row.gp_ly) || 0, drop: drop },
       })
     );
@@ -443,8 +446,9 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           String(row.description || prod),
         ],
         action: "Open the Margin Report and check cost / price on this SKU.",
-        href: href(ctx, "/invoice-dash/margin", { product: prod }),
+        href: href(ctx, "/invoice-dash/margin", Object.assign({ product: prod }, combinedTenantParams(ctx, row))),
         subject: { kind: "sku", key: prod, name: prod },
+        tenant: isCombinedScope(ctx) ? tenantTagOf(row) : undefined,
         metrics: { sales: sales, gp: Number(row.gp) || 0, gpLy: Number(row.gp_ly) || 0, drop: drop },
       })
     );

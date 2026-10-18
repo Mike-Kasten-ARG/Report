@@ -6,7 +6,7 @@ import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from 
 import type { Prediction, PredictContext } from "./types";
 import type { TenantScope } from "../tenant-scope";
 import { tenantTagsFrom } from "../tenantScopeQuery";
-import { isCombinedScope, masterKey, tenantTagOf } from "../tenantScopeQuery";
+import { isCombinedScope, masterKey, tenantTagOf, withTenantField } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -49,8 +49,10 @@ export function companyCollectionsFromPosition(position: OpenArPosition, href: s
 
 export function customerCollectionsFromRows(
   rows: Array<Record<string, unknown>>,
-  hrefFor: (cust: string) => string
+  hrefFor: (cust: string, tenant?: string) => string,
+  ctx?: PredictContext | null
 ): Prediction[] {
+  const combined = !!(ctx && isCombinedScope(ctx));
   const out: Prediction[] = [];
   const list = Array.isArray(rows) ? rows : [];
   for (let i = 0; i < list.length; i++) {
@@ -66,12 +68,13 @@ export function customerCollectionsFromRows(
     if (score < 50) continue;
     const name = String(row.name || row.cust || "Customer").trim();
     const cust = String(row.cust || "").trim();
+    const tenant = tenantTagOf(row);
     const overduePct = input.openAr > 0 ? input.overdue / input.openAr : 0;
     out.push(
       makePrediction({
         type: "collections",
         typeLabel: "Collections risk",
-        subjectKey: isCombinedScope(ctx) ? masterKey(tenantTagOf(row), cust || name) : cust || name,
+        subjectKey: combined ? masterKey(tenant, cust || name) : cust || name,
         title: "Forecast collections risk · " + name,
         forecast:
           name +
@@ -83,8 +86,9 @@ export function customerCollectionsFromRows(
           "61+ " + moneyLabel(input.aged61) + " · 91+ " + moneyLabel(input.aged91),
         ],
         action: "Work AR Open overdue for this account before the next invoice ages.",
-        href: hrefFor(cust),
-        subject: { kind: "customer", key: cust, name: name },
+        href: hrefFor(cust, combined ? tenant : undefined),
+        subject: withTenantField({ kind: "customer", key: cust, name: name }, tenant, combined),
+        tenant: combined ? tenant : undefined,
         metrics: {
           openAr: input.openAr,
           overdue: input.overdue,
@@ -202,9 +206,9 @@ export async function predictCollections(
   `;
     out.push.apply(
       out,
-      customerCollectionsFromRows(rows as Array<Record<string, unknown>>, function (cust: string) {
-        return href(ctx, "/ar-ap-dash/open", { customer: cust, overdue: "1" });
-      })
+      customerCollectionsFromRows(rows as Array<Record<string, unknown>>, function (cust: string, tenant?: string) {
+        return href(ctx, "/ar-ap-dash/open", Object.assign({ customer: cust, overdue: "1" }, tenant ? { tenant: tenant } : {}));
+      }, ctx)
     );
   } catch (_e) {
     // Company warning from the shared overdue source still stands.
