@@ -1328,7 +1328,7 @@ function overlayRecord(
       continue;
     }
     if (key === "selectedCustomer" && typeof value === "string" && value.trim()) {
-      out[key] = looksLikeCustNum(value) ? value : overlayCustomerFilterAlias(value);
+      out[key] = overlayCustomerFilterAlias(value);
       continue;
     }
     if (key === "selectedProductLines" && Array.isArray(value)) {

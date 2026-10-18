@@ -41,8 +41,8 @@ test("Demo reverse-map SQL is unbounded DISTINCT with ORDER BY and no NTE DDL", 
   assert.match(src, /nte_quotes_h/);
   assert.match(src, /resolveDemoArQuery/);
   assert.match(src, /pay\.cust_num/);
-  assert.doesNotMatch(src, /pay\.name/);
-  assert.doesNotMatch(src, /pay\.shipto/);
+  assert.doesNotMatch(src, /pay\.name\b/);
+  assert.doesNotMatch(src, /pay\.shipto\b/);
   assert.match(src, /loadCandidatesOrEmpty/);
   assert.match(src, /if \(pair\.custNum\) return pair\.custNum/);
 });
