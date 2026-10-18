@@ -176,6 +176,25 @@ test("BI Demo toggle is not on the wordmark row", function () {
   assert.doesNotMatch(sidebar, /showLabels \? <DemoChromeCluster/);
 });
 
+test("drill and 360 loaders interpolate incoming Demo aliases, not decoded keys", function () {
+  const files = [
+    "app/lib/loadInvoiceDrilldown.ts",
+    "app/lib/loadApDrilldown.ts",
+    "app/lib/loadArDrilldown.ts",
+    "app/lib/loadInventoryDrilldown.ts",
+    "app/lib/loadOpenOrderDrilldown.ts",
+    "app/lib/mikes360/vendor360.ts",
+    "app/lib/mikes360/customer360.ts",
+    "app/lib/mikes360/product360.ts",
+    "app/lib/mikes360/productLine360.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = read(files[i]);
+    assert.match(src, /displayFilterLabel/, files[i] + " must use incoming display labels");
+  }
+  assert.match(read("app/lib/loadInvoiceDrilldown.ts"), /incomingDimensionLabels/);
+});
+
 test("demo overlay walker is the only identity mapper and never ALTERs NTE", function () {
   const files = walk(join(root, "app/lib/demo"), []);
   let joined = "";

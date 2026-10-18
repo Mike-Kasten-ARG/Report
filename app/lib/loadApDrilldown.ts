@@ -2,6 +2,7 @@ import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoArQuery } from "./demo/resolveIdentityFilter";
 
 function metricTitle(metric: string) {
@@ -16,9 +17,11 @@ export async function loadApDrilldown(
   const companyTag = await resolveCompanyTag(request);
   const sql = getSql();
   const kind = dash === "ap-paid" ? "paid" : "open";
-  const q = await resolveDemoArQuery(
-    Object.assign({}, parseArQuery(request, kind, options && options.salesmanScope), { companyTag: companyTag })
-  );
+  const parsed = Object.assign({}, parseArQuery(request, kind, options && options.salesmanScope), {
+    companyTag: companyTag,
+  });
+  const incomingVendor = parsed.vendor;
+  const q = await resolveDemoArQuery(parsed);
   const { searchParams } = new URL(request.url);
   const metric = emptyToNull(searchParams.get("metric")) || (dash === "ap-paid" ? "apPaid" : "apOpen");
   const startDate = q.startDate;
@@ -42,7 +45,7 @@ export async function loadApDrilldown(
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
   if (branch) filters.push(`Branch: ${branch}`);
-  if (vendor) filters.push(`Vendor: ${vendor}`);
+  if (vendor) filters.push(`Vendor: ${displayFilterLabel(incomingVendor, vendor)}`);
   if (ageFilter) filters.push(`Days open: ${ageFilter}`);
   if (dueFilter) filters.push(`Due bucket: ${dueFilter}`);
   if (termsFilter) filters.push(`Terms: ${termsFilter}`);

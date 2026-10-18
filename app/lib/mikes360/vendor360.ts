@@ -20,6 +20,8 @@ import {
 } from "./vendorBrief";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { polish360Headline, type Mikes360LoadMode } from "./assemble";
+import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
+import { sessionDemoEnabled } from "../demo/session";
 
 export type Vendor360Filters = {
   year: string;
@@ -142,6 +144,9 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     branch: opts.branch,
   };
   const vendor = text(opts.vendor);
+  const incomingVendor = incomingRequestLabel(opts.request, "vendor");
+  const demoMode = await sessionDemoEnabled();
+  const displayVendor = demoMode ? displayFilterLabel(incomingVendor, vendor) : null;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   if (!vendor) {
     let vendors: { vendor: string; name: string }[] = [];
@@ -294,8 +299,8 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const letter = vendorLetterGrade(selected && selected.score != null ? Number(selected.score) : null);
   const snap: Vendor360Snap = {
-    name: name || vendorKey,
-    vendor: vendorKey,
+    name: displayVendor || name || vendorKey,
+    vendor: displayVendor || vendorKey,
     score: selected && selected.score != null ? Number(selected.score) : null,
     rank: selected && selected.rank != null ? Number(selected.rank) : null,
     peers: num(scorecard.data && scorecard.data.peers),
@@ -341,10 +346,10 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const payload: any = {
     vendors: vendors,
-    selectedVendor: vendorKey,
+    selectedVendor: displayVendor || vendorKey,
     identity: {
-      vendor: vendorKey,
-      name: name || vendorKey,
+      vendor: displayVendor || vendorKey,
+      name: displayVendor || name || vendorKey,
       letter: letter.letter,
       letterLabel: letter.label,
     },

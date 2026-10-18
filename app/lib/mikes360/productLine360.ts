@@ -24,6 +24,8 @@ import {
   type Mikes360LoadMode,
 } from "./assemble";
 import { listProductLinesLite } from "./lists";
+import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
+import { sessionDemoEnabled } from "../demo/session";
 import {
   buildProductLine360Brief,
   defaultProductLine360Sources,
@@ -189,6 +191,9 @@ async function loadLineCore(
 
 export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   const selected = singleLine(opts.productLine);
+  const incomingLine = incomingRequestLabels(opts.request, ["productLine", "line"]);
+  const demoMode = await sessionDemoEnabled();
+  const displayLine = demoMode ? displayFilterLabel(incomingLine, selected) : null;
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const filters: Mikes360Filters = {
     year: opts.year,
@@ -360,7 +365,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   };
 
   const snap: ProductLine360Snap = {
-    name: selected,
+    name: displayLine || selected,
     score: letterInfo.score,
     letter: letterInfo.letter,
     gradeLabel: letterInfo.label,
@@ -403,10 +408,10 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   if (invoices.error) errors.push(String(invoices.error));
 
   const payload: any = {
-    productLines: [{ id: selected, name: selected }],
-    selectedProductLine: selected,
+    productLines: [{ id: displayLine || selected, name: displayLine || selected }],
+    selectedProductLine: displayLine || selected,
     identity: {
-      name: selected,
+      name: displayLine || selected,
       letter: letterInfo.letter,
       letterLabel: letterInfo.label,
       score: letterInfo.score,

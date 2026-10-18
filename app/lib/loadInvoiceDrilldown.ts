@@ -2,6 +2,7 @@ import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { sessionDemoEnabled } from "./demo/session";
+import { displayFilterLabel, incomingDimensionLabels, incomingFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoSkuFilter, resolveDemoVendorFilter } from "./demo/resolveIdentityFilter";
 import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
 
@@ -47,10 +48,13 @@ export async function loadInvoiceDrilldown(
     productRaw && !(options && options.skuAlreadyDecoded)
       ? await resolveDemoSkuFilter(productRaw, companyTag)
       : productRaw;
-  const vendor = await resolveDemoVendorFilter(emptyToNull(searchParams.get("vendor")), companyTag);
+  const vendorIncoming = incomingFilterLabel(searchParams, "vendor");
+  const vendor = await resolveDemoVendorFilter(vendorIncoming, companyTag);
   const invoice = emptyToNull(searchParams.get("invoice"));
   const period = emptyToNull(searchParams.get("period"));
+  const custIncoming = incomingFilterLabel(searchParams, "cust");
   const cust = emptyToNull(searchParams.get("cust"));
+  const incomingDims = incomingDimensionLabels(searchParams);
   const rawPage = parseInt(searchParams.get("page") || "0", 10);
   const rawSize = parseInt(searchParams.get("pageSize") || "50", 10);
   const page = options?.allRows ? 0 : Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 0;
@@ -65,15 +69,15 @@ export async function loadInvoiceDrilldown(
   if (startDate) filters.push(`${startDate} to ${endDate}`);
   if (parsed.requestedSalesman || salesman) filters.push(`Salesman: ${parsed.requestedSalesman || salesman}`);
   if (branch) filters.push(`Branch: ${branch}`);
-  if (productLine) filters.push(`Product Line: ${productLine}`);
-  if (priceGroup) filters.push(`Price Group: ${priceGroup}`);
+  if (productLine) filters.push(`Product Line: ${displayFilterLabel(incomingDims.productLine, productLine)}`);
+  if (priceGroup) filters.push(`Price Group: ${displayFilterLabel(incomingDims.priceGroup, priceGroup)}`);
   if (state) filters.push(`State: ${state}`);
   if (shipVia) filters.push(`Ship via: ${shipVia}`);
-  if (product) filters.push(`Product: ${product}`);
-  if (vendor) filters.push(`Vendor: ${vendor}`);
+  if (product) filters.push(`Product: ${displayFilterLabel(productRaw, product)}`);
+  if (vendor) filters.push(`Vendor: ${displayFilterLabel(vendorIncoming, vendor)}`);
   if (invoice) filters.push(`Invoice: ${invoice}`);
   if (period) filters.push(`Period: ${period}`);
-  if (cust) filters.push(`Customer: ${cust}`);
+  if (cust) filters.push(`Customer: ${displayFilterLabel(custIncoming, cust)}`);
 
   if (grain === "customers") {
     const [totals, rows] = await Promise.all([

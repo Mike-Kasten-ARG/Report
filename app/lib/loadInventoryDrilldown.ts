@@ -4,6 +4,7 @@ import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQue
 import { skuInventoryRatios } from "./inventoryRatios";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
+import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
 
 const PAGE_SIZE_MAX = 100;
@@ -250,8 +251,9 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   const zeroOhFlag = flagOn(searchParams.get("zeroOh")) || metric === "zeroOh";
   const belowCoverFlag = flagOn(searchParams.get("belowCover")) || metric === "belowCover";
   const grain = grainFor(metric, week);
+  const incomingQ = parseInventoryQuery(request);
   const q = cloneQuery(
-    await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }))
+    await resolveDemoInventoryQuery(Object.assign({}, incomingQ, { companyTag: companyTag }))
   );
 
   if (metric === "aItemWeeksCover") {
@@ -312,13 +314,19 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   for (let i = 0; i < rolled.length; i++) prodSet[rolled[i].prod] = true;
 
   const filters: string[] = [];
-  if (q.products.length) filters.push("Product: " + q.products.join(", "));
+  if (q.products.length) {
+    filters.push("Product: " + (displayFilterLabel(incomingQ.products.join(", "), q.products.join(", ")) || q.products.join(", ")));
+  }
   if (q.ranks.length) filters.push("Overall Rank: " + q.ranks.join(", "));
   if (q.warehouses.length) filters.push("Warehouse: " + q.warehouses.join(", "));
   if (linesOther) filters.push("Product line: Other");
-  else if (q.lines.length) filters.push("Product line: " + q.lines.join(", "));
+  else if (q.lines.length) {
+    filters.push("Product line: " + (displayFilterLabel(incomingQ.lines.join(", "), q.lines.join(", ")) || q.lines.join(", ")));
+  }
   if (vendorsOther) filters.push("Vendor: Other");
-  else if (q.vendors.length) filters.push("Vendor: " + q.vendors.join(", "));
+  else if (q.vendors.length) {
+    filters.push("Vendor: " + (displayFilterLabel(incomingQ.vendors.join(", "), q.vendors.join(", ")) || q.vendors.join(", ")));
+  }
   if (q.demand) filters.push("Demand: " + q.demand);
   if (q.valueAnalysis) filters.push("Value analysis: " + q.valueAnalysis);
   if (cover) filters.push("Cover: " + cover);
