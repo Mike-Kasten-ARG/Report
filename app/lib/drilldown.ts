@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { formatDate as formatDisplayDate, formatMoneyExact } from "./format/display";
+import { formatDate as formatDisplayDate, formatMoneyExact, UNAVAILABLE_LABEL } from "./format/display";
 
 export type DrilldownDash =
   | "invoice"
@@ -168,6 +168,13 @@ export function buildDrilldownHref(q: DrilldownQuery): string {
 
 export function formatMoney(n: number | null | undefined) {
   return formatMoneyExact(n, "signed", "$0.00");
+}
+
+/** Tile totals: missing/unavailable stay blank, genuine zero stays $0.00. */
+export function formatDrilldownTotal(format: string | undefined, value: unknown) {
+  if (value == null || value === "") return UNAVAILABLE_LABEL;
+  if (format === "number") return Number(value).toLocaleString("en-US");
+  return formatMoneyExact(value, "signed", UNAVAILABLE_LABEL);
 }
 
 export function formatDate(value: unknown) {
