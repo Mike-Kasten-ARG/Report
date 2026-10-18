@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const schema = readFileSync(join(here, "schema.sql"), "utf8");
+const readme = readFileSync(join(here, "README.md"), "utf8");
+
+test("schema.sql is additive mcubed_ar_* only", function () {
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_ledger/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_balance_audit/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_payables/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_templates/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_invoices/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_invoice_counter/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_email_log/);
+  assert.doesNotMatch(schema, /ALTER\s+TABLE/i);
+  assert.doesNotMatch(schema, /\bnte_/i);
+});
+
+test("schema.sql has CHECK constraints, unique indexes, counter seed, and GRANTs", function () {
+  assert.match(schema, /opening[\s\S]*adjustment[\s\S]*payable[\s\S]*payable_void[\s\S]*invoice_paid[\s\S]*invoice_unpaid/);
+  assert.match(schema, /amount_cents > 0/);
+  assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_invoices_mcbi_number_uidx/);
+  assert.match(schema, /customer_key, lower\(external_inv_no\)/);
+  assert.match(schema, /WHERE source = 'manual'/);
+  assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_invoices_template_period_uidx/);
+  assert.match(schema, /\(template_id, period_start\)/);
+  assert.match(schema, /00000000-0000-0000-0000-000000000001/);
+  assert.match(schema, /INSERT INTO public\.mcubed_ar_invoice_counter/);
+  assert.match(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_ledger TO authenticator/);
+  assert.match(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.mcubed_ar_email_log TO authenticator/);
+});
+
+test("email_log keeps send lifecycle status and separate delivery fields", function () {
+  assert.match(schema, /status IN \('pending', 'sending', 'sent', 'held', 'failed'\)/);
+  assert.match(schema, /delivery_status text/);
+  assert.match(schema, /delivery_checked_at timestamptz/);
+  assert.match(schema, /delivery_status IN \('delivered', 'bounced', 'complained', 'failed'\)/);
+});
+
+test("README documents applying schema.sql as the owner role", function () {
+  assert.match(readme, /neondb_owner/);
+  assert.match(readme, /schema\.sql/);
+  assert.match(readme, /authenticator/);
+});
+
+test("every AR admin route calls requireMcubedArAdmin", function () {
+  const root = join(here, "../../api/admin/ar");
+  function walk(dir: string, out: string[]) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (let i = 0; i < entries.length; i++) {
+      const full = join(dir, entries[i].name);
+      if (entries[i].isDirectory()) walk(full, out);
+      else if (entries[i].name === "route.ts") out.push(full);
+    }
+    return out;
+  }
+  const files = walk(root, []);
+  assert.ok(files.length >= 12, "expected AR admin routes");
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(files[i], "utf8");
+    assert.match(src, /requireMcubedArAdmin/, files[i] + " must call requireMcubedArAdmin");
+    assert.doesNotMatch(src, /\/send|\/pdf|\/run/, files[i] + " PR A leaves send/pdf/run to PR B");
+  }
+});
