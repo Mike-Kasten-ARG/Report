@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../../lib/tenantScopeQuery";
 import { loadWarehouseCore } from "../../../../lib/opsWarehouseCore";
 import { parseOpsQuery } from "../../../../lib/opsQuery";
 import { demoJson } from "../../../../lib/demo/session";
@@ -16,10 +17,10 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const q = await resolveDemoOpsQuery(
-      Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
+      attachTenantScope(parseOpsQuery(request, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scoped.scope)
     );
     return demoJson(await loadWarehouseCore(q));
   } catch (e: any) {

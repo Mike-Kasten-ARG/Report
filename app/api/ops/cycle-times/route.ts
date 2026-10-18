@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { loadCycleTimes } from "../../../lib/opsLib";
 import { parseOpsQuery } from "../../../lib/opsQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
 
@@ -10,11 +11,10 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
     const q = await resolveDemoOpsQuery(
-      Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+      attachTenantScope(parseOpsQuery(request, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scoped.scope)
     );
     return demoJson(await loadCycleTimes(q));
   } catch (e: any) {

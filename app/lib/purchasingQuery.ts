@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { parseYearMonth } from "./parseYearMonth";
+import { tenantTagsFrom } from "./tenantScopeQuery";
 import { ytdLytdWindow } from "./years";
 
 export const OPEN_ROW_MAX = 400;
@@ -98,7 +99,11 @@ export function applyPurchasingOrderedScope(rows, scope) {
     if (vendor && text(row.vendor, "Unknown").toLowerCase() !== vendor) continue;
     if (buyer && text(row.buyer).toLowerCase() !== buyer) continue;
     if (warehouse && text(row.whse || row.warehouse, "Unknown").toLowerCase() !== warehouse) continue;
-    if (companyTag && String(row.companyTag || row.tenant_id || "").trim() !== String(companyTag).trim()) continue;
+    const tags = scope && (scope.tenantScope || scope.companyTag) ? tenantTagsFrom(scope) : companyTag ? [String(companyTag).trim()] : null;
+    if (tags) {
+      const rowTag = String(row.companyTag || row.tenant_id || "").trim();
+      if (tags.indexOf(rowTag) < 0) continue;
+    }
     out.push(row);
   }
   return out;

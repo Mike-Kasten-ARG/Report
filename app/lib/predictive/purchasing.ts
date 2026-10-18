@@ -7,6 +7,7 @@ import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import { nteTenantAnyLiteral, tenantTagsFrom } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -41,6 +42,7 @@ export type PurchasingPredictBundle = {
 export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<PurchasingPredictBundle> {
   const q = Object.assign({}, parsePurchasingQuery(predictRequest(ctx)), {
     companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope || null,
   });
   const [late, vendors, fillByVendor, onTimeByVendor] = await Promise.all([
     loadLateInbound(q),
@@ -72,7 +74,7 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
     Number.isInteger(yearRaw) ? yearRaw : null,
     Number.isInteger(monthRaw) ? monthRaw : null
   );
-  const companyTag = ctx.companyTag;
+  const tags = tenantTagsFrom(ctx);
   const rows = await sql`
     SELECT
       x.vendor,
@@ -84,10 +86,10 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date
       GROUP BY 1
@@ -122,10 +124,7 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
     const dueCol = req || est;
     if (!recDate || !recPo || !hPo || !vendor || !dueCol) return {};
     const due = req && est ? "COALESCE(" + sqlDate(req) + ", " + sqlDate(est) + ")" : sqlDate(dueCol);
-    const tag = ctx.companyTag ? String(ctx.companyTag).replace(/'/g, "''") : "";
-    const tenant = tag
-      ? " AND TRIM(h.tenant_id::text) = '" + tag + "' AND TRIM(r.tenant_id::text) = '" + tag + "'"
-      : "";
+    const tenant = " AND " + nteTenantAnyLiteral("h", ctx) + " AND " + nteTenantAnyLiteral("r", ctx);
     const rows = await runSql(
       "SELECT x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
         " SELECT " +

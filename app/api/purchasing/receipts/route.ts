@@ -2,7 +2,8 @@
 import { NextResponse } from "next/server";
 import { loadReceipts } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { exportIfRequested } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
@@ -14,11 +15,10 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
     const q = await resolveDemoPurchasingQuery(
-      Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag })
+      attachTenantScope(parsePurchasingQuery(request), scoped.scope)
     );
     const data = await loadReceipts(q);
     const exported = await exportIfRequested(request, scoped.tenant, {

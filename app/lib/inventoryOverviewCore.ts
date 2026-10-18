@@ -9,6 +9,8 @@ import {
   normalizeWarehouseKey,
   normalizeWeekIso,
 } from "./inventoryPresent";
+import { tenantTagsFrom } from "./tenantScopeQuery";
+import type { TenantScope } from "./tenant-scope";
 
 export { INV_VALUE_DEDUP_SQL };
 
@@ -42,9 +44,9 @@ const WHSE = ["01", "02", "03", "04", "05", "06", "07", "08"];
  * First-paint Inventory Overview: company-grain SUMs only.
  * No SKU hydrate, no status dump, no all-time invoice detail GROUP BY.
  */
-export async function loadInventoryOverviewCore(companyTag?: string | null) {
+export async function loadInventoryOverviewCore(companyTag?: string | TenantScope | null) {
   const sql = getSql();
-  const tag = companyTag == null ? null : String(companyTag);
+  const tags = tenantTagsFrom(companyTag);
   const [stockRows, weekRows] = await Promise.all([
     sql`
       SELECT
@@ -90,7 +92,7 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
           v.*
         FROM public.nte_inventory_value v
-        WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
+        WHERE TRIM(v.tenant_id::text) = ANY(${tags}::text[])
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
     `,
@@ -101,10 +103,10 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as gp
       FROM public.nte_invoice_d d
-      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${tag}::text IS NULL OR TRIM(h.tenant_id::text) = ${tag})
+      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')

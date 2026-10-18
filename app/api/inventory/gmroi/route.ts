@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { buildGmroi, gmroiExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { GMROI_RULE, parseInventoryQuery } from "../../../lib/inventoryQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
@@ -34,12 +35,11 @@ const EXPORT_COLUMNS = [
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const q = await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }));
+    const q = await resolveDemoInventoryQuery(attachTenantScope(parseInventoryQuery(request), scoped.scope));
     const format = parseExportFormat(request);
-    const bundle = await loadInventoryBundle(companyTag);
+    const bundle = await loadInventoryBundle(scoped.scope);
 
     if (!format) {
       return demoJson(buildGmroi(bundle, q));

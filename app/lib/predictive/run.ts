@@ -64,7 +64,7 @@ export async function runPredictions(
     ? Promise.resolve(null)
     : hasPreloadedBundle
       ? Promise.resolve(preloaded && preloaded.inventoryBundle ? preloaded.inventoryBundle : null)
-      : loadInventoryBundle(ctx.companyTag).catch(function () {
+      : loadInventoryBundle(ctx.tenantScope || ctx.companyTag).catch(function () {
           return null;
         });
   const purchasingP = needPurchasing || needInventory
@@ -181,6 +181,7 @@ export async function runPredictions(
 export function predictContextFromAsk(opts: {
   request: Request;
   companyTag: string | null;
+  tenantScope?: import("../tenant-scope").TenantScope | null;
   tenantId?: string | null;
   year: string;
   month: string;
@@ -195,6 +196,7 @@ export function predictContextFromAsk(opts: {
   return {
     request: opts.request,
     companyTag: opts.companyTag,
+    tenantScope: opts.tenantScope,
     tenantId: opts.tenantId,
     year: opts.year || "all",
     month: opts.month || "all",

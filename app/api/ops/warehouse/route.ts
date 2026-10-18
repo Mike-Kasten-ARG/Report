@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { parseOpsQuery } from "../../../lib/opsQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadWarehouse, warehouseLoadMode } from "../../../lib/opsWarehouseMode";
@@ -15,11 +16,10 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
     const q = await resolveDemoOpsQuery(
-      Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+      attachTenantScope(parseOpsQuery(request, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scoped.scope)
     );
     const format = parseExportFormat(request);
     const mode = warehouseLoadMode(new URL(request.url).searchParams);

@@ -3,6 +3,7 @@ import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { kpisFromSqlRow } from "./returnsMeasures";
 import { isoDay, num, trendLabel } from "./returnsQuery";
+import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
 export const RETURNS_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -33,7 +34,7 @@ function todoNote(_todos) {
  */
 export async function loadReturnsOverviewCore(q) {
   const sql = getSql();
-  const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tags = tenantTagsFrom(q);
   const scanDates = [q.startDate, q.endDate, q.kpiStart, q.kpiEnd, q.prevStart, q.prevEnd].filter(Boolean).sort();
   const scanStart = scanDates[0];
   const scanEnd = scanDates[scanDates.length - 1];
@@ -53,9 +54,9 @@ export async function loadReturnsOverviewCore(q) {
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${scanStart}::date
         AND h.inv_date::date <= ${scanEnd}::date

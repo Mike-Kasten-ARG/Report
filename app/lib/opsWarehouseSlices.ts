@@ -16,6 +16,7 @@ import {
   exceptionRows,
   fillFromStockRate,
 } from "./opsWarehouseCore";
+import { tenantTagsFrom } from "./tenantScopeQuery";
 
 /**
  * Exception SKUs + aging + catalogs. One MATERIALIZED 90-day BO demand scan
@@ -25,7 +26,7 @@ import {
  */
 export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: number }) {
   const sql = getSql();
-  const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tags = tenantTagsFrom(q);
   const salesman = q.salesman;
   const branch = q.branch;
   const productLine = q.productLine;
@@ -55,9 +56,9 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         INNER JOIN public.nte_invoice_d d
           ON d."INVOICE#" = h.invoice_num
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
           AND h.inv_date IS NOT NULL
           AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
           AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
@@ -93,7 +94,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         COALESCE(NULLIF(TRIM(s.overall_rank), ''), NULLIF(TRIM(s.whse_rank), ''), 'Unranked') as rank
       FROM demand
       LEFT JOIN public.nte_inventory_status s
-        ON (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        ON TRIM(s.tenant_id::text) = ANY(${tags}::text[])
         AND COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') = demand.prod
         AND CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -128,13 +129,13 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
             END as ord_date
           FROM public.nte_so_h h
           WHERE 1=1
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
         ) h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
         WHERE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
           AND (${soStartDate}::date IS NULL OR h.ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
           AND (
             ${warehouse}::text IS NULL
@@ -162,7 +163,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.on_po), ',', ''), ' ', ''), '')::numeric, 0) as on_po
       FROM aged
       LEFT JOIN public.nte_inventory_status s
-        ON (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        ON TRIM(s.tenant_id::text) = ANY(${tags}::text[])
         AND COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') = aged.prod
         AND CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -174,7 +175,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
         AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -186,7 +187,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
       SELECT DISTINCT TO_CHAR(h.inv_date::date, 'YYYY-MM') as label
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND (${startDate}::date IS NULL OR h.inv_date::date >= ${startDate}::date)
         AND (${endDate}::date IS NULL OR h.inv_date::date < (${endDate}::date + INTERVAL '1 day'))

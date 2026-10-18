@@ -72,6 +72,7 @@ export type PredictorGroup = {
 export type PredictContext = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: import("../tenant-scope").TenantScope | null;
   tenantId?: string | null;
   year: string;
   month: string;

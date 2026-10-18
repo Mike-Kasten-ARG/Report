@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { requireApiTenantScope, requireSingleTenantScope } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 import { resolveSessionCrmScope } from "../../lib/crm/accountsAuth";
 import { canAccessTab } from "../../lib/nav/tabs";
@@ -13,26 +13,30 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const tenant = scoped.tenant;
+    const salesmanScope = tenant ? tenant.salesmanScope : undefined;
     if (tenant) {
       const access = { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs };
       if (!canAccessTab(access, "ask-mike") && !canAccessTab(access, "executive-overview")) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }
     }
-    const parsed = await parseYearMonthForApi(request, undefined, scoped.salesmanScope, scoped.companyTag);
+    const parsed = await parseYearMonthForApi(request, undefined, salesmanScope, scoped.scope.primary.tag);
     const { searchParams } = new URL(request.url);
     const surface = String(searchParams.get("surface") || "").trim();
     if (surface === "crm") {
+      const single = requireSingleTenantScope(scoped.scope);
+      if (!single.ok) return single.response;
       const crmScope = await resolveSessionCrmScope({
         isMaster: tenant ? tenant.isMaster : false,
         tenantId: tenant ? tenant.tenantId : "",
       });
       const result = await runCrmPredictions({
         request: request,
-        companyTag: scoped.companyTag,
+        companyTag: scoped.scope.primary.tag,
+        tenantScope: scoped.scope,
         tenantId: tenant ? tenant.tenantId : "",
         year: "all",
         month: "all",
@@ -47,7 +51,8 @@ export async function GET(request: Request) {
     }
     const result = await runPredictions({
       request: request,
-      companyTag: scoped.companyTag,
+      companyTag: scoped.scope.primary.tag,
+      tenantScope: scoped.scope,
       year: searchParams.get("year") || (parsed.year != null ? String(parsed.year) : "all"),
       month: searchParams.get("month") || (parsed.month != null ? String(parsed.month) : "all"),
       salesman: parsed.salesman || "all",

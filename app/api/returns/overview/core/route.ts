@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../../lib/tenantScopeQuery";
 import { loadReturnsOverviewCore } from "../../../../lib/returnsOverviewCore";
 import { parseReturnsQuery } from "../../../../lib/returnsQuery";
 import { demoJson } from "../../../../lib/demo/session";
@@ -15,10 +16,10 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const q = await resolveDemoReturnsQuery(
-      Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
+      attachTenantScope(parseReturnsQuery(request, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scoped.scope)
     );
     return demoJson(await loadReturnsOverviewCore(q), { headers: { "Cache-Control": "private, no-store" } });
   } catch (e: any) {

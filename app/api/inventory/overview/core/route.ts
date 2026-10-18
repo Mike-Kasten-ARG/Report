@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../../lib/tenant-scope";
 import { loadInventoryOverviewCore } from "../../../../lib/inventoryOverviewCore";
 import { demoJson } from "../../../../lib/demo/session";
 
@@ -13,9 +13,9 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    return demoJson(await loadInventoryOverviewCore(scoped.companyTag));
+    return demoJson(await loadInventoryOverviewCore(scoped.scope));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

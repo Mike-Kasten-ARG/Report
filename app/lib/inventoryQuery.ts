@@ -1,4 +1,5 @@
 import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
+import type { TenantScope } from "./tenant-scope";
 
 export const COVER_WEEKS = 4;
 export const DEMAND_WEEKS = 12;
@@ -29,6 +30,7 @@ export type InventoryQuery = {
   demand: string | null;
   valueAnalysis: string | null;
   companyTag?: string | null;
+  tenantScope?: TenantScope | null;
 };
 
 export function parseInventoryQuery(request: Request): InventoryQuery {

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { buildValue, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { parseInventoryQuery } from "../../../lib/inventoryQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 
@@ -10,11 +11,10 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const q = await resolveDemoInventoryQuery(Object.assign({}, parseInventoryQuery(request), { companyTag: companyTag }));
-    const bundle = await loadInventoryBundle(companyTag);
+    const q = await resolveDemoInventoryQuery(attachTenantScope(parseInventoryQuery(request), scoped.scope));
+    const bundle = await loadInventoryBundle(scoped.scope);
     return demoJson(buildValue(bundle, q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

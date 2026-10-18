@@ -25,6 +25,7 @@ import {
 } from "./purchasingQuery";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import { nteTenantAnyLiteral, pushNteTenantAny, tenantTagsFrom } from "./tenantScopeQuery";
 
 function todoNote(_todos: string[]) {
   return "";
@@ -83,21 +84,14 @@ function vendorSql(schema) {
 }
 
 function tenantAnd(alias, q) {
-  if (!q || !q.companyTag) return "";
-  // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-  return " AND TRIM(" + alias + ".tenant_id::text) = '" + String(q.companyTag).replace(/'/g, "''") + "'";
+  return " AND " + nteTenantAnyLiteral(alias, q);
 }
 
 function headerFilters(schema, q, startParam: number) {
   const parts: string[] = [];
   const params: any[] = [];
   let n = startParam;
-  if (q.companyTag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(h.tenant_id::text) = $" + n);
-    params.push(q.companyTag);
-    n += 1;
-  }
+  n = pushNteTenantAny("h", parts, params, q, n) + 1;
   const branchCol = hIdent(schema, "branch");
   if (q.branch && branchCol) {
     parts.push("COALESCE(NULLIF(TRIM((" + branchCol + ")::text), ''), 'Unknown') = $" + n);
@@ -335,10 +329,7 @@ export async function loadPurchasingOverview(q, opts?) {
       recFilt.push("LOWER(" + sqlText(recVendor, "Unknown") + ") = LOWER($" + (receivedYtdParams.length + 1) + ")");
       receivedYtdParams.push(q.vendor);
     }
-    if (q.companyTag) {
-      recFilt.push("TRIM(r.tenant_id::text) = $" + (receivedYtdParams.length + 1));
-      receivedYtdParams.push(q.companyTag);
-    }
+    pushNteTenantAny("r", recFilt, receivedYtdParams, q);
     receivedYtdSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_ytd FROM public.nte_po_receipts r WHERE " + recFilt.join(" AND ");
 
@@ -348,7 +339,7 @@ export async function loadPurchasingOverview(q, opts?) {
     if (q.branch && recBranch) receivedPrevParams.push(q.branch);
     if (q.warehouse && recWhse) receivedPrevParams.push(q.warehouse);
     if (q.vendor && recVendor) receivedPrevParams.push(q.vendor);
-    if (q.companyTag) receivedPrevParams.push(q.companyTag);
+    receivedPrevParams.push(tenantTagsFrom(q));
     receivedPrevSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
 
@@ -361,10 +352,7 @@ export async function loadPurchasingOverview(q, opts?) {
       recMonthFilt.push("COALESCE(NULLIF(TRIM((" + recBranch + ")::text), ''), 'Unknown') = $" + (receivedMonthParams.length + 1));
       receivedMonthParams.push(q.branch);
     }
-    if (q.companyTag) {
-      recMonthFilt.push("TRIM(r.tenant_id::text) = $" + (receivedMonthParams.length + 1));
-      receivedMonthParams.push(q.companyTag);
-    }
+    pushNteTenantAny("r", recMonthFilt, receivedMonthParams, q);
     receivedMonthSql =
       "SELECT TO_CHAR(" +
       sqlDate(recDate) +
@@ -883,12 +871,7 @@ async function loadReceiptRows(schema, opts) {
       }
     }
   }
-  const tag = (qq && qq.companyTag) || opts.companyTag;
-  if (tag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(r.tenant_id::text) = $" + n);
-    params.push(tag);
-  }
+  n = pushNteTenantAny("r", parts, params, (qq && qq.tenantScope) || qq || opts, n) + 1;
   const selectList =
     (recDate ? sqlDate(recDate) + "::text" : "NULL") +
     " as rec_date, " +
@@ -984,11 +967,7 @@ export async function loadReceipts(q) {
       parts.push("LOWER(" + sqlWhse(whse) + ") = LOWER($" + (params.length + 1) + ")");
       params.push(q.warehouse);
     }
-    if (q.companyTag) {
-      // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-      parts.push("TRIM(r.tenant_id::text) = $" + (params.length + 1));
-      params.push(q.companyTag);
-    }
+    pushNteTenantAny("r", parts, params, q);
     const sqlAgg =
       "SELECT COUNT(*)::int as n, " +
       (recAmt ? "COALESCE(SUM(" + recAmt + "), 0)" : "NULL") +

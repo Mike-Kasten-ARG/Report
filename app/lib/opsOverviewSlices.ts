@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, labels, num, text, type OpsQuery } from "./opsQuery";
 import { OPS_OVERVIEW_RULE } from "./opsOverviewCore";
+import { tenantTagsFrom } from "./tenantScopeQuery";
 
 function sortWhse(a: string, b: string) {
   const an = parseInt(a, 10);
@@ -17,7 +18,7 @@ function sortWhse(a: string, b: string) {
  */
 export async function loadOverviewSlices(q: OpsQuery) {
   const sql = getSql();
-  const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tags = tenantTagsFrom(q);
   const startDate = q.startDate;
   const endDate = q.endDate;
   const salesman = q.salesman;
@@ -47,9 +48,9 @@ export async function loadOverviewSlices(q: OpsQuery) {
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${startDate}::date
         AND h.inv_date::date < (${endDate}::date + INTERVAL '1 day')
@@ -77,7 +78,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
         COUNT(*)::numeric as invoices
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${startDate}::date
         AND h.inv_date::date < (${endDate}::date + INTERVAL '1 day')
@@ -87,7 +88,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = ANY(${tags}::text[])
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -114,9 +115,9 @@ export async function loadOverviewSlices(q: OpsQuery) {
       INNER JOIN public.nte_invoice_d d
         ON d."INVOICE#" = h.invoice_num
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${prevStart}::date
         AND h.inv_date::date < (${prevEnd}::date + INTERVAL '1 day')
@@ -155,7 +156,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
           END as ord_date
         FROM public.nte_so_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
           AND NULLIF(TRIM(h."date"), '') IS NOT NULL
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -180,7 +181,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${startDate}::date
         AND h.inv_date::date < (${endDate}::date + INTERVAL '1 day')
@@ -190,7 +191,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = ANY(${tags}::text[])
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))

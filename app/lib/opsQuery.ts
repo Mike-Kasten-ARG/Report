@@ -1,5 +1,6 @@
 import { parseYearMonth } from "./db";
 import type { SalesmanScope } from "./auth/salesmanFilter";
+import type { TenantScope } from "./tenant-scope";
 import { ytdLytdWindow } from "./years";
 
 export const TOP_N = 12;
@@ -49,6 +50,7 @@ export type OpsQuery = {
   vsLabel: string;
   kpiLabel: string;
   companyTag?: string | null;
+  tenantScope?: TenantScope | null;
 };
 
 export function opsKpiWindow(year: number | null, month: number | null) {

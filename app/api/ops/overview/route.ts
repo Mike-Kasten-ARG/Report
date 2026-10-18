@@ -4,7 +4,8 @@ import { loadOverviewCore } from "../../../lib/opsOverviewCore";
 import { opsOverviewLoadMode } from "../../../lib/opsOverviewMode";
 import { loadOverviewSlices } from "../../../lib/opsOverviewSlices";
 import { parseOpsQuery } from "../../../lib/opsQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantScope } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
 
@@ -14,11 +15,10 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
     const q = await resolveDemoOpsQuery(
-      Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+      attachTenantScope(parseOpsQuery(request, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scoped.scope)
     );
     const mode = opsOverviewLoadMode(new URL(request.url).searchParams);
     if (mode === "core") return demoJson(await loadOverviewCore(q));
