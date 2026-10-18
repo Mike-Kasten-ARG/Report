@@ -84,6 +84,11 @@ async function readAuth(): Promise<AuthSession> {
   return session as AuthSession;
 }
 
+/** Same session reader as getSessionTenant — honors setSessionAuthForTests. */
+export async function getAuthSession(): Promise<AuthSession> {
+  return readAuth();
+}
+
 function bindAndScope(
   user: {
     isMaster?: boolean;
@@ -315,11 +320,11 @@ export async function requireApiTenantTab(
 }
 
 /** Session tenant UUID required (settings/test). Internal brief requests are not allowed. */
-export async function requireApiSessionTenant(): Promise<
+export async function requireApiSessionTenant(request?: Request): Promise<
   { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
 > {
   try {
-    const tenant = await getSessionTenant();
+    const tenant = await getSessionTenant(request);
     return { ok: true, tenant: tenant };
   } catch (e) {
     if (e instanceof TenantAuthError) {

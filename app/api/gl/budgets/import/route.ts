@@ -50,7 +50,7 @@ function readMapping(raw: any): GlBudgetImportMapping {
 }
 
 export async function GET() {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   try {
     const [budgets, catalog, savedMap] = await Promise.all([
@@ -97,7 +97,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
