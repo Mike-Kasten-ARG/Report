@@ -13,7 +13,7 @@ import {
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
 import type { FilterTenant } from "../lib/auth/tenantFilter";
-import { DEMO_COMPANY_NAME, overlayProductLine, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
+import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import {
   displaySalesmanSelection,
@@ -52,6 +52,38 @@ function tenantOptionLabel(tenant: FilterTenant, demo: boolean, activeId: string
   if (!demo) return tenant.displayLabel;
   if (tenant.id === activeId) return DEMO_COMPANY_NAME;
   return overlaySisterCompany(tenant.id);
+}
+
+function dimensionChipLabels(
+  selected: string[],
+  options: unknown[],
+  demoMode: boolean,
+  overlay: (value: string) => string
+) {
+  const list = Array.isArray(selected) ? selected : [];
+  const opts = Array.isArray(options) ? options : [];
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const code = String(list[i] || "").trim();
+    if (!code) continue;
+    let label = "";
+    for (let j = 0; j < opts.length; j++) {
+      const opt = opts[j];
+      if (opt && typeof opt === "object") {
+        const rec = opt as { value?: unknown; id?: unknown; label?: unknown; name?: unknown };
+        const value = String(rec.value || rec.id || "");
+        if (value === code) {
+          label = String(rec.label || rec.name || "");
+          break;
+        }
+      } else if (String(opt) === code) {
+        label = demoMode ? overlay(code) : code;
+        break;
+      }
+    }
+    out.push(label || (demoMode ? overlay(code) : code));
+  }
+  return out;
 }
 
 export default function SidebarFilters({
@@ -122,8 +154,8 @@ export default function SidebarFilters({
     salesmanDisplay: displaySalesmanSelection(selectedCodes, labeledOptions, resolvedAllLabel),
     salesmanAllLabel: resolvedAllLabel,
     branch: selectedBranch,
-    productLines: demoMode ? selectedProductLines.map(overlayProductLine) : selectedProductLines,
-    priceGroups: demoMode ? selectedPriceGroups.map(overlayProductLine) : selectedPriceGroups,
+    productLines: dimensionChipLabels(selectedProductLines, productLineOptions, demoMode, overlayProductLinePickerLabel),
+    priceGroups: dimensionChipLabels(selectedPriceGroups, priceGroupOptions, demoMode, overlayProductLinePickerLabel),
   };
   const activeCount = countActiveSidebarFilters({
     tenantLabel: snapshot.tenantLabel,
