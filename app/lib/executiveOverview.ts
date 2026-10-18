@@ -29,6 +29,8 @@ import { executiveWindows, trailingScoreWindows } from "./years";
 import { markPartialBriefSections } from "./briefReadiness";
 import { briefDashHrefs, loadBriefPriorSalesWindows, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 import {
+  applyCombinedUnconverted,
+  combinedArUnavailable,
   pickBriefSlicePayload,
   slicesShouldLoadCore,
   type ExecutiveOverviewLoadMode,
@@ -327,7 +329,9 @@ async function loadCoreLedger(opts: {
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
     `,
-    loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
+    tenantScope.mode === "combined"
+      ? Promise.resolve(null)
+      : loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
     sql`
       SELECT
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ap.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as ap,
@@ -365,7 +369,7 @@ async function loadCoreLedger(opts: {
         AND ${nteScopeFrag("v", tenantScope)}
     `,
   ]);
-  const arFields = briefArFromPosition(arPosition);
+  const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   return {
     sales: salesRows[0] || {},
     ar: {
@@ -543,8 +547,9 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const needPredict = mode !== "core" && (mode === "slices" || !skipNarrative);
   const needLlm = mode === "full" && !skipNarrative;
 
+  const skipForeignSlices = tenantScope.mode === "combined";
   const bundleP =
-    needSlices || needPredict
+    !skipForeignSlices && (needSlices || needPredict)
       ? loadInventoryBundle(companyTag).catch(function () {
           return null;
         })
@@ -582,21 +587,27 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         return EMPTY_QUOTES;
       })
     : Promise.resolve(EMPTY_QUOTES);
-  const shortsP = needSlices
-    ? bundleP.then(shortsFromBundle).catch(function () {
-        return EMPTY_SHORTS;
-      })
-    : Promise.resolve(EMPTY_SHORTS);
+  const shortsP =
+    skipForeignSlices
+      ? Promise.resolve({ shortValue: null as number | null, atRiskSkus: null as number | null })
+      : needSlices
+        ? bundleP.then(shortsFromBundle).catch(function () {
+            return EMPTY_SHORTS;
+          })
+        : Promise.resolve(EMPTY_SHORTS);
   const openOrdersP = needSlices
     ? loadOpenOrderSignals(salesman, branch, companyTag, tenantScope).catch(function () {
         return EMPTY_ORDERS;
       })
     : Promise.resolve(EMPTY_ORDERS);
-  const purchasingP = needSlices
-    ? loadPurchasingSignals(request, companyTag).catch(function () {
-        return null;
-      })
-    : Promise.resolve(null);
+  const purchasingP =
+    skipForeignSlices
+      ? Promise.resolve(null)
+      : needSlices
+        ? loadPurchasingSignals(request, companyTag).catch(function () {
+            return null;
+          })
+        : Promise.resolve(null);
   const priorSalesP =
     mode === "slices"
       ? loadBriefPriorSalesWindows({
@@ -626,33 +637,38 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
           return { thisTotals: EMPTY_MONTH_SCORE_TOTALS, priorTotals: EMPTY_MONTH_SCORE_TOTALS };
         })
       : Promise.resolve(null);
-  const predictP = needPredict
-    ? bundleP
-        .then(function (bundle) {
-          return runPredictions(
-            {
-              request: request,
-              companyTag: companyTag,
-              year: year != null ? String(year) : "all",
-              month: month != null ? String(month) : "all",
-              salesman: salesman || "all",
-              branch: branch || "all",
-              productLine: productLine || "all",
-              priceGroup: priceGroup || "all",
-              allowedTabs: opts.allowedTabs,
-              isMaster: opts.isMaster,
-            },
-            { inventoryBundle: bundle }
-          );
-        })
-        .catch(function () {
-          return null;
-        })
-    : Promise.resolve(null);
+  const predictP =
+    skipForeignSlices
+      ? Promise.resolve(null)
+      : needPredict
+        ? bundleP
+            .then(function (bundle) {
+              return runPredictions(
+                {
+                  request: request,
+                  companyTag: companyTag,
+                  year: year != null ? String(year) : "all",
+                  month: month != null ? String(month) : "all",
+                  salesman: salesman || "all",
+                  branch: branch || "all",
+                  productLine: productLine || "all",
+                  priceGroup: priceGroup || "all",
+                  allowedTabs: opts.allowedTabs,
+                  isMaster: opts.isMaster,
+                },
+                { inventoryBundle: bundle }
+              );
+            })
+            .catch(function () {
+              return null;
+            })
+        : Promise.resolve(null);
   const arPositionP =
-    !needCore && needSlices
-      ? loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }))
-      : Promise.resolve(null);
+    skipForeignSlices
+      ? Promise.resolve(null)
+      : !needCore && needSlices
+        ? loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }))
+        : Promise.resolve(null);
 
   const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, monthScore, sliceArPosition] =
     await Promise.all([
@@ -679,7 +695,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const ytdGp = num(sales.ytd_gp);
   const lytdGp = priorSales ? priorSales.lytdGp : sales.lytd_gp;
   const arPosition = (core && core.arPosition) || sliceArPosition;
-  const arFields = briefArFromPosition(arPosition);
+  const arFields = skipForeignSlices ? combinedArUnavailable() : briefArFromPosition(arPosition);
   const ar = arFields.ar;
   const arOverdue = arFields.arOverdue;
   const arOverduePct = arFields.arOverduePct;
@@ -852,6 +868,6 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     mikeSource: mike.source,
   };
   const marked = markPartialBriefSections(payload, mode === "slices" ? "slices" : "full", arFields.arOverdueReady);
-  if (mode === "slices") return pickBriefSlicePayload(marked);
-  return marked;
+  if (mode === "slices") return applyCombinedUnconverted(pickBriefSlicePayload(marked), tenantScope);
+  return applyCombinedUnconverted(marked, tenantScope);
 }

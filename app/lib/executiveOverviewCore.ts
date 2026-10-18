@@ -6,6 +6,7 @@ import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
 import { markPartialBriefSections } from "./briefReadiness";
+import { applyCombinedUnconverted, combinedArUnavailable } from "./executiveOverviewMode";
 import { briefArFromPosition, loadOpenArPosition, sidebarArFilters } from "./openArOverdue";
 import { briefSalesScanStart, executiveWindows } from "./years";
 
@@ -171,7 +172,9 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
     `,
-    loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
+    tenantScope.mode === "combined"
+      ? Promise.resolve(null)
+      : loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
     sql`
       SELECT
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap
@@ -210,7 +213,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const ytd = num(sales.ytd);
   const ytdGp = num(sales.ytd_gp);
   const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
-  const arFields = briefArFromPosition(arPosition);
+  const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   const ar = arFields.ar;
   const ap = num(apRows[0] && apRows[0].ap);
   const inventoryValue = num(invRows[0] && invRows[0].inv_value);
@@ -308,6 +311,6 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     mikeSource: "skipped",
     partial: "core",
   };
-  return markPartialBriefSections(payload, "core", arFields.arOverdueReady);
+  return applyCombinedUnconverted(markPartialBriefSections(payload, "core", arFields.arOverdueReady), tenantScope);
 }
 

@@ -4,6 +4,7 @@
  * Windows reuse years.ts (ytdLytdWindow / executiveWindows). Pct math matches
  * productLine360 / salesman360 on main: ((curr - prior) / prior) * 100, 1 decimal.
  */
+import { PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS } from "./tenantScopeConstants";
 import { executiveWindows, monthShortLabel, ytdLytdWindow } from "./years";
 
 export type VarianceCompare = "mom" | "yoy";
@@ -31,6 +32,8 @@ export type InvoiceVarianceRow = {
   id: string;
   name: string;
   slsmanCodes?: string[];
+  tenantTag?: string;
+  tenant?: string;
   current: number;
   prior: number;
   delta: number;
@@ -51,6 +54,22 @@ export function parseVarianceCompare(raw: string | null | undefined): VarianceCo
 
 export function parseVarianceBy(raw: string | null | undefined): VarianceBy {
   return String(raw || "").trim().toLowerCase() === "customer" ? "customer" : "salesman";
+}
+
+/** Combined customer drill must name one tenant in scope. Missing → 400; outside scope → 403. */
+export function resolveVarianceCustomerTenant(
+  scope: { mode: string; tenantTags: string[] },
+  by: string,
+  tenantTag: string | null | undefined
+): { ok: true; tenantTag: string | null } | { ok: false; status: number; error: string } {
+  const tag = String(tenantTag || "").trim();
+  if (tag && scope.tenantTags.indexOf(tag) < 0) {
+    return { ok: false, status: 403, error: TENANT_NOT_IN_MEMBERSHIPS };
+  }
+  if (by === "customer" && scope.mode === "combined" && !tag) {
+    return { ok: false, status: 400, error: PICK_ONE_TENANT };
+  }
+  return { ok: true, tenantTag: tag || null };
 }
 
 /** Trimmed Find-customer / Find-salesman box. Caps length; does not hit Hermes. */

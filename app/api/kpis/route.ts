@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       request,
       undefined,
       scoped.tenant ? scoped.tenant.salesmanScope : undefined,
-      { sql: getSql() as any, companyTag: companyTag, demoMode: demoMode }
+      { sql: getSql() as any, companyTag: companyTag, demoMode: demoMode, scope: scope }
     );
     const ytd = ytdLytdWindow(year, month);
     const compareYear = ytd.compareYear;

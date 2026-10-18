@@ -8,6 +8,7 @@ import {
   PICK_ONE_TENANT,
   requireSingleTenantScope,
   salesmanPredicateSql,
+  TENANT_NOT_IN_MEMBERSHIPS,
   tenantScopeCacheKey,
   uuidTenantInSql,
   type TenantScope,
@@ -20,6 +21,9 @@ import {
   recomputedMarginPct,
   scopedSql,
 } from "./scope-sql";
+import { applyCombinedUnconverted, COMBINED_UNCONVERTED_SLICES } from "./executiveOverviewMode";
+import { resolveVarianceCustomerTenant } from "./invoiceDashVariance";
+import { catalogFromInvoiceRows, loadInvoiceSalesmanCatalog } from "./invoiceSalesmanResolve";
 
 const CPG = "9b0ccd8e-8181-41af-9be5-28021cda2a8d";
 const BF = "28d229f4-5615-4921-8edb-9a947b1026db";
@@ -135,16 +139,19 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
 });
 
 test("Wave 1 cacheKey uses sorted tags + per-tenant salesman + demo, not ids alone", function () {
-  const a = fixtureScope("combined", ["bf", "cpg"], { cpg: null, bf: null }, false);
-  const b = fixtureScope("single", ["cpg"], { cpg: null }, false);
-  const c = fixtureScope("combined", ["bf", "cpg"], { cpg: ["CT"], bf: null }, false);
+  const cpg = fixtureScope("single", ["cpg"], { cpg: null }, false);
+  const bf = fixtureScope("single", ["bf"], { bf: null }, false);
+  const both = fixtureScope("combined", ["bf", "cpg"], { cpg: null, bf: null }, false);
+  const bothSales = fixtureScope("combined", ["bf", "cpg"], { cpg: ["CT"], bf: null }, false);
   const demo = fixtureScope("single", ["cpg"], { cpg: null }, true);
-  assert.match(a.cacheKey, /^tenants=bf,cpg\|s=/);
-  assert.notEqual(a.cacheKey, b.cacheKey);
-  assert.notEqual(a.cacheKey, c.cacheKey);
-  assert.notEqual(b.cacheKey, demo.cacheKey);
-  assert.equal(a.cacheKey, tenantScopeCacheKey(a.tenantTags, a.salesmanByTenant, false));
-  assert.equal(a.cacheKey.indexOf(CPG), -1);
+  assert.match(both.cacheKey, /^tenants=bf,cpg\|s=/);
+  assert.notEqual(cpg.cacheKey, bf.cacheKey);
+  assert.notEqual(cpg.cacheKey, both.cacheKey);
+  assert.notEqual(bf.cacheKey, both.cacheKey);
+  assert.notEqual(both.cacheKey, bothSales.cacheKey);
+  assert.notEqual(cpg.cacheKey, demo.cacheKey);
+  assert.equal(both.cacheKey, tenantScopeCacheKey(both.tenantTags, both.salesmanByTenant, false));
+  assert.equal(both.cacheKey.indexOf(CPG), -1);
   const kpis = readRepo("app/api/kpis/route.ts");
   assert.match(kpis, /cacheKey: scope\.cacheKey/);
 });
@@ -225,4 +232,122 @@ test("Ask Mike combined mode must Pick one tenant", async function () {
   const ask = readRepo("app/api/ask/route.ts");
   assert.match(ask, /requireSingleTenantScope/);
   assert.match(ask, /if \(!single\.ok\) return single\.response/);
+});
+
+test("Wave 1 combined reports use nteScopeFrag so Combined equals CPG + BF", function () {
+  const combined = combineInvoiceKpis([SEP.cpg, SEP.bf]);
+  assert.equal(combined.invoiceCount, 3308);
+  assert.equal(combined.totalRevenue, 1848832.52);
+  assert.equal(combined.totalGp, 447266.39);
+  assert.equal(combined.activeCustomers, 754);
+  const files = [
+    "app/api/kpis/route.ts",
+    "app/api/invoice/margin/route.ts",
+    "app/api/sales/route.ts",
+    "app/api/top-customers/route.ts",
+    "app/lib/executiveOverview.ts",
+    "app/lib/executiveOverviewCore.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readRepo(files[i]);
+    assert.match(src, /nteScopeFrag\(/, files[i]);
+    assert.match(src, /requireApiTenantScope|scopeFromCompanyTag/, files[i]);
+  }
+  const sales = readRepo("app/api/sales/route.ts");
+  assert.match(sales, /GROUP BY TRIM\(h\.tenant_id::text\)/);
+  const top = readRepo("app/api/top-customers/route.ts");
+  assert.match(top, /GROUP BY line\.tenant_tag, line\.cust/);
+  const margin = readRepo("app/api/invoice/margin/route.ts");
+  assert.match(margin, /nteScopeFrag\(/);
+});
+
+test("combined exec overview leaves AR / shorts / purchasing / forecasts unavailable", function () {
+  const combined = fixtureScope("combined", ["bf", "cpg"]);
+  const marked = applyCombinedUnconverted(
+    { ar: 99, shortValue: 12, overdueOpenPos: 3, workingCapital: 50, predictions: [1] },
+    combined
+  );
+  assert.equal(marked && marked.ar, null);
+  assert.equal(marked && marked.shortValue, null);
+  assert.equal(marked && marked.overdueOpenPos, null);
+  assert.equal(marked && marked.workingCapital, null);
+  assert.equal(marked && marked.arOverdueError, PICK_ONE_TENANT);
+  assert.deepEqual(marked && marked.unconvertedCombined, COMBINED_UNCONVERTED_SLICES);
+  const exec = readRepo("app/lib/executiveOverview.ts");
+  const core = readRepo("app/lib/executiveOverviewCore.ts");
+  const page = readRepo("app/executive-overview/page.tsx");
+  assert.match(exec, /skipForeignSlices/);
+  assert.match(exec, /applyCombinedUnconverted/);
+  assert.match(core, /combinedArUnavailable|applyCombinedUnconverted/);
+  assert.match(page, /PICK_ONE_TENANT/);
+  assert.match(page, /arPickOne/);
+  assert.equal(exec.indexOf("loadOpenArPosition") >= 0, true);
+  assert.match(exec, /tenantScope\.mode === "combined"/);
+  assert.doesNotMatch(salesmanPredicateSql("h", combined, []), /LOWER/);
+});
+
+test("combined customer variance drill requires tenantTag and filters (tenant, cust#)", function () {
+  const combined = fixtureScope("combined", ["bf", "cpg"]);
+  const missing = resolveVarianceCustomerTenant(combined, "customer", "");
+  assert.equal(missing.ok, false);
+  if (!missing.ok) {
+    assert.equal(missing.status, 400);
+    assert.equal(missing.error, PICK_ONE_TENANT);
+  }
+  const outside = resolveVarianceCustomerTenant(combined, "customer", "yb");
+  assert.equal(outside.ok, false);
+  if (!outside.ok) {
+    assert.equal(outside.status, 403);
+    assert.equal(outside.error, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  const ok = resolveVarianceCustomerTenant(combined, "customer", "cpg");
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.tenantTag, "cpg");
+  const salesman = resolveVarianceCustomerTenant(combined, "salesman", "");
+  assert.equal(salesman.ok, true);
+  const single = resolveVarianceCustomerTenant(fixtureScope("single", ["cpg"]), "customer", "");
+  assert.equal(single.ok, true);
+  const breakdown = readRepo("app/api/invoice/variance/breakdown/route.ts");
+  assert.match(breakdown, /resolveVarianceCustomerTenant/);
+  assert.match(breakdown, /customerTenantTag/);
+  assert.match(breakdown, /TRIM\(h\.tenant_id::text\) = \$\{customerTenantTag\}/);
+  const ui = readRepo("app/invoice-dash/variance/page.tsx");
+  assert.match(ui, /tenantTag=/);
+  assert.match(ui, /varianceRowKey/);
+});
+
+test("loadInvoiceSalesmanCatalog is per-tenant and labelled in combined mode", async function () {
+  const combined = fixtureScope("combined", ["bf", "cpg"]);
+  const rows = catalogFromInvoiceRows(
+    [
+      { slsman: "CT", name: "Chris Thompson", tenant_tag: "cpg" },
+      { slsman: "CT", name: "Chris Thompson", tenant_tag: "bf" },
+    ],
+    combined
+  );
+  assert.equal(rows.length, 2);
+  assert.ok(rows.some(function (row) { return row.name.indexOf("Consolidated Paper") >= 0; }));
+  assert.ok(rows.some(function (row) { return row.name.indexOf("BF") >= 0; }));
+  const single = catalogFromInvoiceRows(
+    [{ slsman: "CT", name: "Chris Thompson", tenant_tag: "cpg" }],
+    fixtureScope("single", ["cpg"])
+  );
+  assert.equal(single.length, 1);
+  assert.equal(single[0].name, "Chris Thompson");
+  const captured: { strings: string[] }[] = [];
+  const fakeSql = function (strings: TemplateStringsArray, ..._values: unknown[]) {
+    captured.push({ strings: Array.from(strings) });
+    return Promise.resolve([
+      { slsman: "CT", name: "Chris Thompson", tenant_tag: "cpg" },
+      { slsman: "CT", name: "Chris Thompson", tenant_tag: "bf" },
+    ]);
+  };
+  const loaded = await loadInvoiceSalesmanCatalog(fakeSql as any, "cpg", combined);
+  assert.equal(loaded.length, 2);
+  const joined = captured[0].strings.join("");
+  assert.match(joined, /ANY\(/);
+  assert.doesNotMatch(joined, /LOWER/);
+  const src = readRepo("app/lib/invoiceSalesmanResolve.ts");
+  assert.match(src, /nteScopeFrag\("h", scope\)/);
+  assert.match(src, /tenant_tag/);
 });

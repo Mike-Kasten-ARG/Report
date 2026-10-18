@@ -32,6 +32,7 @@ export async function GET(request: Request) {
       sql: getSql() as any,
       companyTag: scope.primary.tag,
       demoMode: demoMode,
+      scope: scope,
     });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));

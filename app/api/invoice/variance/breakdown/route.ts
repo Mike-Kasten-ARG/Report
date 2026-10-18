@@ -14,6 +14,7 @@ import {
   invoiceDashWindows,
   parseVarianceBy,
   parseVarianceCompare,
+  resolveVarianceCustomerTenant,
   shapeVarianceRows,
 } from "../../../../lib/invoiceDashVariance";
 
@@ -41,20 +42,26 @@ export async function GET(request: Request) {
       sql: getSql() as any,
       companyTag: companyTag,
       demoMode: demoMode,
+      scope: scope,
     });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
+    const customerTenant = resolveVarianceCustomerTenant(scope, by, searchParams.get("tenantTag"));
+    if (!customerTenant.ok) {
+      return NextResponse.json({ error: customerTenant.error }, { status: customerTenant.status });
+    }
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const salesman =
       by === "salesman"
         ? scopedResolvedInvoiceSalesman(
             parseSalesmanValue(entityId),
-            await loadInvoiceSalesmanCatalog(sql, companyTag),
+            await loadInvoiceSalesmanCatalog(sql, companyTag, scope),
             (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
             { demoMode: demoMode }
           ).salesman
         : parsed.salesman;
     const customer = by === "customer" ? entityId : null;
+    const customerTenantTag = by === "customer" ? customerTenant.tenantTag : null;
     const branch = parsed.branch;
     const productLine = parsed.productLine;
     const priceGroup = parsed.priceGroup;
@@ -96,6 +103,7 @@ export async function GET(request: Request) {
             )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
+            AND (${customerTenantTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${customerTenantTag})
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -139,6 +147,7 @@ export async function GET(request: Request) {
             )
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${customer}::text IS NULL OR COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') = ${customer})
+            AND (${customerTenantTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${customerTenantTag})
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))

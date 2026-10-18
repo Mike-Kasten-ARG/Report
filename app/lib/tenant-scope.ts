@@ -246,7 +246,7 @@ export function buildTenantScope(opts: {
     salesmanByTenant[tenants[i].tag] = incoming === undefined ? null : incoming;
   }
   const demo = !!opts.demo;
-  const mode = opts.mode || (tenants.length > 1 ? "combined" : "single");
+  const mode = demo ? "single" : opts.mode || (tenants.length > 1 ? "combined" : "single");
   return {
     mode: mode,
     tenants: tenants,
