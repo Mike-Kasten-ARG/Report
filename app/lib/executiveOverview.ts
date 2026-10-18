@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { getSql } from "./db";
+import type { TenantScope } from "./tenant-scope";
+import { nteScopeFrag, scopedSql, scopeFromCompanyTag } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import {
   buildExecutiveExceptions,
@@ -101,10 +103,12 @@ async function mikeSays(request: Request, snap: any, exceptions: any[], predicti
 async function loadOpsSignals(
   request: Request,
   companyTag: string | null,
-  scope?: import("./auth/salesmanFilter").SalesmanScope | null
+  salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null,
+  tenantScope?: TenantScope | null
 ) {
-  const sql = getSql();
-  const q = Object.assign({}, parseOpsQuery(request, scope), { companyTag: companyTag });
+  const sql = scopedSql(getSql() as any);
+  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
+  const q = Object.assign({}, parseOpsQuery(request, salesmanScope), { companyTag: companyTag });
   const salesman = q.salesman;
   const branch = q.branch;
   const productLine = q.productLine;
@@ -117,10 +121,10 @@ async function loadOpsSignals(
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${kpiStart}::date AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ord,
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${kpiStart}::date AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day') THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as bo
     FROM public.nte_invoice_d d
-    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+    INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", tenantScopeResolved)}
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("d", tenantScopeResolved)}
         AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${kpiStart}::date
       AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')
@@ -136,8 +140,14 @@ async function loadOpsSignals(
   };
 }
 
-async function loadOpenOrderSignals(salesman: string | null, branch: string | null, companyTag: string | null) {
-  const sql = getSql();
+async function loadOpenOrderSignals(
+  salesman: string | null,
+  branch: string | null,
+  companyTag: string | null,
+  tenantScope?: TenantScope | null
+) {
+  const sql = scopedSql(getSql() as any);
+  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
   const rows = await sql`
     SELECT
       COUNT(*)::numeric as orders,
@@ -167,7 +177,7 @@ async function loadOpenOrderSignals(salesman: string | null, branch: string | nu
         ) as age_days
       FROM public.nte_so_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", tenantScopeResolved)}
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ) x
@@ -194,8 +204,14 @@ async function loadPurchasingSignals(request: Request, companyTag: string | null
   };
 }
 
-async function loadExpiringQuotes(salesman: string | null, branch: string | null, companyTag: string | null) {
-  const sql = getSql();
+async function loadExpiringQuotes(
+  salesman: string | null,
+  branch: string | null,
+  companyTag: string | null,
+  tenantScope?: TenantScope | null
+) {
+  const sql = scopedSql(getSql() as any);
+  const tenantScopeResolved = scopeFromCompanyTag(companyTag, tenantScope);
   const rows = await sql`
     SELECT
       COUNT(*)::numeric as quotes,
@@ -214,12 +230,12 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
         (c.quote_num IS NOT NULL) as converted
       FROM public.nte_quotes_h h
       LEFT JOIN (
-        SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
+        SELECT DISTINCT TRIM(tenant_id::text) as tenant_tag, NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
-            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
-      ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
+            WHERE TRIM(tenant_id::text) = ANY(${tenantScopeResolved.tenantTags}::text[])
+      ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '') AND c.tenant_tag = TRIM(h.tenant_id::text)
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", tenantScopeResolved)}
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     ) x
@@ -236,6 +252,7 @@ async function loadExpiringQuotes(salesman: string | null, branch: string | null
 
 async function loadCoreLedger(opts: {
   companyTag: string | null;
+  scope?: TenantScope | null;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -252,8 +269,9 @@ async function loadCoreLedger(opts: {
   scanStart: string;
   scanEnd: string;
 }) {
-  const sql = getSql();
+  const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
+  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -273,27 +291,27 @@ async function loadCoreLedger(opts: {
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lytd_gp,
         COUNT(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as ytd_invoices,
         COUNT(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as lytd_invoices,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as ytd_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as lytd_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as ytd_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as lytd_customers,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_sales_ly,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m0_gp_ly,
         COUNT(CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices,
         COUNT(CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices_ly,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisStart}::date AND h.inv_date::date < (${opts.thisEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.thisLyStart}::date AND h.inv_date::date < (${opts.thisLyEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_sales_ly,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as m1_gp_ly,
         COUNT(CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices,
         COUNT(CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices_ly,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
-        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorStart}::date AND h.inv_date::date < (${opts.priorEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${opts.priorLyStart}::date AND h.inv_date::date < (${opts.priorLyEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", tenantScope)}
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${opts.scanStart}::date
         AND h.inv_date::date < (${opts.scanEnd}::date + INTERVAL '1 day')
@@ -302,8 +320,9 @@ async function loadCoreLedger(opts: {
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND ${nteScopeFrag("ddim", tenantScope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -327,7 +346,7 @@ async function loadCoreLedger(opts: {
         END), 0) as ap_overdue
       FROM public.nte_accounting_open_ap ap
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
@@ -343,7 +362,7 @@ async function loadCoreLedger(opts: {
       ), 0) as inv_value
       FROM public.nte_inventory_value v
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("v", tenantScope)}
     `,
   ]);
   const arFields = briefArFromPosition(arPosition);
@@ -376,6 +395,7 @@ const EMPTY_MONTH_SCORE_TOTALS = {
  */
 export async function loadBriefMonthScoreWindows(opts: {
   companyTag: string | null;
+  scope?: TenantScope | null;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -390,8 +410,9 @@ export async function loadBriefMonthScoreWindows(opts: {
   if (!thisW || !priorW) {
     return { thisTotals: EMPTY_MONTH_SCORE_TOTALS, priorTotals: EMPTY_MONTH_SCORE_TOTALS };
   }
-  const sql = getSql();
+  const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
+  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -407,19 +428,19 @@ export async function loadBriefMonthScoreWindows(opts: {
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m0_gp_ly,
       COUNT(CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices,
       COUNT(CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m0_invoices_ly,
-      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
-      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.start}::date AND h.inv_date::date < (${thisW.end}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${thisW.lyStart}::date AND h.inv_date::date < (${thisW.lyEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m0_customers_ly,
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_sales,
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_sales_ly,
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_gp,
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as m1_gp_ly,
       COUNT(CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices,
       COUNT(CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN 1 END)::numeric as m1_invoices_ly,
-      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
-      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.start}::date AND h.inv_date::date < (${priorW.end}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date >= ${priorW.lyStart}::date AND h.inv_date::date < (${priorW.lyEnd}::date + INTERVAL '1 day') THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END)::numeric as m1_customers_ly
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND ${nteScopeFrag("h", tenantScope)}
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${scanStart}::date
       AND h.inv_date::date < (${scanEnd}::date + INTERVAL '1 day')
@@ -428,8 +449,9 @@ export async function loadBriefMonthScoreWindows(opts: {
       AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim
         WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+          AND ${nteScopeFrag("ddim", tenantScope)}
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       ))
@@ -462,6 +484,7 @@ export async function loadBriefMonthScoreWindows(opts: {
 export type LoadExecutiveOverviewOpts = {
   request: Request;
   companyTag: string | null;
+  scope?: TenantScope | null;
   allowedTabs: string[] | null;
   isMaster: boolean;
   mode?: ExecutiveOverviewLoadMode;
@@ -472,6 +495,7 @@ export type LoadExecutiveOverviewOpts = {
 export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
+  const tenantScope = scopeFromCompanyTag(companyTag, opts.scope);
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
@@ -507,6 +531,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     return loadExecutiveOverviewCore({
       request: request,
       companyTag: companyTag,
+      scope: tenantScope,
       salesmanScope: opts.salesmanScope,
     });
   }
@@ -528,6 +553,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const coreP = needCore
     ? loadCoreLedger({
         companyTag: companyTag,
+        scope: tenantScope,
         salesman: salesman,
         branch: branch,
         productLine: productLine,
@@ -547,12 +573,12 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     : Promise.resolve(null);
 
   const opsP = needSlices
-    ? loadOpsSignals(request, companyTag, opts.salesmanScope).catch(function () {
+    ? loadOpsSignals(request, companyTag, opts.salesmanScope, tenantScope).catch(function () {
         return EMPTY_OPS;
       })
     : Promise.resolve(EMPTY_OPS);
   const quotesP = needSlices
-    ? loadExpiringQuotes(salesman, branch, companyTag).catch(function () {
+    ? loadExpiringQuotes(salesman, branch, companyTag, tenantScope).catch(function () {
         return EMPTY_QUOTES;
       })
     : Promise.resolve(EMPTY_QUOTES);
@@ -562,7 +588,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
       })
     : Promise.resolve(EMPTY_SHORTS);
   const openOrdersP = needSlices
-    ? loadOpenOrderSignals(salesman, branch, companyTag).catch(function () {
+    ? loadOpenOrderSignals(salesman, branch, companyTag, tenantScope).catch(function () {
         return EMPTY_ORDERS;
       })
     : Promise.resolve(EMPTY_ORDERS);
@@ -575,6 +601,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     mode === "slices"
       ? loadBriefPriorSalesWindows({
           companyTag: companyTag,
+          scope: tenantScope,
           salesman: salesman,
           branch: branch,
           productLine: productLine,
@@ -588,6 +615,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     mode === "slices"
       ? loadBriefMonthScoreWindows({
           companyTag: companyTag,
+          scope: tenantScope,
           salesman: salesman,
           branch: branch,
           productLine: productLine,

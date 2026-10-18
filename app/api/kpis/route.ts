@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { pickAsOfStamp } from "../../lib/format/display";
 import { calendarIsoDay, invoiceKpiCompare, invoiceKpiCompareWithCoverage, invoiceKpiTrend, ytdLytdWindow } from "../../lib/years";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../lib/tenant-scope";
+import { kpiFromTotals, nteScopeFrag, scopedSql } from "../../lib/scope-sql";
 import { sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
 
@@ -11,16 +12,17 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
+    const scope = scoped.scope;
+    const companyTag = scope.primary.tag;
+    const sql = scopedSql(getSql() as any);
     const demoMode = await sessionDemoEnabled();
     const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseInvoiceYearMonth(
       request,
       undefined,
-      scoped.salesmanScope,
-      { sql: sql, companyTag: companyTag, demoMode: demoMode }
+      scoped.tenant ? scoped.tenant.salesmanScope : undefined,
+      { sql: getSql() as any, companyTag: companyTag, demoMode: demoMode }
     );
     const ytd = ytdLytdWindow(year, month);
     const compareYear = ytd.compareYear;
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
       SELECT
         COUNT(*) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as invoice_count,
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date), 0) as mdse_amt,
-        COUNT(DISTINCT CASE WHEN (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) THEN NULLIF(TRIM(h.cust_num), '') END) AS active_customers,
+        COUNT(DISTINCT CASE WHEN (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) THEN TRIM(h.tenant_id::text) || '|' || NULLIF(TRIM(h.cust_num), '') END) AS active_customers,
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date), 0) as total_gp,
         COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date), 0) as current_mdse,
         COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${yoyStart}::date AND ${yoyEnd}::date) as current_count,
@@ -51,7 +53,7 @@ export async function GET(request: Request) {
         MAX(h.inv_date) FILTER (WHERE ${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date) as max_inv_date
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", scope)}
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -60,7 +62,8 @@ export async function GET(request: Request) {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+            AND ${nteScopeFrag("ddim", scope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -72,7 +75,7 @@ export async function GET(request: Request) {
         COUNT(*) as invoices
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", scope)}
         AND h.inv_date IS NOT NULL AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -80,7 +83,8 @@ export async function GET(request: Request) {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+            AND ${nteScopeFrag("ddim", scope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -91,7 +95,7 @@ export async function GET(request: Request) {
       SELECT MIN(h.inv_date::date) as first_inv_date
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", scope)}
         AND h.inv_date IS NOT NULL
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -99,7 +103,8 @@ export async function GET(request: Request) {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+            AND ${nteScopeFrag("ddim", scope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -111,9 +116,15 @@ export async function GET(request: Request) {
     const firstDataDate = calendarIsoDay(firstInvoice[0]?.first_inv_date);
     const compare = invoiceKpiCompareWithCoverage(startDate, endDate, firstDataDate);
 
-    const totalRev = Number(kpi[0]?.mdse_amt) || 0;
-    const invCount = Number(kpi[0]?.invoice_count) || 0;
-    const totalGp = Number(gp[0]?.total_gp) || 0;
+    const shaped = kpiFromTotals({
+      invoiceCount: Number(kpi[0]?.invoice_count) || 0,
+      totalRevenue: Number(kpi[0]?.mdse_amt) || 0,
+      totalGp: Number(gp[0]?.total_gp) || 0,
+      activeCustomers: Number(kpi[0]?.active_customers) || 0,
+    });
+    const totalRev = shaped.totalRevenue;
+    const invCount = shaped.invoiceCount;
+    const totalGp = shaped.totalGp;
     const currentRevenue = Number(yoy[0]?.current_mdse) || 0;
     const previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
     const currentInvoices = Number(yoy[0]?.current_count) || 0;
@@ -126,9 +137,9 @@ export async function GET(request: Request) {
     return NextResponse.json({
       totalRevenue: totalRev,
       invoiceCount: invCount,
-      avgInvoiceValue: invCount > 0 ? Math.round((totalRev / invCount) * 100) / 100 : 0,
-      activeCustomers: Number(kpi[0]?.active_customers) || 0,
-      grossProfitPct: totalRev > 0 ? Math.round((totalGp / totalRev) * 10000) / 100 : 0,
+      avgInvoiceValue: shaped.avgInvoiceValue,
+      activeCustomers: shaped.activeCustomers,
+      grossProfitPct: shaped.grossProfitPct,
       revenueTrend: revTrend.text,
       revenueTrendUp: revTrend.up,
       revenueTrendTitle: revTrend.title,
@@ -159,6 +170,7 @@ export async function GET(request: Request) {
       })),
       asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]),
       windows: { asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]) },
+      cacheKey: scope.cacheKey,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
