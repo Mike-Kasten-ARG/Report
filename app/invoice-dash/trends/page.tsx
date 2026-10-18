@@ -29,7 +29,7 @@ const MIX_COLORS = {
 };
 
 function compactMoney(n: number) {
-  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
+  return formatMoney(n, { compact: true, empty: "$0" });
 }
 
 function formatPct(pct: number | null | undefined) {

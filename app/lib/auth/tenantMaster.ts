@@ -40,7 +40,7 @@ export type ParsedCreateTenant = {
 
 export function parseCreateTenantInput(input: { name?: unknown; companyTag?: unknown; slug?: unknown }): ParsedCreateTenant {
   const companyTag = normalizeCompanyTag(input.companyTag);
-  if (!companyTag) throw new Error("Company tag is required and must match nte_* tenant_id (for example mg).");
+  if (!companyTag) throw new Error("Company tag is required and must match this company's id (for example mg).");
   if (!TAG_RE.test(companyTag)) {
     throw new Error("Company tag must be 1–32 letters, numbers, underscore, or hyphen (no spaces).");
   }

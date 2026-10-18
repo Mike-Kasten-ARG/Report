@@ -29,7 +29,7 @@ import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 function compactMoney(n: number) {
-  return formatMoney(n, { compact: true, digits: 1, empty: "$0" });
+  return formatMoney(n, { compact: true, empty: "$0" });
 }
 
 function Pill({

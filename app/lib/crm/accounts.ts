@@ -84,7 +84,7 @@ let cachedColumns: AccountColumns | null = null;
 
 function ident(name: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
-    throw new Error("Invalid nte_customer column");
+    throw new Error("Invalid customer column");
   }
   return name;
 }

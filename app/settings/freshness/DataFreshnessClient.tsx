@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { LocalTimestamp } from "../../components/LocalTimestamp";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
-import type { FreshnessStamp } from "../../lib/dataFreshness";
+import { freshnessSourceLabel, type FreshnessStamp } from "../../lib/dataFreshness";
 import {
   formatRowCount,
   formatRowDelta,
@@ -92,12 +92,14 @@ function StampBlock({ stamp, empty }: { stamp: FreshnessStamp | null; empty: str
   if (!stamp || !stamp.iso) {
     return <p className="text-sm text-m-text-muted">{empty}</p>;
   }
+  const sourceLabel = freshnessSourceLabel(stamp.source);
   return (
     <>
       <p className="text-lg sm:text-xl font-semibold tracking-tight text-white break-words">
         <LocalTimestamp value={stamp.iso} empty={stamp.nyLabel || "—"} />
       </p>
       {stamp.relative ? <p className="text-sm text-m-text-muted mt-1">{stamp.relative}</p> : null}
+      {sourceLabel ? <p className="text-[11px] text-m-text-muted/80 mt-2">{sourceLabel}</p> : null}
     </>
   );
 }
@@ -353,7 +355,9 @@ export default function DataFreshnessClient() {
               return (
                 <li key={row.source + idx} className="text-sm text-red-100/90">
                   <span className="font-medium">{row.summary}</span>
-                  <span className="text-red-200/70"> · {row.source}</span>
+                  {freshnessSourceLabel(row.source) ? (
+                    <span className="text-red-200/70"> · {freshnessSourceLabel(row.source)}</span>
+                  ) : null}
                   {row.detail ? <p className="text-xs text-red-200/80 mt-0.5">{row.detail}</p> : null}
                 </li>
               );
@@ -381,8 +385,10 @@ export default function DataFreshnessClient() {
                   <ul className="mt-3 space-y-1">
                     {domain.tables.map(function (table) {
                       return (
-                        <li key={table.table} className="text-xs text-m-text-muted font-mono flex justify-between gap-2">
-                          <span className="truncate">{table.present ? table.table : table.table + " (missing)"}</span>
+                        <li key={table.table} className="text-xs text-m-text-muted flex justify-between gap-2">
+                          <span className="truncate">
+                            {freshnessSourceLabel(table.table, "Book") + (table.present ? "" : " (missing)")}
+                          </span>
                           <span className="whitespace-nowrap text-white/80">
                             {table.present ? formatRowCount(table.rows) : "—"}
                             {table.delta != null ? " · " + formatRowDelta(table.delta) : ""}

@@ -21,6 +21,7 @@ import {
   quoteIdent,
   quoteRelation,
   relativeFromNow,
+  freshnessSourceLabel,
   sourceRef,
   summarizeSource,
   type FreshnessQueryFn,
@@ -105,6 +106,14 @@ test("America/New_York labels and relative clocks", function () {
   assert.equal(isStaleLoad(iso, new Date("2026-09-17T12:12:00.000Z")), true);
 });
 
+test("freshnessSourceLabel maps warehouse sources to customer books", function () {
+  assert.equal(freshnessSourceLabel('MAX(public."nte_invoice_h"."inv_date")'), "Invoices");
+  assert.equal(freshnessSourceLabel("nte_so_h"), "Sales orders");
+  assert.equal(freshnessSourceLabel("nte_inventory_value"), "Inventory");
+  assert.equal(freshnessSourceLabel('MAX(public."nte_sync_log"."loaded_at")'), "Sync");
+  assert.equal(freshnessSourceLabel('MAX(public."mystery_table"."loaded_at")'), "");
+});
+
 test("key domains cover invoices AR inventory without inventing a BI customer field", function () {
   const ids = FRESHNESS_DOMAINS.map(function (d) {
     return d.id;
@@ -152,7 +161,8 @@ test("loadDataFreshness prefers a watermark table when information_schema finds 
   assert.equal(report.sourceMode, "watermark");
   assert.equal(report.overall && report.overall.kind, "watermark");
   assert.equal(report.overall && report.overall.source, 'MAX(public."nte_sync_log"."loaded_at")');
-  assert.match(report.sourceSummary, /nte_sync_log/);
+  assert.match(report.sourceSummary, /Last successful sync/);
+  assert.doesNotMatch(report.sourceSummary, /nte_/i);
   const invoices = report.domains.find(function (row) {
     return row.id === "invoices";
   });
@@ -216,7 +226,8 @@ test("as-of-only extracts do not invent watermark tables", async function () {
   const report = await loadDataFreshness({ companyTag: "yb", query: query, now: new Date("2026-09-16T12:00:00.000Z") });
   assert.equal(report.sourceMode, "as-of-fallback");
   assert.equal(report.stale, true);
-  assert.match(report.sourceSummary, /inv_date/);
+  assert.match(report.sourceSummary, /Latest book date from Invoices/);
+  assert.doesNotMatch(report.sourceSummary, /inv_date|nte_/i);
   assert.equal(report.overall && report.overall.nyLabel.indexOf("as of") >= 0, true);
 });
 
@@ -260,8 +271,8 @@ test("summarizeSource stays Y&B / MCubed and never Hermes", function () {
       },
     ],
   });
-  assert.match(text, /nte_inventory_value/);
-  assert.doesNotMatch(text, /Hermes/i);
+  assert.match(text, /Latest load time from Inventory/);
+  assert.doesNotMatch(text, /nte_inventory_value|Hermes/i);
 });
 
 test("Workspace nav includes Data freshness for every tenant session", function () {
