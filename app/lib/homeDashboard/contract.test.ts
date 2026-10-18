@@ -98,8 +98,7 @@ test("post-login landing is continue + tenant pick only; Home nav still opens ov
   assert.match(sidebar, /<span className="flex-1 text-left">Home<\/span>/);
   assert.match(sidebar, /Icon name="home"/);
   assert.match(middleware, /\/login\/continue/);
-  assert.match(middleware, /loginGateRedirect/);
-  assert.doesNotMatch(middleware, /\/login\/continue[\s\S]{0,80}redirectTo\(req, "\/"\)/);
+  assert.match(middleware, /if \(loggedIn && tenantId\) \{\s*return redirectTo\(req, "\/"\);/);
   assert.equal(OVERVIEW_HREF, "/");
 });
 
