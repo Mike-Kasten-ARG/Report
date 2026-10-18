@@ -34,7 +34,18 @@ import { getSql } from "./db";
 import { DEMO_COOKIE, parseDemoFlag } from "./demo/persist";
 import { isForcedDemoUser } from "./demo/forceFlag";
 import { gatedProductIdForPath } from "./products";
-import { canAccessProduct } from "./auth/productAccess";
+import {
+  canAccessProduct,
+  defaultProductIds,
+  isProductAccessId,
+  sessionAllowsDemoProducts,
+  sessionAllowsMaster,
+} from "./auth/productAccess";
+import { loadAllowedProductIds } from "./auth/productAccessStore";
+import {
+  UNRESTRICTED_SALESMAN_SCOPE,
+  type SalesmanScope,
+} from "./auth/salesmanFilter";
 import {
   ALL_TENANTS_SELECTION,
   PICK_ONE_TENANT,
@@ -86,10 +97,12 @@ export type TenantScopeSession = {
 type MembershipLoader = (userId: string) => Promise<TenantRef[]>;
 type SalesmanScopeLoader = (userId: string) => Promise<UserSalesmanScopeRow[]>;
 type ScopeReadableProbe = () => Promise<boolean>;
+type ProductAccessLoader = (tenantId: string) => Promise<string[]>;
 
 let membershipLoaderForTests: MembershipLoader | null = null;
 let salesmanLoaderForTests: SalesmanScopeLoader | null = null;
 let scopeReadableForTests: ScopeReadableProbe | null = null;
+let productAccessLoaderForTests: ProductAccessLoader | null = null;
 
 /** Test hook: inject membership + salesman-scope readers (never hits prod). */
 export function setTenantScopeReadersForTests(
@@ -97,11 +110,21 @@ export function setTenantScopeReadersForTests(
     memberships?: MembershipLoader | null;
     salesmanScopes?: SalesmanScopeLoader | null;
     scopeReadable?: ScopeReadableProbe | null;
+    productAccess?: ProductAccessLoader | null;
   } | null
 ) {
   membershipLoaderForTests = readers && readers.memberships ? readers.memberships : null;
   salesmanLoaderForTests = readers && readers.salesmanScopes ? readers.salesmanScopes : null;
   scopeReadableForTests = readers && readers.scopeReadable ? readers.scopeReadable : null;
+  if (!readers) {
+    productAccessLoaderForTests = null;
+  } else if (readers.productAccess) {
+    productAccessLoaderForTests = readers.productAccess;
+  } else {
+    productAccessLoaderForTests = async function () {
+      return defaultProductIds();
+    };
+  }
 }
 
 function str(value: unknown): string {
@@ -198,34 +221,133 @@ function pushParam(params: unknown[], value: unknown): string {
 }
 
 /**
- * Per-tenant salesman OR:
- *   (TRIM(h.tenant_id::text)=$tag AND <rule>)
- * rule = TRUE (null) | FALSE ([]) | TRIM(h.slsman) = ANY($codes)
- * Empty tenant set throws.
+ * Tables that actually carry Inform salesman codes. Dimension / detail /
+ * AP / inventory tables do not — never emit alias.slsman on those.
+ * Open AR uses slsmn (different spelling). Never ALTER NTE_*.
  */
-export function salesmanPredicateSql(alias: string, scope: TenantScope, params: unknown[]): string {
+export const NTE_SALESMAN_COLUMN: Record<string, string> = {
+  nte_invoice_h: "slsman",
+  nte_so_h: "slsman",
+  nte_quotes_h: "slsman",
+  nte_accounting_open_ar: "slsmn",
+  so_header: "slsman",
+  quotes_header: "slsman",
+  crm_account_assignments: "slsman",
+};
+
+export function nteSalesmanColumn(table: string): string | null {
+  const key = str(table).replace(/^public\./i, "").toLowerCase();
+  if (!key) return null;
+  return Object.prototype.hasOwnProperty.call(NTE_SALESMAN_COLUMN, key) ? NTE_SALESMAN_COLUMN[key] : null;
+}
+
+/** Invoice line / dim aliases — no slsman column. Use nteTenantFrag, never salesmanPredicateSql. */
+export const NTE_DETAIL_ALIASES: Record<string, true> = { d: true, ddim: true };
+
+export function isNteDetailAlias(alias: string): boolean {
+  return Object.prototype.hasOwnProperty.call(NTE_DETAIL_ALIASES, str(alias).toLowerCase());
+}
+
+export function assertSalesmanAliasNotDetail(alias: string): void {
+  if (isNteDetailAlias(alias)) {
+    throw new Error("Salesman predicate cannot use invoice-detail alias '" + alias + "'");
+  }
+}
+
+/**
+ * Legacy JWT salesmanScope is the *active* tenant's codes. Combined mode must
+ * not apply those globally (that over-filters unrestricted tenants). Per-tenant
+ * restriction lives on nteScopeFrag("h") / salesmanPredicateSql instead.
+ */
+export function querySalesmanScope(
+  scope: TenantScope,
+  salesmanScope?: SalesmanScope | null
+): SalesmanScope {
+  if (!scope || scope.mode === "combined") return UNRESTRICTED_SALESMAN_SCOPE;
+  return salesmanScope || UNRESTRICTED_SALESMAN_SCOPE;
+}
+
+export type SalesmanUnnest = {
+  tags: string[];
+  restricted: boolean[];
+  codesCsv: string[];
+  needed: boolean;
+};
+
+/**
+ * Neon-bindable form of salesmanPredicateSql.
+ * needed=false when every tenant is unrestricted (skip the extra AND).
+ */
+export function salesmanByTenantUnnest(scope: TenantScope): SalesmanUnnest {
   if (!scope || !scope.tenants || !scope.tenants.length || !scope.tenantTags || !scope.tenantTags.length) {
     throwEmptyScope();
   }
-  const parts: string[] = [];
-  for (let i = 0; i < scope.tenants.length; i++) {
-    const tag = scope.tenants[i].tag;
-    const tagSql = pushParam(params, tag);
-    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)
-      ? scope.salesmanByTenant[tag]
+  const tags = scope.tenantTags.slice();
+  const restricted: boolean[] = [];
+  const codesCsv: string[] = [];
+  let needed = false;
+  for (let i = 0; i < tags.length; i++) {
+    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
+      ? scope.salesmanByTenant[tags[i]]
       : null;
-    let rule = "TRUE";
     if (codes === null || codes === undefined) {
-      rule = "TRUE";
-    } else if (!codes.length) {
-      rule = "FALSE";
+      restricted.push(false);
+      codesCsv.push("");
     } else {
-      const codesSql = pushParam(params, codes.slice());
-      rule = "TRIM(" + alias + ".slsman) = ANY(" + codesSql + "::text[])";
+      needed = true;
+      restricted.push(true);
+      codesCsv.push(codes.join(","));
     }
-    parts.push("(TRIM(" + alias + ".tenant_id::text) = " + tagSql + " AND " + rule + ")");
   }
-  return "(" + parts.join(" OR ") + ")";
+  return { tags: tags, restricted: restricted, codesCsv: codesCsv, needed: needed };
+}
+
+function salesmanColumnSql(column: string | undefined): string {
+  const col = str(column) || "slsman";
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(col)) {
+    throw new Error("Invalid salesman column");
+  }
+  return col;
+}
+
+/**
+ * Per-tenant salesman EXISTS over unnest(tags, restricted, codesCsv).
+ * Skip entirely (return "") when no tenant is restricted.
+ * [] codes → restricted with empty csv (matches no rows).
+ * Empty tenant set throws.
+ *
+ * EXISTS (SELECT 1 FROM unnest($tags::text[], $restricted::bool[], $codesCsv::text[]) s(tag,r,c)
+ *   WHERE TRIM(h.tenant_id::text)=s.tag
+ *     AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(NULLIF(s.c, '')), ','))))
+ */
+export function salesmanPredicateSql(
+  alias: string,
+  scope: TenantScope,
+  params: unknown[],
+  column?: string
+): string {
+  assertSalesmanAliasNotDetail(alias);
+  const packed = salesmanByTenantUnnest(scope);
+  if (!packed.needed) return "";
+  const col = salesmanColumnSql(column);
+  const tagsSql = pushParam(params, packed.tags);
+  const restSql = pushParam(params, packed.restricted);
+  const csvSql = pushParam(params, packed.codesCsv);
+  return (
+    "EXISTS (SELECT 1 FROM unnest(" +
+    tagsSql +
+    "::text[], " +
+    restSql +
+    "::boolean[], " +
+    csvSql +
+    "::text[]) s(tag, r, c) WHERE TRIM(" +
+    alias +
+    ".tenant_id::text) = s.tag AND (NOT s.r OR LOWER(TRIM(" +
+    alias +
+    "." +
+    col +
+    ")) = ANY(string_to_array(LOWER(NULLIF(s.c, '')), ','))))"
+  );
 }
 
 export function buildTenantScope(opts: {
@@ -573,6 +695,52 @@ export async function resolveTenantScope(
   });
 }
 
+async function productIdsForTenant(tenantId: string): Promise<string[]> {
+  if (productAccessLoaderForTests) return productAccessLoaderForTests(tenantId);
+  return loadAllowedProductIds(tenantId);
+}
+
+/**
+ * Combined mode: every selected tenant must entitle `productId`.
+ * Single tenant that matches the JWT tenant uses session.allowedProducts (no DB).
+ * Master / Demo stay unrestricted.
+ */
+export async function tenantScopeHasProductAccess(
+  session: {
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    username?: string;
+    allowedProducts?: string[] | null;
+    tenantId?: string;
+  },
+  scope: TenantScope,
+  productId: string
+): Promise<boolean> {
+  if (!isProductAccessId(productId)) return false;
+  if (sessionAllowsMaster(session) || sessionAllowsDemoProducts(session)) return true;
+  const sessionTenantId = str(session.tenantId);
+  if (
+    scope.mode !== "combined" &&
+    scope.tenantIds.length === 1 &&
+    sessionTenantId &&
+    sessionTenantId === scope.tenantIds[0]
+  ) {
+    return canAccessProduct(session, productId);
+  }
+  for (let i = 0; i < scope.tenants.length; i++) {
+    const ids = await productIdsForTenant(scope.tenants[i].id);
+    let ok = false;
+    for (let j = 0; j < ids.length; j++) {
+      if (ids[j] === productId) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) return false;
+  }
+  return scope.tenants.length > 0;
+}
+
 export async function requireApiTenantScope(
   req: Request
 ): Promise<
@@ -612,18 +780,7 @@ export async function requireApiTenantScope(
       productPath = "";
     }
     const productId = productPath ? gatedProductIdForPath(productPath) : null;
-    if (
-      productId &&
-      !canAccessProduct(
-        {
-          isMaster: tenant.isMaster,
-          forceDemo: !!tenant.forceDemo,
-          username: tenant.username,
-          allowedProducts: tenant.allowedProducts,
-        },
-        productId
-      )
-    ) {
+    if (productId && !(await tenantScopeHasProductAccess(tenant, scope, productId))) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
     return { ok: true, scope: scope, tenant: tenant, salesmanScope: tenant.salesmanScope };

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
-import { requireApiTenantScope } from "../../lib/tenant-scope";
-import { nteScopeFrag, scopedSql } from "../../lib/scope-sql";
+import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
       request,
       undefined,
-      (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
       companyTag
     );
 
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND ${nteScopeFrag("ddim", scope)}
+            AND ${nteTenantFrag("ddim", scope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))

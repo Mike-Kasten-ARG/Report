@@ -5,6 +5,7 @@
 import { TenantAuthError } from "./auth/sessionTenant";
 import {
   EMPTY_TENANT_SCOPE,
+  assertSalesmanAliasNotDetail,
   nteTenantInSql,
   salesmanPredicateSql,
   type TenantScope,
@@ -30,16 +31,37 @@ function remapPlaceholders(text: string, offset: number): string {
   });
 }
 
-export function nteScopeFrag(alias: string, scope: TenantScope): SqlFrag {
+export type NteScopeSalesman = false | { alias?: string; column?: string };
+
+/**
+ * Tenant IN on `alias`, plus salesman EXISTS on a header/AR alias when needed.
+ * Pass false (or nteTenantFrag) for tables with no salesman column (invoice_d,
+ * ddim, AP, inventory). Default salesman column is slsman; open AR uses slsmn.
+ */
+export function nteScopeFrag(alias: string, scope: TenantScope, salesman?: NteScopeSalesman): SqlFrag {
   const values: unknown[] = [scope.tenantTags];
   const tenant = nteTenantInSql(alias, "$1");
-  const salesman = salesmanPredicateSql(alias, scope, values);
-  return { __sqlFrag: true, text: tenant + " AND " + salesman, values: values };
+  if (salesman === false) {
+    return { __sqlFrag: true, text: tenant, values: values };
+  }
+  assertSalesmanAliasNotDetail(alias);
+  const salesmanAlias = salesman && salesman.alias ? salesman.alias : alias;
+  assertSalesmanAliasNotDetail(salesmanAlias);
+  const column = salesman && salesman.column ? salesman.column : "slsman";
+  const pred = salesmanPredicateSql(salesmanAlias, scope, values, column);
+  if (!pred) return { __sqlFrag: true, text: tenant, values: values };
+  return { __sqlFrag: true, text: tenant + " AND " + pred, values: values };
 }
 
-export function salesmanFrag(alias: string, scope: TenantScope): SqlFrag {
+/** Tenant filter only — no salesman predicate. */
+export function nteTenantFrag(alias: string, scope: TenantScope): SqlFrag {
+  return nteScopeFrag(alias, scope, false);
+}
+
+export function salesmanFrag(alias: string, scope: TenantScope, column?: string): SqlFrag {
+  assertSalesmanAliasNotDetail(alias);
   const values: unknown[] = [];
-  const text = salesmanPredicateSql(alias, scope, values);
+  const text = salesmanPredicateSql(alias, scope, values, column);
   return { __sqlFrag: true, text: text, values: values };
 }
 

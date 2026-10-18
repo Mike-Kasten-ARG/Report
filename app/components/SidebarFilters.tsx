@@ -12,7 +12,7 @@ import {
   sidebarFilterSummary,
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
-import type { FilterTenant } from "../lib/auth/tenantFilter";
+import { tenantListHasId, uniqueTenantsById, type FilterTenant } from "../lib/auth/tenantFilter";
 import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION } from "../lib/tenantScopeConstants";
 import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -128,8 +128,9 @@ export default function SidebarFilters({
     });
   }
 
-  const currentTenant = tenants.find(function (t) {
-    return t.id === selectedTenantId;
+  const tenantOptions = uniqueTenantsById(Array.isArray(tenants) ? tenants : []);
+  const currentTenant = tenantOptions.find(function (t) {
+    return t.id === selectedTenantId || (t.companyTag && t.companyTag.toLowerCase() === String(selectedTenantId || "").toLowerCase());
   });
   const salesmanOptions = normalizeSalesmanOptions(salesmen);
   const selectedCodes = Array.isArray(selectedSalesmen)
@@ -174,9 +175,6 @@ export default function SidebarFilters({
   const chips = sidebarFilterChips(snapshot);
   const summary = sidebarFilterSummary(snapshot);
   const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
-  const tenantIds = tenants.map(function (t) {
-    return t.id;
-  });
 
   if (collapsed) {
     return (
@@ -322,7 +320,9 @@ export default function SidebarFilters({
             {showAllTenants && !demoMode ? (
               <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option>
             ) : null}
-            {selectedTenantId && selectedTenantId !== ALL_TENANTS_SELECTION && !tenantIds.includes(selectedTenantId) && (
+            {selectedTenantId &&
+            selectedTenantId !== ALL_TENANTS_SELECTION &&
+            !tenantListHasId(tenantOptions, selectedTenantId) && (
               <option value={selectedTenantId}>
                 {currentTenant
                   ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
@@ -331,7 +331,7 @@ export default function SidebarFilters({
                     : selectedTenantId}
               </option>
             )}
-            {tenants.map((t) => (
+            {tenantOptions.map((t) => (
               <option key={t.id} value={t.id}>
                 {tenantOptionLabel(t, demoMode, selectedTenantId)}
               </option>

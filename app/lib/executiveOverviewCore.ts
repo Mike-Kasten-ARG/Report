@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { getSql } from "./db";
-import type { TenantScope } from "./tenant-scope";
-import { nteScopeFrag, requireTenantScope, scopedSql } from "./scope-sql";
+import { querySalesmanScope, type TenantScope } from "./tenant-scope";
+import { nteScopeFrag, nteTenantFrag, requireTenantScope, scopedSql } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
@@ -104,7 +104,7 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
         WHERE ddim."INVOICE#" = h.invoice_num
         AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-          AND ${nteScopeFrag("ddim", tenantScope)}
+          AND ${nteTenantFrag("ddim", tenantScope)}
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       ))
@@ -126,10 +126,11 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const request = opts.request;
   const companyTag = opts.companyTag;
   const tenantScope = requireTenantScope(opts.scope);
+  const salesmanScope = querySalesmanScope(tenantScope, opts.salesmanScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
-    opts.salesmanScope,
+    salesmanScope,
     companyTag
   );
   const w = executiveWindows(year, month);
@@ -167,7 +168,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND ${nteScopeFrag("ddim", tenantScope)}
+            AND ${nteTenantFrag("ddim", tenantScope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -180,7 +181,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap
       FROM public.nte_accounting_open_ap ap
       WHERE 1=1
-        AND ${nteScopeFrag("ap", tenantScope)}
+        AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
@@ -199,7 +200,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
           v.*
         FROM public.nte_inventory_value v
         WHERE 1=1
-          AND ${nteScopeFrag("v", tenantScope)}
+          AND ${nteTenantFrag("v", tenantScope)}
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
     `,

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { tenantUiLabel } from "../lib/auth/tenantFilter";
+import { tenantUiLabel, uniqueTenantsById } from "../lib/auth/tenantFilter";
 import { SELECT_TENANT_API_PATH } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -43,7 +43,7 @@ export default function TenantSwitcher({
       })
       .then(function (d) {
         if (cancelled) return;
-        if (d && Array.isArray(d.tenants)) setTenants(d.tenants);
+        if (d && Array.isArray(d.tenants)) setTenants(uniqueTenantsById(d.tenants));
       })
       .catch(function () {});
     return function () {
@@ -96,7 +96,7 @@ export default function TenantSwitcher({
       title="Switch tenant"
     >
       {showAll ? <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option> : null}
-      {tenants.map(function (t) {
+      {uniqueTenantsById(tenants).map(function (t) {
         const label = demoMode
           ? t.id === currentTenantId
             ? DEMO_COMPANY_NAME

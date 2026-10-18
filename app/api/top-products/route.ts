@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi, resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
-import { requireApiTenantScope } from "../../lib/tenant-scope";
-import { attachTenantFields, nteScopeFrag, scopedSql } from "../../lib/scope-sql";
+import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
       request,
       undefined,
-      (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
       companyTag
     );
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
@@ -99,7 +99,7 @@ export async function GET(request: Request) {
             INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
             WHERE 1=1
             AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteScopeFrag("d", scope)}
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
               AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -139,7 +139,7 @@ export async function GET(request: Request) {
         INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteScopeFrag("d", scope)}
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -152,7 +152,7 @@ export async function GET(request: Request) {
         INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteScopeFrag("d", scope)}
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -165,7 +165,7 @@ export async function GET(request: Request) {
         INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteScopeFrag("d", scope)}
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
