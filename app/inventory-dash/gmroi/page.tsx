@@ -168,12 +168,12 @@ export default function InventoryGmroiPage() {
     {
       key: "turns",
       label: "Turns",
-      format: (v: any) => (v === Number.POSITIVE_INFINITY ? "Infinity" : fmtTurns(v == null || v === "" ? null : Number(v))),
+      format: (v: any) => fmtTurns(v == null || v === "" || v === Number.POSITIVE_INFINITY ? null : Number(v)),
     },
     {
       key: "gmroi",
       label: "GMROI",
-      format: (v: any) => (v === Number.POSITIVE_INFINITY ? "Infinity" : fmtTurns(v == null || v === "" ? null : Number(v))),
+      format: (v: any) => fmtTurns(v == null || v === "" || v === Number.POSITIVE_INFINITY ? null : Number(v)),
     },
     {
       key: "dio",

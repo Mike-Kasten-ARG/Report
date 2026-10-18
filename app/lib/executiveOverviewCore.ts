@@ -183,9 +183,14 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)
       ), 0) as inv_value
-      FROM public.nte_inventory_value v
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+      FROM (
+        SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
+          v.*
+        FROM public.nte_inventory_value v
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
+      ) v
     `,
   ]);
 

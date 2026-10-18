@@ -2,6 +2,15 @@
 import { getSql } from "./db";
 import { DEMAND_WEEKS, DEMAND_TYPE_NOTE } from "./inventoryQuery";
 import { skuInventoryRatios } from "./inventoryRatios";
+import {
+  fillAndSortDemandSeries,
+  groupWarehouseDonut,
+  INV_VALUE_DEDUP_SQL,
+  normalizeWarehouseKey,
+  normalizeWeekIso,
+} from "./inventoryPresent";
+
+export { INV_VALUE_DEDUP_SQL };
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every inventory / invoice row. */
 export const INV_CORE_MONEY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -11,6 +20,7 @@ export const INV_CORE_QUERY_CONTRACT = {
   usesCountDistinct: false,
   usesCreateIndex: false,
   hydratesWarehouseCells: false,
+  dedupesValueByProd: true,
   scansAllInvoiceDForAttributes: false,
   invDatePredicate: "h.inv_date::date",
   money: INV_CORE_MONEY_SQL,
@@ -23,15 +33,7 @@ function num(value: unknown) {
 }
 
 function isoDay(value: unknown) {
-  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString();
-  const t = String(value == null ? "" : value).trim();
-  if (!t) return "";
-  if (/GMT/i.test(t)) {
-    const dumped = new Date(t);
-    if (!isNaN(dumped.getTime())) return dumped.toISOString();
-  }
-  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(t)) return t;
-  return t;
+  return normalizeWeekIso(value);
 }
 
 const WHSE = ["01", "02", "03", "04", "05", "06", "07", "08"];
@@ -84,8 +86,13 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."06_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val06,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val07,
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as val08
-      FROM public.nte_inventory_value v
-      WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
+      FROM (
+        SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
+          v.*
+        FROM public.nte_inventory_value v
+        WHERE (${tag}::text IS NULL OR TRIM(v.tenant_id::text) = ${tag})
+        ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
+      ) v
     `,
     sql`
       SELECT
@@ -102,7 +109,7 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
       GROUP BY 1
-      ORDER BY 1
+      ORDER BY week
     `,
   ]);
 
@@ -111,29 +118,33 @@ export async function loadInventoryOverviewCore(companyTag?: string | null) {
   const totalOnHand = num(stock.total_oh);
   let sales12w = 0;
   let gp12w = 0;
-  const demandSeries: { week: string; units: number; sales: number }[] = [];
+  const rawDemand: { week: string; units: number; sales: number }[] = [];
   for (let i = 0; i < weekRows.length; i++) {
     const week = isoDay(weekRows[i].week);
     const units = num(weekRows[i].units);
     const sales = num(weekRows[i].sales);
     sales12w += sales;
     gp12w += num(weekRows[i].gp);
-    if (week) demandSeries.push({ week: week, units: units, sales: sales });
+    if (week) rawDemand.push({ week: week, units: units, sales: sales });
   }
+  const demandSeries = fillAndSortDemandSeries(rawDemand);
   const ratios = skuInventoryRatios({ sales12w: sales12w, gp12w: gp12w, inventoryValue: totalValue });
 
-  const onHandByWarehouse: { label: string; value: number }[] = [];
-  const valueByWarehouse: { label: string; value: number }[] = [];
-  for (let i = 0; i < WHSE.length; i++) {
-    const label = String(parseInt(WHSE[i], 10));
-    const oh = num(stock["oh" + WHSE[i]]);
-    const val = num(stock["val" + WHSE[i]]);
-    if (oh) onHandByWarehouse.push({ label: label, value: oh });
-    if (val) valueByWarehouse.push({ label: label, value: val });
-  }
+  const warehouseCells = WHSE.map((code) => ({
+    warehouse: normalizeWarehouseKey(code),
+    oh: num(stock["oh" + code]),
+    value: num(stock["val" + code]),
+  }));
+  const onHandByWarehouse = groupWarehouseDonut(warehouseCells, "oh");
+  const valueByWarehouse = groupWarehouseDonut(warehouseCells, "value");
 
   const asOfRaw = stock.as_of;
-  const asOf = isoDay(asOfRaw) || (asOfRaw == null ? null : String(asOfRaw));
+  const asOf =
+    asOfRaw instanceof Date && !isNaN(asOfRaw.getTime())
+      ? asOfRaw.toISOString()
+      : asOfRaw == null
+        ? null
+        : String(asOfRaw);
 
   return {
     partial: "core",
