@@ -156,13 +156,21 @@ export async function loadFinancialReportingPackage(opts: {
   if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1) {
     const fan = await fanOutCashFlowStatements({
       load: opts.load,
-      year: period.calendarYear,
-      month: period.calendarMonth,
+      queryFiscalYear: opts.query.fiscalYear,
       layout: cfMap.layout || null,
-      loadPeriods: async function (slice) {
+      loadSlice: async function (slice) {
         const loadedOne = await loadGlPeriodsForReporting(slice, opts.query.fiscalYear);
-        const onePeriods = await periodsForResolved(slice, loadedOne, period);
-        return resolveStatementScope(parseStatementScope(scope.branch), onePeriods).periods;
+        const catalog = catalogReportingPeriods(loadedOne.periods);
+        const onePeriod = resolveReportingPeriod(catalog, opts.query, { periods: loadedOne.periods });
+        const onePeriods = onePeriod
+          ? await periodsForResolved(slice, loadedOne, onePeriod)
+          : loadedOne.periods;
+        return {
+          periods: resolveStatementScope(parseStatementScope(scope.branch), onePeriods).periods,
+          year: onePeriod ? onePeriod.calendarYear : period.calendarYear,
+          month: onePeriod ? onePeriod.calendarMonth : period.calendarMonth,
+          fiscalYear: onePeriod ? onePeriod.fiscalYear : opts.query.fiscalYear,
+        };
       },
     });
     cfBuilt = fan.parts.length

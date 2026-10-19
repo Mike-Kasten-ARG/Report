@@ -4,6 +4,7 @@ import { fanOutCashFlowStatements, presentCombinedCashFlow } from "./glCashFlowC
 import { listGlBudgetLines, listGlBudgets } from "app/lib/glBudget";
 import { glLoadScopeForBudget } from "./glScope";
 import {
+  parseStatementPeriodQuery,
   resolveStatementPeriod,
   statementCalendarAsOf,
   statementFiscalAsOf,
@@ -157,19 +158,21 @@ export async function loadBuiltStatement(opts: {
 }): Promise<BuiltStatement> {
   const url = new URL(opts.request.url);
   const pick = parseStatementBudgetPick(url.searchParams);
+  const query = parseStatementPeriodQuery(opts.request);
   let load = opts.load;
-  let resolved = await resolveStatementPeriod(opts.request, load);
-  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
-  const budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  const explicit = !!(pick && pick.budgetId);
+  let budget = await loadStatementBudget(load, query.fiscalYear || 0, pick);
   if (budget.ownerOnly && budget.sources[0]) {
     load = glLoadScopeForBudget(opts.load, {
       tenantId: budget.sources[0].tenantId,
       scope: { company: budget.sources[0].tag },
     });
-    resolved = await resolveStatementPeriod(opts.request, load);
-    fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-    asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  }
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  if (!explicit && !query.fiscalYear) {
+    budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
   }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
@@ -213,20 +216,22 @@ export async function loadStatementPackage(opts: {
 }> {
   const url = new URL(opts.request.url);
   const pick = parseStatementBudgetPick(url.searchParams);
+  const query = parseStatementPeriodQuery(opts.request);
   let load = opts.load;
-  let resolved = await resolveStatementPeriod(opts.request, load);
-  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  const calendar = statementCalendarAsOf(resolved.period, resolved.query);
-  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
-  const budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  const explicit = !!(pick && pick.budgetId);
+  let budget = await loadStatementBudget(load, query.fiscalYear || 0, pick);
   if (budget.ownerOnly && budget.sources[0]) {
     load = glLoadScopeForBudget(opts.load, {
       tenantId: budget.sources[0].tenantId,
       scope: { company: budget.sources[0].tag },
     });
-    resolved = await resolveStatementPeriod(opts.request, load);
-    fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-    asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  }
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  let calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  if (!explicit && !query.fiscalYear) {
+    budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
   }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const year = asOf.year || fiscal.year;
@@ -253,12 +258,17 @@ export async function loadStatementPackage(opts: {
   if (cfCombined && cfYear) {
     const fan = await fanOutCashFlowStatements({
       load: opts.load,
-      year: cfYear,
-      month: calendar.month,
+      queryFiscalYear: query.fiscalYear,
       layout: cfLayout.layout || null,
-      loadPeriods: async function (slice) {
+      loadSlice: async function (slice) {
         const one = await resolveStatementPeriod(opts.request, slice);
-        return scopeFromRequest(opts.request, one.periods).periods;
+        const oneCal = statementCalendarAsOf(one.period, one.query);
+        return {
+          periods: scopeFromRequest(opts.request, one.periods).periods,
+          year: oneCal.year || (one.catalog[0] && one.catalog[0].calendarYear) || null,
+          month: oneCal.month,
+          fiscalYear: one.period ? one.period.fiscalYear : query.fiscalYear,
+        };
       },
     });
     cashFlow = fan.parts.length

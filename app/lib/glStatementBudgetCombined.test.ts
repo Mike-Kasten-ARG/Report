@@ -7,6 +7,8 @@ import {
   loadCombinedStatementBudget,
   mergeStatementBudgetLines,
   ownerBudgetLabel,
+  ownerScopeChip,
+  statementBudgetChromeLabel,
   tenantsMissingBudgets,
 } from "./glStatementBudgetCombined";
 
@@ -52,6 +54,10 @@ test("tenantsMissingBudgets lists tags with no header and builds the banner", fu
 test("ownerBudgetLabel names the owner tenant only", function () {
   assert.equal(ownerBudgetLabel("cpg"), "Budget: CPG only");
   assert.equal(ownerBudgetLabel("bf", "FY26"), "Budget: BF only · FY26");
+  assert.equal(statementBudgetChromeLabel("Budget: CPG only · FY26 CPG"), "Budget: CPG only · FY26 CPG");
+  assert.equal(statementBudgetChromeLabel("FY26 CPG"), "Budget FY26 CPG");
+  assert.equal(ownerScopeChip("cpg"), "CPG only");
+  assert.equal(ownerScopeChip(null), "Owner tenant only");
 });
 
 test("single-tenant with no budget does not set the combined missing banner", async function () {

@@ -126,7 +126,7 @@ function FlowRow({
                 </thead>
                 <tbody>
                   {accounts.map(function (acct: any) {
-                    const href = acct.glNum ? cashFlowActivityHref(acct.glNum, querySuffix) : "";
+                    const href = acct.glNum ? cashFlowActivityHref(acct.glNum, querySuffix, acct.tenant) : "";
                     const label = combinedChartLabel(
                       { tenant: acct.tenant },
                       (acct.glNum ? acct.glNum + " · " : "") + (acct.glDesc || acct.groupCode)

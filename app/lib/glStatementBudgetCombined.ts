@@ -34,6 +34,19 @@ export function ownerBudgetLabel(tag: string, name?: string | null): string {
   return extra ? "Budget: " + owner + " only · " + extra : "Budget: " + owner + " only";
 }
 
+/** Avoid "Budget Budget: CPG only" when the name already starts with Budget. */
+export function statementBudgetChromeLabel(name?: string | null): string {
+  const text = String(name || "").trim();
+  if (!text) return "";
+  if (/^budget\b/i.test(text)) return text;
+  return "Budget " + text;
+}
+
+export function ownerScopeChip(ownerTag?: string | null): string {
+  const tag = String(ownerTag || "").trim().toUpperCase();
+  return tag ? tag + " only" : "Owner tenant only";
+}
+
 function lineKey(line: { glNum?: string; groupCode?: string; period?: number }) {
   return [
     String(line.glNum || "").trim(),

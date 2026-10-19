@@ -215,9 +215,11 @@ export function attachCashFlowLineDrills(statement: CashFlowStatement, periods: 
   return Object.assign({}, statement, { sections: sections });
 }
 
-export function cashFlowActivityHref(glNum: string, querySuffix?: string) {
+export function cashFlowActivityHref(glNum: string, querySuffix?: string, tenant?: string | null) {
   const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   params.set("item", glNum);
   params.set("kind", "cf");
+  const tag = String(tenant || "").trim();
+  if (tag) params.set("tenant", tag);
   return "/gl-dash/cash-flow/activity?" + params.toString();
 }

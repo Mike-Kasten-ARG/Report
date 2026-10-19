@@ -28,19 +28,29 @@ import {
   type StatementMoneyColumn,
 } from "../lib/glStatement";
 import { defaultStatementScope, statementScopeChip, type StatementScope } from "../lib/glStatementScope";
+import { ownerScopeChip, statementBudgetChromeLabel } from "../lib/glStatementBudgetCombined";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
   return "text-white tabular-nums";
 }
 
-function ScopeBadge({ scope }: { scope: StatementScope }) {
-  const branch = scope.kind === "branch" && scope.applied;
+function ScopeBadge({
+  scope,
+  ownerOnly,
+  ownerTag,
+}: {
+  scope: StatementScope;
+  ownerOnly?: boolean;
+  ownerTag?: string | null;
+}) {
+  const branch = !ownerOnly && scope.kind === "branch" && scope.applied;
   return (
     <span
       data-testid="gl-statement-scope"
-      data-scope={scope.kind}
+      data-scope={ownerOnly ? "owner" : scope.kind}
       data-applied={scope.applied ? "1" : "0"}
+      data-owner-only={ownerOnly ? "1" : "0"}
       className={
         "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wide " +
         (branch
@@ -48,7 +58,7 @@ function ScopeBadge({ scope }: { scope: StatementScope }) {
           : "bg-slate-800/70 text-slate-200 border-slate-600/60")
       }
     >
-      {statementScopeChip(scope)}
+      {ownerOnly ? ownerScopeChip(ownerTag) : statementScopeChip(scope)}
     </span>
   );
 }
@@ -160,11 +170,15 @@ export default function GlStatementView({
         " · " +
         data.layoutName +
         (data.savedLayout ? " (saved for this customer)" : "") +
-        (data.budget && data.budget.name ? " · Budget " + data.budget.name : "")
+        (data.budget && data.budget.name ? " · " + statementBudgetChromeLabel(data.budget.name) : "")
       }
       badge={
         <>
-          <ScopeBadge scope={scope} />
+          <ScopeBadge
+            scope={scope}
+            ownerOnly={!!(data.budget && data.budget.ownerOnly)}
+            ownerTag={data.budget && data.budget.ownerTag}
+          />
           <StatementReconBadge recon={data.recon} />
         </>
       }

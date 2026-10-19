@@ -725,12 +725,21 @@ function finishSlice(
   return next;
 }
 
+export type CashFlowSliceLoad = {
+  periods: GlPeriod[];
+  year: number | null;
+  month: number | null;
+  fiscalYear?: number | null;
+};
+
 export async function fanOutCashFlowStatements(opts: {
   load: GlLoadScope;
-  year: number;
-  month: number | null;
+  year?: number;
+  month?: number | null;
+  queryFiscalYear?: number | null;
   layout?: StatementLayoutDefinition | null;
-  loadPeriods: (slice: GlLoadScope) => Promise<GlPeriod[]>;
+  loadSlice?: (slice: GlLoadScope) => Promise<CashFlowSliceLoad>;
+  loadPeriods?: (slice: GlLoadScope) => Promise<GlPeriod[]>;
   finish?: (statement: CashFlowStatement, periods: GlPeriod[], tag: string) => CashFlowStatement;
 }): Promise<CashFlowFanOutResult> {
   const empty: CashFlowFanOutResult = {
@@ -742,21 +751,26 @@ export async function fanOutCashFlowStatements(opts: {
     monthAlignBanner: null,
     partialBanner: null,
   };
-  const jobs: Array<Promise<{ tag: string; periods: GlPeriod[] }>> = [];
+  const jobs: Array<Promise<{ tag: string; loaded: CashFlowSliceLoad }>> = [];
   const tags: string[] = [];
   for (let i = 0; i < opts.load.tenantTags.length; i++) {
     const slice = sliceGlLoadScope(opts.load, i);
     tags.push(slice.primaryTag);
     jobs.push(
-      opts.loadPeriods(slice).then(function (periods) {
-        return { tag: slice.primaryTag, periods: periods || [] };
+      (opts.loadSlice
+        ? opts.loadSlice(slice)
+        : (opts.loadPeriods || async function () { return []; })(slice).then(function (periods) {
+            return { periods: periods || [], year: opts.year || null, month: opts.month == null ? null : opts.month };
+          })
+      ).then(function (loaded) {
+        return { tag: slice.primaryTag, loaded: loaded };
       })
     );
   }
   const settled = await Promise.allSettled(jobs);
   const missingTenants: string[] = [];
   const failedTenants: string[] = [];
-  const loaded: Array<{ tag: string; periods: GlPeriod[]; draft: CashFlowStatement }> = [];
+  const loaded: Array<{ tag: string; periods: GlPeriod[]; draft: CashFlowStatement; year: number }> = [];
   for (let i = 0; i < settled.length; i++) {
     const tag = tags[i];
     const row = settled[i];
@@ -764,14 +778,41 @@ export async function fanOutCashFlowStatements(opts: {
       failedTenants.push(tag);
       continue;
     }
-    const draft = buildCashFlowStatement(row.value.periods, opts.year, opts.month);
-    if (!draft) {
+    const sliceLoad = row.value.loaded;
+    const year = sliceLoad.year || opts.year || 0;
+    const month = sliceLoad.month == null ? opts.month || null : sliceLoad.month;
+    if (
+      opts.queryFiscalYear &&
+      sliceLoad.fiscalYear &&
+      sliceLoad.fiscalYear !== opts.queryFiscalYear
+    ) {
       missingTenants.push(tag);
       continue;
     }
-    loaded.push({ tag: tag, periods: row.value.periods, draft: draft });
+    if (!year) {
+      missingTenants.push(tag);
+      continue;
+    }
+    const draft = buildCashFlowStatement(sliceLoad.periods, year, month);
+    if (!draft || yearOfAsOf(draft.asOf) !== year) {
+      missingTenants.push(tag);
+      continue;
+    }
+    loaded.push({ tag: tag, periods: sliceLoad.periods, draft: draft, year: year });
   }
-  const tenantAsOf = loaded.map(function (row) {
+  let targetYear = 0;
+  for (let i = 0; i < loaded.length; i++) {
+    if (loaded[i].year > targetYear) targetYear = loaded[i].year;
+  }
+  const current: typeof loaded = [];
+  for (let i = 0; i < loaded.length; i++) {
+    if (targetYear && loaded[i].year !== targetYear) {
+      missingTenants.push(loaded[i].tag);
+      continue;
+    }
+    current.push(loaded[i]);
+  }
+  const tenantAsOf = current.map(function (row) {
     return { tag: row.tag, asOf: row.draft.asOf };
   });
   const commonAsOf = commonCashFlowAsOf(
@@ -779,16 +820,16 @@ export async function fanOutCashFlowStatements(opts: {
       return row.asOf;
     })
   );
-  const alignYear = commonAsOf ? yearOfAsOf(commonAsOf) : opts.year;
-  const alignMonth = commonAsOf ? monthOfAsOf(commonAsOf) : opts.month;
+  const alignYear = commonAsOf ? yearOfAsOf(commonAsOf) : targetYear || opts.year || 0;
+  const alignMonth = commonAsOf ? monthOfAsOf(commonAsOf) : opts.month || null;
   const parts: CashFlowSlice[] = [];
-  for (let i = 0; i < loaded.length; i++) {
-    const row = loaded[i];
+  for (let i = 0; i < current.length; i++) {
+    const row = current[i];
     let statement =
       commonAsOf && row.draft.asOf !== commonAsOf
         ? buildCashFlowStatement(row.periods, alignYear, alignMonth)
         : row.draft;
-    if (!statement) {
+    if (!statement || (alignYear && yearOfAsOf(statement.asOf) !== alignYear)) {
       missingTenants.push(row.tag);
       continue;
     }
