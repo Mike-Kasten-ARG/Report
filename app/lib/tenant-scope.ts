@@ -52,7 +52,6 @@ import {
 } from "./auth/salesmanFilter";
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
-import { lookupActiveSessionTenant } from "./auth/users";
 import {
   ALL_TENANTS_SELECTION,
   INVALID_SALESMAN,
@@ -921,6 +920,7 @@ function jwtFallbackTenants(session: TenantScopeSession): TenantRef[] {
 async function verifiedJwtFallbackTenants(session: TenantScopeSession): Promise<TenantRef[]> {
   const fallback = jwtFallbackTenants(session);
   if (!fallback.length) return [];
+  const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
   const live = await lookupActiveSessionTenant(session.tenantId);
   if (!live) return [];
   return [

@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { getSql } from "../db";
 import { isForcedDemoUsername } from "../demo/forceFlag";
 import { dummyPasswordCheck, hashPassword, verifyPassword } from "./passwords";
@@ -222,21 +221,9 @@ export async function listActiveTenants(): Promise<TenantRow[]> {
   return out;
 }
 
-const findActiveTenantOverride = new AsyncLocalStorage<(tenantId: string) => Promise<TenantRow | null>>();
-
-/** Test hook: live-session delete checks, isolated to the calling async scope. */
-export function runWithFindActiveTenantForTests<T>(
-  fn: (tenantId: string) => Promise<TenantRow | null>,
-  run: () => T
-): T {
-  return findActiveTenantOverride.run(fn, run);
-}
-
 export async function findActiveTenantById(tenantId: string) {
   const id = str(tenantId);
   if (!id) return null;
-  const override = findActiveTenantOverride.getStore();
-  if (override) return override(id);
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.tenants
@@ -246,22 +233,6 @@ export async function findActiveTenantById(tenantId: string) {
     LIMIT 1
   `;
   return mapTenant((rows && rows[0]) as Record<string, unknown>);
-}
-
-/**
- * JWT / session tenant check. Unit tests without DATABASE_URL keep the token
- * tenant (so mocked getSql harnesses are not treated as a deleted tenant)
- * unless runWithFindActiveTenantForTests overrides it.
- */
-export async function lookupActiveSessionTenant(tenantId: string): Promise<TenantRow | null> {
-  const id = str(tenantId);
-  if (!id) return null;
-  const override = findActiveTenantOverride.getStore();
-  if (override) return override(id);
-  if (!process.env.DATABASE_URL) {
-    return { id: id, name: id, slug: null, company_tag: id, active: true };
-  }
-  return findActiveTenantById(id);
 }
 
 export async function userCanActivateTenant(opts: {

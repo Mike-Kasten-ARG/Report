@@ -10,7 +10,6 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
-import { lookupActiveSessionTenant } from "./users";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
@@ -443,6 +442,7 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
   if (!tenantId || !tenantCompanyTag) {
     throw new TenantAuthError(403, "Select a tenant");
   }
+  const { lookupActiveSessionTenant } = await import("./activeSessionTenant");
   const live = await lookupActiveSessionTenant(tenantId);
   if (!live) {
     throw new TenantAuthError(403, "Select a tenant");

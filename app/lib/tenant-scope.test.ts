@@ -11,7 +11,7 @@ import {
   loadSessionTenant,
   setSessionAuthForTests,
 } from "./auth/sessionTenant";
-import { runWithFindActiveTenantForTests } from "./auth/users";
+import { runWithFindActiveTenantForTests } from "./auth/activeSessionTenant";
 import { FAIL_CLOSED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
