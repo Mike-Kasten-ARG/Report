@@ -261,7 +261,7 @@ export default function InventoryShortsPage() {
               { key: "prod", label: "Product" },
               { key: "rank", label: "Overall Rank" },
               { key: "vendor", label: "Vendor" },
-              { key: "avgWeekly", label: "Avg wk", format: (v) => Number(v || 0).toFixed(2) },
+              { key: "avgWeekly", label: "Avg wk", format: (v) => Number(v || 0).toFixed(2), total: false },
               { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },
               { key: "shortValue", label: "Short $", format: (v) => compactMoney(Number(v || 0)) },
             ]}
@@ -281,7 +281,7 @@ export default function InventoryShortsPage() {
                 label: "Wks cover",
                 format: (v) => (v == null || v === "" ? "—" : Number(v).toFixed(1)),
               },
-              { key: "avgWeekly", label: "Avg wk", format: (v) => Number(v || 0).toFixed(2) },
+              { key: "avgWeekly", label: "Avg wk", format: (v) => Number(v || 0).toFixed(2), total: false },
               { key: "shortQty", label: "Short", format: (v) => compactQty(Number(v || 0)) },
             ]}
             data={data?.belowCover || []}

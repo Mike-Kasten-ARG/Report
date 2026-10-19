@@ -137,8 +137,20 @@ export function sortRows<T extends Record<string, unknown>>(
   return copy;
 }
 
-const SKIP_TOTAL_KEY = /rank|pct|percent|week|age|day|rate|ratio|cover|gmroi|share/i;
-const SKIP_TOTAL_LABEL = /rank|%|week|age|day|rate|ratio|cover|gmroi|share/i;
+/** Non-additive measures: never footer-sum averages, percents, ratios, or days. */
+const SKIP_TOTAL_KEY =
+  /rank|pct|percent|week|age|day|rate|ratio|cover|gmroi|share|avg|average|mean|turn|dio|dso|dpo|ccc/i;
+const SKIP_TOTAL_LABEL =
+  /rank|%|week|age|day|rate|ratio|cover|gmroi|share|avg|average|mean|turn|dio|dso|dpo|ccc/i;
+
+export type WeightedColumnTotal = {
+  kind: "weighted";
+  numeratorKey: string;
+  denominatorKey: string;
+};
+
+/** Column footer: sum, blank, or a documented weighted ratio of two other columns. */
+export type ColumnTotal = boolean | WeightedColumnTotal;
 
 /** Codes / ids that look numeric but must never footer-sum. */
 export const IDENTIFIER_COLUMN_KEYS = [
@@ -232,6 +244,38 @@ export function sumColumn(rows: Record<string, unknown>[], key: string): number 
     any = true;
   }
   return any ? sum : null;
+}
+
+export function isWeightedTotal(total: ColumnTotal | undefined): total is WeightedColumnTotal {
+  return Boolean(total && typeof total === "object" && total.kind === "weighted");
+}
+
+/** sum(numerator) / sum(denominator) over the filtered set. Null when the denominator is 0. */
+export function weightedColumn(
+  rows: Record<string, unknown>[],
+  numeratorKey: string,
+  denominatorKey: string
+): number | null {
+  const num = sumColumn(rows, numeratorKey);
+  const den = sumColumn(rows, denominatorKey);
+  if (num == null || den == null || den === 0) return null;
+  return num / den;
+}
+
+/**
+ * Footer cell for one column. Averages, percents, and ratios stay blank unless
+ * the caller passes an explicit weighted spec (total $ / invoice count, etc.).
+ */
+export function footerCell(
+  rows: Record<string, unknown>[],
+  key: string,
+  label: string,
+  total?: ColumnTotal
+): number | null {
+  if (total === false) return null;
+  if (isWeightedTotal(total)) return weightedColumn(rows, total.numeratorKey, total.denominatorKey);
+  if (total === true || looksTotalable(key, label, rows)) return sumColumn(rows, key);
+  return null;
 }
 
 export function csvEscapeCell(value: string): string {

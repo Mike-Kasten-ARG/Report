@@ -164,21 +164,25 @@ export default function InventoryGmroiPage() {
       key: "gmPct",
       label: "GM %",
       format: (v: any) => fmtGmPct(v == null || v === "" ? null : Number(v)),
+      total: false,
     },
     {
       key: "turns",
       label: "Turns",
       format: (v: any) => fmtTurns(v == null || v === "" || v === Number.POSITIVE_INFINITY ? null : Number(v)),
+      total: false,
     },
     {
       key: "gmroi",
       label: "GMROI",
       format: (v: any) => fmtTurns(v == null || v === "" || v === Number.POSITIVE_INFINITY ? null : Number(v)),
+      total: false,
     },
     {
       key: "dio",
       label: "DIO",
       format: (v: any) => fmtDio(v == null || v === "" ? null : Number(v)),
+      total: false,
     },
   ];
 

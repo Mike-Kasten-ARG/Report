@@ -11,14 +11,14 @@ import {
   deleteSavedView,
   downloadTextFile,
   filterRows,
-  looksTotalable,
+  footerCell,
   normalizePageSize,
   pageSizeOptions,
   readSavedViews,
   rowsToCsv,
   sortRows,
-  sumColumn,
   upsertSavedView,
+  type ColumnTotal,
   type SavedTableView,
   type TableSortDir,
 } from "../lib/tableViews";
@@ -28,7 +28,7 @@ interface Column {
   key: string;
   label: string;
   format?: (value: any) => string;
-  total?: boolean;
+  total?: ColumnTotal;
 }
 
 interface DataTableProps {
@@ -137,12 +137,12 @@ export default function DataTable({
   const safePage = Math.min(page, totalPages - 1);
   const paged = sorted.slice(safePage * size, (safePage + 1) * size);
 
-  const totalable = useMemo(
+  const footerValues = useMemo(
     function () {
-      const keys: Record<string, boolean> = {};
+      const keys: Record<string, number | null> = {};
       for (let i = 0; i < visibleCols.length; i++) {
         const col = visibleCols[i];
-        keys[col.key] = col.total === true || (col.total !== false && looksTotalable(col.key, col.label, filtered));
+        keys[col.key] = footerCell(filtered, col.key, col.label, col.total);
       }
       return keys;
     },
@@ -406,15 +406,14 @@ export default function DataTable({
             <tfoot>
               <tr className="border-t border-m-border bg-m-dark/40">
                 {visibleCols.map(function (col, idx) {
-                  const canTotal = totalable[col.key];
-                  const sum = canTotal ? sumColumn(filtered, col.key) : null;
+                  const value = footerValues[col.key];
                   return (
                     <td key={col.key} className="px-4 py-2 text-xs text-m-text-muted font-medium">
-                      {idx === 0 && !canTotal
+                      {idx === 0 && value == null
                         ? "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
-                        : sum == null
+                        : value == null
                           ? ""
-                          : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: sum }))}
+                          : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: value }))}
                     </td>
                   );
                 })}

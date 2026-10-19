@@ -61,7 +61,12 @@ export default function StateBreakdown() {
             { key: "state", label: "State" },
             { key: "total", label: "Total Sales", format: (v: number) => fmt(v) },
             { key: "count", label: "Invoice Count" },
-            { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
+            {
+              key: "avg",
+              label: "Avg Invoice",
+              format: (v: number) => fmt(v),
+              total: { kind: "weighted", numeratorKey: "total", denominatorKey: "count" },
+            },
           ]}
           data={states}
           drilldown={(row) => ({ metric: "invoices", state: row.state })}

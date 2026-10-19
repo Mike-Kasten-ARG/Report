@@ -145,7 +145,7 @@ export default function DashboardWidgetCard({
               format: function (value: unknown) {
                 return formatValue(value, col.format);
               },
-              total: col.format === "money" || col.format === "number" || col.format === "int",
+              total: col.format === "pct" ? false : undefined,
             };
           })}
           data={rows}

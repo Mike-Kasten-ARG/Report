@@ -445,7 +445,7 @@ export default function InvoiceMarginLeakPage() {
                   { key: "costLeak", label: "Cost", format: (v: number) => money(v) },
                   { key: "totalDamage", label: "Total $", format: (v: number) => money(v) },
                   { key: "gp", label: "GP$", format: (v: number) => money(v) },
-                  { key: "gpPct", label: "GP%", format: (v: number) => pct(v) },
+                  { key: "gpPct", label: "GP%", format: (v: number) => pct(v), total: false },
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={invoices}
@@ -482,7 +482,7 @@ export default function InvoiceMarginLeakPage() {
                   { key: "costLeak", label: "Cost", format: (v: number) => money(v) },
                   { key: "totalDamage", label: "Total $", format: (v: number) => money(v) },
                   { key: "gp", label: "GP$", format: (v: number) => money(v) },
-                  { key: "gpPct", label: "GP%", format: (v: number) => pct(v) },
+                  { key: "gpPct", label: "GP%", format: (v: number) => pct(v), total: false },
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={customers}
