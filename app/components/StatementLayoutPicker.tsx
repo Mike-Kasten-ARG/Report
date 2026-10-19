@@ -24,15 +24,18 @@ export default function StatementLayoutPicker({
   const { data } = useSession();
   const [layouts, setLayouts] = useState<LayoutRow[]>([]);
   const [customer, setCustomer] = useState("");
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [activeId, setActiveId] = useState("");
   const [busy, setBusy] = useState(false);
   const scopeLabel = tenantLabelFromSession(data && data.user);
-  const customerLabel = customer || scopeLabel;
+  const customerLabel =
+    loadedFor === tenantId ? customer || (!tenantId ? scopeLabel : "") : "";
 
   useEffect(
     function () {
       let cancelled = false;
       setCustomer("");
+      setLoadedFor(null);
       fetch("/api/gl/statements/layout" + querySuffix(new URLSearchParams({ kind: kind }), tenantId))
         .then(function (res) {
           return res.json();
@@ -43,6 +46,7 @@ export default function StatementLayoutPicker({
           setLayouts(rows);
           setActiveId(body.active && body.active.id ? String(body.active.id) : "");
           setCustomer((body.customer && body.customer.displayLabel) || "");
+          setLoadedFor(tenantId);
         })
         .catch(function () {
           return;

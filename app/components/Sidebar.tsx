@@ -28,6 +28,9 @@ import {
   tenantsForFilterSelect,
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
+import { switchSessionTenant } from "../lib/auth/tenantSelection";
+import { clearAllDashCache } from "../lib/format/dashCache";
+import { applyTenantToSearchParams } from "../lib/tenantScopeConstants";
 import { sidebarYears } from "../lib/years";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
@@ -165,12 +168,14 @@ export default function Sidebar() {
         params.delete("productLine");
         params.delete("priceGroup");
         params.delete("line");
-        if (nextId === "all") {
-          params.delete("tenant");
-          params.delete("_tenant");
-        } else {
-          params.set("tenant", nextId);
-        }
+        const switched = await switchSessionTenant({
+          nextId: nextId,
+          isMaster: isMaster,
+          updateSession: updateSession,
+        });
+        if (!switched.ok) return;
+        clearAllDashCache();
+        applyTenantToSearchParams(params, switched.urlTenant);
         const qs = params.toString();
         router.replace(`${pathname}${qs ? "?" + qs : ""}`);
         router.refresh();
@@ -178,7 +183,7 @@ export default function Sidebar() {
         setTenantPending(false);
       }
     },
-    [selectedFilterTenantId, tenantPending, searchParams, pathname, router]
+    [selectedFilterTenantId, tenantPending, searchParams, pathname, router, isMaster, updateSession]
   );
 
   const buildHref = useCallback(

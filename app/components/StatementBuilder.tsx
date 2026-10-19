@@ -46,7 +46,9 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const customerLabel = customer || tenantLabelFromSession(data && data.user);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const customerLabel =
+    loadedFor === tenantId ? customer || (!tenantId ? tenantLabelFromSession(data && data.user) : "") : "";
   function layoutHref(extra?: Record<string, string>) {
     return "/api/gl/statements/layout" + querySuffix(new URLSearchParams(extra || {}), tenantId);
   }
@@ -57,6 +59,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
       setError("");
       setNote("");
       setCustomer("");
+      setLoadedFor(null);
       fetch(layoutHref({ kind: kind }))
         .then(function (res) {
           return res.json();
@@ -73,6 +76,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
             const rows = (body.layouts || []) as SavedRow[];
             setLayouts(rows);
             setCustomer((body.customer && body.customer.displayLabel) || "");
+            setLoadedFor(tenantId);
             const active = body.active as SavedRow | null;
             if (active && active.definition) {
               setSelectedId(active.id);

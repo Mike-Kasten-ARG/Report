@@ -5,7 +5,7 @@
  */
 
 import { isUuid } from "../dashboards/ids";
-import { ALL_TENANTS_SELECTION, FORBIDDEN_TENANT } from "../tenantScopeConstants";
+import { ALL_TENANTS_SELECTION, FORBIDDEN_TENANT, SELECT_TENANT_API_PATH } from "../tenantScopeConstants";
 
 export { FORBIDDEN_TENANT, SELECT_TENANT_API_PATH } from "../tenantScopeConstants";
 
@@ -141,4 +141,73 @@ export function sanitizeJwtTenantSelection(
     if (str(ids[i]) === raw) return raw;
   }
   return prev;
+}
+
+export type SwitchSessionTenantUpdate = (payload: {
+  tenantId: string;
+  tenantSelection: string;
+}) => Promise<unknown>;
+
+export type SwitchSessionTenantOk = {
+  ok: true;
+  tenantId: string;
+  tenantSelection: string;
+  /** Empty for Master / "all" so leftover ?tenant= cannot 403 a reload. */
+  urlTenant: string;
+};
+
+export type SwitchSessionTenantDenied = {
+  ok: false;
+  error: string;
+  status: number;
+};
+
+/**
+ * Same path as /login/select-tenant: POST /api/auth/select-tenant, then
+ * session.update({ tenantId, tenantSelection }) before any navigation.
+ * Master URL tenant is stripped; multi-tenant non-Master keeps ?tenant=.
+ */
+export async function switchSessionTenant(opts: {
+  nextId: string;
+  isMaster?: boolean;
+  updateSession: SwitchSessionTenantUpdate;
+  fetchImpl?: typeof fetch;
+}): Promise<SwitchSessionTenantOk | SwitchSessionTenantDenied> {
+  const nextId = str(opts.nextId);
+  if (!nextId) {
+    return { ok: false, error: FORBIDDEN_TENANT, status: 403 };
+  }
+  if (nextId.toLowerCase() === ALL_TENANTS_SELECTION) {
+    return {
+      ok: true,
+      tenantId: "",
+      tenantSelection: ALL_TENANTS_SELECTION,
+      urlTenant: "",
+    };
+  }
+  const fetchFn = opts.fetchImpl || fetch;
+  const res = await fetchFn(SELECT_TENANT_API_PATH, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tenantSelection: nextId }),
+  });
+  const payload = (await res.json().catch(function () {
+    return {};
+  })) as { tenantId?: string; tenantSelection?: string; error?: string };
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: str(payload && payload.error) || FORBIDDEN_TENANT,
+      status: res.status || 403,
+    };
+  }
+  const tenantId = str(payload && payload.tenantId) || nextId;
+  const tenantSelection = str(payload && payload.tenantSelection) || nextId;
+  await opts.updateSession({ tenantId: tenantId, tenantSelection: tenantSelection });
+  return {
+    ok: true,
+    tenantId: tenantId,
+    tenantSelection: tenantSelection,
+    urlTenant: opts.isMaster ? "" : tenantId,
+  };
 }

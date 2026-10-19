@@ -62,6 +62,7 @@ export default function GlBudgetsPage() {
   const [scope, setScope] = useState<GlBudgetScope>(defaultBudgetPrefs().scope);
   const [saving, setSaving] = useState(false);
   const [insufficientData, setInsufficientData] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   async function reload() {
     const res = await fetch("/api/gl/budgets" + querySuffix(new URLSearchParams(), tenantId));
@@ -72,6 +73,8 @@ export default function GlBudgetsPage() {
     setInsufficientData(!!data.insufficientData);
     setPrefsReady(data.prefsReady !== false);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
+    else setCustomer("");
+    setLoadedFor(tenantId);
     if (data.catalog) {
       setCatalog({
         companies: Array.isArray(data.catalog.companies) ? data.catalog.companies : [],
@@ -92,6 +95,7 @@ export default function GlBudgetsPage() {
   useEffect(
     function () {
       setCustomer("");
+      setLoadedFor(null);
       reload()
         .catch(function (e) {
           setError(e && e.message ? String(e.message) : "Failed to load budgets");
@@ -103,7 +107,8 @@ export default function GlBudgetsPage() {
     [tenantId]
   );
 
-  const customerLabel = customer || tenantLabelFromSession(data && data.user);
+  const customerLabel =
+    loadedFor === tenantId ? customer || (!tenantId ? tenantLabelFromSession(data && data.user) : "") : "";
   const companyLabel = customerLabel;
 
   async function onCreate(e: FormEvent) {

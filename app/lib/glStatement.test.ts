@@ -8,11 +8,13 @@ import {
   STATEMENT_MONEY_COLUMNS,
   buildStatement,
   defaultLineIdForGroup,
+  defaultPlLayout,
   finishMoney,
   mappingCatalog,
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
+  plLineNiSign,
   resolveLineId,
   resolveStatementAsOf,
   statementExportColumns,
@@ -316,7 +318,7 @@ test("unmapped debit P&L groups land on other operating and are exposed in Mappi
   assert.equal(built.recon.status, "reconciled");
 });
 
-test("reconciling items roll into net income (prod NI includes OTHCOGS)", function () {
+test("OTHCOGS reconciling items are excluded from net income (prod NI, no double-count)", function () {
   const periods = [
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
@@ -324,7 +326,12 @@ test("reconciling items roll into net income (prod NI includes OTHCOGS)", functi
     period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 60, endBal: 60 }),
   ];
   const open = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
-  assert.ok(Math.abs((open.recon.netIncome || 0) - 66.229) < 0.01);
+  assert.equal(plLineNiSign("exclude-ni"), 0);
+  const niLine = defaultPlLayout().lines.find(function (row) {
+    return row.id === "net-income";
+  });
+  assert.deepEqual(niLine && niLine.sumIds, ["gross-profit", "neg-opex", "other-pl"]);
+  assert.equal(open.recon.netIncome, 60);
   const excluded = open.lines.find(function (row) {
     return row.id === "exclude-ni";
   });

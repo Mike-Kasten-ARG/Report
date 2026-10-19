@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
-import { SELECT_TENANT_API_PATH } from "../lib/auth/tenantSelection";
+import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { clearAllDashCache } from "../lib/format/dashCache";
@@ -68,24 +68,13 @@ export default function TenantSwitcher({
     if (!next || next === selected) return;
     clearAllDashCache();
     const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
-    if (next === ALL_TENANTS_SELECTION) {
-      applyTenantToSearchParams(params, "");
-    } else {
-      const res = await fetch(SELECT_TENANT_API_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenantSelection: next }),
-      });
-      if (!res.ok) return;
-      const payload = await res.json().catch(function () {
-        return {};
-      });
-      await update({
-        tenantId: payload.tenantId || next,
-        tenantSelection: payload.tenantSelection || next,
-      });
-      applyTenantToSearchParams(params, isMaster ? "" : next);
-    }
+    const switched = await switchSessionTenant({
+      nextId: next,
+      isMaster: isMaster,
+      updateSession: update,
+    });
+    if (!switched.ok) return;
+    applyTenantToSearchParams(params, switched.urlTenant);
     const qs = params.toString();
     router.replace(pathname + (qs ? "?" + qs : ""));
     router.refresh();

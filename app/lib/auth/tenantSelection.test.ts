@@ -9,6 +9,7 @@ import {
   matchMembershipTenantSelection,
   requestedSelectTenantValue,
   sanitizeJwtTenantSelection,
+  switchSessionTenant,
   validateSelectTenantRequest,
 } from "./tenantSelection";
 
@@ -74,19 +75,118 @@ test("select-tenant server validation 403s a uuid or tag outside memberships", f
 test("select-tenant route returns Forbidden tenant before any update()", function () {
   const route = read("app/api/auth/select-tenant/route.ts");
   const page = read("app/login/select-tenant/page.tsx");
+  const helper = read("app/lib/auth/tenantSelection.ts");
   assert.equal(SELECT_TENANT_API_PATH, "/api/auth/select-tenant");
   assert.match(route, /validateSelectTenantRequest/);
   assert.match(route, /Forbidden tenant/);
   assert.match(route, /status: 403/);
   assert.doesNotMatch(route, /\.update\(/);
   assert.doesNotMatch(route, /update\(\s*\{/);
-  assert.match(page, /SELECT_TENANT_API_PATH/);
+  assert.match(page, /switchSessionTenant/);
   assert.match(page, /tenantSelection/);
-  const fetchAt = page.indexOf("fetch(SELECT_TENANT_API_PATH");
-  const updateAt = page.indexOf("await update(");
-  assert.ok(fetchAt >= 0, "select-tenant page POSTs the server route");
-  assert.ok(updateAt > fetchAt, "update() runs only after the server route");
-  assert.match(page, /if \(!res\.ok\)/);
+  assert.doesNotMatch(page, /fetch\(SELECT_TENANT_API_PATH/);
+  const switchAt = page.indexOf("switchSessionTenant");
+  const navAt = page.indexOf("router.replace(href)");
+  assert.ok(switchAt >= 0, "select-tenant page uses switchSessionTenant");
+  assert.ok(navAt > switchAt, "navigation runs only after switchSessionTenant");
+  assert.match(page, /if \(!switched\.ok\)/);
+  const postAt = helper.indexOf("fetchFn(SELECT_TENANT_API_PATH");
+  const updateAt = helper.indexOf("await opts.updateSession");
+  assert.ok(postAt >= 0, "helper POSTs the server route");
+  assert.ok(updateAt > postAt, "updateSession runs only after the server route");
+  assert.match(helper, /if \(!res\.ok\)/);
+});
+
+test("switchSessionTenant POSTs select-tenant then updates session before returning", async function () {
+  const calls: Array<{ type: string }> = [];
+  const fetchImpl = async function (url: string | URL | Request, init?: RequestInit) {
+    calls.push({ type: "fetch" });
+    assert.equal(String(url), SELECT_TENANT_API_PATH);
+    assert.equal(init && init.method, "POST");
+    assert.equal(JSON.parse(String(init && init.body)).tenantSelection, YB);
+    return {
+      ok: true,
+      status: 200,
+      json: async function () {
+        return { tenantId: YB, tenantSelection: YB };
+      },
+    } as Response;
+  };
+  const updateSession = async function (payload: { tenantId: string; tenantSelection: string }) {
+    calls.push({ type: "update" });
+    assert.deepEqual(payload, { tenantId: YB, tenantSelection: YB });
+  };
+
+  const master = await switchSessionTenant({
+    nextId: YB,
+    isMaster: true,
+    updateSession: updateSession,
+    fetchImpl: fetchImpl as typeof fetch,
+  });
+  assert.equal(master.ok, true);
+  if (master.ok) {
+    assert.equal(master.tenantId, YB);
+    assert.equal(master.tenantSelection, YB);
+    assert.equal(master.urlTenant, "", "Master strips ?tenant=");
+  }
+  assert.deepEqual(
+    calls.map(function (c) {
+      return c.type;
+    }),
+    ["fetch", "update"]
+  );
+
+  calls.length = 0;
+  const member = await switchSessionTenant({
+    nextId: YB,
+    isMaster: false,
+    updateSession: updateSession,
+    fetchImpl: fetchImpl as typeof fetch,
+  });
+  assert.equal(member.ok, true);
+  if (member.ok) {
+    assert.equal(member.urlTenant, YB, "non-Master keeps ?tenant=");
+  }
+
+  calls.length = 0;
+  const deniedFetch = async function () {
+    calls.push({ type: "fetch" });
+    return {
+      ok: false,
+      status: 403,
+      json: async function () {
+        return { error: FORBIDDEN_TENANT };
+      },
+    } as Response;
+  };
+  const denied = await switchSessionTenant({
+    nextId: YB,
+    isMaster: true,
+    updateSession: updateSession,
+    fetchImpl: deniedFetch as typeof fetch,
+  });
+  assert.equal(denied.ok, false);
+  assert.deepEqual(
+    calls.map(function (c) {
+      return c.type;
+    }),
+    ["fetch"],
+    "403 does not call updateSession"
+  );
+
+  calls.length = 0;
+  const all = await switchSessionTenant({
+    nextId: "all",
+    isMaster: false,
+    updateSession: updateSession,
+    fetchImpl: fetchImpl as typeof fetch,
+  });
+  assert.equal(all.ok, true);
+  if (all.ok) {
+    assert.equal(all.urlTenant, "");
+    assert.equal(all.tenantSelection, "all");
+  }
+  assert.equal(calls.length, 0, "all does not POST or update");
 });
 
 test("jwt update ignores tenantSelection that is not all or a membership uuid", function () {

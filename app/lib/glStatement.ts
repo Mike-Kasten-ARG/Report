@@ -423,7 +423,7 @@ export function defaultPlLayout(): StatementLayout {
         sectionId: "other",
         groupCodes: ["OTHCOGS"],
       }),
-      total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl", "exclude-ni"]),
+      total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl"]),
     ],
   };
 }
@@ -573,7 +573,7 @@ function catchAllId(kind: StatementKind, statement: string, groupCode: string) {
 
 export function plLineNiSign(lineId: string): 1 | -1 | 0 {
   const id = String(lineId || "");
-  if (id === "exclude-ni") return 1;
+  if (id === "exclude-ni") return 0;
   const expense = [
     "cogs",
     "freight-in",
