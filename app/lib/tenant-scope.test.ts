@@ -1364,28 +1364,34 @@ test("internal owner with no memberships is 403, not JWT tenant-wide", async fun
   }
 });
 
-test("dashboards and sidebar render the product-exclusion note from the API payload", function () {
-  const files = [
-    "app/components/ProductExclusionNote.tsx",
-    "app/components/Sidebar.tsx",
+test("dashboards render exactly one product-exclusion note; sidebar does not", function () {
+  const pages = [
     "app/ar-ap-dash/open/page.tsx",
     "app/invoice-dash/overview/page.tsx",
     "app/components/CollectionsAgingCards.tsx",
+  ];
+  const note = readFileSync("app/components/ProductExclusionNote.tsx", "utf8");
+  assert.match(note, /excluded: no /);
+  assert.match(note, /data-testid="product-exclusion-note"/);
+
+  const sidebar = readFileSync("app/components/Sidebar.tsx", "utf8");
+  assert.equal(sidebar.indexOf("ProductExclusionNote"), -1);
+  assert.equal(sidebar.indexOf("excludedTenants"), -1);
+
+  for (let i = 0; i < pages.length; i++) {
+    const src = readFileSync(pages[i], "utf8");
+    const renders = src.match(/<ProductExclusionNote\b/g);
+    assert.equal(renders && renders.length, 1, pages[i] + " must render exactly one note");
+    assert.match(src, /excludedTenants/);
+  }
+
+  const apis = [
     "app/api/kpis/route.ts",
     "app/api/ar/open/route.ts",
     "app/api/filters/route.ts",
     "app/api/collections/aging/route.ts",
   ];
-  for (let i = 0; i < files.length; i++) {
-    const src = readFileSync(files[i], "utf8");
-    if (files[i] === "app/components/ProductExclusionNote.tsx") {
-      assert.match(src, /excluded: no /);
-      assert.match(src, /data-testid="product-exclusion-note"/);
-    } else if (files[i].indexOf("app/api/") === 0) {
-      assert.match(src, /withProductExclusions/);
-    } else {
-      assert.match(src, /ProductExclusionNote/);
-      assert.match(src, /excludedTenants/);
-    }
+  for (let i = 0; i < apis.length; i++) {
+    assert.match(readFileSync(apis[i], "utf8"), /withProductExclusions/);
   }
 });

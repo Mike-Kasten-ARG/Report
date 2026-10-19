@@ -7,7 +7,6 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import AskMike from "./AskMike";
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
-import ProductExclusionNote from "./ProductExclusionNote";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
@@ -106,9 +105,6 @@ export default function Sidebar() {
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
   const [tenantsLoaded, setTenantsLoaded] = useState(false);
   const [tenantPending, setTenantPending] = useState(false);
-  const [excludedTenants, setExcludedTenants] = useState<
-    Array<{ name?: string; tag?: string; productLabel?: string; note?: string }>
-  >([]);
   const [groupDefaultHrefs, setGroupDefaultHrefs] = useState<Record<string, string>>({});
 
   const selectedYear = searchParams.get("year") || "all";
@@ -366,7 +362,6 @@ export default function Sidebar() {
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
           setSalesmanUserTypeFromApi(d.salesmanUserType ? String(d.salesmanUserType) : null);
           setSalesmanAssignedFromApi(Array.isArray(d.salesmanAssignedCodes) ? d.salesmanAssignedCodes : []);
-          setExcludedTenants(Array.isArray(d.excludedTenants) ? d.excludedTenants : []);
           setSalesmenCatalogTenant(requestTenant);
         })
         .catch(() => {});
@@ -477,11 +472,6 @@ export default function Sidebar() {
           <AskMikeAdminEntry variant="nav" visible className="mt-2" collapsed={!showLabels} />
         ) : null}
       </div>
-      {showLabels ? (
-        <div className="px-3 pb-1">
-          <ProductExclusionNote exclusions={excludedTenants} />
-        </div>
-      ) : null}
       <SidebarFilters
         collapsed={!showLabels}
         tenants={tenantOptions}
