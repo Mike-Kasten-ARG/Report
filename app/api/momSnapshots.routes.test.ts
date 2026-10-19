@@ -10,7 +10,6 @@ import { parseYearMonth } from "../lib/parseYearMonth";
 import { setTenantScopeReadersForTests } from "../lib/tenant-scope";
 import { currentMonthKey, parseMonthKey } from "../lib/mom/clock";
 import { dashboardPayload } from "../lib/mom/payload";
-import { MOM_LOCKED_REASON } from "../lib/mom/scope";
 import {
   installOpenAiFallbackFetch,
   readHandlerResponse,
@@ -24,6 +23,7 @@ const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const CPG = { id: CPG_ID, tag: "cpg", name: "CPG" };
 const BF = { id: BF_ID, tag: "bf", name: "BF" };
 
+const MOM_LOCKED_REASON = "Not available for your access level";
 const FOREIGN_CUSTOMER = "Other Rep Customer";
 const OWN_CUSTOMER = "My Book Customer";
 const FOREIGN_VENDOR = "Acme Vendor Co";
