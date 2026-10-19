@@ -39,6 +39,26 @@ function filtersFailedResponse(err: unknown) {
   return NextResponse.json({ error: FILTERS_FAILED }, { status: 500 });
 }
 
+function filterListWindow(
+  request: Request,
+  parsed: { startDate: string; endDate: string }
+): { startDate: string | null; endDate: string | null } {
+  let search: URLSearchParams;
+  try {
+    search = new URL(request.url).searchParams;
+  } catch {
+    return { startDate: null, endDate: null };
+  }
+  const yearRaw = search.get("year");
+  const yearParsed = yearRaw ? parseInt(yearRaw, 10) : NaN;
+  const hasYear = Number.isInteger(yearParsed) && yearParsed >= 1900 && yearParsed <= 2100;
+  const hasRange = !!(search.get("from") && search.get("to"));
+  if (hasYear || hasRange) {
+    return { startDate: parsed.startDate, endDate: parsed.endDate };
+  }
+  return { startDate: null, endDate: null };
+}
+
 async function masterWithoutTenant() {
   const session = await getAuthSession();
   const user = session && session.user;
@@ -58,7 +78,12 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const sql = scopedSql(getSql() as any);
     const salesmanScope = querySalesmanScope(scope);
-    const { startDate, endDate } = parseYearMonth(request, undefined, salesmanScope);
+    const parsed = parseYearMonth(request, undefined, salesmanScope);
+    // Sidebar fires bare /api/filters when year/month are "all". parseYearMonth
+    // then applies the 3-year YoY window, and the salesman EXISTS + DISTINCT
+    // scan 500s for restricted combined/single books. No year/month/from/to →
+    // null dates so the SQL `::date IS NULL` short-circuit keeps chrome 200.
+    const { startDate, endDate } = filterListWindow(request, parsed);
 
     const [salesmen, branches, productLines, priceGroups] = await Promise.all([
       sql`
