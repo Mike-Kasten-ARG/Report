@@ -1097,6 +1097,16 @@ export async function resolveTenantScope(
   session: SessionTenant | TenantScopeSession,
   requestedTenantId?: string | null
 ): Promise<TenantScope> {
+  const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenant");
+  return runWithActiveTenantRequestCache(function () {
+    return resolveTenantScopeInner(session, requestedTenantId);
+  });
+}
+
+async function resolveTenantScopeInner(
+  session: SessionTenant | TenantScopeSession,
+  requestedTenantId?: string | null
+): Promise<TenantScope> {
   const scoped: TenantScopeSession = {
     userId: str(session.userId),
     username: str(session.username),
@@ -1112,6 +1122,14 @@ export async function resolveTenantScope(
     slsmanCodes: session.slsmanCodes,
     forbidJwtTenantFallback: !!(session as TenantScopeSession).forbidJwtTenantFallback,
   };
+
+  if (scoped.tenantId && !scoped.forbidJwtTenantFallback) {
+    const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
+    const live = await lookupActiveSessionTenant(scoped.tenantId);
+    if (!live) {
+      throw new TenantAuthError(403, "Select a tenant");
+    }
+  }
 
   const demo = sessionLooksDemo(scoped);
   if (demo || scoped.isMaster) {

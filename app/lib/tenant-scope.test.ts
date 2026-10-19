@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
   FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
@@ -183,82 +184,121 @@ test("combined scope after a deleted tenant is the remaining memberships", async
   );
 });
 
+function assertSelectTenant(e: unknown) {
+  return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+}
+
+async function assertDeadLiveSession(opts: { tenantId: string; tag: string; memberships: { id: string; tag: string; name: string }[]; isMaster?: boolean }) {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return opts.memberships;
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const live = session({
+    isMaster: !!opts.isMaster,
+    tenantId: opts.tenantId,
+    tenantCompanyTag: opts.tag,
+    tenantName: opts.tag.toUpperCase(),
+    tenantSelection: opts.tenantId,
+    allowedTenantIds: [opts.tenantId].concat(
+      opts.memberships.map(function (row) {
+        return row.id;
+      })
+    ),
+  });
+  await assert.rejects(function () { return resolveTenantScope(live); }, assertSelectTenant);
+  await assert.rejects(
+    function () {
+      return resolveTenantScope(session({ isMaster: true, tenantId: opts.tenantId, tenantCompanyTag: opts.tag }));
+    },
+    assertSelectTenant
+  );
+  setSessionAuthForTests(async function () {
+    return { user: live };
+  });
+  await assert.rejects(function () { return loadSessionTenant(); }, assertSelectTenant);
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "master",
+        isMaster: true,
+        tenantId: opts.tenantId,
+        tenantCompanyTag: opts.tag,
+        tenantName: opts.tag.toUpperCase(),
+        allowedTenantIds: [opts.tenantId],
+      },
+    };
+  });
+  await assert.rejects(function () { return loadSessionTenant(); }, assertSelectTenant);
+}
+
 test("live session whose only tenant was deleted is treated as no tenant", async function () {
   await runWithFindActiveTenantForTests(
     async function () {
       return null;
     },
     async function () {
-      setTenantScopeReadersForTests({
-        memberships: async function () {
-          return [];
-        },
-        salesmanScopes: async function () {
-          return [];
-        },
-        scopeReadable: async function () {
-          return true;
-        },
-      });
-      const live = session({
-        tenantId: CPG_ID,
-        tenantCompanyTag: "cpg",
-        tenantName: "CPG",
-        tenantSelection: CPG_ID,
-        allowedTenantIds: [CPG_ID],
-      });
-      await assert.rejects(
-        function () {
-          return resolveTenantScope(live);
-        },
-        function (e: unknown) {
-          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-        }
-      );
-      await assert.rejects(
-        function () {
-          return resolveTenantScope(session({ isMaster: true, tenantId: CPG_ID, tenantCompanyTag: "cpg" }));
-        },
-        function (e: unknown) {
-          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-        }
-      );
-
-      setSessionAuthForTests(async function () {
-        return { user: live };
-      });
-      await assert.rejects(
-        function () {
-          return loadSessionTenant();
-        },
-        function (e: unknown) {
-          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-        }
-      );
-
-      setSessionAuthForTests(async function () {
-        return {
-          user: {
-            userId: USER_ID,
-            username: "master",
-            isMaster: true,
-            tenantId: CPG_ID,
-            tenantCompanyTag: "cpg",
-            tenantName: "CPG",
-            allowedTenantIds: [CPG_ID],
-          },
-        };
-      });
-      await assert.rejects(
-        function () {
-          return loadSessionTenant();
-        },
-        function (e: unknown) {
-          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-        }
-      );
+      await assertDeadLiveSession({ tenantId: CPG_ID, tag: "cpg", memberships: [] });
     }
   );
+});
+
+test("live session whose only tenant was deactivated is treated as no tenant", async function () {
+  await runWithFindActiveTenantForTests(
+    async function () {
+      return null;
+    },
+    async function () {
+      await assertDeadLiveSession({ tenantId: CPG_ID, tag: "cpg", memberships: [] });
+    }
+  );
+});
+
+test("live session on a deactivated tenant is 403 even when other memberships remain", async function () {
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      if (tenantId === CPG_ID) return null;
+      return { id: tenantId, name: tenantId, slug: null, company_tag: tenantId, active: true };
+    },
+    async function () {
+      await assertDeadLiveSession({
+        tenantId: CPG_ID,
+        tag: "cpg",
+        memberships: [BF],
+      });
+    }
+  );
+});
+
+test("live session on a deleted tenant is 403 even when other memberships remain", async function () {
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      if (tenantId === CPG_ID) return null;
+      return { id: tenantId, name: tenantId, slug: null, company_tag: tenantId, active: true };
+    },
+    async function () {
+      await assertDeadLiveSession({
+        tenantId: CPG_ID,
+        tag: "cpg",
+        memberships: [BF],
+      });
+    }
+  );
+});
+
+test("session tenant lookup is a single active + deleted_at IS NULL indexed read", function () {
+  const src = readFileSync(new URL("./auth/activeSessionTenant.ts", import.meta.url), "utf8");
+  assert.match(src, /AND active IS TRUE/);
+  assert.match(src, /AND deleted_at IS NULL/);
+  assert.match(src, /WHERE id = \$\{id\}::uuid/);
+  assert.match(src, /runWithActiveTenantRequestCache/);
 });
 
 test("tamper: out-of-access uuid or tag throws 403 Tenant is not in your memberships", async function () {

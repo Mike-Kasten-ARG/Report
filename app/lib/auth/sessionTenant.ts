@@ -432,6 +432,13 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
 
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
+  const { runWithActiveTenantRequestCache } = await import("./activeSessionTenant");
+  return runWithActiveTenantRequestCache(function () {
+    return loadSessionTenantInner();
+  });
+}
+
+async function loadSessionTenantInner(): Promise<SessionTenant> {
   const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
