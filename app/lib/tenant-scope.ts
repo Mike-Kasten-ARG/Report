@@ -393,20 +393,51 @@ export function findAccessibleTenant(tenants: TenantRef[], requested: string | n
   return null;
 }
 
-export function tenantTokensFromUnknown(value: unknown): string[] {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
-  const rec = value as Record<string, unknown>;
+function pushTenantToken(out: string[], value: unknown): void {
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) pushTenantToken(out, value[i]);
+    return;
+  }
+  const raw = str(value);
+  if (raw) out.push(raw);
+}
+
+/** Distinct selector strings, case-insensitive. More than one → 403, never first-wins. */
+export function uniqueTenantSelectorTokens(tokens: string[]): string[] {
   const out: string[] = [];
   const seen: Record<string, boolean> = {};
-  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
-    const raw = str(rec[TENANT_REQUEST_PARAM_KEYS[i]]);
+  for (let i = 0; i < tokens.length; i++) {
+    const raw = str(tokens[i]);
     if (!raw) continue;
     const key = raw.toLowerCase();
     if (seen[key]) continue;
     seen[key] = true;
     out.push(raw);
   }
+  if (out.length > 1) {
+    throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+  }
   return out;
+}
+
+export function collectSearchTenantTokens(search: URLSearchParams | null | undefined): string[] {
+  if (!search) return [];
+  const out: string[] = [];
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    const all = search.getAll(TENANT_REQUEST_PARAM_KEYS[i]);
+    for (let j = 0; j < all.length; j++) pushTenantToken(out, all[j]);
+  }
+  return out;
+}
+
+export function tenantTokensFromUnknown(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const rec = value as Record<string, unknown>;
+  const out: string[] = [];
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    pushTenantToken(out, rec[TENANT_REQUEST_PARAM_KEYS[i]]);
+  }
+  return uniqueTenantSelectorTokens(out);
 }
 
 export function requestTenantTokens(request: Request): string[] {
@@ -416,25 +447,23 @@ export function requestTenantTokens(request: Request): string[] {
   } catch {
     return [];
   }
-  return tenantTokensFromUnknown(Object.fromEntries(search.entries()));
+  return uniqueTenantSelectorTokens(collectSearchTenantTokens(search));
 }
 
 export function requestedTenantFromSearch(search: URLSearchParams | null | undefined): string | null {
   if (!search) return null;
-  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
-    const raw = str(search.get(TENANT_REQUEST_PARAM_KEYS[i]));
-    if (!raw) continue;
-    if (raw.toLowerCase() === ALL_TENANTS_SELECTION) return null;
-    return raw;
-  }
-  return null;
+  const tokens = uniqueTenantSelectorTokens(collectSearchTenantTokens(search));
+  if (!tokens.length) return null;
+  if (tokens[0].toLowerCase() === ALL_TENANTS_SELECTION) return null;
+  return tokens[0];
 }
 
 export function requestedTenantFromRequest(request: Request | null | undefined): string | null {
   if (!request) return null;
   try {
     return requestedTenantFromSearch(new URL(request.url).searchParams);
-  } catch {
+  } catch (e) {
+    if (e instanceof TenantAuthError) throw e;
     return null;
   }
 }
@@ -615,7 +644,8 @@ export async function assertTenantTokenList(
   session: SessionTenant | TenantScopeSession,
   tokens: string[]
 ): Promise<void> {
-  if (!tokens.length) return;
+  const unique = uniqueTenantSelectorTokens(tokens);
+  if (!unique.length) return;
   const scoped: TenantScopeSession = {
     userId: str(session.userId),
     username: str(session.username),
@@ -629,7 +659,7 @@ export async function assertTenantTokenList(
     tenantSelection: (session as TenantScopeSession).tenantSelection,
   };
   const accessible = await loadAccessibleTenants(scoped);
-  assertTokensInAccess(accessible, tokens);
+  assertTokensInAccess(accessible, unique);
 }
 
 export async function assertRequestTenantParams(

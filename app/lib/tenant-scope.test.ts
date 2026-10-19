@@ -7,7 +7,9 @@ import {
   nteTenantInSql,
   querySalesmanScope,
   requestedTenantFromRequest,
+  requestTenantTokens,
   requireApiTenantScope,
+  tenantTokensFromUnknown,
   requireSingleTenantScope,
   resolveTenantScope,
   salesmanPredicateSql,
@@ -405,6 +407,55 @@ test("findAccessibleTenant and requestedTenantFromRequest accept uuid or tag", f
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=bf")), "bf");
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "_tenant=" + YB_ID)), YB_ID);
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=all")), null);
+});
+
+test("repeated tenant selector params 403 unless the values are identical", function () {
+  assert.deepEqual(requestTenantTokens(req("/api/kpis", "tenant=cpg&tenant=cpg")), ["cpg"]);
+  assert.deepEqual(requestTenantTokens(req("/api/kpis", "tenant=CPG&tenant=cpg")), ["CPG"]);
+  assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=cpg&companyTag=cpg")), "cpg");
+  assert.throws(
+    function () {
+      requestTenantTokens(req("/api/kpis", "tenant=cpg&tenant=ws"));
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
+      return true;
+    }
+  );
+  assert.throws(
+    function () {
+      requestTenantTokens(req("/api/kpis", "tenant=cpg&tenant=bf"));
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      return true;
+    }
+  );
+  const keys = ["tenant", "tenantId", "companyTag", "_tenant"];
+  for (let i = 0; i < keys.length; i++) {
+    assert.throws(
+      function () {
+        requestTenantTokens(req("/api/kpis", keys[i] + "=cpg&" + keys[i] + "=ws"));
+      },
+      TenantAuthError
+    );
+  }
+  assert.throws(
+    function () {
+      requestedTenantFromRequest(req("/api/kpis", "tenant=cpg&tenantId=" + YB_ID));
+    },
+    TenantAuthError
+  );
+  assert.throws(
+    function () {
+      tenantTokensFromUnknown({ tenant: "cpg", companyTag: "aa" });
+    },
+    TenantAuthError
+  );
+  assert.deepEqual(tenantTokensFromUnknown({ tenant: "cpg", tenantId: "cpg" }), ["cpg"]);
 });
 
 test("no ?tenant= falls back to jwt tenantSelection as single-tenant CPG", async function () {
