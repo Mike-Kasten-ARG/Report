@@ -52,7 +52,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const extra = process.argv.slice(2);
   const result = spawnSync(
     "npx",
-    ["--yes", "tsx", "--test", "--experimental-test-module-mocks"].concat(files, extra),
+    ["--yes", "tsx@4.19.2", "--test", "--experimental-test-module-mocks"].concat(files, extra),
     { stdio: "inherit", cwd: root }
   );
   process.exit(result.status == null ? 1 : result.status);
