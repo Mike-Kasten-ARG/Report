@@ -1,0 +1,205 @@
+/**
+ * B12: AR/AP MoM snapshots on TenantScope.
+ * Combined GET = sum of singles (cpg+bf). Single-tenant payload unchanged.
+ * POST stays pick-one-tenant.
+ */
+import assert from "node:assert/strict";
+import { after, afterEach, mock, test } from "node:test";
+import { setSessionAuthForTests } from "../lib/auth/sessionTenant";
+import { freezeArKpis } from "../lib/mom/freeze";
+import type { MomSnapshotRow } from "../lib/mom/types";
+import { PICK_ONE_TENANT, setTenantScopeReadersForTests } from "../lib/tenant-scope";
+
+const CPG_ID = "11111111-1111-1111-1111-111111111111";
+const BF_ID = "22222222-2222-2222-2222-222222222222";
+const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const CPG = { id: CPG_ID, tag: "cpg", name: "CPG" };
+const BF = { id: BF_ID, tag: "bf", name: "BF" };
+
+const snapshotsByTenant: Record<string, MomSnapshotRow[]> = {};
+const listCalls: string[] = [];
+
+function snap(tenantId: string, monthKey: string, balance: number, overdueAmt: number): MomSnapshotRow {
+  return {
+    id: tenantId + ":" + monthKey,
+    tenantId: tenantId,
+    section: "ar",
+    monthKey: monthKey,
+    capturedAt: "2026-04-01T00:00:00.000Z",
+    captureKind: "auto",
+    asOf: null,
+    hasPreview: false,
+    kpis: freezeArKpis(
+      {
+        kpis: {
+          balance: balance,
+          invoices: 2,
+          discount: 0,
+          overdueInvoices: 1,
+          overdueAmt: overdueAmt,
+          overduePct: balance ? (overdueAmt / balance) * 100 : 0,
+        },
+        overdue: [{ name: tenantId === CPG_ID ? "CPG Co" : "BF Co", total: overdueAmt }],
+      },
+      { kpis: { invoices: 4, paid: balance, onTimePct: tenantId === CPG_ID ? 50 : 100, discount: 0, dpo: 10 } }
+    ),
+  };
+}
+
+mock.module(new URL("../lib/mom/store.ts", import.meta.url).href, {
+  namedExports: {
+    listMomSnapshots: async function (tenantId: string) {
+      listCalls.push(tenantId);
+      return (snapshotsByTenant[tenantId] || []).slice();
+    },
+    getMomPreviewSvg: async function () {
+      return null;
+    },
+    getMomSnapshot: async function () {
+      return null;
+    },
+    insertMomSnapshot: async function () {
+      return { inserted: false, row: null };
+    },
+  },
+});
+
+function session(partial?: Record<string, unknown>) {
+  return {
+    userId: USER_ID,
+    username: "pat",
+    isMaster: false,
+    forceDemo: false,
+    tenantId: CPG_ID,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: "all",
+    allowedTenantIds: [CPG_ID, BF_ID],
+    allowedTabs: null,
+    allowedProducts: ["bi"],
+    userType: "tenant_admin",
+    slsmanCodes: [],
+    salesmanScope: { mode: "unrestricted" as const, userType: "tenant_admin" as const, assignedCodes: [] },
+    ...partial,
+  };
+}
+
+function installReaders(salesmanRows: Array<{ userId: string; tenantId: string; userType: "tenant_admin" | "salesman"; slsmanCodes: string[] }> = []) {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return salesmanRows.slice();
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+  });
+}
+
+function useSession(user: ReturnType<typeof session>) {
+  setSessionAuthForTests(async function () {
+    return { user: user };
+  });
+}
+
+function req(path: string, query = "", init?: RequestInit) {
+  return new Request("http://local.test" + path + (query ? "?" + query : ""), init);
+}
+
+function card(data: any, key: string): number | null {
+  const cards = data && data.selected && data.selected.kpis && data.selected.kpis.cards ? data.selected.kpis.cards : [];
+  for (let i = 0; i < cards.length; i++) {
+    if (cards[i].key === key) return cards[i].value;
+  }
+  return null;
+}
+
+afterEach(function () {
+  setTenantScopeReadersForTests(null);
+  setSessionAuthForTests(null);
+  listCalls.length = 0;
+  snapshotsByTenant[CPG_ID] = [snap(CPG_ID, "2026-04", 100, 40)];
+  snapshotsByTenant[BF_ID] = [snap(BF_ID, "2026-04", 50, 10)];
+});
+
+after(function () {
+  setTenantScopeReadersForTests(null);
+  setSessionAuthForTests(null);
+});
+
+snapshotsByTenant[CPG_ID] = [snap(CPG_ID, "2026-04", 100, 40)];
+snapshotsByTenant[BF_ID] = [snap(BF_ID, "2026-04", 50, 10)];
+
+test("combined AR MoM GET equals the sum of CPG and BF singles", async function () {
+  installReaders();
+  useSession(session());
+  const route = await import("./snapshots/route");
+  const combinedRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04"));
+  assert.equal(combinedRes.status, 200);
+  const combined = await combinedRes.json();
+  assert.equal(combined.combined, true);
+  assert.equal(combined.canBackfill, false);
+  assert.equal(card(combined, "openBalance"), 150);
+  assert.equal(card(combined, "overdueAmt"), 50);
+  assert.equal(card(combined, "overduePct"), (50 / 150) * 100);
+  assert.ok(listCalls.indexOf(CPG_ID) >= 0);
+  assert.ok(listCalls.indexOf(BF_ID) >= 0);
+
+  listCalls.length = 0;
+  useSession(session({ tenantSelection: "cpg" }));
+  const cpgRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=cpg"));
+  const cpg = await cpgRes.json();
+  assert.equal(cpgRes.status, 200);
+  assert.equal(cpg.combined, undefined);
+  assert.equal(card(cpg, "openBalance"), 100);
+  assert.equal(card(cpg, "overduePct"), 40);
+  assert.equal(cpg.selected.tenantId, CPG_ID);
+  assert.equal(cpg.selected.kpis.highlights[0].tenant, undefined);
+
+  useSession(session({ tenantSelection: "bf" }));
+  const bfRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=bf"));
+  const bf = await bfRes.json();
+  assert.equal(card(bf, "openBalance"), 50);
+  assert.equal(card(combined, "openBalance"), card(cpg, "openBalance") + card(bf, "openBalance"));
+  assert.equal(card(combined, "overdueAmt"), card(cpg, "overdueAmt") + card(bf, "overdueAmt"));
+});
+
+test("combined MoM POST stays Pick one tenant", async function () {
+  installReaders();
+  useSession(session());
+  const route = await import("./snapshots/route");
+  const res = await route.POST(req("/api/mom/snapshots", "section=ar"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ section: "ar" }),
+  });
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.equal(body.error, PICK_ONE_TENANT);
+});
+
+test("restricted salesman still fans out MoM reads across membership tenants", async function () {
+  installReaders([
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+  ]);
+  useSession(
+    session({
+      userType: "salesman",
+      slsmanCodes: ["CT"],
+      salesmanScope: { mode: "restricted" as const, userType: "salesman" as const, assignedCodes: ["CT"] },
+    })
+  );
+  const route = await import("./snapshots/route");
+  const res = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04"));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.combined, true);
+  assert.equal(card(body, "openBalance"), 150);
+  assert.ok(listCalls.indexOf(CPG_ID) >= 0);
+  assert.ok(listCalls.indexOf(BF_ID) >= 0);
+});

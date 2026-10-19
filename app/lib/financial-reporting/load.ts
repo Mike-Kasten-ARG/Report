@@ -8,18 +8,32 @@ import { loadGlPeriods, periodsForCombinedView, type GlPeriod } from "../glLib";
 import type { GlLoadScope } from "../glScope";
 import { buildStatement, emptyMapping, periodYear, type StatementMapping } from "../glStatement";
 import { applyCashFlowLayout, type StatementLayoutDefinition, type StatementLayoutKind } from "../glStatementLayout";
+import { resolveCombinedStatementLayout } from "../glStatementLayoutCombined";
 import { loadActiveStatementLayout } from "../glStatement/store";
 import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
 import { parseStatementScope, resolveStatementScope } from "../glStatementScope";
 import { catalogReportingPeriods, consolidatedReportScope, resolveReportingPeriod } from "./period";
 import type { FinancialReportingPackage, FinancialReportScope, ReportingPeriod, ReportingPeriodQuery } from "./types";
 
-async function loadMapping(tenantId: string | null | undefined, kind: StatementLayoutKind): Promise<{
+async function loadMapping(
+  load: GlLoadScope,
+  tenantId: string | null | undefined,
+  kind: StatementLayoutKind
+): Promise<{
   mapping: StatementMapping;
   layoutName: string;
   savedLayout: boolean;
   layout?: StatementLayoutDefinition;
 }> {
+  if (load.mode === "combined" && load.tenantIds.length > 1) {
+    const merged = await resolveCombinedStatementLayout({ tenantIds: load.tenantIds, kind: kind });
+    return {
+      mapping: merged.mapping,
+      layoutName: merged.layoutName,
+      savedLayout: merged.saved,
+      layout: merged.layout,
+    };
+  }
   if (!tenantId) return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
   try {
     const saved = await loadActiveStatementLayout(tenantId, kind);
@@ -110,9 +124,9 @@ export async function loadFinancialReportingPackage(opts: {
     kind: scoped.scope.kind,
     branch: scoped.scope.branch || "",
   };
-  const plMap = await loadMapping(opts.tenantId, "pl");
-  const bsMap = await loadMapping(opts.tenantId, "bs");
-  const cfMap = await loadMapping(opts.tenantId, "cf");
+  const plMap = await loadMapping(opts.load, opts.tenantId, "pl");
+  const bsMap = await loadMapping(opts.load, opts.tenantId, "bs");
+  const cfMap = await loadMapping(opts.load, opts.tenantId, "cf");
 
   const plBuilt = buildStatement({
     kind: "pl",

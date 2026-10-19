@@ -17,6 +17,8 @@ import { formatDelta, formatMomValue } from "../lib/mom/format";
 import { monthLabel } from "../lib/mom/clock";
 import { formatDate } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
+import { combinedChartLabel } from "../lib/combinedChartLabel";
+import { querySuffix } from "../lib/auth/tenantFilter";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -35,6 +37,8 @@ type DashboardResponse = {
   prior: MomSnapshotRow | null;
   trend: MomTrendSeries[];
   canBackfill: boolean;
+  combined?: boolean;
+  missingSnapshotTenants?: string[];
   error?: string;
 };
 
@@ -67,7 +71,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     params.set("section", section);
     const useMonth = nextMonth != null ? nextMonth : month;
     if (useMonth) params.set("month", useMonth);
-    fetch("/api/mom/snapshots?" + params.toString())
+    fetch("/api/mom/snapshots" + querySuffix(params, tenantId || undefined))
       .then(function (r) {
         return r.json();
       })
@@ -100,7 +104,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     setWorking(true);
     setError(null);
     try {
-      const res = await fetch("/api/mom/snapshots?section=" + encodeURIComponent(section), {
+      const res = await fetch("/api/mom/snapshots" + querySuffix(new URLSearchParams({ section: section }), tenantId || undefined), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ section: section }),
@@ -142,7 +146,11 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
   }
 
   const previewHref = selected
-    ? "/api/mom/snapshots/preview?section=" + encodeURIComponent(section) + "&month=" + encodeURIComponent(selected.monthKey)
+    ? "/api/mom/snapshots/preview" +
+      querySuffix(
+        new URLSearchParams({ section: section, month: selected.monthKey }),
+        tenantId || undefined
+      )
     : "";
 
   return (
@@ -198,6 +206,20 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               </div>
             }
           />
+        </div>
+      ) : null}
+      {data && data.missingSnapshotTenants && data.missingSnapshotTenants.length ? (
+        <div
+          data-testid="mom-missing-tenants"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          Some tenants have no snapshot for this month:{" "}
+          {data.missingSnapshotTenants
+            .map(function (tag) {
+              return String(tag || "").toUpperCase();
+            })
+            .join(", ")}
         </div>
       ) : null}
 
@@ -264,8 +286,8 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                 {selected.kpis.highlights.map(function (row) {
                   return (
-                    <div key={row.name} className="bg-m-card rounded-lg p-4 border border-m-border">
-                      <p className="text-sm text-m-text-muted truncate">{row.name}</p>
+                    <div key={(row.tenant || "") + ":" + row.name} className="bg-m-card rounded-lg p-4 border border-m-border">
+                      <p className="text-sm text-m-text-muted truncate">{combinedChartLabel(row, row.name)}</p>
                       <p className="text-lg font-semibold text-white mt-1">{formatMomValue(row.value, row.format)}</p>
                     </div>
                   );

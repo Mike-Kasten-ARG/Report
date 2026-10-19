@@ -134,7 +134,13 @@ export type StatementBudgetMeta = {
   state: StatementBudgetState;
   message: string;
   allocated: boolean;
+  /** Combined only: tenant tags with no matching FY budget. */
+  missingBudgetTenants?: string[];
+  missingBudgetBanner?: string | null;
 };
+
+/** Combined only: default catalog, or union of saved layouts by group code. */
+export type StatementLayoutSource = "default" | "union" | "saved";
 
 export type StatementAccountRow = {
   glNum: string;
@@ -179,6 +185,7 @@ export type BuiltStatement = {
   asOf: StatementAsOf;
   layoutName: string;
   savedLayout: boolean;
+  layoutSource?: StatementLayoutSource;
   budget: StatementBudgetMeta;
   sections: StatementLayoutSection[];
   lines: StatementLineRow[];

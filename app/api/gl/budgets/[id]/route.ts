@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromTenant, auditGlBudgetSettingsSave } from "
 import { parseExportFormat, respondTableExport } from "../../../../lib/export";
 import { loadCoaAlignment } from "../../../../lib/glCoaAlign";
 import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../../lib/glScope";
+import { budgetDisplayForTenant } from "../../../../lib/glStatementBudgetCombined";
 import {
   budgetPackageRef,
   compareBudgetVersionLines,
@@ -42,8 +43,9 @@ export async function GET(request: Request, context: RouteContext) {
     const budget = await getGlBudget(scoped.load.tenantIds, id);
     if (!budget) return NextResponse.json({ error: "Budget not found" }, { status: 404 });
     const customer = glScopeCustomer(scoped.scope);
-    const companyTag = customer.companyTag || scoped.load.primaryTag;
-    const display = displayOf(companyTag, customer.name || companyTag);
+    const tenantDisplay = budgetDisplayForTenant(scoped.scope.tenants, budget);
+    const companyTag = tenantDisplay.companyTag || customer.companyTag || scoped.load.primaryTag;
+    const display = displayOf(companyTag, tenantDisplay.name || customer.name || companyTag);
     const all = await listGlBudgets(scoped.load.tenantIds);
     const family = all.filter(function (row) {
       return sameBudgetFamily(row, budget);

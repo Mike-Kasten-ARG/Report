@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../../lib/nav/tabs";
 import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
@@ -8,6 +7,8 @@ import { dashboardPayload } from "../../../lib/mom/payload";
 import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
+import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
+import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -20,22 +21,46 @@ function parseSection(request: Request): MomSection | null {
   return null;
 }
 
+function forbidTab(tenant: { isMaster?: boolean; allowedTabs?: string[] | null } | null, tabId: "ar-ap-dash" | "inventory-dash") {
+  if (
+    !canAccessTab(
+      { isMaster: !!(tenant && tenant.isMaster), allowedTabs: tenant ? tenant.allowedTabs : null },
+      tabId
+    )
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  return null;
+}
+
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const tenant = scoped.tenant;
     const section = parseSection(request);
     if (!section) {
       return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
     }
     const tabId = tabIdForMomSection(section);
-    if (!canAccessTab({ isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs }, tabId)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const forbidden = forbidTab(scoped.tenant, tabId);
+    if (forbidden) return forbidden;
     const url = new URL(request.url);
     const month = String(url.searchParams.get("month") || "").trim();
-    const snapshots = await listMomSnapshots(tenant.tenantId, section);
+    const scope = scoped.scope;
+    if (scope.mode === "combined" && scope.tenants.length > 1) {
+      const parts = await Promise.all(
+        scope.tenants.map(function (tenant) {
+          return listMomSnapshots(tenant.id, section).then(function (snapshots) {
+            return { tag: tenant.tag, tenantId: tenant.id, snapshots: snapshots };
+          });
+        })
+      );
+      const merged = mergeMomSnapshotsForDashboard(parts, section);
+      const missing = merged.missingByMonth[month] || merged.missingByMonth[currentMonthKey()] || [];
+      return NextResponse.json(presentMomDashboard(section, merged.snapshots, month, true, missing));
+    }
+    const tenantId = scope.tenants[0] && scope.tenants[0].id;
+    const snapshots = await listMomSnapshots(tenantId, section);
     const payload = dashboardPayload({
       section: section,
       snapshots: snapshots,
@@ -65,9 +90,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const single = requireSingleTenantScope(scoped.scope);
+    if (!single.ok) return single.response;
     const tenant = scoped.tenant;
+    if (!tenant) return NextResponse.json({ error: "Pick one tenant" }, { status: 400 });
     let section = parseSection(request);
     if (!section) {
       const body = await request.json().catch(function () {
@@ -80,15 +108,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
     }
     const tabId = tabIdForMomSection(section);
-    if (!canAccessTab({ isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs }, tabId)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const forbidden = forbidTab(tenant, tabId);
+    if (forbidden) return forbidden;
     const monthKey = currentMonthKey();
     const result = await captureTenantSection({
       request: request,
-      tenantId: tenant.tenantId,
-      companyTag: tenant.tenantCompanyTag,
-      tenantName: tenant.tenantName,
+      tenantId: scoped.scope.tenants[0].id,
+      companyTag: scoped.scope.tenants[0].tag || tenant.tenantCompanyTag,
+      tenantName: scoped.scope.tenants[0].name || tenant.tenantName,
       section: section,
       monthKey: monthKey,
       captureKind: "backfill",
@@ -118,7 +145,7 @@ export async function POST(request: Request) {
         captureKind: "backfill",
       },
     });
-    const snapshots = await listMomSnapshots(tenant.tenantId, section);
+    const snapshots = await listMomSnapshots(scoped.scope.tenants[0].id, section);
     return NextResponse.json({
       ok: true,
       status: result.status,

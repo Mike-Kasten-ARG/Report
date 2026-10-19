@@ -27,7 +27,7 @@ import {
 import { GL_ALIGN_BANNER } from "./glCopy";
 import { ALL_TENANTS_LABEL } from "./tenantScopeConstants";
 
-export { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
+export { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA, GL_MISSING_BUDGET_BANNER, missingBudgetBanner } from "./glCopy";
 export {
   GL_FORBIDDEN,
   glAllowedTenants,

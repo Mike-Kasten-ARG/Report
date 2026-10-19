@@ -1,6 +1,6 @@
 import { parseFinancialReportScope } from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { listGlBudgetLines, listGlBudgets, type GlBudgetLine } from "app/lib/glBudget";
+import { listGlBudgetLines, listGlBudgets } from "app/lib/glBudget";
 import {
   resolveStatementPeriod,
   statementCalendarAsOf,
@@ -18,15 +18,18 @@ import {
   parseStatementBudgetPick,
   pickStatementBudget,
   type BuiltStatement,
-  type StatementBudgetLine,
   type StatementKind,
   type StatementLayout,
   type StatementMapping,
 } from "./glStatement";
 import { applyCashFlowLayout } from "./glStatementLayout";
 import { parseStatementScope, resolveStatementScope, type ScopedPeriod } from "./glStatementScope";
-import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
+import { loadStatementLayout, loadActiveStatementLayout } from "./glStatement/store";
+import { resolveCombinedStatementLayout } from "./glStatementLayoutCombined";
+import { loadCombinedStatementBudget } from "./glStatementBudgetCombined";
 import { statementAsOfForColumns } from "./glStatementPeriod";
+import type { GlLoadScope } from "./glScope";
+import type { StatementLayoutKind } from "./glStatementLayout";
 
 function scopeFromRequest<T extends ScopedPeriod>(request: Request, periods: T[]) {
   const reportScope = parseFinancialReportScope(new URL(request.url).searchParams);
@@ -63,39 +66,80 @@ async function resolveSavedLayout(opts: {
   } catch {
     mapping = emptyMapping();
   }
-  return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
+  return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout, source: saved ? "saved" as const : "default" as const };
+}
+
+async function resolveLayoutForLoad(opts: {
+  request?: Request;
+  load: GlLoadScope;
+  kind: StatementLayoutKind;
+}) {
+  if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1) {
+    return resolveCombinedStatementLayout({ tenantIds: opts.load.tenantIds, kind: opts.kind });
+  }
+  if (opts.kind === "cf") {
+    try {
+      const layoutId = opts.request
+        ? String(new URL(opts.request.url).searchParams.get("layout") || "").trim()
+        : "";
+      const row = layoutId
+        ? await loadStatementLayout(opts.load.primaryId, layoutId)
+        : await loadActiveStatementLayout(opts.load.primaryId, "cf");
+      if (row && row.kind === "cf") {
+        return {
+          mapping: row.mapping,
+          layout: row.definition,
+          layoutName: row.name,
+          saved: true,
+          source: "saved" as const,
+        };
+      }
+    } catch {
+      /* default CF catalog */
+    }
+    return resolveCombinedStatementLayout({ tenantIds: [], kind: "cf" });
+  }
+  const saved = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.load.primaryId,
+    kind: opts.kind,
+  });
+  return {
+    mapping: saved.mapping,
+    layout: saved.layout,
+    layoutName: saved.layoutName,
+    saved: saved.saved,
+    source: saved.saved ? ("saved" as const) : ("default" as const),
+  };
+}
+
+function withLayoutAndBudget<T extends BuiltStatement>(
+  built: T,
+  layout: { source?: string; saved: boolean; layoutName: string },
+  budget: Awaited<ReturnType<typeof loadCombinedStatementBudget>>
+): T {
+  built.layoutSource = layout.source === "union" || layout.source === "saved" || layout.source === "default" ? layout.source : layout.saved ? "saved" : "default";
+  if (budget.missingBanner || (budget.missingTenants && budget.missingTenants.length)) {
+    built.budget = Object.assign({}, built.budget, {
+      missingBudgetTenants: budget.missingTenants,
+      missingBudgetBanner: budget.missingBanner,
+    });
+  }
+  return built;
 }
 
 /** Best-effort: missing/unreadable gl_budget must not break the statement. */
 async function loadStatementBudget(
-  tenantId: string | string[] | null | undefined,
+  load: GlLoadScope,
   fiscalYear: number,
   pick: string | null | ReturnType<typeof parseStatementBudgetPick>
-): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
-  const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
-  if (!tenantId || (Array.isArray(tenantId) && !tenantId.length)) return empty;
-  try {
-    const budgets = await listGlBudgets(tenantId);
-    const picked = pickStatementBudget(budgets, fiscalYear, pick);
-    if (!picked) return empty;
-    const raw = await listGlBudgetLines(picked.tenantId || (Array.isArray(tenantId) ? tenantId[0] : tenantId), picked.id);
-    const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
-    return {
-      id: picked.id,
-      name: picked.name + versionLabel,
-      lines: raw.map(function (line: GlBudgetLine): StatementBudgetLine {
-        return {
-          glNum: line.glNum,
-          groupCode: line.groupCode,
-          period: line.period,
-          amount: line.amount,
-        };
-      }),
-    };
-  } catch {
-    return empty;
-  }
+) {
+  return loadCombinedStatementBudget(load, fiscalYear, pick);
 }
+
+void pickStatementBudget;
+void listGlBudgets;
+void listGlBudgetLines;
 
 export async function loadBuiltStatement(opts: {
   request: Request;
@@ -109,31 +153,35 @@ export async function loadBuiltStatement(opts: {
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
-  const saved = await resolveSavedLayout({
+  const saved = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: opts.load,
     kind: kind,
   });
   const budget = await loadStatementBudget(
-    opts.load.tenantIds,
+    opts.load,
     asOf.year || fiscal.year || 0,
     parseStatementBudgetPick(url.searchParams)
   );
-  return buildStatement({
-    kind: kind,
-    periods: scoped.periods,
-    year: asOf.year || fiscal.year,
-    month: asOf.period || fiscal.month,
-    mapping: saved.mapping,
-    layout: saved.layout,
-    layoutName: saved.layoutName,
-    savedLayout: saved.saved,
-    scope: scoped.scope,
-    budgetLines: budget.lines,
-    budgetName: budget.name,
-    budgetId: budget.id,
-    catalog: resolved.catalog,
-  });
+  return withLayoutAndBudget(
+    buildStatement({
+      kind: kind,
+      periods: scoped.periods,
+      year: asOf.year || fiscal.year,
+      month: asOf.period || fiscal.month,
+      mapping: saved.mapping,
+      layout: saved.layout,
+      layoutName: saved.layoutName,
+      savedLayout: saved.saved,
+      scope: scoped.scope,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
+      catalog: resolved.catalog,
+    }),
+    saved,
+    budget
+  );
 }
 
 export async function loadStatementPackage(opts: {
@@ -156,64 +204,70 @@ export async function loadStatementPackage(opts: {
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
-  const budget = await loadStatementBudget(opts.load.tenantIds, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
-  const plLayout = await resolveSavedLayout({
+  const budget = await loadStatementBudget(opts.load, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
+  const plLayout = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: opts.load,
     kind: "pl",
   });
-  const bsLayout = await resolveSavedLayout({
+  const bsLayout = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: opts.load,
     kind: "bs",
+  });
+  const cfLayout = await resolveLayoutForLoad({
+    request: opts.request,
+    load: opts.load,
+    kind: "cf",
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
   let cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
-  if (cashFlow && opts.tenantId) {
-    try {
-      const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
-      if (cfSaved && cfSaved.kind === "cf") {
-        cashFlow = applyCashFlowLayout(cashFlow, cfSaved.definition);
-      }
-    } catch {
-      /* keep computed cash flow if layout store is unset */
-    }
+  if (cashFlow && cfLayout.layout) {
+    cashFlow = applyCashFlowLayout(cashFlow, cfLayout.layout);
   }
   return {
     year: year,
     month: month,
     periodCount: scoped.periods.length,
-    pl: buildStatement({
-      kind: "pl",
-      periods: scoped.periods,
-      year: year,
-      month: month,
-      mapping: plLayout.mapping,
-      layout: plLayout.layout,
-      layoutName: plLayout.layoutName,
-      savedLayout: plLayout.saved,
-      scope: scoped.scope,
-      budgetLines: budget.lines,
-      budgetName: budget.name,
-      budgetId: budget.id,
-      catalog: resolved.catalog,
-    }),
-    bs: buildStatement({
-      kind: "bs",
-      periods: scoped.periods,
-      year: year,
-      month: month,
-      mapping: bsLayout.mapping,
-      layout: bsLayout.layout,
-      layoutName: bsLayout.layoutName,
-      savedLayout: bsLayout.saved,
-      scope: scoped.scope,
-      budgetLines: budget.lines,
-      budgetName: budget.name,
-      budgetId: budget.id,
-      catalog: resolved.catalog,
-    }),
+    pl: withLayoutAndBudget(
+      buildStatement({
+        kind: "pl",
+        periods: scoped.periods,
+        year: year,
+        month: month,
+        mapping: plLayout.mapping,
+        layout: plLayout.layout,
+        layoutName: plLayout.layoutName,
+        savedLayout: plLayout.saved,
+        scope: scoped.scope,
+        budgetLines: budget.lines,
+        budgetName: budget.name,
+        budgetId: budget.id,
+        catalog: resolved.catalog,
+      }),
+      plLayout,
+      budget
+    ),
+    bs: withLayoutAndBudget(
+      buildStatement({
+        kind: "bs",
+        periods: scoped.periods,
+        year: year,
+        month: month,
+        mapping: bsLayout.mapping,
+        layout: bsLayout.layout,
+        layoutName: bsLayout.layoutName,
+        savedLayout: bsLayout.saved,
+        scope: scoped.scope,
+        budgetLines: budget.lines,
+        budgetName: budget.name,
+        budgetId: budget.id,
+        catalog: resolved.catalog,
+      }),
+      bsLayout,
+      budget
+    ),
     cashFlow: cashFlow,
   };
 }
@@ -225,9 +279,9 @@ export async function loadStatementMappingPage(opts: {
   kind: StatementKind;
 }) {
   const resolved = await resolveStatementPeriod(opts.request, opts.load);
-  const saved = await resolveSavedLayout({
+  const saved = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: opts.load,
     kind: opts.kind,
   });
   const asOf = statementFiscalAsOf(resolved.period, resolved.query);

@@ -2,3 +2,19 @@
 
 export const GL_ALIGN_BANNER = "GLs do not align please use single tenant";
 export const GL_INSUFFICIENT_DATA = "insufficient data";
+/** Combined budget/actuals: a membership tenant has no matching budget. */
+export const GL_MISSING_BUDGET_BANNER = "Some tenants have no budget";
+
+export function missingBudgetBanner(tags: string[] | null | undefined): string | null {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const list = Array.isArray(tags) ? tags : [];
+  for (let i = 0; i < list.length; i++) {
+    const tag = String(list[i] || "").trim().toUpperCase();
+    if (!tag || seen[tag]) continue;
+    seen[tag] = true;
+    out.push(tag);
+  }
+  if (!out.length) return null;
+  return GL_MISSING_BUDGET_BANNER + ": " + out.join(", ");
+}

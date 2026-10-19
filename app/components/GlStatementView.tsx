@@ -232,6 +232,15 @@ export default function GlStatementView({
       ) : (
         <div className="mb-2" />
       )}
+      {data.budget && data.budget.missingBudgetBanner ? (
+        <div
+          data-testid="gl-statement-missing-budget"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.budget.missingBudgetBanner}
+        </div>
+      ) : null}
       {data.budget && data.budget.state !== "ok" ? (
         <div className="mb-4" data-testid="gl-statement-budget-empty">
           <UiEmpty>{data.budget.message}</UiEmpty>

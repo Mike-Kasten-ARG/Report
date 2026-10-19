@@ -114,6 +114,11 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/gl/budgets/[id]/route.ts",
   "app/api/gl/budgets/import/route.ts",
   "app/api/gl/budgets/template/route.ts",
+  "app/api/mom/snapshots/route.ts",
+  "app/api/mom/snapshots/preview/route.ts",
+  "app/lib/momMerge.ts",
+  "app/lib/glStatementLayoutCombined.ts",
+  "app/lib/glStatementBudgetCombined.ts",
   "app/components/GlAlignBanner.tsx",
   "app/gl-dash/layout.tsx",
 ];

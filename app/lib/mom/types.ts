@@ -18,6 +18,8 @@ export type MomHighlight = {
   name: string;
   value: number;
   format: MomValueFormat;
+  /** Combined only: source tenant tag (CPG / BF). */
+  tenant?: string;
 };
 
 export type MomFrozenKpis = {

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
-import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
+import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, missingBudgetBanner, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
+import { budgetDisplayForTenant, tenantsMissingBudgets } from "../../../lib/glStatementBudgetCombined";
 import { glBudgetDbSetupError, glBudgetPrefsColumnsReady, isGlBudgetSetupError } from "../../../lib/glBudget/schema";
 import {
   GL_BUDGET_SCOPE_KINDS,
@@ -45,16 +46,26 @@ export async function GET(request: Request) {
       return true;
     });
     const refs = filtered.map(function (row) {
-      return budgetPackageRef(row, display);
+      return budgetPackageRef(row, budgetDisplayForTenant(scoped.scope.tenants, row) || display);
     });
+    const budgetsWithTenant = filtered.map(function (row) {
+      const tenant = budgetDisplayForTenant(scoped.scope.tenants, row);
+      return Object.assign({}, row, { tenantTag: tenant.companyTag || row.scope.company || "" });
+    });
+    const missingTenants =
+      scoped.load.mode === "combined" && scoped.load.tenantIds.length > 1
+        ? tenantsMissingBudgets(scoped.load, filtered)
+        : [];
     const aligned = await loadCoaAlignment(scoped.scope, Number(search.get("year") || "") || null);
     const empty = filtered.length === 0;
     return NextResponse.json(
       withGlAlign(
         {
-          budgets: filtered,
-          families: groupBudgetFamilies(filtered, display),
+          budgets: budgetsWithTenant,
+          families: groupBudgetFamilies(budgetsWithTenant),
           packageRefs: refs,
+          missingBudgetTenants: missingTenants,
+          missingBudgetBanner: missingBudgetBanner(missingTenants),
           prefsReady: prefsReady,
           versions: GL_BUDGET_VERSIONS,
           scopeKinds: GL_BUDGET_SCOPE_KINDS,
