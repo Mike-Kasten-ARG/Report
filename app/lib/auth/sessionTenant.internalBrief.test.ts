@@ -21,12 +21,12 @@ import { composeMorningBrief } from "../briefing/compose";
 const SECRET = "briefing-internal-test-secret-32bytes!!";
 const FORGED_TAG = "forged-tenant";
 
-function withBriefSecret<T>(value: string | undefined, fn: () => T): T {
+async function withBriefSecret<T>(value: string | undefined, fn: () => T | Promise<T>): Promise<T> {
   const prev = process.env.BRIEFING_INTERNAL_SECRET;
   if (value === undefined) delete process.env.BRIEFING_INTERNAL_SECRET;
   else process.env.BRIEFING_INTERNAL_SECRET = value;
   try {
-    return fn();
+    return await fn();
   } finally {
     if (prev === undefined) delete process.env.BRIEFING_INTERNAL_SECRET;
     else process.env.BRIEFING_INTERNAL_SECRET = prev;
@@ -206,7 +206,7 @@ test("unset BRIEFING_INTERNAL_SECRET fails closed and briefing callers surface t
   }
 });
 
-test("forwarded client headers cannot smuggle x-mcubed-internal-secret", function () {
+test("forwarded client headers cannot smuggle x-mcubed-internal-secret", async function () {
   const incoming = new Headers({
     cookie: "session=abc",
     [INTERNAL_BRIEF_SECRET_HEADER]: SECRET,
@@ -232,7 +232,7 @@ test("forwarded client headers cannot smuggle x-mcubed-internal-secret", functio
   const vendor = source("app/lib/mikes360/vendor360.ts");
   assert.match(vendor, /headersWithoutInternalBriefSecret\(request\.headers\)/);
 
-  withBriefSecret(SECRET, function () {
+  await withBriefSecret(SECRET, function () {
     const client = new Request("http://local.test/api/ask", {
       headers: { [INTERNAL_BRIEF_SECRET_HEADER]: "client-smuggled-secret" },
     });
