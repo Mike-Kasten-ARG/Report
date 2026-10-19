@@ -1,0 +1,357 @@
+/**
+ * Ask tools must use the identical gated TenantScope as /api/kpis.
+ * CPG / BF / Combined fixtures match Wave 1 Sep KPIs; AR is CPG-only when
+ * ?tenant=cpg (legacy AR still refuses true combined).
+ */
+import assert from "node:assert/strict";
+import { after, afterEach, before, mock, test } from "node:test";
+import { parseYearMonth } from "./parseYearMonth";
+import type { SqlCall } from "./auth/salesmanScopeRouteHarness";
+
+const sqlCalls: SqlCall[] = [];
+
+mock.module(new URL("../../auth.ts", import.meta.url).href, {
+  namedExports: {
+    auth: async function () {
+      return mtSession();
+    },
+    handlers: {},
+    signIn: async function () {},
+    signOut: async function () {},
+  },
+});
+
+mock.module(new URL("./db.ts", import.meta.url).href, {
+  namedExports: {
+    getSql: function () {
+      return createFixtureSql(sqlCalls);
+    },
+    parseYearMonth: parseYearMonth,
+  },
+});
+
+process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://ask-scope-route-test";
+
+const CPG_ID = "11111111-1111-1111-1111-111111111111";
+const BF_ID = "22222222-2222-2222-2222-222222222222";
+const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+const MEMBERSHIPS = [
+  { id: CPG_ID, tag: "cpg", name: "CPG" },
+  { id: BF_ID, tag: "bf", name: "BF" },
+];
+
+const SEP = {
+  cpg: { invoiceCount: 2233, totalRevenue: 1441965.78, totalGp: 324535.68, activeCustomers: 440 },
+  bf: { invoiceCount: 1075, totalRevenue: 406866.74, totalGp: 122730.71, activeCustomers: 314 },
+  combined: { invoiceCount: 3308, totalRevenue: 1848832.52, totalGp: 447266.39, activeCustomers: 754 },
+};
+
+const AR = {
+  cpg: { balance: 412345.67, overdueAmt: 88123.45, invoices: 96, overdueInvoices: 22 },
+  bf: { balance: 155000.12, overdueAmt: 32000, invoices: 41, overdueInvoices: 9 },
+};
+
+function mtSession() {
+  return {
+    user: {
+      userId: USER_ID,
+      username: "mt_cpg_bf",
+      isMaster: false,
+      forceDemo: false,
+      tenantId: CPG_ID,
+      tenantCompanyTag: "cpg",
+      tenantName: "CPG",
+      tenantSelection: "all",
+      allowedTenantIds: [CPG_ID, BF_ID],
+      allowedTabs: null,
+      allowedProducts: ["bi"],
+      userType: "tenant_admin",
+      slsmanCodes: [],
+    },
+  };
+}
+
+function fixtureKey(values: unknown[]): "cpg" | "bf" | "combined" {
+  const tags: string[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const value = values[i];
+    if (Array.isArray(value)) {
+      for (let t = 0; t < value.length; t++) {
+        const tag = String(value[t] || "").toLowerCase();
+        if ((tag === "cpg" || tag === "bf") && tags.indexOf(tag) < 0) tags.push(tag);
+      }
+    } else {
+      const tag = String(value || "").toLowerCase();
+      if ((tag === "cpg" || tag === "bf") && tags.indexOf(tag) < 0) tags.push(tag);
+    }
+  }
+  tags.sort();
+  if (tags.length === 1) return tags[0] as "cpg" | "bf";
+  return "combined";
+}
+
+function kitchenRow(key: "cpg" | "bf" | "combined") {
+  const kpi = SEP[key];
+  const ar =
+    key === "combined"
+      ? {
+          balance: AR.cpg.balance + AR.bf.balance,
+          overdueAmt: AR.cpg.overdueAmt + AR.bf.overdueAmt,
+          invoices: AR.cpg.invoices + AR.bf.invoices,
+          overdueInvoices: AR.cpg.overdueInvoices + AR.bf.overdueInvoices,
+        }
+      : AR[key];
+  const tag = key === "combined" ? "bf" : key;
+  return {
+    invoice_count: kpi.invoiceCount,
+    mdse_amt: kpi.totalRevenue,
+    active_customers: kpi.activeCustomers,
+    total_gp: kpi.totalGp,
+    current_mdse: kpi.totalRevenue,
+    current_count: kpi.invoiceCount,
+    prev_mdse: 0,
+    prev_count: 0,
+    prior_period_mdse: 0,
+    prior_period_count: 0,
+    max_inv_date: "2026-09-30",
+    first_inv_date: "2024-01-01",
+    month: "2026-09",
+    revenue: kpi.totalRevenue,
+    invoices: kpi.invoiceCount,
+    ytd: kpi.totalRevenue,
+    ytd_gp: kpi.totalGp,
+    ytd_invoices: kpi.invoiceCount,
+    ytd_customers: kpi.activeCustomers,
+    mtd: kpi.totalRevenue,
+    yesterday: 0,
+    this_week: 0,
+    last_week: 0,
+    lmtd: 0,
+    lytd: 0,
+    lytd_gp: 0,
+    salesman: "ALL",
+    total: kpi.totalRevenue,
+    count: kpi.invoiceCount,
+    avg: kpi.totalRevenue / kpi.invoiceCount,
+    tenant_tag: tag,
+    cust: "CUST1",
+    name: "Customer 1",
+    category: "Paper",
+    state: "WI",
+    sales: kpi.totalRevenue,
+    previous: 0,
+    growth: kpi.totalRevenue,
+    growth_pct: null,
+    gp: kpi.totalGp,
+    gp_pct: 0,
+    product: "SKU1",
+    description: "Widget",
+    product_line: "LINE",
+    price_group: "PG",
+    vendor: "Acme",
+    units: kpi.invoiceCount,
+    hits: kpi.invoiceCount,
+    kind: "kpi",
+    label: "all",
+    n: ar.invoices,
+    balance: ar.balance,
+    disc: 0,
+    ar: ar.balance,
+    ar_overdue: ar.overdueAmt,
+    overdue_invoices: ar.overdueInvoices,
+  };
+}
+
+function createFixtureSql(calls: SqlCall[]) {
+  function sql(strings: TemplateStringsArray | string, ...values: unknown[]) {
+    const parts = typeof strings === "string" ? [strings] : Array.from(strings);
+    calls.push({ strings: parts, values: values });
+    return Promise.resolve([kitchenRow(fixtureKey(values))]);
+  }
+  (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
+    return Promise.resolve(fn(sql));
+  };
+  return sql;
+}
+
+function req(path: string, query = "", init?: RequestInit) {
+  return new Request("http://local.test" + path + (query ? "?" + query : ""), init);
+}
+
+async function readRes(res: Response) {
+  const json = await res.json().catch(function () {
+    return {};
+  });
+  return { status: res.status, body: json };
+}
+
+function tenantQuery(scope: "cpg" | "bf" | "combined") {
+  if (scope === "combined") return "";
+  return "tenant=" + scope;
+}
+
+const handlers: {
+  kpis?: (request: Request) => Promise<Response>;
+  ar?: (request: Request) => Promise<Response>;
+} = {};
+
+let requireApiTenantScope: typeof import("./tenant-scope").requireApiTenantScope;
+let setTenantScopeReadersForTests: typeof import("./tenant-scope").setTenantScopeReadersForTests;
+let setSessionAuthForTests: typeof import("./auth/sessionTenant").setSessionAuthForTests;
+let bindRequestTenantScope: typeof import("./auth/tenantRequestScope").bindRequestTenantScope;
+let resetRequestTenantScopeForTests: typeof import("./auth/tenantRequestScope").resetRequestTenantScopeForTests;
+let runAskTool: typeof import("./askTools").runAskTool;
+type AskContext = import("./askTools").AskContext;
+
+before(async function () {
+  const scopeMod = await import("./tenant-scope");
+  const sessionMod = await import("./auth/sessionTenant");
+  const bindMod = await import("./auth/tenantRequestScope");
+  requireApiTenantScope = scopeMod.requireApiTenantScope;
+  setTenantScopeReadersForTests = scopeMod.setTenantScopeReadersForTests;
+  setSessionAuthForTests = sessionMod.setSessionAuthForTests;
+  bindRequestTenantScope = bindMod.bindRequestTenantScope;
+  resetRequestTenantScopeForTests = bindMod.resetRequestTenantScopeForTests;
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return MEMBERSHIPS.slice();
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return mtSession();
+  });
+  handlers.kpis = (await import("../api/kpis/route.ts")).GET as (request: Request) => Promise<Response>;
+  handlers.ar = (await import("../api/ar/open/route.ts")).GET as (request: Request) => Promise<Response>;
+  runAskTool = (await import("./askTools")).runAskTool;
+});
+
+afterEach(function () {
+  sqlCalls.length = 0;
+  if (resetRequestTenantScopeForTests) resetRequestTenantScopeForTests();
+});
+
+after(function () {
+  if (setTenantScopeReadersForTests) setTenantScopeReadersForTests(null);
+  if (setSessionAuthForTests) setSessionAuthForTests(null);
+  if (resetRequestTenantScopeForTests) resetRequestTenantScopeForTests();
+});
+
+async function gate(scope: "cpg" | "bf" | "combined") {
+  const gated = await requireApiTenantScope(req("/api/ask", tenantQuery(scope)));
+  assert.equal(gated.ok, true, scope + " gate");
+  if (!gated.ok) throw new Error("gate failed");
+  bindRequestTenantScope({ scope: gated.scope, tenant: gated.tenant });
+  return gated;
+}
+
+function askCtx(gated: { scope: import("./tenant-scope").TenantScope }): AskContext {
+  return {
+    request: req("/api/ask", gated.scope.mode === "single" ? "tenant=" + gated.scope.primary.tag : ""),
+    companyTag: gated.scope.mode === "single" ? gated.scope.primary.tag : null,
+    tenantScope: gated.scope,
+    tenantId: gated.scope.mode === "single" ? gated.scope.primary.id : "",
+    year: "2026",
+    month: "9",
+    salesman: "all",
+    branch: "all",
+    productLine: "all",
+    priceGroup: "all",
+  };
+}
+
+test("Ask tools reuse the identical gated TenantScope object", async function () {
+  const gated = await gate("cpg");
+  const inner = await requireApiTenantScope(new Request("http://ask.local/api/kpis"));
+  assert.equal(inner.ok, true);
+  if (!inner.ok) throw new Error("inner scope failed");
+  assert.equal(inner.scope, gated.scope);
+  assert.deepEqual(inner.scope.tenantTags, ["cpg"]);
+  const outer = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(outer.ok, true);
+  if (!outer.ok) throw new Error("outer scope failed");
+  assert.notEqual(outer.scope, gated.scope);
+  assert.deepEqual(outer.scope.tenantTags, ["bf", "cpg"]);
+});
+
+test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Combined", async function () {
+  const scopes: Array<"cpg" | "bf" | "combined"> = ["cpg", "bf", "combined"];
+  for (let i = 0; i < scopes.length; i++) {
+    const scope = scopes[i];
+    resetRequestTenantScopeForTests();
+    const kpis = await readRes(await handlers.kpis!(req("/api/kpis", tenantQuery(scope))));
+    assert.equal(kpis.status, 200, scope + " /api/kpis " + String(kpis.body.error || ""));
+    assert.equal(kpis.body.totalRevenue, SEP[scope].totalRevenue, scope + " kpis revenue");
+    assert.equal(kpis.body.invoiceCount, SEP[scope].invoiceCount, scope + " kpis count");
+
+    resetRequestTenantScopeForTests();
+    const gated = await gate(scope);
+    assert.deepEqual(
+      gated.scope.tenantTags,
+      scope === "combined" ? ["bf", "cpg"] : [scope],
+      scope + " tenantTags"
+    );
+    const ctx = askCtx(gated);
+
+    const invoice = await runAskTool("get_invoice_kpis", ctx, {});
+    assert.equal(invoice.ok, true, scope + " get_invoice_kpis " + String(invoice.error || ""));
+    assert.equal(invoice.data.totalRevenue, kpis.body.totalRevenue, scope + " invoice_kpis vs kpis $");
+    assert.equal(invoice.data.invoiceCount, kpis.body.invoiceCount, scope + " invoice_kpis vs kpis count");
+
+    const exec = await runAskTool("get_executive_overview", ctx, {});
+    assert.equal(exec.ok, true, scope + " get_executive_overview " + String(exec.error || ""));
+    assert.equal(exec.data.ytd, kpis.body.totalRevenue, scope + " exec ytd vs kpis");
+
+    const sales = await runAskTool("get_sales", ctx, {});
+    assert.equal(sales.ok, true, scope + " get_sales " + String(sales.error || ""));
+    assert.equal(sales.data.total, kpis.body.totalRevenue, scope + " sales vs kpis");
+
+    const customers = await runAskTool("get_top_customers", ctx, {});
+    assert.equal(customers.ok, true, scope + " get_top_customers " + String(customers.error || ""));
+    assert.equal(customers.data.total, kpis.body.totalRevenue, scope + " top customers vs kpis");
+
+    const products = await runAskTool("get_top_products", ctx, {});
+    assert.equal(products.ok, true, scope + " get_top_products " + String(products.error || ""));
+    assert.equal(products.data.total, kpis.body.totalRevenue, scope + " top products vs kpis");
+
+    const ar = await runAskTool("get_ar_ap_summary", ctx, {});
+    if (scope === "combined") {
+      const arErr = ar.ok ? ar.data && ar.data.ar && ar.data.ar.error : ar.error;
+      assert.ok(arErr, "combined AR stays unavailable");
+    } else {
+      assert.equal(ar.ok, true, scope + " get_ar_ap_summary " + String(ar.error || ""));
+      resetRequestTenantScopeForTests();
+      const arApi = await readRes(await handlers.ar!(req("/api/ar/open", tenantQuery(scope))));
+      assert.equal(arApi.status, 200, scope + " /api/ar/open " + String(arApi.body.error || ""));
+      resetRequestTenantScopeForTests();
+      await gate(scope);
+      const arAgain = await runAskTool("get_ar_ap_summary", askCtx(gated), {});
+      assert.equal(arAgain.data.ar.error, undefined, scope + " AR error " + String(arAgain.data.ar && arAgain.data.ar.error));
+      assert.equal(arAgain.data.ar.kpis.balance, arApi.body.kpis.balance, scope + " AR vs open AR");
+      assert.equal(arAgain.data.ar.kpis.balance, AR[scope].balance, scope + " AR fixture");
+    }
+  }
+});
+
+test("ask?tenant=cpg invoice_kpis is CPG-only, not combined Sep 1848832.52 / 3308", async function () {
+  const gated = await gate("cpg");
+  const invoice = await runAskTool("get_invoice_kpis", askCtx(gated), {});
+  assert.equal(invoice.ok, true, String(invoice.error || ""));
+  assert.equal(invoice.data.totalRevenue, SEP.cpg.totalRevenue);
+  assert.equal(invoice.data.invoiceCount, SEP.cpg.invoiceCount);
+  assert.notEqual(invoice.data.totalRevenue, SEP.combined.totalRevenue);
+  assert.notEqual(invoice.data.invoiceCount, SEP.combined.invoiceCount);
+  const ar = await runAskTool("get_ar_ap_summary", askCtx(gated), {});
+  assert.equal(ar.ok, true, String(ar.error || ""));
+  assert.equal(ar.data.ar.error, undefined, String(ar.data.ar && ar.data.ar.error));
+  assert.equal(ar.data.ar.kpis.balance, AR.cpg.balance);
+});

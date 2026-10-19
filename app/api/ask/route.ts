@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { runAskQuestion } from "../../lib/ask/run";
-import { requireApiTenantTab, TenantAuthError } from "../../lib/auth/sessionTenant";
+import { TenantAuthError } from "../../lib/auth/sessionTenant";
+import { bindRequestTenantScope } from "../../lib/auth/tenantRequestScope";
+import { canAccessTab } from "../../lib/nav/tabs";
 import {
   assertTenantTokenList,
   requireApiTenantScope,
-  requireSingleTenantScope,
   tenantTokensFromUnknown,
 } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
@@ -13,8 +14,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const scoped = await requireApiTenantTab(request, "ask-mike");
-  if (!scoped.ok) return scoped.response;
+  const gated = await requireApiTenantScope(request);
+  if (!gated.ok) return gated.response;
+  if (
+    gated.tenant &&
+    !canAccessTab({ isMaster: gated.tenant.isMaster, allowedTabs: gated.tenant.allowedTabs }, "ask-mike")
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
   return NextResponse.json({
     openaiApiKey: Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_KEY),
@@ -41,13 +48,20 @@ export async function POST(request: Request) {
       }
       throw e;
     }
-    const scoped = await requireApiTenantTab(request, "ask-mike");
-    if (!scoped.ok) return scoped.response;
-    const single = requireSingleTenantScope(gated.scope);
-    if (!single.ok) return single.response;
+    if (
+      gated.tenant &&
+      !canAccessTab({ isMaster: gated.tenant.isMaster, allowedTabs: gated.tenant.allowedTabs }, "ask-mike")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    bindRequestTenantScope({ scope: gated.scope, tenant: gated.tenant });
+    const companyTag = gated.scope.mode === "single" ? gated.scope.primary.tag : null;
+    const tenantId = gated.scope.mode === "single" ? gated.scope.primary.id : gated.tenant ? gated.tenant.tenantId : "";
     const result = await runAskQuestion({
       request: request,
-      companyTag: scoped.companyTag,
+      companyTag: companyTag,
+      tenantScope: gated.scope,
+      sessionTenant: gated.tenant,
       question: body && body.question,
       year: body && body.year,
       month: body && body.month,
@@ -60,13 +74,13 @@ export async function POST(request: Request) {
       product: body && body.product,
       predict: body && body.predict,
       history: body && body.history,
-      allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
-      isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
-      tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
+      allowedTabs: gated.tenant ? gated.tenant.allowedTabs : null,
+      isMaster: gated.tenant ? gated.tenant.isMaster : false,
+      tenantId: tenantId,
       surface: body && body.surface,
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
-      salesmanScope: scoped.salesmanScope,
+      salesmanScope: gated.tenant ? gated.tenant.salesmanScope : undefined,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

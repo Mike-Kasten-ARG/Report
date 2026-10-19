@@ -4,6 +4,9 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
+import { GET as getSales } from "../api/sales/route";
+import { GET as getTopCustomers } from "../api/top-customers/route";
+import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
 import { GET as getQuotes } from "../api/quotes/route";
 import { GET as getArOpen } from "../api/ar/open/route";
@@ -34,6 +37,8 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
+import { TENANT_QUERY_PARAM } from "./tenantScopeConstants";
+import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { decodeSkuParam } from "./demo/skuAlias";
@@ -61,6 +66,7 @@ export type AskToolResult = {
 export type AskContext = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: TenantScope;
   tenantId?: string | null;
   year: string;
   month: string;
@@ -114,10 +120,18 @@ function overrideFilter(current: string, next: unknown) {
   return text;
 }
 
+function askTenantParam(ctx: AskContext): string | undefined {
+  const scope = ctx.tenantScope;
+  if (!scope || scope.mode !== "single" || !scope.primary || !scope.primary.tag) return undefined;
+  const tag = String(scope.primary.tag).trim();
+  return tag || undefined;
+}
+
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope,
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
@@ -185,6 +199,8 @@ function argText(args: Record<string, unknown>, key: string) {
 
 function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefined>) {
   const params = new URLSearchParams();
+  const tenant = askTenantParam(ctx);
+  if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
   if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
   if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
@@ -214,7 +230,15 @@ function askRequest(ctx: AskContext, path: string, extra?: Record<string, string
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   return dashHref(
     path,
-    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
+    {
+      year: ctx.year,
+      month: ctx.month,
+      salesman: ctx.salesman,
+      branch: ctx.branch,
+      productLine: ctx.productLine,
+      priceGroup: ctx.priceGroup,
+      tenant: askTenantParam(ctx),
+    },
     extra
   );
 }
@@ -400,6 +424,88 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps: [
           step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
           step("Salesman 360", href(scoped, "/mikes-360/salesman")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_sales",
+    description: "Sales $ / invoice count / average by salesman for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getSales, scoped, "/api/sales");
+      if (!result.ok) return result;
+      const rows = Array.isArray(result.data) ? result.data : [];
+      let total = 0;
+      let count = 0;
+      for (let i = 0; i < rows.length; i++) {
+        total += Number(rows[i] && rows[i].total) || 0;
+        count += Number(rows[i] && rows[i].count) || 0;
+      }
+      return {
+        ok: true,
+        data: {
+          total: total,
+          invoiceCount: count,
+          rows: firstN(rows, 12),
+        },
+        sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
+        nextSteps: [
+          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Top customers", href(scoped, "/invoice-dash/top-customers")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_top_customers",
+    description: "Top customers by sales $, GP$, or growth for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getTopCustomers, scoped, "/api/top-customers");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const customers = Array.isArray(d.customers) ? d.customers : [];
+      let total = 0;
+      for (let i = 0; i < customers.length; i++) total += Number(customers[i] && customers[i].sales) || 0;
+      return {
+        ok: true,
+        data: {
+          total: total,
+          customers: firstN(customers, 12),
+        },
+        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers"), "customer sales $")],
+        nextSteps: [
+          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_top_products",
+    description: "Top products by sales $, units, or GP$ for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getTopProducts, scoped, "/api/top-products");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const products = Array.isArray(d.products) ? d.products : [];
+      let total = 0;
+      for (let i = 0; i < products.length; i++) total += Number(products[i] && products[i].sales) || 0;
+      return {
+        ok: true,
+        data: {
+          total: total,
+          products: firstN(products, 12),
+        },
+        sources: [source("Top Products", href(scoped, "/invoice-dash/top-products"), "product sales $")],
+        nextSteps: [
+          step("Open Top Products", href(scoped, "/invoice-dash/top-products")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
         ],
       };

@@ -30,6 +30,9 @@ import {
   sanitizeAskLinkList,
 } from "./display";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
+import type { SessionTenant } from "../auth/sessionTenant";
+import { bindRequestTenantScope } from "../auth/tenantRequestScope";
+import type { TenantScope } from "../tenant-scope";
 import {
   applyDemoOverlay,
   overlayCustomerName,
@@ -46,6 +49,8 @@ export type AskChatMsg = { role: "user" | "assistant"; content: string };
 export type AskQuestionInput = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: TenantScope;
+  sessionTenant?: SessionTenant | null;
   question: unknown;
   year?: unknown;
   month?: unknown;
@@ -316,6 +321,9 @@ function historyFromBody(value: unknown): AskChatMsg[] {
 }
 
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
+  if (input.tenantScope) {
+    bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
+  }
   const { key: apiKey, url, model } = openaiAskConfig(input.request);
   if (!apiKey) {
     return {
@@ -355,6 +363,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
+    tenantScope: input.tenantScope,
     tenantId: input.tenantId != null ? String(input.tenantId) : "",
     year: year,
     month: month,

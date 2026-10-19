@@ -235,20 +235,17 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   }));
 });
 
-test("Ask Mike combined mode must Pick one tenant", async function () {
+test("Ask Mike combined mode uses the gated TenantScope (no Pick one tenant)", function () {
   const combined = fixtureScope("combined", ["bf", "cpg"]);
+  assert.equal(combined.mode, "combined");
   const blocked = requireSingleTenantScope(combined);
   assert.equal(blocked.ok, false);
-  if (!blocked.ok) {
-    assert.equal(blocked.response.status, 400);
-    const body = await blocked.response.json();
-    assert.equal(body.error, PICK_ONE_TENANT);
-  }
   const single = requireSingleTenantScope(fixtureScope("single", ["cpg"]));
   assert.equal(single.ok, true);
   const ask = readRepo("app/api/ask/route.ts");
-  assert.match(ask, /requireSingleTenantScope/);
-  assert.match(ask, /if \(!single\.ok\) return single\.response/);
+  assert.equal(ask.indexOf("requireSingleTenantScope") < 0, true);
+  assert.match(ask, /bindRequestTenantScope/);
+  assert.match(ask, /tenantScope: gated\.scope/);
 });
 
 test("Wave 1 combined reports use nteScopeFrag so Combined equals CPG + BF", function () {

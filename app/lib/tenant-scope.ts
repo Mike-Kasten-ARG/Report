@@ -42,6 +42,7 @@ import {
   UNRESTRICTED_SALESMAN_SCOPE,
   type SalesmanScope,
 } from "./auth/salesmanFilter";
+import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import {
   ALL_TENANTS_SELECTION,
   PICK_ONE_TENANT,
@@ -782,6 +783,10 @@ export async function tenantScopeHasProductAccess(
 export async function requireApiTenantScope(
   req: Request
 ): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
+  const peeked = peekBoundTenantScopeForRequest(req);
+  if (peeked) {
+    return { ok: true, scope: peeked.scope as TenantScope, tenant: peeked.tenant };
+  }
   if (isInternalBriefRequest(req)) {
     const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
     if (!companyTag) {

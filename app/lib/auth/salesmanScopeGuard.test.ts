@@ -146,12 +146,12 @@ test("loadSalesman360 keeps __none__ empty and does not coerce it to the assigne
 
 test("Ask Mike POST and 360 GET read salesman through the scoped helpers", function () {
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
-  assert.match(ask, /requireApiTenantTab/);
+  assert.match(ask, /canAccessTab/);
   assert.match(ask, /body && body\.salesman/);
   const run = readFileSync(join(ROOT, "app/lib/ask/run.ts"), "utf8");
   assert.match(run, /scopedSalesmanFilterValue\(input\.salesman,\s*salesmanScope\)/);
   assert.match(run, /scopedSalesmanFilterValue\(why\.entityId,\s*salesmanScope\)/);
-  assert.match(ask, /salesmanScope: scoped\.salesmanScope/);
+  assert.match(ask, /salesmanScope: gated\.tenant \? gated\.tenant\.salesmanScope/);
 
   const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
   assert.match(tools, /scopedSalesmanFilterValue\(overrideFilter\(ctx\.salesman, args\.salesman\),\s*ctx\.salesmanScope\)/);

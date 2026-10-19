@@ -5,9 +5,12 @@ import { canAccessTab } from "../nav/tabs";
 import {
   resolveRequestSalesmanScope,
   salesmanScopeFromSession,
+  UNRESTRICTED_SALESMAN_SCOPE,
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
+import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -262,6 +265,29 @@ export type ApiTenantOk = {
 export async function requireApiTenant(request: Request): Promise<
   ApiTenantOk | { ok: false; response: NextResponse }
 > {
+  const peeked = peekBoundTenantScopeForRequest(request);
+  if (peeked) {
+    if (peeked.scope.mode === "combined") {
+      return { ok: false, response: NextResponse.json({ error: PICK_ONE_TENANT }, { status: PICK_ONE_TENANT_STATUS }) };
+    }
+    const primary = peeked.scope.primary;
+    const companyTag = String((primary && primary.tag) || "").trim();
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    const tenant = peeked.tenant
+      ? {
+          ...peeked.tenant,
+          tenantId: primary.id,
+          tenantCompanyTag: primary.tag,
+          tenantName: primary.name,
+          tenantSelection: primary.id,
+        }
+      : null;
+    const salesmanScope =
+      tenant && tenant.salesmanScope ? tenant.salesmanScope : UNRESTRICTED_SALESMAN_SCOPE;
+    return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: salesmanScope };
+  }
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);
     if (!companyTag) {

@@ -1,0 +1,41 @@
+/**
+ * Ask tools must consume the gated TenantScope. They never resolve session
+ * or tenant themselves — the Ask route binds one object and GET handlers peek it.
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const ROOT = process.cwd();
+
+const ASK_TOOL_FILES = [
+  "app/lib/askTools.ts",
+  "app/lib/collections/askTools.ts",
+  "app/lib/crm/askTools.ts",
+];
+
+const RESOLVER_CALL =
+  /\b(requireApiTenantScope|requireApiTenantTab|requireApiTenant|getSessionTenant|loadSessionTenant|resolveTenantScope|resolveCompanyTag|peekRequestTenantScope|bindRequestTenantScope|requestedTenantFromRequest)\s*\(/;
+
+test("Ask tool sources never call session or tenant resolvers", function () {
+  const hits: string[] = [];
+  for (let i = 0; i < ASK_TOOL_FILES.length; i++) {
+    const rel = ASK_TOOL_FILES[i];
+    const src = readFileSync(join(ROOT, rel), "utf8");
+    if (RESOLVER_CALL.test(src)) hits.push(rel + " calls a session/tenant resolver");
+    if (/from\s+["'][^"']*auth\/sessionTenant["']/.test(src) && !/import\s+type\s+/.test(src)) {
+      hits.push(rel + " imports sessionTenant");
+    }
+  }
+  const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
+  assert.match(tools, /tenantScope/, "AskContext must carry the gated TenantScope");
+  assert.match(tools, /TENANT_QUERY_PARAM/, "inner Ask requests stamp ?tenant= from the gated scope");
+  const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
+  assert.match(ask, /bindRequestTenantScope/);
+  assert.match(ask, /tenantScope: gated\.scope/);
+  const mike = readFileSync(join(ROOT, "app/components/AskMike.tsx"), "utf8");
+  assert.match(mike, /fetch\("\/api\/ask" \+ askQs/);
+  assert.match(mike, /tenantId \? "\?tenant=" \+ encodeURIComponent\(tenantId\)/);
+  assert.deepEqual(hits, []);
+});
