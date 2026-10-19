@@ -15,6 +15,7 @@ import {
   shapeFreightEater,
   shapeFreightHouse,
   shapeFreightShipVias,
+  type FreightEaterRow,
 } from "../../../lib/invoiceDashFreight";
 
 export const dynamic = "force-dynamic";
@@ -243,12 +244,11 @@ export async function GET(request: Request) {
       windows: windows,
       house: house,
       eaters: rankFreightEaters(
-        (Array.isArray(eaterRows) ? eaterRows : [])
-          .map(function (src: Record<string, unknown>) {
-            const row = shapeFreightEater(src);
-            return row ? attachTenantFields(scope, String(src.tenant_tag || ""), row) : null;
-          })
-          .filter(Boolean) as ReturnType<typeof shapeFreightEater>[]
+        (Array.isArray(eaterRows) ? eaterRows : []).reduce(function (out: FreightEaterRow[], src: Record<string, unknown>) {
+          const row = shapeFreightEater(src);
+          if (row) out.push(attachTenantFields(scope, String(src.tenant_tag || ""), row) as FreightEaterRow);
+          return out;
+        }, [])
       ),
       customers: shapeFreightCustomers(Array.isArray(customerRows) ? customerRows : []).map(function (row, i) {
         const src = (Array.isArray(customerRows) ? customerRows : [])[i] || {};
