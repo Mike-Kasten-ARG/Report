@@ -134,4 +134,5 @@ test("MoM preview GET does not return stored company SVG to restricted reps", fu
   const preview = readSrc("app/api/mom/snapshots/preview/route.ts");
   assert.match(preview, /momPreviewForRestrictedRead/);
   assert.match(preview, /MOM_LOCKED_REASON|Not available for your access level/);
+  assert.match(preview, /tenantUiLabel/);
 });

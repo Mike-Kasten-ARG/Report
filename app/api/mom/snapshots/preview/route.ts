@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../../../lib/nav/tabs";
 import { MOM_LOCKED_REASON, momPreviewForRestrictedRead } from "../../../../lib/mom/scope";
@@ -28,7 +29,10 @@ export async function GET(request: Request) {
       tenant: tenant,
       section: section,
       monthKey: month,
-      tenantName: tenant.tenantName,
+      tenantName: tenantUiLabel({
+        tenantName: tenant.tenantName,
+        tenantCompanyTag: tenant.tenantCompanyTag,
+      }),
     });
     if (gated.kind === "locked") {
       return NextResponse.json({ error: MOM_LOCKED_REASON, locked: true }, { status: 403 });

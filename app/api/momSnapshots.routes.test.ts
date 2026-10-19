@@ -36,6 +36,7 @@ const OWN_AR_OVERDUE = 400;
 const sessionBox: { current: { user: Record<string, unknown> } | null } = { current: null };
 const sqlCalls: SqlCall[] = [];
 let emptySnapshots = false;
+let momDbPermissionError = false;
 let salesmanRows: Array<{
   userId: string;
   tenantId: string;
@@ -102,6 +103,9 @@ function snapshotRow(section: "ar" | "ap" | "inventory", monthKey: string, kpis:
 }
 
 function rowsForSql(sqlText: string) {
+  if (momDbPermissionError && /mom_snapshots/.test(sqlText)) {
+    throw new Error("permission denied for table mom_snapshots");
+  }
   if (/SELECT 1 FROM public\.mom_snapshots LIMIT 0/.test(sqlText)) return [];
   if (/SELECT preview_svg/.test(sqlText) && /mom_snapshots/.test(sqlText)) {
     const current = currentMonthKey();
@@ -303,6 +307,33 @@ function useRestrictedRep() {
   resetRequestSalesmanScopeForTests();
   sqlCalls.length = 0;
   emptySnapshots = false;
+  momDbPermissionError = false;
+}
+
+function useRestrictedRepOnBf() {
+  salesmanRows = [
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] },
+    { userId: USER_ID, tenantId: BF_ID, userType: "salesman", slsmanCodes: ["18"] },
+  ];
+  sessionBox.current = {
+    user: baseUser({
+      username: "sales_code",
+      userType: "salesman",
+      slsmanCodes: ["18"],
+      tenantId: BF_ID,
+      tenantCompanyTag: "bf",
+      tenantName: "BF",
+      tenantSelection: BF_ID,
+    }),
+  };
+  setSessionAuthForTests(async function () {
+    return sessionBox.current;
+  });
+  installReaders();
+  resetRequestSalesmanScopeForTests();
+  sqlCalls.length = 0;
+  emptySnapshots = false;
+  momDbPermissionError = false;
 }
 
 function useUnrestrictedAdmin() {
@@ -315,6 +346,7 @@ function useUnrestrictedAdmin() {
   resetRequestSalesmanScopeForTests();
   sqlCalls.length = 0;
   emptySnapshots = false;
+  momDbPermissionError = false;
 }
 
 function useTenantAdmin() {
@@ -333,6 +365,7 @@ function useTenantAdmin() {
   resetRequestSalesmanScopeForTests();
   sqlCalls.length = 0;
   emptySnapshots = false;
+  momDbPermissionError = false;
 }
 
 async function invoke(handler: Handler | undefined, request: Request) {
@@ -612,4 +645,78 @@ test("fixture snapshots include other-rep customers so GET must filter or lock t
   assert.equal(ar.cards[0].value, COMPANY_AR_BALANCE);
   assert.equal(ap.highlights[0].name, FOREIGN_VENDOR);
   assert.ok(ar.highlights[0].name !== OWN_CUSTOMER);
+});
+
+test("restricted salesman on BF (code 18) AR MoM GET is rep-scoped without other-rep customers", async function () {
+  useRestrictedRepOnBf();
+  const current = currentMonthKey();
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ar&month=" + current));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1, "other-rep customer leaked on BF");
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1, "company AR total leaked on BF");
+  assert.ok(dump.indexOf(OWN_CUSTOMER) >= 0, "expected own customer on BF scoped AR");
+  assert.equal(body.access, "rep_scoped");
+  assert.equal(body.canBackfill, false);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  const open = cards.filter(function (row: { key?: string }) {
+    return row.key === "openBalance";
+  })[0];
+  assert.equal(open && open.value, OWN_AR_BALANCE);
+});
+
+test("restricted salesman on BF (code 18) AP MoM GET is locked with no company data", async function () {
+  useRestrictedRepOnBf();
+  const current = currentMonthKey();
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ap&month=" + current));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_VENDOR), -1);
+  assert.equal(dump.indexOf(String(COMPANY_AP_BALANCE)), -1);
+  assert.equal(body.access, "locked");
+  assert.equal(body.lockReason, MOM_LOCKED_REASON);
+  assert.equal(body.canBackfill, false);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  for (let i = 0; i < cards.length; i++) {
+    assert.equal(cards[i].value, null, cards[i].key);
+  }
+});
+
+test("restricted salesman on MoM DB-error path is locked with no snapshot data", async function () {
+  useRestrictedRep();
+  momDbPermissionError = true;
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ap"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  assert.ok(body.dbError, "expected dbError on permission-denied mom_snapshots");
+  assert.equal(body.access, "locked");
+  assert.equal(body.lockReason, MOM_LOCKED_REASON);
+  assert.equal(body.canBackfill, false);
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1);
+  assert.equal(dump.indexOf(FOREIGN_VENDOR), -1);
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1);
+  assert.equal(dump.indexOf(String(COMPANY_AP_BALANCE)), -1);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  assert.equal(cards.length, 0);
+  assert.equal(body.selected, null);
+});
+
+test("restricted AR preview GET uses tenant display label, not raw DB name", async function () {
+  useRestrictedRep();
+  if (sessionBox.current && sessionBox.current.user) {
+    sessionBox.current.user.tenantName = "Hermes";
+    sessionBox.current.user.tenantCompanyTag = "cpg";
+  }
+  const current = currentMonthKey();
+  const res = await invoke(
+    handlers.preview,
+    routeRequest("/api/mom/snapshots/preview", "section=ar&month=" + current)
+  );
+  assert.equal(res.status, 200, String(res.body).slice(0, 200));
+  const svg = String(res.body);
+  assert.equal(svg.indexOf("Hermes"), -1, "raw tenant DB name leaked into preview");
+  assert.ok(svg.indexOf("CPG") >= 0, "expected display label CPG in preview");
 });

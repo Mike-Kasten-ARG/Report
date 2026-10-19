@@ -10,6 +10,7 @@
 
 import type { SessionTenant } from "../auth/sessionTenant";
 import type { SalesmanScope } from "../auth/salesmanFilter";
+import { tenantUiLabel } from "../auth/tenantFilter";
 import { currentMonthKey } from "./clock";
 import { dashboardPayload } from "./payload";
 import { buildMomPreviewSvg } from "./preview";
@@ -232,7 +233,10 @@ export async function momPreviewForRestrictedRead(opts: {
       svg: buildMomPreviewSvg({
         section: "ar",
         monthKey: opts.monthKey,
-        tenantName: opts.tenantName,
+        tenantName: tenantUiLabel({
+          tenantName: opts.tenantName,
+          tenantCompanyTag: opts.tenant.tenantCompanyTag,
+        }),
         kpis: liveKpis,
         captureKind: "auto",
       }),
