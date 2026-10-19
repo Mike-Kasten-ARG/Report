@@ -6,6 +6,7 @@ import {
   combinedChartLabel,
   combinedCustomerChartLabel,
   combinedProductChartLabel,
+  combinedSalesmanChartLabel,
   tenantChartColor,
   tenantChartLegendItems,
 } from "./combinedChartLabel";
@@ -24,6 +25,15 @@ test("combined chart labels prefix tenant tag; single-tenant stays unchanged", f
   assert.equal(combinedProductChartLabel({ tenantTag: "cpg", product: "SKU-1" }), "CPG · SKU-1");
   assert.equal(combinedChartLabel({ tenantTag: "bf" }, "Widget"), "BF · Widget");
   assert.equal(combinedChartLabel({}, "Widget"), "Widget");
+  assert.equal(combinedSalesmanChartLabel({ salesman: "MAYER ELLEN" }), "MAYER ELLEN");
+  assert.equal(
+    combinedSalesmanChartLabel({ tenantTag: "cpg", salesman: "MAYER ELLEN" }),
+    "CPG · MAYER ELLEN"
+  );
+  assert.equal(
+    combinedSalesmanChartLabel({ tenantTag: "bf", salesman: "ELLEN MAYES" }),
+    "BF · ELLEN MAYES"
+  );
 });
 
 test("Top Customers / Top Products charts use combined labels in the UI", function () {
@@ -38,6 +48,13 @@ test("Top Customers / Top Products charts use combined labels in the UI", functi
     assert.match(src, /combinedChartFill/, files[i]);
     assert.match(src, /TenantChartLegend/, files[i]);
   }
+});
+
+test("Invoice overview salesman charts use combined labels like Top bars", function () {
+  const src = readFileSync("app/invoice-dash/overview/page.tsx", "utf8");
+  assert.match(src, /combinedSalesmanChartLabel/);
+  assert.match(src, /combinedChartFill/);
+  assert.match(src, /TenantChartLegend/);
 });
 
 test("combined chart data carries a stable tenant color; single-tenant data does not", function () {

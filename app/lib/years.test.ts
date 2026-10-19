@@ -101,6 +101,21 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(wedNy.lastWeekEnd, "2026-09-12");
 });
 
+test("executiveWindows YTD is Jan 1 through the named month, not the month window", function () {
+  const past = executiveWindows(2026, 9, new Date("2026-10-19T16:00:00.000Z"));
+  assert.equal(past.mtdStart, "2026-09-01");
+  assert.equal(past.mtdEnd, "2026-09-30");
+  assert.equal(past.ytdStart, "2026-01-01");
+  assert.equal(past.ytdEnd, "2026-09-30");
+  assert.notEqual(past.ytdStart, past.mtdStart);
+
+  const current = executiveWindows(2026, 10, new Date("2026-10-19T16:00:00.000Z"));
+  assert.equal(current.mtdStart, "2026-10-01");
+  assert.equal(current.mtdEnd, "2026-10-19");
+  assert.equal(current.ytdStart, "2026-01-01");
+  assert.equal(current.ytdEnd, "2026-10-19");
+});
+
 test("ytdLytdWindow is calendar YTD vs the same day-of-year last year", function () {
   const live = ytdLytdWindow(null, null, new Date("2026-10-18T16:00:00.000Z"));
   assert.equal(live.ytdStart, "2026-01-01");

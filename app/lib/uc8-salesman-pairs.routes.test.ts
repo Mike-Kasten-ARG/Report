@@ -625,6 +625,21 @@ test("mixed CPG salesman + BF admin: combined is CPG(14)+all BF, not CPG-only", 
   assert.equal(invoice.ok, true, String(invoice.error || ""));
   assert.equal(invoice.data.totalRevenue, combined.body.totalRevenue, "combined Ask equals combined /api/kpis");
 
+  const sales = await runAskTool("get_sales", {
+    request: req("/api/ask"),
+    companyTag: null,
+    tenantScope: gated.scope,
+    tenantId: "",
+    year: "2026",
+    month: "9",
+    salesman: "all",
+    branch: "all",
+    productLine: "all",
+    priceGroup: "all",
+  }, {});
+  assert.equal(sales.ok, true, String(sales.error || ""));
+  assert.equal(sales.data.total, combined.body.totalRevenue, "restricted combined get_sales matches kpis");
+
   resetRequestTenantScopeForTests();
   const cpgAsk = await requireApiTenantScope(req("/api/ask", "tenant=cpg"));
   assert.equal(cpgAsk.ok, true);
@@ -646,4 +661,35 @@ test("mixed CPG salesman + BF admin: combined is CPG(14)+all BF, not CPG-only", 
   assert.equal(bfInner.ok, true);
   if (!bfInner.ok) throw new Error("bf inner");
   assert.equal(bfInner.salesmanScope.mode, "unrestricted", "BF admin is not locked to CPG 14");
+});
+
+test("salesman-restricted user get_sales total matches /api/kpis, not LIMIT 20", async function () {
+  kind = "single";
+  installReaders();
+  const scopedKpis = await kpis("year=2026&month=9&tenant=cpg");
+  assert.equal(scopedKpis.status, 200, String(scopedKpis.body.error || ""));
+  resetRequestTenantScopeForTests();
+  const gated = await requireApiTenantScope(req("/api/ask", "tenant=cpg"));
+  assert.equal(gated.ok, true);
+  if (!gated.ok) throw new Error("restricted get_sales gate");
+  bindRequestTenantScope({ scope: gated.scope, tenant: gated.tenant });
+  const sales = await runAskTool(
+    "get_sales",
+    {
+      request: req("/api/ask", "tenant=cpg"),
+      companyTag: "cpg",
+      tenantScope: gated.scope,
+      tenantId: CPG_ID,
+      year: "2026",
+      month: "9",
+      salesman: "all",
+      branch: "all",
+      productLine: "all",
+      priceGroup: "all",
+    },
+    {}
+  );
+  assert.equal(sales.ok, true, String(sales.error || ""));
+  assert.equal(sales.data.total, scopedKpis.body.totalRevenue, "restricted get_sales matches kpis");
+  assert.equal(sales.data.partial, undefined);
 });

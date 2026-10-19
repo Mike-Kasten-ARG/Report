@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
+import { getAuthSession } from "../../lib/auth/sessionTenant";
 import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
@@ -15,10 +16,35 @@ function labels(rows: any[], key: string) {
   return out;
 }
 
+function emptyFilters() {
+  return {
+    salesmen: [] as string[],
+    salesmanOptions: [] as Array<{ value: string; label: string; tenantTag: string }>,
+    salesmanUserType: "tenant_admin",
+    salesmanReadOnly: false,
+    salesmanAssignedCodes: [] as string[],
+    branches: [] as string[],
+    productLines: [] as string[],
+    priceGroups: [] as string[],
+  };
+}
+
+async function masterWithoutTenant() {
+  const session = await getAuthSession();
+  const user = session && session.user;
+  if (!user || !user.isMaster) return false;
+  return !String(user.tenantId || "").trim() || !String(user.tenantCompanyTag || "").trim();
+}
+
 export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenantScope(request);
-    if (!scoped.ok) return scoped.response;
+    if (!scoped.ok) {
+      // Admin User as temp_master (Master, no tenant): Sidebar still fetches
+      // /api/filters. Empty 200 keeps the console clean; there is no NTE to list.
+      if (await masterWithoutTenant()) return NextResponse.json(emptyFilters());
+      return scoped.response;
+    }
     const scope = scoped.scope;
     const sql = scopedSql(getSql() as any);
     const salesmanScope = querySalesmanScope(scope);

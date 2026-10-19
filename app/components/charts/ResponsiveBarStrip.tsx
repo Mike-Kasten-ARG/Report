@@ -11,6 +11,7 @@ export type BarStripItem = {
   value: number;
   title?: string;
   valueLabel?: string;
+  color?: string;
   drilldown?: DrilldownQuery;
 };
 
@@ -48,8 +49,8 @@ export default function ResponsiveBarStrip({
           const bar = (
             <>
               <div
-                className={"w-full rounded-t " + colorClass}
-                style={{ height: height + "px" }}
+                className={"w-full rounded-t " + (item.color ? "" : colorClass)}
+                style={item.color ? { height: height + "px", background: item.color } : { height: height + "px" }}
                 title={item.title || item.label}
               />
               <span

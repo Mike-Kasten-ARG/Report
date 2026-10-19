@@ -376,6 +376,52 @@ export async function requireApiSessionTenant(request?: Request): Promise<
   }
 }
 
+/**
+ * Per-user chrome (nav defaults, theme, freshness). Combined is OK — uses the
+ * JWT home/active tenant as the storage key. Master with no tenant is OK
+ * (tenant is null); data routes that need NTE still use requireApiTenantScope.
+ */
+export async function requireApiSessionUser(request?: Request): Promise<
+  | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
+  | { ok: false; response: NextResponse }
+> {
+  const session = await readAuth();
+  const user = session && session.user;
+  if (!user || !user.userId) {
+    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const userId = String(user.userId);
+  const username = String(user.username || "");
+  const isMaster = !!user.isMaster;
+  const tenantId = String(user.tenantId || "").trim();
+  const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
+  if (!tenantId || !tenantCompanyTag) {
+    if (!isMaster) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    return { ok: true, tenant: null, userId: userId, username: username, isMaster: true };
+  }
+  try {
+    const tenant = await loadSessionTenant();
+    if (request) {
+      const scopeMod = await import("../tenant-scope");
+      await scopeMod.assertRequestTenantParams(tenant, request);
+    }
+    return {
+      ok: true,
+      tenant: tenant,
+      userId: tenant.userId,
+      username: tenant.username,
+      isMaster: tenant.isMaster,
+    };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
+}
+
 export async function requireApiSessionTab(
   tabId: string
 ): Promise<{ ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }> {

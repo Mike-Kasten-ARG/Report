@@ -93,3 +93,13 @@ export function combinedProductChartLabel(row: {
 } | null | undefined): string {
   return combinedChartLabel(row, str(row && row.product) || "Unknown");
 }
+
+export function combinedSalesmanChartLabel(row: {
+  tenantTag?: unknown;
+  salesman?: unknown;
+  label?: unknown;
+  name?: unknown;
+} | null | undefined): string {
+  const base = str(row && (row.salesman != null ? row.salesman : row.label != null ? row.label : row.name)) || "Unknown";
+  return combinedChartLabel(row, base);
+}

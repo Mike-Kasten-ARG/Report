@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   gpPctFromSums,
@@ -103,4 +104,14 @@ test("sales scorecard GP% is GP / sales from metric sums", function () {
   assert.equal(shaped.periodStart, "2026-09-01");
   assert.equal(shaped.rows.length, 2);
   assert.equal(shaped.rows[0].gpPct, 24.5);
+});
+
+test("get_sales does not silently sum LIMIT 20 rows when kpis is unavailable", function () {
+  const src = readFileSync(new URL("./askTools.ts", import.meta.url), "utf8");
+  const start = src.indexOf('name: "get_sales"');
+  const next = src.indexOf("name: \"get_top_customers\"", start);
+  const body = src.slice(start, next > start ? next : start + 1800);
+  assert.match(body, /Sales total unavailable/);
+  assert.match(body, /partial: true/);
+  assert.doesNotMatch(body, /fallbackTotal/);
 });

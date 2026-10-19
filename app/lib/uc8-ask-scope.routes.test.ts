@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "./parseYearMonth";
 import type { SqlCall } from "./auth/salesmanScopeRouteHarness";
+import { suggestAskTools } from "./askEval";
 import { PICK_ONE_TENANT } from "./tenantScopeConstants";
+import { executiveWindows } from "./years";
 
 const sqlCalls: SqlCall[] = [];
 
@@ -46,6 +48,12 @@ const SEP = {
   cpg: { invoiceCount: 2233, totalRevenue: 1441965.78, totalGp: 324535.68, activeCustomers: 440 },
   bf: { invoiceCount: 1075, totalRevenue: 406866.74, totalGp: 122730.71, activeCustomers: 314 },
   combined: { invoiceCount: 3308, totalRevenue: 1848832.52, totalGp: 447266.39, activeCustomers: 754 },
+};
+
+const YTD = {
+  cpg: { invoiceCount: 18000, totalRevenue: 13402990.54, totalGp: 2800000, activeCustomers: 600 },
+  bf: { invoiceCount: 5000, totalRevenue: 3519634.68, totalGp: 900000, activeCustomers: 400 },
+  combined: { invoiceCount: 23000, totalRevenue: 16922625.22, totalGp: 3700000, activeCustomers: 1000 },
 };
 
 const AR = {
@@ -92,8 +100,17 @@ function fixtureKey(values: unknown[]): "cpg" | "bf" | "combined" {
   return "combined";
 }
 
-function kitchenRow(key: "cpg" | "bf" | "combined") {
-  const kpi = SEP[key];
+function hasJan1(values: unknown[]) {
+  for (let i = 0; i < values.length; i++) {
+    if (String(values[i] || "").indexOf("2026-01-01") === 0) return true;
+  }
+  return false;
+}
+
+function kitchenRow(key: "cpg" | "bf" | "combined", values: unknown[] = []) {
+  const monthKpi = SEP[key];
+  const ytdKpi = hasJan1(values) ? YTD[key] : monthKpi;
+  const kpi = monthKpi;
   const ar =
     key === "combined"
       ? {
@@ -105,12 +122,12 @@ function kitchenRow(key: "cpg" | "bf" | "combined") {
       : AR[key];
   const tag = key === "combined" ? "bf" : key;
   return {
-    invoice_count: kpi.invoiceCount,
-    mdse_amt: kpi.totalRevenue,
-    active_customers: kpi.activeCustomers,
-    total_gp: kpi.totalGp,
-    current_mdse: kpi.totalRevenue,
-    current_count: kpi.invoiceCount,
+    invoice_count: ytdKpi.invoiceCount,
+    mdse_amt: ytdKpi.totalRevenue,
+    active_customers: ytdKpi.activeCustomers,
+    total_gp: ytdKpi.totalGp,
+    current_mdse: ytdKpi.totalRevenue,
+    current_count: ytdKpi.invoiceCount,
     prev_mdse: 0,
     prev_count: 0,
     prior_period_mdse: 0,
@@ -120,10 +137,10 @@ function kitchenRow(key: "cpg" | "bf" | "combined") {
     month: "2026-09",
     revenue: kpi.totalRevenue,
     invoices: kpi.invoiceCount,
-    ytd: kpi.totalRevenue,
-    ytd_gp: kpi.totalGp,
-    ytd_invoices: kpi.invoiceCount,
-    ytd_customers: kpi.activeCustomers,
+    ytd: ytdKpi.totalRevenue,
+    ytd_gp: ytdKpi.totalGp,
+    ytd_invoices: ytdKpi.invoiceCount,
+    ytd_customers: ytdKpi.activeCustomers,
     mtd: kpi.totalRevenue,
     yesterday: 0,
     this_week: 0,
@@ -232,7 +249,7 @@ function createFixtureSql(calls: SqlCall[]) {
       }
       return Promise.resolve(rows);
     }
-    return Promise.resolve([kitchenRow(key)]);
+    return Promise.resolve([kitchenRow(key, values)]);
   }
   (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
     return Promise.resolve(fn(sql));
@@ -611,4 +628,64 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
   assert.equal(salesYear.ok, true, String(salesYear.error || ""));
   assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD is kpis, not top-20 row sum");
   assert.equal(salesYear.data.total, combinedYear.body.totalRevenue);
+});
+
+test("suggestAskTools sends YTD and MTD questions to exec overview", function () {
+  assert.deepEqual(
+    suggestAskTools("What are our combined YTD and MTD sales for September 2026 across all my tenants?"),
+    ["get_executive_overview"]
+  );
+});
+
+test("named-month exec YTD is Jan 1 through that month and matches /api/kpis, CPG and combined", async function () {
+  const live = executiveWindows(null, null);
+  const cases: Array<{ scope: "cpg" | "combined"; month: string; ytdTo: string; mtdStart: string; mtdEnd: string }> = [
+    { scope: "cpg", month: "9", ytdTo: "2026-09-30", mtdStart: "2026-09-01", mtdEnd: "2026-09-30" },
+    { scope: "combined", month: "9", ytdTo: "2026-09-30", mtdStart: "2026-09-01", mtdEnd: "2026-09-30" },
+    {
+      scope: "cpg",
+      month: String(live.month),
+      ytdTo: live.ytdEnd,
+      mtdStart: live.mtdStart,
+      mtdEnd: live.mtdEnd,
+    },
+    {
+      scope: "combined",
+      month: String(live.month),
+      ytdTo: live.ytdEnd,
+      mtdStart: live.mtdStart,
+      mtdEnd: live.mtdEnd,
+    },
+  ];
+  for (let i = 0; i < cases.length; i++) {
+    const c = cases[i];
+    const tenantQ = c.scope === "combined" ? "" : "tenant=" + c.scope;
+    const join = tenantQ ? "&" : "";
+    resetRequestTenantScopeForTests();
+    const mtdKpis = await readRes(
+      await handlers.kpis!(req("/api/kpis", "year=2026&month=" + c.month + join + tenantQ))
+    );
+    const ytdKpis = await readRes(
+      await handlers.kpis!(req("/api/kpis", "from=2026-01-01&to=" + c.ytdTo + join + tenantQ))
+    );
+    assert.equal(mtdKpis.status, 200, c.scope + " mtd kpis " + String(mtdKpis.body.error || ""));
+    assert.equal(ytdKpis.status, 200, c.scope + " ytd kpis " + String(ytdKpis.body.error || ""));
+    assert.notEqual(ytdKpis.body.totalRevenue, mtdKpis.body.totalRevenue, c.scope + " month " + c.month + " YTD != MTD");
+
+    resetRequestTenantScopeForTests();
+    const gated = await gate(c.scope);
+    const exec = await runAskTool(
+      "get_executive_overview",
+      Object.assign({}, askCtx(gated), { month: c.month }),
+      {}
+    );
+    assert.equal(exec.ok, true, c.scope + " exec " + String(exec.error || ""));
+    assert.equal(exec.data.mtdStart, c.mtdStart);
+    assert.equal(exec.data.mtdEnd, c.mtdEnd);
+    assert.equal(exec.data.ytdStart, "2026-01-01");
+    assert.equal(exec.data.ytdEnd, c.ytdTo);
+    assert.equal(exec.data.mtd, mtdKpis.body.totalRevenue, c.scope + " exec MTD matches kpis month");
+    assert.equal(exec.data.ytd, ytdKpis.body.totalRevenue, c.scope + " exec YTD matches kpis Jan 1 through month");
+    assert.notEqual(exec.data.ytd, exec.data.mtd);
+  }
 });

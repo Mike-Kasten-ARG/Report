@@ -7,7 +7,9 @@ import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { combinedChartFill, combinedSalesmanChartLabel } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
@@ -25,7 +27,7 @@ function SalesmanTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.salesman}</p>
+      <p className="text-white mb-1">{combinedSalesmanChartLabel(row)}</p>
       <p className="text-m-accent">Sales: {exactMoney(Number(row.total) || 0)}</p>
       <p className="text-m-text-muted">Invoices: {formatNumber(row.count || 0)}</p>
       <p className="text-m-text-muted">Avg: {exactMoney(Number(row.avg) || 0)}</p>
@@ -102,15 +104,18 @@ export default function InvoiceOverview() {
     );
 
   const salesmanTrend = sales.slice(0, 10).map(function (s: any, i: number) {
-    const name = s.salesman || s.label || "Unknown";
+    const name = combinedSalesmanChartLabel(s);
     const total = Number(s.total) || 0;
     const drillSalesman = invoiceSalesmanDrillValue(s);
+    const color = combinedChartFill(s, "");
     return {
       key: name + "-" + i,
       label: name,
       value: total,
       valueLabel: compactMoney(total),
       title: name + " · " + exactMoney(total),
+      color: color || undefined,
+      tenantTag: s.tenantTag,
       drilldown: { metric: "invoices", salesman: drillSalesman || name },
     };
   });
@@ -127,10 +132,12 @@ export default function InvoiceOverview() {
   });
 
   const salesmanRows = sales.map(function (s: any) {
+    const label = combinedSalesmanChartLabel(s);
     return {
       salesman: s.salesman || s.label || "Unknown",
-      label: s.salesman || s.label || "Unknown",
+      label: label,
       slsmanCodes: s.slsmanCodes || s.slsman_codes,
+      tenantTag: s.tenantTag,
       total: Number(s.total) || 0,
       count: Number(s.count) || 0,
       avg: Number(s.avg) || 0,
@@ -171,6 +178,7 @@ export default function InvoiceOverview() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Sales Trend by Salesman">
           <ResponsiveBarStrip items={salesmanTrend} colorClass="bg-m-accent" empty="No salesman sales for this filter." />
+          <TenantChartLegend rows={salesmanTrend} />
         </ChartContainer>
         <ChartContainer title="Monthly Revenue">
           <ResponsiveBarStrip items={monthly} empty="No monthly invoice data for this filter." />
@@ -183,12 +191,16 @@ export default function InvoiceOverview() {
           bars={[{ dataKey: "total", name: "Sales", fill: "#c2185b" }]}
           tickFormatter={compactMoney}
           tooltip={<SalesmanTooltip />}
+          fillForRow={function (row) {
+            return combinedChartFill(row, "#c2185b");
+          }}
           onSelect={function (row) {
             const drillSalesman = invoiceSalesmanDrillValue(row);
             if (drillSalesman) go({ metric: "invoices", salesman: drillSalesman });
           }}
           empty="No salesman sales for this filter."
         />
+        <TenantChartLegend rows={salesmanRows} />
       </ChartContainer>
     </div>
   );

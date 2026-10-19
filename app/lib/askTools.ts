@@ -400,7 +400,8 @@ function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
 const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
-    description: "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes.",
+    description:
+      "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -450,15 +451,16 @@ const ASK_TOOLS: AskToolDef[] = [
       if (!result.ok) return result;
       const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
       const rows = Array.isArray(result.data) ? result.data : [];
-      let fallbackTotal = 0;
-      let fallbackCount = 0;
-      for (let i = 0; i < rows.length; i++) {
-        fallbackTotal += Number(rows[i] && rows[i].total) || 0;
-        fallbackCount += Number(rows[i] && rows[i].count) || 0;
-      }
       const kpiData = kpis.ok && kpis.data ? kpis.data : null;
-      const total = kpiData && kpiData.totalRevenue != null ? Number(kpiData.totalRevenue) || 0 : fallbackTotal;
-      const count = kpiData && kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : fallbackCount;
+      if (!kpis.ok || !kpiData || kpiData.totalRevenue == null) {
+        return {
+          ok: false,
+          error: (kpis && kpis.error) || "Sales total unavailable",
+          data: { rows: rows, partial: true },
+        };
+      }
+      const total = Number(kpiData.totalRevenue) || 0;
+      const count = kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : 0;
       return {
         ok: true,
         data: {
