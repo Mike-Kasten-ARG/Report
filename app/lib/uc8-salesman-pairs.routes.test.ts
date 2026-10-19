@@ -239,6 +239,10 @@ function createFixtureSql(calls: SqlCall[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     calls.push({ strings: parts, values: values });
     const text = parts.join(" ");
+    if (/FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text) && /deleted_at IS NULL/i.test(text)) {
+      const id = String(values[0] || "").trim();
+      return Promise.resolve(id ? [{ id: id, name: id, slug: null, company_tag: id, active: true }] : []);
+    }
     const tags = tagsFromValues(values);
     const codes = codesByTag(values);
     const kpi = kitchenFromCodes(codes, tags);

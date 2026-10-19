@@ -38,7 +38,7 @@ WHERE LOWER(TRIM(username)) = 'demo';
 INSERT INTO public.memberships (user_id, tenant_id, role)
 SELECT u.id, t.id, 'readonly'
 FROM public.users u
-INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE
+INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE AND t.deleted_at IS NULL
 WHERE LOWER(TRIM(u.username)) = 'demo'
   AND NOT EXISTS (
     SELECT 1
@@ -55,7 +55,7 @@ WHERE m.user_id = u.id AND LOWER(TRIM(u.username)) = 'demo';
 INSERT INTO public.crm_user_salesman (user_id, tenant_id, slsman, role)
 SELECT u.id, t.id, '*', 'manager'
 FROM public.users u
-INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE
+INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE AND t.deleted_at IS NULL
 WHERE LOWER(TRIM(u.username)) = 'demo'
   AND NOT EXISTS (
     SELECT 1
@@ -67,7 +67,7 @@ WHERE LOWER(TRIM(u.username)) = 'demo'
 INSERT INTO public.crm_user_access (user_id, tenant_id, enabled, updated_at)
 SELECT u.id, t.id, TRUE, now()
 FROM public.users u
-INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE
+INNER JOIN public.tenants t ON LOWER(TRIM(t.company_tag)) = 'yb' AND t.active IS TRUE AND t.deleted_at IS NULL
 WHERE LOWER(TRIM(u.username)) = 'demo'
 ON CONFLICT (user_id, tenant_id) DO NOTHING;
 

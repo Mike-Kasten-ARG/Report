@@ -939,6 +939,21 @@ function jwtFallbackTenants(session: TenantScopeSession): TenantRef[] {
   return [primary];
 }
 
+async function verifiedJwtFallbackTenants(session: TenantScopeSession): Promise<TenantRef[]> {
+  const fallback = jwtFallbackTenants(session);
+  if (!fallback.length) return [];
+  const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
+  const live = await lookupActiveSessionTenant(session.tenantId);
+  if (!live) return [];
+  return [
+    {
+      id: live.id,
+      tag: str(live.company_tag) && live.company_tag !== live.id ? live.company_tag : fallback[0].tag,
+      name: str(live.name) && live.name !== live.id ? live.name : fallback[0].name,
+    },
+  ];
+}
+
 async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
   const uid = str(userId);
   if (!uid) return [];
@@ -949,6 +964,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${uid}
       AND t.active IS TRUE
+      AND t.deleted_at IS NULL
   `;
   const out: TenantRef[] = [];
   if (!Array.isArray(rows)) return out;
@@ -968,7 +984,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
 
 async function loadAccessibleTenants(session: TenantScopeSession): Promise<TenantRef[]> {
   if (session.isMaster) {
-    const only = jwtFallbackTenants(session);
+    const only = await verifiedJwtFallbackTenants(session);
     if (!only.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
@@ -989,7 +1005,11 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   if (session.forbidJwtTenantFallback) {
     throw new TenantAuthError(403, "Forbidden");
   }
-  return jwtFallbackTenants(session);
+  const fallback = await verifiedJwtFallbackTenants(session);
+  if (!fallback.length) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  return fallback;
 }
 
 async function loadSalesmanByTenant(
@@ -1099,6 +1119,19 @@ export async function resolveTenantScope(
   session: SessionTenant | TenantScopeSession,
   requestedTenantId?: string | null
 ): Promise<TenantScope> {
+  const { runWithActiveTenantRequestCache, installLiveSessionTenantForTests } = await import(
+    "./auth/activeSessionTenantState"
+  );
+  if (membershipLoaderForTests) installLiveSessionTenantForTests();
+  return runWithActiveTenantRequestCache(function () {
+    return resolveTenantScopeInner(session, requestedTenantId);
+  });
+}
+
+async function resolveTenantScopeInner(
+  session: SessionTenant | TenantScopeSession,
+  requestedTenantId?: string | null
+): Promise<TenantScope> {
   const scoped: TenantScopeSession = {
     userId: str(session.userId),
     username: str(session.username),
@@ -1115,9 +1148,17 @@ export async function resolveTenantScope(
     forbidJwtTenantFallback: !!(session as TenantScopeSession).forbidJwtTenantFallback,
   };
 
+  if (scoped.tenantId && !scoped.forbidJwtTenantFallback) {
+    const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
+    const live = await lookupActiveSessionTenant(scoped.tenantId);
+    if (!live) {
+      throw new TenantAuthError(403, "Select a tenant");
+    }
+  }
+
   const demo = sessionLooksDemo(scoped);
   if (demo || scoped.isMaster) {
-    const tenants = jwtFallbackTenants(scoped);
+    const tenants = await verifiedJwtFallbackTenants(scoped);
     if (!tenants.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
@@ -1392,6 +1433,19 @@ async function resolveInternalOwnerTenantScope(
 }
 
 export async function requireApiTenantScope(
+  req: Request,
+  opts?: { ignorePeek?: boolean }
+): Promise<
+  | { ok: true; scope: TenantScope; tenant: SessionTenant | null; productExclusions: ProductExclusion[] }
+  | { ok: false; response: NextResponse }
+> {
+  const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenantState");
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiTenantScopeInner(req, opts);
+  });
+}
+
+async function requireApiTenantScopeInner(
   req: Request,
   opts?: { ignorePeek?: boolean }
 ): Promise<

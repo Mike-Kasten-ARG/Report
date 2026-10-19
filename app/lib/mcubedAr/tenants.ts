@@ -7,6 +7,7 @@ export async function listArTenants(): Promise<ArTenantRow[]> {
     SELECT id, name
     FROM public.tenants
     WHERE active IS TRUE
+      AND deleted_at IS NULL
     ORDER BY name
   `;
   const out: ArTenantRow[] = [];
