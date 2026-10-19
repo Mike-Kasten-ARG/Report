@@ -288,8 +288,16 @@ after(function () {
   setTenantScopeReadersForTests(null);
 });
 
+function requireHandler(): Handler {
+  const handler = handlers.backorders;
+  if (!handler) throw new Error("handler not loaded: backorders");
+  return handler;
+}
+
 async function invoke(request: Request) {
-  return readHandlerResponse(handlers.backorders!, request);
+  sqlCalls.length = 0;
+  const res = await requireHandler()(request);
+  return readHandlerResponse(res);
 }
 
 test("tag:code writer collision keeps bf:DG and cpg:DG apart", async function () {

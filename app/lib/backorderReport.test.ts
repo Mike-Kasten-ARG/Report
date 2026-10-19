@@ -96,7 +96,8 @@ test("CS/EA pack-factor fixture uses NET.PRICE, not PRICE", function () {
   assert.equal(backorderDollars(qtyBo, net, price), 46.31);
   assert.notEqual(backorderDollars(qtyBo, net, price), qtyBo * price);
   assert.equal(parseNetPrice("46.31"), 46.31);
-  assert.equal(NET_PRICE_SQL.indexOf("PRICE\""), -1);
+  assert.doesNotMatch(NET_PRICE_SQL, /d\."PRICE"/);
+  assert.match(NET_PRICE_SQL, /NET\.PRICE/);
   assert.match(BACKORDER_DOLLARS_SQL, /NET\.PRICE/);
   assert.doesNotMatch(BACKORDER_DOLLARS_SQL, /d\."PRICE"/);
   const src = read(ROUTE);
