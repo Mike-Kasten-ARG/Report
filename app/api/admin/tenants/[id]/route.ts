@@ -8,6 +8,13 @@ import {
   tenantsWritePrivileges,
   updateManagedTenant,
 } from "../../../../lib/auth/tenantStore";
+import { probeTagKeyedFootprint } from "../../../../lib/auth/tenantUpdate";
+import { TAG_LOCKED_REASON } from "../../../../lib/tenants/tagKeyedTables";
+import {
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+  TENANT_TAG_TAKEN,
+} from "../../../../lib/auth/tenantMaster";
 import {
   TENANT_ALREADY_DELETED,
   TENANT_CONFIRM_MISMATCH,
@@ -47,8 +54,30 @@ export async function GET(
       loadTenantProductFlags(tenantId),
     ]);
     if (!tenant) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
+    let tagEditable = true;
+    let tagLockedReason: string | null = null;
+    try {
+      const footprint = await probeTagKeyedFootprint(tenant.company_tag);
+      tagEditable = footprint.empty;
+      tagLockedReason = footprint.empty ? null : TAG_LOCKED_REASON;
+    } catch {
+      tagEditable = false;
+      tagLockedReason = TAG_LOCKED_REASON;
+    }
     return NextResponse.json({
-      tenant: serializeAdminTenant(tenant, products),
+      tenant: serializeAdminTenant(
+        {
+          id: tenant.id,
+          name: tenant.name,
+          slug: tenant.slug,
+          company_tag: tenant.company_tag,
+          active: tenant.active,
+          displayLabel: tenant.displayLabel,
+          tagEditable: tagEditable,
+          tagLockedReason: tagLockedReason,
+        },
+        products
+      ),
       canWrite: !!(priv.canInsert && priv.canUpdate),
       canWriteProducts: !!(productPriv.canInsert && productPriv.canUpdate),
       masterProducts: MASTER_PRODUCT_FLAGS,
@@ -79,21 +108,12 @@ export async function PATCH(
     if (!tenant) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
     let products = await loadTenantProductFlags(tenant.id);
 
-    if (patch.name != null) {
-      const previousName = tenant.name;
-      tenant = await updateManagedTenant(tenantId, { name: patch.name });
-      await writeAuditEvent({
-        request: request,
-        tenantId: tenant.id,
-        actorUserId: actor.actorId,
-        actorUsername: actor.actorLabel,
-        action: AUDIT_ACTIONS.TENANT_UPDATE,
-        entityType: "tenant",
-        entityId: tenant.id,
-        summary: "Updated tenant name " + previousName + " → " + tenant.displayLabel,
-        before: { name: previousName },
-        after: { name: tenant.name, companyTag: tenant.company_tag },
-      });
+    if (patch.name != null || patch.slug != null || patch.companyTag != null) {
+      tenant = await updateManagedTenant(
+        tenantId,
+        { name: patch.name, slug: patch.slug, companyTag: patch.companyTag },
+        { actorUserId: actor.actorId, actorUsername: actor.actorLabel }
+      );
     }
 
     if (typeof patch.active === "boolean") {
@@ -131,7 +151,16 @@ export async function PATCH(
     return NextResponse.json({ ok: true, tenant: serializeAdminTenant(tenant, products) });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update tenant";
-    const status = msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400;
+    const status =
+      msg.indexOf("TODO(backend)") >= 0
+        ? 500
+        : msg === "Tenant not found"
+          ? 404
+          : msg === TENANT_TAG_TAKEN || msg === TENANT_SLUG_TAKEN || msg.indexOf("already exists") >= 0
+            ? 409
+            : msg === TENANT_TAG_HAS_DATA
+              ? 400
+              : 400;
     return NextResponse.json({ error: msg }, { status: status });
   }
 }

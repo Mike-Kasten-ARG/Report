@@ -10,6 +10,7 @@ import { ThemeProvider } from "./ThemeProvider";
 import { DemoModeHintProvider } from "../lib/demo/DemoModeHint";
 import { isPublicLegalPath } from "../lib/legal/publicPaths";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
+import TenantUnavailableWatch from "./TenantUnavailableWatch";
 
 /**
  * next-auth 5.0.0-beta.25: `hasInitialSession = props.session !== undefined`.
@@ -41,6 +42,7 @@ export default function AppShell({
     <SessionProvider {...(onLoginForm ? LOGIN_FORM_SESSION_PROVIDER_PROPS : {})}>
       <DemoModeHintProvider value={initialDemoMode}>
       <ThemeProvider>
+        {onLoginForm ? null : <TenantUnavailableWatch />}
         {isBareChrome ? (
           <div className="min-h-dvh bg-m-dark text-m-text">{children}</div>
         ) : (

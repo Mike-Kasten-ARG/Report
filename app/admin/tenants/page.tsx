@@ -3,7 +3,9 @@
 /** Soft-scaffold under /admin/tenants. Coder 1 owns Admin shell + Master gate. */
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
+import { deletedTenantNotice, parseDeletedTenantTag } from "../../lib/auth/tenantMaster";
 import {
   ADMIN_TENANTS_API_PATH,
   adminTenantHref,
@@ -24,12 +26,17 @@ type UnmappedTag = {
 };
 
 export default function AdminTenantsListPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const [tenants, setTenants] = useState<AdminTenantRow[]>([]);
   const [unmapped, setUnmapped] = useState<UnmappedTag[]>([]);
   const [canWrite, setCanWrite] = useState(true);
   const [productSetupError, setProductSetupError] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(function () {
+    const tag = parseDeletedTenantTag(searchParams && searchParams.get("deleted"));
+    return tag ? deletedTenantNotice(tag) : "";
+  });
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [name, setName] = useState("");
@@ -54,6 +61,16 @@ export default function AdminTenantsListPage() {
         setLoading(false);
       });
   }, []);
+
+  useEffect(
+    function () {
+      const deleted = parseDeletedTenantTag(searchParams && searchParams.get("deleted"));
+      if (!deleted) return;
+      setNotice(deletedTenantNotice(deleted));
+      router.replace("/admin/tenants");
+    },
+    [router, searchParams]
+  );
 
   async function createTenant(nextName: string, nextTag: string) {
     setError("");

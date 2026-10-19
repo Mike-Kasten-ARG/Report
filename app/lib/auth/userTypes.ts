@@ -36,6 +36,32 @@ export function parseTenantUserType(
   return fallback;
 }
 
+export function parseTenantUserTypeOrNull(value: unknown): TenantUserType | null {
+  const raw = str(value).toLowerCase();
+  if (isTenantUserType(raw)) return raw;
+  return null;
+}
+
+/** Inherit a type only when every existing membership shares one. */
+export function inheritUserTypeFromMemberships(
+  memberships: Array<{ userType?: unknown } | null | undefined> | null | undefined
+): TenantUserType | null {
+  const list = Array.isArray(memberships) ? memberships : [];
+  const types: TenantUserType[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    const parsed = parseTenantUserTypeOrNull(list[i] && list[i].userType);
+    if (!parsed) continue;
+    if (seen[parsed]) continue;
+    seen[parsed] = true;
+    types.push(parsed);
+  }
+  if (types.length === 1) return types[0];
+  return null;
+}
+
+export const USER_TYPE_REQUIRED = "User type is required";
+
 /** Membership role written alongside user_type so existing role columns stay valid. */
 export function membershipRoleForUserType(userType: TenantUserType, previousRole?: string): string {
   if (userType === "salesman") return "sales";

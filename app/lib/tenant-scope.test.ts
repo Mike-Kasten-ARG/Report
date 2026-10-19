@@ -249,6 +249,33 @@ async function assertDeadLiveSession(opts: { tenantId: string; tag: string; memb
   await assert.rejects(function () { return loadSessionTenant(); }, assertSelectTenant);
 }
 
+test("loadSessionTenant prefers the live company_tag over a stale JWT tag", async function () {
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      return { id: tenantId, name: "Renamed", slug: "ssty", company_tag: "ssty", active: true };
+    },
+    async function () {
+      setSessionAuthForTests(async function () {
+        return {
+          user: {
+            userId: USER_ID,
+            username: "pat",
+            isMaster: false,
+            tenantId: CPG_ID,
+            tenantCompanyTag: "ss",
+            tenantName: "SS",
+            allowedTenantIds: [CPG_ID],
+          },
+        };
+      });
+      const tenant = await loadSessionTenant();
+      assert.equal(tenant.tenantCompanyTag, "ssty");
+      assert.equal(tenant.jwtTenantCompanyTag, "ss");
+      assert.equal(tenant.tenantName, "Renamed");
+    }
+  );
+});
+
 test("live session whose only tenant was deleted is treated as no tenant", async function () {
   await runWithFindActiveTenantForTests(
     async function () {
@@ -725,6 +752,7 @@ test("findAccessibleTenant and requestedTenantFromRequest accept uuid or tag", f
   assert.equal(findAccessibleTenant(tenants, "cpg")?.id, CPG_ID);
   assert.equal(findAccessibleTenant(tenants, CPG_ID)?.tag, "cpg");
   assert.equal(findAccessibleTenant(tenants, "yb"), null);
+  assert.equal(findAccessibleTenant(tenants, "oldcpg", { oldcpg: "cpg" })?.id, CPG_ID);
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=bf")), "bf");
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "_tenant=" + YB_ID)), YB_ID);
   assert.equal(requestedTenantFromRequest(req("/api/kpis", "tenant=all")), null);

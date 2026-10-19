@@ -8,7 +8,10 @@ import {
   TENANT_USER_TYPES,
   mapLegacyToUserType,
   membershipRoleForUserType,
+  inheritUserTypeFromMemberships,
   parseTenantUserType,
+  parseTenantUserTypeOrNull,
+  USER_TYPE_REQUIRED,
 } from "./userTypes";
 import {
   applySalesmanScope,
@@ -229,4 +232,20 @@ test("salesman scope intersects and blocks foreign codes", function () {
   assert.deepEqual(none.salesmen, [SALESMAN_NONE_SENTINEL]);
   assert.equal(none.salesman, SALESMAN_NONE_SENTINEL);
   assert.equal(scopedSalesmanFilterValue(SALESMAN_NONE_SENTINEL, scope), SALESMAN_NONE_SENTINEL);
+});
+
+test("inherit user type only when every existing membership shares one type", function () {
+  assert.equal(inheritUserTypeFromMemberships([]), null);
+  assert.equal(inheritUserTypeFromMemberships([{ userType: "salesman" }]), "salesman");
+  assert.equal(
+    inheritUserTypeFromMemberships([{ userType: "salesman" }, { userType: "salesman" }]),
+    "salesman"
+  );
+  assert.equal(
+    inheritUserTypeFromMemberships([{ userType: "salesman" }, { userType: "tenant_admin" }]),
+    null
+  );
+  assert.equal(parseTenantUserTypeOrNull(""), null);
+  assert.equal(parseTenantUserTypeOrNull("salesman"), "salesman");
+  assert.equal(USER_TYPE_REQUIRED, "User type is required");
 });

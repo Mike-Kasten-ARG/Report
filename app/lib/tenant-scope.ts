@@ -51,6 +51,7 @@ import {
   uniqueSlsmanCodes,
   type SalesmanScope,
 } from "./auth/salesmanFilter";
+import { companyTagAliases, remapCompanyTag, remapSalesmanPairTag } from "./tenants/tagKeyedTables";
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import {
@@ -86,6 +87,8 @@ export type TenantScope = {
   demo: boolean; // forceDemo || demo-mode: apply alias overlay
   cacheKey: string; // 'tenants=' + tenantTags.join(',') + '|s=' + hash(salesmanByTenant) + '|d=' + demo
   primary: TenantRef; // the single tenant, or tenants[0]; for single-tenant-only pages
+  /** Stale JWT company tags → live tags after a zero-footprint rename. */
+  tagAliases?: Record<string, string>;
 };
 
 export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
@@ -98,6 +101,7 @@ export type TenantScopeSession = {
   demoMode?: boolean;
   tenantId: string;
   tenantCompanyTag: string;
+  jwtTenantCompanyTag?: string;
   tenantName?: string;
   allowedTenantIds?: string[];
   tenantSelection?: string | null;
@@ -345,7 +349,7 @@ export function querySalesmanScope(scope: TenantScope, _jwtScope?: SalesmanScope
 }
 
 function findScopeTag(scope: TenantScope, tag: string): string | null {
-  const wanted = str(tag).toLowerCase();
+  const wanted = remapCompanyTag(tag, scope.tagAliases).toLowerCase();
   if (!wanted) return null;
   for (let i = 0; i < scope.tenantTags.length; i++) {
     if (scope.tenantTags[i].toLowerCase() === wanted) return scope.tenantTags[i];
@@ -483,7 +487,7 @@ export function narrowScopeBySalesmanSelection(
   const rows = Array.isArray(catalog) ? catalog : [];
 
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
+    const token = remapSalesmanPairTag(tokens[i], scope.tagAliases);
     if (token.indexOf(":") >= 0) {
       const pair = parseSalesmanPairToken(token);
       if (!pair) throw new TenantAuthError(400, INVALID_SALESMAN);
@@ -509,6 +513,7 @@ export function narrowScopeBySalesmanSelection(
     salesmanByTenant: selected,
     demo: scope.demo,
     mode: scope.mode,
+    tagAliases: scope.tagAliases,
   });
 }
 
@@ -759,6 +764,7 @@ export function buildTenantScope(opts: {
   salesmanByTenant?: Record<string, string[] | null>;
   demo?: boolean;
   mode?: "combined" | "single";
+  tagAliases?: Record<string, string>;
 }): TenantScope {
   const tenants = sortTenantRefs(opts.tenants.filter(function (row) {
     return !!(row && str(row.id) && str(row.tag));
@@ -786,12 +792,18 @@ export function buildTenantScope(opts: {
     demo: demo,
     cacheKey: tenantScopeCacheKey(tenantTags, salesmanByTenant, demo),
     primary: tenants[0],
+    tagAliases: opts.tagAliases,
   };
 }
 
-export function findAccessibleTenant(tenants: TenantRef[], requested: string | null | undefined): TenantRef | null {
-  const wanted = str(requested);
-  if (!wanted || wanted.toLowerCase() === ALL_TENANTS_SELECTION) return null;
+export function findAccessibleTenant(
+  tenants: TenantRef[],
+  requested: string | null | undefined,
+  aliases?: Record<string, string> | null
+): TenantRef | null {
+  const raw = str(requested);
+  if (!raw || raw.toLowerCase() === ALL_TENANTS_SELECTION) return null;
+  const wanted = remapCompanyTag(raw, aliases);
   const lower = wanted.toLowerCase();
   for (let i = 0; i < tenants.length; i++) {
     if (tenants[i].id === wanted) return tenants[i];
@@ -1062,11 +1074,15 @@ async function loadSalesmanByTenant(
   return out;
 }
 
-function assertTokensInAccess(tenants: TenantRef[], tokens: string[]): void {
+function assertTokensInAccess(
+  tenants: TenantRef[],
+  tokens: string[],
+  aliases?: Record<string, string> | null
+): void {
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
     if (token.toLowerCase() === ALL_TENANTS_SELECTION) continue;
-    if (!findAccessibleTenant(tenants, token)) {
+    if (!findAccessibleTenant(tenants, token, aliases)) {
       throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
     }
   }
@@ -1086,12 +1102,17 @@ export async function assertTenantTokenList(
     demoMode: !!(session as TenantScopeSession).demoMode,
     tenantId: str(session.tenantId),
     tenantCompanyTag: str(session.tenantCompanyTag),
+    jwtTenantCompanyTag: str((session as TenantScopeSession).jwtTenantCompanyTag),
     tenantName: str(session.tenantName),
     allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
     tenantSelection: (session as TenantScopeSession).tenantSelection,
   };
   const accessible = await loadAccessibleTenants(scoped);
-  assertTokensInAccess(accessible, unique);
+  assertTokensInAccess(
+    accessible,
+    unique,
+    companyTagAliases({ liveTag: scoped.tenantCompanyTag, jwtTag: scoped.jwtTenantCompanyTag })
+  );
 }
 
 export async function assertRequestTenantParams(
@@ -1140,6 +1161,7 @@ async function resolveTenantScopeInner(
     demoMode: !!(session as TenantScopeSession).demoMode,
     tenantId: str(session.tenantId),
     tenantCompanyTag: str(session.tenantCompanyTag),
+    jwtTenantCompanyTag: str((session as TenantScopeSession).jwtTenantCompanyTag),
     tenantName: str(session.tenantName),
     allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
     tenantSelection: (session as TenantScopeSession).tenantSelection,
@@ -1154,7 +1176,17 @@ async function resolveTenantScopeInner(
     if (!live) {
       throw new TenantAuthError(403, "Select a tenant");
     }
+    const liveTag = str(live.company_tag);
+    if (liveTag && liveTag !== live.id) {
+      if (!scoped.jwtTenantCompanyTag) scoped.jwtTenantCompanyTag = scoped.tenantCompanyTag;
+      scoped.tenantCompanyTag = liveTag;
+      if (str(live.name) && live.name !== live.id) scoped.tenantName = str(live.name);
+    }
   }
+  const tagAliases = companyTagAliases({
+    liveTag: scoped.tenantCompanyTag,
+    jwtTag: scoped.jwtTenantCompanyTag,
+  });
 
   const demo = sessionLooksDemo(scoped);
   if (demo || scoped.isMaster) {
@@ -1168,6 +1200,7 @@ async function resolveTenantScopeInner(
       salesmanByTenant: { [chosen.tag]: null },
       demo: demo,
       mode: "single",
+      tagAliases: tagAliases,
     });
   }
 
@@ -1180,7 +1213,7 @@ async function resolveTenantScopeInner(
   let selected = accessible;
   let mode: "combined" | "single" = accessible.length > 1 ? "combined" : "single";
   if (requested && requested.toLowerCase() !== ALL_TENANTS_SELECTION) {
-    const match = findAccessibleTenant(accessible, requested);
+    const match = findAccessibleTenant(accessible, requested, tagAliases);
     if (!match) {
       throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
     }
@@ -1194,6 +1227,7 @@ async function resolveTenantScopeInner(
     salesmanByTenant: salesmanByTenant,
     demo: demo,
     mode: selected.length > 1 ? "combined" : mode,
+    tagAliases: tagAliases,
   });
 }
 

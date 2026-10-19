@@ -4,6 +4,8 @@ import {
   mergeUnmappedNteTags,
   normalizeCompanyTag,
   parseCreateTenantInput,
+  deletedTenantNotice,
+  parseDeletedTenantTag,
   parseUpdateTenantInput,
   slugFromCompanyTag,
   TENANTS_WRITE_GRANT_SQL,
@@ -31,14 +33,25 @@ test("parseCreateTenantInput requires a compact company tag and fills name/slug"
   }, /letters, numbers/);
 });
 
-test("parseUpdateTenantInput edits display name only", function () {
+test("parseUpdateTenantInput edits name, slug, and company tag", function () {
   assert.deepEqual(parseUpdateTenantInput({ name: "  MG Co  " }), { name: "MG Co" });
+  assert.deepEqual(parseUpdateTenantInput({ slug: "YB" }), { slug: "yb" });
+  assert.deepEqual(parseUpdateTenantInput({ companyTag: "MG" }), { companyTag: "mg" });
   assert.throws(function () {
     parseUpdateTenantInput({ name: "   " });
   }, /Name is required/);
   assert.throws(function () {
     parseUpdateTenantInput({ name: "x".repeat(81) });
   }, /80 characters/);
+  assert.throws(function () {
+    parseUpdateTenantInput({ slug: "MG!" });
+  }, /letters, numbers/);
+  assert.throws(function () {
+    parseUpdateTenantInput({ companyTag: "mg!" });
+  }, /letters, numbers/);
+  assert.throws(function () {
+    parseUpdateTenantInput({});
+  }, /name, slug, or companyTag/);
 });
 
 test("unmapped NTE tags ignore tags already on public.tenants", function () {
@@ -52,6 +65,14 @@ test("unmapped NTE tags ignore tags already on public.tenants", function () {
     ]
   );
   assert.deepEqual(out, [{ companyTag: "mg", rows: 2, tables: ["nte_gl_group"] }]);
+});
+
+test("deleted notice validates TAG_RE and escapes injection", function () {
+  assert.equal(parseDeletedTenantTag("ss"), "ss");
+  assert.equal(parseDeletedTenantTag("SS"), "ss");
+  assert.equal(parseDeletedTenantTag("<script>"), null);
+  assert.equal(parseDeletedTenantTag("ss!"), null);
+  assert.equal(deletedTenantNotice("ss"), "Tenant ss deleted.");
 });
 
 test("write-setup error points at owner GRANT", function () {

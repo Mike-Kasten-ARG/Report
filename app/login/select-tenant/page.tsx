@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { signOut, useSession } from "next-auth/react";
+import { SELECT_TENANT_REASON } from "../../lib/auth/selectTenantRedirect";
 import { AuthScreen, authButtonClass } from "../../components/AuthScreen";
 import {
   TENANT_FILTER_LIST_PATH,
   parseAuthTenantsPayload,
-  tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
 import { switchSessionTenant } from "../../lib/auth/tenantSelection";
@@ -18,12 +18,15 @@ type TenantOpt = FilterTenant;
 
 export default function SelectTenantPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const reason = String((searchParams && searchParams.get("reason")) || "").trim();
   const { data, status, update } = useSession();
   const [tenants, setTenants] = useState<TenantOpt[]>([]);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [liveReady, setLiveReady] = useState(false);
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -32,26 +35,21 @@ export default function SelectTenantPage() {
     }
     // Masters may switch tenant mid-session here; onContinue lands on that tenant's home screen.
     // Skip the bounce while Continue is in flight so update({tenantId}) cannot race to `/`.
+    // Skip when reason is set — stale non-master JWTs must not loop with the picker.
     if (
       status === "authenticated" &&
       data &&
       data.user &&
       (data.user.tenantId || data.user.tenantSelection === "all") &&
       !pending &&
-      !data.user.isMaster
+      !data.user.isMaster &&
+      !reason
     ) {
       router.replace("/");
     }
-  }, [status, data, router, pending]);
+  }, [status, data, router, pending, reason]);
 
   useEffect(() => {
-    const fromSession = tenantsFromSession(data && data.user);
-    if (fromSession.length) {
-      setTenants(function (prev) {
-        return prev.length ? prev : fromSession;
-      });
-      if (fromSession.length === 1) setSelected(fromSession[0].id);
-    }
     if (status !== "authenticated") return;
     let cancelled = false;
     fetch(TENANT_FILTER_LIST_PATH)
@@ -68,11 +66,19 @@ export default function SelectTenantPage() {
         const list = parseAuthTenantsPayload(d);
         setTenants(list);
         if (list.length === 1) setSelected(list[0].id);
+        else setSelected(function (prev) {
+          for (let i = 0; i < list.length; i++) {
+            if (list[i].id === prev) return prev;
+          }
+          return "";
+        });
+        setLiveReady(true);
         setLoading(false);
       })
       .catch(function () {
         if (!cancelled) {
           setError("Could not load tenants.");
+          setLiveReady(true);
           setLoading(false);
         }
       });
@@ -123,9 +129,11 @@ export default function SelectTenantPage() {
     <AuthScreen
       title="Select tenant"
       subtitle={
-        isMaster
-          ? "Master accounts must pick one active tenant before entering the app."
-          : "You have access to more than one tenant. Pick the one to use this session."
+        reason === SELECT_TENANT_REASON
+          ? "That company is no longer available. Pick an active tenant."
+          : isMaster
+            ? "Master accounts must pick one active tenant before entering the app."
+            : "You have access to more than one tenant. Pick the one to use this session."
       }
       footer={
         isMaster ? (
@@ -173,18 +181,31 @@ export default function SelectTenantPage() {
             </label>
           );
         })}
-        {!loading && tenants.length === 0 ? (
-          <p className="text-sm text-m-text-muted">No tenants available.</p>
+        {!loading && liveReady && tenants.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-sm text-m-text-muted">No active companies, sign out</p>
+            <button
+              type="button"
+              onClick={function () {
+                signOut({ callbackUrl: "/login" });
+              }}
+              className={authButtonClass}
+            >
+              Sign out
+            </button>
+          </div>
         ) : null}
       </fieldset>
-      <button
-        type="button"
-        onClick={onContinue}
-        disabled={pending || !selected}
-        className={authButtonClass}
-      >
-        {pending ? "Continuing…" : "Continue"}
-      </button>
+      {tenants.length ? (
+        <button
+          type="button"
+          onClick={onContinue}
+          disabled={pending || !selected}
+          className={authButtonClass}
+        >
+          {pending ? "Continuing…" : "Continue"}
+        </button>
+      ) : null}
     </AuthScreen>
   );
 }

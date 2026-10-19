@@ -3,7 +3,7 @@ import {
   TENANT_USER_TYPES,
 } from "../auth/userTypes";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../auth/roles";
-import { parseTenantUserType } from "../auth/userTypes";
+import { inheritUserTypeFromMemberships, parseTenantUserType, parseTenantUserTypeOrNull, USER_TYPE_REQUIRED } from "../auth/userTypes";
 import { validateAssignedSalesmanCodes } from "../auth/salesmanFilter";
 import {
   loadAllUserSalesmanScopes,
@@ -83,16 +83,39 @@ async function planMembershipSalesmanScopes(
     availableCodes: Awaited<ReturnType<typeof loadAvailableSalesmanCodes>>;
   }> = [];
 
+  const scopes = await loadAllUserSalesmanScopes();
+  const existingTypeByTenant: Record<string, string> = {};
+  const existingMemberships: Array<{ userType?: unknown }> = [];
+  for (let i = 0; i < scopes.length; i++) {
+    if (scopes[i].userId !== userId) continue;
+    existingTypeByTenant[scopes[i].tenantId] = scopes[i].userType;
+    existingMemberships.push({ userType: scopes[i].userType });
+  }
+  const inherited = inheritUserTypeFromMemberships(existingMemberships);
+
   for (let i = 0; i < items.length; i++) {
     const tenantId = String(items[i].tenantId || "").trim();
     if (!tenantId) continue;
     if (inactive[tenantId]) continue;
     keep.push(tenantId);
-    if (items[i].userType == null && items[i].slsmanCodes == null) continue;
+    const isNew = !existingTypeByTenant[tenantId];
+    if (items[i].userType == null && items[i].slsmanCodes == null && !isNew) continue;
     const tenant = await findActiveTenantById(tenantId);
     if (!tenant) throw new Error("Tenant not found or inactive");
     const available = await loadAvailableSalesmanCodes(tenant.company_tag);
-    const userType = items[i].userType != null ? items[i].userType : "tenant_admin";
+    let userType = items[i].userType;
+    if (userType == null || String(userType).trim() === "") {
+      if (isNew) {
+        if (inherited) userType = inherited;
+        else throw new Error(USER_TYPE_REQUIRED);
+      } else {
+        userType = existingTypeByTenant[tenantId];
+        if (userType == null || String(userType).trim() === "") throw new Error(USER_TYPE_REQUIRED);
+      }
+    }
+    if (isNew && !parseTenantUserTypeOrNull(userType) && !inherited) {
+      throw new Error(USER_TYPE_REQUIRED);
+    }
     const parsed = parseTenantUserType(userType);
     if (parsed === "salesman") {
       const checked = validateAssignedSalesmanCodes(items[i].slsmanCodes, available);

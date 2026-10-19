@@ -38,6 +38,8 @@ const ALLOW_UNFILTERED = new Set([
   "app/lib/audit/list.ts",
   // Unique company_tag occupancy, including soft-deleted rows.
   "app/lib/auth/tenantStore.ts",
+  // Unique tag/slug occupancy, including soft-deleted rows.
+  "app/lib/auth/tenantUpdate.ts",
   // In-memory mock — production listArTenants filters deleted_at.
   "app/lib/mcubedAr/testHarness.ts",
 ]);

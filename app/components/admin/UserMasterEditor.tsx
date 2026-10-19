@@ -10,11 +10,12 @@ import {
   type MembershipRole,
 } from "../../lib/auth/roles";
 import {
-  DEFAULT_TENANT_USER_TYPE,
   TENANT_USER_TYPE_LABELS,
   TENANT_USER_TYPES,
+  inheritUserTypeFromMemberships,
   membershipRoleForUserType,
   parseTenantUserType,
+  USER_TYPE_REQUIRED,
   type TenantUserType,
 } from "../../lib/auth/userTypes";
 import { tenantUiLabel } from "../../lib/auth/tenantFilter";
@@ -142,8 +143,9 @@ export default function UserMasterEditor(props: {
     return next;
   });
   const [createRole, setCreateRole] = useState<MembershipRole>(DEFAULT_MEMBERSHIP_ROLE);
-  const [createUserType, setCreateUserType] = useState<TenantUserType>(DEFAULT_TENANT_USER_TYPE);
+  const [createUserType, setCreateUserType] = useState<TenantUserType | "">("");
   const [createTabs, setCreateTabs] = useState<string[]>(GRANTABLE_TAB_IDS.slice());
+  const inheritedUserType = inheritUserTypeFromMemberships(user ? user.memberships : []);
 
   const selectedTenants = useMemo(function () {
     const out: TenantOpt[] = [];
@@ -157,9 +159,13 @@ export default function UserMasterEditor(props: {
     return rolesByTenant[tenantId] || createRole || DEFAULT_MEMBERSHIP_ROLE;
   }
 
-  function userTypeFor(tenantId: string): TenantUserType {
-    return userTypesByTenant[tenantId] || createUserType || DEFAULT_TENANT_USER_TYPE;
+  function userTypeFor(tenantId: string): TenantUserType | "" {
+    return userTypesByTenant[tenantId] || inheritedUserType || createUserType || "";
   }
+
+  const missingUserType = selectedTenants.some(function (t) {
+    return !userTypeFor(t.id);
+  });
 
   function slsmanFor(tenantId: string): string[] {
     return slsmanByTenant[tenantId] || [];
@@ -196,8 +202,13 @@ export default function UserMasterEditor(props: {
     setPending(true);
     try {
       if (props.mode === "create") {
+        if (missingUserType) {
+          setError(USER_TYPE_REQUIRED);
+          setPending(false);
+          return;
+        }
         const memberships = tenantIds.map(function (tenantId) {
-          const userType = userTypeFor(tenantId);
+          const userType = userTypeFor(tenantId) as TenantUserType;
           return {
             tenantId: tenantId,
             role: membershipRoleForUserType(userType, roleFor(tenantId)),
@@ -229,8 +240,13 @@ export default function UserMasterEditor(props: {
           return;
         }
       } else if (user) {
+        if (missingUserType) {
+          setError(USER_TYPE_REQUIRED);
+          setPending(false);
+          return;
+        }
         const memberships = tenantIds.map(function (tenantId) {
-          const userType = userTypeFor(tenantId);
+          const userType = userTypeFor(tenantId) as TenantUserType;
           return {
             tenantId: tenantId,
             role: membershipRoleForUserType(userType, roleFor(tenantId)),
@@ -374,11 +390,15 @@ export default function UserMasterEditor(props: {
                   id="admin-user-default-type"
                   value={createUserType}
                   onChange={function (e) {
-                    setCreateUserType(e.target.value as TenantUserType);
-                    setCreateRole(membershipRoleForUserType(e.target.value as TenantUserType) as MembershipRole);
+                    const value = e.target.value as TenantUserType | "";
+                    setCreateUserType(value);
+                    if (value) {
+                      setCreateRole(membershipRoleForUserType(value) as MembershipRole);
+                    }
                   }}
                   className="w-full max-w-sm bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
                 >
+                  <option value="">Pick a type</option>
                   {TENANT_USER_TYPES.map(function (r) {
                     return (
                       <option key={r} value={r}>
@@ -399,14 +419,17 @@ export default function UserMasterEditor(props: {
                     onClick={function () {
                       setTenantIds(toggleId(tenantIds, t.id));
                       if (!on && !rolesByTenant[t.id]) {
+                        const nextType = inheritedUserType || createUserType || "";
                         setRolesByTenant(function (prev) {
                           const next = Object.assign({}, prev);
-                          next[t.id] = membershipRoleForUserType(createUserType, createRole) as MembershipRole;
+                          if (nextType) {
+                            next[t.id] = membershipRoleForUserType(nextType, createRole) as MembershipRole;
+                          }
                           return next;
                         });
                         setUserTypesByTenant(function (prev) {
                           const next = Object.assign({}, prev);
-                          next[t.id] = createUserType;
+                          if (nextType) next[t.id] = nextType;
                           return next;
                         });
                         setTabsByTenant(function (prev) {
@@ -443,7 +466,15 @@ export default function UserMasterEditor(props: {
                   <select
                     value={userTypeFor(t.id)}
                     onChange={function (e) {
-                      const value = e.target.value as TenantUserType;
+                      const value = e.target.value as TenantUserType | "";
+                      if (!value) {
+                        setUserTypesByTenant(function (prev) {
+                          const next = Object.assign({}, prev);
+                          delete next[t.id];
+                          return next;
+                        });
+                        return;
+                      }
                       setUserTypesByTenant(function (prev) {
                         const next = Object.assign({}, prev);
                         next[t.id] = value;
@@ -457,6 +488,7 @@ export default function UserMasterEditor(props: {
                     }}
                     className="w-full max-w-sm bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent mb-3"
                   >
+                    <option value="">Pick a type</option>
                     {TENANT_USER_TYPES.map(function (r) {
                       return (
                         <option key={r} value={r}>
@@ -527,9 +559,14 @@ export default function UserMasterEditor(props: {
         ) : null}
 
         <div className="flex flex-wrap gap-2">
+          {missingUserType ? (
+            <p className="w-full text-xs text-amber-200" role="status">
+              Pick a user type for each new company.
+            </p>
+          ) : null}
           <button
             type="submit"
-            disabled={pending}
+            disabled={pending || missingUserType}
             className="px-3 py-2 rounded bg-m-accent text-m-on-accent text-sm font-medium hover:opacity-90 disabled:opacity-50"
           >
             {props.mode === "create" ? "Create user" : "Save user"}

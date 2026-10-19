@@ -66,9 +66,11 @@ test("serialize + patch planning matches public.tenants fields", function () {
   assert.deepEqual(parseAdminTenantPatch({ products: { bi: true, crm: false, collections: true } }), {
     products: { bi: true, crm: false, collections: true },
   });
+  assert.deepEqual(parseAdminTenantPatch({ slug: "SUP" }), { slug: "sup" });
+  assert.deepEqual(parseAdminTenantPatch({ companyTag: "YB" }), { companyTag: "yb" });
   assert.throws(function () {
     parseAdminTenantPatch({});
-  }, /name, active, or products/);
+  }, /name, slug, companyTag, active, or products/);
 });
 
 test("Admin tenant CRUD uses Coder 1 gate and does not own the shell", function () {
@@ -86,7 +88,10 @@ test("Admin tenant CRUD uses Coder 1 gate and does not own the shell", function 
 
   const detail = read("app/admin/tenants/[id]/page.tsx");
   assert.match(detail, /adminTenantApiPath/);
-  assert.match(detail, /Save name/);
+  assert.match(detail, />Save</);
+  assert.match(detail, /admin-tenant-edit-slug/);
+  assert.match(detail, /admin-tenant-edit-tag/);
+  assert.match(detail, /\?deleted=/);
   assert.match(detail, /Deactivate/);
   assert.match(detail, /Delete tenant/);
   assert.match(detail, /confirmId/);

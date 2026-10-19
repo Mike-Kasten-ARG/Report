@@ -28,6 +28,8 @@ export type SessionTenant = {
   demoMode?: boolean;
   tenantId: string;
   tenantCompanyTag: string;
+  /** JWT snapshot; used to remap stale `<tag>:code` tokens after a rename. */
+  jwtTenantCompanyTag?: string;
   tenantName: string;
   /** UC8: 'all' = combined default for multi-tenant users; else the last-selected uuid. */
   tenantSelection?: string | null;
@@ -470,6 +472,8 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
       throw new TenantAuthError(403, "Tenant is not in your memberships");
     }
   }
+  const liveTag = String(live.company_tag || "").trim();
+  const liveName = String(live.name || "").trim();
   const tenant: SessionTenant = {
     userId: String(user.userId),
     username: String(user.username || ""),
@@ -477,8 +481,9 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
     forceDemo: !!user.forceDemo,
     demoMode: !!user.demoMode,
     tenantId: tenantId,
-    tenantCompanyTag: tenantCompanyTag,
-    tenantName: String(user.tenantName || "").trim(),
+    tenantCompanyTag: liveTag && liveTag !== live.id ? liveTag : tenantCompanyTag,
+    jwtTenantCompanyTag: tenantCompanyTag,
+    tenantName: liveName && liveName !== live.id ? liveName : String(user.tenantName || "").trim(),
     tenantSelection: String(user.tenantSelection || "").trim() || null,
     allowedTenantIds: allowedIds(user.allowedTenantIds),
     allowedTabs: sessionAllowedTabs(user.allowedTabs),

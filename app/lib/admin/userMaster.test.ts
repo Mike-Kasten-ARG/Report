@@ -151,6 +151,18 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);
 });
 
+test("User Master inherits a uniform type and blocks Save when mixed", function () {
+  const editor = read("app/components/admin/UserMasterEditor.tsx");
+  const load = read("app/lib/admin/userMasterLoad.ts");
+  assert.match(editor, /inheritUserTypeFromMemberships/);
+  assert.match(editor, /missingUserType/);
+  assert.match(editor, /Pick a user type for each new company/);
+  assert.match(editor, /disabled=\{pending \|\| missingUserType\}/);
+  assert.match(load, /USER_TYPE_REQUIRED/);
+  assert.match(load, /inherited/);
+  assert.doesNotMatch(load, /userType = items\[i\]\.userType != null \? items\[i\]\.userType : "tenant_admin"/);
+});
+
 test("nav User Master subtab points at Ask Mike Admin", function () {
   const tabs = read("app/lib/nav/tabs.ts");
   assert.match(tabs, /name: "User Master", path: "\/admin\/users"/);

@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
+import { TAG_LOCKED_REASON } from "../../../lib/tenants/tagKeyedTables";
 import {
   ADMIN_TENANTS_LIST_PATH,
   adminTenantApiPath,
@@ -29,6 +30,8 @@ export default function AdminTenantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [companyTag, setCompanyTag] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -40,6 +43,8 @@ export default function AdminTenantDetailPage() {
     const next = data.tenant as AdminTenantRow;
     setTenant(next);
     setName(next && next.name ? next.name : "");
+    setSlug(next && next.slug ? next.slug : "");
+    setCompanyTag(next && next.companyTag ? next.companyTag : "");
     setCanWrite(data.canWrite !== false);
     setCanWriteProducts(data.canWriteProducts !== false);
     setProductSetupError(data.productAccessSetupError ? String(data.productAccessSetupError) : "");
@@ -83,9 +88,11 @@ export default function AdminTenantDetailPage() {
     setPending(false);
   }
 
-  async function onSaveName(e: FormEvent) {
+  async function onSaveIdentity(e: FormEvent) {
     e.preventDefault();
-    await patch({ name: name }, "Display name saved.");
+    const body: Record<string, unknown> = { name: name, slug: slug };
+    if (tenant && tenant.tagEditable !== false) body.companyTag = companyTag;
+    await patch(body, "Tenant saved.");
   }
 
   async function onToggle() {
@@ -114,8 +121,7 @@ export default function AdminTenantDetailPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Delete failed");
-      setNotice("Tenant deleted.");
-      router.push(ADMIN_TENANTS_LIST_PATH);
+      router.push(ADMIN_TENANTS_LIST_PATH + "?deleted=" + encodeURIComponent(tenant.companyTag || tenant.slug || tenant.id));
     } catch (err: any) {
       setError(err && err.message ? String(err.message) : "Delete failed");
       setPending(false);
@@ -175,11 +181,11 @@ export default function AdminTenantDetailPage() {
         </p>
       ) : null}
 
-      <form onSubmit={onSaveName} className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
-        <h2 className="text-sm font-semibold text-white mb-3">Display name</h2>
+      <form onSubmit={onSaveIdentity} className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+        <h2 className="text-sm font-semibold text-white mb-3">Name, slug, and company tag</h2>
         <p className="text-xs text-m-text-muted mb-3">
-          Company tag is the nte_* identity and cannot change here. Edit the label users see on Select tenant and the
-          switcher.
+          Master-only. Slug is unique across all tenants, including deleted ones. Company tag can change only when this
+          tenant has no warehouse or tag-keyed app rows.
         </p>
         <label htmlFor="admin-tenant-edit-name" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
           Name
@@ -192,14 +198,44 @@ export default function AdminTenantDetailPage() {
             setName(e.target.value);
           }}
           disabled={pending || !canWrite}
+          className="w-full max-w-md bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50 mb-3"
+        />
+        <label htmlFor="admin-tenant-edit-slug" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+          Slug
+        </label>
+        <input
+          id="admin-tenant-edit-slug"
+          value={slug}
+          autoComplete="off"
+          onChange={function (e) {
+            setSlug(e.target.value);
+          }}
+          disabled={pending || !canWrite}
+          className="w-full max-w-md bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50 mb-3"
+        />
+        <label htmlFor="admin-tenant-edit-tag" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+          Company tag
+        </label>
+        <input
+          id="admin-tenant-edit-tag"
+          value={companyTag}
+          autoComplete="off"
+          onChange={function (e) {
+            setCompanyTag(e.target.value);
+          }}
+          readOnly={tenant.tagEditable === false}
+          disabled={pending || !canWrite || tenant.tagEditable === false}
           className="w-full max-w-md bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50"
         />
+        {tenant.tagEditable === false ? (
+          <p className="mt-1 text-xs text-m-text-muted">{tenant.tagLockedReason || TAG_LOCKED_REASON}</p>
+        ) : null}
         <button
           type="submit"
           disabled={pending || !canWrite || !name.trim()}
           className="mt-4 px-4 py-2 rounded bg-m-accent text-m-on-accent text-sm font-semibold disabled:opacity-50"
         >
-          {pending ? "Saving…" : "Save name"}
+          {pending ? "Saving…" : "Save"}
         </button>
       </form>
 

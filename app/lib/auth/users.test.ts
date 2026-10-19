@@ -188,6 +188,7 @@ function createSql() {
     }
 
     if (/FROM\s+public\.user_salesman_scope/i.test(text) && /SELECT/i.test(text)) {
+      if (!values.length) return Promise.resolve(salesmanScopes);
       const uid = String(values[0] || "");
       const tid = values.length > 1 ? String(values[1] || "") : "";
       return Promise.resolve(
@@ -397,8 +398,8 @@ function ssScopeSnapshot() {
 test("save keeps inactive salesman scope when payload omits or includes that tenant", async function () {
   resetStore();
   await saveMembershipsAndScopes([
-    { tenantId: CPG_ID, role: "admin" },
-    { tenantId: NEW_ID, role: "finance" },
+    { tenantId: CPG_ID, role: "admin", userType: "tenant_admin" },
+    { tenantId: NEW_ID, role: "finance", userType: "tenant_admin" },
   ]);
   assert.deepEqual(ssScopeSnapshot(), [
     { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
@@ -418,9 +419,9 @@ test("save keeps inactive salesman scope when payload omits or includes that ten
 
   resetStore();
   await saveMembershipsAndScopes([
-    { tenantId: CPG_ID, role: "admin" },
+    { tenantId: CPG_ID, role: "admin", userType: "tenant_admin" },
     { tenantId: SS_ID, role: "readonly", userType: "salesman", slsmanCodes: ["99"] },
-    { tenantId: NEW_ID, role: "finance" },
+    { tenantId: NEW_ID, role: "finance", userType: "tenant_admin" },
   ]);
   assert.deepEqual(ssScopeSnapshot(), [
     { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
@@ -437,6 +438,38 @@ test("save keeps inactive salesman scope when payload omits or includes that ten
     }).length,
     1
   );
+});
+
+test("new membership without userType is 400 when types are mixed", async function () {
+  resetStore();
+  salesmanScopes = [
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
+    { user_id: USER_ID, tenant_id: CPG_ID, user_type: "tenant_admin", slsman_codes: [] },
+  ];
+  await assert.rejects(
+    function () {
+      return saveMembershipSalesmanScopes(USER_ID, [
+        { tenantId: CPG_ID, userType: "tenant_admin" },
+        { tenantId: NEW_ID },
+      ]);
+    },
+    { message: "User type is required" }
+  );
+});
+
+test("new membership inherits the uniform existing type", async function () {
+  resetStore();
+  salesmanScopes = [
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
+  ];
+  await saveMembershipSalesmanScopes(USER_ID, [
+    { tenantId: NEW_ID, slsmanCodes: ["18"] },
+  ]);
+  const added = salesmanScopes.filter(function (row) {
+    return row.tenant_id === NEW_ID;
+  });
+  assert.equal(added.length, 1);
+  assert.equal(added[0].user_type, "salesman");
 });
 
 test("salesman-scope validation fails before any membership or scope write", async function () {
