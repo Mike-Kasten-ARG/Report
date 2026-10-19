@@ -19,6 +19,7 @@ import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { outstandingQuoteTotals } from "../../lib/quoteDashboardStatus";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 
@@ -73,6 +74,11 @@ export default function OpenQuotesPage() {
   const kpis = data?.kpis || {};
   const open = outstandingQuoteTotals(kpis);
   const timeline = data?.timeline || [];
+  const branchRows = (data?.branches || []).map((row: any) => ({
+    ...row,
+    branch: row.branch || row.label,
+    displayLabel: combinedChartLabel(row, row.branch || row.label),
+  }));
 
   return (
     <div>
@@ -138,13 +144,16 @@ export default function OpenQuotesPage() {
           <ChartContainer title="Quote Conversion Breakdown">
             <DonutChart
               rows={data?.conversion || []}
-              drilldownFor={(row) => ({ dash: "quotes", metric: "quoted", status: row.label })}
+              drilldownFor={(row) => withRowTenant({ dash: "quotes", metric: "quoted", status: row.label }, row)}
             />
           </ChartContainer>
           <ChartContainer title="# of Quotes by Branch">
             <DonutChart
-              rows={data?.branches || []}
-              drilldownFor={(row) => ({ dash: "quotes", metric: "quoteCount", branch: row.label })}
+              rows={branchRows}
+              nameKey="displayLabel"
+              drilldownFor={(row) =>
+                withRowTenant({ dash: "quotes", metric: "quoteCount", branch: row.branch || row.label }, row)
+              }
             />
           </ChartContainer>
         </div>
