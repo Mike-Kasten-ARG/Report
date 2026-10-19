@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     const data: any = await loadDrilldown(request, {
       allRows: true,
       scope: scoped.scope,
-      salesmanScope: scoped.salesmanScope,
+      salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
     });
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const rows = Array.isArray(data.rows) ? data.rows : [];

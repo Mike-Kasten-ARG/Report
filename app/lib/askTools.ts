@@ -4,6 +4,9 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
+import { GET as getSales } from "../api/sales/route";
+import { GET as getTopCustomers } from "../api/top-customers/route";
+import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
 import { GET as getQuotes } from "../api/quotes/route";
 import { GET as getArOpen } from "../api/ar/open/route";
@@ -14,6 +17,11 @@ import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
 import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
 import { GET as getInvoiceFreight } from "../api/invoice/freight/route";
 import { GET as getInvoiceMarginLeak } from "../api/invoice/margin-leak/route";
+import {
+  shapeAskExecutiveOverview,
+  shapeAskSalesScorecard,
+  shapeAskSalespersonScorecard,
+} from "./askToolShape";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -34,6 +42,15 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
+import {
+  ALL_TENANTS_SELECTION,
+  isPickOneTenantError,
+  PICK_ONE_TENANT,
+  TENANT_QUERY_PARAM,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "./tenantScopeConstants";
+import { defaultAskYear } from "./years";
+import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { decodeSkuParam } from "./demo/skuAlias";
@@ -61,6 +78,7 @@ export type AskToolResult = {
 export type AskContext = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: TenantScope;
   tenantId?: string | null;
   year: string;
   month: string;
@@ -77,7 +95,6 @@ export type AskContext = {
   question?: string;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
-  tenantScope?: import("./tenant-scope").TenantScope | null;
 };
 
 export type AskToolDef = {
@@ -115,10 +132,46 @@ function overrideFilter(current: string, next: unknown) {
   return text;
 }
 
+function inboundAskTenant(ctx: AskContext): string | undefined {
+  try {
+    const search = new URL(ctx.request.url).searchParams;
+    for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+      const raw = String(search.get(TENANT_REQUEST_PARAM_KEYS[i]) || "").trim();
+      if (raw && raw.toLowerCase() !== ALL_TENANTS_SELECTION) return raw;
+    }
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
+function askTenantParam(ctx: AskContext): string | undefined {
+  const scope = ctx.tenantScope;
+  if (scope && scope.mode === "combined") return undefined;
+  if (scope && scope.mode === "single" && scope.primary && scope.primary.tag) {
+    const tag = String(scope.primary.tag).trim();
+    if (tag) return tag;
+  }
+  const company = String(ctx.companyTag || "").trim();
+  if (company && company.toLowerCase() !== ALL_TENANTS_SELECTION) return company;
+  return inboundAskTenant(ctx);
+}
+
+function askSalesmanParam(ctx: AskContext): string | undefined {
+  const scope = ctx.tenantScope;
+  // Combined: the bound TenantScope already carries the pair lock. Emitting
+  // cpg:X would re-narrow and zero out unrestricted tenants (BF admin + CPG salesman).
+  if (scope && scope.mode === "combined") return undefined;
+  const raw = String(ctx.salesman || "").trim();
+  if (raw && raw.toLowerCase() !== "all") return raw;
+  return undefined;
+}
+
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope,
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
@@ -186,9 +239,13 @@ function argText(args: Record<string, unknown>, key: string) {
 
 function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefined>) {
   const params = new URLSearchParams();
-  if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
+  const tenant = askTenantParam(ctx);
+  if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
+  const year = defaultAskYear(ctx.year);
+  if (year) params.set("year", year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
-  if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
+  const salesman = askSalesmanParam(ctx);
+  if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
   if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
@@ -215,7 +272,15 @@ function askRequest(ctx: AskContext, path: string, extra?: Record<string, string
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   return dashHref(
     path,
-    { year: ctx.year, month: ctx.month, salesman: ctx.salesman, branch: ctx.branch, productLine: ctx.productLine, priceGroup: ctx.priceGroup },
+    {
+      year: defaultAskYear(ctx.year),
+      month: ctx.month,
+      salesman: askSalesmanParam(ctx) || ctx.salesman,
+      branch: ctx.branch,
+      productLine: ctx.productLine,
+      priceGroup: ctx.priceGroup,
+      tenant: askTenantParam(ctx),
+    },
     extra
   );
 }
@@ -241,6 +306,12 @@ function pick(obj: any, keys: string[]) {
   return out;
 }
 
+function askFailedError(error: unknown): string {
+  const text = String(error == null ? "" : error).trim() || "Request failed";
+  if (isPickOneTenantError(text)) return PICK_ONE_TENANT;
+  return text;
+}
+
 async function callGet(
   handler: (req: Request) => Promise<Response>,
   ctx: AskContext,
@@ -251,16 +322,16 @@ async function callGet(
     const res = await handler(askRequest(ctx, path, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: String((data && data.error) || "Request failed") };
+      return { ok: false, error: askFailedError((data && data.error) || "Request failed") };
     }
     return { ok: true, data: data };
   } catch (e: any) {
-    return { ok: false, error: e && e.message ? String(e.message) : "Request failed" };
+    return { ok: false, error: askFailedError(e && e.message ? e.message : "Request failed") };
   }
 }
 
 function failed(error: string): AskToolResult {
-  return { ok: false, error: error };
+  return { ok: false, error: askFailedError(error) };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {
@@ -329,7 +400,8 @@ function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
 const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
-    description: "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes.",
+    description:
+      "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -340,34 +412,7 @@ const ASK_TOOLS: AskToolDef[] = [
       const d = result.data || {};
       return {
         ok: true,
-        data: {
-          window: d.windows,
-          gradeLetter: d.gradeLetter,
-          gradeScore: d.gradeScore,
-          yesterday: d.yesterday,
-          thisWeek: d.thisWeek,
-          lastWeek: d.lastWeek,
-          thisWeekVsLastWeekPct: d.thisWeekVsLastWeekPct,
-          mtd: d.mtd,
-          ytd: d.ytd,
-          lytd: d.lytd,
-          ytdGp: d.ytdGp,
-          mtdVsLmtdPct: d.mtdVsLmtdPct,
-          ytdVsLytdPct: d.ytdVsLytdPct,
-          ar: d.ar,
-          arOverdue: d.arOverdue,
-          arOverduePct: d.arOverduePct,
-          ap: d.ap,
-          apOverdue: d.apOverdue,
-          inventoryValue: d.inventoryValue,
-          workingCapital: d.workingCapital,
-          fillRate: d.fillRate,
-          shortValue: d.shortValue,
-          atRiskSkus: d.atRiskSkus,
-          expiringQuotes: d.expiringQuotes,
-          expiringQuoteDollars: d.expiringQuoteDollars,
-          exceptions: firstN(d.exceptions, 8),
-        },
+        data: shapeAskExecutiveOverview(d),
         sources: [source("Morning Briefing", href(scoped, "/executive-overview"), "YTD/MTD KPIs + exceptions")],
         nextSteps: withDefaultSteps(stepsFromRows(scoped, d.exceptions, 3), [
           step("Open Morning Briefing", href(scoped, "/executive-overview")),
@@ -384,19 +429,9 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const result = await callGet(getSalesScorecard, scoped, "/api/sales-scorecard");
       if (!result.ok) return result;
-      const d = result.data || {};
       return {
         ok: true,
-        data: {
-          vsLabel: d.vsLabel,
-          ytdStart: d.ytdStart,
-          ytdEnd: d.ytdEnd,
-          score: d.score,
-          grade: d.grade,
-          invoices: d.invoices,
-          metrics: d.metrics,
-          mom: d.mom,
-        },
+        data: shapeAskSalesScorecard(result.data),
         sources: [source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "YTD grade vs LYTD")],
         nextSteps: [
           step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
@@ -407,9 +442,96 @@ const ASK_TOOLS: AskToolDef[] = [
     },
   },
   {
+    name: "get_sales",
+    description: "Sales $ / invoice count / average by salesman for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getSales, scoped, "/api/sales");
+      if (!result.ok) return result;
+      const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
+      const rows = Array.isArray(result.data) ? result.data : [];
+      const kpiData = kpis.ok && kpis.data ? kpis.data : null;
+      if (!kpis.ok || !kpiData || kpiData.totalRevenue == null) {
+        return {
+          ok: false,
+          error: (kpis && kpis.error) || "Sales total unavailable",
+          data: { rows: rows, partial: true },
+        };
+      }
+      const total = Number(kpiData.totalRevenue) || 0;
+      const count = kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : 0;
+      return {
+        ok: true,
+        data: {
+          total: total,
+          invoiceCount: count,
+          rows: rows,
+        },
+        sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
+        nextSteps: [
+          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Top customers", href(scoped, "/invoice-dash/top-customers")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_top_customers",
+    description: "Top customers by sales $, GP$, or growth for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getTopCustomers, scoped, "/api/top-customers");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const customers = Array.isArray(d.customers) ? d.customers : [];
+      let total = 0;
+      for (let i = 0; i < customers.length; i++) total += Number(customers[i] && customers[i].sales) || 0;
+      return {
+        ok: true,
+        data: {
+          total: total,
+          customers: firstN(customers, 12),
+        },
+        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers"), "customer sales $")],
+        nextSteps: [
+          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
+    name: "get_top_products",
+    description: "Top products by sales $, units, or GP$ for the sidebar window.",
+    parameters: schema(),
+    run: async function (ctx, args) {
+      const scoped = withFilters(ctx, args);
+      const result = await callGet(getTopProducts, scoped, "/api/top-products");
+      if (!result.ok) return result;
+      const d = result.data || {};
+      const products = Array.isArray(d.products) ? d.products : [];
+      let total = 0;
+      for (let i = 0; i < products.length; i++) total += Number(products[i] && products[i].sales) || 0;
+      return {
+        ok: true,
+        data: {
+          total: total,
+          products: firstN(products, 12),
+        },
+        sources: [source("Top Products", href(scoped, "/invoice-dash/top-products"), "product sales $")],
+        nextSteps: [
+          step("Open Top Products", href(scoped, "/invoice-dash/top-products")),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+        ],
+      };
+    },
+  },
+  {
     name: "get_salesperson_scorecard",
     description:
-      "Score one salesperson (or the top book by sales) vs peer reps: sales $, GP$, YoY growth, invoice count, GP%.",
+      "Score one salesperson (or the top book by sales) vs peer reps for the sidebar year/month window (month set = that month, not calendar YTD): sales $, GP$, YoY growth, invoice count, GP%. Use the query sales total; do not add the rows.",
     parameters: schema({
       salesperson: {
         type: "string",
@@ -429,12 +551,7 @@ const ASK_TOOLS: AskToolDef[] = [
           : href(scoped, "/executive-scorecards/salesperson");
       return {
         ok: true,
-        data: {
-          vsLabel: d.vsLabel,
-          peers: d.peers,
-          selected: d.selected,
-          mom: d.mom,
-        },
+        data: shapeAskSalespersonScorecard(d),
         sources: [source("Salesperson Scorecard", selectedHref, "selected rep vs peers")],
         nextSteps: [
           step("Open this salesperson scorecard", selectedHref),
@@ -1119,6 +1236,7 @@ const ASK_TOOLS: AskToolDef[] = [
           compare: firstN(d.compare, 8),
           futureMonths: futureMonths,
           futureNote: d.futureNote || "",
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [
           source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
@@ -1485,6 +1603,7 @@ const ASK_TOOLS: AskToolDef[] = [
           currentAssets: d.currentAssets,
           currentLiabilities: d.currentLiabilities,
           cards: firstN(d.cards, 12),
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "quick ratio / CCC / GMROI")],
         nextSteps: [
@@ -1530,6 +1649,7 @@ const ASK_TOOLS: AskToolDef[] = [
           unmappedAccountCount: d.trust && d.trust.unmappedAccounts ? d.trust.unmappedAccounts.length : 0,
           source: d.source,
           use: d.use,
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [source("GL Cash Flow", href(scoped, "/gl-dash/cash-flow"), "operating / investing / financing")],
         nextSteps: [
@@ -1657,7 +1777,7 @@ export async function runAskTool(
     }
     return await tool.run(ctx, args || {});
   } catch (e: any) {
-    return { ok: false, error: e && e.message ? String(e.message) : "Tool failed" };
+    return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
   }
 }
 

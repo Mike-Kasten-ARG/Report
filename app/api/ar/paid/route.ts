@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const tenantTags = scope.tenantTags;
     const sm = salesmanByTenantUnnest(scope);
-    const salesmanScope = scope.mode === "combined" ? null : scoped.salesmanScope;
+    const salesmanScope = scope.mode === "combined" ? null : querySalesmanScope(scope);
     const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(

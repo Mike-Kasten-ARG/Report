@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
     const demoMode = await sessionDemoEnabled();
-    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined), {
+    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope), {
       sql: getSql() as any,
       companyTag: scope.primary.tag,
       demoMode: demoMode,

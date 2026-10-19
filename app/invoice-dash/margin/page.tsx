@@ -19,7 +19,8 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
-import { combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -118,13 +119,19 @@ function RankedBars({
   onSelect: (row: any) => void;
 }) {
   return (
-    <CategoryBarChart
-      rows={rows}
-      bars={[{ dataKey: "rankValue", name: "GP$", fill: fill }]}
-      tickFormatter={compactMoney}
-      tooltip={tooltip}
-      onSelect={onSelect}
-    />
+    <>
+      <CategoryBarChart
+        rows={rows}
+        bars={[{ dataKey: "rankValue", name: "GP$", fill: fill }]}
+        tickFormatter={compactMoney}
+        tooltip={tooltip}
+        onSelect={onSelect}
+        fillForRow={function (row) {
+          return combinedChartFill(row, fill);
+        }}
+      />
+      <TenantChartLegend rows={rows} />
+    </>
   );
 }
 

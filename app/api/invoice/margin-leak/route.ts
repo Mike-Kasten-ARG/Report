@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
-    const parsed = await parseYearMonthForApi(request, undefined, querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined), scope.primary.tag);
+    const parsed = await parseYearMonthForApi(request, undefined, querySalesmanScope(scope), scope.primary.tag, scope);
     const compare = parseMarginLeakCompare(searchParams.get("compare"));
     const windows = marginLeakDashWindows(compare, parsed.year, parsed.month);
     const sql = scopedSql(getSql() as any);

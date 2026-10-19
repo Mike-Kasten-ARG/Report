@@ -37,6 +37,7 @@ export function briefDashHrefs(filters: {
   branch: string | null;
   productLine: string | null;
   priceGroup: string | null;
+  tenant?: string | null;
 }) {
   return {
     salesScorecard: dashHref("/executive-scorecards/sales", filters),
@@ -126,12 +127,13 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const request = opts.request;
   const companyTag = opts.companyTag;
   const tenantScope = requireTenantScope(opts.scope);
-  const salesmanScope = querySalesmanScope(tenantScope, opts.salesmanScope);
+  const salesmanScope = querySalesmanScope(tenantScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
     salesmanScope,
-    companyTag
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const filters = {
@@ -141,6 +143,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   const hrefs = briefDashHrefs(filters);
   const sql = scopedSql(getSql() as any);

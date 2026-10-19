@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadDrilldown } from "../../lib/loadDrilldown";
-import { requireApiTenantScope } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const data = await loadDrilldown(request, {
       scope: scoped.scope,
-      salesmanScope: scoped.salesmanScope,
+      salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
     });
     return demoJson(data);
   } catch (e: any) {

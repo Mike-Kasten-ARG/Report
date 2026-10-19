@@ -1,6 +1,7 @@
 "use client";
 // @ts-nocheck
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FilterMultiSelect } from "./OpenOrderControls";
 import Icon from "./icons/Icon";
@@ -17,10 +18,16 @@ import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION } from "../lib/tenantScopeCons
 import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import {
+  formatSeasonalSalesmanLabel,
+  formatSeasonalSalesmanOptionLabel,
+  isSeasonalNoShowPath,
+} from "../lib/seasonalSalesmanLabel";
+import {
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
   normalizeSalesmanOptions,
   salesmanAllOptionLabel,
+  salesmanCodeForOverlay,
   type SalesmanFilterOption,
 } from "../lib/salesmanFilterUi";
 
@@ -114,6 +121,8 @@ export default function SidebarFilters({
   collapsed = false,
 }: SidebarFiltersProps) {
   const { enabled: demoMode } = useDemoMode();
+  const pathname = usePathname();
+  const seasonal = isSeasonalNoShowPath(pathname);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -140,17 +149,33 @@ export default function SidebarFilters({
       : [];
   const resolvedAllLabel = salesmanAllLabel || salesmanAllOptionLabel(salesmanUserType);
   const labeledOptions = salesmanOptions.map(function (opt) {
+    if (seasonal) {
+      if (!demoMode) return { value: opt.value, label: formatSeasonalSalesmanOptionLabel(opt) };
+      const code = salesmanCodeForOverlay(opt.value);
+      const colon = String(opt.value || "").indexOf(":");
+      return {
+        value: opt.value,
+        label: formatSeasonalSalesmanLabel({
+          code: overlaySalesmanCode(code),
+          name: overlaySalesmanName(code),
+          tenantTag: colon > 0 ? String(opt.value).slice(0, colon) : "",
+        }),
+      };
+    }
     if (!demoMode) return { value: opt.value, label: formatSalesmanOptionLabel(opt) };
+    const code = salesmanCodeForOverlay(opt.value);
     return {
       value: opt.value,
-      label: overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")",
+      label: overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")",
     };
   });
+  const combinedSelected =
+    selectedTenantId === ALL_TENANTS_SELECTION || String(selectedTenantId || "").toLowerCase() === "all";
   const snapshot = {
-    tenantLabel: currentTenant
+    tenantLabel: combinedSelected
+      ? ALL_TENANTS_LABEL
+      : currentTenant
       ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
-      : selectedTenantId === ALL_TENANTS_SELECTION
-        ? ALL_TENANTS_LABEL
       : demoMode
         ? DEMO_COMPANY_NAME
         : "",
@@ -311,11 +336,13 @@ export default function SidebarFilters({
               inline
             />
           </div>
+          {showAllTenants || tenantOptions.length > 1 ? (
           <select
             value={selectedTenantId}
             onChange={(e) => onTenantChange(e.target.value)}
             className="ui-input mb-2"
             title="Tenant"
+            data-testid="sidebar-tenant-select"
           >
             {showAllTenants && !demoMode ? (
               <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option>
@@ -337,6 +364,7 @@ export default function SidebarFilters({
               </option>
             ))}
           </select>
+          ) : null}
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}

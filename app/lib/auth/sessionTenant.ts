@@ -5,9 +5,12 @@ import { canAccessTab } from "../nav/tabs";
 import {
   resolveRequestSalesmanScope,
   salesmanScopeFromSession,
+  UNRESTRICTED_SALESMAN_SCOPE,
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
+import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -82,6 +85,38 @@ async function readAuth(): Promise<AuthSession> {
   const { auth } = await import("../../../auth");
   const session = await auth();
   return session as AuthSession;
+}
+
+/** Same session reader as getSessionTenant — honors setSessionAuthForTests. */
+export async function getAuthSession(): Promise<AuthSession> {
+  return readAuth();
+}
+
+function overlayTenantFromScope(tenant: SessionTenant, scope: import("../tenant-scope").TenantScope): SessionTenant {
+  const primary = scope.primary;
+  const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, primary.tag)
+    ? scope.salesmanByTenant[primary.tag]
+    : null;
+  const userType = codes === null ? "tenant_admin" : "salesman";
+  const slsmanCodes = codes || [];
+  return {
+    ...tenant,
+    tenantId: primary.id,
+    tenantCompanyTag: primary.tag,
+    tenantName: primary.name,
+    tenantSelection: primary.id,
+    userType: userType,
+    slsmanCodes: slsmanCodes,
+    salesmanScope: bindAndScope(
+      {
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        userType: userType,
+        slsmanCodes: slsmanCodes,
+      },
+      true
+    ),
+  };
 }
 
 function bindAndScope(
@@ -216,35 +251,15 @@ export async function getSessionTenant(request?: Request): Promise<SessionTenant
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
   const requested = scopeMod.requestedTenantFromRequest(request);
-  if (!requested) return tenant;
-  const scope = await scopeMod.resolveTenantScope(tenant, requested);
+  if (!requested && !request) return tenant;
+  let scope = await scopeMod.resolveTenantScope(tenant, requested);
+  if (request) {
+    scope = await scopeMod.applyRequestSalesmanSelection(scope, request);
+  }
   if (scope.mode === "combined") {
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
-  const primary = scope.primary;
-  const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, primary.tag)
-    ? scope.salesmanByTenant[primary.tag]
-    : null;
-  const userType = codes === null ? "tenant_admin" : "salesman";
-  const slsmanCodes = codes || [];
-  return {
-    ...tenant,
-    tenantId: primary.id,
-    tenantCompanyTag: primary.tag,
-    tenantName: primary.name,
-    tenantSelection: primary.id,
-    userType: userType,
-    slsmanCodes: slsmanCodes,
-    salesmanScope: bindAndScope(
-      {
-        isMaster: tenant.isMaster,
-        forceDemo: !!tenant.forceDemo,
-        userType: userType,
-        slsmanCodes: slsmanCodes,
-      },
-      true
-    ),
-  };
+  return overlayTenantFromScope(tenant, scope);
 }
 
 export type ApiTenantOk = {
@@ -257,6 +272,37 @@ export type ApiTenantOk = {
 export async function requireApiTenant(request: Request): Promise<
   ApiTenantOk | { ok: false; response: NextResponse }
 > {
+  const peeked = peekBoundTenantScopeForRequest(request);
+  if (peeked) {
+    if (peeked.scope.mode === "combined") {
+      return { ok: false, response: NextResponse.json({ error: PICK_ONE_TENANT }, { status: PICK_ONE_TENANT_STATUS }) };
+    }
+    try {
+      const scopeMod = await import("../tenant-scope");
+      const scope = await scopeMod.applyRequestSalesmanSelection(
+        peeked.scope as import("../tenant-scope").TenantScope,
+        request
+      );
+      const primary = scope.primary;
+      const companyTag = String((primary && primary.tag) || "").trim();
+      if (!companyTag) {
+        return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+      }
+      const tenant = peeked.tenant ? overlayTenantFromScope(peeked.tenant, scope) : null;
+      const salesmanScope = tenant
+        ? tenant.salesmanScope
+        : scopeMod.salesmanScopeFromTenantScope(scope);
+      if (!tenant) {
+        bindRequestSalesmanScope({ hasSession: false, scope: salesmanScope });
+      }
+      return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: salesmanScope };
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+      }
+      throw e;
+    }
+  }
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);
     if (!companyTag) {
@@ -315,16 +361,62 @@ export async function requireApiTenantTab(
 }
 
 /** Session tenant UUID required (settings/test). Internal brief requests are not allowed. */
-export async function requireApiSessionTenant(): Promise<
+export async function requireApiSessionTenant(request?: Request): Promise<
   { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
 > {
   try {
-    const tenant = await getSessionTenant();
+    const tenant = await getSessionTenant(request);
     return { ok: true, tenant: tenant };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       const status = e.message === "Select a tenant" ? 400 : e.status;
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: status }) };
+    }
+    throw e;
+  }
+}
+
+/**
+ * Per-user chrome (nav defaults, theme, freshness). Combined is OK — uses the
+ * JWT home/active tenant as the storage key. Master with no tenant is OK
+ * (tenant is null); data routes that need NTE still use requireApiTenantScope.
+ */
+export async function requireApiSessionUser(request?: Request): Promise<
+  | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
+  | { ok: false; response: NextResponse }
+> {
+  const session = await readAuth();
+  const user = session && session.user;
+  if (!user || !user.userId) {
+    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const userId = String(user.userId);
+  const username = String(user.username || "");
+  const isMaster = !!user.isMaster;
+  const tenantId = String(user.tenantId || "").trim();
+  const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
+  if (!tenantId || !tenantCompanyTag) {
+    if (!isMaster) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    }
+    return { ok: true, tenant: null, userId: userId, username: username, isMaster: true };
+  }
+  try {
+    const tenant = await loadSessionTenant();
+    if (request) {
+      const scopeMod = await import("../tenant-scope");
+      await scopeMod.assertRequestTenantParams(tenant, request);
+    }
+    return {
+      ok: true,
+      tenant: tenant,
+      userId: tenant.userId,
+      username: tenant.username,
+      isMaster: tenant.isMaster,
+    };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
     }
     throw e;
   }

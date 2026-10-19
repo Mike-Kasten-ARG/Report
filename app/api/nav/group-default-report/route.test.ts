@@ -227,6 +227,57 @@ test("defaults work for a second nav group (GL), not only Invoice", async functi
   assert.equal((await readJson(got)).reportKey, "statements/pl");
 });
 
+test("Set as default for this group saves and reloads in combined", async function () {
+  setGroupDefaultReportSqlForTests(memorySql());
+  const BF = "22222222-2222-2222-2222-222222222222";
+  authAs({
+    userType: "tenant_admin",
+    slsmanCodes: [],
+    tenantSelection: "all",
+    allowedTenantIds: [TENANT, BF],
+  });
+  const { GET, PUT } = await import("./route.ts");
+  const listed = await GET(url());
+  assert.equal(listed.status, 200, String((await listed.clone().json()).error || ""));
+  const saved = await PUT(
+    new Request("http://local.test/api/nav/group-default-report", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ groupKey: "invoice-dash", reportKey: "margin" }),
+    })
+  );
+  assert.equal(saved.status, 200, String((await saved.clone().json()).error || ""));
+  assert.equal((await readJson(saved)).href, "/invoice-dash/margin");
+  const got = await GET(url("?groupKey=invoice-dash"));
+  assert.equal(got.status, 200);
+  assert.equal((await readJson(got)).reportKey, "margin");
+  const listedAgain = await GET(url());
+  assert.equal(listedAgain.status, 200);
+  const againBody = await readJson(listedAgain);
+  assert.equal(againBody.defaults.length, 1);
+  assert.equal(againBody.defaults[0].reportKey, "margin");
+  assert.equal(againBody.defaults[0].href, "/invoice-dash/margin");
+});
+
+test("Admin User as temp_master (Master, no tenant) GET /api/nav is 200 not 403", async function () {
+  setGroupDefaultReportSqlForTests(memorySql());
+  authAs({
+    isMaster: true,
+    username: "temp_master",
+    tenantId: "",
+    tenantCompanyTag: "",
+    tenantName: "",
+    allowedTenantIds: [],
+    userType: "tenant_admin",
+    slsmanCodes: [],
+  });
+  const { GET } = await import("./route.ts");
+  const listed = await GET(url());
+  assert.equal(listed.status, 200);
+  assert.notEqual(listed.status, 403);
+  assert.deepEqual((await readJson(listed)).defaults, []);
+});
+
 test("forceDemo session does not crash when the table is missing", async function () {
   setGroupDefaultReportSqlForTests(memorySql({ missing: true }));
   authAs({ forceDemo: true, username: "Demo", userType: "tenant_admin", slsmanCodes: [] });

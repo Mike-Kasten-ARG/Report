@@ -502,12 +502,13 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const tenantScope = requireTenantScope(opts.scope);
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
-  const salesmanScope = querySalesmanScope(tenantScope, opts.salesmanScope);
+  const salesmanScope = querySalesmanScope(tenantScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
     salesmanScope,
-    companyTag
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const monthWindows = trailingScoreWindows(year, month, new Date(), false);
@@ -531,6 +532,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   if (mode === "core") {
     return loadExecutiveOverviewCore({

@@ -69,7 +69,8 @@ test("API set/clear and UI copy follow the home-screen pattern", function () {
   assert.match(api, /TODO\(backend\)/);
   assert.match(api, /setGroupDefaultReport/);
   assert.match(api, /clearGroupDefaultReport/);
-  assert.match(api, /requireApiSessionTenant/);
+  assert.match(api, /requireApiSessionUser/);
+  assert.match(api, /if \(!scoped\.tenant\)/);
   assert.match(api, /canAccessTab/);
   assert.match(api, /allowedReportsForUser/);
   assert.match(control, /SET_AS_DEFAULT_LABEL/);

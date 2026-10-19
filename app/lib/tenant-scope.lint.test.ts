@@ -7,6 +7,7 @@ import {
   buildTenantScope,
   isNteDetailAlias,
   nteSalesmanColumn,
+  NTE_SALESMAN_COLUMN,
   salesmanPredicateSql,
 } from "./tenant-scope";
 import { nteScopeFrag, nteTenantFrag, salesmanFrag } from "./scope-sql";
@@ -38,7 +39,10 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/drilldown/route.ts",
   "app/api/executive-overview/core/route.ts",
   "app/api/executive-overview/route.ts",
+  "app/api/filters/route.ts",
   "app/api/invoice/freight/route.ts",
+  "app/api/invoice/seasonal-no-show/route.ts",
+  "app/lib/seasonalNoShow.ts",
   "app/api/invoice/margin-leak/route.ts",
   "app/api/invoice/margin/route.ts",
   "app/api/invoice/variance/breakdown/route.ts",
@@ -361,4 +365,28 @@ test("salesman-applying helpers are never called with detail aliases d/ddim", fu
   assert.doesNotThrow(function () { nteTenantFrag("ddim", SALES_SCOPE); });
   assert.doesNotThrow(function () { nteScopeFrag("ddim", SALES_SCOPE, false); });
   assert.doesNotThrow(function () { nteScopeFrag("h", SALES_SCOPE); });
+});
+
+test("converted salesman-bearing routes apply the pair lock, never nteTenantFrag on those aliases", function () {
+  const tables = Object.keys(NTE_SALESMAN_COLUMN);
+  const tableRe = new RegExp("\\b(" + tables.join("|") + ")\\b", "i");
+  const failures: string[] = [];
+  for (let i = 0; i < CONVERTED_TENANT_SCOPE_FILES.length; i++) {
+    const rel = CONVERTED_TENANT_SCOPE_FILES[i];
+    if (rel.indexOf("app/api/") !== 0 && rel.indexOf("app/lib/executive") !== 0) continue;
+    const src = readFileSync(join(process.cwd(), rel), "utf8");
+    if (!/\brequireApiTenantScope\s*\(/.test(src) && rel.indexOf("app/lib/executive") !== 0) continue;
+    if (!tableRe.test(src)) continue;
+    if (!/\bnteScopeFrag\s*\(|\bsalesmanFrag\s*\(/.test(src)) {
+      failures.push(rel + " reads a salesman-bearing table without nteScopeFrag/salesmanFrag");
+    }
+    if (/\bnteTenantFrag\s*\(\s*["']h["']/.test(src) && rel.indexOf("filters") < 0) {
+      failures.push(rel + " uses nteTenantFrag(\"h\") on a salesman-bearing route");
+    }
+  }
+  const filters = readFileSync(join(process.cwd(), "app/api/filters/route.ts"), "utf8");
+  assert.match(filters, /requireApiTenantScope/);
+  assert.match(filters, /nteScopeFrag\(\s*"h"/);
+  assert.match(filters, /buildSalesmanFilterOptions/);
+  assert.deepEqual(failures, [], failures.join("\n"));
 });

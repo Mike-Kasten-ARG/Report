@@ -7,7 +7,8 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import { FilterMultiSelect } from "../../components/OpenOrderControls";
 import { setCsvParam } from "../../lib/dimensionFilters";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
-import { combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
 import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -129,17 +130,24 @@ function RankedBars({
   onSelect: (row: any) => void;
   loading?: boolean;
 }) {
+  const fallback = "#c2185b";
   return (
-    <CategoryBarChart
-      rows={rows}
-      bars={[{ dataKey: "rankValue", name: rankLabel, fill: "#c2185b" }]}
-      tickFormatter={function (v) {
-        return formatMetric(by, v);
-      }}
-      tooltip={tooltip}
-      onSelect={onSelect}
-      loading={loading}
-    />
+    <>
+      <CategoryBarChart
+        rows={rows}
+        bars={[{ dataKey: "rankValue", name: rankLabel, fill: fallback }]}
+        tickFormatter={function (v) {
+          return formatMetric(by, v);
+        }}
+        tooltip={tooltip}
+        onSelect={onSelect}
+        fillForRow={function (row) {
+          return combinedChartFill(row, fallback);
+        }}
+        loading={loading}
+      />
+      <TenantChartLegend rows={rows} />
+    </>
   );
 }
 

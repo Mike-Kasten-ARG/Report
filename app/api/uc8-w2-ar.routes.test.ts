@@ -564,7 +564,7 @@ test("Wave 2 files never invent scopeFromCompanyTag and stay on requireApiTenant
   const collectors = repoSrc("app/api/collections/collectors/route.ts");
   assert.match(collectors, /scope: scoped\.scope/);
   const ask = repoSrc("app/api/ask/route.ts");
-  assert.match(ask, /tenantScope: gated\.scope/);
+  assert.match(ask, /tenantScope: scope/);
   const loadTasks = repoSrc("app/lib/collections/loadTasks.ts");
   assert.match(loadTasks, /collectionTaskIdCombined/);
 });

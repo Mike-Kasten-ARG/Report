@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 
 export const DASH_SLICES_START_DELAY_MS = 250;
@@ -32,6 +32,20 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const loadKey = coreUrl + "|" + slicesUrl;
+  const [seenKey, setSeenKey] = useState(loadKey);
+  const skipCacheRef = useRef(false);
+  if (seenKey !== loadKey) {
+    skipCacheRef.current = true;
+    setSeenKey(loadKey);
+    setData(null);
+    setLoading(true);
+    setFilling(false);
+    setError(null);
+    setFromCache(false);
+    setCachedAt(null);
+    setFetchedAt(null);
+  }
 
   useEffect(
     function () {
@@ -39,8 +53,10 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
       const demoOn = demoCacheFlag();
       const cacheKey = dashCacheKey("core-slices:" + coreUrl, slicesUrl, demoOn);
       const cached = readDashCache(cacheKey);
+      const skipCache = skipCacheRef.current;
+      skipCacheRef.current = false;
       setError(null);
-      if (cached && cached.data) {
+      if (cached && cached.data && !skipCache) {
         setData(cached.data);
         setFromCache(true);
         setCachedAt(cached.cachedAt);

@@ -10,7 +10,8 @@ import {
   applySalesmanScope,
   codeInList,
   listHasLoneNoneSentinel,
-  parseSalesmanParam,
+  parseSalesmanPairParam,
+  parseSalesmanValue,
   uniqueSlsmanCodes,
   UNRESTRICTED_SALESMAN_SCOPE,
   type SalesmanScope,
@@ -195,7 +196,16 @@ export async function parseInvoiceYearMonth(
     parseYearMonth(request, now, UNRESTRICTED_SALESMAN_SCOPE),
     opts.companyTag
   );
-  const raw = parseSalesmanParam(new URL(request.url).searchParams);
+  const rawPairs = parseSalesmanPairParam(new URL(request.url).searchParams);
+  if (opts.scope && opts.scope.mode === "combined") {
+    return {
+      ...parsed,
+      salesman: null,
+      salesmen: [],
+      requestedSalesman: rawPairs.length ? rawPairs.join(",") : null,
+    };
+  }
+  const raw = parseSalesmanValue(rawPairs);
   let catalog: InvoiceSalesmanCatalogRow[] = [];
   if (raw.length && !listHasLoneNoneSentinel(raw)) {
     catalog = await loadInvoiceSalesmanCatalog(opts.sql, opts.companyTag, opts.scope);
@@ -205,7 +215,7 @@ export async function parseInvoiceYearMonth(
     ...parsed,
     salesman: scoped.salesman,
     salesmen: scoped.salesmen,
-    requestedSalesman: raw.length ? raw.join(",") : null,
+    requestedSalesman: rawPairs.length ? rawPairs.join(",") : null,
   };
 }
 

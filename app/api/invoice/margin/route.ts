@@ -81,8 +81,9 @@ export async function GET(request: Request) {
     const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
       request,
       undefined,
-      querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
-      companyTag
+      querySalesmanScope(scope),
+      companyTag,
+      scope
     );
     const ytd = ytdLytdWindow(year, month);
     const exec = executiveWindows(year, month);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const scope = scoped.scope;
     const tenantTags = scope.tenantTags;
     const sm = salesmanByTenantUnnest(scope);
-    const salesmanScope = scope.mode === "combined" ? null : scoped.salesmanScope;
+    const salesmanScope = scope.mode === "combined" ? null : querySalesmanScope(scope);
     const format = parseExportFormat(request);
     if (format) {
       const data: any = await loadArDrilldown(request, "ar-open", {

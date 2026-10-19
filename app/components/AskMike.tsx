@@ -291,7 +291,11 @@ export default function AskMike({
         .slice(0, -1)
         .slice(-8)
         .map((m) => ({ role: m.role, content: m.content }));
-      const res = await fetch("/api/ask", {
+      const askParams = new URLSearchParams();
+      if (tenantId) askParams.set("tenant", tenantId);
+      if (salesman && salesman !== "all") askParams.set("salesman", salesman);
+      const askQs = askParams.toString() ? "?" + askParams.toString() : "";
+      const res = await fetch("/api/ask" + askQs, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       request: request,
       companyTag: scope.primary.tag,
       scope: scope,
-      salesmanScope: querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      salesmanScope: querySalesmanScope(scope),
     });
     return demoJson(payload);
   } catch (e: any) {
