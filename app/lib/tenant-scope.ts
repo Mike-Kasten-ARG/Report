@@ -1001,6 +1001,19 @@ export async function assertRequestTenantParams(
   request: Request | null | undefined
 ): Promise<void> {
   if (!request) return;
+  const scoped: TenantScopeSession = {
+    userId: str(session.userId),
+    username: str(session.username),
+    isMaster: !!session.isMaster,
+    forceDemo: !!session.forceDemo,
+    demoMode: !!(session as TenantScopeSession).demoMode,
+    tenantId: str(session.tenantId),
+    tenantCompanyTag: str(session.tenantCompanyTag),
+    tenantName: str(session.tenantName),
+    allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
+    tenantSelection: (session as TenantScopeSession).tenantSelection,
+  };
+  if (scoped.isMaster || sessionLooksDemo(scoped, request)) return;
   await assertTenantTokenList(session, requestTenantTokens(request));
 }
 

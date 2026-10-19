@@ -42,9 +42,10 @@ test("Customer 360 inner requests copy tenant from the inbound URL", function ()
 
 test("GL budgets UI sends the selected tenant and does not paint Pick one tenant in single", function () {
   const page = read("app/gl-dash/budgets/page.tsx");
-  assert.match(page, /useGlQuery/);
-  assert.match(page, /\/api\/gl\/budgets" \+ \(query\.suffix/);
-  assert.match(page, /PICK_ONE_TENANT && query\.tenantId/);
+  assert.match(page, /useSelectedTenantId/);
+  assert.match(page, /\/api\/gl\/budgets" \+ querySuffix\(new URLSearchParams\(\), tenantId\)/);
+  assert.match(page, /loadedFor === tenantId/);
   const route = read("app/api/gl/budgets/route.ts");
-  assert.match(route, /requireApiSessionTenant\(request\)/);
+  assert.match(route, /requireGlRead/);
+  assert.doesNotMatch(page, /PICK_ONE_TENANT/);
 });
