@@ -3,52 +3,37 @@
  * do not load passwords / membership writers.
  *
  * One indexed lookup: tenants_pkey + active + deleted_at IS NULL.
- * Cached per request so loadSessionTenant + resolveTenantScope share it.
- * Closes the deactivate hole (active=false, deleted_at NULL) and delete.
+ * Cached per request so requireMasterAdmin, loadSessionTenant, and
+ * resolveTenantScope share a single read. Closes the deactivate hole
+ * (active=false, deleted_at NULL) and delete.
+ *
+ * Tests inject via runWithFindActiveTenantForTests (ALS) or
+ * setFindActiveTenantForTests — never via DATABASE_URL shape.
  */
 
-import { AsyncLocalStorage } from "node:async_hooks";
 import { getSql } from "../db";
+import {
+  findActiveTenantOverrideFn,
+  findActiveTenantTestFn,
+  requestActiveTenantCache,
+  type ActiveSessionTenant,
+} from "./activeSessionTenantState";
 
-export type ActiveSessionTenant = {
-  id: string;
-  name: string;
-  slug: string | null;
-  company_tag: string;
-  active: boolean;
-};
-
-const findActiveTenantOverride = new AsyncLocalStorage<(tenantId: string) => Promise<ActiveSessionTenant | null>>();
-const requestCache = new AsyncLocalStorage<Map<string, Promise<ActiveSessionTenant | null>>>();
+export type { ActiveSessionTenant, FindActiveTenantFn } from "./activeSessionTenantState";
+export {
+  installLiveSessionTenantForTests,
+  isActiveSessionTenantLookupSql,
+  liveSessionTenantForTests,
+  runWithActiveTenantRequestCache,
+  runWithFindActiveTenantForTests,
+  setFindActiveTenantForTests,
+} from "./activeSessionTenantState";
 
 function str(value: unknown) {
   return String(value == null ? "" : value).trim();
 }
 
-function canQueryActiveTenant() {
-  const url = str(process.env.DATABASE_URL);
-  // Route tests set postgres://name-test with no host. Real Neon URLs have user@host.
-  return url.indexOf("@") >= 0;
-}
-
-/** Test hook: live-session delete/deactivate checks, isolated to the calling async scope. */
-export function runWithFindActiveTenantForTests<T>(
-  fn: (tenantId: string) => Promise<ActiveSessionTenant | null>,
-  run: () => T
-): T {
-  return findActiveTenantOverride.run(fn, run);
-}
-
-/** Coalesce the indexed tenant lookup for one request. */
-export function runWithActiveTenantRequestCache<T>(run: () => T): T {
-  if (requestCache.getStore()) return run();
-  return requestCache.run(new Map(), run);
-}
-
 async function queryActiveSessionTenant(id: string): Promise<ActiveSessionTenant | null> {
-  if (!canQueryActiveTenant()) {
-    return { id: id, name: id, slug: null, company_tag: id, active: true };
-  }
   const sql = getSql();
   const rows = await sql`
     SELECT id, name, slug, company_tag, active
@@ -71,18 +56,24 @@ async function queryActiveSessionTenant(id: string): Promise<ActiveSessionTenant
   };
 }
 
+async function resolveActiveSessionTenant(id: string): Promise<ActiveSessionTenant | null> {
+  const override = findActiveTenantOverrideFn();
+  if (override) return override(id);
+  const injected = findActiveTenantTestFn();
+  if (injected) return injected(id);
+  return queryActiveSessionTenant(id);
+}
+
 /**
- * JWT / session tenant check. Dummy DATABASE_URL stubs keep the token tenant
- * unless runWithFindActiveTenantForTests overrides it.
+ * JWT / session tenant check. One indexed read, cached when the request
+ * entered runWithActiveTenantRequestCache.
  */
 export async function lookupActiveSessionTenant(tenantId: string): Promise<ActiveSessionTenant | null> {
   const id = str(tenantId);
   if (!id) return null;
-  const override = findActiveTenantOverride.getStore();
-  if (override) return override(id);
-  const cache = requestCache.getStore();
+  const cache = requestActiveTenantCache();
   if (cache && cache.has(id)) return cache.get(id) as Promise<ActiveSessionTenant | null>;
-  const pending = queryActiveSessionTenant(id);
+  const pending = resolveActiveSessionTenant(id);
   if (cache) cache.set(id, pending);
   return pending;
 }

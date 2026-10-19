@@ -10,9 +10,13 @@ import {
   internalBriefActorFromSession,
   internalBriefRequest,
   loadSessionTenant,
+  requireMasterAdmin,
   setSessionAuthForTests,
 } from "./auth/sessionTenant";
-import { runWithFindActiveTenantForTests } from "./auth/activeSessionTenant";
+import {
+  runWithActiveTenantRequestCache,
+  runWithFindActiveTenantForTests,
+} from "./auth/activeSessionTenant";
 import { FAIL_CLOSED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
@@ -299,6 +303,79 @@ test("session tenant lookup is a single active + deleted_at IS NULL indexed read
   assert.match(src, /AND deleted_at IS NULL/);
   assert.match(src, /WHERE id = \$\{id\}::uuid/);
   assert.match(src, /runWithActiveTenantRequestCache/);
+  assert.doesNotMatch(src, /canQueryActiveTenant/);
+  assert.doesNotMatch(src, /indexOf\(["']@["']\)/);
+  assert.match(src, /setFindActiveTenantForTests/);
+  const sessionSrc = readFileSync(new URL("./auth/sessionTenant.ts", import.meta.url), "utf8");
+  assert.match(sessionSrc, /function requireMasterAdminInner/);
+  assert.match(sessionSrc, /runWithActiveTenantRequestCache/);
+  assert.match(sessionSrc, /loadSessionTenant\(\)/);
+  const scopeSrc = readFileSync(new URL("./tenant-scope.ts", import.meta.url), "utf8");
+  assert.match(scopeSrc, /function requireApiTenantScopeInner/);
+  assert.match(scopeSrc, /runWithActiveTenantRequestCache/);
+});
+
+test("requireApiTenantScope shares one live-tenant lookup with loadSessionTenant + resolveTenantScope", async function () {
+  let lookups = 0;
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return { user: session() };
+  });
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      lookups += 1;
+      return { id: tenantId, name: "CPG", slug: "cpg", company_tag: "cpg", active: true };
+    },
+    async function () {
+      const api = await requireApiTenantScope(req("/api/kpis", "tenant=cpg"));
+      assert.equal(api.ok, true);
+    }
+  );
+  assert.equal(lookups, 1);
+});
+
+test("requireMasterAdmin shares the per-request cache and treats a dead JWT tenant as no tenant", async function () {
+  let lookups = 0;
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "master",
+        isMaster: true,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        tenantName: "CPG",
+        allowedTenantIds: [CPG_ID],
+      },
+    };
+  });
+  await runWithFindActiveTenantForTests(
+    async function () {
+      lookups += 1;
+      return null;
+    },
+    async function () {
+      await runWithActiveTenantRequestCache(async function () {
+        const gated = await requireMasterAdmin();
+        assert.equal(gated.ok, true);
+        if (gated.ok) assert.equal(gated.tenant, null);
+        await assert.rejects(function () {
+          return loadSessionTenant();
+        }, assertSelectTenant);
+      });
+    }
+  );
+  assert.equal(lookups, 1);
 });
 
 test("tamper: out-of-access uuid or tag throws 403 Tenant is not in your memberships", async function () {

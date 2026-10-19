@@ -50,9 +50,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(1);
   }
   const extra = process.argv.slice(2);
+  const inject = join(root, "scripts/inject-live-session-tenant-for-tests.ts");
   const result = spawnSync(
     "npx",
-    ["--yes", "tsx@4.19.2", "--test", "--experimental-test-module-mocks"].concat(files, extra),
+    ["--yes", "tsx@4.19.2", "--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra),
     { stdio: "inherit", cwd: root }
   );
   process.exit(result.status == null ? 1 : result.status);

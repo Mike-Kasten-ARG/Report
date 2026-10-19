@@ -34,7 +34,6 @@ export type TenantDeleteCounts = {
   membership_tab_permissions: number;
   user_group_default_report: number;
   tenant_product_access: number;
-  crm_user_access: number;
 };
 
 export type DeletedTenantResult = {
@@ -187,11 +186,6 @@ export async function deleteManagedTenant(opts: {
           WHERE tenant_id IN (SELECT id FROM proceed)
           RETURNING 1
         ),
-        del_crm_user_access AS (
-          DELETE FROM public.crm_user_access
-          WHERE tenant_id IN (SELECT id FROM proceed)
-          RETURNING 1
-        ),
         upd AS (
           UPDATE public.tenants t
           SET active = FALSE, deleted_at = now()
@@ -232,8 +226,7 @@ export async function deleteManagedTenant(opts: {
                 'crm_user_salesman', (SELECT COUNT(*)::int FROM del_crm_user_salesman),
                 'membership_tab_permissions', (SELECT COUNT(*)::int FROM del_membership_tab_permissions),
                 'user_group_default_report', (SELECT COUNT(*)::int FROM del_user_group_default_report),
-                'tenant_product_access', (SELECT COUNT(*)::int FROM del_tenant_product_access),
-                'crm_user_access', (SELECT COUNT(*)::int FROM del_crm_user_access)
+                'tenant_product_access', (SELECT COUNT(*)::int FROM del_tenant_product_access)
               )
             )
           FROM upd
@@ -251,7 +244,6 @@ export async function deleteManagedTenant(opts: {
           COALESCE((SELECT COUNT(*)::int FROM del_membership_tab_permissions), 0) AS membership_tab_permissions,
           COALESCE((SELECT COUNT(*)::int FROM del_user_group_default_report), 0) AS user_group_default_report,
           COALESCE((SELECT COUNT(*)::int FROM del_tenant_product_access), 0) AS tenant_product_access,
-          COALESCE((SELECT COUNT(*)::int FROM del_crm_user_access), 0) AS crm_user_access,
           (SELECT COUNT(*)::int FROM aud) AS audit_n,
           (SELECT id FROM upd) AS id,
           (SELECT name FROM upd) AS name,
@@ -281,7 +273,6 @@ export async function deleteManagedTenant(opts: {
     membership_tab_permissions: countFromRow(row, "membership_tab_permissions"),
     user_group_default_report: countFromRow(row, "user_group_default_report"),
     tenant_product_access: countFromRow(row, "tenant_product_access"),
-    crm_user_access: countFromRow(row, "crm_user_access"),
   };
 
   const tenant = toManagedTenant({

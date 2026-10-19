@@ -1097,7 +1097,10 @@ export async function resolveTenantScope(
   session: SessionTenant | TenantScopeSession,
   requestedTenantId?: string | null
 ): Promise<TenantScope> {
-  const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenant");
+  const { runWithActiveTenantRequestCache, installLiveSessionTenantForTests } = await import(
+    "./auth/activeSessionTenantState"
+  );
+  if (membershipLoaderForTests) installLiveSessionTenantForTests();
   return runWithActiveTenantRequestCache(function () {
     return resolveTenantScopeInner(session, requestedTenantId);
   });
@@ -1262,6 +1265,16 @@ async function resolveInternalOwnerTenantScope(
 }
 
 export async function requireApiTenantScope(
+  req: Request,
+  opts?: { ignorePeek?: boolean }
+): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
+  const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenantState");
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiTenantScopeInner(req, opts);
+  });
+}
+
+async function requireApiTenantScopeInner(
   req: Request,
   opts?: { ignorePeek?: boolean }
 ): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {

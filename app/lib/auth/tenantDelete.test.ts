@@ -27,7 +27,6 @@ let crmSalesman: { tenant_id: string }[] = [];
 let tabPerms: { tenant_id: string }[] = [];
 let groupDefaults: { tenant_id: string }[] = [];
 let productAccess: { tenant_id: string }[] = [];
-let crmAccess: { tenant_id: string }[] = [];
 let auditRows: Record<string, unknown>[] = [];
 
 function resetStore() {
@@ -62,7 +61,6 @@ function resetStore() {
   tabPerms = [{ tenant_id: SS_ID }];
   groupDefaults = [{ tenant_id: SS_ID }];
   productAccess = [{ tenant_id: SS_ID }];
-  crmAccess = [{ tenant_id: SS_ID }];
 }
 
 function handleSql(text: string, values: unknown[]) {
@@ -102,7 +100,6 @@ function handleSql(text: string, values: unknown[]) {
       membership_tab_permissions: 0,
       user_group_default_report: 0,
       tenant_product_access: 0,
-      crm_user_access: 0,
       audit_n: 0,
     };
     if (!tenant || tenant.deleted_at) {
@@ -122,7 +119,6 @@ function handleSql(text: string, values: unknown[]) {
       membership_tab_permissions: tabPerms.filter(function (row) { return row.tenant_id === id; }).length,
       user_group_default_report: groupDefaults.filter(function (row) { return row.tenant_id === id; }).length,
       tenant_product_access: productAccess.filter(function (row) { return row.tenant_id === id; }).length,
-      crm_user_access: crmAccess.filter(function (row) { return row.tenant_id === id; }).length,
     };
     memberships = memberships.filter(function (row) { return row.tenant_id !== id; });
     salesmanScope = salesmanScope.filter(function (row) { return row.tenant_id !== id; });
@@ -130,7 +126,6 @@ function handleSql(text: string, values: unknown[]) {
     tabPerms = tabPerms.filter(function (row) { return row.tenant_id !== id; });
     groupDefaults = groupDefaults.filter(function (row) { return row.tenant_id !== id; });
     productAccess = productAccess.filter(function (row) { return row.tenant_id !== id; });
-    crmAccess = crmAccess.filter(function (row) { return row.tenant_id !== id; });
     tenant.active = false;
     tenant.deleted_at = "2026-10-19T13:00:00Z";
     auditRows.push({
@@ -251,7 +246,6 @@ test("soft-delete marks inactive + deleted_at, removes memberships/scope/entitle
     membership_tab_permissions: 1,
     user_group_default_report: 1,
     tenant_product_access: 1,
-    crm_user_access: 1,
   });
   assert.equal(memberships.filter(function (row) { return row.tenant_id === SS_ID; }).length, 0);
   assert.equal(salesmanScope.filter(function (row) { return row.tenant_id === SS_ID; }).length, 0);
@@ -327,6 +321,28 @@ test("last active tenant cannot be deleted and writes no audit row", async funct
   assert.equal(tenants[SS_ID].active, true);
   assert.equal(auditRows.length, 0);
   assert.equal(memberships.filter(function (row) { return row.tenant_id === SS_ID; }).length, 1);
+});
+
+const PROD_DELETE_TABLES = [
+  "public.tenants",
+  "public.memberships",
+  "public.user_salesman_scope",
+  "public.crm_user_salesman",
+  "public.membership_tab_permissions",
+  "public.user_group_default_report",
+  "public.tenant_product_access",
+  "public.audit_events",
+];
+
+test("delete statement does not reference tables missing from the known prod set", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/auth/tenantDelete.ts"), "utf8");
+  assert.doesNotMatch(src, /crm_user_access/i);
+  const refs = src.match(/public\.[a-z0-9_]+/gi) || [];
+  assert.ok(refs.length > 0);
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i].toLowerCase();
+    assert.ok(PROD_DELETE_TABLES.indexOf(ref) >= 0, "delete SQL references table not in prod set: " + ref);
+  }
 });
 
 test("owner migration file has the approved deleted_at DDL and is not runtime ALTER", function () {
