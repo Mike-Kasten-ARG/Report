@@ -317,6 +317,32 @@ test("SQL helpers throw on an empty tenant set and never NULL-escape", function 
   assert.equal(params.length, 3);
   assert.deepEqual(params[0], ["bf", "cpg"]);
   assert.deepEqual(params[1], [false, true]);
+  const packed = salesmanByTenantUnnest(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: "44" as never, bf: ["18"] },
+    })
+  );
+  const cpgPacked = packed.tags.indexOf("cpg");
+  const bfPacked = packed.tags.indexOf("bf");
+  assert.equal(packed.restricted[cpgPacked], true);
+  assert.equal(packed.codesCsv[cpgPacked], "44");
+  assert.equal(packed.restricted[bfPacked], true);
+  assert.equal(packed.codesCsv[bfPacked], "18");
+  const crossFrag = nteScopeFrag(
+    "h",
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+    })
+  );
+  assert.equal(crossFrag.values.length, 4);
+  assert.equal(
+    (crossFrag.values as unknown[]).some(function (value) {
+      return value === undefined;
+    }),
+    false
+  );
   assert.deepEqual(params[2], ["", "CT"]);
   const skip = salesmanPredicateSql(
     "h",

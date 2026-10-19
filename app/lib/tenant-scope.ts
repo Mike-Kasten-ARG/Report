@@ -163,9 +163,15 @@ function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
   return out;
 }
 
+function salesmanCodesList(codes: unknown): string[] | null {
+  if (codes === null || codes === undefined) return null;
+  return Array.isArray(codes) ? codes.slice() : uniqueSlsmanCodes(codes);
+}
+
 function salesmanToken(codes: string[] | null | undefined): string {
-  if (codes === null || codes === undefined) return "null";
-  const sorted = codes.slice().sort();
+  const list = salesmanCodesList(codes);
+  if (list === null) return "null";
+  const sorted = list.slice().sort();
   return "[" + sorted.join(",") + "]";
 }
 
@@ -312,8 +318,7 @@ function findScopeTag(scope: TenantScope, tag: string): string | null {
 function allowedCodesForTag(scope: TenantScope, tag: string): string[] | null {
   const key = findScopeTag(scope, tag) || tag;
   if (!Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, key)) return null;
-  const codes = scope.salesmanByTenant[key];
-  return codes === undefined ? null : codes;
+  return salesmanCodesList(scope.salesmanByTenant[key]);
 }
 
 export function salesmanCodeAllowedForTag(scope: TenantScope, tag: string, code: string): boolean {
@@ -623,10 +628,12 @@ export function salesmanByTenantUnnest(scope: TenantScope): SalesmanUnnest {
   const codesCsv: string[] = [];
   let needed = false;
   for (let i = 0; i < tags.length; i++) {
-    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
-      ? scope.salesmanByTenant[tags[i]]
-      : null;
-    if (codes === null || codes === undefined) {
+    const codes = salesmanCodesList(
+      Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
+        ? scope.salesmanByTenant[tags[i]]
+        : null
+    );
+    if (codes === null) {
       restricted.push(false);
       codesCsv.push("");
     } else {
@@ -705,7 +712,7 @@ export function buildTenantScope(opts: {
     const incoming = opts.salesmanByTenant && Object.prototype.hasOwnProperty.call(opts.salesmanByTenant, tenants[i].tag)
       ? opts.salesmanByTenant[tenants[i].tag]
       : null;
-    salesmanByTenant[tenants[i].tag] = incoming === undefined ? null : incoming;
+    salesmanByTenant[tenants[i].tag] = salesmanCodesList(incoming);
   }
   const demo = !!opts.demo;
   const mode = demo ? "single" : opts.mode || (tenants.length > 1 ? "combined" : "single");
