@@ -12,7 +12,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, budget, and dollar / percent variance versus both prior year and budget. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman does not cut the GL.",
+          text: "GL Dash is the financial book in Ask Mike BI. Open it from GL Dash. Landing page is GL Overview. Sidebar year and month apply. P&L and Balance Sheet are formatted statements with current month, YTD, prior year, budget, and dollar / percent variance versus both prior year and budget. All branches is the consolidated company statement. One branch recuts the same layout when the ledger is posted by branch. Statement Builder saves customer-specific row layouts. Mapping saves account-to-line maps on the same customer. Salesman-restricted tenants are locked out of GL (a mixed user still sees unrestricted tenants only).",
         },
         {
           type: "ul",

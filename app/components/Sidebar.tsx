@@ -48,7 +48,14 @@ import {
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
-import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "../lib/nav/tabs";
+import {
+  ASK_MIKE_TAB_ID,
+  canAccessTab,
+  expandedSectionName,
+  NAV_SECTIONS,
+  tabAccessFromUser,
+  tabIdForPagePath,
+} from "../lib/nav/tabs";
 import {
   GROUP_DEFAULT_REPORT_API_PATH,
   GROUP_DEFAULT_REPORT_CHANGED_EVENT,
@@ -68,8 +75,7 @@ export default function Sidebar() {
   const router = useRouter();
   const { data: session, update: updateSession } = useSession();
   const isMaster = !!(session && session.user && session.user.isMaster);
-  const allowedTabs = session && session.user ? session.user.allowedTabs : null;
-  const tabAccess = { isMaster: isMaster, allowedTabs: allowedTabs };
+  const tabAccess = tabAccessFromUser(session && session.user);
   const canAskMike = canAccessTab(tabAccess, ASK_MIKE_TAB_ID);
   const visibleDashboards = dashboards.filter(function (dash) {
     return canAccessTab(tabAccess, dash.id);

@@ -154,7 +154,10 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
   assert.match(ask, /salesmanScope: gated\.tenant \? gated\.tenant\.salesmanScope/);
 
   const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
-  assert.match(tools, /scopedSalesmanFilterValue\(overrideFilter\(ctx\.salesman, args\.salesman\),\s*ctx\.salesmanScope\)/);
+  assert.match(
+    tools,
+    /scopedSalesmanFilterValue\(\s*overrideFilter\(ctx\.salesman, args\.salesman\),\s*ctx\.tenantScope \? querySalesmanScope\(ctx\.tenantScope\) : ctx\.salesmanScope\s*\)/
+  );
 
   const threeSixty = [
     "app/api/mikes-360/salesman/route.ts",

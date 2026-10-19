@@ -35,6 +35,8 @@ export type SessionTenant = {
   userType: string;
   slsmanCodes: string[];
   salesmanScope: SalesmanScope;
+  /** Membership-wide. false when every tenant has a salesman restriction. */
+  hasGlAccess?: boolean;
 };
 
 function sessionSlsmanCodes(value: unknown): string[] {
@@ -283,6 +285,7 @@ type AuthUser = {
   allowedProducts?: unknown;
   userType?: unknown;
   slsmanCodes?: unknown;
+  hasGlAccess?: unknown;
 };
 type AuthSession = { user?: AuthUser } | null;
 type AuthReader = () => Promise<AuthSession>;
@@ -467,6 +470,7 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
     userType: String(user.userType || "tenant_admin"),
     slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+    hasGlAccess: user.hasGlAccess !== false,
     salesmanScope: bindAndScope(
       {
         isMaster: !!user.isMaster,

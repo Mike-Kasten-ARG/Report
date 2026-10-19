@@ -1201,9 +1201,10 @@ async function resolveInternalOwnerTenantScope(
 }
 
 export async function requireApiTenantScope(
-  req: Request
+  req: Request,
+  opts?: { ignorePeek?: boolean }
 ): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
-  const peeked = peekBoundTenantScopeForRequest(req);
+  const peeked = opts && opts.ignorePeek ? undefined : peekBoundTenantScopeForRequest(req);
   if (peeked) {
     try {
       const scope = await applyRequestSalesmanSelection(peeked.scope as TenantScope, req);

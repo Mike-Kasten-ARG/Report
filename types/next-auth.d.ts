@@ -23,6 +23,8 @@ declare module "next-auth" {
       userType?: string;
       /** Inform codes from nte_invoice_h.slsman when userType is salesman. */
       slsmanCodes?: string[];
+      /** False when every membership tenant has a salesman restriction — hide GL. */
+      hasGlAccess?: boolean;
       /** Coder 3: optional membership-filtered list for the left-rail Tenant filter. */
       tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
     };
@@ -43,6 +45,7 @@ declare module "next-auth" {
     allowedProducts?: string[];
     userType?: string;
     slsmanCodes?: string[];
+    hasGlAccess?: boolean;
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }
@@ -64,6 +67,7 @@ declare module "next-auth/jwt" {
     allowedProducts?: string[];
     userType?: string;
     slsmanCodes?: string[];
+    hasGlAccess?: boolean;
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
   }
 }

@@ -42,6 +42,7 @@ import {
   applySalesmanSelectionToScope,
   buildSalesmanFilterOptions,
   formatSalesmanPairLabel,
+  salesmanUiFromTenantScope,
 } from "./tenant-scope";
 import { nteScopeFrag } from "./scope-sql";
 import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
@@ -1014,6 +1015,24 @@ test("combined filter options keep CPG 14 and BF 14 as separate labeled pairs", 
   ]);
   assert.equal(single[0].value, "14");
   assert.equal(single[0].label, "CPG Fourteen");
+});
+
+test("combined restricted UI assigned codes are bf:18,cpg:44; mixed omits a pair csv", function () {
+  const restricted = salesmanUiFromTenantScope(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+    })
+  );
+  assert.equal(restricted.salesmanUserType, "salesman");
+  assert.deepEqual(restricted.salesmanAssignedCodes, ["bf:18", "cpg:44"]);
+  const mixed = salesmanUiFromTenantScope(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["14"], bf: null },
+    })
+  );
+  assert.equal(mixed.salesmanUserType, "tenant_admin");
 });
 
 function briefReq(path: string, actor: Parameters<typeof internalBriefRequest>[3]) {

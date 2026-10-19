@@ -9,18 +9,31 @@
 import { NextResponse } from "next/server";
 import {
   EMPTY_TENANT_SCOPE,
+  buildTenantScope,
   nteTenantInSql,
   requireApiTenantScope,
   requireSingleTenantScope,
   uuidTenantInSql,
+  type TenantRef,
   type TenantScope,
 } from "./tenant-scope";
 import { TenantAuthError, type SessionTenant } from "./auth/sessionTenant";
 import { tenantDisplayLabel } from "./auth/tenantFilter";
+import {
+  GL_FORBIDDEN,
+  glAllowedTenants,
+  hasGlAccessFromSalesmanByTenant,
+} from "./glAccess";
 import { GL_ALIGN_BANNER } from "./glCopy";
 import { ALL_TENANTS_LABEL } from "./tenantScopeConstants";
 
 export { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
+export {
+  GL_FORBIDDEN,
+  glAllowedTenants,
+  hasGlAccessFromSalesmanByTenant,
+  isGlRestricted,
+} from "./glAccess";
 
 export type GlLoadScope = {
   tenantTags: string[];
@@ -120,14 +133,61 @@ export function withGlAlign<T extends object>(
   return Object.assign({}, body, glAlignPayload(aligned));
 }
 
+export function glForbiddenResponse(): NextResponse {
+  return NextResponse.json({ error: GL_FORBIDDEN }, { status: 403 });
+}
+
+export function scopeHasGlAccess(scope: TenantScope | null | undefined): boolean {
+  if (!scope || !scope.tenants || !scope.tenants.length) return false;
+  return hasGlAccessFromSalesmanByTenant(scope.tenantTags, scope.salesmanByTenant);
+}
+
+/** Tenants the actor may load GL for. Restricted salesman tenants are dropped. */
+export function glAllowedTenantsFromScope(scope: TenantScope): TenantRef[] {
+  return glAllowedTenants(scope.tenants, scope.salesmanByTenant);
+}
+
+/**
+ * Combined: drop salesman-restricted tenants. 403 when none remain.
+ * Single CPG-only (restricted) → null. Mixed CPG salesman + BF admin → BF only.
+ */
+export function applyGlTenantGate(scope: TenantScope): TenantScope | null {
+  const allowed = glAllowedTenantsFromScope(scope);
+  if (!allowed.length) return null;
+  if (allowed.length === scope.tenants.length) return scope;
+  const salesmanByTenant: Record<string, string[] | null> = {};
+  for (let i = 0; i < allowed.length; i++) salesmanByTenant[allowed[i].tag] = null;
+  return buildTenantScope({
+    tenants: allowed,
+    salesmanByTenant: salesmanByTenant,
+    demo: scope.demo,
+    mode: allowed.length > 1 ? "combined" : "single",
+  });
+}
+
+/** GL never splits by salesman. Drop the sidebar param so a selection cannot look like a lock. */
+export function stripSalesmanQuery(request: Request): Request {
+  try {
+    const url = new URL(request.url);
+    if (!url.searchParams.has("salesman")) return request;
+    url.searchParams.delete("salesman");
+    return new Request(url.toString(), request);
+  } catch {
+    return request;
+  }
+}
+
 export async function requireGlRead(
   request: Request
 ): Promise<
   { ok: true; scope: TenantScope; load: GlLoadScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
-  const scoped = await requireApiTenantScope(request);
+  // Own restriction only: ignore an Ask peek already narrowed by ?salesman=.
+  const scoped = await requireApiTenantScope(stripSalesmanQuery(request), { ignorePeek: true });
   if (!scoped.ok) return scoped;
-  return { ok: true, scope: scoped.scope, load: glLoadScopeFrom(scoped.scope), tenant: scoped.tenant };
+  const gated = applyGlTenantGate(scoped.scope);
+  if (!gated) return { ok: false, response: glForbiddenResponse() };
+  return { ok: true, scope: gated, load: glLoadScopeFrom(gated), tenant: scoped.tenant };
 }
 
 export async function requireGlWrite(
@@ -135,11 +195,13 @@ export async function requireGlWrite(
 ): Promise<
   { ok: true; scope: TenantScope; load: GlLoadScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
-  const scoped = await requireApiTenantScope(request);
+  const scoped = await requireApiTenantScope(stripSalesmanQuery(request), { ignorePeek: true });
   if (!scoped.ok) return scoped;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single;
-  return { ok: true, scope: scoped.scope, load: glLoadScopeFrom(scoped.scope), tenant: scoped.tenant };
+  const gated = applyGlTenantGate(scoped.scope);
+  if (!gated) return { ok: false, response: glForbiddenResponse() };
+  return { ok: true, scope: gated, load: glLoadScopeFrom(gated), tenant: scoped.tenant };
 }
 
 export function glWriteIdentity(scoped: { load: GlLoadScope; tenant: SessionTenant | null }) {
