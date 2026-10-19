@@ -4,7 +4,8 @@
  */
 
 import { buildCashFlowStatement } from "../glCashFlow";
-import { loadGlPeriods, type GlPeriod } from "../glLib";
+import { loadGlPeriods, periodsForCombinedView, type GlPeriod } from "../glLib";
+import type { GlLoadScope } from "../glScope";
 import { buildStatement, emptyMapping, periodYear, type StatementMapping } from "../glStatement";
 import { applyCashFlowLayout, type StatementLayoutDefinition, type StatementLayoutKind } from "../glStatementLayout";
 import { loadActiveStatementLayout } from "../glStatement/store";
@@ -51,20 +52,20 @@ function coversFiscalWindow(periods: GlPeriod[], fiscalYear: number) {
 }
 
 export async function loadGlPeriodsForReporting(
-  companyTag: string | null,
+  scope: GlLoadScope,
   hintYear: number | null
 ) {
-  const first = await loadGlPeriods(hintYear, 4, companyTag);
+  const first = await loadGlPeriods(hintYear, 4, scope);
   return first;
 }
 
 async function periodsForResolved(
-  companyTag: string | null,
+  scope: GlLoadScope,
   loaded: Awaited<ReturnType<typeof loadGlPeriods>>,
   period: ReportingPeriod
 ) {
   if (coversFiscalWindow(loaded.periods, period.fiscalYear)) return loaded.periods;
-  const again = await loadGlPeriods(period.fiscalYear, 3, companyTag);
+  const again = await loadGlPeriods(period.fiscalYear, 3, scope);
   return again.periods;
 }
 
@@ -89,18 +90,21 @@ export function emptyFinancialReportingPackage(
  * (same split as `/api/gl/statements` vs `/api/gl/cash-flow`).
  */
 export async function loadFinancialReportingPackage(opts: {
-  companyTag: string | null;
+  load: GlLoadScope;
   tenantId?: string | null;
   query: ReportingPeriodQuery;
   scope?: FinancialReportScope;
 }): Promise<FinancialReportingPackage> {
   const scope = opts.scope || consolidatedReportScope();
-  const loaded = await loadGlPeriodsForReporting(opts.companyTag, opts.query.fiscalYear);
+  const loaded = await loadGlPeriodsForReporting(opts.load, opts.query.fiscalYear);
   const catalog = catalogReportingPeriods(loaded.periods);
   const period = resolveReportingPeriod(catalog, opts.query, { periods: loaded.periods });
   if (!period) return emptyFinancialReportingPackage(catalog, scope);
 
-  const periods = await periodsForResolved(opts.companyTag, loaded, period);
+  const periods = periodsForCombinedView(
+    await periodsForResolved(opts.load, loaded, period),
+    opts.load.mode
+  );
   const scoped = resolveStatementScope(parseStatementScope(scope.branch), periods);
   const packScope: FinancialReportScope = {
     kind: scoped.scope.kind,

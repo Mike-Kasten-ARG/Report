@@ -68,17 +68,17 @@ async function resolveSavedLayout(opts: {
 
 /** Best-effort: missing/unreadable gl_budget must not break the statement. */
 async function loadStatementBudget(
-  tenantId: string | null | undefined,
+  tenantId: string | string[] | null | undefined,
   fiscalYear: number,
   pick: string | null | ReturnType<typeof parseStatementBudgetPick>
 ): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
   const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
-  if (!tenantId) return empty;
+  if (!tenantId || (Array.isArray(tenantId) && !tenantId.length)) return empty;
   try {
     const budgets = await listGlBudgets(tenantId);
     const picked = pickStatementBudget(budgets, fiscalYear, pick);
     if (!picked) return empty;
-    const raw = await listGlBudgetLines(tenantId, picked.id);
+    const raw = await listGlBudgetLines(picked.tenantId || (Array.isArray(tenantId) ? tenantId[0] : tenantId), picked.id);
     const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
     return {
       id: picked.id,
@@ -99,12 +99,12 @@ async function loadStatementBudget(
 
 export async function loadBuiltStatement(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
@@ -115,7 +115,7 @@ export async function loadBuiltStatement(opts: {
     kind: kind,
   });
   const budget = await loadStatementBudget(
-    opts.tenantId,
+    opts.load.tenantIds,
     asOf.year || fiscal.year || 0,
     parseStatementBudgetPick(url.searchParams)
   );
@@ -138,7 +138,7 @@ export async function loadBuiltStatement(opts: {
 
 export async function loadStatementPackage(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
 }): Promise<{
   year: number | null;
@@ -149,14 +149,14 @@ export async function loadStatementPackage(opts: {
   cashFlow: CashFlowStatement | null;
 }> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
-  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
+  const budget = await loadStatementBudget(opts.load.tenantIds, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
   const plLayout = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -220,11 +220,11 @@ export async function loadStatementPackage(opts: {
 
 export async function loadStatementMappingPage(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   kind: StatementKind;
 }) {
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const saved = await resolveSavedLayout({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -255,10 +255,10 @@ export async function loadStatementMappingPage(opts: {
 
 export async function loadAccountActivity(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   glNum: string;
 }) {
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   return {
     glNum: opts.glNum,
@@ -269,14 +269,14 @@ export async function loadAccountActivity(opts: {
 
 export async function loadStatementLineDrill(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   lineId: string;
   kind?: StatementKind;
 }) {
   const built = await loadBuiltStatement({
     request: opts.request,
-    companyTag: opts.companyTag,
+    load: opts.load,
     tenantId: opts.tenantId,
     kind: opts.kind,
   });
@@ -287,7 +287,7 @@ export async function loadStatementLineDrill(opts: {
   const accounts = built.accounts.filter(function (row) {
     return row.lineId === lineId;
   });
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const glNums: string[] = [];
   for (let i = 0; i < accounts.length; i++) {

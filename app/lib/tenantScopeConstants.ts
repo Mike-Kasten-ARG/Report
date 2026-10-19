@@ -15,3 +15,22 @@ export const ALL_TENANTS_LABEL = "All my tenants";
 export const TENANT_QUERY_PARAM = "tenant";
 export const TENANT_REQUEST_PARAM_KEYS = ["tenant", "tenantId", "companyTag", "_tenant"] as const;
 export const SELECT_TENANT_API_PATH = "/api/auth/select-tenant";
+
+/**
+ * Master tenant switch: drop every sibling tenant key so leftover
+ * tenantId/companyTag/_tenant cannot keep the previous tenant in the URL.
+ * A specific tenant is written as ?tenant=; "all" / empty strips the param.
+ */
+export function applyTenantToSearchParams(
+  params: URLSearchParams,
+  tenantId?: string | null
+): URLSearchParams {
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    params.delete(TENANT_REQUEST_PARAM_KEYS[i]);
+  }
+  const id = String(tenantId == null ? "" : tenantId).trim();
+  if (id && id.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    params.set(TENANT_QUERY_PARAM, id);
+  }
+  return params;
+}

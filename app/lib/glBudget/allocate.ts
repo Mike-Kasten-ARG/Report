@@ -26,6 +26,8 @@
  * Empty / non-finite / $0 annual → no period lines (not a silent $0).
  */
 
+import { GL_INSUFFICIENT_DATA } from "../glCopy";
+
 export const FISCAL_PERIODS_PER_YEAR = 12;
 
 function padPeriod(n: number) {
@@ -316,11 +318,7 @@ export function periodizeBudgetLines(
 }
 
 export function budgetEmptyMessage(kind: "empty" | "insufficient", budgetName?: string | null) {
-  if (kind === "insufficient") {
-    const name = String(budgetName || "").trim();
-    return name
-      ? "Budget " + name + " has no usable lines for this period. Amounts are not invented as $0."
-      : "Budget lines are missing or could not be allocated to fiscal periods. Amounts are not invented as $0.";
-  }
-  return "No budget for this fiscal year. Actuals still show. Budget, Var $, and Var % stay blank — not $0.";
+  void kind;
+  void budgetName;
+  return GL_INSUFFICIENT_DATA;
 }

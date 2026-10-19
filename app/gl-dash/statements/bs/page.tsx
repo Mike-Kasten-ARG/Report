@@ -50,6 +50,7 @@ export default function GlBalanceSheetPage() {
       data={data}
       kind="bs"
       querySuffix={query.suffix}
+      dataReady={!loading}
       onLayoutChange={function () {
         setReload(function (n) {
           return n + 1;

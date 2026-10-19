@@ -13,6 +13,7 @@ import {
   formatMoney,
   formatMoneyCompact,
   formatMoneyExact,
+  roundMoney,
   formatMonth,
   formatNumber,
   formatPct,
@@ -22,6 +23,22 @@ import {
   sanitizeCalendarYear,
   scrubJsDateDumps,
 } from "./display";
+
+test("currency and check diffs round to cents and never print ($0.00) for a tiny remainder", function () {
+  assert.equal(roundMoney(-0), 0);
+  assert.equal(roundMoney(-1e-12), 0);
+  assert.equal(roundMoney(-0.004), 0);
+  assert.equal(Object.is(roundMoney(-0.004), -0), false);
+  assert.equal(formatMoneyExact(-0.001, "accounting"), "$0.00");
+  assert.equal(formatMoneyExact(-1e-12, "accounting"), "$0.00");
+  assert.equal(formatMoneyExact(-0, "accounting"), "$0.00");
+  assert.equal(formatMoney(-4.9e-10, { style: "accounting" }), "$0.00");
+  assert.equal(formatMoneyExact(0.004, "accounting"), "$0.00");
+  assert.equal(formatMoneyExact(-0.006, "accounting"), "($0.01)");
+  assert.equal(formatMoneyExact(-36.61, "accounting"), "($36.61)");
+  assert.doesNotMatch(formatMoneyExact(-0.001, "accounting"), /\(\$0\.00\)/);
+  assert.doesNotMatch(formatMoneyExact(-1e-12), /-\$0\.00/);
+});
 
 test("money never emits $- and supports signed vs accounting", function () {
   assert.equal(formatMoneyExact(-36.61), "-$36.61");
