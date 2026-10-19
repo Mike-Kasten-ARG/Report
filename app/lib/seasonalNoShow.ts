@@ -79,7 +79,17 @@ export type SeasonalNoShowResult = {
   summary: SeasonalSummary;
   customers: CustomerPattern[];
   products: ProductPattern[];
+  salesmanScoped: boolean;
 };
+
+export function tenantScopeRestrictsSalesman(scope: TenantScope | null | undefined): boolean {
+  if (!scope || !scope.salesmanByTenant) return false;
+  const tags = scope.tenantTags || [];
+  for (let i = 0; i < tags.length; i++) {
+    if (Array.isArray(scope.salesmanByTenant[tags[i]])) return true;
+  }
+  return false;
+}
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
@@ -242,11 +252,23 @@ function emptySummary(): SeasonalSummary {
   };
 }
 
-function emptyResult(window: SeasonWindow): SeasonalNoShowResult {
-  return { window: window, summary: emptySummary(), customers: [], products: [] };
+function emptyResult(window: SeasonWindow, salesmanScoped = false): SeasonalNoShowResult {
+  return {
+    window: window,
+    summary: emptySummary(),
+    customers: [],
+    products: [],
+    salesmanScoped: salesmanScoped,
+  };
 }
 
-function tally(rows: PatternRow[]) {
+/** One season's expected amount: average of the pattern seasons, not their sum. */
+export function missedDollars(row: PatternRow) {
+  if (!isPredicted(row)) return 0;
+  return predictedSales(row.priorSales, row.seasons);
+}
+
+export function tallySeasonal(rows: PatternRow[]) {
   let patterns = 0;
   let predicted = 0;
   let predictedDollars = 0;
@@ -259,7 +281,7 @@ function tally(rows: PatternRow[]) {
       continue;
     }
     predicted += 1;
-    predictedDollars += Number(rows[i].priorSales) || 0;
+    predictedDollars += missedDollars(rows[i]);
   }
   return {
     patterns: patterns,
@@ -280,7 +302,9 @@ export async function loadSeasonalNoShow(opts: {
   now?: Date;
 }): Promise<SeasonalNoShowResult> {
   const window = seasonWindow(opts.year, opts.month, opts.now || new Date());
-  if (window.status === "not_started") return emptyResult(window);
+  const salesmanScoped =
+    !!(opts.salesman && String(opts.salesman).trim()) || tenantScopeRestrictsSalesman(opts.scope);
+  if (window.status === "not_started") return emptyResult(window, salesmanScoped);
 
   const scope = opts.scope;
   const sql = scopedSql(getSql() as any);
@@ -460,8 +484,8 @@ export async function loadSeasonalNoShow(opts: {
       thisSales: Number(row.this_sales) || 0,
     };
   });
-  const customerTally = tally(customerAll);
-  const productTally = tally(productAll);
+  const customerTally = tallySeasonal(customerAll);
+  const productTally = tallySeasonal(productAll);
 
   return {
     window: window,
@@ -477,5 +501,6 @@ export async function loadSeasonalNoShow(opts: {
     },
     customers: customers.slice(0, 100),
     products: products.slice(0, 100),
+    salesmanScoped: salesmanScoped,
   };
 }

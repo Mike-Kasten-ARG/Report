@@ -4,6 +4,25 @@
  * formatSalesmanOptionLabel (`Name (code)` / pair labels).
  */
 
+export const SEASONAL_SALESMAN_NOTE =
+  "Counts only seasons sold under the selected salesman code. Customers recently moved from another rep may not appear until they have two seasons under this code.";
+
+export function showSeasonalSalesmanNote(input: {
+  salesmanFilter?: string | null;
+  salesmanRestricted?: boolean | null;
+}): boolean {
+  const filter = String(input && input.salesmanFilter ? input.salesmanFilter : "").trim();
+  if (filter && filter.toLowerCase() !== "all") return true;
+  return !!(input && input.salesmanRestricted);
+}
+
+export function seasonalSalesmanNoteText(input: {
+  salesmanFilter?: string | null;
+  salesmanRestricted?: boolean | null;
+}): string | null {
+  return showSeasonalSalesmanNote(input) ? SEASONAL_SALESMAN_NOTE : null;
+}
+
 function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
