@@ -1,5 +1,6 @@
 import { displayLabel } from "../displayCell";
 import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
+import { scorecardMetricEntries } from "./metricUnits";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
   ReportBlock,
@@ -514,22 +515,7 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
 }
 
 function metricEntries(metrics: unknown): { label: string; value: string }[] {
-  if (!metrics || typeof metrics !== "object") return [];
-  const obj = metrics as Record<string, any>;
-  const keys = Object.keys(obj);
-  const out: { label: string; value: string }[] = [];
-  for (let i = 0; i < keys.length && out.length < 6; i++) {
-    const row = obj[keys[i]];
-    if (!row || typeof row !== "object") continue;
-    const label = String(row.name || row.short || keys[i]);
-    const current = row.current;
-    const yoy = row.yoyPct;
-    const value =
-      formatValue(current, typeof current === "number" && Math.abs(Number(current)) > 20 ? "money" : "number") +
-      (yoy != null && Number.isFinite(Number(yoy)) ? "  " + formatValue(yoy, "pct") : "");
-    out.push({ label: label, value: value });
-  }
-  return out;
+  return scorecardMetricEntries(metrics, 6);
 }
 
 function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {

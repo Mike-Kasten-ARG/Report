@@ -7,8 +7,9 @@ import { formatMoney } from "../../lib/format/display";
 import { UiEmpty, UiLoading } from "../UiStates";
 import { Mikes360Retry } from "./shell";
 import {
-  filterVarianceRows,
-  sortVarianceRows,
+  CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT,
+  displayVarianceRows,
+  varianceToneCounts,
   type CustomerVarianceDirection,
   type CustomerVariancePayload,
   type CustomerVarianceRow,
@@ -78,11 +79,23 @@ function VarianceTable({
   const [page, setPage] = useState(0);
   const pageSize = 15;
 
+  const counts = useMemo(
+    function () {
+      return varianceToneCounts(rows);
+    },
+    [rows]
+  );
+
   const filtered = useMemo(
     function () {
-      return sortVarianceRows(filterVarianceRows(rows, tone), sortKey, sortDir);
+      return displayVarianceRows(rows, {
+        tone: tone,
+        sortKey: sortKey,
+        sortDir: sortDir,
+        limit: kind === "product" ? CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT : null,
+      });
     },
-    [rows, tone, sortKey, sortDir]
+    [rows, tone, sortKey, sortDir, kind]
   );
 
   useEffect(
@@ -94,7 +107,6 @@ function VarianceTable({
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
-  const downCount = filterVarianceRows(rows, "down").length;
 
   function toggleSort(key: CustomerVarianceSortKey) {
     if (sortKey === key) {
@@ -126,9 +138,9 @@ function VarianceTable({
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {(
           [
-            { id: "all", label: "All (" + rows.length + ")" },
-            { id: "down", label: "Down (" + downCount + ")" },
-            { id: "up", label: "Up (" + filterVarianceRows(rows, "up").length + ")" },
+            { id: "all", label: "All (" + counts.all + ")" },
+            { id: "down", label: "Down (" + counts.down + ")" },
+            { id: "up", label: "Up (" + counts.up + ")" },
           ] as { id: CustomerVarianceTone; label: string }[]
         ).map(function (chip) {
           const active = tone === chip.id;

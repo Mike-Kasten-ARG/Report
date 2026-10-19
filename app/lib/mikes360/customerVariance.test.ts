@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
+  CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT,
   buildCustomerVariancePayload,
   buildVarianceSoftness,
   customer360VarianceApiHref,
   customerVariancePeriod,
   defaultVarianceSort,
+  displayVarianceRows,
   filterVarianceRows,
   rollupVarianceProductLines,
   shapeVarianceRow,
@@ -14,6 +18,7 @@ import {
   varianceDelta,
   varianceDirection,
   variancePct,
+  varianceToneCounts,
 } from "./customerVariance";
 import { crmAccountVarianceApiHref } from "../crm/accountsRoutes";
 
@@ -117,6 +122,85 @@ test("softness summary keeps the worst-down product line next to the total", fun
   });
   assert.equal(fromLines.delta, softness.delta);
   assert.equal(fromLines.topDownLine && fromLines.topDownLine.label, "WIRE");
+});
+
+test("tone filter runs on the full SKU set before the display row limit", function () {
+  const products: { product: string; description: string; productLine: string; ytd: number; lytd: number }[] = [];
+  for (let i = 0; i < 430; i++) {
+    products.push({
+      product: "DOWN-" + String(i + 1),
+      description: "Down " + String(i + 1),
+      productLine: "WIRE",
+      ytd: 10,
+      lytd: 100 + i,
+    });
+  }
+  for (let i = 0; i < 30; i++) {
+    products.push({
+      product: "UP-" + String(i + 1),
+      description: "Up " + String(i + 1),
+      productLine: "PIPE",
+      ytd: 80 + i,
+      lytd: 50,
+    });
+  }
+  const payload = buildCustomerVariancePayload({
+    customer: "0000189",
+    customerName: "M.R. Electric",
+    invoices: 12,
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: products,
+  });
+  assert.equal(payload.customerTotal.products, 460);
+  assert.equal(payload.products.length, 460);
+  const counts = varianceToneCounts(payload.products);
+  assert.equal(counts.all, 460);
+  assert.equal(counts.down, 430);
+  assert.equal(counts.up, 30);
+  const upShown = displayVarianceRows(payload.products, { tone: "up" });
+  assert.equal(upShown.length, 30);
+  assert.equal(upShown[0].direction, "up");
+  const downShown = displayVarianceRows(payload.products, { tone: "down" });
+  assert.equal(downShown.length, CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT);
+  assert.equal(downShown[0].direction, "down");
+  const allShown = displayVarianceRows(payload.products, { tone: "all" });
+  assert.equal(allShown.length, CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT);
+  const upLines = displayVarianceRows(payload.productLines, { tone: "up", limit: null });
+  assert.ok(upLines.length >= 1);
+  assert.equal(upLines[0].productLine, "PIPE");
+});
+
+test("explicit productLimit still slices, but display helper recovers ups from a full list", function () {
+  const products = [];
+  for (let i = 0; i < 5; i++) {
+    products.push({ product: "D-" + i, productLine: "A", ytd: 1, lytd: 20 + i });
+  }
+  products.push({ product: "U-1", productLine: "B", ytd: 40, lytd: 10 });
+  const sliced = buildCustomerVariancePayload({
+    customer: "1001",
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: products,
+    productLimit: 5,
+  });
+  assert.equal(sliced.products.length, 5);
+  assert.equal(filterVarianceRows(sliced.products, "up").length, 0);
+  const full = buildCustomerVariancePayload({
+    customer: "1001",
+    period: sliced.period,
+    products: products,
+  });
+  assert.equal(displayVarianceRows(full.products, { tone: "up" }).length, 1);
+});
+
+test("Customer 360 and CRM account variance tables share displayVarianceRows", function () {
+  const section = readFileSync(join(process.cwd(), "app/components/mikes360/CustomerVarianceSection.tsx"), "utf8");
+  assert.match(section, /displayVarianceRows/);
+  assert.match(section, /varianceToneCounts/);
+  assert.doesNotMatch(section, /filterVarianceRows\(rows,\s*tone\)/);
+  const crm = readFileSync(join(process.cwd(), "app/crm/accounts/[id]/page.tsx"), "utf8");
+  const mike = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
+  assert.match(crm, /CustomerVarianceSection/);
+  assert.match(mike, /CustomerVarianceSection/);
 });
 
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {

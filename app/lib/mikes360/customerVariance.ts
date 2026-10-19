@@ -207,6 +207,47 @@ export function filterVarianceRows(rows: CustomerVarianceRow[], tone: CustomerVa
   return rows;
 }
 
+/** Display window after tone filter. Applied after direction, never before. */
+export const CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT = 400;
+
+export type CustomerVarianceToneCounts = {
+  all: number;
+  down: number;
+  up: number;
+};
+
+export function varianceToneCounts(rows: CustomerVarianceRow[]): CustomerVarianceToneCounts {
+  let down = 0;
+  let up = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].direction === "down") down += 1;
+    else if (rows[i].direction === "up") up += 1;
+  }
+  return { all: rows.length, down: down, up: up };
+}
+
+/**
+ * Direction filter on the full set, then sort, then the display row limit.
+ * Both Customer 360 and CRM account variance tables use this so Up SKUs
+ * stay discoverable when downs fill the default window.
+ */
+export function displayVarianceRows(
+  rows: CustomerVarianceRow[],
+  opts?: {
+    tone?: CustomerVarianceTone;
+    sortKey?: CustomerVarianceSortKey | null;
+    sortDir?: "asc" | "desc";
+    limit?: number | null;
+  }
+) {
+  const tone = opts && opts.tone ? opts.tone : "all";
+  const filtered = filterVarianceRows(rows, tone);
+  const sorted = sortVarianceRows(filtered, opts && opts.sortKey, opts && opts.sortDir);
+  const limit = opts && opts.limit != null ? opts.limit : CUSTOMER_VARIANCE_PRODUCT_DISPLAY_LIMIT;
+  if (limit > 0 && sorted.length > limit) return sorted.slice(0, limit);
+  return sorted;
+}
+
 export function rollupVarianceProductLines(products: CustomerVarianceRow[]) {
   const byLine: Record<string, { ytd: number; lytd: number }> = {};
   for (let i = 0; i < products.length; i++) {
@@ -265,8 +306,13 @@ export function buildCustomerVariancePayload(opts: {
   }
   const products = sortVarianceRows(shaped);
   const productLines = rollupVarianceProductLines(products);
-  const limit = opts.productLimit != null ? opts.productLimit : 400;
-  const shown = products.length > limit ? products.slice(0, limit) : products;
+  // Keep the full SKU set on the payload. The old default slice(0, 400)
+  // ran before All/Down/Up, so growth products vanished on large books.
+  // Display windows go through displayVarianceRows (filter → sort → limit).
+  const shown =
+    opts.productLimit != null && products.length > opts.productLimit
+      ? products.slice(0, opts.productLimit)
+      : products;
   const delta = varianceDelta(ytd, lytd);
   return {
     customer: customer,
