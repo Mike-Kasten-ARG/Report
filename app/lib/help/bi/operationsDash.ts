@@ -20,7 +20,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
             "Overview (Fill & Rates) — Fill Rate and Backorder Rate for the MTD/YTD label, Avg Order Age. Fill = qty shipped ÷ qty ordered, clamped 0–100%.",
             "Backorders — Order Flow & Back Orders. Qty by warehouse and product, backorder rate by month, open backorder lines (oldest first; may truncate).",
             "Writers — Writer Productivity: orders and lines by writer over time.",
-            "Cycle Times — Order to ship typical days. Buckets: Same day, 1–3 days, 4–7 days, 8–30 days, Over 30. Outliers and monthly line counts.",
+            "Cycle Times — Invoice to ship/post typical days. Buckets: Same day, 1–3 days, 4–7 days, 8–30 days, Over 30. Outliers and monthly line counts.",
             "Warehouse — Warehouse Readiness: Fill from stock, Exception SKUs, On hand, Committed / On PO, warehouse heat, exception table (export).",
           ],
         },
@@ -34,7 +34,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Morning Brief Needs attention pointed at Fill rate or Backorders.",
-            "You need writer productivity or order-to-ship days — not invoice GP%.",
+            "You need writer productivity or invoice-to-ship/post days — not invoice GP%.",
             "Ask Mike for fill and backorder rate; open Warehouse when you need the exception SKU export.",
           ],
         },

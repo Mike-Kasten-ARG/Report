@@ -19,6 +19,7 @@ import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
+import { peakMonthInChart } from "../../lib/invoiceTrendsPeak";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const MIX_COLORS = {
@@ -203,6 +204,7 @@ export default function InvoiceTrends() {
   }));
   const beat = trends?.beatLastYear || { wins: 0, months: 0 };
   const vs = trends?.vsLabel || "LYTD";
+  const peakInView = peakMonthInChart(yoyMonths);
 
   return (
     <div>
@@ -252,7 +254,7 @@ export default function InvoiceTrends() {
           {beat.months
             ? "Beating last year in " + beat.wins + " of " + beat.months + " months. Click a month for invoices."
             : "Click a month for invoices."}
-          {headlines.record ? " Peak month in view: " + headlines.record.label + " " + compactMoney(headlines.record.revenue) + "." : ""}
+          {peakInView ? " Peak month in view: " + peakInView.label + " " + compactMoney(peakInView.revenue) + "." : ""}
         </p>
         {yoyMonths.length === 0 ? (
           <p className="text-sm text-m-text-muted px-1">No monthly trend data for this filter.</p>

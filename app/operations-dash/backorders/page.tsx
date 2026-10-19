@@ -16,18 +16,11 @@ import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import OpsFilters from "../../components/OpsFilters";
 import { compactMoney, compactQty, clip } from "../../components/OpenOrderControls";
+import { formatOpsBusinessDate } from "../../lib/opsBackorderDate";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
-
-function fmtDate(value: unknown) {
-  const t = String(value == null ? "" : value).trim();
-  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(t)) {
-    return Number(t.slice(5, 7)) + "/" + Number(t.slice(8, 10)) + "/" + t.slice(0, 4);
-  }
-  return t || "—";
-}
 
 function fmtUsd(n: number) {
   return Number(n || 0).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
@@ -214,7 +207,7 @@ export default function OpsBackordersPage() {
               { key: "prod", label: "Product" },
               { key: "warehouse", label: "Warehouse" },
               { key: "writer", label: "Writer" },
-              { key: "date", label: "Order date", format: (v) => fmtDate(v) },
+              { key: "date", label: "Order date", format: (v) => formatOpsBusinessDate(v) },
               { key: "orderAge", label: "Days open", format: (v) => Number(v || 0).toFixed(0) },
               { key: "qtyBo", label: "Qty backordered", format: (v) => compactQty(Number(v || 0)) },
               { key: "openAmt", label: "Open $", format: (v) => fmtUsd(Number(v || 0)) },

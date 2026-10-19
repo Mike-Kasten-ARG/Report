@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseInvoiceYearMonth, parseSlsmanCodesField } from "../../lib/invoiceSalesmanResolve";
+import { peakMonthForYears } from "../../lib/invoiceTrendsPeak";
 import { yoyYearWindow, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
@@ -224,14 +225,7 @@ export async function GET(request: Request) {
     let compared = 0;
     let hottest: any = null;
     let softest: any = null;
-    let record: any = null;
-
-    Object.keys(byMonth).forEach((key) => {
-      const row = byMonth[key];
-      if (!record || row.revenue > record.revenue) {
-        record = { period: key, label: monthLabel(key), revenue: row.revenue, invoices: row.invoices };
-      }
-    });
+    const record = peakMonthForYears(byMonth, [compareYear, priorYear]);
 
     for (let m = 1; m <= lastCompareMonth; m++) {
       const currentPeriod = monthKey(compareYear, m);
