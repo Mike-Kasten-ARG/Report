@@ -281,12 +281,12 @@ function mergeComparisons(stmts: CashFlowStatement[]) {
 function mergeUnmapped(parts: CashFlowSlice[]): CfUnmappedAccount[] {
   const out: CfUnmappedAccount[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const rows =
-      parts[i].statement.trust && parts[i].statement.trust.unmappedAccounts
-        ? parts[i].statement.trust.unmappedAccounts
-        : [];
+    const part = parts[i];
+    if (!part) continue;
+    const trust = part.statement.trust;
+    const rows = trust && trust.unmappedAccounts ? trust.unmappedAccounts : [];
     for (let r = 0; r < rows.length; r++) {
-      out.push(Object.assign({}, rows[r], { tenant: parts[i].tag }));
+      out.push(Object.assign({}, rows[r], { tenant: part.tag }));
     }
   }
   out.sort(function (a, b) {
@@ -602,11 +602,12 @@ export function presentCombinedCashFlow(
   parts: CashFlowSlice[],
   extra?: Record<string, unknown>
 ): CombinedCashFlowPayload {
-  return Object.assign({}, mergeCashFlowStatements(parts), extra || {}, {
-    combined: true,
-    glsAlign: true,
+  const payload: CombinedCashFlowPayload = Object.assign({}, mergeCashFlowStatements(parts), extra || {}, {
+    combined: true as const,
+    glsAlign: true as const,
     glAlignBanner: null,
   });
+  return payload;
 }
 
 export async function fanOutCashFlowStatements(opts: {
