@@ -124,7 +124,7 @@ export function mergeArPaidSlices(parts: ArPaidSlice[]): ArPaidSlice {
       return { label: label, value: adjMap[label] };
     })
     .filter(function (row) {
-      return row.value > 0;
+      return Math.abs(row.value) > 0;
     })
     .sort(function (a, b) {
       return Math.abs(b.value) - Math.abs(a.value);
@@ -140,6 +140,16 @@ export function mergeArPaidSlices(parts: ArPaidSlice[]): ArPaidSlice {
     customers: customers,
     selectedCustomer: selectedCustomer,
   };
+}
+
+function presentAdjustments(rows: { label: string; value: number }[]) {
+  return rows
+    .map(function (row) {
+      return { label: row.label, value: Math.abs(row.value) };
+    })
+    .filter(function (row) {
+      return row.value > 0;
+    });
 }
 
 export function presentArPaid(slice: ArPaidSlice, combined: boolean): ArPaidJson {
@@ -187,7 +197,7 @@ export function presentArPaid(slice: ArPaidSlice, combined: boolean): ArPaidJson
     },
     timeline: timeline,
     discounts: slice.discounts,
-    adjustments: slice.adjustments,
+    adjustments: presentAdjustments(slice.adjustments),
     topOnTime: byPct.slice(0, 5),
     bottomOnTime: byPct.slice(-5).reverse(),
     customers: slice.customers,

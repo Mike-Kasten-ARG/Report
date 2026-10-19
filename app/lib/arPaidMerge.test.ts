@@ -57,3 +57,127 @@ test("single-mode present omits tenant on ranked rows", function () {
   assert.equal(json.topOnTime[0].tenant, undefined);
   assert.doesNotMatch(JSON.stringify(json.topOnTime[0]), /tenant/);
 });
+
+test("combined opposite-signed GL 01 equals abs of the signed sum and a single combined query", function () {
+  const cpg = slice("cpg", 18633, 12895874.13, 10061, {
+    adjustments: [{ label: "01", value: -5884.61 }],
+  });
+  const bf = slice("bf", 8565, 3390393.36, 5483, {
+    adjustments: [{ label: "01", value: 99.69 }],
+  });
+  const combinedQuery = slice("all", 27198, 16286267.49, 15544, {
+    adjustments: [{ label: "01", value: -5884.61 + 99.69 }],
+  });
+  const merged = mergeArPaidSlices([cpg, bf]);
+  const combined = presentArPaid(merged, true);
+  const fromOneQuery = presentArPaid(combinedQuery, false);
+  assert.equal(merged.adjustments[0].label, "01");
+  assert.equal(merged.adjustments[0].value, -5784.92);
+  assert.equal(combined.adjustments[0].label, "01");
+  assert.equal(combined.adjustments[0].value, 5784.92);
+  assert.equal(fromOneQuery.adjustments[0].value, 5784.92);
+  assert.deepEqual(combined.adjustments, fromOneQuery.adjustments);
+  assert.notEqual(combined.adjustments[0].value, 5884.61 + 99.69);
+});
+
+test("combined KPIs and adjustments equal the sum of single-tenant slices", function () {
+  const cpg = slice("cpg", 18633, 12895874.13, 10061, {
+    kpis: {
+      invoices: 18633,
+      paid: 12895874.13,
+      onTime: 10061,
+      discount: 3360.96,
+      dpoSum: 733785,
+      dpoN: 18633,
+    },
+    discounts: [{ period: "2026", value: 3360.96 }],
+    adjustments: [
+      { label: "01", value: -5884.61 },
+      { label: "02", value: 100.5 },
+    ],
+  });
+  const bf = slice("bf", 8565, 3390393.36, 5483, {
+    kpis: {
+      invoices: 8565,
+      paid: 3390393.36,
+      onTime: 5483,
+      discount: 1769.65,
+      dpoSum: 268616,
+      dpoN: 8565,
+    },
+    discounts: [{ period: "2026", value: 1769.65 }],
+    adjustments: [
+      { label: "01", value: 99.69 },
+      { label: "02", value: 40.25 },
+    ],
+  });
+  const merged = mergeArPaidSlices([cpg, bf]);
+  const combined = presentArPaid(merged, true);
+  const cpgJson = presentArPaid(cpg, false);
+  const bfJson = presentArPaid(bf, false);
+
+  assert.equal(combined.kpis.invoices, cpgJson.kpis.invoices + bfJson.kpis.invoices);
+  assert.equal(combined.kpis.paid, cpgJson.kpis.paid + bfJson.kpis.paid);
+  assert.equal(combined.kpis.discount, cpgJson.kpis.discount + bfJson.kpis.discount);
+  assert.equal(combined.discounts[0].value, cpgJson.discounts[0].value + bfJson.discounts[0].value);
+  assert.equal(merged.kpis.invoices, cpg.kpis.invoices + bf.kpis.invoices);
+  assert.equal(merged.kpis.paid, cpg.kpis.paid + bf.kpis.paid);
+  assert.equal(merged.kpis.onTime, cpg.kpis.onTime + bf.kpis.onTime);
+  assert.equal(merged.kpis.discount, cpg.kpis.discount + bf.kpis.discount);
+  assert.equal(merged.kpis.dpoSum, cpg.kpis.dpoSum + bf.kpis.dpoSum);
+  assert.equal(merged.kpis.dpoN, cpg.kpis.dpoN + bf.kpis.dpoN);
+
+  const signedByLabel: Record<string, number> = {};
+  const singles = [cpg, bf];
+  for (let i = 0; i < singles.length; i++) {
+    const rows = singles[i].adjustments;
+    for (let a = 0; a < rows.length; a++) {
+      signedByLabel[rows[a].label] = (signedByLabel[rows[a].label] || 0) + rows[a].value;
+    }
+  }
+  const mergedByLabel: Record<string, number> = {};
+  for (let a = 0; a < merged.adjustments.length; a++) {
+    mergedByLabel[merged.adjustments[a].label] = merged.adjustments[a].value;
+  }
+  assert.deepEqual(mergedByLabel, signedByLabel);
+
+  const presentedByLabel: Record<string, number> = {};
+  for (let a = 0; a < combined.adjustments.length; a++) {
+    presentedByLabel[combined.adjustments[a].label] = combined.adjustments[a].value;
+  }
+  const expectedPresented: Record<string, number> = {};
+  const labels = Object.keys(signedByLabel);
+  for (let i = 0; i < labels.length; i++) {
+    expectedPresented[labels[i]] = Math.abs(signedByLabel[labels[i]]);
+  }
+  assert.deepEqual(presentedByLabel, expectedPresented);
+  assert.equal(presentedByLabel["01"], 5784.92);
+  assert.equal(presentedByLabel["02"], 140.75);
+});
+
+test("single-tenant present is unchanged for signed or already-abs adjustments", function () {
+  const signed = slice("cpg", 10, 100, 10, {
+    adjustments: [
+      { label: "01", value: -5884.61 },
+      { label: "02", value: 40.25 },
+    ],
+  });
+  const alreadyAbs = slice("cpg", 10, 100, 10, {
+    adjustments: [
+      { label: "01", value: 5884.61 },
+      { label: "02", value: 40.25 },
+    ],
+  });
+  const json = presentArPaid(signed, false);
+  const todayJson = presentArPaid(alreadyAbs, false);
+  assert.deepEqual(json, todayJson);
+  assert.equal(json.adjustments[0].value, 5884.61);
+  assert.equal(json.adjustments[1].value, 40.25);
+  assert.equal(json.topOnTime[0].tenant, undefined);
+  assert.doesNotMatch(JSON.stringify(json), /tenant/);
+  assert.equal(json.kpis.invoices, 10);
+  assert.equal(json.kpis.paid, 100);
+  assert.equal(json.kpis.onTimePct, 100);
+  assert.equal(json.kpis.discount, 10);
+  assert.equal(json.kpis.dpo, 4);
+});

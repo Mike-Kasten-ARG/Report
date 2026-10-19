@@ -384,8 +384,8 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
       .filter((row: any) => row.period);
 
     const adjustments = glRows
-      .map((row: any) => ({ label: String(row.label || "Unknown"), value: Math.abs(num(row.value)) }))
-      .filter((row: any) => row.value > 0);
+      .map((row: any) => ({ label: String(row.label || "Unknown"), value: num(row.value) }))
+      .filter((row: any) => Math.abs(row.value) > 0);
 
     const ranked = rankRows.map((row: any) => ({
       cust: String(row.cust || "Unknown"),
