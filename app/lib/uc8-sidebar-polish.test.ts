@@ -25,8 +25,10 @@ test("combined sidebar and welcome label All my tenants, not the primary tenant 
   const sidebar = read("app/components/Sidebar.tsx");
   assert.match(sidebar, /allowedTenantIds/);
   assert.match(sidebar, /tenantSelection === "all"/);
+  assert.match(sidebar, /selectedTenantId=\{selectedFilterTenantId\}/);
   const auth = read("app/components/SidebarAuth.tsx");
-  assert.match(auth, /tenantLabelFromSession/);
+  assert.match(auth, /sidebarFooterTenantLabel/);
+  assert.match(auth, /selectedTenantId/);
   const home = read("app/page.tsx");
   assert.match(home, /tenantLabelFromSession/);
 });
@@ -44,7 +46,10 @@ test("client dash loaders reset when the tenant suffix changes", function () {
   const core = read("app/lib/useCoreThenSlices.ts");
   const cache = read("app/lib/format/dashCache.ts");
   assert.match(brief, /seenSuffix !== suffix/);
+  assert.match(brief, /skipCacheRef/);
   assert.match(ops, /seenSuffix !== suffix/);
+  assert.match(ops, /skipCacheRef/);
   assert.match(core, /seenKey !== loadKey/);
+  assert.match(core, /skipCacheRef/);
   assert.match(cache, /user\.tenantSelection/);
 });

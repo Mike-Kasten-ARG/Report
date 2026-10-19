@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 import { mergeOpsOverview, OPS_SLICES_START_DELAY_MS, progressiveOpsOverviewUrls } from "./opsOverviewMode";
 
@@ -13,7 +13,9 @@ export function useOpsOverviewLoad(suffix: string) {
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [seenSuffix, setSeenSuffix] = useState(suffix);
+  const skipCacheRef = useRef(false);
   if (seenSuffix !== suffix) {
+    skipCacheRef.current = true;
     setSeenSuffix(suffix);
     setData(null);
     setLoading(true);
@@ -30,8 +32,10 @@ export function useOpsOverviewLoad(suffix: string) {
       const demoOn = demoCacheFlag();
       const cacheKey = dashCacheKey("ops-overview", suffix, demoOn);
       const cached = readDashCache(cacheKey);
+      const skipCache = skipCacheRef.current;
+      skipCacheRef.current = false;
       setError(null);
-      if (cached && cached.data) {
+      if (cached && cached.data && !skipCache) {
         setData(cached.data);
         setFromCache(true);
         setCachedAt(cached.cachedAt);

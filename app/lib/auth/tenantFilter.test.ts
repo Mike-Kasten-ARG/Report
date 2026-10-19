@@ -11,6 +11,7 @@ import {
   selectedTenantId,
   tenantDisplayLabel,
   tenantLabelFromSession,
+  sidebarFooterTenantLabel,
   tenantUiLabel,
   tenantListHasId,
   uniqueTenantsById,
@@ -87,6 +88,29 @@ test("tenantLabelFromSession uses Y&B for the yb session tag", function () {
       tenantName: "BF",
       tenantCompanyTag: "bf",
       tenantSelection: "all",
+    }),
+    "All my tenants"
+  );
+});
+
+test("sidebarFooterTenantLabel uses the selected tenant, not All my tenants", function () {
+  const tenants = [
+    { id: "t-cpg", companyTag: "cpg", name: "CPG" },
+    { id: "t-bf", companyTag: "bf", name: "BF" },
+  ];
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "cpg",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
+    }),
+    "CPG"
+  );
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "all",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
     }),
     "All my tenants"
   );

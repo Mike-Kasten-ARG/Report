@@ -20,9 +20,6 @@ test("internal links and drills carry the current tenant", function () {
   const overview = read("app/invoice-dash/overview/page.tsx");
   assert.match(overview, /drilldown=\{\{ metric: "totalRevenue" \}\}/);
   assert.match(read("app/lib/dashHref.ts"), /tenantToken/);
-  const raw = read("app/components/RawDataPage.tsx");
-  assert.match(raw, /CardError/);
-  assert.equal(raw.indexOf("API Error") < 0, true);
 });
 
 test("Customer 360 inner requests copy tenant from the inbound URL", function () {

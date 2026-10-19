@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   isBriefCacheable,
   mergeBriefSections,
@@ -125,7 +125,9 @@ export function useBriefLoad(suffix: string) {
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [slicesFailed, setSlicesFailed] = useState(false);
   const [seenSuffix, setSeenSuffix] = useState(suffix);
+  const skipCacheRef = useRef(false);
   if (seenSuffix !== suffix) {
+    skipCacheRef.current = true;
     setSeenSuffix(suffix);
     setData(null);
     setLoading(true);
@@ -143,9 +145,11 @@ export function useBriefLoad(suffix: string) {
       const demoOn = demoCacheFlag();
       const cacheKey = briefCacheKey(suffix, demoOn);
       const cached = readDashCache(cacheKey);
+      const skipCache = skipCacheRef.current;
+      skipCacheRef.current = false;
       setError(null);
       setSlicesFailed(false);
-      if (cached && cached.data) {
+      if (cached && cached.data && !skipCache) {
         setData(sanitizePartialBrief(cached.data));
         setFromCache(true);
         setCachedAt(cached.cachedAt);

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
+import { CardError } from "./chrome";
 import { EXPORT_ROW_MAX, formatDate, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -129,10 +130,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           ← Back
         </Link>
         <h1 className="text-2xl font-bold text-white mt-4 mb-6">Raw Data</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <CardError error={error} />
       </div>
     );
 

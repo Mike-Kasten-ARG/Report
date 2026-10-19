@@ -284,6 +284,28 @@ export function tenantLabelFromSession(session: TenantSessionSlice | null | unde
   });
 }
 
+/** Sidebar footer: URL-selected tenant name, else the JWT/session label. */
+export function sidebarFooterTenantLabel(opts: {
+  selectedTenantId?: string | null;
+  tenants?: Array<{ id?: string | null; name?: string | null; companyTag?: string | null; displayLabel?: string | null }> | null;
+  sessionLabel?: string | null;
+}): string {
+  const selected = str(opts && opts.selectedTenantId);
+  if (selected && selected.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    const list = opts && Array.isArray(opts.tenants) ? opts.tenants : [];
+    for (let i = 0; i < list.length; i++) {
+      const row = list[i] || {};
+      const id = str(row.id);
+      const tag = str(row.companyTag);
+      if (id.toLowerCase() === selected.toLowerCase() || tag.toLowerCase() === selected.toLowerCase()) {
+        return tenantDisplayLabel({ name: row.name || row.displayLabel, companyTag: tag || id }) || selected;
+      }
+    }
+    return selected;
+  }
+  return str(opts && opts.sessionLabel);
+}
+
 /**
  * API fetch suffix. `_tenant` is a cache-buster so dashboards refetch when the
  * session tenant changes. APIs ignore it and scope via requireApiTenant().

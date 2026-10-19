@@ -600,7 +600,7 @@ export default function Sidebar() {
         ) : null}
         </div>
       </nav>
-      <SidebarAuth collapsed={!showLabels} />
+      <SidebarAuth collapsed={!showLabels} selectedTenantId={selectedFilterTenantId} tenants={tenantOptions} />
     </aside>
     {canAskMike ? (
     <AskMike
