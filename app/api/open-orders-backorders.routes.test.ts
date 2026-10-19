@@ -215,12 +215,16 @@ function rowsForSql(sqlText: string, values: unknown[], strings?: string[]) {
       return use.indexOf(row.tenant_tag) >= 0;
     });
   }
-  if (/SELECT DISTINCT/.test(sqlText) && /h\.writer/.test(sqlText)) {
+  if (/h\.writer/.test(sqlText) && /oper_name/.test(sqlText) && /as label/.test(sqlText)) {
     return use.map(function (tag) {
-      return { tenant_tag: tag, label: "DG" };
+      return {
+        tenant_tag: tag,
+        label: "DG",
+        name: tag === "cpg" ? "DANIEL GRAY" : "DANNY GRAY",
+      };
     });
   }
-  if (/SELECT DISTINCT/.test(sqlText) && /h\.slsman/.test(sqlText)) {
+  if (/h\.slsman/.test(sqlText) && /as slsman/.test(sqlText) && !/slmn_name_full/.test(sqlText) && !/kind/.test(sqlText)) {
     return use.map(function (tag) {
       return { tenant_tag: tag, slsman: tag === "cpg" ? "44" : "18" };
     });
@@ -312,7 +316,14 @@ test("tag:code writer collision keeps bf:DG and cpg:DG apart", async function ()
     .sort();
   assert.ok(values.indexOf("bf:DG") >= 0, JSON.stringify(writers));
   assert.ok(values.indexOf("cpg:DG") >= 0, JSON.stringify(writers));
-  assert.match(String(writers[0].label || ""), / · /);
+  const cpgWriter = writers.find(function (row: { value?: string }) {
+    return row.value === "cpg:DG";
+  });
+  const bfWriter = writers.find(function (row: { value?: string }) {
+    return row.value === "bf:DG";
+  });
+  assert.equal(String(cpgWriter && cpgWriter.label), "CPG · DG - Daniel Gray");
+  assert.equal(String(bfWriter && bfWriter.label), "BF · DG - Danny Gray");
 
   const byWriter = Array.isArray(all.body.linesByWriter) ? all.body.linesByWriter : [];
   const cpg = byWriter.find(function (row: { tenant?: string; writer?: string }) {
@@ -370,8 +381,10 @@ test("single-tenant omits tenant on identity rows and keeps bare writer", async 
   const res = await invoke(routeRequest("/api/open-orders/backorders", "tenant=cpg"));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const writers = Array.isArray(res.body.writers) ? res.body.writers : [];
-  assert.equal(typeof writers[0], "string");
-  assert.equal(writers.indexOf("DG") >= 0, true, JSON.stringify(writers));
+  assert.equal(typeof writers[0], "object");
+  assert.equal(writers[0].value, "DG");
+  assert.equal(writers[0].label, "DG - Daniel Gray");
+  assert.equal(writers[0].tenant, undefined);
   const salesmen = Array.isArray(res.body.salesmen) ? res.body.salesmen : [];
   assert.equal(salesmen[0].tenant, undefined);
   const byWriter = Array.isArray(res.body.linesByWriter) ? res.body.linesByWriter : [];

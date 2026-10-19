@@ -31,6 +31,7 @@ import {
 import { formatSeasonalSalesmanLabel } from "../../lib/seasonalSalesmanLabel";
 import {
   ZERO_PRICE_NOTE,
+  backorderDrillExportSuffix,
   formatWriterLabel,
   salesmanFilterValue,
   writerFilterValue,
@@ -52,16 +53,11 @@ function daysLabel(n: number) {
 }
 
 function baseDrill(extra: Partial<DrilldownQuery> = {}): DrilldownQuery {
-  return Object.assign({ dash: "orders" as const, metric: "lines", status: "Back Order" }, extra);
+  return Object.assign({ dash: "orders" as const, metric: "lines", status: "Back Order", bo: "1" }, extra);
 }
 
 function drillExportSuffix(suffix: string) {
-  const qs = suffix.startsWith("?") ? suffix.slice(1) : suffix;
-  const params = new URLSearchParams(qs);
-  params.set("dash", "orders");
-  params.set("metric", "lines");
-  params.set("status", "Back Order");
-  return "?" + params.toString();
+  return backorderDrillExportSuffix(suffix);
 }
 
 function RankedBars({

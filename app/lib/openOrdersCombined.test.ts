@@ -112,6 +112,7 @@ test("open-order combined labels and drills keep raw identity and stamp tenant",
   assert.match(backorders, /withRowTenant\(/);
   assert.match(backorders, /dash: "orders"/);
   assert.match(backorders, /metric: "lines"/);
+  assert.match(backorders, /bo: "1"/);
   const href = buildDrilldownHref(
     withRowTenant({ dash: "orders", metric: "openOrders", branch: "DAL" }, { tenant: "cpg" })
   );

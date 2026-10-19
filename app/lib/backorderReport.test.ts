@@ -10,11 +10,15 @@ import {
   QTY_BO_SQL,
   ZERO_PRICE_NOTE,
   backorderDollars,
+  backorderDrillExportSuffix,
   formatWriterLabel,
+  includeOpenOrderLineInBackorderDrill,
+  isBackorderLineMode,
   isBackorderProdLine,
   isZeroPriceLine,
   parseNetPrice,
   parseQtyBo,
+  presentWriterCatalog,
   salesmanFilterValue,
   writerFilterValue,
 } from "./backorderReport";
@@ -145,12 +149,75 @@ test("combined labels use Code - Name and CPG· writer prefix", function () {
   assert.match(page, /formatWriterLabel/);
   assert.match(page, /combinedChartLabel\(row, body\)/);
   const href = buildDrilldownHref(
-    withRowTenant({ dash: "orders", metric: "lines", status: "Back Order", writer: "bf:DG" }, { tenant: "bf" })
+    withRowTenant({ dash: "orders", metric: "lines", status: "Back Order", bo: "1", writer: "bf:DG" }, { tenant: "bf" })
   );
   assert.match(href, /tenant=bf/);
   assert.match(href, /writer=bf%3ADG/);
   assert.match(href, /metric=lines/);
   assert.match(href, /status=Back\+Order/);
+  assert.match(href, /bo=1/);
+  const writers = presentWriterCatalog(
+    [
+      { tenant_tag: "cpg", label: "DG", name: "DANIEL GRAY" },
+      { tenant_tag: "bf", label: "DG", name: "DANNY GRAY" },
+    ],
+    true
+  );
+  assert.deepEqual(
+    writers.map(function (row) {
+      return { value: row.value, label: row.label };
+    }),
+    [
+      { value: "bf:DG", label: "BF · DG - Danny Gray" },
+      { value: "cpg:DG", label: "CPG · DG - Daniel Gray" },
+    ]
+  );
+  assert.deepEqual(presentWriterCatalog([{ label: "DG", name: "DANIEL GRAY" }], false), [
+    { value: "DG", label: "DG - Daniel Gray" },
+  ]);
+});
+
+test("backorder drill fixture keeps only the BO line and uses NET.PRICE", function () {
+  const fixture = [
+    { prod: "WIDGET", qtyBo: "3", netPrice: 46.31, price: 9.262 },
+    { prod: "OPEN-ONLY", qtyBo: "0", netPrice: 10, price: 10 },
+    { prod: "SP", qtyBo: "5", netPrice: 20, price: 4 },
+  ];
+  const kept = fixture.filter(function (line) {
+    return includeOpenOrderLineInBackorderDrill(line);
+  });
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].prod, "WIDGET");
+  assert.equal(backorderDollars(kept[0].qtyBo, kept[0].netPrice, kept[0].price), 3 * 46.31);
+  assert.notEqual(backorderDollars(kept[0].qtyBo, kept[0].netPrice, kept[0].price), 3 * 9.262);
+  assert.equal(includeOpenOrderLineInBackorderDrill({ prod: null, qtyBo: 2 }), true);
+  assert.equal(isBackorderLineMode("1"), true);
+  assert.equal(isBackorderLineMode(""), false);
+  assert.equal(isBackorderLineMode(null), false);
+  const suffix = backorderDrillExportSuffix("?tenant=all&writer=bf%3ADG");
+  assert.match(suffix, /bo=1/);
+  assert.match(suffix, /metric=lines/);
+  assert.match(suffix, /status=Back\+Order/);
+  assert.match(suffix, /writer=bf%3ADG/);
+  const page = read(PAGE);
+  assert.match(page, /bo: "1"/);
+  assert.match(page, /backorderDrillExportSuffix/);
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  assert.match(drill, /isBackorderLineMode\(searchParams\.get\("bo"\)\)/);
+  assert.match(drill, /\$\{backorderLines\}::text = ''/);
+  assert.match(drill, /TRIM\(d\."PROD"\) IS DISTINCT FROM 'SP'/);
+  assert.match(drill, /REPLACE\(REPLACE\(TRIM\(d\."QTY\.BO"\), ',', ''\), ' ', ''\)/);
+  assert.match(drill, /amountLabel: boMode \? "BO \$" : "Open Merchandise \$"/);
+  assert.match(drill, /NULLIF\(REGEXP_REPLACE\(TRIM\(d\."PRICE"\)/);
+  assert.match(drill, /WHEN \$\{backorderLines\}::text = '1' THEN/);
+  const route = read(ROUTE);
+  assert.match(route, /salesman_order_age AS/);
+  assert.match(route, /writer_order_age AS/);
+  assert.match(route, /MAX\(COALESCE\(NULLIF\(TRIM\(h\.slmn_name_full\)/);
+  assert.match(route, /ROW_NUMBER\(\) OVER \(/);
+  assert.match(route, /PARTITION BY TRIM\(h\.tenant_id::text\)/);
+  assert.doesNotMatch(route, /LIMIT 200/);
+  assert.match(route, /presentWriterCatalog/);
 });
 
 test("backorder route uses TenantScope, demo overlay, and does not leak catch messages", function () {
@@ -165,7 +232,7 @@ test("backorder route uses TenantScope, demo overlay, and does not leak catch me
   assert.doesNotMatch(src, /\$\{writerTenant\}::text IS NULL OR/);
   assert.match(src, /slmn_name_full/);
   assert.match(src, /h\.oper_name/);
-  assert.match(src, /presentFilterCatalog/);
+  assert.match(src, /presentWriterCatalog/);
   const lint = read("app/lib/tenant-scope.lint.test.ts");
   assert.match(lint, /app\/api\/open-orders\/backorders\/route\.ts/);
   const tabs = read("app/lib/nav/tabs.ts");

@@ -1,6 +1,6 @@
 import { getSql } from "../../../lib/db";
-import { BACKORDERS_FAILED } from "../../../lib/backorderReport";
-import { presentFilterCatalog, tenantScopeFailedResponse } from "../../../lib/openOrderCombinedFilters";
+import { BACKORDERS_FAILED, presentWriterCatalog } from "../../../lib/backorderReport";
+import { tenantScopeFailedResponse } from "../../../lib/openOrderCombinedFilters";
 import { formatSeasonalSalesmanLabel } from "../../../lib/seasonalSalesmanLabel";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
@@ -185,6 +185,26 @@ export async function GET(request: Request) {
           FROM filtered
           WHERE age_days IS NOT NULL
           GROUP BY tenant_tag, order_num
+        ),
+        salesman_order_age AS (
+          SELECT tenant_tag, slsman, AVG(age_days) as avg_age
+          FROM (
+            SELECT tenant_tag, slsman, order_num, MAX(age_days) as age_days
+            FROM filtered
+            WHERE age_days IS NOT NULL
+            GROUP BY tenant_tag, slsman, order_num
+          ) s
+          GROUP BY tenant_tag, slsman
+        ),
+        writer_order_age AS (
+          SELECT tenant_tag, writer, AVG(age_days) as avg_age
+          FROM (
+            SELECT tenant_tag, writer, order_num, MAX(age_days) as age_days
+            FROM filtered
+            WHERE age_days IS NOT NULL
+            GROUP BY tenant_tag, writer, order_num
+          ) w
+          GROUP BY tenant_tag, writer
         )
         SELECT kind, tenant_tag, code, name, lines, qty, dollars, orders, avg_age, zero_price_lines
         FROM (
@@ -203,75 +223,95 @@ export async function GET(request: Request) {
           UNION ALL
           SELECT
             'salesman',
-            tenant_tag,
-            slsman,
+            f.tenant_tag,
+            f.slsman,
             '',
             COUNT(*)::numeric,
-            COALESCE(SUM(qty_bo), 0),
-            COALESCE(SUM(bo_dollars), 0),
-            COUNT(DISTINCT order_num)::numeric,
-            AVG(age_days),
-            COALESCE(SUM(zero_price), 0)
-          FROM filtered
-          GROUP BY tenant_tag, slsman
+            COALESCE(SUM(f.qty_bo), 0),
+            COALESCE(SUM(f.bo_dollars), 0),
+            COUNT(DISTINCT f.order_num)::numeric,
+            MAX(soa.avg_age),
+            COALESCE(SUM(f.zero_price), 0)
+          FROM filtered f
+          LEFT JOIN salesman_order_age soa ON soa.tenant_tag = f.tenant_tag AND soa.slsman = f.slsman
+          GROUP BY f.tenant_tag, f.slsman
           UNION ALL
           SELECT
             'writer',
-            tenant_tag,
-            writer,
-            MAX(oper_name),
+            f.tenant_tag,
+            f.writer,
+            MAX(f.oper_name),
             COUNT(*)::numeric,
-            COALESCE(SUM(qty_bo), 0),
-            COALESCE(SUM(bo_dollars), 0),
-            COUNT(DISTINCT order_num)::numeric,
-            AVG(age_days),
-            COALESCE(SUM(zero_price), 0)
-          FROM filtered
-          GROUP BY tenant_tag, writer
+            COALESCE(SUM(f.qty_bo), 0),
+            COALESCE(SUM(f.bo_dollars), 0),
+            COUNT(DISTINCT f.order_num)::numeric,
+            MAX(woa.avg_age),
+            COALESCE(SUM(f.zero_price), 0)
+          FROM filtered f
+          LEFT JOIN writer_order_age woa ON woa.tenant_tag = f.tenant_tag AND woa.writer = f.writer
+          GROUP BY f.tenant_tag, f.writer
         ) x
       `,
       sql`
-        SELECT DISTINCT
-          TRIM(h.tenant_id::text) as tenant_tag,
-          COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
-        FROM public.nte_so_d d
-        INNER JOIN public.nte_so_h h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
-        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-          AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
-          AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND EXISTS (
-            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-            WHERE TRIM(h.tenant_id::text) = s.tag
-              AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-          )
+        SELECT tenant_tag, label, name
+        FROM (
+          SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
+            COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label,
+            MAX(COALESCE(NULLIF(TRIM(h.oper_name), ''), '')) as name,
+            ROW_NUMBER() OVER (
+              PARTITION BY TRIM(h.tenant_id::text)
+              ORDER BY COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')
+            ) as rn
+          FROM public.nte_so_d d
+          INNER JOIN public.nte_so_h h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
+          WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+            AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(h.tenant_id::text) = s.tag
+                AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+            )
+          GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')
+        ) writers
+        WHERE rn <= 200
         ORDER BY 1, 2
-        LIMIT 200
       `,
       sql`
-        SELECT DISTINCT
-          TRIM(h.tenant_id::text) as tenant_tag,
-          COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as slsman
-        FROM public.nte_so_d d
-        INNER JOIN public.nte_so_h h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
-        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-          AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
-          AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND EXISTS (
-            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-            WHERE TRIM(h.tenant_id::text) = s.tag
-              AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-          )
+        SELECT tenant_tag, slsman
+        FROM (
+          SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
+            COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as slsman,
+            ROW_NUMBER() OVER (
+              PARTITION BY TRIM(h.tenant_id::text)
+              ORDER BY COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')
+            ) as rn
+          FROM public.nte_so_d d
+          INNER JOIN public.nte_so_h h ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '') AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
+          WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+            AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(h.tenant_id::text) = s.tag
+                AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+            )
+          GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')
+        ) salesmen
+        WHERE rn <= 200
         ORDER BY 1, 2
-        LIMIT 200
       `,
       sql`
-        SELECT DISTINCT
+        SELECT
           TRIM(h.tenant_id::text) as tenant_tag,
           NULLIF(TRIM(h.slsman), '') as slsman,
-          COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), '') as name
+          MAX(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), '')) as name
         FROM public.nte_invoice_h h
         WHERE TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
+        GROUP BY TRIM(h.tenant_id::text), NULLIF(TRIM(h.slsman), '')
       `,
     ]);
 
@@ -382,7 +422,7 @@ export async function GET(request: Request) {
       kpis: kpis,
       salesmen: salesmen,
       linesByWriter: linesByWriter,
-      writers: presentFilterCatalog(writerRows, combined),
+      writers: presentWriterCatalog(writerRows, combined),
       salesmanOptions: salesmanOptions,
     });
   } catch (e: unknown) {

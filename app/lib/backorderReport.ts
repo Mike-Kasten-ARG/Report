@@ -6,6 +6,7 @@
  *   $ = QTY.BO × NET.PRICE only. PRICE is a different UOM on ~7% of lines.
  */
 
+import { combinedChartLabel } from "./combinedChartLabel";
 import { invoiceDetailExcludeNonSalesSql, isNonSalesInvoiceProd } from "./invoiceDetailSalesFilter";
 import { normalizeSeasonalSalesmanName } from "./seasonalSalesmanLabel";
 
@@ -115,4 +116,64 @@ export function salesmanFilterValue(row: { code?: unknown; salesman?: unknown; t
   const tag = str(row && (row.tenant || row.tenantTag));
   if (!code) return "";
   return tag ? tag + ":" + code : code;
+}
+
+/** Opt-in orders-line drill/export grain that matches this report. */
+export function isBackorderLineMode(value: unknown): boolean {
+  const text = str(value).toLowerCase();
+  return text === "1" || text === "true";
+}
+
+/** Same per-line predicate as the Backorder Report (NULL PROD stays). */
+export function includeOpenOrderLineInBackorderDrill(line: {
+  qtyBo?: unknown;
+  prod?: unknown;
+}): boolean {
+  return parseQtyBo(line && line.qtyBo) > 0 && isBackorderProdLine(line && line.prod);
+}
+
+export type WriterCatalogItem = { value: string; label: string; tenant?: string };
+
+/** Writer dropdown: value stays tag:code / bare code; label is "DG - Daniel Gray". */
+/** CSV/Excel export query for the Backorder Report grain. */
+export function backorderDrillExportSuffix(suffix: string): string {
+  const qs = String(suffix || "").startsWith("?") ? String(suffix).slice(1) : String(suffix || "");
+  const params = new URLSearchParams(qs);
+  params.set("dash", "orders");
+  params.set("metric", "lines");
+  params.set("status", "Back Order");
+  params.set("bo", "1");
+  return "?" + params.toString();
+}
+
+export function presentWriterCatalog(
+  rows: Array<{ label?: unknown; tenant_tag?: unknown; tenantTag?: unknown; name?: unknown }> | null | undefined,
+  combined: boolean
+): WriterCatalogItem[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const out: WriterCatalogItem[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < list.length; i++) {
+    const code = str(list[i].label);
+    const tag = str(list[i].tenant_tag || list[i].tenantTag);
+    if (!code) continue;
+    if (combined && !tag) continue;
+    const value = combined ? tag + ":" + code : code;
+    const key = value.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    const body = formatWriterLabel({ initials: code, name: list[i].name });
+    const rec: WriterCatalogItem = {
+      value: value,
+      label: combined ? combinedChartLabel({ tenant: tag }, body) : body,
+    };
+    if (combined) rec.tenant = tag;
+    out.push(rec);
+  }
+  out.sort(function (a, b) {
+    if (a.label < b.label) return -1;
+    if (a.label > b.label) return 1;
+    return 0;
+  });
+  return out;
 }
