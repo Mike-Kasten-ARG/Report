@@ -50,7 +50,8 @@ export function inheritUserTypeFromMemberships(
   const types: TenantUserType[] = [];
   const seen: Record<string, boolean> = {};
   for (let i = 0; i < list.length; i++) {
-    const parsed = parseTenantUserTypeOrNull(list[i] && list[i].userType);
+    const row = list[i];
+    const parsed = parseTenantUserTypeOrNull(row && row.userType);
     if (!parsed) continue;
     if (seen[parsed]) continue;
     seen[parsed] = true;
