@@ -602,4 +602,13 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
   assert.equal(execYear.ok, true, String(execYear.error || ""));
   assert.equal(execYear.data.ytd, yearSum, "combined exec YTD equals CPG+BF");
   assert.equal(execYear.data.ytd, combinedYear.body.totalRevenue, "combined exec YTD equals combined /api/kpis");
+
+  const salesYear = await runAskTool(
+    "get_sales",
+    Object.assign({}, askCtx(gatedYear), { month: "all" }),
+    {}
+  );
+  assert.equal(salesYear.ok, true, String(salesYear.error || ""));
+  assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD is kpis, not top-20 row sum");
+  assert.equal(salesYear.data.total, combinedYear.body.totalRevenue);
 });

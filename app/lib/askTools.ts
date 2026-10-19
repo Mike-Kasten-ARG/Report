@@ -529,7 +529,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_salesperson_scorecard",
     description:
-      "Score one salesperson (or the top book by sales) vs peer reps: sales $, GP$, YoY growth, invoice count, GP%.",
+      "Score one salesperson (or the top book by sales) vs peer reps for the sidebar year/month window (month set = that month, not calendar YTD): sales $, GP$, YoY growth, invoice count, GP%. Use the query sales total; do not add the rows.",
     parameters: schema({
       salesperson: {
         type: "string",
