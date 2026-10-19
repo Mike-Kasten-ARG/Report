@@ -637,27 +637,49 @@ test("combined quotes catalogs keep colliding writer codes on separate tenants",
   assert.equal(typeof names[0], "string");
 });
 
-test(
-  "open-order combined APIs skip a BI-off tenant in scope instead of 403",
-  {
-    skip: "Coder 5 requireApiTenantScope skip-not-403 is not on main yet; tenantScopeHasProductAccess currently 403s if any selected tenant lacks BI. Enable after that merge.",
-  },
-  async function () {
-    productAccessByTenant = {};
-    productAccessByTenant[CPG_ID] = ["bi", "collections"];
-    productAccessByTenant[BF_ID] = ["collections"];
-    useSession(combinedUser());
-    const open = await invoke("openOrders", routeRequest("/api/open-orders"));
-    const quotes = await invoke("quotes", routeRequest("/api/quotes"));
-    const customers = await invoke("quoteCustomers", routeRequest("/api/quotes/customers"));
-    assert.notEqual(open.status, 403, "open-orders " + JSON.stringify(open.body));
-    assert.notEqual(quotes.status, 403, "quotes " + JSON.stringify(quotes.body));
-    assert.notEqual(customers.status, 403, "quotes/customers " + JSON.stringify(customers.body));
-    assert.equal(open.status, 200, JSON.stringify(open.body));
-    assert.equal(quotes.status, 200, JSON.stringify(quotes.body));
-    assert.equal(customers.status, 200, JSON.stringify(customers.body));
+function exclusionNotes(body: { excludedTenants?: Array<{ note?: string; tag?: string }> }) {
+  const rows = Array.isArray(body.excludedTenants) ? body.excludedTenants : [];
+  return rows.map(function (row) {
+    return String(row.note || "");
+  });
+}
+
+test("open-order combined APIs skip a BI-off tenant in scope instead of 403", async function () {
+  productAccessByTenant = {};
+  productAccessByTenant[CPG_ID] = ["bi", "collections"];
+  productAccessByTenant[BF_ID] = ["collections"];
+  useSession(combinedUser());
+  const open = await invoke("openOrders", routeRequest("/api/open-orders"));
+  assert.equal(open.status, 200, JSON.stringify(open.body));
+  assert.equal(Number(open.body.kpis.orders), 10);
+  assert.deepEqual(exclusionNotes(open.body), ["BF excluded: no BI access"]);
+  const openFact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /nte_so_h/.test(text) && /kind/.test(text);
+  });
+  assert.ok(openFact);
+  assert.deepEqual(tagsFromValues(openFact!.values), ["cpg"]);
+
+  const quotes = await invoke("quotes", routeRequest("/api/quotes"));
+  assert.equal(quotes.status, 200, JSON.stringify(quotes.body));
+  assert.equal(Number(quotes.body.kpis.quotes), 4);
+  assert.deepEqual(exclusionNotes(quotes.body), ["BF excluded: no BI access"]);
+  const quoteQueries = sqlCalls.filter(function (call) {
+    const text = call.strings.join("");
+    return /nte_quotes_h/.test(text) && /LIMIT 25000/.test(text);
+  });
+  assert.ok(quoteQueries.length >= 1);
+  for (let i = 0; i < quoteQueries.length; i++) {
+    assert.deepEqual(tagsFromValues(quoteQueries[i].values), ["cpg"]);
   }
-);
+
+  const customers = await invoke("quoteCustomers", routeRequest("/api/quotes/customers"));
+  assert.equal(customers.status, 200, JSON.stringify(customers.body));
+  assert.deepEqual(exclusionNotes(customers.body), ["BF excluded: no BI access"]);
+  const top = Array.isArray(customers.body.topSales) ? customers.body.topSales : [];
+  assert.equal(top.length, 1);
+  assert.equal(top[0].tenant, undefined);
+});
 
 test("combined drilldown writer=bf:DG returns only BF rows and captions Writer: BF · DG", async function () {
   useSession(combinedUser());

@@ -5,7 +5,7 @@ import {
   tenantScopeFailedResponse,
 } from "../../../lib/openOrderCombinedFilters";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
-import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
@@ -182,18 +182,23 @@ export async function GET(request: Request) {
     const byFulfillment = customers.slice().sort((a, b) => b.fulfilledPct - a.fulfilledPct);
     const byAvg = customers.slice().sort((a, b) => b.avgQuote - a.avgQuote);
 
-    return demoJson({
-      kpis: {
-        avgQuote: quotes ? sales / quotes : 0,
-        fulfilledPct: quotes ? (converted / quotes) * 100 : 0,
-      },
-      topSales: customers.slice(0, 12),
-      topFulfillment: byFulfillment.slice(0, 5),
-      bottomFulfillment: byFulfillment.slice(-5).reverse(),
-      topAvg: byAvg.slice(0, 5),
-      bottomAvg: byAvg.slice(-5).reverse(),
-      customers: presentFilterCatalog(catalogRows, scope.mode === "combined"),
-    });
+    return demoJson(
+      withProductExclusions(
+        {
+          kpis: {
+            avgQuote: quotes ? sales / quotes : 0,
+            fulfilledPct: quotes ? (converted / quotes) * 100 : 0,
+          },
+          topSales: customers.slice(0, 12),
+          topFulfillment: byFulfillment.slice(0, 5),
+          bottomFulfillment: byFulfillment.slice(-5).reverse(),
+          topAvg: byAvg.slice(0, 5),
+          bottomAvg: byAvg.slice(-5).reverse(),
+          customers: presentFilterCatalog(catalogRows, scope.mode === "combined"),
+        },
+        scoped.productExclusions
+      )
+    );
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, QUOTES_FAILED);
   }

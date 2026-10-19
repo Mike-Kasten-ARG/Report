@@ -5,7 +5,7 @@ import {
   tenantScopeFailedResponse,
 } from "../../lib/openOrderCombinedFilters";
 import { num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
-import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../lib/tenantScopeQuery";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../lib/demo/resolveIdentityFilter";
@@ -282,17 +282,22 @@ export async function GET(request: Request) {
       .map((label) => ({ label: label + " Days", value: ageMap[label] || 0 }))
       .filter((row) => row.value > 0);
 
-    return demoJson({
-      kpis: kpi,
-      status: status,
-      branches: branches,
-      aging: aging,
-      map: map,
-      warehouses: presentFilterCatalog(warehouseRows, combined),
-      writers: presentFilterCatalog(writerRows, combined),
-      customers: presentFilterCatalog(customerRows, combined),
-      shipvias: presentFilterCatalog(shipviaRows, combined),
-    });
+    return demoJson(
+      withProductExclusions(
+        {
+          kpis: kpi,
+          status: status,
+          branches: branches,
+          aging: aging,
+          map: map,
+          warehouses: presentFilterCatalog(warehouseRows, combined),
+          writers: presentFilterCatalog(writerRows, combined),
+          customers: presentFilterCatalog(customerRows, combined),
+          shipvias: presentFilterCatalog(shipviaRows, combined),
+        },
+        scoped.productExclusions
+      )
+    );
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, OPEN_ORDERS_FAILED);
   }

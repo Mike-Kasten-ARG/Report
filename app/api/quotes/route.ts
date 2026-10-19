@@ -10,6 +10,7 @@ import {
   querySalesmanScope,
   requireApiTenantScope,
   sliceScopeToSingleTenant,
+  withProductExclusions,
   type TenantScope,
 } from "../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../lib/tenantScopeQuery";
@@ -46,9 +47,13 @@ export async function GET(request: Request) {
           return loadQuotesSlice(sliceScopeToSingleTenant(scope, tag), request);
         })
       );
-      return demoJson(presentQuoteDash(mergeQuoteDashSlices(parts), true));
+      return demoJson(
+        withProductExclusions(presentQuoteDash(mergeQuoteDashSlices(parts), true), scoped.productExclusions)
+      );
     }
-    return demoJson(presentQuoteDash(await loadQuotesSlice(scope, request), false));
+    return demoJson(
+      withProductExclusions(presentQuoteDash(await loadQuotesSlice(scope, request), false), scoped.productExclusions)
+    );
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, QUOTES_FAILED);
   }
