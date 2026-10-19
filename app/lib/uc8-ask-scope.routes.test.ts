@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "./parseYearMonth";
 import type { SqlCall } from "./auth/salesmanScopeRouteHarness";
+import { PICK_ONE_TENANT } from "./tenantScopeConstants";
 
 const sqlCalls: SqlCall[] = [];
 
@@ -135,6 +136,16 @@ function kitchenRow(key: "cpg" | "bf" | "combined") {
     count: kpi.invoiceCount,
     avg: kpi.totalRevenue / kpi.invoiceCount,
     tenant_tag: tag,
+    prod: "SKU1",
+    warehouse: "01",
+    oh: 10,
+    stock_value: kpi.totalRevenue,
+    unit_cost: 5,
+    committed: 0,
+    on_po: 0,
+    inbound: 0,
+    outbound: 0,
+    avail: 10,
     cust: "CUST1",
     name: "Customer 1",
     category: "Paper",
@@ -163,11 +174,51 @@ function kitchenRow(key: "cpg" | "bf" | "combined") {
   };
 }
 
+function glBals(endBal: number) {
+  const row: Record<string, number> = {};
+  for (let i = 1; i <= 12; i++) {
+    const key = "per" + (i < 10 ? "0" + i : String(i)) + "_end_bal";
+    row[key] = endBal;
+  }
+  return row;
+}
+
+function glAccount(tag: string, glNum: string, desc: string, group: string, reports: string, year: string, endBal: number) {
+  return Object.assign(
+    {
+      tenant_id: tag,
+      gl_num: glNum,
+      gl_desc: desc,
+      group_code: group,
+      group_desc: group,
+      reports: reports,
+      fiscal_year: year,
+      fiscal01: year + "-01-31",
+      suf: "00",
+    },
+    glBals(endBal)
+  );
+}
+
+function glRows(key: "cpg" | "bf" | "combined") {
+  const tag = key === "combined" ? "cpg" : key;
+  const scale = key === "bf" ? 0.3 : 1;
+  return [
+    glAccount(tag, "11100000", "Cash", "B CASH", "BALANCE SHEET", "2025", 40000 * scale),
+    glAccount(tag, "11100000", "Cash", "B CASH", "BALANCE SHEET", "2026", 50000 * scale),
+    glAccount(tag, "41000000", "Sales", "REV", "INCOME STATEMENT", "2025", 90000 * scale),
+    glAccount(tag, "41000000", "Sales", "REV", "INCOME STATEMENT", "2026", 100000 * scale),
+  ];
+}
+
 function createFixtureSql(calls: SqlCall[]) {
   function sql(strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     calls.push({ strings: parts, values: values });
-    return Promise.resolve([kitchenRow(fixtureKey(values))]);
+    const text = parts.join(" ");
+    const key = fixtureKey(values);
+    if (/nte_glb|nte_gl_group/i.test(text)) return Promise.resolve(glRows(key));
+    return Promise.resolve([kitchenRow(key)]);
   }
   (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
     return Promise.resolve(fn(sql));
@@ -191,9 +242,16 @@ function tenantQuery(scope: "cpg" | "bf" | "combined") {
   return "tenant=" + scope;
 }
 
+const GL_COMBINED_ALIGNMENT_BANNER =
+  "Combined GL is aligned to calendar period-end dates. Tenants may close on different fiscal calendars.";
+
 const handlers: {
   kpis?: (request: Request) => Promise<Response>;
   ar?: (request: Request) => Promise<Response>;
+  salesScorecard?: (request: Request) => Promise<Response>;
+  salespersonScorecard?: (request: Request) => Promise<Response>;
+  glOverview?: (request: Request) => Promise<Response>;
+  glCashFlow?: (request: Request) => Promise<Response>;
 } = {};
 
 let requireApiTenantScope: typeof import("./tenant-scope").requireApiTenantScope;
@@ -232,6 +290,12 @@ before(async function () {
   });
   handlers.kpis = (await import("../api/kpis/route.ts")).GET as (request: Request) => Promise<Response>;
   handlers.ar = (await import("../api/ar/open/route.ts")).GET as (request: Request) => Promise<Response>;
+  handlers.salesScorecard = (await import("../api/sales-scorecard/route.ts")).GET as (request: Request) => Promise<Response>;
+  handlers.salespersonScorecard = (await import("../api/salesperson-scorecard/route.ts")).GET as (
+    request: Request
+  ) => Promise<Response>;
+  handlers.glOverview = (await import("../api/gl/overview/route.ts")).GET as (request: Request) => Promise<Response>;
+  handlers.glCashFlow = (await import("../api/gl/cash-flow/route.ts")).GET as (request: Request) => Promise<Response>;
   runAskTool = (await import("./askTools")).runAskTool;
 });
 
@@ -324,9 +388,15 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
     assert.equal(products.data.total, kpis.body.totalRevenue, scope + " top products vs kpis");
 
     const ar = await runAskTool("get_ar_ap_summary", ctx, {});
+    const salesScore = await runAskTool("get_sales_scorecard", ctx, {});
+    const personScore = await runAskTool("get_salesperson_scorecard", ctx, {});
     if (scope === "combined") {
-      const arErr = ar.ok ? ar.data && ar.data.ar && ar.data.ar.error : ar.error;
-      assert.ok(arErr, "combined AR stays unavailable");
+      assert.equal(ar.ok, false, "combined get_ar_ap_summary should refuse");
+      assert.equal(ar.error, PICK_ONE_TENANT, "combined AR/AP must say Pick one tenant, not cannot retrieve");
+      assert.equal(salesScore.ok, false, "combined get_sales_scorecard should refuse");
+      assert.equal(salesScore.error, PICK_ONE_TENANT, "combined sales scorecard must say Pick one tenant");
+      assert.equal(personScore.ok, false, "combined get_salesperson_scorecard should refuse");
+      assert.equal(personScore.error, PICK_ONE_TENANT, "combined salesperson scorecard must say Pick one tenant");
     } else {
       assert.equal(ar.ok, true, scope + " get_ar_ap_summary " + String(ar.error || ""));
       resetRequestTenantScopeForTests();
@@ -338,7 +408,33 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
       assert.equal(arAgain.data.ar.error, undefined, scope + " AR error " + String(arAgain.data.ar && arAgain.data.ar.error));
       assert.equal(arAgain.data.ar.kpis.balance, arApi.body.kpis.balance, scope + " AR vs open AR");
       assert.equal(arAgain.data.ar.kpis.balance, AR[scope].balance, scope + " AR fixture");
+      assert.equal(salesScore.ok, true, scope + " get_sales_scorecard " + String(salesScore.error || ""));
+      assert.equal(personScore.ok, true, scope + " get_salesperson_scorecard " + String(personScore.error || ""));
+      resetRequestTenantScopeForTests();
+      const scoreApi = await readRes(await handlers.salesScorecard!(req("/api/sales-scorecard", tenantQuery(scope))));
+      assert.equal(scoreApi.status, 200, scope + " /api/sales-scorecard " + String(scoreApi.body.error || ""));
+      resetRequestTenantScopeForTests();
+      await gate(scope);
+      const salesAgain = await runAskTool("get_sales_scorecard", askCtx(gated), {});
+      assert.equal(salesAgain.data.grade, scoreApi.body.grade, scope + " sales scorecard vs API");
     }
+
+    const gl = await runAskTool("get_gl_overview", ctx, {});
+    assert.equal(gl.ok, true, scope + " get_gl_overview " + String(gl.error || ""));
+    const cash = await runAskTool("get_gl_cash_flow", ctx, {});
+    assert.equal(cash.ok, true, scope + " get_gl_cash_flow " + String(cash.error || ""));
+    if (scope === "combined") {
+      assert.equal(gl.data.alignmentBanner, GL_COMBINED_ALIGNMENT_BANNER, "combined GL overview banner");
+      assert.equal(cash.data.alignmentBanner, GL_COMBINED_ALIGNMENT_BANNER, "combined GL cash-flow banner");
+    } else {
+      assert.equal(gl.data.alignmentBanner, null, scope + " GL overview has no combined banner");
+      assert.equal(cash.data.alignmentBanner, null, scope + " GL cash-flow has no combined banner");
+    }
+
+    const inventory = await runAskTool("get_inventory_overview", ctx, {});
+    assert.equal(inventory.ok, true, scope + " get_inventory_overview " + String(inventory.error || ""));
+    const purchasing = await runAskTool("get_purchasing_overview", ctx, {});
+    assert.equal(purchasing.ok, true, scope + " get_purchasing_overview " + String(purchasing.error || ""));
   }
 });
 
@@ -354,4 +450,63 @@ test("ask?tenant=cpg invoice_kpis is CPG-only, not combined Sep 1848832.52 / 330
   assert.equal(ar.ok, true, String(ar.error || ""));
   assert.equal(ar.data.ar.error, undefined, String(ar.data.ar && ar.data.ar.error));
   assert.equal(ar.data.ar.kpis.balance, AR.cpg.balance);
+});
+
+test("Ask inner GETs stamp companyTag or inbound ?tenant= even without tenantScope or bind", async function () {
+  resetRequestTenantScopeForTests();
+  const fromCompany = await runAskTool(
+    "get_invoice_kpis",
+    {
+      request: req("/api/ask"),
+      companyTag: "cpg",
+      year: "2026",
+      month: "9",
+      salesman: "all",
+      branch: "all",
+      productLine: "all",
+      priceGroup: "all",
+    },
+    {}
+  );
+  assert.equal(fromCompany.ok, true, String(fromCompany.error || ""));
+  assert.equal(fromCompany.data.totalRevenue, SEP.cpg.totalRevenue);
+  assert.notEqual(fromCompany.data.totalRevenue, SEP.combined.totalRevenue);
+
+  resetRequestTenantScopeForTests();
+  const fromInbound = await runAskTool(
+    "get_invoice_kpis",
+    {
+      request: req("/api/ask", "tenant=bf"),
+      companyTag: null,
+      year: "2026",
+      month: "9",
+      salesman: "all",
+      branch: "all",
+      productLine: "all",
+      priceGroup: "all",
+    },
+    {}
+  );
+  assert.equal(fromInbound.ok, true, String(fromInbound.error || ""));
+  assert.equal(fromInbound.data.totalRevenue, SEP.bf.totalRevenue);
+});
+
+test("combined bound peek does not override a stamped ?tenant= on ask.local", async function () {
+  const combined = await gate("combined");
+  const inner = await requireApiTenantScope(new Request("http://ask.local/api/kpis?tenant=cpg"));
+  assert.equal(inner.ok, true);
+  if (!inner.ok) throw new Error("inner scope failed");
+  assert.deepEqual(inner.scope.tenantTags, ["cpg"]);
+  assert.notEqual(inner.scope, combined.scope);
+});
+
+test("combined sales-scorecard API is Pick one tenant", async function () {
+  resetRequestTenantScopeForTests();
+  const score = await readRes(await handlers.salesScorecard!(req("/api/sales-scorecard")));
+  assert.equal(score.status, 400);
+  assert.equal(score.body.error, PICK_ONE_TENANT);
+  resetRequestTenantScopeForTests();
+  const person = await readRes(await handlers.salespersonScorecard!(req("/api/salesperson-scorecard")));
+  assert.equal(person.status, 400);
+  assert.equal(person.body.error, PICK_ONE_TENANT);
 });

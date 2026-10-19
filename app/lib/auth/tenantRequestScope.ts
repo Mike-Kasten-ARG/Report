@@ -10,6 +10,7 @@
 
 import * as React from "react";
 import type { SessionTenant } from "./sessionTenant";
+import { ALL_TENANTS_SELECTION, TENANT_REQUEST_PARAM_KEYS } from "../tenantScopeConstants";
 
 type BoundTenantScope = {
   mode: "combined" | "single";
@@ -66,6 +67,35 @@ export function peekRequestTenantScope(): { scope: BoundTenantScope; tenant: Ses
 /** Ask tools call GET handlers with this host so they reuse the gated object. */
 export const ASK_INNER_REQUEST_HOST = "ask.local";
 
+function requestedInnerTenant(req: Request): string {
+  try {
+    const search = new URL(req.url).searchParams;
+    for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+      const raw = String(search.get(TENANT_REQUEST_PARAM_KEYS[i]) || "").trim();
+      if (raw && raw.toLowerCase() !== ALL_TENANTS_SELECTION) return raw;
+    }
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
+function boundScopeMatchesRequest(scope: BoundTenantScope, req: Request): boolean {
+  const requested = requestedInnerTenant(req);
+  if (!requested) return true;
+  const token = requested.toLowerCase();
+  if (scope.mode === "combined") return false;
+  if (scope.primary) {
+    if (String(scope.primary.tag || "").toLowerCase() === token) return true;
+    if (String(scope.primary.id || "").toLowerCase() === token) return true;
+  }
+  const tags = scope.tenantTags || [];
+  for (let i = 0; i < tags.length; i++) {
+    if (String(tags[i] || "").toLowerCase() === token) return true;
+  }
+  return false;
+}
+
 export function peekBoundTenantScopeForRequest(
   req: Request
 ): { scope: BoundTenantScope; tenant: SessionTenant | null } | undefined {
@@ -76,6 +106,7 @@ export function peekBoundTenantScopeForRequest(
   } catch {
     return undefined;
   }
+  if (!boundScopeMatchesRequest(peeked.scope, req)) return undefined;
   return peeked;
 }
 

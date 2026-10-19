@@ -37,7 +37,13 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
-import { TENANT_QUERY_PARAM } from "./tenantScopeConstants";
+import {
+  ALL_TENANTS_SELECTION,
+  isPickOneTenantError,
+  PICK_ONE_TENANT,
+  TENANT_QUERY_PARAM,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "./tenantScopeConstants";
 import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
@@ -120,11 +126,29 @@ function overrideFilter(current: string, next: unknown) {
   return text;
 }
 
+function inboundAskTenant(ctx: AskContext): string | undefined {
+  try {
+    const search = new URL(ctx.request.url).searchParams;
+    for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+      const raw = String(search.get(TENANT_REQUEST_PARAM_KEYS[i]) || "").trim();
+      if (raw && raw.toLowerCase() !== ALL_TENANTS_SELECTION) return raw;
+    }
+  } catch {
+    /* ignore */
+  }
+  return undefined;
+}
+
 function askTenantParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
-  if (!scope || scope.mode !== "single" || !scope.primary || !scope.primary.tag) return undefined;
-  const tag = String(scope.primary.tag).trim();
-  return tag || undefined;
+  if (scope && scope.mode === "combined") return undefined;
+  if (scope && scope.mode === "single" && scope.primary && scope.primary.tag) {
+    const tag = String(scope.primary.tag).trim();
+    if (tag) return tag;
+  }
+  const company = String(ctx.companyTag || "").trim();
+  if (company && company.toLowerCase() !== ALL_TENANTS_SELECTION) return company;
+  return inboundAskTenant(ctx);
 }
 
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
@@ -264,6 +288,12 @@ function pick(obj: any, keys: string[]) {
   return out;
 }
 
+function askFailedError(error: unknown): string {
+  const text = String(error == null ? "" : error).trim() || "Request failed";
+  if (isPickOneTenantError(text)) return PICK_ONE_TENANT;
+  return text;
+}
+
 async function callGet(
   handler: (req: Request) => Promise<Response>,
   ctx: AskContext,
@@ -274,16 +304,16 @@ async function callGet(
     const res = await handler(askRequest(ctx, path, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: String((data && data.error) || "Request failed") };
+      return { ok: false, error: askFailedError((data && data.error) || "Request failed") };
     }
     return { ok: true, data: data };
   } catch (e: any) {
-    return { ok: false, error: e && e.message ? String(e.message) : "Request failed" };
+    return { ok: false, error: askFailedError(e && e.message ? e.message : "Request failed") };
   }
 }
 
 function failed(error: string): AskToolResult {
-  return { ok: false, error: error };
+  return { ok: false, error: askFailedError(error) };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {
@@ -1224,6 +1254,7 @@ const ASK_TOOLS: AskToolDef[] = [
           compare: firstN(d.compare, 8),
           futureMonths: futureMonths,
           futureNote: d.futureNote || "",
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [
           source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
@@ -1590,6 +1621,7 @@ const ASK_TOOLS: AskToolDef[] = [
           currentAssets: d.currentAssets,
           currentLiabilities: d.currentLiabilities,
           cards: firstN(d.cards, 12),
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "quick ratio / CCC / GMROI")],
         nextSteps: [
@@ -1635,6 +1667,7 @@ const ASK_TOOLS: AskToolDef[] = [
           unmappedAccountCount: d.trust && d.trust.unmappedAccounts ? d.trust.unmappedAccounts.length : 0,
           source: d.source,
           use: d.use,
+          alignmentBanner: d.alignmentBanner || null,
         },
         sources: [source("GL Cash Flow", href(scoped, "/gl-dash/cash-flow"), "operating / investing / financing")],
         nextSteps: [
@@ -1762,7 +1795,7 @@ export async function runAskTool(
     }
     return await tool.run(ctx, args || {});
   } catch (e: any) {
-    return { ok: false, error: e && e.message ? String(e.message) : "Tool failed" };
+    return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
   }
 }
 

@@ -31,6 +31,12 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
   assert.match(tools, /tenantScope/, "AskContext must carry the gated TenantScope");
   assert.match(tools, /TENANT_QUERY_PARAM/, "inner Ask requests stamp ?tenant= from the gated scope");
+  assert.match(tools, /TENANT_REQUEST_PARAM_KEYS/, "inner Ask requests copy inbound tenant selectors");
+  assert.match(tools, /PICK_ONE_TENANT/, "single-tenant-only tools surface Pick one tenant");
+  assert.match(tools, /alignmentBanner/, "GL tools forward the combined alignment banner");
+  const cashFlow = readFileSync(join(ROOT, "app/api/gl/cash-flow/route.ts"), "utf8");
+  assert.match(cashFlow, /requireApiTenantScope/);
+  assert.match(cashFlow, /alignmentBanner/);
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
   assert.match(ask, /bindRequestTenantScope/);
   assert.match(ask, /tenantScope: gated\.scope/);
