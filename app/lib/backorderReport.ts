@@ -146,6 +146,29 @@ export function backorderDrillExportSuffix(suffix: string): string {
   return "?" + params.toString();
 }
 
+/**
+ * Keep a backorder dropdown selection only when it is still in the live catalog.
+ * Combined → single-tenant remaps (cpg:EM vs EM) and narrowed lists drop the stale value.
+ * Empty string is the "All …" choice so FilterSelect lands on allLabel, not a blank option.
+ */
+export function reconcileBackorderFilterSelection(input: {
+  selected?: unknown;
+  catalog?: Array<{ value?: unknown; id?: unknown } | string> | null;
+}): string {
+  const selected = String(input && input.selected != null ? input.selected : "").trim();
+  if (!selected || selected === "all") return "";
+  const catalog = Array.isArray(input && input.catalog) ? input.catalog : [];
+  for (let i = 0; i < catalog.length; i++) {
+    const item = catalog[i];
+    const value =
+      typeof item === "string"
+        ? item.trim()
+        : String((item && (item.value != null ? item.value : item.id)) || "").trim();
+    if (value && value === selected) return selected;
+  }
+  return "";
+}
+
 export function presentWriterCatalog(
   rows: Array<{ label?: unknown; tenant_tag?: unknown; tenantTag?: unknown; name?: unknown }> | null | undefined,
   combined: boolean

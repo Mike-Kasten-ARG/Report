@@ -33,6 +33,7 @@ import {
   ZERO_PRICE_NOTE,
   backorderDrillExportSuffix,
   formatWriterLabel,
+  reconcileBackorderFilterSelection,
   salesmanFilterValue,
   writerFilterValue,
 } from "../../lib/backorderReport";
@@ -49,8 +50,8 @@ function money(n: number) {
 
 function daysLabel(n: number) {
   const v = Number(n || 0);
-  if (!v) return "0 days";
-  return v.toFixed(v >= 10 ? 0 : 1) + " days";
+  if (!v) return "0\u00a0days";
+  return v.toFixed(v >= 10 ? 0 : 1) + "\u00a0days";
 }
 
 function baseDrill(extra: Partial<DrilldownQuery> = {}): DrilldownQuery {
@@ -157,6 +158,43 @@ export default function BackorderReportPage() {
       });
   }, [query.suffix]);
 
+  const salesmanOptions = Array.isArray(data?.salesmanOptions) ? data.salesmanOptions : [];
+  const writerOptions = Array.isArray(data?.writers) ? data.writers : [];
+  const currentWriter = reconcileBackorderFilterSelection({
+    selected: query.writer,
+    catalog: writerOptions,
+  });
+  const currentSalesman = reconcileBackorderFilterSelection({
+    selected: query.salesman,
+    catalog: salesmanOptions,
+  });
+
+  useEffect(() => {
+    if (!data) return;
+    const params = new URLSearchParams(searchParams.toString());
+    let dirty = false;
+    if ((query.writer || "") && !currentWriter) {
+      params.delete("writer");
+      dirty = true;
+    }
+    if ((query.salesman || "") && !currentSalesman) {
+      params.delete("salesman");
+      dirty = true;
+    }
+    if (!dirty) return;
+    const qs = params.toString();
+    router.replace(qs ? pathname + "?" + qs : pathname);
+  }, [
+    currentSalesman,
+    currentWriter,
+    data,
+    pathname,
+    query.salesman,
+    query.writer,
+    router,
+    searchParams,
+  ]);
+
   if (loading && !data) {
     return <DashPageSkeleton title="Backorder Report" kpis={5} charts={2} tables={2} />;
   }
@@ -166,8 +204,6 @@ export default function BackorderReportPage() {
   }
 
   const kpis = data?.kpis || {};
-  const currentWriter = query.writer || "";
-  const currentSalesman = query.salesman || "";
 
   const salesmanRows = (Array.isArray(data?.salesmen) ? data.salesmen : []).map(function (row: any) {
     const displayLabel = formatSeasonalSalesmanLabel({
@@ -209,15 +245,15 @@ export default function BackorderReportPage() {
           />
           <FilterSelect
             title="Salesperson"
-            value={query.salesman}
-            options={data?.salesmanOptions || []}
+            value={currentSalesman}
+            options={salesmanOptions}
             allLabel="All salespeople"
             onChange={(v) => setParam("salesman", v)}
           />
           <FilterSelect
             title="Writer"
-            value={query.writer}
-            options={data?.writers || []}
+            value={currentWriter}
+            options={writerOptions}
             allLabel="All writers"
             onChange={(v) => setParam("writer", v)}
           />
@@ -286,7 +322,7 @@ export default function BackorderReportPage() {
               { key: "qty", label: "BO qty" },
               { key: "dollars", label: "BO $", format: (v: number) => money(v) },
               { key: "orders", label: "Orders" },
-              { key: "avgAge", label: "Avg age", format: (v: number) => daysLabel(v) },
+              { key: "avgAge", label: "Avg age", format: (v: number) => daysLabel(v), className: "whitespace-nowrap" },
               { key: "zeroPriceLines", label: "Zero-price" },
             ]}
             data={salesmanRows}
@@ -312,7 +348,7 @@ export default function BackorderReportPage() {
               { key: "qty", label: "BO qty" },
               { key: "dollars", label: "BO $", format: (v: number) => money(v) },
               { key: "orders", label: "Orders" },
-              { key: "avgAge", label: "Avg age", format: (v: number) => daysLabel(v) },
+              { key: "avgAge", label: "Avg age", format: (v: number) => daysLabel(v), className: "whitespace-nowrap" },
               { key: "zeroPriceLines", label: "Zero-price" },
             ]}
             data={writerRows}

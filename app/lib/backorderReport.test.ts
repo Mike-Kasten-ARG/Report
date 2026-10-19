@@ -19,6 +19,7 @@ import {
   parseNetPrice,
   parseQtyBo,
   presentWriterCatalog,
+  reconcileBackorderFilterSelection,
   salesmanFilterValue,
   writerFilterValue,
 } from "./backorderReport";
@@ -242,4 +243,38 @@ test("backorder route uses TenantScope, demo overlay, and does not leak catch me
   assert.match(help, /\/api\/ops\/backorders/);
   assert.match(help, /invoiced-rate grain/);
   assert.match(help, /Operations stays as is|stays as it is/);
+});
+
+test("stale writer or salesman selection clears when it is not in the new catalog", function () {
+  const writers = [
+    { value: "EM", label: "EM - Ellen Mayes" },
+    { value: "DG", label: "DG - Daniel Gray" },
+  ];
+  const combinedWriters = [
+    { value: "cpg:EM", label: "CPG · EM - Ellen Mayes" },
+    { value: "bf:DG", label: "BF · DG - Danny Gray" },
+  ];
+  assert.equal(
+    reconcileBackorderFilterSelection({ selected: "cpg:EM", catalog: combinedWriters }),
+    "cpg:EM"
+  );
+  assert.equal(reconcileBackorderFilterSelection({ selected: "cpg:EM", catalog: writers }), "");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "EM", catalog: writers }), "EM");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "cpg:44", catalog: [{ value: "44" }] }), "");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "44", catalog: [{ value: "44" }] }), "44");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "", catalog: writers }), "");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "all", catalog: writers }), "");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "EM", catalog: [] }), "");
+  assert.equal(reconcileBackorderFilterSelection({ selected: "DG", catalog: ["DG", "EM"] }), "DG");
+  const page = read(PAGE);
+  assert.match(page, /reconcileBackorderFilterSelection/);
+  assert.match(page, /params\.delete\("writer"\)/);
+  assert.match(page, /params\.delete\("salesman"\)/);
+  assert.match(page, /allLabel="All writers"/);
+  assert.match(page, /value=\{currentWriter\}/);
+  assert.match(page, /value=\{currentSalesman\}/);
+  assert.match(page, /whitespace-nowrap/);
+  assert.match(page, /\\u00a0days/);
+  const table = read("app/components/DataTable.tsx");
+  assert.match(table, /col\.className \? " " \+ col\.className/);
 });
