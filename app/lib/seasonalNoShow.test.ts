@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   isPattern,
   isPredicted,
+  lastPositiveInvoiceDate,
   missedDollars,
   predictedSales,
   seasonWindow,
@@ -151,6 +152,52 @@ test("combined $ missed equals the sum of each tenant", function () {
   assert.notEqual(combinedProductMissed, 900 + 1100 + 300 + 100);
 });
 
+test("Invoice this season uses only positive merchandise invoices", function () {
+  const saturn = {
+    customer: "SATURN MACHINE",
+    invoice: "635696A",
+    seasons: 2,
+    priorSales: 4000,
+    thisSales: -37,
+    invoices: [{ date: "2026-10-08", amount: -37 }],
+  };
+  assert.equal(isPredicted(saturn), true);
+  assert.equal(missedDollars(saturn), predictedSales(4000, 2));
+  assert.equal(lastPositiveInvoiceDate(saturn.invoices), null);
+
+  assert.equal(
+    lastPositiveInvoiceDate([
+      { date: "2026-10-12", amount: -37 },
+      { date: "2026-10-03", amount: 220 },
+    ]),
+    "2026-10-03"
+  );
+  assert.equal(
+    isPredicted({ seasons: 2, priorSales: 4000, thisSales: 220 + -37 }),
+    false
+  );
+
+  const creditBeatsPositive = { seasons: 2, priorSales: 4000, thisSales: 50 + -80 };
+  assert.equal(isPredicted(creditBeatsPositive), true);
+  assert.equal(
+    lastPositiveInvoiceDate([
+      { date: "2026-10-15", amount: -80 },
+      { date: "2026-10-04", amount: 50 },
+    ]),
+    "2026-10-04"
+  );
+
+  assert.equal(lastPositiveInvoiceDate([{ date: "2026-10-09", amount: 0 }]), null);
+  assert.equal(
+    lastPositiveInvoiceDate([
+      { date: "2026-10-09", amount: 0 },
+      { date: "2026-10-02", amount: 18 },
+    ]),
+    "2026-10-02"
+  );
+  assert.equal(isPredicted({ seasons: 2, priorSales: 4000, thisSales: 0 }), true);
+});
+
 test("a rep no-show needs two seasons under their own salesman code", function () {
   const handedOff = { seasons: 1, priorSales: 8552.49, thisSales: 0 };
   const ownedBothYears = { seasons: 2, priorSales: 1045.71, thisSales: 0 };
@@ -230,4 +277,7 @@ test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by ten
   assert.match(page, /key: "predictedSales", label: "Missed \$"/);
   assert.doesNotMatch(page, /dollars: Number\(row\.priorSales\)/);
   assert.doesNotMatch(page, /key: "priorSales", label: "Missed \$"/);
+  assert.match(lib, /MAX\(x\.d\) FILTER \(WHERE x\.amt > 0\)/);
+  assert.doesNotMatch(lib, /MAX\(x\.d\) AS last_d/);
+  assert.match(page, /formatSeasonalInvoiceThisSeason/);
 });

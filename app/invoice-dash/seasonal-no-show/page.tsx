@@ -16,6 +16,7 @@ import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { clipCombinedLabel, combinedChartLabel, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import {
+  formatSeasonalInvoiceThisSeason,
   formatSeasonalSalesmanLabel,
   SEASONAL_SALESMAN_NOTE,
   showSeasonalSalesmanNote,
@@ -232,7 +233,7 @@ export default function SeasonalNoShowPage() {
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
             { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
-            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
+            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => formatSeasonalInvoiceThisSeason(v) },
           ]}
           data={customers}
           drilldown={(row) =>
