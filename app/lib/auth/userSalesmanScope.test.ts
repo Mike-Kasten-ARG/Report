@@ -439,9 +439,11 @@ test("login and JWT refuse AUTH_SALESMAN_SCOPE instead of signing a tenant_admin
   const auth = readFileSync(join(process.cwd(), "auth.ts"), "utf8");
   assert.match(auth, /AUTH_SALESMAN_SCOPE/);
   const actions = readFileSync(join(process.cwd(), "app/login/actions.ts"), "utf8");
-  assert.match(actions, /AUTH_SALESMAN_SCOPE/);
+  assert.match(actions, /LOGIN_FAILED_MESSAGE/);
+  assert.doesNotMatch(actions, /error:\s*"AUTH_SALESMAN_SCOPE"/);
   const page = readFileSync(join(process.cwd(), "app/login/page.tsx"), "utf8");
-  assert.match(page, /user_salesman_scope can be read/);
+  assert.match(page, /LOGIN_FAILED_MESSAGE/);
+  assert.doesNotMatch(page, /user_salesman_scope can be read/);
   const src = readFileSync(join(process.cwd(), "app/lib/auth/userSalesmanScope.ts"), "utf8");
   assert.match(src, /shouldRetryEnsure/);
   assert.doesNotMatch(src, /if \(ensureState === "missing"\) return false;/);
