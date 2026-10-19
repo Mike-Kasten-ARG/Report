@@ -11,6 +11,9 @@
     "seed-demo-login": "node scripts/seed-demo-login.mjs",
     "demo-roundtrip": "npx --yes tsx scripts/verify-demo-roundtrip.ts",
     "test": "node scripts/run-tests.mjs",
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "test:e2e:install": "npx playwright install chromium",
+    "test:combined-sum": "npx --yes tsx e2e/api/run.ts",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
     "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",
     "ask-saved-check": "node --experimental-strip-types scripts/ask-saved-check.mjs",
@@ -37,6 +40,7 @@
     "recharts": "^2.12.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.55.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^18",
