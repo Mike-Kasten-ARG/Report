@@ -241,6 +241,12 @@ test("every internalBriefRequest caller carries salesman actor (user vs company-
   assert.match(askTest, /userId: scoped\.tenant\.userId/);
   assert.match(askTest, /allowedTenantIds: scoped\.tenant\.allowedTenantIds/);
 
+  const briefingTest = src("app/api/briefing/test/route.ts");
+  assert.match(briefingTest, /restrictedSalesmanResponse\(scoped\.tenant\)/);
+  const briefingSettings = src("app/api/briefing/settings/route.ts");
+  assert.match(briefingSettings, /Array\.isArray\(body\.recipients\)/);
+  assert.match(briefingSettings, /restrictedSalesmanResponse\(scoped\.tenant\)/);
+
   const askTools = src("app/lib/askTools.ts");
   assert.match(askTools, /nestedInternalBriefRequest\(ctx\.request, pathWithQs, ctx\.companyTag, nestedActor\(ctx\)\)/);
   assert.match(askTools, /isAskToolAuthDenied/);
