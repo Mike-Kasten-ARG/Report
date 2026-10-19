@@ -39,9 +39,12 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(cashFlow, /alignmentBanner/);
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
   assert.match(ask, /bindRequestTenantScope/);
-  assert.match(ask, /tenantScope: gated\.scope/);
+  assert.match(ask, /applySalesmanSelectionToScope/);
+  assert.match(ask, /tenantScope: scope/);
   const mike = readFileSync(join(ROOT, "app/components/AskMike.tsx"), "utf8");
   assert.match(mike, /fetch\("\/api\/ask" \+ askQs/);
-  assert.match(mike, /tenantId \? "\?tenant=" \+ encodeURIComponent\(tenantId\)/);
+  assert.match(mike, /askParams\.set\("tenant"/);
+  assert.match(mike, /askParams\.set\("salesman"/);
+  assert.match(tools, /askSalesmanParam/);
   assert.deepEqual(hits, []);
 });

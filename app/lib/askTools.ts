@@ -151,6 +151,26 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
+function askSalesmanParam(ctx: AskContext): string | undefined {
+  const scope = ctx.tenantScope;
+  if (scope && scope.mode === "combined" && scope.salesmanByTenant) {
+    const parts: string[] = [];
+    const tags = scope.tenantTags || [];
+    for (let i = 0; i < tags.length; i++) {
+      const codes = scope.salesmanByTenant[tags[i]];
+      if (!Array.isArray(codes)) continue;
+      for (let c = 0; c < codes.length; c++) {
+        const code = String(codes[c] || "").trim();
+        if (code) parts.push(tags[i] + ":" + code);
+      }
+    }
+    if (parts.length) return parts.join(",");
+  }
+  const raw = String(ctx.salesman || "").trim();
+  if (raw && raw.toLowerCase() !== "all") return raw;
+  return undefined;
+}
+
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
   return {
     request: ctx.request,
@@ -227,7 +247,8 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
   if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
-  if (ctx.salesman && ctx.salesman !== "all") params.set("salesman", ctx.salesman);
+  const salesman = askSalesmanParam(ctx);
+  if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
   if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
@@ -257,7 +278,7 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     {
       year: ctx.year,
       month: ctx.month,
-      salesman: ctx.salesman,
+      salesman: askSalesmanParam(ctx) || ctx.salesman,
       branch: ctx.branch,
       productLine: ctx.productLine,
       priceGroup: ctx.priceGroup,

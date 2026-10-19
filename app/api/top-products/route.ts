@@ -40,7 +40,8 @@ export async function GET(request: Request) {
       request,
       undefined,
       querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
-      companyTag
+      companyTag,
+      scope
     );
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";

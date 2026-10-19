@@ -21,6 +21,7 @@ import {
   formatSalesmanOptionLabel,
   normalizeSalesmanOptions,
   salesmanAllOptionLabel,
+  salesmanCodeForOverlay,
   type SalesmanFilterOption,
 } from "../lib/salesmanFilterUi";
 
@@ -141,9 +142,10 @@ export default function SidebarFilters({
   const resolvedAllLabel = salesmanAllLabel || salesmanAllOptionLabel(salesmanUserType);
   const labeledOptions = salesmanOptions.map(function (opt) {
     if (!demoMode) return { value: opt.value, label: formatSalesmanOptionLabel(opt) };
+    const code = salesmanCodeForOverlay(opt.value);
     return {
       value: opt.value,
-      label: overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")",
+      label: overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")",
     };
   });
   const combinedSelected =

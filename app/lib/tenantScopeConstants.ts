@@ -8,6 +8,8 @@ export function isPickOneTenantError(error: unknown): boolean {
 }
 export const FORBIDDEN_TENANT = "Forbidden tenant";
 export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";
+export const SALESMAN_NOT_IN_SCOPE = "Salesman not in your scope";
+export const INVALID_SALESMAN = "Invalid salesman";
 export const ALL_TENANTS_SELECTION = "all";
 export const ALL_TENANTS_LABEL = "All my tenants";
 export const TENANT_QUERY_PARAM = "tenant";

@@ -245,7 +245,8 @@ test("Ask Mike combined mode uses the gated TenantScope (no Pick one tenant)", f
   const ask = readRepo("app/api/ask/route.ts");
   assert.equal(ask.indexOf("requireSingleTenantScope") < 0, true);
   assert.match(ask, /bindRequestTenantScope/);
-  assert.match(ask, /tenantScope: gated\.scope/);
+  assert.match(ask, /applySalesmanSelectionToScope/);
+  assert.match(ask, /tenantScope: scope/);
 });
 
 test("Wave 1 combined reports use nteScopeFrag so Combined equals CPG + BF", function () {

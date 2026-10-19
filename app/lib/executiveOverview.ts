@@ -507,7 +507,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     request,
     undefined,
     salesmanScope,
-    companyTag
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const monthWindows = trailingScoreWindows(year, month, new Date(), false);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
+import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { filterSalesmanOptions } from "../../lib/auth/salesmanFilter";
 import { demoJson } from "../../lib/demo/session";
 
@@ -17,28 +18,31 @@ function labels(rows: any[], key: string) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const scope = scoped.scope;
+    const sql = scopedSql(getSql() as any);
+    const salesmanScope = querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined);
+    const { startDate, endDate } = parseYearMonth(request, undefined, salesmanScope);
 
     const [salesmen, branches, productLines, priceGroups] = await Promise.all([
       sql`
-        SELECT DISTINCT NULLIF(TRIM(h.slsman), '') as value,
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          NULLIF(TRIM(h.slsman), '') as value,
           COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
         WHERE 1=1
         AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        ORDER BY 1
+        ORDER BY 1, 2
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch
         FROM public.nte_invoice_h h
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("h", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         ORDER BY branch
       `,
@@ -47,7 +51,7 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         ORDER BY label
         LIMIT 400
       `,
@@ -56,29 +60,26 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         ORDER BY label
         LIMIT 400
       `,
     ]);
 
-    const salesmanOptions = filterSalesmanOptions(
-      (Array.isArray(salesmen) ? salesmen : []).map(function (row: any) {
-        return {
-          value: String((row && row.value) || "").trim(),
-          label: String((row && row.label) || (row && row.value) || "").trim(),
-        };
-      }).filter(function (opt: { value: string }) {
-        return !!opt.value;
-      }),
-      scoped.salesmanScope
-    );
+    let salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
+    if (scope.mode === "single") {
+      salesmanOptions = filterSalesmanOptions(salesmanOptions, salesmanScope);
+    }
+    const ui = salesmanUiFromTenantScope(scope);
 
     return demoJson({
-      salesmen: salesmanOptions.map(function (opt: { value: string }) {
+      salesmen: salesmanOptions.map(function (opt) {
         return opt.value;
       }),
       salesmanOptions: salesmanOptions,
+      salesmanUserType: ui.salesmanUserType,
+      salesmanReadOnly: ui.salesmanReadOnly,
+      salesmanAssignedCodes: ui.salesmanAssignedCodes,
       branches: labels(branches, "branch"),
       productLines: labels(productLines, "label"),
       priceGroups: labels(priceGroups, "label"),

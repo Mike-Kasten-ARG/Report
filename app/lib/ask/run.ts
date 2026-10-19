@@ -350,7 +350,13 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const year = strOrAll(input.year);
   const month = strOrAll(input.month);
   const salesmanScope = input.salesmanScope;
-  const salesman = scopedSalesmanFilterValue(input.salesman, salesmanScope);
+  const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();
+  const salesman =
+    input.tenantScope && input.tenantScope.mode === "combined"
+      ? salesmanRaw && salesmanRaw.toLowerCase() !== "all"
+        ? salesmanRaw
+        : "all"
+      : scopedSalesmanFilterValue(input.salesman, salesmanScope);
   const branch = strOrAll(input.branch);
   const productLine = strOrAll(input.productLine);
   const priceGroup = strOrAll(input.priceGroup);

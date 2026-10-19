@@ -73,6 +73,8 @@ export default function Sidebar() {
   const [askPendingPredict, setAskPendingPredict] = useState(false);
   const [askPendingWhyDown, setAskPendingWhyDown] = useState(null);
   const [salesmen, setSalesmen] = useState<string[]>([]);
+  const [salesmanUserTypeFromApi, setSalesmanUserTypeFromApi] = useState<string | null>(null);
+  const [salesmanAssignedFromApi, setSalesmanAssignedFromApi] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
@@ -310,6 +312,7 @@ export default function Sidebar() {
     const params = new URLSearchParams();
     if (selectedYear !== "all") params.set("year", selectedYear);
     if (selectedMonth !== "all") params.set("month", selectedMonth);
+    if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
     const qs = params.toString();
     const timer = setTimeout(function () {
       fetch(`/api/filters${qs ? `?${qs}` : ""}`)
@@ -320,6 +323,8 @@ export default function Sidebar() {
           setBranches(Array.isArray(d.branches) ? d.branches : []);
           setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
+          setSalesmanUserTypeFromApi(d.salesmanUserType ? String(d.salesmanUserType) : null);
+          setSalesmanAssignedFromApi(Array.isArray(d.salesmanAssignedCodes) ? d.salesmanAssignedCodes : []);
         })
         .catch(() => {});
     }, briefFiltersDeferMs(pathname));
@@ -327,7 +332,7 @@ export default function Sidebar() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [selectedYear, selectedMonth, pathname, currentTenantId]);
+  }, [selectedYear, selectedMonth, pathname, currentTenantId, selectedFilterTenantId]);
 
   return (
     <>
@@ -432,9 +437,9 @@ export default function Sidebar() {
         selectedMonth={selectedMonth}
         selectedSalesman={selectedSalesman}
         selectedSalesmen={selectedSalesmen}
-        salesmanAllLabel={salesmanAllOptionLabel(session && session.user ? session.user.userType : null)}
-        salesmanUserType={session && session.user ? session.user.userType : null}
-        salesmanAssignedCodes={session && session.user ? session.user.slsmanCodes : []}
+        salesmanAllLabel={salesmanAllOptionLabel(salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null))}
+        salesmanUserType={salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null)}
+        salesmanAssignedCodes={salesmanAssignedFromApi.length ? salesmanAssignedFromApi : session && session.user ? session.user.slsmanCodes : []}
         selectedBranch={selectedBranch}
         selectedProductLines={selectedProductLines}
         selectedPriceGroups={selectedPriceGroups}

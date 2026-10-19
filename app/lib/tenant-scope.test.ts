@@ -21,6 +21,11 @@ import {
   EMPTY_TENANT_SCOPE,
   PICK_ONE_TENANT,
   TENANT_NOT_IN_MEMBERSHIPS,
+  SALESMAN_NOT_IN_SCOPE,
+  INVALID_SALESMAN,
+  narrowScopeBySalesmanSelection,
+  buildSalesmanFilterOptions,
+  formatSalesmanPairLabel,
 } from "./tenant-scope";
 import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 
@@ -648,4 +653,124 @@ test("combined product access requires the product on every selected tenant", as
 
   const masterOk = await tenantScopeHasProductAccess(session({ isMaster: true, allowedProducts: [] }), combined, "crm");
   assert.equal(masterOk, true);
+});
+
+const PAIR_CATALOG = [
+  { slsman: "14", name: "CPG Fourteen", tenantTag: "cpg" },
+  { slsman: "14", name: "BF Fourteen", tenantTag: "bf" },
+  { slsman: "18", name: "BF Eighteen", tenantTag: "bf" },
+];
+
+test("narrowScopeBySalesmanSelection keeps (tenant, code) pairs and 403s tampers", function () {
+  const combined = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["14"], bf: ["18"] },
+  });
+  const both = narrowScopeBySalesmanSelection(combined, ["cpg:14", "bf:18"], PAIR_CATALOG);
+  assert.deepEqual(both.salesmanByTenant.cpg, ["14"]);
+  assert.deepEqual(both.salesmanByTenant.bf, ["18"]);
+  assert.equal(both.cacheKey, combined.cacheKey);
+
+  const cpgOnly = narrowScopeBySalesmanSelection(combined, "cpg:14", PAIR_CATALOG);
+  assert.deepEqual(cpgOnly.salesmanByTenant.cpg, ["14"]);
+  assert.deepEqual(cpgOnly.salesmanByTenant.bf, []);
+
+  const bare = narrowScopeBySalesmanSelection(combined, "14", PAIR_CATALOG);
+  assert.deepEqual(bare.salesmanByTenant.cpg, ["14"]);
+  assert.deepEqual(bare.salesmanByTenant.bf, []);
+
+  const cpgSel = narrowScopeBySalesmanSelection(combined, "cpg:14", PAIR_CATALOG);
+  const bfSel = narrowScopeBySalesmanSelection(
+    buildTenantScope({ tenants: [CPG, BF], salesmanByTenant: { cpg: null, bf: null } }),
+    "bf:14",
+    PAIR_CATALOG
+  );
+  assert.notEqual(cpgSel.cacheKey, bfSel.cacheKey);
+
+  assert.throws(
+    function () {
+      narrowScopeBySalesmanSelection(combined, "bf:14", PAIR_CATALOG);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      assert.equal((e as TenantAuthError).message, SALESMAN_NOT_IN_SCOPE);
+      return true;
+    }
+  );
+  assert.throws(
+    function () {
+      narrowScopeBySalesmanSelection(combined, "aa:1", PAIR_CATALOG);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
+      return true;
+    }
+  );
+  assert.throws(
+    function () {
+      narrowScopeBySalesmanSelection(combined, "cpg:", PAIR_CATALOG);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 400);
+      assert.equal((e as TenantAuthError).message, INVALID_SALESMAN);
+      return true;
+    }
+  );
+
+  const zeroCpg = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: [], bf: ["18"] },
+  });
+  assert.throws(
+    function () {
+      narrowScopeBySalesmanSelection(zeroCpg, "cpg:14", PAIR_CATALOG);
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as TenantAuthError).status, 403);
+      return true;
+    }
+  );
+  assert.equal(narrowScopeBySalesmanSelection(combined, [], PAIR_CATALOG), combined);
+  assert.deepEqual(narrowScopeBySalesmanSelection(combined, "all", PAIR_CATALOG).salesmanByTenant, combined.salesmanByTenant);
+});
+
+test("combined filter options keep CPG 14 and BF 14 as separate labeled pairs", function () {
+  const combined = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["14"], bf: ["18"] },
+  });
+  const opts = buildSalesmanFilterOptions(combined, [
+    { tenant_tag: "cpg", value: "14", label: "CPG Fourteen" },
+    { tenant_tag: "bf", value: "14", label: "BF Fourteen" },
+    { tenant_tag: "bf", value: "18", label: "BF Eighteen" },
+  ]);
+  assert.deepEqual(
+    opts.map(function (row) {
+      return row.value;
+    }),
+    ["cpg:14", "bf:18"]
+  );
+  assert.match(opts[0].label, /^CPG \u2013 14/);
+  assert.match(formatSalesmanPairLabel("cpg", "14", "CPG Fourteen"), /^CPG \u2013 14/);
+  const unrestricted = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: null, bf: null },
+  });
+  const all = buildSalesmanFilterOptions(unrestricted, [
+    { tenant_tag: "cpg", value: "14", label: "CPG Fourteen" },
+    { tenant_tag: "bf", value: "14", label: "BF Fourteen" },
+  ]);
+  assert.equal(all.length, 2);
+  assert.equal(all[0].value, "cpg:14");
+  assert.equal(all[1].value, "bf:14");
+  const single = buildSalesmanFilterOptions(buildTenantScope({ tenants: [CPG], salesmanByTenant: { cpg: ["14"] } }), [
+    { tenant_tag: "cpg", value: "14", label: "CPG Fourteen" },
+  ]);
+  assert.equal(single[0].value, "14");
+  assert.equal(single[0].label, "CPG Fourteen");
 });

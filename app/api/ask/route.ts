@@ -3,8 +3,10 @@ import { runAskQuestion } from "../../lib/ask/run";
 import { TenantAuthError } from "../../lib/auth/sessionTenant";
 import { bindRequestTenantScope } from "../../lib/auth/tenantRequestScope";
 import { canAccessTab } from "../../lib/nav/tabs";
+import { parseSalesmanTokens } from "../../lib/auth/salesmanFilter";
 import {
   assertTenantTokenList,
+  applySalesmanSelectionToScope,
   requireApiTenantScope,
   tenantTokensFromUnknown,
 } from "../../lib/tenant-scope";
@@ -54,13 +56,23 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    bindRequestTenantScope({ scope: gated.scope, tenant: gated.tenant });
-    const companyTag = gated.scope.mode === "single" ? gated.scope.primary.tag : null;
-    const tenantId = gated.scope.mode === "single" ? gated.scope.primary.id : gated.tenant ? gated.tenant.tenantId : "";
+    let scope = gated.scope;
+    try {
+      const bodySalesman = parseSalesmanTokens(body && body.salesman);
+      if (bodySalesman.length) scope = await applySalesmanSelectionToScope(scope, bodySalesman);
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return NextResponse.json({ error: e.message }, { status: e.status });
+      }
+      throw e;
+    }
+    bindRequestTenantScope({ scope: scope, tenant: gated.tenant });
+    const companyTag = scope.mode === "single" ? scope.primary.tag : null;
+    const tenantId = scope.mode === "single" ? scope.primary.id : gated.tenant ? gated.tenant.tenantId : "";
     const result = await runAskQuestion({
       request: request,
       companyTag: companyTag,
-      tenantScope: gated.scope,
+      tenantScope: scope,
       sessionTenant: gated.tenant,
       question: body && body.question,
       year: body && body.year,

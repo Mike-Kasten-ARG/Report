@@ -10,6 +10,7 @@ import {
   isReadOnlySalesmanFilter,
   normalizeSalesmanOptions,
   salesmanAllOptionLabel,
+  salesmanCodeForOverlay,
   salesmanOptionByValue,
   type SalesmanFilterOption,
 } from "../lib/salesmanFilterUi";
@@ -66,10 +67,12 @@ export default function SalesmanFilter({
       const match = salesmanOptionByValue(resolved, opt);
       if (match) return displayFor(match);
       if (!demoMode) return opt;
-      return overlaySalesmanName(opt) + " (" + overlaySalesmanCode(opt) + ")";
+      const code = salesmanCodeForOverlay(opt);
+      return overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")";
     }
     if (!demoMode) return formatSalesmanOptionLabel(opt);
-    return overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")";
+    const code = salesmanCodeForOverlay(opt.value);
+    return overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")";
   }
 
   const shown: SalesmanFilterOption[] = [];

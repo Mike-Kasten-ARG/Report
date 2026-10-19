@@ -132,7 +132,8 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     request,
     undefined,
     salesmanScope,
-    companyTag
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const filters = {

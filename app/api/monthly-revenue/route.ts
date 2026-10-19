@@ -17,7 +17,8 @@ export async function GET(request: Request) {
       request,
       undefined,
       querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
-      companyTag
+      companyTag,
+      scope
     );
 
     const r = await sql`
