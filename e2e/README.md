@@ -3,7 +3,7 @@
 Playwright smoke + API `combined = sum of singles` harness for UC8 multi-tenant QA.
 This directory is **test infrastructure only**. `npm test` never hits a live site:
 the live Playwright/API paths require `E2E_LIVE=1` (and never prod unless
-`E2E_ENV=prod` plus `E2E_ALLOW_PROD_READ=1`).
+`E2E_ENV=prod` plus `E2E_ALLOW_PROD_READ=1`). `npm test` does not delete `e2e/.auth`.
 
 Nothing here merges without CPO review. Do not commit credentials. Never log
 passwords, tokens, or `VERCEL_AUTOMATION_BYPASS_SECRET`.
@@ -21,10 +21,12 @@ export E2E_USER_MT_CPG_BF_USERNAME=mt_cpg_bf
 export E2E_USER_MT_CPG_BF_PASSWORD='...'            # from the secure store only
 # optional, never printed:
 # export VERCEL_AUTOMATION_BYPASS_SECRET='...'
+# pending later-batch Pick-one screens fail the run unless:
+# export E2E_ALLOW_PENDING=1
 
 npx playwright install chromium                     # once per machine
 npm run test:e2e                                    # Playwright smoke
-npm run test:combined-sum                           # live API sum (or: npx tsx e2e/api/run.ts)
+npm run test:combined-sum                           # live API sum (tsx@4.19.2 via run-tests.mjs pin)
 npm run typecheck:e2e                               # tsc -p e2e/tsconfig.json
 ```
 
@@ -48,13 +50,14 @@ view (`st_cpg`), not `mt_cpg_bf` with `?tenant=cpg`.
 | `E2E_BASE_URL` | Preview or local origin (no trailing slash) |
 | `E2E_ENV` | **Required** `prev` or `prod` (must match the base URL host) |
 | `E2E_ALLOW_PROD_READ` | `1` required in addition to `E2E_ENV=prod` for prod reads |
+| `E2E_ALLOW_PENDING` | `1` allows exit 0 when EXPECTED-NOTICE (later-batch) screens remain |
 | `E2E_BATCH` | Batch id, default `B14` |
-| `E2E_SCREENSHOT_DIR` | Default `e2e/artifacts/cc` (QA machines can set `/workspace/askmike-review/cc`) |
-| `E2E_VIEWPORTS` | Documented default `1440,400` (Playwright projects: desktop 1440, mobile 400) |
+| `E2E_SCREENSHOT_DIR` | Default `e2e/artifacts/cc`. Must be under `e2e/` or `/workspace` |
+| `E2E_VIEWPORTS` | Comma widths; default `1440,400` (desktop ≥500, mobile &lt;500) |
 | `E2E_VIEWS` | Default `combined,single-cpg,rep` (add `st-cpg` for the single-tenant user) |
 | `E2E_TENANTS` | Tags for the sum harness, default `cpg,bf` |
 | `E2E_SKIP` | `1` forces a clean skip |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel protection bypass (header + cookie, never logged) |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Same-origin bypass header only (never a global header, never stored in `.auth`) |
 | `E2E_USER_MT_CPG_BF_USERNAME` / `E2E_USER_MT_CPG_BF_PASSWORD` | Combined + switched singles (`mt_cpg_bf`) |
 | `E2E_USERNAME` / `E2E_PASSWORD` | Fallback for `mt_cpg_bf` only |
 | `E2E_USER_ST_CPG_USERNAME` / `E2E_USER_ST_CPG_PASSWORD` | Single-tenant-only (`st_cpg`) |
@@ -63,10 +66,11 @@ view (`st_cpg`), not `mt_cpg_bf` with `?tenant=cpg`.
 | `E2E_USER_TEMP_MASTER_USERNAME` / `E2E_USER_TEMP_MASTER_PASSWORD` | Master |
 
 Credentials are read only from env. They are never written to the repo, HAR, console
-logs, or screenshot names. Do not print them in CI logs. `e2e/.auth` is deleted
-after the Playwright run.
+logs, or screenshot names. Do not print them in CI logs. Playwright deletes
+`e2e/.auth` after an e2e run; `npm test` does not.
 
-Every browser context route-blocks non-GET `/api/*` except `/api/auth/*` and
+Every browser context route-blocks non-GET/HEAD requests to the **app origin**
+except `/api/auth/*` (including Next server-action POSTs to page URLs) and
 records a blocked write as a failure. Combined-scope views send `tenant=all`
 explicitly.
 
@@ -77,12 +81,14 @@ explicitly.
 Example: `cc-B14-prev-mt_cpg_bf-combined-invoice-dash-overview-1440.png`
 
 Matching `.har` (API URLs + real HTTP methods + statuses only, no cookies) and `.console.txt` use the
-same basename. The live sum report is `cc-<batch>-sums.md`.
+same basename. The live sum report is `cc-<batch>-sums.md`. The smoke run also
+writes `cc-<batch>-summary.json` and `cc-<batch>-summary.md`.
 
 ## Extending in later batches
 
 1. **Screens:** add `e2e/combined/screens/bXX.ts` and concat it in
-   `e2e/combined/screens/index.ts` (or call `addScreens([...])`).
+   `e2e/combined/screens/index.ts` (or call `addScreens([...])`). Move the
+   route out of `CATALOG_EXCLUDES` when it graduates into the catalog.
 2. **API sum:** push onto `SUM_ENDPOINTS` in `e2e/api/endpoints.ts` via
    `addSumEndpoints`. Use `op: "sum"` for counts/currency, `op: "ratio"` with
    `num`/`den` (recomputed from summed parts), `op: "abs-sum"` for N1 (abs after
@@ -91,7 +97,7 @@ same basename. The live sum report is `cc-<batch>-sums.md`.
 
 The smoke spec is data-driven from `classifyScreen(screen, view)`:
 
-- `combine` — page loads; **Pick one tenant is FAIL**; `/api/*` &lt; 400; no console errors; `/login`, `/no-access`, `/forbidden` fail
-- `notice-expected` — notice is recorded as `expected-notice` (run summary count, **not a pass**)
+- `combine` — page loads; **Pick one tenant is a hard FAIL**; `/api/*` &lt; 400; no console errors; `/login`, `/no-access`, `/forbidden` fail
+- `notice-expected` — recorded as **EXPECTED-NOTICE** (summary count, **never a pass**). The run **exits non-zero** if any exist unless `E2E_ALLOW_PENDING=1`
 - `na` — static/auth/master; skip tenant assertions; counted separately
-- `blocked` — e.g. GL for a sales rep; `/no-access` / `/forbidden` are the expected blocked outcome
+- `blocked` — e.g. GL for a sales rep: assert lock (redirect off `/gl-dash`, `/no-access`/`/forbidden`, lock copy, or `/api/gl` 403)

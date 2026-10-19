@@ -1,47 +1,32 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { join } from "node:path";
-import {
-  readBaseUrl,
-  readCredentials,
-  vercelBypassCookie,
-  vercelBypassHeaders,
-  type E2eUserKey,
-} from "../env";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { BYPASS_COOKIE_NAME, readBaseUrl, readCredentials, type E2eUserKey } from "../env";
 import { REPO_ROOT } from "../paths";
 
 export function storageStatePath(user: E2eUserKey): string {
   return join(REPO_ROOT, "e2e/.auth", user + ".json");
 }
 
-export function playwrightExtraHeaders(): Record<string, string> {
-  return vercelBypassHeaders();
-}
-
-export function playwrightBypassCookies(): { name: string; value: string }[] {
-  const cookie = vercelBypassCookie();
-  return cookie ? [cookie] : [];
-}
-
-export async function applyVercelBypass(context: BrowserContext, baseURL: string): Promise<void> {
-  const cookie = vercelBypassCookie();
-  if (!cookie || !baseURL) return;
-  let url: URL;
-  try {
-    url = new URL(baseURL);
-  } catch {
-    return;
+export function stripSecretCookies<T extends { name: string }>(cookies: T[]): T[] {
+  const list = Array.isArray(cookies) ? cookies : [];
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const name = String(list[i].name || "");
+    if (name === BYPASS_COOKIE_NAME) continue;
+    if (/bypass|secret|password|token/i.test(name) && name.indexOf("authjs") < 0 && name.indexOf("next-auth") < 0) {
+      continue;
+    }
+    out.push(list[i]);
   }
-  await context.addCookies([
-    {
-      name: cookie.name,
-      value: cookie.value,
-      domain: url.hostname,
-      path: "/",
-      httpOnly: false,
-      secure: url.protocol === "https:",
-      sameSite: "None",
-    },
-  ]);
+  return out;
+}
+
+export async function saveStorageState(context: BrowserContext, dest: string): Promise<void> {
+  const state = await context.storageState();
+  state.cookies = stripSecretCookies(state.cookies);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, JSON.stringify(state));
 }
 
 export async function loginWithCredentials(page: Page, user: E2eUserKey): Promise<void> {

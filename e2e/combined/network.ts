@@ -1,4 +1,5 @@
 import type { BrowserContext, Route } from "@playwright/test";
+import { isSameOrigin, originOf, vercelBypassHeaders } from "../env";
 
 export type ApiCall = {
   url: string;
@@ -41,11 +42,27 @@ export function isAuthApiPath(url: string): boolean {
   return path === "/api/auth" || path.indexOf("/api/auth/") === 0;
 }
 
-/** Non-GET /api/* except /api/auth/* must be blocked in every browser context. */
-export function isBlockedApiWrite(method: string, url: string): boolean {
-  if (!isApiUrl(url)) return false;
+function methodOf(method: string): string {
+  return String(method || "").toUpperCase();
+}
+
+/**
+ * Block every non-GET/HEAD request to the app origin except /api/auth/*
+ * (Next server actions POST to page URLs, not only /api/*).
+ */
+export function isBlockedAppWrite(method: string, url: string, appOrigin: string): boolean {
+  const m = methodOf(method);
+  if (m === "GET" || m === "HEAD") return false;
+  if (!appOrigin || !isSameOrigin(url, appOrigin)) return false;
   if (isAuthApiPath(url)) return false;
-  return String(method || "").toUpperCase() !== "GET";
+  return true;
+}
+
+/** Same as isBlockedAppWrite; infers origin from an absolute URL when omitted. */
+export function isBlockedApiWrite(method: string, url: string, appOrigin?: string): boolean {
+  const origin = appOrigin || originOf(url);
+  if (origin) return isBlockedAppWrite(method, url, origin);
+  return isBlockedAppWrite(method, "http://local" + (url.charAt(0) === "/" ? url : "/" + url), "http://local");
 }
 
 export function shouldIgnoreConsole(text: string): boolean {
@@ -76,17 +93,29 @@ export function isApiPath(url: string): boolean {
   return isApiUrl(url);
 }
 
+/**
+ * Write-guard + origin-scoped Vercel bypass. The secret is attached only to
+ * requests whose origin equals the app origin — never as a global header.
+ */
 export async function installWriteGuard(
   context: BrowserContext,
-  attempts: WriteAttempt[]
+  attempts: WriteAttempt[],
+  appOrigin: string
 ): Promise<void> {
-  await context.route("**/api/**", function (route: Route) {
+  const origin = originOf(appOrigin) || appOrigin;
+  const bypass = vercelBypassHeaders();
+  const hasBypass = Object.keys(bypass).length > 0;
+  await context.route("**/*", function (route: Route) {
     const req = route.request();
     const method = req.method();
     const url = req.url();
-    if (isBlockedApiWrite(method, url)) {
+    if (isBlockedAppWrite(method, url, origin)) {
       attempts.push({ method: method, url: url });
       return route.abort("blockedbyclient");
+    }
+    if (hasBypass && isSameOrigin(url, origin)) {
+      const headers = Object.assign({}, req.headers(), bypass);
+      return route.continue({ headers: headers });
     }
     return route.continue();
   });
@@ -113,8 +142,20 @@ export function isLoginPath(pathname: string): boolean {
   return path === "/login" || path.indexOf("/login/") === 0;
 }
 
+export function looksLikeGlLock(body: string, pathname: string, apiCalls: ApiCall[]): boolean {
+  const path = String(pathname || "");
+  if (isDeniedPath(path)) return true;
+  if (GL_LOCK_RE.test(body || "")) return true;
+  if (path.indexOf("/gl-dash") !== 0 && path !== "/gl-dash") return true;
+  for (let i = 0; i < apiCalls.length; i++) {
+    if (apiCalls[i].status === 403 && /\/api\/gl(\/|$)/.test(apiCalls[i].url)) return true;
+  }
+  return false;
+}
+
 export const RAW_ERROR_RE = /API Error|This card could not load/i;
 export const NOTICE_HINT_RE = /Choose one company in the (sidebar )?tenant picker/i;
 export const PICK_ONE_RE = /Pick one tenant/i;
 export const TENANT_LABEL_RE = /\b(CPG|BF|SUP)\s·/;
 export const EMPTY_RANKED_RE = /No rows for this filter/i;
+export const GL_LOCK_RE = /Financial statements aren't available for your role|aren't available for your role/i;

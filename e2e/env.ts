@@ -3,7 +3,8 @@
  * Never log, print, or serialize password values.
  */
 
-import { resolveRepoPath } from "./paths";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { E2E_DIR, resolveRepoPath } from "./paths";
 
 export const E2E_USER_KEYS = [
   "mt_cpg_bf",
@@ -85,6 +86,39 @@ export function hostnameFromBaseUrl(baseUrl: string): string {
   }
 }
 
+export function originOf(url: string): string {
+  const raw = str(url);
+  if (!raw) return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
+export function isSameOrigin(url: string, baseUrl: string): boolean {
+  const a = originOf(url);
+  const b = originOf(baseUrl);
+  return !!a && !!b && a === b;
+}
+
+export const BYPASS_COOKIE_NAME = "x-vercel-protection-bypass";
+export const WORKSPACE_ROOT = "/workspace";
+
+function isInsideDir(child: string, parent: string): boolean {
+  const rel = relative(resolve(parent), resolve(child));
+  if (!rel) return true;
+  if (isAbsolute(rel)) return false;
+  if (rel === "..") return false;
+  if (rel.startsWith(".." + sep)) return false;
+  return true;
+}
+
+export function isAllowedScreenshotDir(dir: string): boolean {
+  const real = resolve(dir);
+  return isInsideDir(real, E2E_DIR) || isInsideDir(real, WORKSPACE_ROOT);
+}
+
 export function isProdHost(hostname: string): boolean {
   return !!PROD_HOSTS[str(hostname).toLowerCase()];
 }
@@ -111,7 +145,15 @@ export function readBatch(): string {
 }
 
 export function readScreenshotDir(): string {
-  return resolveRepoPath(env("E2E_SCREENSHOT_DIR") || "e2e/artifacts/cc");
+  const resolved = resolve(resolveRepoPath(env("E2E_SCREENSHOT_DIR") || "e2e/artifacts/cc"));
+  if (!isAllowedScreenshotDir(resolved)) {
+    throw new Error("E2E_SCREENSHOT_DIR must be a folder under e2e/ or /workspace");
+  }
+  return resolved;
+}
+
+export function allowPendingNotices(): boolean {
+  return env("E2E_ALLOW_PENDING") === "1";
 }
 
 export function readViewports(): number[] {
@@ -279,6 +321,7 @@ export function describeE2eEnvPresence(): Record<string, boolean> {
     E2E_ENV: !!env("E2E_ENV"),
     E2E_LIVE: env("E2E_LIVE") === "1",
     E2E_ALLOW_PROD_READ: env("E2E_ALLOW_PROD_READ") === "1",
+    E2E_ALLOW_PENDING: env("E2E_ALLOW_PENDING") === "1",
     E2E_BATCH: !!env("E2E_BATCH"),
     E2E_SCREENSHOT_DIR: !!env("E2E_SCREENSHOT_DIR"),
     E2E_VIEWPORTS: !!env("E2E_VIEWPORTS"),

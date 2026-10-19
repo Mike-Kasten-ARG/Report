@@ -58,10 +58,28 @@ export async function fetchWithRetry(
         };
       }
       if (kind === "retry" && attempt === 0) continue;
+      if (kind === "retry") {
+        return {
+          status: got.status,
+          json: got.json,
+          url: got.url,
+          retries: attempt,
+          stopped: "HTTP " + got.status + " after retry — stopping live sum",
+        };
+      }
       return { status: got.status, json: got.json, url: got.url, retries: attempt };
     } catch (err) {
       lastErr = err;
       if (isTimeoutError(err) && attempt === 0) continue;
+      if (isTimeoutError(err)) {
+        return {
+          status: 0,
+          json: null,
+          url: url,
+          retries: attempt,
+          stopped: "timeout after retry — stopping live sum",
+        };
+      }
       throw err;
     }
   }

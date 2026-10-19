@@ -1,7 +1,5 @@
 import { test as setup } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { applyVercelBypass, loginWithCredentials, storageStatePath } from "../auth/ui";
+import { loginWithCredentials, saveStorageState, storageStatePath } from "../auth/ui";
 import {
   hasCredentials,
   hasLiveE2eEnv,
@@ -28,22 +26,20 @@ setup("save storage state for configured users", async ({ page }, testInfo) => {
   testInfo.setTimeout(120000);
   setup.skip(!hasLiveE2eEnv(), liveE2eSkipReason());
   const writes: WriteAttempt[] = [];
-  await installWriteGuard(page.context(), writes);
-  await applyVercelBypass(page.context(), readBaseUrl());
+  const origin = readBaseUrl();
+  await installWriteGuard(page.context(), writes, origin);
   const users = usersForConfiguredViews();
   for (let i = 0; i < users.length; i++) {
     const user = users[i];
     if (!hasCredentials(user)) continue;
     const dest = storageStatePath(user);
-    mkdirSync(dirname(dest), { recursive: true });
     await page.context().clearCookies();
-    await applyVercelBypass(page.context(), readBaseUrl());
     await loginWithCredentials(page, user);
-    await page.context().storageState({ path: dest });
+    await saveStorageState(page.context(), dest);
   }
   if (writes.length) {
     throw new Error(
-      "blocked non-GET /api/* during setup: " +
+      "blocked non-GET/HEAD to app origin during setup: " +
         writes
           .map(function (w) {
             return w.method + " " + w.url;

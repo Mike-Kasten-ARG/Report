@@ -156,7 +156,13 @@ test("run-e2e wrapper skips without launching Playwright when env is absent", fu
   assert.match(src, /process\.exit\(0\)/);
   const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
   assert.equal(pkg.scripts["test:e2e"], "node scripts/run-e2e.mjs");
+  assert.equal(pkg.scripts["test:combined-sum"], "node scripts/run-combined-sum.mjs");
   assert.equal(pkg.scripts.test, "node scripts/run-tests.mjs");
+  const pin = readFileSync(join(process.cwd(), "scripts/run-tests.mjs"), "utf8");
+  assert.match(pin, /export const TSX_PIN = "tsx@4.19.2"/);
+  const sum = readFileSync(join(process.cwd(), "scripts/run-combined-sum.mjs"), "utf8");
+  assert.match(sum, /TSX_PIN/);
+  assert.doesNotMatch(sum, /tsx@/);
 });
 
 test("plain npm test live case is gated on E2E_LIVE=1", function () {

@@ -2,16 +2,21 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pageUrl } from "../e2e/auth/ui";
+import { pageUrl, stripSecretCookies } from "../e2e/auth/ui";
+import { assertSameOriginHop, headersForSameOrigin } from "../e2e/auth/api";
 import {
+  BYPASS_COOKIE_NAME,
   assertLiveConfigIfRequested,
   envHostMismatch,
   hasLiveE2eEnv,
   hostnameFromBaseUrl,
+  isAllowedScreenshotDir,
   isProdHost,
+  isSameOrigin,
   liveE2eSkipReason,
   parseE2eEnv,
   readE2eEnv,
+  readScreenshotDir,
   redactSecrets,
   vercelBypassHeaders,
   viewTenantQuery,
@@ -19,12 +24,14 @@ import {
 } from "../e2e/env";
 import {
   isAuthApiPath,
-  isBlockedApiWrite,
+  isBlockedAppWrite,
   isDeniedPath,
   isLoginPath,
+  looksLikeGlLock,
 } from "../e2e/combined/network";
 import { compareCatalogToAppPages, formatMissingScreens, pageFileToRoute } from "../e2e/combined/screens/coverage";
-import { classifyLiveStatus, LIVE_CALL_GAP_MS, isTimeoutError } from "../e2e/api/retry";
+import { pendingNoticesBlockExit, emptySummary } from "../e2e/combined/summary";
+import { classifyLiveStatus, LIVE_CALL_GAP_MS, fetchWithRetry, isTimeoutError } from "../e2e/api/retry";
 import {
   ABS_PER_TENANT_SKIP,
   assertCashFlowBeginEnd,
@@ -32,7 +39,6 @@ import {
   type EndpointContract,
 } from "../e2e/api/sum";
 import { SUM_ENDPOINTS } from "../e2e/api/endpoints";
-import { deleteAuthDir } from "../e2e/combined/teardown";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
   const keys = Object.keys(vars);
@@ -141,11 +147,14 @@ test("pageUrl sends tenant=all explicitly for combined", function () {
   assert.equal(pageUrl("/x", ""), "/x");
 });
 
-test("write guard blocks non-GET /api/* except /api/auth/*", function () {
-  assert.equal(isBlockedApiWrite("POST", "https://x/api/kpis"), true);
-  assert.equal(isBlockedApiWrite("PUT", "/api/gl/budgets"), true);
-  assert.equal(isBlockedApiWrite("GET", "/api/kpis"), false);
-  assert.equal(isBlockedApiWrite("POST", "/api/auth/callback/credentials"), false);
+test("write guard blocks every non-GET/HEAD to the app origin except /api/auth/*", function () {
+  const origin = "https://preview.vercel.app";
+  assert.equal(isBlockedAppWrite("POST", origin + "/invoice-dash/overview", origin), true);
+  assert.equal(isBlockedAppWrite("POST", origin + "/api/kpis", origin), true);
+  assert.equal(isBlockedAppWrite("HEAD", origin + "/invoice-dash/overview", origin), false);
+  assert.equal(isBlockedAppWrite("GET", origin + "/api/kpis", origin), false);
+  assert.equal(isBlockedAppWrite("POST", origin + "/api/auth/callback/credentials", origin), false);
+  assert.equal(isBlockedAppWrite("POST", "https://third.example/track", origin), false);
   assert.equal(isAuthApiPath("/api/auth/session"), true);
   assert.equal(isAuthApiPath("/api/kpis"), false);
 });
@@ -231,31 +240,104 @@ test("combined cash flow fails when begin/end cash are $0 and singles are not", 
   assert.equal(ok.length, 0);
 });
 
-test("catalog paths resolve to app page.tsx; missing screens are flagged", function () {
+test("catalog fails when an app page.tsx route is neither catalogued nor excluded", function () {
   const coverage = compareCatalogToAppPages();
   assert.equal(coverage.extra.length, 0, "catalog paths not in app:\n" + coverage.extra.join("\n"));
-  assert.ok(coverage.missing.length >= 0);
-  const flagged = formatMissingScreens(coverage.missing);
-  if (coverage.missing.length) {
-    assert.match(flagged, /missing from catalog/);
-    assert.match(flagged, /\/login/);
-  }
+  assert.equal(
+    coverage.uncovered.length,
+    0,
+    formatMissingScreens(coverage.uncovered)
+  );
   assert.equal(pageFileToRoute(join(process.cwd(), "app/invoice-dash/overview/page.tsx")), "/invoice-dash/overview");
 });
 
-test("typecheck:e2e script and auth-dir teardown exist", function () {
+test("typecheck:e2e script exists; npm test does not delete e2e/.auth", function () {
   const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
   assert.equal(pkg.scripts["typecheck:e2e"], "tsc --noEmit -p e2e/tsconfig.json");
-  deleteAuthDir();
+  const runTests = readFileSync(join(process.cwd(), "scripts/run-tests.mjs"), "utf8");
+  assert.doesNotMatch(runTests, /e2e\/\.auth/);
+  const helpers = readFileSync(join(process.cwd(), "scripts/e2e-helpers.test.ts"), "utf8");
+  assert.doesNotMatch(helpers, /deleteAuthDir\(/);
 });
 
-test("playwright config uses a 400px mobile profile and does not ignore HTTPS errors", function () {
+test("playwright config uses E2E_VIEWPORTS, a 400px mobile profile, and does not ignore HTTPS errors", function () {
   const src = readFileSync(join(process.cwd(), "e2e/playwright.config.ts"), "utf8");
-  assert.match(src, /width: 400/);
+  assert.match(src, /readViewports/);
   assert.match(src, /ignoreHTTPSErrors: false/);
-  assert.match(src, /name: "mobile"/);
+  assert.doesNotMatch(src, /extraHTTPHeaders/);
   const smoke = readFileSync(join(process.cwd(), "e2e/combined/smoke.spec.ts"), "utf8");
   assert.doesNotMatch(smoke, /method: "GET"/);
   assert.match(smoke, /c\.method/);
   assert.doesNotMatch(smoke, /contextForUser/);
+  assert.doesNotMatch(smoke, /extraHTTPHeaders/);
+  assert.doesNotMatch(smoke, /applyVercelBypass/);
+});
+
+test("screenshot dir must be under e2e/ or /workspace", function () {
+  assert.equal(isAllowedScreenshotDir(join(process.cwd(), "e2e/artifacts/cc")), true);
+  assert.equal(isAllowedScreenshotDir("/workspace/askmike-review/cc"), true);
+  assert.equal(isAllowedScreenshotDir("/tmp/not-allowed"), false);
+  withEnv({ E2E_SCREENSHOT_DIR: "/tmp/not-allowed" }, function () {
+    assert.throws(function () {
+      readScreenshotDir();
+    }, /e2e\/ or \/workspace/);
+  });
+});
+
+test("bypass secret is not stored in .auth cookies; same-origin only", function () {
+  const stripped = stripSecretCookies([
+    { name: BYPASS_COOKIE_NAME, value: "secret" },
+    { name: "authjs.session-token", value: "ok" },
+  ]);
+  assert.equal(stripped.length, 1);
+  assert.equal(stripped[0].name, "authjs.session-token");
+  assert.equal(isSameOrigin("https://a.example/x", "https://a.example"), true);
+  assert.equal(isSameOrigin("https://b.example/x", "https://a.example"), false);
+  assert.throws(function () {
+    assertSameOriginHop("https://other.example/x", "https://a.example");
+  }, /cross-origin/);
+  assert.throws(function () {
+    headersForSameOrigin("https://other.example/x", "https://a.example");
+  }, /cross-origin/);
+});
+
+test("EXPECTED-NOTICE is never a pass and fails the run unless E2E_ALLOW_PENDING=1", function () {
+  const summary = emptySummary();
+  summary["expected-notice"] = 2;
+  withEnv({ E2E_ALLOW_PENDING: undefined }, function () {
+    assert.equal(pendingNoticesBlockExit(summary), true);
+  });
+  withEnv({ E2E_ALLOW_PENDING: "1" }, function () {
+    assert.equal(pendingNoticesBlockExit(summary), false);
+  });
+});
+
+test("sales-rep GL lock is asserted, not skipped", function () {
+  assert.equal(looksLikeGlLock("ok", "/invoice-dash/overview", []), true);
+  assert.equal(
+    looksLikeGlLock("Financial statements aren't available for your role.", "/gl-dash/overview", []),
+    true
+  );
+  assert.equal(
+    looksLikeGlLock("loaded", "/gl-dash/overview", [{ url: "https://x/api/gl/overview", method: "GET", status: 403, startedDateTime: "" }]),
+    true
+  );
+  assert.equal(looksLikeGlLock("loaded KPIs", "/gl-dash/overview", []), false);
+  const smoke = readFileSync(join(process.cwd(), "e2e/combined/smoke.spec.ts"), "utf8");
+  assert.match(smoke, /looksLikeGlLock/);
+});
+
+test("5xx after retry stops the live sum", async function () {
+  let n = 0;
+  const got = await fetchWithRetry(
+    async function () {
+      n += 1;
+      return { status: 503, json: {}, url: "https://x/api/kpis" };
+    },
+    "https://x/api/kpis",
+    {}
+  );
+  assert.equal(n, 2);
+  assert.equal(got.status, 503);
+  assert.match(String(got.stopped), /after retry/);
 });

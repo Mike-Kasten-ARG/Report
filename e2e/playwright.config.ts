@@ -4,17 +4,59 @@ import {
   hasLiveE2eEnv,
   liveE2eSkipReason,
   readBaseUrl,
-  vercelBypassHeaders,
+  readViewports,
 } from "./env";
 
 assertLiveConfigIfRequested();
 
 const enabled = hasLiveE2eEnv();
 const baseURL = readBaseUrl() || "http://127.0.0.1:3000";
-const bypass = vercelBypassHeaders();
+const viewports = readViewports();
 
 if (!enabled) {
   console.log("playwright skip: " + liveE2eSkipReason());
+}
+
+const projects: Array<{
+  name: string;
+  testMatch: RegExp;
+  dependencies?: string[];
+  use: Record<string, unknown>;
+}> = [
+  {
+    name: "setup",
+    testMatch: /auth\.setup\.ts/,
+    use: { ...devices["Desktop Chrome"], ignoreHTTPSErrors: false },
+  },
+];
+
+for (let i = 0; i < viewports.length; i++) {
+  const width = viewports[i];
+  if (width < 500) {
+    projects.push({
+      name: "mobile-" + width,
+      testMatch: /smoke\.spec\.ts/,
+      dependencies: enabled ? ["setup"] : [],
+      use: {
+        viewport: { width: width, height: 860 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: false,
+        userAgent: devices["iPhone SE"].userAgent,
+      },
+    });
+  } else {
+    projects.push({
+      name: "desktop-" + width,
+      testMatch: /smoke\.spec\.ts/,
+      dependencies: enabled ? ["setup"] : [],
+      use: {
+        ...devices["Desktop Chrome"],
+        ignoreHTTPSErrors: false,
+        viewport: { width: width, height: 900 },
+      },
+    });
+  }
 }
 
 export default defineConfig({
@@ -31,40 +73,11 @@ export default defineConfig({
   use: {
     baseURL: baseURL,
     ignoreHTTPSErrors: false,
-    extraHTTPHeaders: bypass,
     trace: "off",
     video: "off",
     screenshot: "off",
     actionTimeout: 20_000,
     navigationTimeout: 60_000,
   },
-  projects: [
-    {
-      name: "setup",
-      testMatch: /auth\.setup\.ts/,
-      use: { ...devices["Desktop Chrome"], ignoreHTTPSErrors: false },
-    },
-    {
-      name: "desktop",
-      testMatch: /smoke\.spec\.ts/,
-      dependencies: enabled ? ["setup"] : [],
-      use: {
-        ...devices["Desktop Chrome"],
-        ignoreHTTPSErrors: false,
-        viewport: { width: 1440, height: 900 },
-      },
-    },
-    {
-      name: "mobile",
-      testMatch: /smoke\.spec\.ts/,
-      dependencies: enabled ? ["setup"] : [],
-      use: {
-        viewport: { width: 400, height: 860 },
-        isMobile: true,
-        hasTouch: true,
-        ignoreHTTPSErrors: false,
-        userAgent: devices["iPhone SE"].userAgent,
-      },
-    },
-  ],
+  projects: projects,
 });

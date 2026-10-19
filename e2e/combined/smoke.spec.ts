@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { applyVercelBypass, playwrightExtraHeaders, storageStatePath, pageUrl } from "../auth/ui";
+import { storageStatePath, pageUrl } from "../auth/ui";
 import {
   hasCredentials,
   hasLiveE2eEnv,
@@ -25,6 +25,7 @@ import {
   isApiPath,
   isDeniedPath,
   isLoginPath,
+  looksLikeGlLock,
   shouldIgnoreConsole,
   unexpectedApiStatuses,
   type ApiCall,
@@ -32,20 +33,19 @@ import {
 } from "./network";
 import { artifactPath, ensureArtifactDir, screenshotBasename, writeConsoleLog, writeHar } from "./screenshot";
 import { classifyScreen, screenSlug, smokeScreens, type ScreenDef, type ViewClass } from "./screens";
+import {
+  emptySummary,
+  formatSmokeSummary,
+  pendingNoticeError,
+  pendingNoticesBlockExit,
+  writeSmokeSummary,
+  type SmokeOutcome,
+} from "./summary";
 
 const enabled = hasLiveE2eEnv();
+const summary = emptySummary();
 
-type Outcome = "pass" | "fail" | "expected-notice" | "na" | "blocked";
-
-const summary: Record<Outcome, number> = {
-  pass: 0,
-  fail: 0,
-  "expected-notice": 0,
-  na: 0,
-  blocked: 0,
-};
-
-function record(outcome: Outcome): void {
+function record(outcome: SmokeOutcome): void {
   summary[outcome] += 1;
 }
 
@@ -58,19 +58,16 @@ test.describe("combined coverage smoke", function () {
   const envName = enabled ? readE2eEnv() : "prev";
 
   test.afterAll(function () {
-    console.log(
-      "e2e summary: " +
-        summary.pass +
-        " pass, " +
-        summary.fail +
-        " fail, " +
-        summary["expected-notice"] +
-        " expected-notice, " +
-        summary.na +
-        " na, " +
-        summary.blocked +
-        " blocked"
-    );
+    const line = formatSmokeSummary(summary);
+    console.log(line);
+    if (enabled) {
+      const files = writeSmokeSummary(summary, envName);
+      console.log("wrote " + files.json);
+      console.log("wrote " + files.md);
+    }
+    if (pendingNoticesBlockExit(summary)) {
+      throw new Error(pendingNoticeError(summary["expected-notice"]));
+    }
   });
 
   for (let v = 0; v < views.length; v++) {
@@ -91,15 +88,14 @@ test.describe("combined coverage smoke", function () {
 
           const viewport = fixturePage.viewportSize() || { width: 1440, height: 900 };
           const writes: WriteAttempt[] = [];
+          const origin = readBaseUrl();
           const context = await browser.newContext({
-            baseURL: readBaseUrl(),
+            baseURL: origin,
             storageState: statePath,
             ignoreHTTPSErrors: false,
-            extraHTTPHeaders: playwrightExtraHeaders(),
             viewport: viewport,
           });
-          await installWriteGuard(context, writes);
-          await applyVercelBypass(context, readBaseUrl());
+          await installWriteGuard(context, writes, origin);
           const page = await context.newPage();
           const apiCalls: ApiCall[] = [];
           const consoleLines: string[] = [];
@@ -148,7 +144,7 @@ test.describe("combined coverage smoke", function () {
                 };
               })
             );
-            let outcome: Outcome = "pass";
+            let outcome: SmokeOutcome = "pass";
             try {
               outcome = await assertScreen(page, screen, view, viewClass, apiCalls, consoleLines, writes);
             } catch (err) {
@@ -158,7 +154,7 @@ test.describe("combined coverage smoke", function () {
             record(outcome);
             if (outcome === "expected-notice" || outcome === "na" || outcome === "blocked") {
               test.info().annotations.push({ type: outcome, description: screen.path });
-              test.skip(true, outcome + " (not a pass)");
+              test.skip(true, outcome === "expected-notice" ? "EXPECTED-NOTICE (not a pass)" : outcome + " (not a pass)");
             }
           } finally {
             await context.close();
@@ -188,7 +184,7 @@ async function assertScreen(
   apiCalls: ApiCall[],
   consoleLines: string[],
   writes: WriteAttempt[]
-): Promise<Outcome> {
+): Promise<SmokeOutcome> {
   const body = (await page.locator("body").innerText().catch(function () {
     return "";
   })) || "";
@@ -206,6 +202,10 @@ async function assertScreen(
   expect(isLoginPath(path), "landed on " + path + " for " + screen.path + " (" + view + ")").toBeFalsy();
 
   if (viewClass === "blocked") {
+    expect(
+      looksLikeGlLock(body, path, apiCalls),
+      "sales-rep GL lock not asserted on " + screen.path + " (url " + path + ")"
+    ).toBeTruthy();
     return "blocked";
   }
 
@@ -261,7 +261,7 @@ function apiFailMessage(calls: ApiCall[]): string {
 
 function writeFailMessage(writes: WriteAttempt[]): string {
   return (
-    "blocked non-GET /api/* (prod-write guard): " +
+    "blocked non-GET/HEAD to app origin (prod-write guard): " +
     writes
       .map(function (w) {
         return w.method + " " + w.url;

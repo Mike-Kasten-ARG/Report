@@ -1,20 +1,80 @@
 /**
  * Cookie login for the API sum harness. Uses Auth.js credentials callback.
- * Never logs username/password values.
+ * Never logs username/password values. Never follows a cross-origin redirect
+ * with cookies or the Vercel bypass secret.
  */
 
 import { LIVE_FETCH_TIMEOUT_MS } from "../api/retry";
 import {
   assertSafeToLog,
+  isSameOrigin,
+  originOf,
   readBaseUrl,
   readCredentials,
   vercelBypassHeaders,
   type E2eUserKey,
 } from "../env";
 
-function requestHeaders(extra?: Record<string, string>): Record<string, string> {
-  const headers: Record<string, string> = Object.assign({}, vercelBypassHeaders(), extra || {});
-  return headers;
+export function headersForSameOrigin(
+  url: string,
+  baseUrl: string,
+  extra?: Record<string, string>
+): Record<string, string> {
+  if (!isSameOrigin(url, baseUrl)) {
+    throw new Error("refusing cookies/secret on cross-origin request");
+  }
+  return Object.assign({}, vercelBypassHeaders(), extra || {});
+}
+
+function absoluteUrl(loc: string, current: string, baseUrl: string): string {
+  if (!loc) return "";
+  if (loc.startsWith("http://") || loc.startsWith("https://")) return loc;
+  try {
+    return new URL(loc, current || baseUrl).toString();
+  } catch {
+    return baseUrl + loc;
+  }
+}
+
+export function assertSameOriginHop(nextUrl: string, baseUrl: string): void {
+  if (!isSameOrigin(nextUrl, baseUrl)) {
+    throw new Error(
+      "cross-origin redirect refused (" + (originOf(nextUrl) || nextUrl) + ")"
+    );
+  }
+}
+
+async function fetchSameOrigin(
+  url: string,
+  baseUrl: string,
+  init: RequestInit,
+  hops: number,
+  jar?: CookieJar
+): Promise<Response> {
+  assertSameOriginHop(url, baseUrl);
+  const extra = Object.assign({}, (init.headers || {}) as Record<string, string>);
+  if (jar) extra.cookie = jar.header();
+  const headers = headersForSameOrigin(url, baseUrl, extra);
+  const res = await fetch(url, {
+    ...init,
+    headers: headers,
+    redirect: "manual",
+    signal: init.signal || AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
+  });
+  if (jar) jar.absorb(res, baseUrl);
+  if (res.status < 300 || res.status >= 400) return res;
+  const loc = res.headers.get("location") || "";
+  if (!loc) return res;
+  if (hops >= 6) throw new Error("too many same-origin redirects");
+  const nextUrl = absoluteUrl(loc, url, baseUrl);
+  assertSameOriginHop(nextUrl, baseUrl);
+  const nextInit: RequestInit = {
+    method: "GET",
+    headers: {},
+    redirect: "manual",
+    signal: init.signal,
+  };
+  return fetchSameOrigin(nextUrl, baseUrl, nextInit, hops + 1, jar);
 }
 
 type Cookie = { name: string; value: string; raw: string };
@@ -52,7 +112,8 @@ function parseCookie(raw: string): Cookie | null {
 export class CookieJar {
   cookies: Record<string, Cookie> = {};
 
-  absorb(res: Response): void {
+  absorb(res: Response, baseUrl?: string): void {
+    if (baseUrl && res.url && !isSameOrigin(res.url, baseUrl)) return;
     const anyHeaders = res.headers as Headers & { getSetCookie?: () => string[] };
     let lines: string[] = [];
     if (typeof anyHeaders.getSetCookie === "function") {
@@ -107,12 +168,13 @@ export async function apiLogin(user: E2eUserKey): Promise<ApiSession> {
     throw new Error("api login skipped: missing E2E_BASE_URL or credentials for " + user);
   }
   const jar = new CookieJar();
-  const csrfRes = await fetch(baseUrl + "/api/auth/csrf", {
-    headers: requestHeaders({ cookie: jar.header() }),
-    redirect: "manual",
-    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
-  });
-  jar.absorb(csrfRes);
+  const csrfRes = await fetchSameOrigin(
+    baseUrl + "/api/auth/csrf",
+    baseUrl,
+    { method: "GET" },
+    0,
+    jar
+  );
   const csrfJson = await parseJson(csrfRes);
   const csrfToken = String(csrfJson.csrfToken || "");
   if (!csrfToken) {
@@ -127,38 +189,27 @@ export async function apiLogin(user: E2eUserKey): Promise<ApiSession> {
     json: "true",
     redirect: "false",
   });
-  const loginRes = await fetch(baseUrl + "/api/auth/callback/credentials", {
-    method: "POST",
-    headers: requestHeaders({
-      "content-type": "application/x-www-form-urlencoded",
-      cookie: jar.header(),
-    }),
-    body: body.toString(),
-    redirect: "manual",
-    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
-  });
-  jar.absorb(loginRes);
+  const loginRes = await fetchSameOrigin(
+    baseUrl + "/api/auth/callback/credentials",
+    baseUrl,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: body.toString(),
+    },
+    0,
+    jar
+  );
 
-  let loc = loginRes.headers.get("location") || "";
-  let hops = 0;
-  let current = loginRes;
-  while (loc && hops < 6 && current.status >= 300 && current.status < 400) {
-    hops += 1;
-    const nextUrl = loc.startsWith("http") ? loc : baseUrl + loc;
-    current = await fetch(nextUrl, {
-      headers: requestHeaders({ cookie: jar.header() }),
-      redirect: "manual",
-      signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
-    });
-    jar.absorb(current);
-    loc = current.headers.get("location") || "";
-  }
-
-  const sessionRes = await fetch(baseUrl + "/api/auth/session", {
-    headers: requestHeaders({ cookie: jar.header() }),
-    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
-  });
-  jar.absorb(sessionRes);
+  const sessionRes = await fetchSameOrigin(
+    baseUrl + "/api/auth/session",
+    baseUrl,
+    { method: "GET" },
+    0,
+    jar
+  );
   const session = await parseJson(sessionRes);
   const sessionUser = session.user && typeof session.user === "object" ? (session.user as Record<string, unknown>) : null;
   if (!sessionUser || !sessionUser.userId) {
@@ -183,14 +234,19 @@ export async function apiGet(
       if (query[keys[i]]) url.searchParams.set(keys[i], query[keys[i]]);
     }
   }
-  const res = await fetch(url.toString(), {
-    headers: requestHeaders({
-      cookie: session.jar.header(),
-      accept: "application/json",
-    }),
-    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
-  });
-  session.jar.absorb(res);
+  const href = url.toString();
+  const res = await fetchSameOrigin(
+    href,
+    session.baseUrl,
+    {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+      },
+    },
+    0,
+    session.jar
+  );
   let json: unknown = null;
   const text = await res.text();
   try {
@@ -198,5 +254,5 @@ export async function apiGet(
   } catch {
     json = { error: "non-json", length: text.length };
   }
-  return { status: res.status, json: json, url: url.toString() };
+  return { status: res.status, json: json, url: href };
 }

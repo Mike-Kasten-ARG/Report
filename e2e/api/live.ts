@@ -78,11 +78,22 @@ export async function runOneEndpoint(
         retries: retries,
       };
     }
+    if (got.status >= 500) {
+      return {
+        path: contract.path,
+        ok: false,
+        stopped: "HTTP " + got.status + " after retry — stopping live sum",
+        status: { combined: 0, singles: singleStatus },
+        detail: "single tenant " + tag + " returned " + got.status + " after retry",
+        retries: retries,
+      };
+    }
     if (got.status >= 400) {
       const kind = classifyLiveStatus(got.status);
       return {
         path: contract.path,
         ok: false,
+        stopped: kind === "stop" ? "HTTP " + got.status + " — stopping live sum" : undefined,
         status: { combined: 0, singles: singleStatus },
         detail: "single tenant " + tag + " returned " + got.status + (kind === "stop" ? " (stop)" : ""),
         retries: retries,
@@ -99,6 +110,16 @@ export async function runOneEndpoint(
       stopped: combined.stopped,
       status: { combined: combined.status, singles: singleStatus },
       detail: combined.stopped,
+      retries: retries,
+    };
+  }
+  if (combined.status >= 500) {
+    return {
+      path: contract.path,
+      ok: false,
+      stopped: "HTTP " + combined.status + " after retry — stopping live sum",
+      status: { combined: combined.status, singles: singleStatus },
+      detail: "combined returned " + combined.status + " after retry",
       retries: retries,
     };
   }

@@ -2,6 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { REPO_ROOT } from "../../paths";
 import { SCREEN_CATALOG } from "./index";
+import { CATALOG_EXCLUDES, excludeMatchesRoute } from "./excludes";
 import { screenSlug } from "./types";
 
 function walkPageFiles(dir: string, out: string[]): void {
@@ -55,10 +56,6 @@ export function discoverAppPageRoutes(): string[] {
   return routes;
 }
 
-function routePattern(route: string): string {
-  return route.replace(/\[.+?\]/g, "[*]");
-}
-
 function catalogMatchesRoute(catalogPath: string, route: string): boolean {
   if (catalogPath === route) return true;
   const catParts = catalogPath.split("/");
@@ -75,10 +72,18 @@ function catalogMatchesRoute(catalogPath: string, route: string): boolean {
   return true;
 }
 
+function isExcluded(route: string): boolean {
+  for (let i = 0; i < CATALOG_EXCLUDES.length; i++) {
+    if (excludeMatchesRoute(CATALOG_EXCLUDES[i], route)) return true;
+  }
+  return false;
+}
+
 export type CatalogCoverage = {
   catalogued: string[];
   missing: string[];
   extra: string[];
+  uncovered: string[];
 };
 
 export function compareCatalogToAppPages(catalogPaths?: string[]): CatalogCoverage {
@@ -88,6 +93,7 @@ export function compareCatalogToAppPages(catalogPaths?: string[]): CatalogCovera
   });
   const missing: string[] = [];
   const extra: string[] = [];
+  const uncovered: string[] = [];
   const catalogued: string[] = [];
   const seenCat: Record<string, boolean> = {};
 
@@ -115,10 +121,13 @@ export function compareCatalogToAppPages(catalogPaths?: string[]): CatalogCovera
         break;
       }
     }
-    if (!found) missing.push(route);
+    if (!found) {
+      missing.push(route);
+      if (!isExcluded(route)) uncovered.push(route);
+    }
   }
 
-  return { catalogued: catalogued, missing: missing, extra: extra };
+  return { catalogued: catalogued, missing: missing, extra: extra, uncovered: uncovered };
 }
 
 export function coverageSlug(path: string): string {
@@ -127,7 +136,5 @@ export function coverageSlug(path: string): string {
 
 export function formatMissingScreens(missing: string[]): string {
   if (!missing.length) return "catalog covers every app/**/page.tsx route";
-  return "app pages missing from catalog (" + missing.length + "):\n" + missing.join("\n");
+  return "app pages missing from catalog and not excluded (" + missing.length + "):\n" + missing.join("\n");
 }
-
-export { routePattern };
