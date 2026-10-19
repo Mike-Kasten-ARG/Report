@@ -403,9 +403,27 @@ export type TabAccess = {
   isMaster: boolean;
   /** Missing/undefined (pre-deploy JWT) = all grantable tabs. */
   allowedTabs?: string[] | null;
+  /**
+   * Membership-wide GL lock. false = no unrestricted tenant (salesman-only).
+   * Missing/undefined keeps GL visible (legacy JWT / Master / Demo / tenant_admin).
+   */
+  hasGlAccess?: boolean;
 };
 
+export function tabAccessFromUser(user: {
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+  hasGlAccess?: boolean | null;
+} | null | undefined): TabAccess {
+  return {
+    isMaster: !!(user && user.isMaster),
+    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
+    hasGlAccess: !user || user.hasGlAccess !== false,
+  };
+}
+
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
+  if (tabId === "gl-dash" && opts.hasGlAccess === false) return false;
   if (opts.isMaster) return true;
   if (tabId === MASTER_SETTINGS_TAB_ID) return false;
   if (tabId === SETTINGS_TAB_ID) return true;

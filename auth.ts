@@ -19,7 +19,8 @@ import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/ses
 import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
-import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
+import { loadUserSalesmanScopes, resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
+import { hasGlAccessFromMemberships } from "./app/lib/glAccess";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
 import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
@@ -51,6 +52,27 @@ async function salesmanScopeForSession(opts: {
     forceDemo: opts.forceDemo,
     username: opts.username,
     membershipRole: membershipRoleForTenant(opts.memberships, opts.tenantId),
+  });
+}
+
+async function glAccessForSession(opts: {
+  userId: string;
+  isMaster: boolean;
+  forceDemo: boolean;
+  memberships: MembershipTenant[];
+}) {
+  if (opts.isMaster || opts.forceDemo) return true;
+  const tenants: { id: string; tag: string }[] = [];
+  for (let i = 0; i < opts.memberships.length; i++) {
+    tenants.push({
+      id: opts.memberships[i].tenantId,
+      tag: opts.memberships[i].tenantCompanyTag,
+    });
+  }
+  const rows = await loadUserSalesmanScopes(opts.userId);
+  return hasGlAccessFromMemberships(tenants, rows, {
+    isMaster: opts.isMaster,
+    forceDemo: opts.forceDemo,
   });
 }
 
@@ -207,6 +229,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             tenantId: tenantId,
             memberships: memberships,
           });
+          const hasGlAccess = await glAccessForSession({
+            userId: user.id,
+            isMaster: user.is_master,
+            forceDemo: forceDemo,
+            memberships: memberships,
+          });
           return {
             id: user.id,
             name: user.username,
@@ -234,6 +262,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             }),
             userType: salesmanScope.userType,
             slsmanCodes: salesmanScope.slsmanCodes,
+            hasGlAccess: hasGlAccess,
             tenants: jwtTenantsFromRows(pickable),
           };
         } catch (err: unknown) {
@@ -279,6 +308,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedProducts = user.allowedProducts || [];
         token.userType = user.userType || "tenant_admin";
         token.slsmanCodes = Array.isArray(user.slsmanCodes) ? user.slsmanCodes : [];
+        token.hasGlAccess = user.hasGlAccess !== false;
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
       token.forceDemo = isForcedDemoUser({
@@ -363,6 +393,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         token.userType = salesmanScope.userType;
         token.slsmanCodes = salesmanScope.slsmanCodes;
+        token.hasGlAccess = await glAccessForSession({
+          userId: userId,
+          isMaster: isMaster,
+          forceDemo: forceDemo,
+          memberships: memberships,
+        });
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
         token.tenants = jwtTenantsFromRows(pickable);
       }

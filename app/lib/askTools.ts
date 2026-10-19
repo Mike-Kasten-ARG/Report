@@ -63,6 +63,7 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
+import { GL_FORBIDDEN, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -332,6 +333,18 @@ async function callGet(
 
 function failed(error: string): AskToolResult {
   return { ok: false, error: askFailedError(error) };
+}
+
+function isAskGlTool(name: string): boolean {
+  return name === "get_gl_overview" || name === "get_gl_ratios" || name === "get_gl_cash_flow";
+}
+
+/** Same salesman lock as requireGlRead. No GL numbers for a fully restricted actor. */
+function refuseGl(ctx: AskContext): AskToolResult | null {
+  const scope = ctx.tenantScope;
+  if (!scope) return null;
+  if (hasGlAccessFromSalesmanByTenant(scope.tenantTags, scope.salesmanByTenant)) return null;
+  return { ok: false, error: GL_FORBIDDEN };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {
@@ -1222,6 +1235,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlOverview, scoped, "/api/gl/overview");
       if (!result.ok) return result;
@@ -1589,6 +1604,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL financial ratios as-of: quick/cash ratio, DSO/DIO/DPO, cash conversion cycle, GMROI, working capital.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlRatios, scoped, "/api/gl/ratios");
       if (!result.ok) return result;
@@ -1618,6 +1635,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL cash-flow statement: begin/end cash, period activity, RECONCILED rollforward, operating/investing/financing, net income, and the largest source/use.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlCashFlow, scoped, "/api/gl/cash-flow");
       if (!result.ok) return result;
@@ -1772,6 +1791,10 @@ export async function runAskTool(
   const tool = BY_NAME[name];
   if (!tool) return { ok: false, error: "Unknown tool" };
   try {
+    if (isAskGlTool(name)) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
+    }
     if (await sessionDemoEnabled()) {
       await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
     }

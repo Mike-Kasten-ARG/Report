@@ -34,6 +34,8 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(tools, /TENANT_REQUEST_PARAM_KEYS/, "inner Ask requests copy inbound tenant selectors");
   assert.match(tools, /PICK_ONE_TENANT/, "single-tenant-only tools surface Pick one tenant");
   assert.match(tools, /alignmentBanner/, "GL tools forward the combined alignment banner");
+  assert.match(tools, /refuseGl/, "Ask GL tools use the shared salesman lock");
+  assert.match(tools, /hasGlAccessFromSalesmanByTenant/);
   const cashFlow = readFileSync(join(ROOT, "app/api/gl/cash-flow/route.ts"), "utf8");
   assert.match(cashFlow, /requireGlRead/);
   assert.match(cashFlow, /alignmentBanner/);
