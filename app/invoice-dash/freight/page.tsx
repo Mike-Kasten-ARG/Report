@@ -15,7 +15,7 @@ import {
   type FreightShipViaRow,
   type FreightSlice,
 } from "../../lib/invoiceDashFreight";
-import { withRowTenant } from "../../lib/combinedChartLabel";
+import { invoiceRowDrill, withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
@@ -394,7 +394,7 @@ export default function InvoiceFreightPage() {
               <RankedDamage
                 rows={eaterBars}
                 onSelect={function (row) {
-                  if (row && row.invoice) go(withRowTenant({ metric: "invoices", invoice: row.invoice }, row));
+                  if (row && row.invoice) go(invoiceRowDrill(row));
                 }}
               />
             </ChartContainer>
@@ -424,7 +424,7 @@ export default function InvoiceFreightPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={eaters}
-                drilldown={(row) => withRowTenant({ metric: "invoices", invoice: row.invoice }, row)}
+                drilldown={(row) => invoiceRowDrill(row)}
               />
             ) : (
               <EmptyFreight title="" />

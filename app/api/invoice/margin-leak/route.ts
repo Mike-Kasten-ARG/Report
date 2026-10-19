@@ -11,9 +11,10 @@ import {
   houseGpRatio,
   marginLeakDashWindows,
   parseMarginLeakCompare,
+  rankMarginLeakInvoices,
   shapeMarginLeakCustomers,
   shapeMarginLeakHouse,
-  shapeMarginLeakInvoices,
+  shapeMarginLeakInvoice,
 } from "../../../lib/invoiceDashMarginLeak";
 
 export const dynamic = "force-dynamic";
@@ -127,6 +128,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.invoice,
           x.inv_date,
           x.cust,
@@ -141,6 +143,7 @@ export async function GET(request: Request) {
           x.gp
         FROM (
           SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.invoice_num), ''), 'Unknown') as invoice,
             TO_CHAR(h.inv_date::date, 'YYYY-MM-DD') as inv_date,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -261,7 +264,14 @@ export async function GET(request: Request) {
       windows: windows,
       formulas: MARGIN_LEAK_FORMULAS,
       house: house,
-      invoices: shapeMarginLeakInvoices(Array.isArray(invoiceRows) ? invoiceRows : []),
+      invoices: rankMarginLeakInvoices(
+        (Array.isArray(invoiceRows) ? invoiceRows : [])
+          .map(function (src: Record<string, unknown>) {
+            const row = shapeMarginLeakInvoice(src);
+            return row ? attachTenantFields(scope, String(src.tenant_tag || ""), row) : null;
+          })
+          .filter(Boolean) as ReturnType<typeof shapeMarginLeakInvoice>[]
+      ),
       customers: shapeMarginLeakCustomers(Array.isArray(customerRows) ? customerRows : []).map(function (row, i) {
         const src = (Array.isArray(customerRows) ? customerRows : [])[i] || {};
         return attachTenantFields(scope, String(src.tenant_tag || ""), row);

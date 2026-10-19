@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
+import { kpiSliceFromRow, mergeArPaidSlices, presentArPaid, type ArPaidSlice } from "../../../lib/arPaidMerge";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
-import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import {
+  querySalesmanScope,
+  requireApiTenantScope,
+  sliceScopeToSingleTenant,
+  type TenantScope,
+} from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
@@ -14,10 +20,25 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
-    const tenantTags = scope.tenantTags;
-    const sm = salesmanByTenantUnnest(scope);
-    const salesmanScope = scope.mode === "combined" ? null : querySalesmanScope(scope);
-    const companyTag = scope.primary.tag;
+    if (scope.mode === "combined" && scope.tenantTags.length > 1) {
+      const parts = await Promise.all(
+        scope.tenantTags.map(function (tag) {
+          return loadPaidSlice(sliceScopeToSingleTenant(scope, tag), request);
+        })
+      );
+      return demoJson(presentArPaid(mergeArPaidSlices(parts), true));
+    }
+    return demoJson(presentArPaid(await loadPaidSlice(scope, request), false));
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+}
+
+async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPaidSlice> {
+  const tenantTags = scope.tenantTags;
+  const sm = salesmanByTenantUnnest(scope);
+  const salesmanScope = querySalesmanScope(scope);
+  const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
       Object.assign({}, parseArQuery(request, "paid", salesmanScope), { companyTag: companyTag })
@@ -130,7 +151,9 @@ export async function GET(request: Request) {
           COALESCE(SUM(amount), 0) as paid,
           COALESCE(SUM(disc_taken), 0) as discount,
           COALESCE(SUM(on_time), 0) as on_time,
-          COALESCE(AVG(days_to_pay) FILTER (WHERE days_to_pay IS NOT NULL), 0) as dpo
+          COALESCE(AVG(days_to_pay) FILTER (WHERE days_to_pay IS NOT NULL), 0) as dpo,
+          COALESCE(SUM(days_to_pay) FILTER (WHERE days_to_pay IS NOT NULL), 0) as dpo_sum,
+          COUNT(*) FILTER (WHERE days_to_pay IS NOT NULL) as dpo_n
         FROM filtered
       `,
       sql`
@@ -356,29 +379,6 @@ export async function GET(request: Request) {
       `,
     ]);
 
-    const k = kpiRows[0] || {};
-    const invoices = num(k.invoices);
-    const onTime = num(k.on_time);
-
-    const monthMap: Record<string, { discounted: number; nonDiscounted: number }> = {};
-    for (let i = 0; i < timelineRows.length; i++) {
-      const row = timelineRows[i];
-      const month = String(row.month || "");
-      if (!month) continue;
-      if (!monthMap[month]) monthMap[month] = { discounted: 0, nonDiscounted: 0 };
-      const invoicesN = num(row.invoices);
-      const pct = invoicesN ? (num(row.on_time) / invoicesN) * 100 : 0;
-      if (String(row.disc_flag || "") === "Discounted Customer") monthMap[month].discounted = pct;
-      else monthMap[month].nonDiscounted = pct;
-    }
-    const timeline = Object.keys(monthMap)
-      .sort()
-      .map((month) => ({
-        month: month,
-        discounted: monthMap[month].discounted,
-        nonDiscounted: monthMap[month].nonDiscounted,
-      }));
-
     const discounts = discountRows
       .map((row: any) => ({ period: String(row.period || ""), value: num(row.discount) }))
       .filter((row: any) => row.period);
@@ -387,37 +387,28 @@ export async function GET(request: Request) {
       .map((row: any) => ({ label: String(row.label || "Unknown"), value: Math.abs(num(row.value)) }))
       .filter((row: any) => row.value > 0);
 
-    const ranked = rankRows.map((row: any) => {
-      const base = {
-        cust: String(row.cust || "Unknown"),
-        name: String(row.name || row.cust || "Unknown"),
-        invoices: num(row.invoices),
-        pct: num(row.pct),
-      };
-      if (scope.mode === "combined") {
-        return Object.assign(base, { tenant: String(row.tenant_tag || "") });
-      }
-      return base;
-    });
-    const byPct = ranked.slice().sort((a, b) => b.pct - a.pct);
+    const ranked = rankRows.map((row: any) => ({
+      cust: String(row.cust || "Unknown"),
+      name: String(row.name || row.cust || "Unknown"),
+      invoices: num(row.invoices),
+      pct: num(row.pct),
+    }));
 
-    return demoJson({
-      kpis: {
-        invoices: invoices,
-        paid: num(k.paid),
-        onTimePct: invoices ? (onTime / invoices) * 100 : 0,
-        discount: num(k.discount),
-        dpo: num(k.dpo),
-      },
-      timeline: timeline,
+    return {
+      tag: scope.primary.tag,
+      kpis: kpiSliceFromRow((kpiRows[0] || {}) as Record<string, unknown>),
+      timeline: timelineRows.map(function (row: any) {
+        return {
+          month: String(row.month || ""),
+          disc_flag: String(row.disc_flag || ""),
+          invoices: num(row.invoices),
+          on_time: num(row.on_time),
+        };
+      }),
       discounts: discounts,
       adjustments: adjustments,
-      topOnTime: byPct.slice(0, 5),
-      bottomOnTime: byPct.slice(-5).reverse(),
+      ranked: ranked,
       customers: labels(customerRows, "label"),
       selectedCustomer: customer || "",
-    });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
-  }
+    };
 }

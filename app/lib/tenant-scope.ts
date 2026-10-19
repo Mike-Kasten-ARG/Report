@@ -709,6 +709,29 @@ export function salesmanPredicateSql(
   );
 }
 
+/** One-tenant single scope with that tenant's salesman list. Combined fan-out uses this. */
+export function sliceScopeToSingleTenant(scope: TenantScope, tag: string): TenantScope {
+  const wanted = str(tag);
+  let tenant: TenantRef | null = null;
+  for (let i = 0; i < scope.tenants.length; i++) {
+    if (scope.tenants[i].tag === wanted || scope.tenants[i].tag.toLowerCase() === wanted.toLowerCase()) {
+      tenant = scope.tenants[i];
+      break;
+    }
+  }
+  if (!tenant) throwEmptyScope();
+  const salesmanByTenant: Record<string, string[] | null> = {};
+  salesmanByTenant[tenant.tag] = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tenant.tag)
+    ? scope.salesmanByTenant[tenant.tag]
+    : null;
+  return buildTenantScope({
+    tenants: [tenant],
+    salesmanByTenant: salesmanByTenant,
+    demo: scope.demo,
+    mode: "single",
+  });
+}
+
 export function buildTenantScope(opts: {
   tenants: TenantRef[];
   salesmanByTenant?: Record<string, string[] | null>;

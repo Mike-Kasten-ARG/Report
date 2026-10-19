@@ -10,8 +10,9 @@ import {
   FREIGHT_SHIPVIA_LIMIT,
   freightDashWindows,
   parseFreightCompare,
+  rankFreightEaters,
   shapeFreightCustomers,
-  shapeFreightEaters,
+  shapeFreightEater,
   shapeFreightHouse,
   shapeFreightShipVias,
 } from "../../../lib/invoiceDashFreight";
@@ -82,6 +83,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.invoice,
           x.inv_date,
           x.cust,
@@ -95,6 +97,7 @@ export async function GET(request: Request) {
           x.sales
         FROM (
           SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.invoice_num), ''), 'Unknown') as invoice,
             TO_CHAR(h.inv_date::date, 'YYYY-MM-DD') as inv_date,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -239,7 +242,14 @@ export async function GET(request: Request) {
       compare: windows.compare,
       windows: windows,
       house: house,
-      eaters: shapeFreightEaters(Array.isArray(eaterRows) ? eaterRows : []),
+      eaters: rankFreightEaters(
+        (Array.isArray(eaterRows) ? eaterRows : [])
+          .map(function (src: Record<string, unknown>) {
+            const row = shapeFreightEater(src);
+            return row ? attachTenantFields(scope, String(src.tenant_tag || ""), row) : null;
+          })
+          .filter(Boolean) as ReturnType<typeof shapeFreightEater>[]
+      ),
       customers: shapeFreightCustomers(Array.isArray(customerRows) ? customerRows : []).map(function (row, i) {
         const src = (Array.isArray(customerRows) ? customerRows : [])[i] || {};
         return attachTenantFields(scope, String(src.tenant_tag || ""), row);

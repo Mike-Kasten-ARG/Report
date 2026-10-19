@@ -91,6 +91,15 @@ export function withRowTenant<T>(
   return Object.assign({}, query, { tenant: tag.toLowerCase() });
 }
 
+/** Freight / margin-leak invoice-row drill. Combined rows stamp tenant= on the URL itself. */
+export function invoiceRowDrill(row: {
+  invoice?: unknown;
+  tenant?: unknown;
+  tenantTag?: unknown;
+} | null | undefined) {
+  return withRowTenant({ metric: "invoices", invoice: String(row && row.invoice != null ? row.invoice : "") }, row);
+}
+
 export function combinedChartLabel(
   row: { tenantTag?: unknown; tenant?: unknown } | null | undefined,
   base: string

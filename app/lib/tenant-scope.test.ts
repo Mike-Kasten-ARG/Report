@@ -28,6 +28,7 @@ import {
   assertRequestTenantParams,
   salesmanPredicateSql,
   salesmanByTenantUnnest,
+  sliceScopeToSingleTenant,
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
   tenantScopeCacheKey,
@@ -262,6 +263,26 @@ test("Demo / forceDemo / Master stay single-tenant", async function () {
   assert.equal(master.mode, "single");
   assert.equal(master.demo, false);
   assert.deepEqual(master.tenantTags, ["cpg"]);
+});
+
+test("sliceScopeToSingleTenant keeps that tenant's salesman list", function () {
+  const combined = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["CT"], bf: null },
+    mode: "combined",
+  });
+  const cpg = sliceScopeToSingleTenant(combined, "cpg");
+  assert.equal(cpg.mode, "single");
+  assert.deepEqual(cpg.tenantTags, ["cpg"]);
+  assert.deepEqual(cpg.salesmanByTenant.cpg, ["CT"]);
+  const packed = salesmanByTenantUnnest(cpg);
+  assert.deepEqual(packed.tags, ["cpg"]);
+  assert.equal(packed.needed, true);
+  assert.deepEqual(packed.codesCsv, ["CT"]);
+  const bf = sliceScopeToSingleTenant(combined, "bf");
+  assert.deepEqual(bf.tenantTags, ["bf"]);
+  assert.equal(bf.salesmanByTenant.bf, null);
+  assert.equal(salesmanByTenantUnnest(bf).needed, false);
 });
 
 test("requireSingleTenantScope returns 400 Pick one tenant in combined mode", function () {

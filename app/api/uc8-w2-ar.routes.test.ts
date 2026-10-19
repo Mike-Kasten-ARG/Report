@@ -184,6 +184,20 @@ function rowsForSql(sqlText: string, values: unknown[]) {
     }
     return rows;
   }
+  if (/as paid/.test(sqlText) && /nte_accounting_invoice_paid/.test(sqlText)) {
+    const kpi = kpiForTags(scoped.length ? scoped : ["cpg"]);
+    return [
+      {
+        invoices: kpi.invoices,
+        paid: kpi.balance,
+        discount: 0,
+        on_time: kpi.invoices,
+        dpo: 4,
+        dpo_sum: 4 * kpi.invoices,
+        dpo_n: kpi.invoices,
+      },
+    ];
+  }
   if (/row_count/.test(sqlText)) {
     const kpi = kpiForTags(scoped.length ? scoped : ["cpg"]);
     return [{ row_count: kpi.invoices, revenue: kpi.balance, gp: 0 }];
@@ -326,9 +340,12 @@ test("combined AR/AP totals equal the sum of each single-tenant scope", async fu
   const paidCpg = await invoke("arPaid", routeRequest("/api/ar/paid", "tenant=cpg"));
   const paidBf = await invoke("arPaid", routeRequest("/api/ar/paid", "tenant=bf"));
   const paidAll = await invoke("arPaid", routeRequest("/api/ar/paid"));
-  assert.equal(paidAll.status, 200, "combined ar-paid");
-  assert.equal(Number(paidAll.body.kpis.balance ?? paidAll.body.kpis.paid ?? 0) >= 0, true);
-  assert.ok(paidCpg.status < 500 && paidBf.status < 500);
+  assert.equal(paidAll.status, 200, "combined ar-paid " + JSON.stringify(paidAll.body));
+  assert.equal(paidCpg.status, 200, "cpg ar-paid");
+  assert.equal(paidBf.status, 200, "bf ar-paid");
+  assert.equal(Number(paidAll.body.kpis.paid), Number(paidCpg.body.kpis.paid) + Number(paidBf.body.kpis.paid));
+  assert.equal(Number(paidAll.body.kpis.invoices), Number(paidCpg.body.kpis.invoices) + Number(paidBf.body.kpis.invoices));
+  assert.equal(Number(paidAll.body.kpis.discount), Number(paidCpg.body.kpis.discount) + Number(paidBf.body.kpis.discount));
 
   const apPaidCpg = await invoke("apPaid", routeRequest("/api/ap/paid", "tenant=cpg"));
   const apPaidAll = await invoke("apPaid", routeRequest("/api/ap/paid"));
@@ -687,6 +704,41 @@ test("over-promise filters (tenant, cust) and keeps shared cust# as two keys", f
   assert.deepEqual(tags, ["bf", "cpg"]);
   assert.equal(keys[0].cust, "1001");
   assert.equal(keys[1].cust, "1001");
+});
+
+test("combined ar/paid runs the single-tenant query per tag and binds that tenant's salesman scope", async function () {
+  salesmanRows = [
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+    { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
+  ];
+  useSession(combinedUser({ userType: "salesman", slsmanCodes: ["CT"] }));
+  const paid = await invoke("arPaid", routeRequest("/api/ar/paid"));
+  assert.equal(paid.status, 200, JSON.stringify(paid.body));
+  const paidQueries = sqlCalls.filter(function (call) {
+    return call.strings.join("").indexOf("nte_accounting_invoice_paid") >= 0;
+  });
+  assert.ok(paidQueries.length >= 2, "expected per-tenant invoice_paid queries, got " + paidQueries.length);
+  const tagSets = paidQueries.map(function (call) {
+    return tagsFromValues(call.values);
+  });
+  for (let i = 0; i < tagSets.length; i++) {
+    assert.equal(tagSets[i].length, 1, "combined paid query must bind one tenant: " + JSON.stringify(tagSets[i]));
+  }
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < tagSets.length; i++) seen[tagSets[i][0]] = true;
+  assert.equal(seen.cpg, true);
+  assert.equal(seen.bf, true);
+  const cpgCall = paidQueries.find(function (call) {
+    return tagsFromValues(call.values)[0] === "cpg";
+  });
+  assert.ok(cpgCall);
+  const cpgBound = (cpgCall!.values || [])
+    .map(function (value) {
+      return Array.isArray(value) ? value.join(",") : String(value);
+    })
+    .join("|");
+  assert.match(cpgBound, /CT/);
+  assert.match(cpgCall!.strings.join(""), /unnest\(/);
 });
 
 test("salesman-restricted combined AR KPIs bind unnest on every open_ar / invoice_paid / payments_ar query", async function () {

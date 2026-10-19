@@ -14,7 +14,7 @@ import {
   type MarginLeakInvoiceRow,
   type MarginLeakSlice,
 } from "../../lib/invoiceDashMarginLeak";
-import { withRowTenant } from "../../lib/combinedChartLabel";
+import { invoiceRowDrill, withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
@@ -428,7 +428,7 @@ export default function InvoiceMarginLeakPage() {
             <RankedLeak
               rows={invoiceBars}
               onSelect={function (row) {
-                if (row && row.invoice) go(withRowTenant({ metric: "invoices", invoice: row.invoice }, row));
+                if (row && row.invoice) go(invoiceRowDrill(row));
               }}
             />
           </ChartContainer>
@@ -450,7 +450,7 @@ export default function InvoiceMarginLeakPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={invoices}
-                drilldown={(row) => withRowTenant({ metric: "invoices", invoice: row.invoice }, row)}
+                drilldown={(row) => invoiceRowDrill(row)}
               />
             ) : (
               <EmptyLeak title="" />
