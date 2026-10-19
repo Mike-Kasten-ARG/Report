@@ -81,6 +81,7 @@ test("locked dashboard never returns company totals or names", function () {
   const locked = applyLockedMomDashboard(payload);
   assert.equal(locked.access, "locked");
   assert.equal(locked.lockReason, MOM_LOCKED_REASON);
+  assert.equal(locked.canBackfill, false);
   const body = JSON.stringify(locked);
   assert.equal(body.indexOf(COMPANY_CUSTOMER), -1);
   assert.equal(body.indexOf("999999"), -1);
@@ -101,6 +102,7 @@ test("rep-scoped AR current month uses live customers and totals; history locks"
   });
   const scoped = applyRepScopedArDashboard({ payload: payload, liveKpis: liveKpis() });
   assert.equal(scoped.access, "rep_scoped");
+  assert.equal(scoped.canBackfill, false);
   assert.equal(scoped.selected && scoped.selected.kpis.highlights[0].name, OWN_CUSTOMER);
   assert.equal(scoped.selected && scoped.selected.kpis.cards[0].value, 1200);
   assert.equal(scoped.prior && scoped.prior.kpis.cards[0].value, null);

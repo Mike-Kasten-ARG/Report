@@ -4,6 +4,7 @@ export { buildMomPreviewSvg } from "./preview";
 export { captureTenantSection, runScheduledMomSnapshots } from "./run";
 export { dashboardPayload } from "./payload";
 export {
+  MOM_CAPTURE_FORBIDDEN,
   MOM_LOCKED_REASON,
   applyMomReadScope,
   momSectionCanRepScope,

@@ -124,7 +124,9 @@ test("MoM GET snapshots apply the same salesman lock as AR Open", function () {
   assert.match(get, /applyMomReadScope/);
   assert.match(scope, /querySalesmanScope/);
   assert.match(scope, /salesmanScopeForMomRead/);
-  assert.equal(post.indexOf("applyMomReadScope"), -1, "POST/writes must stay company-level as on main");
+  assert.match(post, /salesmanScopeIsForced/);
+  assert.match(post, /MOM_CAPTURE_FORBIDDEN/);
+  assert.match(post, /status: 403/);
   assert.match(post, /dashboardPayload\(/);
 });
 

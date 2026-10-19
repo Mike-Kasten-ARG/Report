@@ -177,7 +177,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               })}
             </select>
           </label>
-          {data && data.canBackfill ? (
+          {data && data.canBackfill && !data.access ? (
             <button
               type="button"
               onClick={backfill}

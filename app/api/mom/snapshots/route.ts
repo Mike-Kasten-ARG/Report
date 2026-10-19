@@ -6,7 +6,12 @@ import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
 import { dashboardPayload } from "../../../lib/mom/payload";
 import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
-import { applyMomReadScope } from "../../../lib/mom/scope";
+import {
+  MOM_CAPTURE_FORBIDDEN,
+  applyMomReadScope,
+  salesmanScopeForMomRead,
+  salesmanScopeIsForced,
+} from "../../../lib/mom/scope";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 
@@ -57,11 +62,16 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
       }
       return NextResponse.json({
-        ...dashboardPayload({
+        ...(await applyMomReadScope({
+          request: request,
+          tenant: tenant,
           section: section,
-          snapshots: [],
-          selectedMonth: month,
-        }),
+          payload: dashboardPayload({
+            section: section,
+            snapshots: [],
+            selectedMonth: month,
+          }),
+        })),
         dbError: momDbSetupError(e),
       });
     }
@@ -88,6 +98,10 @@ export async function POST(request: Request) {
     const tabId = tabIdForMomSection(section);
     if (!canAccessTab({ isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs }, tabId)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    const salesmanScope = await salesmanScopeForMomRead(tenant);
+    if (salesmanScopeIsForced(salesmanScope)) {
+      return NextResponse.json({ error: MOM_CAPTURE_FORBIDDEN, locked: true }, { status: 403 });
     }
     const monthKey = currentMonthKey();
     const result = await captureTenantSection({

@@ -24,6 +24,7 @@ const CPG = { id: CPG_ID, tag: "cpg", name: "CPG" };
 const BF = { id: BF_ID, tag: "bf", name: "BF" };
 
 const MOM_LOCKED_REASON = "Not available for your access level";
+const MOM_CAPTURE_FORBIDDEN = "Snapshot capture isn't available for your access level";
 const FOREIGN_CUSTOMER = "Other Rep Customer";
 const OWN_CUSTOMER = "My Book Customer";
 const FOREIGN_VENDOR = "Acme Vendor Co";
@@ -34,6 +35,7 @@ const OWN_AR_OVERDUE = 400;
 
 const sessionBox: { current: { user: Record<string, unknown> } | null } = { current: null };
 const sqlCalls: SqlCall[] = [];
+let emptySnapshots = false;
 let salesmanRows: Array<{
   userId: string;
   tenantId: string;
@@ -106,7 +108,11 @@ function rowsForSql(sqlText: string) {
     const row = snapshotRow("ar", current, companyArKpis());
     return [{ preview_svg: row.preview_svg }];
   }
+  if (/INSERT INTO public\.mom_snapshots/.test(sqlText)) {
+    return [];
+  }
   if (/FROM public\.mom_snapshots/.test(sqlText) && /month_key/.test(sqlText)) {
+    if (emptySnapshots) return [];
     const current = currentMonthKey();
     const prior = priorMonthKey(current);
     const lastSection = findLastSectionBinding();
@@ -284,6 +290,7 @@ function useRestrictedRep() {
   installReaders();
   resetRequestSalesmanScopeForTests();
   sqlCalls.length = 0;
+  emptySnapshots = false;
 }
 
 function useUnrestrictedAdmin() {
@@ -295,6 +302,7 @@ function useUnrestrictedAdmin() {
   installReaders();
   resetRequestSalesmanScopeForTests();
   sqlCalls.length = 0;
+  emptySnapshots = false;
 }
 
 async function invoke(handler: Handler | undefined, request: Request) {
@@ -328,6 +336,7 @@ test("restricted salesman AR MoM GET returns only that rep's customers and total
   assert.equal(highlights.length, 1);
   assert.equal(highlights[0].name, OWN_CUSTOMER);
   assert.equal(body.access, "rep_scoped");
+  assert.equal(body.canBackfill, false);
   if (body.prior) {
     assert.equal(body.prior.kpis.cards[0].value, null);
     assert.equal(body.prior.kpis.highlights.length, 0);
@@ -346,6 +355,7 @@ test("restricted salesman AP MoM GET locks tiles and omits company numbers", asy
   assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1);
   assert.equal(body.access, "locked");
   assert.equal(body.lockReason, MOM_LOCKED_REASON);
+  assert.equal(body.canBackfill, false);
   const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
   assert.ok(cards.length > 0, "locked tiles should keep labels");
   for (let i = 0; i < cards.length; i++) {
@@ -364,6 +374,7 @@ test("restricted salesman Inventory MoM GET is locked with no company data", asy
   assert.equal(dump.indexOf(FOREIGN_VENDOR), -1);
   assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1);
   assert.equal((res.body as any).access, "locked");
+  assert.equal((res.body as any).canBackfill, false);
 });
 
 test("unrestricted st_cpg AR MoM GET is unchanged company snapshot", async function () {
@@ -455,4 +466,80 @@ test("unrestricted admin AR preview GET still returns the stored snapshot SVG", 
   const svg = String(res.body);
   assert.ok(svg.indexOf(FOREIGN_CUSTOMER) >= 0);
   assert.ok(svg.indexOf(String(COMPANY_AR_BALANCE)) >= 0);
+});
+
+function sawMomInsert(calls: SqlCall[]) {
+  for (let i = 0; i < calls.length; i++) {
+    if (/INSERT INTO public\.mom_snapshots/.test(calls[i].strings.join(""))) return true;
+  }
+  return false;
+}
+
+test("restricted salesman POST capture is 403 and does not write a company snapshot", async function () {
+  useRestrictedRep();
+  const res = await invoke(
+    handlers.post,
+    routeRequest("/api/mom/snapshots", "section=ar", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ section: "ar" }),
+    })
+  );
+  assert.equal(res.status, 403);
+  const body = res.body as any;
+  assert.equal(body.error, MOM_CAPTURE_FORBIDDEN);
+  assert.equal(body.locked, true);
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1);
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1);
+  assert.equal(sawMomInsert(sqlCalls), false, "restricted capture must not INSERT mom_snapshots");
+});
+
+test("restricted salesman AP POST capture is 403", async function () {
+  useRestrictedRep();
+  const res = await invoke(
+    handlers.post,
+    routeRequest("/api/mom/snapshots", "section=ap", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ section: "ap" }),
+    })
+  );
+  assert.equal(res.status, 403);
+  assert.equal((res.body as any).error, MOM_CAPTURE_FORBIDDEN);
+  assert.equal(sawMomInsert(sqlCalls), false);
+});
+
+test("unrestricted st_cpg POST capture is not 403", async function () {
+  useUnrestrictedAdmin();
+  const res = await invoke(
+    handlers.post,
+    routeRequest("/api/mom/snapshots", "section=ar", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ section: "ar" }),
+    })
+  );
+  assert.notEqual(res.status, 403, JSON.stringify(res.body));
+});
+
+test("restricted GET with no stored snapshots still hides capture (prod-empty)", async function () {
+  useRestrictedRep();
+  emptySnapshots = true;
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ar"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  assert.equal(body.canBackfill, false);
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1);
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1);
+});
+
+test("fixture snapshots include other-rep customers so GET must filter or lock them", async function () {
+  const ar = companyArKpis();
+  const ap = companyApKpis();
+  assert.equal(ar.highlights[0].name, FOREIGN_CUSTOMER);
+  assert.equal(ar.cards[0].value, COMPANY_AR_BALANCE);
+  assert.equal(ap.highlights[0].name, FOREIGN_VENDOR);
+  assert.ok(ar.highlights[0].name !== OWN_CUSTOMER);
 });

@@ -4,7 +4,8 @@
  *
  * AR can be recomputed from the live AR Open / Paid salesman lock.
  * AP and Inventory have no customer/salesman dimension → lock the tiles.
- * POST / cron capture is unchanged (company-level freeze).
+ * Restricted reps cannot capture: GET canBackfill is false and POST is 403.
+ * Unrestricted / admin POST stays company-level as on main.
  */
 
 import type { SessionTenant } from "../auth/sessionTenant";
@@ -21,6 +22,7 @@ import type {
 } from "./types";
 
 export const MOM_LOCKED_REASON = "Not available for your access level";
+export const MOM_CAPTURE_FORBIDDEN = "Snapshot capture isn't available for your access level";
 
 export type MomDashboardPayload = ReturnType<typeof dashboardPayload> & {
   access?: "rep_scoped" | "locked";
@@ -106,7 +108,7 @@ export function applyLockedMomDashboard(payload: MomDashboardPayload): MomDashbo
     selected: payload.selected ? lockMomSnapshot(payload.selected) : null,
     prior: payload.prior ? lockMomSnapshot(payload.prior) : null,
     trend: lockTrend(payload.trend),
-    canBackfill: payload.canBackfill,
+    canBackfill: false,
     access: "locked",
     lockReason: MOM_LOCKED_REASON,
   };
@@ -175,7 +177,7 @@ export function applyRepScopedArDashboard(opts: {
     selected: scopeSnap(payload.selected),
     prior: payload.prior ? lockMomSnapshot(payload.prior) : null,
     trend: trend,
-    canBackfill: payload.canBackfill,
+    canBackfill: false,
     access: "rep_scoped",
   };
 }
