@@ -203,6 +203,7 @@ test("login/continue with no tenant goes to select-tenant and does not loop", fu
   assert.equal(loginContinueGate({ userId: "u1" }), "/login/select-tenant");
   assert.equal(loginContinueGate({ userId: "u1", tenantId: "" }), "/login/select-tenant");
   assert.equal(loginContinueGate({ userId: "u1", tenantId: TENANT }), null);
+  assert.equal(loginContinueGate({ userId: "u1", tenantSelection: "all" }), null);
   assert.notEqual(loginContinueGate({ userId: "u1" }), "/login/continue");
 });
 

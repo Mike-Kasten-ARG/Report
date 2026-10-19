@@ -30,6 +30,6 @@ export function useApQuery() {
     terms,
     payStatus,
     suffix: querySuffix(params, base.tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, base.tenantId),
   };
 }

@@ -478,9 +478,22 @@ export async function parseYearMonthForApi(
   request: Request,
   now: Date | undefined,
   scope: SalesmanScope | null | undefined,
-  companyTag: string | null
+  companyTag: string | null,
+  tenantScope?: { mode?: string } | null
 ) {
-  return applyDemoProductLineDecode(parseYearMonth(request, now, scope), companyTag);
+  const parsed = await applyDemoProductLineDecode(parseYearMonth(request, now, scope), companyTag);
+  if (tenantScope && tenantScope.mode === "combined") {
+    return Object.assign({}, parsed, { salesman: null, salesmen: [] });
+  }
+  try {
+    const salesmanParam = String(new URL(request.url).searchParams.get("salesman") || "");
+    if (salesmanParam.indexOf(":") >= 0) {
+      return Object.assign({}, parsed, { salesman: null, salesmen: [] });
+    }
+  } catch {
+    /* ignore */
+  }
+  return parsed;
 }
 
 export async function resolveDemoWriterFilter(

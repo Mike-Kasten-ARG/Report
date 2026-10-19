@@ -276,7 +276,7 @@ export async function loadUserSalesmanScopes(userId: string): Promise<UserSalesm
   const uid = str(userId);
   if (!uid) return [];
   const ok = await ensureUserSalesmanScopeSchema();
-  if (!ok) return [];
+  if (!ok) throw new SalesmanScopeUnavailableError("scope_table");
   const sql = scopeSql();
   try {
     const rows = await sql`
@@ -292,7 +292,10 @@ export async function loadUserSalesmanScopes(userId: string): Promise<UserSalesm
     }
     return out;
   } catch (e: unknown) {
-    if (isMissingRelation(e) || isPermissionError(e)) return [];
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      markEnsureFailed();
+      throw new SalesmanScopeUnavailableError("scope_table", e);
+    }
     throw e;
   }
 }

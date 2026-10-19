@@ -74,6 +74,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     month: opts.month,
     salesman: opts.salesman,
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   const customer = text(opts.customer);
   const incomingCustomer = incomingRequestLabels(opts.request, ["customer", "cust"]);

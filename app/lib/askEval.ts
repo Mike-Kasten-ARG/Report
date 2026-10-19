@@ -270,7 +270,8 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_executive_overview");
   }
 
-  if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_invoice_kpis");
+  if (/\bytd\b/.test(q) && /\bmtd\b/.test(q)) addTool(hits, "get_executive_overview");
+  if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_executive_overview");
   if (!hits.length) addTool(hits, "get_executive_overview");
   return hits.slice(0, 4);
 }

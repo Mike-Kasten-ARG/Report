@@ -1,12 +1,20 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { sidebarFooterTenantLabel, tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLabel } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
 
-export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
+export default function SidebarAuth({
+  collapsed,
+  selectedTenantId,
+  tenants,
+}: {
+  collapsed: boolean;
+  selectedTenantId?: string | null;
+  tenants?: Array<{ id?: string | null; name?: string | null; companyTag?: string | null; displayLabel?: string | null }> | null;
+}) {
   const { data, status } = useSession();
   useDashCacheSession();
   const { enabled: demoMode } = useDemoMode();
@@ -14,7 +22,14 @@ export default function SidebarAuth({ collapsed }: { collapsed: boolean }) {
 
   if (status !== "authenticated" || !user) return null;
 
-  const tenantLabel = overlayTenantLabel(demoMode, tenantLabelFromSession(user));
+  const tenantLabel = overlayTenantLabel(
+    demoMode,
+    sidebarFooterTenantLabel({
+      selectedTenantId: selectedTenantId,
+      tenants: tenants,
+      sessionLabel: tenantLabelFromSession(user),
+    })
+  );
 
   return (
     <div className="p-4 border-t border-m-border shrink-0 space-y-2.5">

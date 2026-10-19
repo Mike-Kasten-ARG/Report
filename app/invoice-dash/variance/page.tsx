@@ -32,6 +32,10 @@ function compactMoney(n: number) {
   return formatMoney(n, { compact: true, empty: "$0" });
 }
 
+function varianceRowKey(row: InvoiceVarianceRow) {
+  return row.tenantTag ? String(row.tenantTag) + "|" + row.id : row.id;
+}
+
 function Pill({
   active,
   label,
@@ -245,13 +249,15 @@ export default function InvoiceVariancePage() {
   }
 
   function toggleRow(row: InvoiceVarianceRow) {
-    if (openId === row.id) {
+    const key = varianceRowKey(row);
+    if (openId === key) {
       setOpenId(null);
       return;
     }
-    setOpenId(row.id);
-    if (breakdowns[row.id]) return;
+    setOpenId(key);
+    if (breakdowns[key]) return;
     const join = query.suffix ? "&" : "?";
+    const tenantQ = by === "customer" && row.tenantTag ? "&tenantTag=" + encodeURIComponent(row.tenantTag) : "";
     fetch(
       "/api/invoice/variance/breakdown" +
         query.suffix +
@@ -261,7 +267,8 @@ export default function InvoiceVariancePage() {
         "&by=" +
         by +
         "&id=" +
-        encodeURIComponent(row.id)
+        encodeURIComponent(row.id) +
+        tenantQ
     )
       .then(function (r) {
         return r.json();
@@ -269,9 +276,9 @@ export default function InvoiceVariancePage() {
       .then(function (d) {
         setBreakdowns(function (prev) {
           const next = Object.assign({}, prev);
-          if (d && d.error) next[row.id] = { error: String(d.error) };
+          if (d && d.error) next[key] = { error: String(d.error) };
           else {
-            next[row.id] = {
+            next[key] = {
               products: Array.isArray(d.products) ? d.products : [],
               productLines: Array.isArray(d.productLines) ? d.productLines : [],
             };
@@ -282,7 +289,7 @@ export default function InvoiceVariancePage() {
       .catch(function (err) {
         setBreakdowns(function (prev) {
           const next = Object.assign({}, prev);
-          next[row.id] = { error: err && err.message ? err.message : "Breakdown failed" };
+          next[key] = { error: err && err.message ? err.message : "Breakdown failed" };
           return next;
         });
       });
@@ -420,11 +427,12 @@ export default function InvoiceVariancePage() {
                 </tr>
               ) : null}
               {sorted.map(function (row) {
-                const open = openId === row.id;
-                const breakdown = breakdowns[row.id];
+                const rowKey = varianceRowKey(row);
+                const open = openId === rowKey;
+                const breakdown = breakdowns[rowKey];
                 return (
                   <VarianceBody
-                    key={row.id}
+                    key={rowKey}
                     row={row}
                     open={open}
                     breakdown={breakdown}
@@ -497,6 +505,7 @@ function VarianceBody({
           <Link href={entityHref} className="text-white hover:text-m-accent">
             {row.name}
           </Link>
+          {row.tenant ? <span className="ml-2 text-[10px] text-m-text-muted">{row.tenant}</span> : null}
           {row.down ? <span className="ml-2 text-[10px] uppercase tracking-wide text-red-400">Down</span> : null}
           {row.down ? (
             <WhyDownChip

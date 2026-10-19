@@ -12,6 +12,7 @@ import {
   TableSkeleton,
 } from "../DashLoadStates";
 import { UiEmpty, UiError } from "../UiStates";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 
 export function money(n: any) {
   return formatMoneyCompact(n);
@@ -178,7 +179,19 @@ export function Mikes360SliceGate({
   return children;
 }
 
+export function Mikes360PickOneTenant() {
+  return (
+    <div className="rounded-lg border border-m-border bg-m-card p-4" data-testid="mikes360-pick-one-tenant">
+      <p className="text-sm font-medium text-white">Pick one tenant</p>
+      <p className="mt-1 text-sm text-m-text-muted">
+        This view is per tenant. Choose one company in the sidebar instead of All my tenants.
+      </p>
+    </div>
+  );
+}
+
 export function Mikes360Error({ title, error }: { title: string; error: string }) {
+  if (isPickOneTenantError(error)) return <Mikes360PickOneTenant />;
   return <UiError title={title} error={error} />;
 }
 
@@ -191,6 +204,7 @@ export function Mikes360Retry({
   error?: string | null;
   onRetry: () => void;
 }) {
+  if (isPickOneTenantError(error)) return <Mikes360PickOneTenant />;
   return (
     <div className="rounded-lg border border-red-400/40 bg-red-500/10 p-4" role="alert" data-testid="mikes360-retry">
       <p className="text-sm font-medium text-red-200">Couldn&apos;t load{label ? " " + label : ""} — Retry</p>

@@ -37,6 +37,6 @@ export function usePurchasingQuery() {
     po,
     tenantId: base.tenantId,
     suffix: querySuffix(params, base.tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, base.tenantId),
   };
 }

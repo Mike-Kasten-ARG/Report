@@ -7,7 +7,13 @@ function setParam(params, key, value) {
   params.set(key, text);
 }
 
-/** Keep year / month / salesman / branch / productLine / priceGroup (and entity ids when present) on links into other dashes. */
+function tenantToken(filters, extra) {
+  const extraTenant = extra && (extra.tenant || extra.tenantId || extra.companyTag);
+  const filterTenant = filters && (filters.tenant || filters.tenantId || filters.companyTag);
+  return extraTenant || filterTenant;
+}
+
+/** Keep year / month / salesman / branch / productLine / priceGroup / tenant (and entity ids when present) on links into other dashes. */
 export function dashHref(path, filters, extra) {
   const params = new URLSearchParams();
   if (filters) {
@@ -21,6 +27,7 @@ export function dashHref(path, filters, extra) {
     setParam(params, "vendor", filters.vendor);
     setParam(params, "product", filters.product);
   }
+  setParam(params, "tenant", tenantToken(filters, extra));
   if (extra) {
     const keys = Object.keys(extra);
     for (let i = 0; i < keys.length; i++) setParam(params, keys[i], extra[keys[i]]);

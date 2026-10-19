@@ -81,6 +81,7 @@ export function loginGateRedirect(opts: {
   method?: string;
   loggedIn: boolean;
   tenantId?: string | null;
+  tenantSelection?: string | null;
   signedOut: boolean;
 }): string | null {
   const path = String(opts.path || "");
@@ -91,7 +92,10 @@ export function loginGateRedirect(opts: {
   }
   if (method !== "GET") return null;
   if (opts.signedOut) return null;
-  if (opts.loggedIn && String(opts.tenantId || "").trim()) return "/";
+  const selection = String(opts.tenantSelection || "")
+    .trim()
+    .toLowerCase();
+  if (opts.loggedIn && (String(opts.tenantId || "").trim() || selection === "all")) return "/";
   if (opts.loggedIn) return "/login/select-tenant";
   return null;
 }

@@ -59,6 +59,7 @@ export type DrilldownQuery = {
   to?: string;
   page?: string | number;
   po?: string;
+  tenant?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;

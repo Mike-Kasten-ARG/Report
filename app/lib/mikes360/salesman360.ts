@@ -97,6 +97,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     month: opts.month,
     salesman: "",
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   if (selected && selected !== "all" && isDemoSalesmanDisplayName(selected)) {
     const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
@@ -108,6 +109,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
     month: opts.month,
     salesman: selected && selected !== "all" ? selected : "",
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
 
   if (!filters.salesman) {

@@ -16,6 +16,8 @@ import {
   type GlBudgetScope,
   type GlBudgetVersionKind,
 } from "../../lib/glBudget/prefs";
+import { PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
+import { useGlQuery } from "../../lib/useGlQuery";
 
 type BudgetRow = {
   id: string;
@@ -43,6 +45,7 @@ const emptyCatalog: BudgetScopeCatalog = {
 };
 
 export default function GlBudgetsPage() {
+  const query = useGlQuery();
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [catalog, setCatalog] = useState<BudgetScopeCatalog>(emptyCatalog);
   const [customer, setCustomer] = useState("");
@@ -58,10 +61,16 @@ export default function GlBudgetsPage() {
   const [saving, setSaving] = useState(false);
 
   async function reload() {
-    const res = await fetch("/api/gl/budgets");
+    const res = await fetch("/api/gl/budgets" + (query.suffix || ""));
     const data = await res.json();
     if (data && data.dbError) setError(String(data.dbError));
-    if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
+    if (!res.ok && !Array.isArray(data.budgets)) {
+      const msg = String(data.error || "Failed to load budgets");
+      if (msg === PICK_ONE_TENANT && query.tenantId) {
+        throw new Error("Failed to load budgets");
+      }
+      throw new Error(msg);
+    }
     setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
     setPrefsReady(data.prefsReady !== false);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
@@ -81,15 +90,19 @@ export default function GlBudgetsPage() {
     }
   }
 
-  useEffect(function () {
-    reload()
-      .catch(function (e) {
-        setError(e && e.message ? String(e.message) : "Failed to load budgets");
-      })
-      .finally(function () {
-        setLoading(false);
-      });
-  }, []);
+  useEffect(
+    function () {
+      setLoading(true);
+      reload()
+        .catch(function (e) {
+          setError(e && e.message ? String(e.message) : "Failed to load budgets");
+        })
+        .finally(function () {
+          setLoading(false);
+        });
+    },
+    [query.suffix]
+  );
 
   const companyLabel = useMemo(
     function () {
@@ -105,7 +118,7 @@ export default function GlBudgetsPage() {
     setNotice(null);
     setSaving(true);
     try {
-      const res = await fetch("/api/gl/budgets", {
+      const res = await fetch("/api/gl/budgets" + (query.suffix || ""), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

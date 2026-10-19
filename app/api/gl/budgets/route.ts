@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   try {
     const companyTag = scoped.tenant.tenantCompanyTag;
@@ -79,7 +79,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   try {
     const body = await request.json().catch(function () {
