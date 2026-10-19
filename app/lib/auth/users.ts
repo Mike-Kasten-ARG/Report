@@ -247,19 +247,17 @@ export async function findActiveTenantById(tenantId: string) {
 
 /**
  * JWT / session tenant check. Unit tests without DATABASE_URL keep the token
- * tenant unless setFindActiveTenantByIdForTests overrides it.
+ * tenant (so mocked getSql harnesses are not treated as a deleted tenant)
+ * unless setFindActiveTenantByIdForTests overrides it.
  */
 export async function lookupActiveSessionTenant(tenantId: string): Promise<TenantRow | null> {
-  try {
-    return await findActiveTenantById(tenantId);
-  } catch (e: unknown) {
-    const id = str(tenantId);
-    if (!id) return null;
-    if (!process.env.DATABASE_URL) {
-      return { id: id, name: id, slug: null, company_tag: id, active: true };
-    }
-    throw e;
+  const id = str(tenantId);
+  if (!id) return null;
+  if (findActiveTenantByIdForTests) return findActiveTenantByIdForTests(id);
+  if (!process.env.DATABASE_URL) {
+    return { id: id, name: id, slug: null, company_tag: id, active: true };
   }
+  return findActiveTenantById(id);
 }
 
 export async function userCanActivateTenant(opts: {
