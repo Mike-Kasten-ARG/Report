@@ -13,6 +13,13 @@ export const PRODUCT_ACCESS_SETUP_ERROR =
 type EnsureState = "unknown" | "ok" | "missing";
 
 let ensureState: EnsureState = "unknown";
+let loadAllowedProductIdsForTests: ((tenantId: string) => Promise<ProductAccessId[]>) | null = null;
+
+export function setLoadAllowedProductIdsForTests(
+  loader: ((tenantId: string) => Promise<ProductAccessId[]>) | null
+) {
+  loadAllowedProductIdsForTests = loader;
+}
 
 function isPermissionError(e: unknown) {
   const msg = String(e && typeof e === "object" && "message" in e ? (e as { message?: string }).message : e || "").toLowerCase();
@@ -153,6 +160,7 @@ export async function loadTenantProductFlags(tenantId: string): Promise<TenantPr
 export async function loadAllowedProductIds(tenantId: string | null | undefined): Promise<ProductAccessId[]> {
   const id = str(tenantId);
   if (!id) return flagsToProductIds(DEFAULT_TENANT_PRODUCT_FLAGS);
+  if (loadAllowedProductIdsForTests) return loadAllowedProductIdsForTests(id);
   const flags = await loadTenantProductFlags(id);
   return flagsToProductIds(flags);
 }

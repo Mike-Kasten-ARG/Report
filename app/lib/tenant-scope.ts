@@ -42,7 +42,7 @@ import {
   sessionAllowsDemoProducts,
   sessionAllowsMaster,
 } from "./auth/productAccess";
-import { loadAllowedProductIds } from "./auth/productAccessStore";
+import { loadAllowedProductIds, setLoadAllowedProductIdsForTests } from "./auth/productAccessStore";
 import {
   UNRESTRICTED_SALESMAN_SCOPE,
   codeInList,
@@ -164,12 +164,17 @@ export function setTenantScopeReadersForTests(
   salesmanCatalogLoaderForTests = readers && readers.salesmanCatalog ? readers.salesmanCatalog : null;
   if (!readers) {
     productAccessLoaderForTests = null;
+    setLoadAllowedProductIdsForTests(null);
   } else if (readers.productAccess) {
     productAccessLoaderForTests = readers.productAccess;
+    setLoadAllowedProductIdsForTests(readers.productAccess);
   } else {
     productAccessLoaderForTests = async function () {
       return defaultProductIds();
     };
+    setLoadAllowedProductIdsForTests(async function () {
+      return defaultProductIds();
+    });
   }
 }
 
