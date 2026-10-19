@@ -15,6 +15,7 @@ import {
   INTERNAL_BRIEF_COMPANY_TAG_HEADER,
   INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER,
   INTERNAL_BRIEF_SECRET_HEADER,
+  OWNER_LACKS_ACCESS,
   encodeInternalBriefSalesmanScope,
   internalBriefActorForOwner,
   internalBriefActorFromScope,
@@ -155,8 +156,14 @@ test("requireApiTenantTab skips tab checks on internal requests (tenant is null)
 });
 
 test("internalBriefActorForOwner fails closed when user or tenant is missing", async function () {
-  assert.deepEqual(await internalBriefActorForOwner({ userId: "", tenantId: "t1" }), FAIL_CLOSED_INTERNAL_BRIEF_ACTOR);
-  assert.deepEqual(await internalBriefActorForOwner({ userId: "u1", tenantId: "" }), FAIL_CLOSED_INTERNAL_BRIEF_ACTOR);
+  assert.deepEqual(await internalBriefActorForOwner({ userId: "", tenantId: "t1" }), {
+    ok: false,
+    error: OWNER_LACKS_ACCESS,
+  });
+  assert.deepEqual(await internalBriefActorForOwner({ userId: "u1", tenantId: "" }), {
+    ok: false,
+    error: OWNER_LACKS_ACCESS,
+  });
 });
 
 test("internalBriefActorFromScope never upgrades to company-level / isMaster by default", function () {
@@ -223,13 +230,16 @@ test("every internalBriefRequest caller carries salesman actor (user vs company-
   assert.match(askSend, /requireApiTenant\(toolRequest\)/);
   assert.match(askSend, /getOwnedAskScheduleJob\(opts\.userId, opts\.scheduleId\)/);
   assert.match(askSend, /internalBriefActorForOwner\(\{ userId: job\.userId, tenantId: job\.tenantId \}\)/);
+  assert.match(askSend, /sessionMayAccessOwnedTenant/);
   assert.match(askSend, /if \(!asked\.ok\)/);
+  assert.match(src("app/lib/askSchedules/store.ts"), /t\.active IS TRUE/);
 
   const askTest = src("app/api/ask/schedules/[id]/send-test/route.ts");
   assert.doesNotMatch(askTest, /internalBriefActorFromSession/);
   assert.doesNotMatch(askTest, /tenantCompanyTag/);
   assert.match(askTest, /sendTestAskScheduleMail\(\{/);
   assert.match(askTest, /userId: scoped\.tenant\.userId/);
+  assert.match(askTest, /allowedTenantIds: scoped\.tenant\.allowedTenantIds/);
 
   const askTools = src("app/lib/askTools.ts");
   assert.match(askTools, /nestedInternalBriefRequest\(ctx\.request, pathWithQs, ctx\.companyTag, nestedActor\(ctx\)\)/);
@@ -247,8 +257,9 @@ test("every internalBriefRequest caller carries salesman actor (user vs company-
   assert.match(reportRender, /requireApiTenant\(request\)/);
 
   const reportSend = src("app/lib/reports/sendMail.ts");
-  assert.match(reportSend, /salesmanActor: opts\.salesmanActor \|\| FAIL_CLOSED_INTERNAL_BRIEF_ACTOR/);
+  assert.match(reportSend, /salesmanActor: salesmanActor \|\| FAIL_CLOSED_INTERNAL_BRIEF_ACTOR/);
   assert.match(reportSend, /internalBriefActorForOwner/);
+  assert.match(reportSend, /owner\.error/);
 
   const reportTest = src("app/api/reports/[id]/send-test/route.ts");
   assert.match(reportTest, /internalBriefActorFromSession\(scoped\.tenant\)/);

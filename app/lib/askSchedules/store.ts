@@ -502,6 +502,7 @@ export async function getOwnedAskScheduleJob(userId: string, id: string): Promis
       INNER JOIN public.tenants t ON t.id = s.tenant_id
       WHERE s.id = ${id}::uuid
         AND s.user_id = ${owner}
+        AND t.active IS TRUE
         AND p.tenant_id = s.tenant_id
         AND p.user_id = s.user_id
       LIMIT 1

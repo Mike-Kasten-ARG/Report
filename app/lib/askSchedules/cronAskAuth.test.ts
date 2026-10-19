@@ -77,6 +77,51 @@ function rowsForCronSql(sqlText: string) {
       },
     ];
   }
+  if (/FROM public\.users/.test(sqlText) && /CAST\(id AS text\)/.test(sqlText)) {
+    return [
+      {
+        id: "user-salesman-ct-h",
+        username: "chris",
+        password_hash: "x",
+        is_master: false,
+        force_demo: false,
+        active: true,
+      },
+    ];
+  }
+  if (/FROM public\.tenants/.test(sqlText) && /active IS TRUE/.test(sqlText)) {
+    return [
+      {
+        id: OTHER_TENANT_ID,
+        name: "Acme",
+        slug: "acme",
+        company_tag: "acme",
+        active: true,
+      },
+    ];
+  }
+  if (/FROM public\.memberships/.test(sqlText)) {
+    return [
+      {
+        id: OTHER_TENANT_ID,
+        name: "Acme",
+        company_tag: "acme",
+        active: true,
+        role: "sales",
+      },
+    ];
+  }
+  if (/user_salesman_scope/.test(sqlText) && /LIMIT 0/.test(sqlText)) return [];
+  if (/FROM public\.user_salesman_scope/.test(sqlText)) {
+    return [
+      {
+        user_id: "user-salesman-ct-h",
+        tenant_id: OTHER_TENANT_ID,
+        user_type: "salesman",
+        slsman_codes: ["CT", "H"],
+      },
+    ];
+  }
   return rowsForSql(sqlText);
 }
 
@@ -178,6 +223,8 @@ let internalBriefActorFromSession: typeof import("../auth/sessionTenant").intern
 let nestedInternalBriefRequest: typeof import("../auth/sessionTenant").nestedInternalBriefRequest;
 let setSessionAuthForTests: typeof import("../auth/sessionTenant").setSessionAuthForTests;
 let requireApiTenant: typeof import("../auth/sessionTenant").requireApiTenant;
+let resetUserSalesmanScopeEnsureForTests: typeof import("../auth/userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
+let setUserSalesmanScopeSqlForTests: typeof import("../auth/userSalesmanScope").setUserSalesmanScopeSqlForTests;
 
 before(async function () {
   const askTools = await import("../askTools");
@@ -194,11 +241,16 @@ before(async function () {
   nestedInternalBriefRequest = sessionTenant.nestedInternalBriefRequest;
   setSessionAuthForTests = sessionTenant.setSessionAuthForTests;
   requireApiTenant = sessionTenant.requireApiTenant;
+  const scopeMod = await import("../auth/userSalesmanScope");
+  resetUserSalesmanScopeEnsureForTests = scopeMod.resetUserSalesmanScopeEnsureForTests;
+  setUserSalesmanScopeSqlForTests = scopeMod.setUserSalesmanScopeSqlForTests;
+  setUserSalesmanScopeSqlForTests(cronSql as never);
 });
 
 after(function () {
   globalThis.fetch = originalFetch;
   setSessionAuthForTests(null);
+  if (setUserSalesmanScopeSqlForTests) setUserSalesmanScopeSqlForTests(null);
 });
 
 function begin() {
@@ -207,6 +259,7 @@ function begin() {
   sqlCalls.length = 0;
   resendCalls.length = 0;
   resetRequestSalesmanScopeForTests();
+  resetUserSalesmanScopeEnsureForTests();
 }
 
 function salesmanActor() {
@@ -361,7 +414,11 @@ test("no-session ask.local runAskQuestion fails 401 and isAskToolAuthDenied", as
 
 test("Ask send-test uses the schedule tenant, not the session tenant", async function () {
   begin();
-  sessionBox.current = { user: salesmanSessionUser("salesman") };
+  sessionBox.current = {
+    user: Object.assign({}, salesmanSessionUser("salesman"), {
+      allowedTenantIds: [TENANT_ID, OTHER_TENANT_ID],
+    }),
+  };
   sqlCalls.length = 0;
   resendCalls.length = 0;
   const result = await sendTestAskScheduleMail({
@@ -369,6 +426,8 @@ test("Ask send-test uses the schedule tenant, not the session tenant", async fun
     scheduleId: SCHEDULE_ID,
     userId: "user-salesman-ct-h",
     ownerUsername: "chris",
+    isMaster: false,
+    allowedTenantIds: [TENANT_ID, OTHER_TENANT_ID],
   });
   assert.equal(result.ok, true);
   if (!result.ok) return;
@@ -376,4 +435,21 @@ test("Ask send-test uses the schedule tenant, not the session tenant", async fun
   const tags = invoiceCompanyTags(sqlCalls);
   assert.ok(tags.indexOf("acme") >= 0, "expected schedule tenant acme in KPI SQL, got " + tags.join(","));
   assert.equal(tags.indexOf("yb") >= 0, false, "session tenant yb must not bind KPI SQL");
+});
+
+test("Ask send-test on a schedule in another tenant is 403", async function () {
+  begin();
+  const result = await sendTestAskScheduleMail({
+    request: new Request("http://local.test/api/ask/schedules/" + SCHEDULE_ID + "/send-test"),
+    scheduleId: SCHEDULE_ID,
+    userId: "user-salesman-ct-h",
+    ownerUsername: "chris",
+    isMaster: false,
+    allowedTenantIds: [TENANT_ID],
+  });
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.status, 403);
+  assert.equal(result.error, "Forbidden");
+  assert.equal(resendCalls.length, 0);
 });

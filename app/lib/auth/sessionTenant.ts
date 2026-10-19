@@ -187,38 +187,112 @@ export function parseInternalBriefSalesmanScopeHeader(value: string | null): Int
   }
 }
 
+export const OWNER_LACKS_ACCESS = "owner lacks access";
+export const OWNER_SCOPE_MISSING = "owner salesman scope missing";
+
+export type InternalBriefOwnerActor =
+  | { ok: true; actor: InternalBriefActor }
+  | { ok: false; error: string };
+
+function isTenantAdminMembershipRole(role: string | null | undefined): boolean {
+  const raw = String(role || "").trim().toLowerCase();
+  return raw === "admin" || raw === "owner";
+}
+
+/** Session send-test may use a schedule tenant only if it is still in the user's allowed set. */
+export function sessionMayAccessOwnedTenant(opts: {
+  isMaster?: boolean;
+  allowedTenantIds?: string[] | null;
+  tenantId: string;
+}): boolean {
+  if (opts.isMaster) return true;
+  const wanted = String(opts.tenantId || "").trim();
+  if (!wanted) return false;
+  const allowed = Array.isArray(opts.allowedTenantIds) ? opts.allowedTenantIds : [];
+  for (let i = 0; i < allowed.length; i++) {
+    if (String(allowed[i] || "").trim() === wanted) return true;
+  }
+  return false;
+}
+
 /**
- * Cron / scheduled-on-behalf-of-owner: load the owner's JWT salesman fields
- * for the tenant. Unreadable / missing user → fail-closed (restricted to nothing).
+ * Cron / scheduled-on-behalf-of-owner: load the owner's salesman fields
+ * for the tenant. Requires an active user, an active tenant, and membership
+ * (userCanActivateTenant). A missing scope row is unrestricted only for
+ * master / Demo / tenant-admin membership; otherwise the job must not send.
  */
 export async function internalBriefActorForOwner(opts: {
   userId?: string | null;
   tenantId?: string | null;
-}): Promise<InternalBriefActor> {
+}): Promise<InternalBriefOwnerActor> {
   const userId = String(opts.userId || "").trim();
   const tenantId = String(opts.tenantId || "").trim();
-  if (!userId || !tenantId) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  if (!userId || !tenantId) return { ok: false, error: OWNER_LACKS_ACCESS };
   try {
-    const { findUserById } = await import("./users");
-    const { resolveSessionSalesmanScope } = await import("./userSalesmanScope");
+    const { findUserById, userCanActivateTenant, listMembershipTenants } = await import("./users");
+    const { ensureUserSalesmanScopeSchema, loadUserSalesmanScope } = await import("./userSalesmanScope");
     const user = await findUserById(userId);
-    if (!user) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
-    const resolved = await resolveSessionSalesmanScope({
+    if (!user || !user.active) return { ok: false, error: OWNER_LACKS_ACCESS };
+    const tenant = await userCanActivateTenant({
       userId: userId,
+      isMaster: !!user.is_master,
       tenantId: tenantId,
-      isMaster: !!user.is_master,
-      forceDemo: !!user.force_demo,
-      username: user.username || "",
     });
-    return {
-      kind: "user",
-      isMaster: !!user.is_master,
-      forceDemo: !!user.force_demo,
-      userType: resolved.userType,
-      slsmanCodes: resolved.slsmanCodes,
-    };
+    if (!tenant) return { ok: false, error: OWNER_LACKS_ACCESS };
+
+    if (user.is_master || user.force_demo) {
+      return {
+        ok: true,
+        actor: {
+          kind: "user",
+          isMaster: !!user.is_master,
+          forceDemo: !!user.force_demo,
+          userType: "tenant_admin",
+          slsmanCodes: [],
+        },
+      };
+    }
+
+    let membershipRole: string | null = null;
+    const memberships = await listMembershipTenants(userId);
+    for (let i = 0; i < memberships.length; i++) {
+      if (memberships[i].tenantId === tenant.id) {
+        membershipRole = memberships[i].role;
+        break;
+      }
+    }
+    if (!membershipRole) return { ok: false, error: OWNER_LACKS_ACCESS };
+
+    const tableReadable = await ensureUserSalesmanScopeSchema();
+    if (!tableReadable) return { ok: false, error: OWNER_SCOPE_MISSING };
+    const existing = await loadUserSalesmanScope(userId, tenantId);
+    if (existing) {
+      return {
+        ok: true,
+        actor: {
+          kind: "user",
+          isMaster: false,
+          forceDemo: false,
+          userType: existing.userType,
+          slsmanCodes: existing.userType === "salesman" ? existing.slsmanCodes : [],
+        },
+      };
+    }
+    if (isTenantAdminMembershipRole(membershipRole)) {
+      return {
+        ok: true,
+        actor: {
+          kind: "user",
+          isMaster: false,
+          forceDemo: false,
+          userType: "tenant_admin",
+          slsmanCodes: [],
+        },
+      };
+    }
+    return { ok: false, error: OWNER_SCOPE_MISSING };
   } catch {
-    return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+    return { ok: false, error: OWNER_LACKS_ACCESS };
   }
 }
 
@@ -479,6 +553,14 @@ export async function requireApiSessionTab(
     return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
   return scoped;
+}
+
+/** Morning Brief test-send / recipient edits: salesman-restricted sessions get 403. */
+export function restrictedSalesmanResponse(tenant: Pick<SessionTenant, "salesmanScope">): NextResponse | null {
+  if (tenant.salesmanScope.mode === "forced") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  return null;
 }
 
 /**

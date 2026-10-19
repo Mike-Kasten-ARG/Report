@@ -16,6 +16,8 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       scheduleId: ctx.params.id,
       userId: scoped.tenant.userId,
       ownerUsername: scoped.tenant.username,
+      isMaster: scoped.tenant.isMaster,
+      allowedTenantIds: scoped.tenant.allowedTenantIds,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

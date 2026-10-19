@@ -2,11 +2,12 @@ import { runAskQuestion } from "../ask/run";
 import { isPredictMode } from "../askSaved/normalize";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
 import {
-  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   internalBriefActorForOwner,
   internalBriefRequest,
   requireApiTenant,
+  sessionMayAccessOwnedTenant,
   type InternalBriefActor,
+  type InternalBriefOwnerActor,
 } from "../auth/sessionTenant";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
@@ -169,6 +170,29 @@ export async function sendAskScheduleMail(opts: {
     return { sent: false, skipped: "no_recipients", error: err, scheduleId: job.id, tenantId: job.tenantId };
   }
 
+  let salesmanActor: InternalBriefActor | null = opts.salesmanActor || null;
+  if (!salesmanActor) {
+    const owner: InternalBriefOwnerActor = await internalBriefActorForOwner({
+      userId: job.userId,
+      tenantId: job.tenantId,
+    });
+    if (!owner.ok) {
+      await recordAskScheduleSend({
+        scheduleId: job.id,
+        tenantId: job.tenantId,
+        localDate: due.clock.localDate,
+        recipients: recipients,
+        subject: job.promptName,
+        ok: false,
+        error: owner.error,
+        isTest: !!opts.isTest,
+        updateLastSent: false,
+      });
+      return { sent: false, error: owner.error, scheduleId: job.id, tenantId: job.tenantId };
+    }
+    salesmanActor = owner.actor;
+  }
+
   if (!mailerConfigured()) {
     const err = "RESEND_API_KEY is not set";
     await recordAskScheduleSend({
@@ -190,8 +214,6 @@ export async function sendAskScheduleMail(opts: {
       tenantId: job.tenantId,
     };
   }
-
-  const salesmanActor = opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
   const toolRequest = internalBriefRequest(opts.request, "/api/ask", job.companyTag, salesmanActor);
   const scoped = await requireApiTenant(toolRequest);
   if (!scoped.ok) {
@@ -312,16 +334,29 @@ export async function sendTestAskScheduleMail(opts: {
   scheduleId: string;
   userId: string;
   ownerUsername?: string | null;
+  isMaster?: boolean;
+  allowedTenantIds?: string[] | null;
 }) {
   const job = await getOwnedAskScheduleJob(opts.userId, opts.scheduleId);
   if (!job) return { ok: false as const, status: 404 as const, error: "Schedule not found" };
+  if (
+    !sessionMayAccessOwnedTenant({
+      isMaster: !!opts.isMaster,
+      allowedTenantIds: opts.allowedTenantIds,
+      tenantId: job.tenantId,
+    })
+  ) {
+    return { ok: false as const, status: 403 as const, error: "Forbidden" };
+  }
+  const owner = await internalBriefActorForOwner({ userId: job.userId, tenantId: job.tenantId });
+  if (!owner.ok) return { ok: false as const, status: 403 as const, error: owner.error };
   const result = await sendAskScheduleMail({
     request: opts.request,
     job: job,
     ownerUsername: opts.ownerUsername || null,
     force: true,
     isTest: true,
-    salesmanActor: await internalBriefActorForOwner({ userId: job.userId, tenantId: job.tenantId }),
+    salesmanActor: owner.actor,
   });
   return { ok: true as const, result: result };
 }
@@ -337,7 +372,6 @@ export async function runScheduledAskMail(opts: { request: Request }) {
         job: job,
         force: false,
         isTest: false,
-        salesmanActor: await internalBriefActorForOwner({ userId: job.userId, tenantId: job.tenantId }),
       });
       results.push(result);
     } catch (e: any) {
