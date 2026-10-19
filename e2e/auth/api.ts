@@ -3,12 +3,19 @@
  * Never logs username/password values.
  */
 
+import { LIVE_FETCH_TIMEOUT_MS } from "../api/retry";
 import {
   assertSafeToLog,
   readBaseUrl,
   readCredentials,
+  vercelBypassHeaders,
   type E2eUserKey,
 } from "../env";
+
+function requestHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = Object.assign({}, vercelBypassHeaders(), extra || {});
+  return headers;
+}
 
 type Cookie = { name: string; value: string; raw: string };
 
@@ -101,8 +108,9 @@ export async function apiLogin(user: E2eUserKey): Promise<ApiSession> {
   }
   const jar = new CookieJar();
   const csrfRes = await fetch(baseUrl + "/api/auth/csrf", {
-    headers: { cookie: jar.header() },
+    headers: requestHeaders({ cookie: jar.header() }),
     redirect: "manual",
+    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
   });
   jar.absorb(csrfRes);
   const csrfJson = await parseJson(csrfRes);
@@ -121,12 +129,13 @@ export async function apiLogin(user: E2eUserKey): Promise<ApiSession> {
   });
   const loginRes = await fetch(baseUrl + "/api/auth/callback/credentials", {
     method: "POST",
-    headers: {
+    headers: requestHeaders({
       "content-type": "application/x-www-form-urlencoded",
       cookie: jar.header(),
-    },
+    }),
     body: body.toString(),
     redirect: "manual",
+    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
   });
   jar.absorb(loginRes);
 
@@ -137,15 +146,17 @@ export async function apiLogin(user: E2eUserKey): Promise<ApiSession> {
     hops += 1;
     const nextUrl = loc.startsWith("http") ? loc : baseUrl + loc;
     current = await fetch(nextUrl, {
-      headers: { cookie: jar.header() },
+      headers: requestHeaders({ cookie: jar.header() }),
       redirect: "manual",
+      signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
     });
     jar.absorb(current);
     loc = current.headers.get("location") || "";
   }
 
   const sessionRes = await fetch(baseUrl + "/api/auth/session", {
-    headers: { cookie: jar.header() },
+    headers: requestHeaders({ cookie: jar.header() }),
+    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
   });
   jar.absorb(sessionRes);
   const session = await parseJson(sessionRes);
@@ -173,10 +184,11 @@ export async function apiGet(
     }
   }
   const res = await fetch(url.toString(), {
-    headers: {
+    headers: requestHeaders({
       cookie: session.jar.header(),
       accept: "application/json",
-    },
+    }),
+    signal: AbortSignal.timeout(LIVE_FETCH_TIMEOUT_MS),
   });
   session.jar.absorb(res);
   let json: unknown = null;

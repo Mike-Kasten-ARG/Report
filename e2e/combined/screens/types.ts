@@ -4,12 +4,16 @@ import type { E2eViewId } from "../../env";
 export type ScreenBehavior = "combined" | "partial" | "pick-one" | "silent" | "na";
 
 /**
- * Expected page outcome in combined view.
- * - combined: page loads; no raw error box; /api/* < 400
- * - notice: PickOneTenantNotice (or equivalent); /api/* may be 400
+ * Per-view classification (CPO §9.3).
+ * - combine: page must load; a Pick-one notice is FAIL
+ * - notice-expected: record expected-notice (not a pass)
  * - na: static/auth/master — skip tenant assertions
+ * - blocked: e.g. GL for a sales rep
  */
-export type ScreenExpect = "combined" | "notice" | "na";
+export type ViewClass = "combine" | "notice-expected" | "na" | "blocked";
+
+/** @deprecated Use ViewClass. Kept as an alias for catalog `expect`. */
+export type ScreenExpect = ViewClass;
 
 export type ScreenDef = {
   path: string;
@@ -17,13 +21,16 @@ export type ScreenDef = {
   slug?: string;
   behavior: ScreenBehavior;
   batch: string;
-  expect: ScreenExpect;
+  /** Combined-view default class. classifyScreen() overrides per view. */
+  expect: ViewClass;
   /** Include in the default smoke. Default true. */
   smoke?: boolean;
-  /** Views this screen should not run (e.g. GL lock for salesman-restricted). */
+  /** Views this screen should not treat as combine (e.g. GL lock for salesman-restricted). */
   skipViews?: E2eViewId[];
   /** Product gate; smoke runners skip when the env cannot reach it. */
   requiresProduct?: "bi" | "crm" | "collections";
+  /** Combined pages that stamp per-tenant labels (CPG · / BF ·) on ranked rows. */
+  tenantLabels?: boolean;
   notes?: string;
 };
 

@@ -1,33 +1,77 @@
 import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { storageStatePath, pageUrl } from "../auth/ui";
+import { applyVercelBypass, playwrightExtraHeaders, storageStatePath, pageUrl } from "../auth/ui";
 import {
   hasCredentials,
   hasLiveE2eEnv,
+  isCombinedScopeView,
   liveE2eSkipReason,
   readBaseUrl,
   readBatch,
   readE2eEnv,
-  readViewports,
   readViews,
   viewTenantQuery,
   viewUser,
   type E2eViewId,
 } from "../env";
-import { isApiPath, NOTICE_HINT_RE, PICK_ONE_RE, RAW_ERROR_RE, shouldIgnoreConsole, unexpectedApiStatuses, type ApiCall } from "./network";
+import {
+  EMPTY_RANKED_RE,
+  NOTICE_HINT_RE,
+  PICK_ONE_RE,
+  RAW_ERROR_RE,
+  TENANT_LABEL_RE,
+  finalPathname,
+  installWriteGuard,
+  isApiPath,
+  isDeniedPath,
+  isLoginPath,
+  shouldIgnoreConsole,
+  unexpectedApiStatuses,
+  type ApiCall,
+  type WriteAttempt,
+} from "./network";
 import { artifactPath, ensureArtifactDir, screenshotBasename, writeConsoleLog, writeHar } from "./screenshot";
-import { screenSlug, smokeScreens, type ScreenDef } from "./screens";
+import { classifyScreen, screenSlug, smokeScreens, type ScreenDef, type ViewClass } from "./screens";
 
 const enabled = hasLiveE2eEnv();
+
+type Outcome = "pass" | "fail" | "expected-notice" | "na" | "blocked";
+
+const summary: Record<Outcome, number> = {
+  pass: 0,
+  fail: 0,
+  "expected-notice": 0,
+  na: 0,
+  blocked: 0,
+};
+
+function record(outcome: Outcome): void {
+  summary[outcome] += 1;
+}
 
 test.describe("combined coverage smoke", function () {
   test.skip(!enabled, liveE2eSkipReason() || "e2e env not set");
 
   const screens = smokeScreens();
   const views = readViews();
-  const viewports = readViewports();
   const batch = readBatch();
-  const envName = readE2eEnv();
+  const envName = enabled ? readE2eEnv() : "prev";
+
+  test.afterAll(function () {
+    console.log(
+      "e2e summary: " +
+        summary.pass +
+        " pass, " +
+        summary.fail +
+        " fail, " +
+        summary["expected-notice"] +
+        " expected-notice, " +
+        summary.na +
+        " na, " +
+        summary.blocked +
+        " blocked"
+    );
+  });
 
   for (let v = 0; v < views.length; v++) {
     const view = views[v];
@@ -39,18 +83,23 @@ test.describe("combined coverage smoke", function () {
 
       for (let s = 0; s < screens.length; s++) {
         const screen = screens[s];
-        if (screen.skipViews && screen.skipViews.indexOf(view) >= 0) continue;
+        const viewClass = classifyScreen(screen, view);
 
-        test(screen.path, async function ({ browser }) {
+        test(screen.path + " [" + viewClass + "]", async function ({ browser, page: fixturePage }) {
           const statePath = storageStatePath(user);
           test.skip(!existsSync(statePath), "storage state missing for " + user + " (setup did not run)");
 
+          const viewport = fixturePage.viewportSize() || { width: 1440, height: 900 };
+          const writes: WriteAttempt[] = [];
           const context = await browser.newContext({
             baseURL: readBaseUrl(),
             storageState: statePath,
-            ignoreHTTPSErrors: true,
-            viewport: { width: viewports[0], height: viewports[0] < 500 ? 860 : 900 },
+            ignoreHTTPSErrors: false,
+            extraHTTPHeaders: playwrightExtraHeaders(),
+            viewport: viewport,
           });
+          await installWriteGuard(context, writes);
+          await applyVercelBypass(context, readBaseUrl());
           const page = await context.newPage();
           const apiCalls: ApiCall[] = [];
           const consoleLines: string[] = [];
@@ -59,6 +108,7 @@ test.describe("combined coverage smoke", function () {
             if (!isApiPath(res.url())) return;
             apiCalls.push({
               url: res.url(),
+              method: res.request().method(),
               status: res.status(),
               startedDateTime: new Date().toISOString(),
             });
@@ -74,35 +124,41 @@ test.describe("combined coverage smoke", function () {
           });
 
           try {
-            for (let vp = 0; vp < viewports.length; vp++) {
-              const width = viewports[vp];
-              await page.setViewportSize({ width: width, height: width < 500 ? 860 : 900 });
-              apiCalls.length = 0;
-              consoleLines.length = 0;
-              await gotoSettled(page, pageUrl(screen.path, tenant));
-              const basename = screenshotBasename({
-                batch: batch,
-                env: envName,
-                user: user,
-                view: view,
-                slug: screenSlug(screen.path, screen.slug),
-                viewport: width,
-              });
-              const png = artifactPath(basename, ".png");
-              ensureArtifactDir(png);
-              await page.screenshot({ path: png, fullPage: true });
-              writeConsoleLog(basename, consoleLines);
-              writeHar(
-                basename,
-                apiCalls.map(function (c) {
-                  return {
-                    startedDateTime: c.startedDateTime,
-                    request: { method: "GET", url: c.url },
-                    response: { status: c.status },
-                  };
-                })
-              );
-              await assertScreen(page, screen, view, apiCalls, consoleLines);
+            await gotoSettled(page, pageUrl(screen.path, tenant));
+            const width = viewport.width;
+            const basename = screenshotBasename({
+              batch: batch,
+              env: envName,
+              user: user,
+              view: view,
+              slug: screenSlug(screen.path, screen.slug),
+              viewport: width,
+            });
+            const png = artifactPath(basename, ".png");
+            ensureArtifactDir(png);
+            await page.screenshot({ path: png, fullPage: true });
+            writeConsoleLog(basename, consoleLines);
+            writeHar(
+              basename,
+              apiCalls.map(function (c) {
+                return {
+                  startedDateTime: c.startedDateTime,
+                  request: { method: c.method, url: c.url },
+                  response: { status: c.status },
+                };
+              })
+            );
+            let outcome: Outcome = "pass";
+            try {
+              outcome = await assertScreen(page, screen, view, viewClass, apiCalls, consoleLines, writes);
+            } catch (err) {
+              record("fail");
+              throw err;
+            }
+            record(outcome);
+            if (outcome === "expected-notice" || outcome === "na" || outcome === "blocked") {
+              test.info().annotations.push({ type: outcome, description: screen.path });
+              test.skip(true, outcome + " (not a pass)");
             }
           } finally {
             await context.close();
@@ -128,9 +184,11 @@ async function assertScreen(
   page: Page,
   screen: ScreenDef,
   view: E2eViewId,
+  viewClass: ViewClass,
   apiCalls: ApiCall[],
-  consoleLines: string[]
-): Promise<void> {
+  consoleLines: string[],
+  writes: WriteAttempt[]
+): Promise<Outcome> {
   const body = (await page.locator("body").innerText().catch(function () {
     return "";
   })) || "";
@@ -139,15 +197,36 @@ async function assertScreen(
     .count();
   const hasNotice = noticeCount > 0 || (PICK_ONE_RE.test(body) && NOTICE_HINT_RE.test(body));
   const hasRaw = RAW_ERROR_RE.test(body);
+  const path = finalPathname(page.url());
 
-  if (screen.expect === "notice") {
+  if (writes.length) {
+    expect(writes, writeFailMessage(writes)).toEqual([]);
+  }
+
+  expect(isLoginPath(path), "landed on " + path + " for " + screen.path + " (" + view + ")").toBeFalsy();
+
+  if (viewClass === "blocked") {
+    return "blocked";
+  }
+
+  expect(
+    isDeniedPath(path),
+    "landed on " + path + " for " + screen.path + " (" + view + "); expected " + viewClass
+  ).toBeFalsy();
+
+  if (viewClass === "na") {
+    return "na";
+  }
+
+  if (viewClass === "notice-expected") {
     expect(hasRaw, rawErrorMessage(screen, view, body)).toBeFalsy();
     expect(hasNotice, "expected PickOneTenantNotice on " + screen.path + " (" + view + ")").toBeTruthy();
     const bad = unexpectedApiStatuses(apiCalls, [400, 403]);
     expect(bad, apiFailMessage(bad)).toEqual([]);
-    return;
+    return "expected-notice";
   }
 
+  expect(hasNotice, "Pick one tenant on combine screen " + screen.path + " (" + view + ") is FAIL").toBeFalsy();
   expect(hasRaw, rawErrorMessage(screen, view, body)).toBeFalsy();
   const bad = unexpectedApiStatuses(apiCalls, []);
   expect(bad, apiFailMessage(bad)).toEqual([]);
@@ -155,6 +234,15 @@ async function assertScreen(
     return !shouldIgnoreConsole(line);
   });
   expect(unexpectedConsole, unexpectedConsole.join("\n")).toEqual([]);
+
+  if (screen.tenantLabels && isCombinedScopeView(view) && !EMPTY_RANKED_RE.test(body)) {
+    expect(
+      TENANT_LABEL_RE.test(body),
+      "combined page " + screen.path + " missing per-tenant labels (CPG · / BF ·)"
+    ).toBeTruthy();
+  }
+
+  return "pass";
 }
 
 function rawErrorMessage(screen: ScreenDef, view: E2eViewId, body: string): string {
@@ -166,7 +254,18 @@ function apiFailMessage(calls: ApiCall[]): string {
   if (!calls.length) return "";
   return calls
     .map(function (c) {
-      return c.status + " " + c.url;
+      return c.method + " " + c.status + " " + c.url;
     })
     .join("\n");
+}
+
+function writeFailMessage(writes: WriteAttempt[]): string {
+  return (
+    "blocked non-GET /api/* (prod-write guard): " +
+    writes
+      .map(function (w) {
+        return w.method + " " + w.url;
+      })
+      .join("\n")
+  );
 }

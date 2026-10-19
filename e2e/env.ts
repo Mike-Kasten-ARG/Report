@@ -22,6 +22,7 @@ export type E2eViewId =
   | "single-cpg"
   | "single-bf"
   | "single-sup"
+  | "st-cpg"
   | "rep"
   | "none"
   | "master"
@@ -29,6 +30,10 @@ export type E2eViewId =
   | "3t";
 
 const SECRET_ENV_RE = /(PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL)/i;
+const PROD_HOSTS: Record<string, boolean> = {
+  "askmike.tools": true,
+  "www.askmike.tools": true,
+};
 
 function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
@@ -54,9 +59,51 @@ export function readBaseUrl(): string {
   return env("E2E_BASE_URL").replace(/\/+$/, "");
 }
 
+export function parseE2eEnv(raw: string): E2eEnvName | null {
+  const value = str(raw).toLowerCase();
+  if (value === "prod") return "prod";
+  if (value === "prev") return "prev";
+  return null;
+}
+
+/** Requires E2E_ENV=prev|prod. No silent default. */
 export function readE2eEnv(): E2eEnvName {
-  const raw = env("E2E_ENV").toLowerCase();
-  return raw === "prod" ? "prod" : "prev";
+  const parsed = parseE2eEnv(env("E2E_ENV"));
+  if (!parsed) {
+    throw new Error("E2E_ENV must be set explicitly to prev or prod");
+  }
+  return parsed;
+}
+
+export function hostnameFromBaseUrl(baseUrl: string): string {
+  const raw = str(baseUrl);
+  if (!raw) return "";
+  try {
+    return new URL(raw).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+export function isProdHost(hostname: string): boolean {
+  return !!PROD_HOSTS[str(hostname).toLowerCase()];
+}
+
+/**
+ * askmike.tools requires E2E_ENV=prod; any other host must not be prod.
+ * Returns an error message, or "" if the pair agrees.
+ */
+export function envHostMismatch(baseUrl: string, e2eEnv: E2eEnvName): string {
+  const host = hostnameFromBaseUrl(baseUrl);
+  if (!host) return "E2E_BASE_URL host is missing or not a URL";
+  const prodHost = isProdHost(host);
+  if (prodHost && e2eEnv !== "prod") {
+    return "host " + host + " requires E2E_ENV=prod (got " + e2eEnv + ")";
+  }
+  if (!prodHost && e2eEnv === "prod") {
+    return "host " + host + " must not use E2E_ENV=prod";
+  }
+  return "";
 }
 
 export function readBatch(): string {
@@ -85,6 +132,8 @@ export function readViews(): E2eViewId[] {
     "single-cpg": "single-cpg",
     "single-bf": "single-bf",
     "single-sup": "single-sup",
+    "st-cpg": "st-cpg",
+    st_cpg: "st-cpg",
     rep: "rep",
     none: "none",
     master: "master",
@@ -140,18 +189,87 @@ export function hasCredentials(user: E2eUserKey): boolean {
   return !!readCredentials(user);
 }
 
+export function readVercelBypassSecret(): string {
+  return env("VERCEL_AUTOMATION_BYPASS_SECRET");
+}
+
+/** Header/cookie pair. Never log the returned values. */
+export function vercelBypassHeaders(): Record<string, string> {
+  const secret = readVercelBypassSecret();
+  if (!secret) return {};
+  return {
+    "x-vercel-protection-bypass": secret,
+    "x-vercel-set-bypass-cookie": "true",
+  };
+}
+
+export function vercelBypassCookie(): { name: string; value: string } | null {
+  const secret = readVercelBypassSecret();
+  if (!secret) return null;
+  return { name: "x-vercel-protection-bypass", value: secret };
+}
+
+export type LiveConfigIssue = {
+  fatal: boolean;
+  reason: string;
+};
+
+/**
+ * Live runs require E2E_LIVE=1. Prod also needs E2E_ALLOW_PROD_READ=1.
+ * Host / E2E_ENV disagreement is fatal (refuse to start), not a skip.
+ */
+export function liveConfigIssue(): LiveConfigIssue | null {
+  if (env("E2E_SKIP") === "1") {
+    return { fatal: false, reason: "E2E_SKIP=1" };
+  }
+  if (env("E2E_LIVE") !== "1") {
+    return { fatal: false, reason: "E2E_LIVE is not 1" };
+  }
+  const parsed = parseE2eEnv(env("E2E_ENV"));
+  if (!parsed) {
+    return { fatal: true, reason: "E2E_ENV must be set explicitly to prev or prod" };
+  }
+  const base = readBaseUrl();
+  if (!base) {
+    return { fatal: true, reason: "E2E_BASE_URL is not set" };
+  }
+  const mismatch = envHostMismatch(base, parsed);
+  if (mismatch) {
+    return { fatal: true, reason: mismatch };
+  }
+  if (parsed === "prod" && env("E2E_ALLOW_PROD_READ") !== "1") {
+    return { fatal: true, reason: "prod live reads require E2E_ENV=prod and E2E_ALLOW_PROD_READ=1" };
+  }
+  if (!hasCredentials("mt_cpg_bf")) {
+    return {
+      fatal: false,
+      reason:
+        usernameEnvName("mt_cpg_bf") +
+        " / " +
+        passwordEnvName("mt_cpg_bf") +
+        " (or E2E_USERNAME / E2E_PASSWORD) are not set",
+    };
+  }
+  return null;
+}
+
+/** Throw when the operator asked for a live run but the guard refuses. */
+export function assertLiveConfigIfRequested(): void {
+  if (env("E2E_LIVE") !== "1") return;
+  if (env("E2E_SKIP") === "1") return;
+  const issue = liveConfigIssue();
+  if (issue && issue.fatal) {
+    throw new Error("e2e refuse to start: " + issue.reason);
+  }
+}
+
 export function hasLiveE2eEnv(): boolean {
-  if (env("E2E_SKIP") === "1") return false;
-  return !!readBaseUrl() && hasCredentials("mt_cpg_bf");
+  return liveConfigIssue() == null;
 }
 
 export function liveE2eSkipReason(): string {
-  if (env("E2E_SKIP") === "1") return "E2E_SKIP=1";
-  if (!readBaseUrl()) return "E2E_BASE_URL is not set";
-  if (!hasCredentials("mt_cpg_bf")) {
-    return usernameEnvName("mt_cpg_bf") + " / " + passwordEnvName("mt_cpg_bf") + " (or E2E_USERNAME / E2E_PASSWORD) are not set";
-  }
-  return "";
+  const issue = liveConfigIssue();
+  return issue ? issue.reason : "";
 }
 
 /** Which env keys are present — names only, never values. */
@@ -159,6 +277,8 @@ export function describeE2eEnvPresence(): Record<string, boolean> {
   const out: Record<string, boolean> = {
     E2E_BASE_URL: !!readBaseUrl(),
     E2E_ENV: !!env("E2E_ENV"),
+    E2E_LIVE: env("E2E_LIVE") === "1",
+    E2E_ALLOW_PROD_READ: env("E2E_ALLOW_PROD_READ") === "1",
     E2E_BATCH: !!env("E2E_BATCH"),
     E2E_SCREENSHOT_DIR: !!env("E2E_SCREENSHOT_DIR"),
     E2E_VIEWPORTS: !!env("E2E_VIEWPORTS"),
@@ -166,6 +286,7 @@ export function describeE2eEnvPresence(): Record<string, boolean> {
     E2E_TENANTS: !!env("E2E_TENANTS"),
     E2E_USERNAME: !!env("E2E_USERNAME"),
     E2E_PASSWORD: !!env("E2E_PASSWORD"),
+    VERCEL_AUTOMATION_BYPASS_SECRET: !!readVercelBypassSecret(),
   };
   for (let i = 0; i < E2E_USER_KEYS.length; i++) {
     const user = E2E_USER_KEYS[i];
@@ -184,6 +305,8 @@ export function redactSecrets(text: string): string {
   }
   const extra = env("E2E_PASSWORD");
   if (extra) out = out.split(extra).join("[redacted]");
+  const bypass = readVercelBypassSecret();
+  if (bypass) out = out.split(bypass).join("[redacted]");
   return out;
 }
 
@@ -199,15 +322,43 @@ export function viewUser(view: E2eViewId): E2eUserKey {
   if (view === "rep") return "sales_code";
   if (view === "none") return "sales_none";
   if (view === "master") return "temp_master";
-  if (view === "combined" || view === "single-cpg" || view === "single-bf" || view === "single-sup" || view === "3t" || view === "gateoff") {
+  if (view === "st-cpg") return "st_cpg";
+  if (
+    view === "combined" ||
+    view === "single-cpg" ||
+    view === "single-bf" ||
+    view === "single-sup" ||
+    view === "3t" ||
+    view === "gateoff"
+  ) {
     return "mt_cpg_bf";
   }
   return "mt_cpg_bf";
 }
 
+/** Combined-scope views send tenant=all explicitly (never omit). */
 export function viewTenantQuery(view: E2eViewId): string {
   if (view === "single-cpg") return "cpg";
   if (view === "single-bf") return "bf";
   if (view === "single-sup") return "sup";
-  return "";
+  if (view === "st-cpg") return "";
+  if (view === "master") return "";
+  if (view === "combined" || view === "3t" || view === "gateoff" || view === "rep" || view === "none") {
+    return "all";
+  }
+  return "all";
+}
+
+export function isCombinedScopeView(view: E2eViewId): boolean {
+  return view === "combined" || view === "3t" || view === "rep" || view === "none" || view === "gateoff";
+}
+
+export function isSingleOrMasterView(view: E2eViewId): boolean {
+  return (
+    view === "single-cpg" ||
+    view === "single-bf" ||
+    view === "single-sup" ||
+    view === "st-cpg" ||
+    view === "master"
+  );
 }

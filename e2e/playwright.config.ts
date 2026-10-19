@@ -1,8 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
-import { hasLiveE2eEnv, liveE2eSkipReason, readBaseUrl } from "./env";
+import {
+  assertLiveConfigIfRequested,
+  hasLiveE2eEnv,
+  liveE2eSkipReason,
+  readBaseUrl,
+  vercelBypassHeaders,
+} from "./env";
+
+assertLiveConfigIfRequested();
 
 const enabled = hasLiveE2eEnv();
 const baseURL = readBaseUrl() || "http://127.0.0.1:3000";
+const bypass = vercelBypassHeaders();
 
 if (!enabled) {
   console.log("playwright skip: " + liveE2eSkipReason());
@@ -18,9 +27,11 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: [["list"]],
   outputDir: "../e2e/artifacts/test-output",
+  globalTeardown: "./combined/teardown.ts",
   use: {
     baseURL: baseURL,
-    ignoreHTTPSErrors: true,
+    ignoreHTTPSErrors: false,
+    extraHTTPHeaders: bypass,
     trace: "off",
     video: "off",
     screenshot: "off",
@@ -31,13 +42,29 @@ export default defineConfig({
     {
       name: "setup",
       testMatch: /auth\.setup\.ts/,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], ignoreHTTPSErrors: false },
     },
     {
-      name: "smoke",
+      name: "desktop",
       testMatch: /smoke\.spec\.ts/,
       dependencies: enabled ? ["setup"] : [],
-      use: { ...devices["Desktop Chrome"] },
+      use: {
+        ...devices["Desktop Chrome"],
+        ignoreHTTPSErrors: false,
+        viewport: { width: 1440, height: 900 },
+      },
+    },
+    {
+      name: "mobile",
+      testMatch: /smoke\.spec\.ts/,
+      dependencies: enabled ? ["setup"] : [],
+      use: {
+        viewport: { width: 400, height: 860 },
+        isMobile: true,
+        hasTouch: true,
+        ignoreHTTPSErrors: false,
+        userAgent: devices["iPhone SE"].userAgent,
+      },
     },
   ],
 });

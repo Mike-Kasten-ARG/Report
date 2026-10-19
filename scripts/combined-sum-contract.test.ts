@@ -1,7 +1,7 @@
 /**
  * Combined = sum of singles harness tests.
  * Pure merge math always runs in `npm test`.
- * Live preview calls skip cleanly unless E2E_BASE_URL + credentials are set.
+ * Live preview calls skip unless E2E_LIVE=1 and the live guard is satisfied.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -152,8 +152,16 @@ test("live skip reason is non-empty when env is absent", function () {
 test("run-e2e wrapper skips without launching Playwright when env is absent", function () {
   const src = readFileSync(join(process.cwd(), "scripts/run-e2e.mjs"), "utf8");
   assert.match(src, /E2E_BASE_URL/);
+  assert.match(src, /E2E_LIVE/);
   assert.match(src, /process\.exit\(0\)/);
   const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
   assert.equal(pkg.scripts["test:e2e"], "node scripts/run-e2e.mjs");
   assert.equal(pkg.scripts.test, "node scripts/run-tests.mjs");
+});
+
+test("plain npm test live case is gated on E2E_LIVE=1", function () {
+  const src = readFileSync(join(process.cwd(), "scripts/combined-sum-contract.test.ts"), "utf8");
+  assert.match(src, /skip: !hasLiveE2eEnv\(\)/);
+  if (hasLiveE2eEnv()) return;
+  assert.match(liveE2eSkipReason(), /E2E_LIVE|E2E_BASE_URL|E2E_SKIP|not set/);
 });

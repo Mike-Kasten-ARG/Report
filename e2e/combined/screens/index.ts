@@ -1,8 +1,10 @@
 import { B14_SCREENS } from "./b14";
 import { isSmokeScreen, screenSlug, type ScreenDef } from "./types";
 
-export type { ScreenBehavior, ScreenDef, ScreenExpect } from "./types";
+export type { ScreenBehavior, ScreenDef, ScreenExpect, ViewClass } from "./types";
 export { isSmokeScreen, screenSlug } from "./types";
+export { classifyScreen } from "./classify";
+export { PICK_ONE_SEED_PATHS } from "./b14";
 
 /**
  * Mutable catalog. Later batches import this module and call addScreens()

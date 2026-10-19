@@ -1,4 +1,5 @@
 import type { EndpointContract } from "./sum";
+import { ABS_PER_TENANT_SKIP } from "./sum";
 
 /**
  * Converted combined routes with additive KPI fields.
@@ -39,6 +40,18 @@ export const SUM_ENDPOINTS: EndpointContract[] = [
       { path: "kpis.paid", op: "sum" },
       { path: "kpis.discount", op: "sum" },
     ],
+    arrays: [
+      {
+        path: "adjustments",
+        groupBy: "label",
+        additive: ["value"],
+        op: "abs-per-tenant",
+        signedField: "signed",
+        skipReason:
+          ABS_PER_TENANT_SKIP +
+          " — AR Paid label breakdowns apply Math.abs per tenant in the presented JSON; signed parts are not exposed (combined 4361.41 vs cpg 4461.10 must not false-fail)",
+      },
+    ],
   },
   {
     path: "/api/ap/open",
@@ -64,6 +77,17 @@ export const SUM_ENDPOINTS: EndpointContract[] = [
     path: "/api/monthly-revenue",
     fields: [],
     arrays: [{ path: "", groupBy: "month", additive: ["revenue", "orders"] }],
+  },
+  {
+    path: "/api/gl/cash-flow",
+    fields: [
+      { path: "beginCash", op: "sum" },
+      { path: "endCash", op: "sum" },
+      { path: "operating", op: "sum" },
+      { path: "investing", op: "sum" },
+      { path: "financing", op: "sum" },
+    ],
+    cashFlowZeroGuard: true,
   },
 ];
 
