@@ -19,12 +19,20 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const tenantId = scoped.load.primaryId;
-    if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     const url = new URL(request.url);
     const kind = parseStatementLayoutKind(url.searchParams.get("kind"));
     const id = String(url.searchParams.get("id") || "").trim();
     const customer = glScopeCustomer(scoped.scope);
+    if (scoped.load.mode === "combined") {
+      return NextResponse.json({
+        customer: customer,
+        kind: kind,
+        active: null,
+        layouts: [],
+      });
+    }
+    const tenantId = scoped.load.primaryId;
+    if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     if (id) {
       const saved = await loadStatementLayout(tenantId, id);
       if (!saved || saved.kind !== kind) {

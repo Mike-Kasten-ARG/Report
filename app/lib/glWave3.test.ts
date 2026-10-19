@@ -361,6 +361,37 @@ test("combined cash-flow does not apply the primary tenant saved layout", functi
   assert.match(src, /loadActiveStatementLayout/);
 });
 
+test("combined cf layout GET is 200 with empty layouts, not 400", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return { user: session() };
+  });
+  const layout = await import("../api/gl/statements/layout/route");
+  const combined = await layout.GET(req("/api/gl/statements/layout", "kind=cf"));
+  assert.equal(combined.status, 200);
+  const body = await combined.json();
+  assert.equal(body.error, undefined);
+  assert.equal(body.kind, "cf");
+  assert.equal(body.active, null);
+  assert.deepEqual(body.layouts, []);
+  assert.equal(body.customer && body.customer.displayLabel, ALL_TENANTS_LABEL);
+  const src = read("app/api/gl/statements/layout/route.ts");
+  assert.match(src, /scoped\.load\.mode === "combined"/);
+  assert.match(src, /layouts: \[\]/);
+  const write = await layout.PUT(req("/api/gl/statements/layout", "kind=cf"));
+  assert.equal(write.status, 400);
+});
+
 test("Wave 3 owns nte_glb IS-row dedupe and the tenant-scoped group join", function () {
   const glLib = read("app/lib/glLib.ts");
   const store = read("app/lib/glBudget/store.ts");
