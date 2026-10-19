@@ -36,10 +36,14 @@ export function shouldRedirectToTenantPicker(opts: {
   return true;
 }
 
-export async function readSelectTenantError(res: { clone?: () => { json: () => Promise<unknown> }; json?: () => Promise<unknown> }): Promise<string> {
+export async function readSelectTenantError(res: {
+  clone?: () => { json?: () => Promise<unknown> };
+  json?: () => Promise<unknown>;
+}): Promise<string> {
   try {
-    const cloned = res.clone ? res.clone() : res;
-    const data = (await cloned.json()) as { error?: unknown };
+    const source = res.clone ? res.clone() : res;
+    if (!source || typeof source.json !== "function") return "";
+    const data = (await source.json()) as { error?: unknown };
     return String((data && data.error) || "");
   } catch {
     return "";
