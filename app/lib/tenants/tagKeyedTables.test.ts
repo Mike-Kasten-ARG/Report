@@ -18,17 +18,25 @@ const SKIP = new Set(["node_modules", ".next"]);
 
 const IGNORE_NTE = new Set([
   "nte_customer_id",
+  "nte_contact_id",
   "nte_sync",
   "nte_load",
   "nte_invoice",
+  "nte_invoice_",
   "nte_so_",
   "nte_po_",
+  "nte_po_receipt",
   "nte_quotes",
   "nte_inventory",
   "nte_accounting",
   "nte_gl_",
-  "nte_glb",
+  // Inform aliases / fallback names — not separate warehouse tables
+  "nte_contacts_master",
+  "nte_customers",
 ]);
+
+/** UUID-keyed (tenant_id uuid → tenants.id). Seed/SQL may JOIN tenants.company_tag. */
+const IGNORE_UUID_KEYED = new Set(["crm_user_access", "crm_user_salesman"]);
 
 function walk(dir: string, out: string[]) {
   let entries;
@@ -60,7 +68,10 @@ function walk(dir: string, out: string[]) {
 function looksLikeTableIdent(name: string): boolean {
   if (!/^[a-z][a-z0-9_]*$/.test(name)) return false;
   if (name.indexOf("_") < 0) return false;
+  if (name.endsWith("_")) return false;
+  if (/_id$/.test(name)) return false;
   if (IGNORE_NTE.has(name)) return false;
+  if (IGNORE_UUID_KEYED.has(name)) return false;
   return true;
 }
 

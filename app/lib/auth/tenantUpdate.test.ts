@@ -55,23 +55,6 @@ function handleSql(text: string, values: unknown[]) {
     return [{ can_insert: true, can_update: true }];
   }
 
-  if (/to_regclass\(/i.test(text) && /SELECT/i.test(text) && !/\$tenant_update\$/i.test(text)) {
-    const row: Record<string, unknown> = {};
-    for (let i = 0; i < TAG_KEYED_TABLES.length; i++) {
-      row[TAG_KEYED_TABLES[i].table] = footprintTables.indexOf(TAG_KEYED_TABLES[i].table) >= 0;
-    }
-    return [row];
-  }
-
-  if (/SELECT EXISTS/i.test(text) && /LIMIT 1/i.test(text)) {
-    const hit = /nte_invoice_h|import_health|terms_csv|y_b_gl_finrep|crm_|collection_/i.test(text)
-      ? footprintTables.some(function (table) {
-          return text.indexOf(table) >= 0;
-        })
-      : false;
-    return [{ hit: hit }];
-  }
-
   if (/\$tenant_update\$/i.test(text) || (/FOR UPDATE/i.test(text) && /INSERT INTO public\.audit_events/i.test(text))) {
     const id = SS_ID;
     const tenant = tenants[id];
@@ -106,6 +89,23 @@ function handleSql(text: string, values: unknown[]) {
       after: { name: newName, slug: newSlug, companyTag: newTag },
     });
     return [];
+  }
+
+  if (/to_regclass\(/i.test(text) && /SELECT/i.test(text)) {
+    const row: Record<string, unknown> = {};
+    for (let i = 0; i < TAG_KEYED_TABLES.length; i++) {
+      row[TAG_KEYED_TABLES[i].table] = footprintTables.indexOf(TAG_KEYED_TABLES[i].table) >= 0;
+    }
+    return [row];
+  }
+
+  if (/SELECT EXISTS/i.test(text) && /LIMIT 1/i.test(text)) {
+    const hit = /nte_invoice_h|import_health|terms_csv|y_b_gl_finrep|crm_|collection_/i.test(text)
+      ? footprintTables.some(function (table) {
+          return text.indexOf(table) >= 0;
+        })
+      : false;
+    return [{ hit: hit }];
   }
 
   if (/FROM\s+public\.tenants/i.test(text) && /id =/i.test(text) && /deleted_at IS NULL/i.test(text) && !/UPDATE/i.test(text)) {

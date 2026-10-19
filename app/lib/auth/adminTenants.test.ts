@@ -88,7 +88,7 @@ test("Admin tenant CRUD uses Coder 1 gate and does not own the shell", function 
 
   const detail = read("app/admin/tenants/[id]/page.tsx");
   assert.match(detail, /adminTenantApiPath/);
-  assert.match(detail, />Save</);
+  assert.match(detail, /pending \? "Saving…" : "Save"/);
   assert.match(detail, /admin-tenant-edit-slug/);
   assert.match(detail, /admin-tenant-edit-tag/);
   assert.match(detail, /\?deleted=/);
