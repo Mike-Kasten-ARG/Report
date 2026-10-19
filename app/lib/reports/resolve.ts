@@ -1,6 +1,7 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
+import { headersWithoutInternalBriefSecret } from "../auth/sessionTenant";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import { decodeProductLineParam } from "../demo/productLineAlias";
 import { peekProductLineCandidates } from "../demo/resolveIdentityFilter";
@@ -82,7 +83,7 @@ async function loadMikeSays(ctx: AskContext): Promise<string> {
     if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
     const qs = params.toString();
     const req = new Request("http://ask.local/api/executive-overview" + (qs ? "?" + qs : ""), {
-      headers: ctx.request.headers,
+      headers: headersWithoutInternalBriefSecret(ctx.request.headers),
       method: "GET",
     });
     const res = await getExecutiveOverview(req);

@@ -19,6 +19,7 @@ import {
   type Vendor360Source,
 } from "./vendorBrief";
 import type { SalesmanScope } from "../auth/salesmanFilter";
+import { headersWithoutInternalBriefSecret } from "../auth/sessionTenant";
 import { polish360Headline, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
@@ -69,7 +70,7 @@ function filterParams(filters: Vendor360Filters, extra?: Record<string, string |
 function scopedRequest(request: Request, path: string, filters: Vendor360Filters, extra?: Record<string, string | undefined>) {
   const qs = filterParams(filters, extra).toString();
   return new Request("http://360.local" + path + (qs ? "?" + qs : ""), {
-    headers: request.headers,
+    headers: headersWithoutInternalBriefSecret(request.headers),
     method: "GET",
   });
 }

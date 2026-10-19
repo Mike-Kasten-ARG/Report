@@ -14,6 +14,7 @@ import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
 import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
 import { GET as getInvoiceFreight } from "../api/invoice/freight/route";
 import { GET as getInvoiceMarginLeak } from "../api/invoice/margin-leak/route";
+import { headersWithoutInternalBriefSecret } from "./auth/sessionTenant";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -206,7 +207,7 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   const qs = askSearchParams(ctx, extra).toString();
   return new Request("http://ask.local" + path + (qs ? "?" + qs : ""), {
-    headers: ctx.request.headers,
+    headers: headersWithoutInternalBriefSecret(ctx.request.headers),
     method: "GET",
   });
 }

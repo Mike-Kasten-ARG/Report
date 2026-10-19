@@ -9,6 +9,7 @@ import {
   type SalesmanScope,
 } from "../auth/salesmanFilter";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import { headersWithoutInternalBriefSecret } from "../auth/sessionTenant";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 
 /**
@@ -114,7 +115,7 @@ export function scopedRequest(
 ) {
   const qs = filterParams(filters, extra).toString();
   return new Request("http://360.local" + path + (qs ? "?" + qs : ""), {
-    headers: request.headers,
+    headers: headersWithoutInternalBriefSecret(request.headers),
     method: "GET",
   });
 }

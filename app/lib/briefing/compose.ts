@@ -1,5 +1,9 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
-import { internalBriefRequest } from "../auth/sessionTenant";
+import {
+  BRIEFING_INTERNAL_SECRET_MISSING,
+  internalBriefRequest,
+  requireBriefingInternalSecret,
+} from "../auth/sessionTenant";
 import { formatMoneyCompact } from "../format/display";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
@@ -51,7 +55,9 @@ async function loadExecSnapshot(ctx: BriefContext) {
     }
     return { ok: true as const, data: data };
   } catch (e: any) {
-    return { ok: false as const, error: e && e.message ? String(e.message) : "Executive overview failed" };
+    const message = e && e.message ? String(e.message) : "Executive overview failed";
+    if (message === BRIEFING_INTERNAL_SECRET_MISSING) throw e;
+    return { ok: false as const, error: message };
   }
 }
 
@@ -443,6 +449,7 @@ export async function composeMorningBrief(opts: {
   customBriefPromptIds?: string[];
   customBriefUserId?: string | null;
 }): Promise<ComposedBrief> {
+  requireBriefingInternalSecret();
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
     throw new Error("Select a tenant");

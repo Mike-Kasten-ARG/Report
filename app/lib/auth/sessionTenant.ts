@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
 import { gatedProductIdForPath } from "../products";
@@ -46,6 +47,45 @@ export class TenantAuthError extends Error {
 }
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+export const INTERNAL_BRIEF_SECRET_HEADER = "x-mcubed-internal-secret";
+export const BRIEFING_INTERNAL_SECRET_MISSING = "BRIEFING_INTERNAL_SECRET not configured";
+
+function briefingInternalSecretFromEnv(): string {
+  return String(process.env.BRIEFING_INTERNAL_SECRET || "").trim();
+}
+
+export function requireBriefingInternalSecret(): string {
+  const secret = briefingInternalSecretFromEnv();
+  if (!secret) {
+    throw new Error(BRIEFING_INTERNAL_SECRET_MISSING);
+  }
+  return secret;
+}
+
+function timingSafeStringEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (a.length !== b.length) {
+    timingSafeEqual(a, a);
+    return false;
+  }
+  return timingSafeEqual(a, b);
+}
+
+function internalBriefSecretAuthorized(request: Request): boolean {
+  const expected = briefingInternalSecretFromEnv();
+  if (!expected) return false;
+  const provided = String(request.headers.get(INTERNAL_BRIEF_SECRET_HEADER) || "").trim();
+  if (!provided) return false;
+  return timingSafeStringEqual(provided, expected);
+}
+
+/** Drop a client-supplied secret so forwarded headers cannot smuggle the override. */
+export function headersWithoutInternalBriefSecret(headers: Headers): Headers {
+  const next = new Headers(headers);
+  next.delete(INTERNAL_BRIEF_SECRET_HEADER);
+  return next;
+}
 
 type AuthUser = {
   userId?: string;
@@ -93,7 +133,7 @@ function bindAndScope(
   return scope;
 }
 
-export function isInternalBriefRequest(request: Request) {
+export function isInternalBriefHost(request: Request) {
   try {
     return new URL(request.url).hostname === "briefing.internal";
   } catch {
@@ -101,10 +141,16 @@ export function isInternalBriefRequest(request: Request) {
   }
 }
 
+export function isInternalBriefRequest(request: Request) {
+  return isInternalBriefHost(request) && internalBriefSecretAuthorized(request);
+}
+
 export function internalBriefRequest(request: Request, path: string, companyTag: string) {
-  const headers = new Headers(request.headers);
+  const secret = requireBriefingInternalSecret();
+  const headers = headersWithoutInternalBriefSecret(request.headers);
   const tag = String(companyTag || "").trim();
   if (tag) headers.set(INTERNAL_BRIEF_COMPANY_TAG_HEADER, tag);
+  headers.set(INTERNAL_BRIEF_SECRET_HEADER, secret);
   return new Request("http://briefing.internal" + path, { headers: headers });
 }
 
