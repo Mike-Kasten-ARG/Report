@@ -323,7 +323,8 @@ export async function GET(request: Request) {
       if (!selectedCustomerName) selectedCustomerName = customer;
     }
 
-    return demoJson(withProductExclusions({
+    return demoJson({
+      ...withProductExclusions({
       kpis: {
         ...kpi,
         overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -336,7 +337,8 @@ export async function GET(request: Request) {
       customers: catalog,
       selectedCustomer: customer || "",
       selectedCustomerName: selectedCustomerName,
-    }, scoped.productExclusions));
+    }, scoped.productExclusions),
+    });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

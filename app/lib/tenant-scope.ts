@@ -1402,14 +1402,7 @@ export async function requireApiTenantScope(
   if (peeked) {
     try {
       const scope = await applyRequestSalesmanSelection(peeked.scope as TenantScope, req);
-      const gated = await gateScopeByProduct(productGateSessionFromTenant(peeked.tenant), scope, req);
-      if (!gated.ok) return gated;
-      return {
-        ok: true,
-        scope: gated.scope,
-        tenant: peeked.tenant,
-        productExclusions: gated.productExclusions,
-      };
+      return { ok: true, scope: scope, tenant: peeked.tenant, productExclusions: [] };
     } catch (e) {
       if (e instanceof TenantAuthError) {
         return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
@@ -1427,19 +1420,7 @@ export async function requireApiTenantScope(
     if (internalOwnerActorUserId(actor)) {
       try {
         const scope = await resolveInternalOwnerTenantScope(req, actor as InternalBriefActor, companyTag);
-        const gated = await gateScopeByProduct(
-          {
-            isMaster: false,
-            forceDemo: false,
-            username: "",
-            allowedProducts: null,
-            tenantId: "",
-          },
-          scope,
-          req
-        );
-        if (!gated.ok) return gated;
-        return { ok: true, scope: gated.scope, tenant: null, productExclusions: gated.productExclusions };
+        return { ok: true, scope: scope, tenant: null, productExclusions: [] };
       } catch (e) {
         if (e instanceof TenantAuthError) {
           return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
