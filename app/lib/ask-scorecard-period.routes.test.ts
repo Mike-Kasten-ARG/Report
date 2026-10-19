@@ -3,32 +3,41 @@
  * September rows sum to the September total and differ from YTD.
  */
 import assert from "node:assert/strict";
-import { after, before, mock, test } from "node:test";
+import { after, afterEach, before, mock, test } from "node:test";
 import { parseYearMonth } from "./parseYearMonth";
 import type { SqlCall } from "./auth/salesmanScopeRouteHarness";
+import { overlaySalesmanCode, overlaySalesmanName } from "./demo/overlay";
 
 const sqlCalls: SqlCall[] = [];
+
+const CPG_ID = "11111111-1111-1111-1111-111111111111";
+
+function scorecardSession(forceDemo: boolean) {
+  return {
+    user: {
+      userId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      username: forceDemo ? "Demo" : "mt_cpg_bf",
+      isMaster: false,
+      forceDemo: forceDemo,
+      tenantId: CPG_ID,
+      tenantCompanyTag: "cpg",
+      tenantName: "CPG",
+      tenantSelection: CPG_ID,
+      allowedTenantIds: [CPG_ID],
+      allowedTabs: null,
+      allowedProducts: ["bi"],
+      userType: "tenant_admin",
+      slsmanCodes: [],
+    },
+  };
+}
+
+const sessionBox: { current: ReturnType<typeof scorecardSession> } = { current: scorecardSession(false) };
 
 mock.module(new URL("../../auth.ts", import.meta.url).href, {
   namedExports: {
     auth: async function () {
-      return {
-        user: {
-          userId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-          username: "mt_cpg_bf",
-          isMaster: false,
-          forceDemo: false,
-          tenantId: CPG_ID,
-          tenantCompanyTag: "cpg",
-          tenantName: "CPG",
-          tenantSelection: CPG_ID,
-          allowedTenantIds: [CPG_ID],
-          allowedTabs: null,
-          allowedProducts: ["bi"],
-          userType: "tenant_admin",
-          slsmanCodes: [],
-        },
-      };
+      return sessionBox.current;
     },
     handlers: {},
     signIn: async function () {},
@@ -47,16 +56,14 @@ mock.module(new URL("./db.ts", import.meta.url).href, {
 
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgres://scorecard-period-test";
 
-const CPG_ID = "11111111-1111-1111-1111-111111111111";
-
 const SEP = {
   total: 1441965.78,
   gp: 324535.68,
   invoices: 2233,
   rows: [
-    { salesman: "06", name: "Six", code: "06", sales: 163072.06, gp: 40000, invoices: 260 },
-    { salesman: "04", name: "Four", code: "04", sales: 124625.28, gp: 30000, invoices: 127 },
-    { salesman: "32", name: "Thirty Two", code: "32", sales: 118825.43, gp: 25000, invoices: 159 },
+    { salesman: "06", name: "NATHAN WEISS", code: "06", sales: 163072.06, gp: 40000, invoices: 260 },
+    { salesman: "04", name: "CHAIM KLEIN", code: "04", sales: 124625.28, gp: 30000, invoices: 127 },
+    { salesman: "32", name: "LEE", code: "32", sales: 118825.43, gp: 25000, invoices: 159 },
   ],
 };
 const SEP_REST = SEP.total - SEP.rows[0].sales - SEP.rows[1].sales - SEP.rows[2].sales;
@@ -65,7 +72,7 @@ const YTD = {
   total: 13402990.54,
   gp: 3000000,
   invoices: 18000,
-  rows: [{ salesman: "06", name: "Six", code: "06", sales: 1659809.51, gp: 400000, invoices: 2284 }],
+  rows: [{ salesman: "06", name: "NATHAN WEISS", code: "06", sales: 1659809.51, gp: 400000, invoices: 2284 }],
 };
 
 function windowKind(values: unknown[]) {
@@ -183,30 +190,20 @@ before(async function () {
       return true;
     },
   });
+  sessionBox.current = scorecardSession(false);
   setSessionAuthForTests(async function () {
-    return {
-      user: {
-        userId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-        username: "mt_cpg_bf",
-        isMaster: false,
-        forceDemo: false,
-        tenantId: CPG_ID,
-        tenantCompanyTag: "cpg",
-        tenantName: "CPG",
-        tenantSelection: CPG_ID,
-        allowedTenantIds: [CPG_ID],
-        allowedTabs: null,
-        allowedProducts: ["bi"],
-        userType: "tenant_admin",
-        slsmanCodes: [],
-      },
-    };
+    return sessionBox.current;
   });
   salesScorecard = (await import("../api/sales-scorecard/route.ts")).GET as (request: Request) => Promise<Response>;
   salespersonScorecard = (await import("../api/salesperson-scorecard/route.ts")).GET as (
     request: Request
   ) => Promise<Response>;
   runAskTool = (await import("./askTools")).runAskTool;
+});
+
+afterEach(function () {
+  sessionBox.current = scorecardSession(false);
+  if (resetRequestTenantScopeForTests) resetRequestTenantScopeForTests();
 });
 
 after(function () {
@@ -308,4 +305,54 @@ test("Ask sales and salesperson scorecard tools keep month rows on the same peri
   assert.equal(person.ok, true, String(person.error || ""));
   assert.equal(rowByCode(person.data.rows, "06")!.sales, 163072.06);
   assert.equal(sumSales(person.data.rows), SEP.total);
+});
+
+const REAL_REP_NAMES = ["NATHAN WEISS", "CHAIM KLEIN", "LEE"];
+
+function leakedRealRepName(payload: unknown): string | null {
+  const text = JSON.stringify(payload);
+  for (let i = 0; i < REAL_REP_NAMES.length; i++) {
+    const name = REAL_REP_NAMES[i];
+    if (text.indexOf('"' + name + '"') >= 0) return name;
+  }
+  return null;
+}
+
+test("Demo sales scorecard GET and Ask tool hide real rep names", async function () {
+  sessionBox.current = scorecardSession(true);
+  sqlCalls.length = 0;
+  const direct = await readRes(
+    await salesScorecard(new Request("http://local.test/api/sales-scorecard?year=2026&month=9&tenant=cpg"))
+  );
+  assert.equal(direct.status, 200, String(direct.body.error || ""));
+  assert.equal(leakedRealRepName(direct.body), null, JSON.stringify(direct.body.rows || []).slice(0, 400));
+  assert.ok(Array.isArray(direct.body.rows) && direct.body.rows.length > 0);
+  const first = direct.body.rows[0];
+  assert.equal(first.name, overlaySalesmanName("06"));
+  assert.equal(first.salesman, overlaySalesmanName("06"));
+  assert.equal(first.code, overlaySalesmanCode("06"));
+  assert.notEqual(first.name, "NATHAN WEISS");
+  assert.notEqual(first.code, "06");
+
+  resetRequestTenantScopeForTests();
+  const gated = await requireApiTenantScope(new Request("http://local.test/api/ask?tenant=cpg"));
+  assert.equal(gated.ok, true);
+  if (!gated.ok) throw new Error("gate");
+  bindRequestTenantScope({ scope: gated.scope, tenant: gated.tenant });
+  const sales = await runAskTool("get_sales_scorecard", {
+    request: new Request("http://local.test/api/ask?tenant=cpg"),
+    companyTag: "cpg",
+    tenantScope: gated.scope,
+    tenantId: CPG_ID,
+    year: "2026",
+    month: "9",
+    salesman: "all",
+    branch: "all",
+    productLine: "all",
+    priceGroup: "all",
+  }, {});
+  assert.equal(sales.ok, true, String(sales.error || ""));
+  assert.equal(leakedRealRepName(sales.data), null, JSON.stringify(sales.data && sales.data.rows).slice(0, 400));
+  assert.equal(sales.data.rows[0].name, overlaySalesmanName("06"));
+  assert.equal(sales.data.rows[0].code, overlaySalesmanCode("06"));
 });

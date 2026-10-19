@@ -41,7 +41,6 @@ import { loadAllowedProductIds } from "./auth/productAccessStore";
 import {
   UNRESTRICTED_SALESMAN_SCOPE,
   codeInList,
-  isSalesmanPairToken,
   parseSalesmanPairParam,
   parseSalesmanPairToken,
   uniqueSlsmanCodes,
@@ -347,6 +346,40 @@ function catalogRowMatchesToken(row: SalesmanCatalogRow, token: string): boolean
   return false;
 }
 
+function catalogRowTag(scope: TenantScope, row: SalesmanCatalogRow): string | null {
+  return findScopeTag(scope, str(row.tenantTag) || (scope.mode === "single" ? scope.primary.tag : ""));
+}
+
+/** Map a pair/bare token to in-scope codes for one tenant (code first, then catalog name). */
+function resolveTokenCodesForTag(
+  scope: TenantScope,
+  tag: string,
+  token: string,
+  catalog: SalesmanCatalogRow[]
+): string[] {
+  if (salesmanCodeAllowedForTag(scope, tag, token)) {
+    return [canonicalSalesmanCode(allowedCodesForTag(scope, tag), token)];
+  }
+  const out: string[] = [];
+  const rows = Array.isArray(catalog) ? catalog : [];
+  for (let i = 0; i < rows.length; i++) {
+    if (catalogRowTag(scope, rows[i]) !== tag) continue;
+    if (!catalogRowMatchesToken(rows[i], token)) continue;
+    const code = str(rows[i].slsman);
+    if (!code || !salesmanCodeAllowedForTag(scope, tag, code)) continue;
+    const canonical = canonicalSalesmanCode(allowedCodesForTag(scope, tag), code);
+    let seen = false;
+    for (let c = 0; c < out.length; c++) {
+      if (str(out[c]).toLowerCase() === canonical.toLowerCase()) {
+        seen = true;
+        break;
+      }
+    }
+    if (!seen) out.push(canonical);
+  }
+  return out;
+}
+
 function expandBareSalesmanToken(
   scope: TenantScope,
   token: string,
@@ -365,7 +398,7 @@ function expandBareSalesmanToken(
   for (let i = 0; i < rows.length; i++) {
     if (!catalogRowMatchesToken(rows[i], token)) continue;
     matched = true;
-    const tag = findScopeTag(scope, str(rows[i].tenantTag) || (scope.mode === "single" ? scope.primary.tag : ""));
+    const tag = catalogRowTag(scope, rows[i]);
     const code = str(rows[i].slsman);
     if (!tag || !code) continue;
     if (!salesmanCodeAllowedForTag(scope, tag, code)) continue;
@@ -407,10 +440,9 @@ export function narrowScopeBySalesmanSelection(
       if (!pair) throw new TenantAuthError(400, INVALID_SALESMAN);
       const tag = findScopeTag(scope, pair.tag);
       if (!tag) throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
-      if (!salesmanCodeAllowedForTag(scope, tag, pair.code)) {
-        throw new TenantAuthError(403, SALESMAN_NOT_IN_SCOPE);
-      }
-      pushSelectedCode(selected, tag, canonicalSalesmanCode(allowedCodesForTag(scope, tag), pair.code));
+      const codes = resolveTokenCodesForTag(scope, tag, pair.code, rows);
+      if (!codes.length) throw new TenantAuthError(403, SALESMAN_NOT_IN_SCOPE);
+      for (let c = 0; c < codes.length; c++) pushSelectedCode(selected, tag, codes[c]);
       narrowed = true;
       continue;
     }
@@ -500,25 +532,44 @@ export function buildSalesmanFilterOptions(
   return out;
 }
 
-function tokensNeedSalesmanCatalog(tokens: string[]): boolean {
-  for (let i = 0; i < tokens.length; i++) {
-    if (!isSalesmanPairToken(tokens[i]) && tokens[i].indexOf(":") < 0) return true;
+function tokenIsAssignedCode(scope: TenantScope, token: string): boolean {
+  if (token.indexOf(":") >= 0) {
+    const pair = parseSalesmanPairToken(token);
+    if (!pair) return false;
+    const tag = findScopeTag(scope, pair.tag);
+    if (!tag) return false;
+    const allowed = allowedCodesForTag(scope, tag);
+    if (allowed === null) return false;
+    return codeInList(pair.code, allowed);
   }
-  return false;
+  let matchedRestricted = false;
+  for (let i = 0; i < scope.tenantTags.length; i++) {
+    const allowed = allowedCodesForTag(scope, scope.tenantTags[i]);
+    if (allowed === null) return false;
+    if (codeInList(token, allowed)) matchedRestricted = true;
+  }
+  return matchedRestricted;
 }
 
-function scopeNeedsCatalogForBareTokens(scope: TenantScope): boolean {
-  for (let i = 0; i < scope.tenantTags.length; i++) {
-    if (allowedCodesForTag(scope, scope.tenantTags[i]) === null) return true;
+function selectionNeedsCatalog(scope: TenantScope, tokens: string[]): boolean {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!tokenIsAssignedCode(scope, tokens[i])) return true;
   }
   return false;
 }
 
 async function loadSalesmanCatalogForScope(scope: TenantScope): Promise<SalesmanCatalogRow[]> {
   if (salesmanCatalogLoaderForTests) return salesmanCatalogLoaderForTests(scope);
-  const { getSql } = await import("./db");
+  let sql;
+  try {
+    sql = getSql();
+  } catch (err) {
+    const msg = err && (err as Error).message ? String((err as Error).message) : "";
+    if (msg.indexOf("DATABASE_URL") >= 0) return [];
+    throw err;
+  }
   const { loadInvoiceSalesmanCatalog } = await import("./invoiceSalesmanResolve");
-  return loadInvoiceSalesmanCatalog(getSql() as any, scope.primary.tag, scope);
+  return loadInvoiceSalesmanCatalog(sql as any, scope.primary.tag, scope);
 }
 
 export async function applySalesmanSelectionToScope(
@@ -530,7 +581,7 @@ export async function applySalesmanSelectionToScope(
   );
   if (!tokens.length) return scope;
   let catalog: SalesmanCatalogRow[] = [];
-  if (tokensNeedSalesmanCatalog(tokens) && scopeNeedsCatalogForBareTokens(scope)) {
+  if (selectionNeedsCatalog(scope, tokens)) {
     catalog = await loadSalesmanCatalogForScope(scope);
   }
   return narrowScopeBySalesmanSelection(scope, tokens, catalog);

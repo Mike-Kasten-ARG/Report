@@ -521,6 +521,33 @@ test("Football user CPG[44]+BF[18] with JWT on BF: CPG-only is 44, BF-only is 18
   );
 });
 
+test("restricted name tokens resolve to in-scope codes and 403 when the name is out of scope", async function () {
+  kind = "cross";
+  installReaders();
+  const cpgName = await kpis("year=2026&month=9&tenant=cpg&salesman=" + encodeURIComponent("CPG Forty Four"));
+  assert.equal(cpgName.status, 200, String(cpgName.body.error || ""));
+  assert.equal(cpgName.body.totalRevenue, CPG44.totalRevenue);
+  const cpgBound = lastBoundCodes();
+  assert.ok(cpgBound);
+  assert.equal(cpgBound!.cpg, "44");
+
+  const cpgPairName = await kpis("year=2026&month=9&tenant=cpg&salesman=" + encodeURIComponent("cpg:CPG Forty Four"));
+  assert.equal(cpgPairName.status, 200, String(cpgPairName.body.error || ""));
+  assert.equal(cpgPairName.body.totalRevenue, CPG44.totalRevenue);
+
+  const bfName = await kpis("year=2026&month=9&tenant=bf&salesman=" + encodeURIComponent("BF Eighteen"));
+  assert.equal(bfName.status, 200, String(bfName.body.error || ""));
+  assert.equal(bfName.body.totalRevenue, BF18_FOOTBALL.totalRevenue);
+
+  const foreignName = await kpis("year=2026&month=9&tenant=cpg&salesman=" + encodeURIComponent("BF Eighteen"));
+  assert.equal(foreignName.status, 403, String(foreignName.body.error || foreignName.status));
+  assert.equal(foreignName.body.error, SALESMAN_NOT_IN_SCOPE);
+
+  const foreignPair = await kpis("year=2026&month=9&tenant=cpg&salesman=" + encodeURIComponent("cpg:BF Eighteen"));
+  assert.equal(foreignPair.status, 403, String(foreignPair.body.error || foreignPair.status));
+  assert.equal(foreignPair.body.error, SALESMAN_NOT_IN_SCOPE);
+});
+
 test("collision CPG-only excludes BF-14 and BF-only excludes CPG-14", async function () {
   kind = "collision";
   installReaders();

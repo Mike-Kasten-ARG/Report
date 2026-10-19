@@ -25,6 +25,7 @@ const IDENTITY_ROUTES = [
   "app/api/top-customers/route.ts",
   "app/api/customer-scorecard/route.ts",
   "app/api/salesperson-scorecard/route.ts",
+  "app/api/sales-scorecard/route.ts",
   "app/api/invoice/variance/route.ts",
   "app/api/invoice/freight/route.ts",
   "app/api/invoice/margin-leak/route.ts",
@@ -164,6 +165,10 @@ test("AR Open and Morning Brief success JSON go through demoJson, not raw NextRe
   assert.match(read("app/lib/loadOpenOrderDrilldown.ts"), /resolveDemoOpenOrderQuery/);
   assert.match(read("app/api/open-orders/route.ts"), /resolveDemoOpenOrderQuery/);
   assert.match(read("app/api/returns/overview/route.ts"), /resolveDemoReturnsQuery/);
+  const salesScorecard = read("app/api/sales-scorecard/route.ts");
+  assert.match(salesScorecard, /return demoJson\(\{/);
+  assert.match(salesScorecard, /rows:\s*periodRows/);
+  assert.doesNotMatch(salesScorecard, /return NextResponse\.json\(\{[\s\S]*rows:\s*periodRows/);
 });
 
 test("BI Demo toggle is not on the wordmark row", function () {

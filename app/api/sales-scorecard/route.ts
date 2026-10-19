@@ -13,6 +13,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { gpPctFromSums } from "../../lib/askToolShape";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
+import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -298,7 +299,7 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({
+    return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
       compareYear: ytd.compareYear,
