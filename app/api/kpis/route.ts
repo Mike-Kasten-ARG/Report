@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { pickAsOfStamp } from "../../lib/format/display";
 import { calendarIsoDay, invoiceKpiCompare, invoiceKpiCompareWithCoverage, invoiceKpiTrend, ytdLytdWindow } from "../../lib/years";
-import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../lib/tenant-scope";
 import { kpiFromTotals, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
@@ -134,7 +134,7 @@ export async function GET(request: Request) {
     const revTrend = invoiceKpiTrend(totalRev, priorPeriodRevenue, compare);
     const invTrend = invoiceKpiTrend(invCount, priorPeriodInvoices, compare);
     const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
-    return NextResponse.json({
+    return NextResponse.json(withProductExclusions({
       totalRevenue: totalRev,
       invoiceCount: invCount,
       avgInvoiceValue: shaped.avgInvoiceValue,
@@ -171,7 +171,7 @@ export async function GET(request: Request) {
       asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]),
       windows: { asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]) },
       cacheKey: scope.cacheKey,
-    });
+    }, scoped.productExclusions));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

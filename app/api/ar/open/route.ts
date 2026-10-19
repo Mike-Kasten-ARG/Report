@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { collapseArOpenCatalog, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
-import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
@@ -323,7 +323,7 @@ export async function GET(request: Request) {
       if (!selectedCustomerName) selectedCustomerName = customer;
     }
 
-    return demoJson({
+    return demoJson(withProductExclusions({
       kpis: {
         ...kpi,
         overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -336,7 +336,7 @@ export async function GET(request: Request) {
       customers: catalog,
       selectedCustomer: customer || "",
       selectedCustomerName: selectedCustomerName,
-    });
+    }, scoped.productExclusions));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }
