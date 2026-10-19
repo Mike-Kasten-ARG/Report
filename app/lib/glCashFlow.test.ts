@@ -59,31 +59,6 @@ function lineByLabel(stmt: NonNullable<ReturnType<typeof buildCashFlowStatement>
   return null;
 }
 
-test("CURASTS and CURLIA keep their own cash-flow group lines", function () {
-  assert.equal(cashFlowRole("CURASTS", "BS"), "op_asset");
-  assert.equal(cashFlowRole("CURLIA", "BS"), "op_liab");
-  const periods = [
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
-    period({ glNum: "1100", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 40 }),
-    period({ glNum: "2100", groupCode: "CURLIA", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 10 }),
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 80 }),
-    period({ glNum: "1100", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 70 }),
-    period({ glNum: "2100", groupCode: "CURLIA", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 25 }),
-  ];
-  const stmt = buildCashFlowStatement(periods, 2026, 12);
-  assert.ok(stmt);
-  assert.equal(lineByLabel(stmt, /Other operating assets/i), null);
-  const curasts = lineByLabel(stmt, /^CURASTS$/);
-  const curlia = lineByLabel(stmt, /^CURLIA$/);
-  assert.ok(curasts);
-  assert.ok(curlia);
-  assert.equal(curasts.id, "named_CURASTS");
-  assert.equal(curlia.id, "named_CURLIA");
-  assert.equal(curasts.amount, -30);
-  assert.equal(curlia.amount, 15);
-  assert.equal(lineById(stmt, "op_asset_other"), null);
-});
-
 test("classifyGroup and cashFlowRole put B PPD EXP on prepaid, not Other", function () {
   assert.equal(classifyGroup("B PPD EXP"), "oca");
   assert.equal(isPrepaid("B PPD EXP"), true);
@@ -231,10 +206,8 @@ test("unmapped leftover is named, not Reconciling items, and Coder 1 map can reh
 
   const mapped = buildCashFlowStatement(periods, 2026, 12, { groupMap: { "B FOOAST": "investing" } });
   assert.ok(mapped);
-  const rehomed = lineByLabel(mapped, /B FOOAST/);
-  assert.ok(rehomed);
-  assert.equal(rehomed.id, "named_B_FOOAST");
-  assert.equal(rehomed.section, "investing");
+  assert.equal(lineByLabel(mapped, /B FOOAST/), null);
+  assert.ok(lineById(mapped, "invest_other") || lineById(mapped, "othast"));
   assert.equal(mapped.investing, -30);
   assert.equal(Math.abs(mapped.other) < 0.5, true);
   assert.equal(mapped.trust && mapped.trust.unmappedAccounts.length, 0);

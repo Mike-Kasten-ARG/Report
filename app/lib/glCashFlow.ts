@@ -487,22 +487,6 @@ export function cashFlowRole(
   return "other";
 }
 
-function groupOwnLine(
-  code: string,
-  section: CfSection["id"],
-  hint: string,
-  kind: CfLineKind
-): { id: string; section: CfSection["id"]; label: string; hint: string; kind: CfLineKind } {
-  const c = normalizeGroupCode(code);
-  return {
-    id: "named_" + (c || "unknown").replace(/\s+/g, "_"),
-    section: section,
-    label: c || "Unmapped group",
-    hint: hint,
-    kind: kind,
-  };
-}
-
 function lineMeta(role: CfRole, kind: string, code: string): {
   id: string;
   section: CfSection["id"];
@@ -553,7 +537,7 @@ function lineMeta(role: CfRole, kind: string, code: string): {
         kind: "working_capital",
       };
     }
-    return groupOwnLine(code, "operating", "Working-capital assets", "working_capital");
+    return { id: "op_asset_other", section: "operating", label: "Other operating assets", hint: "Working-capital assets", kind: "working_capital" };
   }
   if (role === "op_liab") {
     if (kind === "ap") {
@@ -589,7 +573,13 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     if (code.indexOf("TAX") >= 0) {
       return { id: "taxpay", section: "operating", label: "Taxes payable", hint: "Tax still owed", kind: "working_capital" };
     }
-    return groupOwnLine(code, "operating", "Other current liabilities", "working_capital");
+    return {
+      id: "op_liab_other",
+      section: "operating",
+      label: "Other operating liabilities",
+      hint: "Other current liabilities",
+      kind: "working_capital",
+    };
   }
   if (role === "invest") {
     if (kind === "ppe") {
@@ -607,7 +597,7 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     if (kind === "othast") {
       return { id: "othast", section: "investing", label: "Other assets", hint: "Long-term / other assets", kind: "investing" };
     }
-    return groupOwnLine(code, "investing", "Other asset purchases or sales", "investing");
+    return { id: "invest_other", section: "investing", label: "Other investing", hint: "Other asset purchases or sales", kind: "investing" };
   }
   if (role === "finance") {
     if (kind === "np") {
@@ -628,7 +618,7 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     if (code.indexOf("PIC") >= 0 || code.indexOf("CAPITAL") >= 0) {
       return { id: "capital", section: "financing", label: "Capital contributions", hint: "Equity put in", kind: "financing" };
     }
-    return groupOwnLine(code, "financing", "Other debt or equity", "financing");
+    return { id: "finance_other", section: "financing", label: "Other financing", hint: "Other debt or equity", kind: "financing" };
   }
   const namedSection = namedUnmappedActivity(code);
   return {
