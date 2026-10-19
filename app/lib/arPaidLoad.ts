@@ -58,6 +58,19 @@ export function arPaidSliceCacheKey(scope: TenantScope, q: ArPaidQueryKey) {
   ]);
 }
 
+export type ArPaidRetryInfo = {
+  tenantTag: string;
+  elapsedMs: number;
+  sqlstate: string;
+};
+
+export function statementTimeoutSqlstate(err: unknown) {
+  if (!err || typeof err !== "object") return "57014";
+  const row = err as { code?: unknown; sqlstate?: unknown; cause?: { code?: unknown } };
+  const code = String(row.code || row.sqlstate || (row.cause && row.cause.code) || "").trim();
+  return code || "57014";
+}
+
 export function isStatementTimeoutError(err: unknown) {
   if (!err || typeof err !== "object") return false;
   const row = err as { code?: unknown; sqlstate?: unknown; cause?: { code?: unknown }; message?: unknown; detail?: unknown };
@@ -67,11 +80,49 @@ export function isStatementTimeoutError(err: unknown) {
   return msg.indexOf("statement timeout") >= 0 || msg.indexOf("canceling statement") >= 0;
 }
 
-export async function withTimeoutRetry<T>(load: () => Promise<T>): Promise<T> {
+export function logArPaidTimeoutRetry(info: ArPaidRetryInfo) {
+  console.info(
+    "ar-paid retry tenant=" +
+      String(info.tenantTag || "") +
+      " elapsed_ms=" +
+      String(Math.max(0, Math.round(info.elapsedMs))) +
+      " sqlstate=" +
+      String(info.sqlstate || "57014")
+  );
+}
+
+export function arPaidServerTiming(totalMs: number, retriedTenants: number) {
+  const dur = Math.max(0, Math.round(Number(totalMs) || 0));
+  const n = Math.max(0, Math.round(Number(retriedTenants) || 0));
+  return "arpaid;dur=" + dur + ", arpaid-retry;desc=\"" + n + "\"";
+}
+
+export function applyArPaidServerTiming<T extends { headers: { set: (name: string, value: string) => void } }>(
+  res: T,
+  startedAt: number,
+  retriedTenants: number,
+  now = Date.now()
+): T {
+  res.headers.set("Server-Timing", arPaidServerTiming(now - startedAt, retriedTenants));
+  return res;
+}
+
+export async function withTimeoutRetry<T>(
+  load: () => Promise<T>,
+  opts?: { tenantTag?: string; onRetry?: (info: ArPaidRetryInfo) => void }
+): Promise<T> {
+  const started = Date.now();
   try {
     return await load();
   } catch (err) {
     if (!isStatementTimeoutError(err)) throw err;
+    const info: ArPaidRetryInfo = {
+      tenantTag: String((opts && opts.tenantTag) || ""),
+      elapsedMs: Date.now() - started,
+      sqlstate: statementTimeoutSqlstate(err),
+    };
+    logArPaidTimeoutRetry(info);
+    if (opts && opts.onRetry) opts.onRetry(info);
     return await load();
   }
 }
@@ -105,10 +156,11 @@ function skipPaidCache() {
 export async function loadPaidSliceCached(
   scope: TenantScope,
   q: ArPaidQueryKey,
-  load: () => Promise<ArPaidSlice>
+  load: () => Promise<ArPaidSlice>,
+  onRetry?: (info: ArPaidRetryInfo) => void
 ): Promise<ArPaidSlice> {
   const run = function () {
-    return withTimeoutRetry(load);
+    return withTimeoutRetry(load, { tenantTag: scope.primary.tag, onRetry: onRetry });
   };
   if (skipPaidCache()) return run();
   return runtimeCacheGetOrLoad(arPaidSliceCacheKey(scope, q), run, AR_PAID_CACHE_TTL_MS);

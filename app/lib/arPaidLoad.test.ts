@@ -5,7 +5,9 @@ import {
   AR_PAID_CACHE_TTL_MS,
   AR_PAID_TENANT_CONCURRENCY,
   AR_PAID_TIMEOUT_MESSAGE,
+  applyArPaidServerTiming,
   arPaidHttpError,
+  arPaidServerTiming,
   arPaidSliceCacheKey,
   isStatementTimeoutError,
   loadPaidSliceCached,
@@ -118,6 +120,75 @@ test("AR paid retries a statement timeout once, then returns a clear error", asy
   assert.equal(timeoutHttp.status, 500);
   assert.equal(timeoutHttp.error, AR_PAID_TIMEOUT_MESSAGE);
   assert.doesNotMatch(timeoutHttp.error, /57014/);
+});
+
+test("AR paid Server-Timing header covers retry and no-retry without tenant names", async function () {
+  const none = arPaidServerTiming(315, 0);
+  assert.equal(none, 'arpaid;dur=315, arpaid-retry;desc="0"');
+  assert.doesNotMatch(none, /ws|cpg|bf|57014|tenant=/);
+
+  const retried = arPaidServerTiming(9982, 1);
+  assert.equal(retried, 'arpaid;dur=9982, arpaid-retry;desc="1"');
+  assert.doesNotMatch(retried, /ws|cpg|bf|57014|tenant=/);
+
+  const noRetryRes = applyArPaidServerTiming(new Response("{}"), 1000, 0, 1250);
+  assert.equal(noRetryRes.headers.get("Server-Timing"), 'arpaid;dur=250, arpaid-retry;desc="0"');
+
+  const retryRes = applyArPaidServerTiming(new Response("{}"), 0, 2, 9982);
+  assert.equal(retryRes.headers.get("Server-Timing"), 'arpaid;dur=9982, arpaid-retry;desc="2"');
+  assert.doesNotMatch(String(retryRes.headers.get("Server-Timing")), /ws|cpg|bf/);
+
+  const logs: string[] = [];
+  const orig = console.info;
+  console.info = function (msg) {
+    logs.push(String(msg));
+  };
+  let loads = 0;
+  const events: Array<{ tenantTag: string; elapsedMs: number; sqlstate: string }> = [];
+  try {
+    await withTimeoutRetry(
+      async function () {
+        loads += 1;
+        if (loads === 1) {
+          await new Promise(function (resolve) {
+            setTimeout(resolve, 20);
+          });
+          const err = new Error("canceling statement due to statement timeout");
+          (err as { code?: string }).code = "57014";
+          throw err;
+        }
+        return { ok: true };
+      },
+      {
+        tenantTag: "ws",
+        onRetry: function (info) {
+          events.push(info);
+        },
+      }
+    );
+    assert.equal(loads, 2);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].tenantTag, "ws");
+    assert.equal(events[0].sqlstate, "57014");
+    assert.ok(events[0].elapsedMs >= 20);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /tenant=ws/);
+    assert.match(logs[0], /elapsed_ms=\d+/);
+    assert.match(logs[0], /sqlstate=57014/);
+
+    logs.length = 0;
+    await withTimeoutRetry(async function () {
+      return 1;
+    }, { tenantTag: "ws" });
+    assert.equal(logs.length, 0);
+
+    const src = read("app/api/ar/paid/route.ts");
+    assert.match(src, /applyArPaidServerTiming/);
+    assert.match(src, /Server-Timing|arPaidServerTiming|applyArPaidServerTiming/);
+    assert.equal(src.indexOf("options=statement_timeout"), -1);
+  } finally {
+    console.info = orig;
+  }
 });
 
 test("AR paid combined fan-out runs at most two tenants at a time", async function () {

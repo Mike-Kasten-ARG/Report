@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import {
   AR_PAID_TENANT_CONCURRENCY,
+  applyArPaidServerTiming,
   arPaidHttpError,
   loadPaidSliceCached,
   mapWithConcurrency,
+  type ArPaidRetryInfo,
 } from "../../../lib/arPaidLoad";
 import { kpiSliceFromRow, mergeArPaidSlices, presentArPaid, type ArPaidSlice } from "../../../lib/arPaidMerge";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
@@ -22,31 +24,44 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
+  const startedAt = Date.now();
+  let retriedTenants = 0;
+  function onRetry() {
+    retriedTenants += 1;
+  }
   try {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
     if (scope.mode === "combined" && scope.tenantTags.length > 1) {
       const parts = await mapWithConcurrency(scope.tenantTags, AR_PAID_TENANT_CONCURRENCY, function (tag) {
-        return loadPaidSliceFor(sliceScopeToSingleTenant(scope, tag), request);
+        return loadPaidSliceFor(sliceScopeToSingleTenant(scope, tag), request, onRetry);
       });
-      return demoJson(presentArPaid(mergeArPaidSlices(parts), true));
+      return applyArPaidServerTiming(await demoJson(presentArPaid(mergeArPaidSlices(parts), true)), startedAt, retriedTenants);
     }
-    return demoJson(presentArPaid(await loadPaidSliceFor(scope, request), false));
+    return applyArPaidServerTiming(
+      await demoJson(presentArPaid(await loadPaidSliceFor(scope, request, onRetry), false)),
+      startedAt,
+      retriedTenants
+    );
   } catch (e: any) {
     const fail = arPaidHttpError(e);
-    return NextResponse.json({ error: fail.error }, { status: fail.status });
+    return applyArPaidServerTiming(NextResponse.json({ error: fail.error }, { status: fail.status }), startedAt, retriedTenants);
   }
 }
 
-async function loadPaidSliceFor(scope: TenantScope, request: Request): Promise<ArPaidSlice> {
+async function loadPaidSliceFor(
+  scope: TenantScope,
+  request: Request,
+  onRetry?: (info: ArPaidRetryInfo) => void
+): Promise<ArPaidSlice> {
   const salesmanScope = querySalesmanScope(scope);
   const q = await resolveDemoArQuery(
     Object.assign({}, parseArQuery(request, "paid", salesmanScope), { companyTag: scope.primary.tag })
   );
   return loadPaidSliceCached(scope, q, function () {
     return loadPaidSlice(scope, q);
-  });
+  }, onRetry);
 }
 
 async function loadPaidSlice(scope: TenantScope, q: ReturnType<typeof parseArQuery> & { companyTag?: string }): Promise<ArPaidSlice> {
