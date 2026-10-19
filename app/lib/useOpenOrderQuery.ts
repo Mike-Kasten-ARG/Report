@@ -40,6 +40,6 @@ export function useOpenOrderQuery() {
     expireDays,
     state,
     suffix: querySuffix(params, base.tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, base.tenantId),
   };
 }

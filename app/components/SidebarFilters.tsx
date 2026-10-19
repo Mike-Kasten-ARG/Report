@@ -1,6 +1,7 @@
 "use client";
 // @ts-nocheck
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FilterMultiSelect } from "./OpenOrderControls";
 import Icon from "./icons/Icon";
@@ -12,20 +13,28 @@ import {
   sidebarFilterSummary,
   writeSidebarFiltersOpen,
 } from "../lib/sidebarRail";
-import type { FilterTenant } from "../lib/auth/tenantFilter";
+import { tenantListHasId, uniqueTenantsById, type FilterTenant } from "../lib/auth/tenantFilter";
+import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION } from "../lib/tenantScopeConstants";
 import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import {
+  formatSeasonalSalesmanLabel,
+  formatSeasonalSalesmanOptionLabel,
+  isSeasonalNoShowPath,
+} from "../lib/seasonalSalesmanLabel";
 import {
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
   normalizeSalesmanOptions,
   salesmanAllOptionLabel,
+  salesmanCodeForOverlay,
   type SalesmanFilterOption,
 } from "../lib/salesmanFilterUi";
 
 type SidebarFiltersProps = {
   tenants: FilterTenant[];
   selectedTenantId: string;
+  showAllTenants?: boolean;
   onTenantChange: (tenantId: string) => void;
   selectedYear: string;
   selectedMonth: string;
@@ -89,6 +98,7 @@ function dimensionChipLabels(
 export default function SidebarFilters({
   tenants,
   selectedTenantId,
+  showAllTenants = false,
   onTenantChange,
   selectedYear,
   selectedMonth,
@@ -111,6 +121,8 @@ export default function SidebarFilters({
   collapsed = false,
 }: SidebarFiltersProps) {
   const { enabled: demoMode } = useDemoMode();
+  const pathname = usePathname();
+  const seasonal = isSeasonalNoShowPath(pathname);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -125,8 +137,9 @@ export default function SidebarFilters({
     });
   }
 
-  const currentTenant = tenants.find(function (t) {
-    return t.id === selectedTenantId;
+  const tenantOptions = uniqueTenantsById(Array.isArray(tenants) ? tenants : []);
+  const currentTenant = tenantOptions.find(function (t) {
+    return t.id === selectedTenantId || (t.companyTag && t.companyTag.toLowerCase() === String(selectedTenantId || "").toLowerCase());
   });
   const salesmanOptions = normalizeSalesmanOptions(salesmen);
   const selectedCodes = Array.isArray(selectedSalesmen)
@@ -136,14 +149,32 @@ export default function SidebarFilters({
       : [];
   const resolvedAllLabel = salesmanAllLabel || salesmanAllOptionLabel(salesmanUserType);
   const labeledOptions = salesmanOptions.map(function (opt) {
+    if (seasonal) {
+      if (!demoMode) return { value: opt.value, label: formatSeasonalSalesmanOptionLabel(opt) };
+      const code = salesmanCodeForOverlay(opt.value);
+      const colon = String(opt.value || "").indexOf(":");
+      return {
+        value: opt.value,
+        label: formatSeasonalSalesmanLabel({
+          code: overlaySalesmanCode(code),
+          name: overlaySalesmanName(code),
+          tenantTag: colon > 0 ? String(opt.value).slice(0, colon) : "",
+        }),
+      };
+    }
     if (!demoMode) return { value: opt.value, label: formatSalesmanOptionLabel(opt) };
+    const code = salesmanCodeForOverlay(opt.value);
     return {
       value: opt.value,
-      label: overlaySalesmanName(opt.value) + " (" + overlaySalesmanCode(opt.value) + ")",
+      label: overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")",
     };
   });
+  const combinedSelected =
+    selectedTenantId === ALL_TENANTS_SELECTION || String(selectedTenantId || "").toLowerCase() === "all";
   const snapshot = {
-    tenantLabel: currentTenant
+    tenantLabel: combinedSelected
+      ? ALL_TENANTS_LABEL
+      : currentTenant
       ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
       : demoMode
         ? DEMO_COMPANY_NAME
@@ -169,9 +200,6 @@ export default function SidebarFilters({
   const chips = sidebarFilterChips(snapshot);
   const summary = sidebarFilterSummary(snapshot);
   const label = activeCount > 0 ? "Filters (" + activeCount + " active)" : "Filters";
-  const tenantIds = tenants.map(function (t) {
-    return t.id;
-  });
 
   if (collapsed) {
     return (
@@ -308,13 +336,20 @@ export default function SidebarFilters({
               inline
             />
           </div>
+          {showAllTenants || tenantOptions.length > 1 ? (
           <select
             value={selectedTenantId}
             onChange={(e) => onTenantChange(e.target.value)}
             className="ui-input mb-2"
             title="Tenant"
+            data-testid="sidebar-tenant-select"
           >
-            {selectedTenantId && !tenantIds.includes(selectedTenantId) && (
+            {showAllTenants && !demoMode ? (
+              <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option>
+            ) : null}
+            {selectedTenantId &&
+            selectedTenantId !== ALL_TENANTS_SELECTION &&
+            !tenantListHasId(tenantOptions, selectedTenantId) && (
               <option value={selectedTenantId}>
                 {currentTenant
                   ? tenantOptionLabel(currentTenant, demoMode, selectedTenantId)
@@ -323,12 +358,13 @@ export default function SidebarFilters({
                     : selectedTenantId}
               </option>
             )}
-            {tenants.map((t) => (
+            {tenantOptions.map((t) => (
               <option key={t.id} value={t.id}>
                 {tenantOptionLabel(t, demoMode, selectedTenantId)}
               </option>
             ))}
           </select>
+          ) : null}
           <select
             value={selectedBranch}
             onChange={(e) => updateFilter("branch", e.target.value)}

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope } from "../../../../lib/tenant-scope";
+import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../../../lib/scope-sql";
 import { parseSalesmanValue } from "../../../../lib/auth/salesmanFilter";
 import { getSql } from "../../../../lib/db";
 import { demoJson, sessionDemoEnabled } from "../../../../lib/demo/session";
@@ -13,6 +14,7 @@ import {
   invoiceDashWindows,
   parseVarianceBy,
   parseVarianceCompare,
+  resolveVarianceCustomerTenant,
   shapeVarianceRows,
 } from "../../../../lib/invoiceDashVariance";
 
@@ -25,34 +27,41 @@ export const maxDuration = 15;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
     const entityId = String(searchParams.get("id") || searchParams.get("entity") || "").trim();
     if (!entityId) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
-    const sql = getSql() as any;
-    const companyTag = scoped.companyTag;
+    const sql = scopedSql(getSql() as any);
+    const companyTag = scope.primary.tag;
     const demoMode = await sessionDemoEnabled();
-    const parsed = await parseInvoiceYearMonth(request, undefined, scoped.salesmanScope, {
-      sql: sql,
+    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope), {
+      sql: getSql() as any,
       companyTag: companyTag,
       demoMode: demoMode,
+      scope: scope,
     });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
+    const customerTenant = resolveVarianceCustomerTenant(scope, by, searchParams.get("tenantTag"));
+    if (!customerTenant.ok) {
+      return NextResponse.json({ error: customerTenant.error }, { status: customerTenant.status });
+    }
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const salesman =
       by === "salesman"
         ? scopedResolvedInvoiceSalesman(
             parseSalesmanValue(entityId),
-            await loadInvoiceSalesmanCatalog(sql, companyTag),
-            scoped.salesmanScope,
+            await loadInvoiceSalesmanCatalog(sql, companyTag, scope),
+            querySalesmanScope(scope),
             { demoMode: demoMode }
           ).salesman
         : parsed.salesman;
     const customer = by === "customer" ? entityId : null;
+    const customerTenantTag = by === "customer" ? customerTenant.tenantTag : null;
     const branch = parsed.branch;
     const productLine = parsed.productLine;
     const priceGroup = parsed.priceGroup;
@@ -82,10 +91,12 @@ export async function GET(request: Request) {
           FROM public.nte_invoice_d d
           INNER JOIN public.nte_invoice_h h
             ON h.invoice_num = d."INVOICE#"
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
+            AND ${nteScopeFrag("h", scope)}
           WHERE 1=1
+            AND TRIM(h.tenant_id::text) = COALESCE(${customerTenantTag}::text, TRIM(h.tenant_id::text))
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+            AND ${nteTenantFrag("d", scope)}
             AND h.inv_date IS NOT NULL
             AND (
               h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
@@ -124,10 +135,12 @@ export async function GET(request: Request) {
           FROM public.nte_invoice_d d
           INNER JOIN public.nte_invoice_h h
             ON h.invoice_num = d."INVOICE#"
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
+            AND ${nteScopeFrag("h", scope)}
           WHERE 1=1
+            AND TRIM(h.tenant_id::text) = COALESCE(${customerTenantTag}::text, TRIM(h.tenant_id::text))
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+            AND ${nteTenantFrag("d", scope)}
             AND h.inv_date IS NOT NULL
             AND (
               h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date

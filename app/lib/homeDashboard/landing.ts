@@ -51,8 +51,14 @@ export function resolveHomeLanding(opts: {
  * Post-login /login/continue gate. Middleware must not bounce this path to /.
  * No tenant → /login/select-tenant (no loop). Home resolve runs only after that.
  */
-export function loginContinueGate(user: { userId?: unknown; tenantId?: unknown } | null | undefined): string | null {
+export function loginContinueGate(
+  user: { userId?: unknown; tenantId?: unknown; tenantSelection?: unknown } | null | undefined
+): string | null {
   if (!user || !String(user.userId || "").trim()) return "/login";
+  const selection = String(user.tenantSelection || "")
+    .trim()
+    .toLowerCase();
+  if (selection === "all") return null;
   if (!String(user.tenantId || "").trim()) return "/login/select-tenant";
   return null;
 }

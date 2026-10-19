@@ -1,6 +1,9 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
+
+applyPreviewAuthUrl();
 import {
   canAccessAnyTab,
   canAccessTab,
@@ -84,6 +87,7 @@ const authMiddleware = auth((req) => {
 
   const user = req.auth && req.auth.user;
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
+  const tenantSelection = user && user.tenantSelection ? String(user.tenantSelection) : "";
   const isMaster = !!(user && user.isMaster);
   const signedOut = hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value);
   const sessionLoggedIn = !!(user && (user.userId || user.username));
@@ -99,6 +103,7 @@ const authMiddleware = auth((req) => {
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -111,6 +116,7 @@ const authMiddleware = auth((req) => {
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -156,7 +162,16 @@ const authMiddleware = auth((req) => {
     return;
   }
 
-  if (!tenantId) {
+  const allowedTenantIds = Array.isArray(user && user.allowedTenantIds)
+    ? user.allowedTenantIds.filter(Boolean)
+    : [];
+  const forceDemo = !!(user && user.forceDemo);
+  const allowAllTenants =
+    tenantSelection.toLowerCase() === "all" &&
+    allowedTenantIds.length > 1 &&
+    !isMaster &&
+    !forceDemo;
+  if (!tenantId && !allowAllTenants) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }

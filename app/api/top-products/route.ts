@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi, resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -29,16 +30,18 @@ function labels(rows: any[], key: string) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
+    const scope = scoped.scope;
+    const companyTag = scope.primary.tag;
+    const sql = scopedSql(getSql() as any);
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
       request,
       undefined,
-      scoped.salesmanScope,
-      companyTag
+      querySalesmanScope(scope),
+      companyTag,
+      scope
     );
     const byRaw = emptyToNull(searchParams.get("by")) || "sales";
     const by = RANK_BY.indexOf(byRaw) >= 0 ? byRaw : "sales";
@@ -50,6 +53,7 @@ export async function GET(request: Request) {
     const [ranked, lineRows, groupRows, vendorRows] = await Promise.all([
       sql`
         SELECT
+          x.tenant_tag,
           x.product,
           x.description,
           x.product_line,
@@ -62,6 +66,7 @@ export async function GET(request: Request) {
           CASE WHEN x.sales > 0 THEN ROUND((x.gp / x.sales) * 100, 1) ELSE 0 END as gp_pct
         FROM (
           SELECT
+            line.tenant_tag,
             line.product,
             MAX(line.description) as description,
             MAX(line.product_line) as product_line,
@@ -73,6 +78,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(line.gp), 0) as gp
           FROM (
             SELECT
+              TRIM(d.tenant_id::text) as tenant_tag,
               COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
               COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
               COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
@@ -91,10 +97,10 @@ export async function GET(request: Request) {
                 0
               ) as gp
             FROM public.nte_invoice_d d
-            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
             WHERE 1=1
             AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
               AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -102,7 +108,7 @@ export async function GET(request: Request) {
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
               AND (${vendor}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown')) = LOWER(${vendor}))
           ) line
-          GROUP BY line.product
+          GROUP BY line.tenant_tag, line.product
         ) x
         WHERE (${by}::text IS DISTINCT FROM 'gpPct' OR x.sales >= 1000)
           AND (
@@ -131,10 +137,10 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
         FROM public.nte_invoice_d d
-        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -144,10 +150,10 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
         FROM public.nte_invoice_d d
-        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -157,10 +163,10 @@ export async function GET(request: Request) {
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''), 'Unknown') as label
         FROM public.nte_invoice_d d
-        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", scope)}
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -172,18 +178,20 @@ export async function GET(request: Request) {
     return demoJson({
       by,
       dir,
-      products: ranked.map((r: any) => ({
-        product: String(r.product || "Unknown"),
-        description: String(r.description || ""),
-        productLine: String(r.product_line || "Unknown"),
-        priceGroup: String(r.price_group || "Unknown"),
-        vendor: String(r.vendor || "Unknown"),
-        sales: num(r.sales),
-        units: num(r.units),
-        hits: num(r.hits),
-        gp: num(r.gp),
-        gpPct: num(r.gp_pct),
-      })),
+      products: ranked.map((r: any) =>
+        attachTenantFields(scope, String(r.tenant_tag || ""), {
+          product: String(r.product || "Unknown"),
+          description: String(r.description || ""),
+          productLine: String(r.product_line || "Unknown"),
+          priceGroup: String(r.price_group || "Unknown"),
+          vendor: String(r.vendor || "Unknown"),
+          sales: num(r.sales),
+          units: num(r.units),
+          hits: num(r.hits),
+          gp: num(r.gp),
+          gpPct: num(r.gp_pct),
+        })
+      ),
       productLines: labels(lineRows, "label"),
       priceGroups: labels(groupRows, "label"),
       vendors: labels(vendorRows, "label"),

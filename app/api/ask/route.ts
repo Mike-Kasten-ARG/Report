@@ -1,14 +1,30 @@
 import { NextResponse } from "next/server";
 import { runAskQuestion } from "../../lib/ask/run";
-import { requireApiTenantTab } from "../../lib/auth/sessionTenant";
+import { TenantAuthError } from "../../lib/auth/sessionTenant";
+import { bindRequestTenantScope } from "../../lib/auth/tenantRequestScope";
+import { canAccessTab } from "../../lib/nav/tabs";
+import { parseSalesmanTokens } from "../../lib/auth/salesmanFilter";
+import {
+  assertTenantTokenList,
+  applySalesmanSelectionToScope,
+  querySalesmanScope,
+  requireApiTenantScope,
+  tenantTokensFromUnknown,
+} from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const scoped = await requireApiTenantTab(request, "ask-mike");
-  if (!scoped.ok) return scoped.response;
+  const gated = await requireApiTenantScope(request);
+  if (!gated.ok) return gated.response;
+  if (
+    gated.tenant &&
+    !canAccessTab({ isMaster: gated.tenant.isMaster, allowedTabs: gated.tenant.allowedTabs }, "ask-mike")
+  ) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN;
   return NextResponse.json({
     openaiApiKey: Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_KEY),
@@ -20,14 +36,45 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiTenantTab(request, "ask-mike");
-    if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
     });
+    const gated = await requireApiTenantScope(request);
+    if (!gated.ok) return gated.response;
+    try {
+      if (gated.tenant) {
+        await assertTenantTokenList(gated.tenant, tenantTokensFromUnknown(body));
+      }
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return NextResponse.json({ error: e.message }, { status: e.status });
+      }
+      throw e;
+    }
+    if (
+      gated.tenant &&
+      !canAccessTab({ isMaster: gated.tenant.isMaster, allowedTabs: gated.tenant.allowedTabs }, "ask-mike")
+    ) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    let scope = gated.scope;
+    try {
+      const bodySalesman = parseSalesmanTokens(body && body.salesman);
+      if (bodySalesman.length) scope = await applySalesmanSelectionToScope(scope, bodySalesman);
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return NextResponse.json({ error: e.message }, { status: e.status });
+      }
+      throw e;
+    }
+    bindRequestTenantScope({ scope: scope, tenant: gated.tenant });
+    const companyTag = scope.mode === "single" ? scope.primary.tag : null;
+    const tenantId = scope.mode === "single" ? scope.primary.id : gated.tenant ? gated.tenant.tenantId : "";
     const result = await runAskQuestion({
       request: request,
-      companyTag: scoped.companyTag,
+      companyTag: companyTag,
+      tenantScope: scope,
+      sessionTenant: gated.tenant,
       question: body && body.question,
       year: body && body.year,
       month: body && body.month,
@@ -40,13 +87,13 @@ export async function POST(request: Request) {
       product: body && body.product,
       predict: body && body.predict,
       history: body && body.history,
-      allowedTabs: scoped.tenant ? scoped.tenant.allowedTabs : null,
-      isMaster: scoped.tenant ? scoped.tenant.isMaster : false,
-      tenantId: scoped.tenant ? scoped.tenant.tenantId : "",
+      allowedTabs: gated.tenant ? gated.tenant.allowedTabs : null,
+      isMaster: gated.tenant ? gated.tenant.isMaster : false,
+      tenantId: tenantId,
       surface: body && body.surface,
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
-      salesmanScope: scoped.salesmanScope,
+      salesmanScope: gated.tenant ? gated.tenant.salesmanScope : querySalesmanScope(scope),
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

@@ -331,13 +331,19 @@ function assertSalesmanSqlCsv(calls: SqlCall[], expected: string, label: string)
 
 function invoiceCompanyTags(calls: SqlCall[]) {
   const tags: string[] = [];
+  function pushTag(value: unknown) {
+    if (value === "acme" || value === "yb") tags.push(String(value));
+  }
   for (let c = 0; c < calls.length; c++) {
     const text = calls[c].strings.join("");
     if (!/nte_invoice_h/.test(text)) continue;
     const values = calls[c].values;
     for (let i = 0; i < values.length; i++) {
       const value = values[i];
-      if (value === "acme" || value === "yb") tags.push(String(value));
+      pushTag(value);
+      if (Array.isArray(value)) {
+        for (let j = 0; j < value.length; j++) pushTag(value[j]);
+      }
     }
   }
   return tags;

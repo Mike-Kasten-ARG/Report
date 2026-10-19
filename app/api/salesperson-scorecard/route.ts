@@ -13,6 +13,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
+import { gpPctFromSums } from "../../lib/askToolShape";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -144,9 +145,9 @@ export async function GET(request: Request) {
           line.salesman,
           MAX(line.name) as name,
           MAX(line.code) as code,
-          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN line.sales ELSE 0 END), 0) as sales,
-          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN line.gp ELSE 0 END), 0) as gp,
-          COUNT(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN 1 END) as invoices,
+          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
+          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp,
+          COUNT(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN 1 END) as invoices,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as ytd,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${w0s}::date AND ${w0e}::date THEN line.sales ELSE 0 END), 0) as s0,
@@ -206,7 +207,7 @@ export async function GET(request: Request) {
         code: String(row.code || ""),
         sales: num(row.sales),
         gp: num(row.gp),
-        gpPct: nullNum(row.gp_pct),
+        gpPct: gpPctFromSums(num(row.gp), num(row.sales)),
         invoices: num(row.invoices),
         ytd: num(row.ytd),
         lytd: num(row.lytd),
@@ -357,6 +358,34 @@ export async function GET(request: Request) {
     const salespeople = scored.map(function (row) {
       return { salesman: row.salesman, name: row.name, code: row.code };
     });
+    const rows = scored.map(function (row, index) {
+      const peer = peers[row.salesman];
+      const sales = peer ? peer.sales : row.sales;
+      const gp = peer ? peer.gp : 0;
+      return {
+        salesman: row.salesman,
+        name: row.name,
+        code: row.code,
+        score: row.score,
+        rank: index + 1,
+        sales: sales,
+        gp: gp,
+        gpPct: gpPctFromSums(gp, sales),
+        invoices: peer ? peer.invoices : 0,
+        ytd: peer ? peer.ytd : 0,
+        lytd: peer ? peer.lytd : 0,
+        growth: peer ? peer.growth : 0,
+        growthPct: peer ? peer.growthPct : null,
+      };
+    });
+    let periodSales = 0;
+    let periodGp = 0;
+    let periodInvoices = 0;
+    for (let i = 0; i < rows.length; i++) {
+      periodSales += num(rows[i].sales);
+      periodGp += num(rows[i].gp);
+      periodInvoices += num(rows[i].invoices);
+    }
 
     function scoreSelectedMonth(monthIndex: number, row: PeerRow) {
       const salesValsM: number[] = [];
@@ -443,8 +472,16 @@ export async function GET(request: Request) {
       return demoJson({
         weights: weights,
         vsLabel: ytd.vsLabel,
+        ytdStart: ytdStart,
+        ytdEnd: ytdEnd,
+        periodStart: ytdStart,
+        periodEnd: ytdEnd,
+        sales: periodSales,
+        gp: periodGp,
+        invoices: periodInvoices,
         peers: keys.length,
         salespeople: salespeople,
+        rows: rows,
         selected: null,
         mom: { delta: null, priorScore: null, priorLabel: null, hint: momHint },
         six: { delta: null, priorScore: null, priorLabel: null, hint: sixHint },
@@ -499,6 +536,13 @@ export async function GET(request: Request) {
     return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
+      ytdStart: ytdStart,
+      ytdEnd: ytdEnd,
+      periodStart: ytdStart,
+      periodEnd: ytdEnd,
+      sales: periodSales,
+      gp: periodGp,
+      invoices: periodInvoices,
       peers: keys.length,
       salespeople: salespeople,
       selected: {
@@ -508,15 +552,17 @@ export async function GET(request: Request) {
         score: built.score,
         rank: rank,
         usableWeight: built.usableWeight,
+        sales: selectedRow.sales,
         invoices: selectedRow.invoices,
         ytd: selectedRow.ytd,
         lytd: selectedRow.lytd,
         growth: selectedRow.growth,
         growthPct: selectedRow.growthPct,
         gp: selectedRow.gp,
-        gpPct: selectedRow.gpPct,
+        gpPct: gpPctFromSums(selectedRow.gp, selectedRow.sales),
         metrics: metrics,
       },
+      rows: rows,
       mom: {
         delta: momDelta,
         priorScore: priorScore,

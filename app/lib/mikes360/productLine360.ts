@@ -200,6 +200,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     month: opts.month,
     salesman: opts.salesman,
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   const extra = dimExtra(selected, opts.priceGroup);
 
@@ -352,6 +353,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     branch: filters.branch,
     productLine: selected,
     priceGroup: extra.priceGroup,
+    tenant: filters.tenant,
   };
   const hrefs = {
     invoices: dashHref("/invoice-dash/overview", hrefFilters),

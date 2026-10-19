@@ -305,3 +305,51 @@ test("restricted salesman row still scopes to that salesman's codes", async func
   assert.equal(owner.actor.userType, "salesman");
   assert.deepEqual(owner.actor.slsmanCodes, ["CT", "H"]);
 });
+
+test("mixed tenant_admin + salesman: owner actor matches interactive sign-in per tenant", async function () {
+  const adminTenant = TENANT_ID;
+  const salesTenant = "22222222-2222-2222-2222-222222222222";
+  resetBox();
+  box.scopeRow = null;
+  box.tenant = Object.assign({}, box.tenant, { id: adminTenant, company_tag: "yb" });
+  const interactiveAdmin = await resolveSessionSalesmanScope({
+    userId: USER_ID,
+    tenantId: adminTenant,
+    isMaster: false,
+    forceDemo: false,
+    username: "chris",
+  });
+  const ownerAdmin = await internalBriefActorForOwner({ userId: USER_ID, tenantId: adminTenant });
+  assert.equal(ownerAdmin.ok, true);
+  if (!ownerAdmin.ok) return;
+  assert.deepEqual(
+    { userType: ownerAdmin.actor.userType, slsmanCodes: ownerAdmin.actor.slsmanCodes },
+    interactiveAdmin
+  );
+  assert.equal(interactiveAdmin.userType, "tenant_admin");
+  assert.deepEqual(interactiveAdmin.slsmanCodes, []);
+
+  box.tenant = Object.assign({}, box.tenant, { id: salesTenant, company_tag: "acme", name: "Acme" });
+  box.scopeRow = {
+    user_id: USER_ID,
+    tenant_id: salesTenant,
+    user_type: "salesman",
+    slsman_codes: ["CT", "H"],
+  };
+  const interactiveSales = await resolveSessionSalesmanScope({
+    userId: USER_ID,
+    tenantId: salesTenant,
+    isMaster: false,
+    forceDemo: false,
+    username: "chris",
+  });
+  const ownerSales = await internalBriefActorForOwner({ userId: USER_ID, tenantId: salesTenant });
+  assert.equal(ownerSales.ok, true);
+  if (!ownerSales.ok) return;
+  assert.deepEqual(
+    { userType: ownerSales.actor.userType, slsmanCodes: ownerSales.actor.slsmanCodes },
+    interactiveSales
+  );
+  assert.equal(ownerSales.actor.userType, "salesman");
+  assert.deepEqual(ownerSales.actor.slsmanCodes, ["CT", "H"]);
+});

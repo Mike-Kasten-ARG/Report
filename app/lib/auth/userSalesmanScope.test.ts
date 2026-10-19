@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { salesmanScopeFromSession } from "./salesmanFilter";
+import { setSessionAuthForTests } from "./sessionTenant";
+import { requireApiTenantScope, setTenantScopeReadersForTests } from "../tenant-scope";
 import {
   ENSURE_RETRY_MS,
   SALESMAN_SCOPE_UNAVAILABLE,
@@ -10,6 +12,7 @@ import {
   ensureUserSalesmanScopeSchema,
   isSalesmanScopeUnavailableError,
   loadCrmHints,
+  loadUserSalesmanScopes,
   resetUserSalesmanScopeEnsureForTests,
   resolveSessionSalesmanScope,
   setUserSalesmanScopeSqlForTests,
@@ -41,6 +44,8 @@ function sqlFromQueries(handler: (query: string) => unknown) {
 test.afterEach(function () {
   setUserSalesmanScopeSqlForTests(null);
   resetUserSalesmanScopeEnsureForTests();
+  setTenantScopeReadersForTests(null);
+  setSessionAuthForTests(null);
 });
 
 test("failed ensure retries after a short backoff, not forever", function () {
@@ -274,6 +279,160 @@ test("master and demo stay unrestricted even when the scope table is down", asyn
     username: "Demo",
   });
   assert.equal(demo.userType, "tenant_admin");
+});
+
+const CPG = { id: TENANT, tag: "cpg", name: "CPG" };
+
+function scopedSession() {
+  return {
+    userId: USER,
+    username: "pat",
+    isMaster: false,
+    forceDemo: false,
+    tenantId: TENANT,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: "all",
+    allowedTenantIds: [TENANT],
+    allowedTabs: null,
+    allowedProducts: null,
+    userType: "tenant_admin",
+    slsmanCodes: [],
+    salesmanScope: { mode: "unrestricted" as const, userType: "tenant_admin" as const, assignedCodes: [] },
+  };
+}
+
+function installLiveSalesmanScopeReaders() {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG];
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return { user: scopedSession() };
+  });
+}
+
+test("loadUserSalesmanScopes throws on permission error and on DROP after a cached readable check", async function () {
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("LIMIT 0") >= 0) return [];
+      if (query.indexOf("user_salesman_scope") >= 0) {
+        throw new Error("permission denied for table user_salesman_scope");
+      }
+      throw new Error("unexpected query " + query);
+    })
+  );
+  assert.equal(await ensureUserSalesmanScopeSchema(), true, "probe cached as readable");
+  await assert.rejects(
+    function () {
+      return loadUserSalesmanScopes(USER);
+    },
+    function (e: unknown) {
+      assert.equal(isSalesmanScopeUnavailableError(e), true);
+      return true;
+    }
+  );
+
+  resetUserSalesmanScopeEnsureForTests();
+  let probes = 0;
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("LIMIT 0") >= 0) {
+        probes += 1;
+        return [];
+      }
+      if (query.indexOf("user_salesman_scope") >= 0) {
+        throw new Error('relation "user_salesman_scope" does not exist');
+      }
+      throw new Error("unexpected query " + query);
+    })
+  );
+  assert.equal(await ensureUserSalesmanScopeSchema(), true);
+  assert.equal(await ensureUserSalesmanScopeSchema(), true);
+  assert.equal(probes, 1, "readable check stays cached until DROP is observed on read");
+  await assert.rejects(
+    function () {
+      return loadUserSalesmanScopes(USER);
+    },
+    function (e: unknown) {
+      assert.equal(isSalesmanScopeUnavailableError(e), true);
+      return true;
+    }
+  );
+});
+
+test("loadUserSalesmanScopes with no rows stays unrestricted; errors are a non-200 on scoped routes", async function () {
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("user_salesman_scope") >= 0) return [];
+      throw new Error("unexpected query " + query);
+    })
+  );
+  installLiveSalesmanScopeReaders();
+  const none = await loadUserSalesmanScopes(USER);
+  assert.deepEqual(none, []);
+  const ok = await requireApiTenantScope(new Request("http://local.test/api/kpis"));
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.scope.salesmanByTenant.cpg, null);
+  }
+
+  resetUserSalesmanScopeEnsureForTests();
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("LIMIT 0") >= 0) return [];
+      if (query.indexOf("user_salesman_scope") >= 0) {
+        throw new Error("permission denied for table user_salesman_scope");
+      }
+      throw new Error("unexpected query " + query);
+    })
+  );
+  installLiveSalesmanScopeReaders();
+  const denied = await requireApiTenantScope(new Request("http://local.test/api/kpis"));
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.notEqual(denied.response.status, 200);
+    assert.equal(denied.response.status, 403);
+  }
+
+  resetUserSalesmanScopeEnsureForTests();
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("LIMIT 0") >= 0) return [];
+      if (query.indexOf("user_salesman_scope") >= 0) {
+        throw new Error('relation "user_salesman_scope" does not exist');
+      }
+      throw new Error("unexpected query " + query);
+    })
+  );
+  installLiveSalesmanScopeReaders();
+  assert.equal(await ensureUserSalesmanScopeSchema(), true);
+  const dropped = await requireApiTenantScope(new Request("http://local.test/api/kpis"));
+  assert.equal(dropped.ok, false);
+  if (!dropped.ok) {
+    assert.notEqual(dropped.response.status, 200);
+    assert.equal(dropped.response.status, 403);
+  }
+
+  resetUserSalesmanScopeEnsureForTests();
+  setUserSalesmanScopeSqlForTests(
+    sqlFromQueries(function (query) {
+      if (query.indexOf("user_salesman_scope") >= 0) {
+        throw new Error("permission denied for table user_salesman_scope");
+      }
+      throw new Error("unexpected query " + query);
+    })
+  );
+  await assert.rejects(
+    function () {
+      return loadUserSalesmanScopes(USER);
+    },
+    function (e: unknown) {
+      assert.equal(isSalesmanScopeUnavailableError(e), true);
+      return true;
+    }
+  );
 });
 
 test("login and JWT refuse AUTH_SALESMAN_SCOPE instead of signing a tenant_admin session", function () {

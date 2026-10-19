@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
-import { filterSalesmanOptions } from "../../lib/auth/salesmanFilter";
+import { getAuthSession } from "../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
+import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -15,30 +16,58 @@ function labels(rows: any[], key: string) {
   return out;
 }
 
+function emptyFilters() {
+  return {
+    salesmen: [] as string[],
+    salesmanOptions: [] as Array<{ value: string; label: string; tenantTag: string }>,
+    salesmanUserType: "tenant_admin",
+    salesmanReadOnly: false,
+    salesmanAssignedCodes: [] as string[],
+    branches: [] as string[],
+    productLines: [] as string[],
+    priceGroups: [] as string[],
+  };
+}
+
+async function masterWithoutTenant() {
+  const session = await getAuthSession();
+  const user = session && session.user;
+  if (!user || !user.isMaster) return false;
+  return !String(user.tenantId || "").trim() || !String(user.tenantCompanyTag || "").trim();
+}
+
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
-    if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
-    const { startDate, endDate } = parseYearMonth(request, undefined, scoped.salesmanScope);
+    const scoped = await requireApiTenantScope(request);
+    if (!scoped.ok) {
+      // Admin User as temp_master (Master, no tenant): Sidebar still fetches
+      // /api/filters. Empty 200 keeps the console clean; there is no NTE to list.
+      if (await masterWithoutTenant()) return NextResponse.json(emptyFilters());
+      return scoped.response;
+    }
+    const scope = scoped.scope;
+    const sql = scopedSql(getSql() as any);
+    const salesmanScope = querySalesmanScope(scope);
+    const { startDate, endDate } = parseYearMonth(request, undefined, salesmanScope);
 
     const [salesmen, branches, productLines, priceGroups] = await Promise.all([
       sql`
-        SELECT DISTINCT NULLIF(TRIM(h.slsman), '') as value,
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          NULLIF(TRIM(h.slsman), '') as value,
           COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
         FROM public.nte_invoice_h h
         WHERE 1=1
         AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        ORDER BY 1
+        ORDER BY 1, 2
       `,
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch
         FROM public.nte_invoice_h h
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("h", scope)}
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         ORDER BY branch
       `,
@@ -47,7 +76,7 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         ORDER BY label
         LIMIT 400
       `,
@@ -56,29 +85,23 @@ export async function GET(request: Request) {
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("d", scope)}
         ORDER BY label
         LIMIT 400
       `,
     ]);
 
-    const salesmanOptions = filterSalesmanOptions(
-      (Array.isArray(salesmen) ? salesmen : []).map(function (row: any) {
-        return {
-          value: String((row && row.value) || "").trim(),
-          label: String((row && row.label) || (row && row.value) || "").trim(),
-        };
-      }).filter(function (opt: { value: string }) {
-        return !!opt.value;
-      }),
-      scoped.salesmanScope
-    );
+    const salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
+    const ui = salesmanUiFromTenantScope(scope);
 
     return demoJson({
-      salesmen: salesmanOptions.map(function (opt: { value: string }) {
+      salesmen: salesmanOptions.map(function (opt) {
         return opt.value;
       }),
       salesmanOptions: salesmanOptions,
+      salesmanUserType: ui.salesmanUserType,
+      salesmanReadOnly: ui.salesmanReadOnly,
+      salesmanAssignedCodes: ui.salesmanAssignedCodes,
       branches: labels(branches, "branch"),
       productLines: labels(productLines, "label"),
       priceGroups: labels(priceGroups, "label"),

@@ -107,10 +107,54 @@ export function parseSalesmanParam(searchParams: CsvSearchParams): string[] {
   return parseSalesmanValue(parseCsvList(searchParams, SALESMAN_FILTER_PARAM));
 }
 
+/** Combined URL tokens (`cpg:12`) — keeps pairs. Bare parse for SQL drops them. */
+export function parseSalesmanPairParam(searchParams: CsvSearchParams): string[] {
+  return uniqueSlsmanCodes(parseCsvList(searchParams, SALESMAN_FILTER_PARAM));
+}
+
+/** CSV or array of pair/bare tokens. Does not drop `tag:code`. */
+export function parseSalesmanTokens(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    const parts: string[] = [];
+    for (let i = 0; i < value.length; i++) {
+      const chunk = String(value[i] == null ? "" : value[i]);
+      const split = chunk.split(",");
+      for (let s = 0; s < split.length; s++) parts.push(split[s]);
+    }
+    return uniqueSlsmanCodes(parts);
+  }
+  return uniqueSlsmanCodes(String(value == null ? "" : value).split(","));
+}
+
+export function isSalesmanPairToken(value: unknown): boolean {
+  const token = normalizeSlsmanCode(value);
+  const idx = token.indexOf(":");
+  return idx > 0 && idx < token.length - 1;
+}
+
+export function parseSalesmanPairToken(value: unknown): { tag: string; code: string } | null {
+  const token = normalizeSlsmanCode(value);
+  const idx = token.indexOf(":");
+  if (idx <= 0) return null;
+  const tag = token.slice(0, idx).trim();
+  const code = token.slice(idx + 1).trim();
+  if (!tag || !code) return null;
+  return { tag: tag, code: code };
+}
+
+function dropPairTokens(codes: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < codes.length; i++) {
+    if (codes[i].indexOf(":") >= 0) continue;
+    out.push(codes[i]);
+  }
+  return out;
+}
+
 export function parseSalesmanValue(value: unknown): string[] {
   const raw = Array.isArray(value) ? value : String(value == null ? "" : value).split(",");
   if (listHasLoneNoneSentinel(raw)) return [SALESMAN_NONE_SENTINEL];
-  return uniqueSlsmanCodes(raw);
+  return dropPairTokens(uniqueSlsmanCodes(raw));
 }
 
 export type ScopedSalesmanFilter = {
