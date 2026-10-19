@@ -67,7 +67,8 @@ function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow |
   };
 }
 
-function mapTenant(row: Record<string, unknown>): TenantRow | null {
+export function mapTenant(row: Record<string, unknown> | null | undefined): TenantRow | null {
+  if (!row) return null;
   const id = str(row.id);
   const companyTag = str(row.company_tag);
   if (!id || !companyTag) return null;
@@ -608,8 +609,27 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
   const existing = await listMembershipTenants(user.id);
   const existingById: Record<string, MembershipTenant> = {};
   for (let i = 0; i < existing.length; i++) existingById[existing[i].tenantId] = existing[i];
+  // Existing memberships in tenants that are now inactive (or missing) are kept untouched:
+  // not re-validated, not deleted, role and tab grants unchanged.
+  const keptRows = await sql`
+    SELECT m.tenant_id::text AS tenant_id
+    FROM public.memberships m
+    LEFT JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = ${user.id}::uuid
+      AND t.active IS NOT TRUE
+  `;
+  const keptInactive: Record<string, boolean> = {};
+  const keptIds: string[] = [];
+  for (let i = 0; i < keptRows.length; i++) {
+    const tid = str((keptRows[i] as { tenant_id?: unknown }).tenant_id);
+    if (tid && !keptInactive[tid]) {
+      keptInactive[tid] = true;
+      keptIds.push(tid);
+    }
+  }
   const resolved: { tenantId: string; role: MembershipRole; allowedTabs?: string[] | null }[] = [];
   for (let i = 0; i < items.length; i++) {
+    if (keptInactive[str(items[i].tenantId)]) continue;
     const tenant = await findActiveTenantById(items[i].tenantId);
     if (!tenant) throw new Error("Tenant not found or inactive");
     const prev = existingById[tenant.id];
@@ -626,7 +646,11 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
       allowedTabs: items[i].allowedTabs,
     });
   }
-  await sql`DELETE FROM public.memberships WHERE user_id = ${user.id}::uuid`;
+  await sql`
+    DELETE FROM public.memberships
+    WHERE user_id = ${user.id}::uuid
+      AND NOT (tenant_id::text = ANY(${keptIds}::text[]))
+  `;
   for (let i = 0; i < resolved.length; i++) {
     const item = resolved[i];
     await sql`
