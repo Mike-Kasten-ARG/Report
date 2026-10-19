@@ -38,7 +38,7 @@ export function KpiLink({ href, children }: { href: string; children: any }) {
 }
 
 export function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error) return null;
+  if (!error || isPickOneTenantError(error)) return null;
   return (
     <p className="text-xs text-red-300 mt-2">
       {label} unavailable: {error}

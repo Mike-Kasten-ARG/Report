@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 function cadenceLabel(cadence: AskScheduleCadence) {
   return cadence === "daily" ? "Daily" : "Weekdays";
@@ -46,6 +48,7 @@ export default function AskMikeSchedules({
   filterPromptIds,
   heading,
   hint,
+  hidePickOneNotice,
 }: {
   open: boolean;
   prompts: { id: string; name: string }[];
@@ -54,6 +57,7 @@ export default function AskMikeSchedules({
   filterPromptIds?: string[] | null;
   heading?: string;
   hint?: string;
+  hidePickOneNotice?: boolean;
 }) {
   const [items, setItems] = useState<AskSchedule[]>([]);
   const [defaultEmail, setDefaultEmail] = useState("");
@@ -441,7 +445,12 @@ export default function AskMikeSchedules({
           {draft ? "Cancel" : "New schedule"}
         </button>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error && !(hidePickOneNotice && isPickOneTenantError(error)) ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
       {!prompts.length ? (
         <p className="text-[11px] text-m-text-muted">Save a prompt first, then you can email it on a schedule.</p>

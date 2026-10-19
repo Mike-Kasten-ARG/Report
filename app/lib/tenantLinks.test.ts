@@ -40,8 +40,8 @@ test("open-order list pages and Customer 360 show Pick one tenant instead of API
   assert.doesNotMatch(orders, /API Error/);
   assert.doesNotMatch(quotes, /API Error/);
   assert.doesNotMatch(breakdown, /API Error/);
-  assert.match(ui, /isPickOneTenantError/);
-  assert.match(ui, /PickOneTenantNotice/);
+  assert.match(ui, /PickOneOrFallback/);
+  assert.match(read("app/components/PickOneTenantNotice.tsx"), /PickOneOrFallback/);
   assert.match(customer, /Mikes360PickOneTenant/);
   assert.match(customer, /if \(!query\.tenantId\)/);
   assert.doesNotMatch(customer, /No top accounts/);
@@ -82,6 +82,8 @@ test("combined GL budgets UI is read-only and asks to pick one tenant", function
   assert.match(page, /const canWrite = !!tenantId/);
   assert.match(detail, /const canWrite = !!tenantId/);
   assert.match(imports, /const canWrite = !!tenantId/);
+  assert.match(imports, /useTenantContextReady/);
+  assert.match(imports, /if \(!tenantReady \|\| loading\)/);
   assert.match(page, /Pick one tenant to edit budgets/);
   assert.match(detail, /Pick one tenant to edit budgets/);
   assert.match(imports, /Pick one tenant to edit budgets/);

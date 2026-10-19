@@ -7,6 +7,7 @@ import UsHeatMap from "../../components/UsHeatMap";
 import { withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 export default function StateBreakdown() {
   const { year, month, suffix } = useInvoiceQuery();
@@ -42,10 +43,7 @@ export default function StateBreakdown() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">State Breakdown</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
