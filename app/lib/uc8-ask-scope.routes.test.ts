@@ -383,7 +383,8 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
   for (let i = 0; i < scopes.length; i++) {
     const scope = scopes[i];
     resetRequestTenantScopeForTests();
-    const kpis = await readRes(await handlers.kpis!(req("/api/kpis", tenantQuery(scope))));
+    const monthQ = "year=2026&month=9" + (scope === "combined" ? "" : "&" + tenantQuery(scope));
+    const kpis = await readRes(await handlers.kpis!(req("/api/kpis", monthQ)));
     assert.equal(kpis.status, 200, scope + " /api/kpis " + String(kpis.body.error || ""));
     assert.equal(kpis.body.totalRevenue, SEP[scope].totalRevenue, scope + " kpis revenue");
     assert.equal(kpis.body.invoiceCount, SEP[scope].invoiceCount, scope + " kpis count");
