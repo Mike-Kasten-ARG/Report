@@ -53,6 +53,7 @@ const sqlCalls: SqlCall[] = [];
 let salesmanRows: Array<{ userId: string; tenantId: string; userType: "tenant_admin" | "salesman"; slsmanCodes: string[] }> = [];
 let catalogSize = 0;
 let lateCatalogCust = "";
+let catalogRowsOverride: Array<{ tenant_tag?: string; label: string; name: string }> | null = null;
 
 function combinedUser(partial?: Partial<SessionUser>): SessionUser {
   return {
@@ -157,6 +158,7 @@ function rowsForSql(sqlText: string, values: unknown[]) {
   const tags = tagsFromValues(values);
   const scoped = tags.length ? tags : [];
   if (/ORDER BY label/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+    if (catalogRowsOverride) return catalogRowsOverride.slice();
     const n = catalogSize;
     const rows: Record<string, unknown>[] = [];
     for (let i = 0; i < n; i++) {
@@ -331,6 +333,7 @@ afterEach(function () {
   salesmanRows = [];
   catalogSize = 0;
   lateCatalogCust = "";
+  catalogRowsOverride = null;
   sqlCalls.length = 0;
   setTenantScopeReadersForTests(null);
   installReaders();
@@ -887,7 +890,8 @@ test("CPG salesman-scoped /api/kpis does not emit ddim.slsman", async function (
 
 test("S2 ar/open keeps salesman unnest and joins header only when salesman scope needs it", async function () {
   const src = repoSrc("app/api/ar/open/route.ts");
-  assert.match(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(src, /h\.invoice_num = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.doesNotMatch(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
   assert.match(src, /LEFT JOIN public\.nte_invoice_h h ON \(\$\{joinHeader\}::boolean\)/);
   salesmanRows = [
@@ -899,7 +903,7 @@ test("S2 ar/open keeps salesman unnest and joins header only when salesman scope
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const joined = sqlJoined();
   assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON \(/);
-  assert.match(joined, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(joined, /h\.invoice_num = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(joined, /unnest\(/);
 });
 
@@ -985,4 +989,41 @@ test("combined catalog includes the top overdue customer even when it sorts last
     if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
   }
   assert.doesNotMatch(catalogSql, /ORDER BY label\s+LIMIT/);
+});
+
+test("combined catalog subtitle never uses an out-of-scope tenant name for a shared cust_num", async function () {
+  catalogRowsOverride = [{ tenant_tag: "bf", label: "SHARED1", name: "BF Visible Co" }];
+  salesmanRows = [
+    { userId: USER_ID, tenantId: BF_ID, userType: "salesman", slsmanCodes: ["18"] },
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] },
+  ];
+  useSession(combinedUser({ userType: "salesman", slsmanCodes: ["18"] }));
+  const res = await invoke("arOpen", routeRequest("/api/ar/open", "customer=SHARED1"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0], "SHARED1");
+  assert.equal(res.body.selectedCustomerName, "BF Visible Co");
+  assert.notEqual(res.body.selectedCustomerName, "CPG Hidden Co");
+  let catalogSql = "";
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
+  }
+  assert.match(catalogSql, /h\.tenant_id = c\.tenant_tag/);
+  assert.doesNotMatch(catalogSql, /h\.tenant_id = ANY\(\$\{tenantTags\}::text\[\]\)\s+AND h\.cust_num = c\.label/);
+});
+
+test("combined catalog dual-names a shared cust_num only when both tenants are in scope", async function () {
+  catalogRowsOverride = [
+    { tenant_tag: "cpg", label: "SHARED1", name: "CPG Co" },
+    { tenant_tag: "bf", label: "SHARED1", name: "BF Co" },
+  ];
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open", "customer=SHARED1"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0], "SHARED1");
+  assert.equal(res.body.selectedCustomerName, "CPG · CPG Co / BF · BF Co");
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { collapseArOpenCatalog } from "./arQuery";
 import {
   clipCombinedLabel,
   combinedCustomerChartLabel,
@@ -239,8 +240,11 @@ test("AR Open SQL groups overdue bars by AR cust_num and looks up names after gr
   const src = readFileSync("app/api/ar/open/route.ts", "utf8");
   const page = readFileSync("app/ar-ap-dash/open/page.tsx", "utf8");
   const drill = readFileSync("app/lib/loadArDrilldown.ts", "utf8");
-  assert.match(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(src, /h\.invoice_num = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.doesNotMatch(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(drill, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(src, /h\.tenant_id = c\.tenant_tag/);
+  assert.match(src, /ORDER BY h\.inv_date DESC, h\.invoice_num DESC/);
   assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
   assert.match(src, /LEFT JOIN public\.nte_invoice_h h ON \(\$\{joinHeader\}::boolean\)/);
   assert.match(src, /COALESCE\(NULLIF\(TRIM\(ar\.cust_num\), ''\), 'Unknown'\) as cust_num/);
@@ -261,6 +265,25 @@ test("AR Open SQL groups overdue bars by AR cust_num and looks up names after gr
   assert.doesNotMatch(src, /LIMIT 400/);
   assert.doesNotMatch(src, /ORDER BY label\s+LIMIT/);
   assert.match(page, /selectedCustomerName/);
+});
+
+test("collapseArOpenCatalog keeps in-scope names and never leaks the other tenant", function () {
+  const one = collapseArOpenCatalog([{ tenant_tag: "bf", label: "SHARED1", name: "BF Visible Co" }]);
+  assert.deepEqual(one.customers, ["SHARED1"]);
+  assert.equal(one.names.SHARED1, "BF Visible Co");
+  const both = collapseArOpenCatalog([
+    { tenant_tag: "cpg", label: "SHARED1", name: "CPG Co" },
+    { tenant_tag: "bf", label: "SHARED1", name: "BF Co" },
+  ]);
+  assert.deepEqual(both.customers, ["SHARED1"]);
+  assert.equal(both.names.SHARED1, "CPG · CPG Co / BF · BF Co");
+  const overlay = applyDemoOverlay({
+    selectedCustomer: "SHARED1",
+    selectedCustomerName: both.names.SHARED1,
+  });
+  assert.notEqual(overlay.selectedCustomerName, "CPG Co");
+  assert.notEqual(overlay.selectedCustomerName, "BF Co");
+  assert.notEqual(overlay.selectedCustomerName, both.names.SHARED1);
 });
 
 test("Demo overlay keeps overdue dollars and cust_num; names stay disguised", function () {

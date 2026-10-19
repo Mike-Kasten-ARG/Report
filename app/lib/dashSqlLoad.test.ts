@@ -76,10 +76,13 @@ test("AR Open groups overdue on AR cust_num, looks up names, and catalogs every 
   const src = read("app/api/ar/open/route.ts");
   assert.equal(src.indexOf("shouldJoinInvoiceHForAr") >= 0, true);
   assert.equal(src.indexOf("ON (${joinHeader}::boolean)") >= 0, true);
-  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')") >= 0, true);
+  assert.equal(src.indexOf("h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')") >= 0, true);
+  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')"), -1);
   assert.equal(src.indexOf("NULLIF(TRIM(ar.cust_num)") >= 0, true);
   assert.equal(src.indexOf("LEFT JOIN LATERAL") >= 0, true);
   assert.equal(src.indexOf("h.cust_num = o.cust_num") >= 0, true);
+  assert.equal(src.indexOf("h.tenant_id = c.tenant_tag") >= 0, true);
+  assert.equal(src.indexOf("ORDER BY h.inv_date DESC, h.invoice_num DESC") >= 0, true);
   assert.equal(src.indexOf("WITH ar_cust AS") >= 0, true);
   assert.equal(src.indexOf("LIMIT 5000"), -1);
   assert.equal(src.indexOf("LIMIT 400"), -1);

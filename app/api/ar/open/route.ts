@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
-import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { collapseArOpenCatalog, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
@@ -118,7 +118,7 @@ export async function GET(request: Request) {
             END as disc_due_date
           FROM public.nte_accounting_open_ar ar
           LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
-            AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+            AND h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')
             AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
             AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
@@ -221,6 +221,7 @@ export async function GET(request: Request) {
             WHERE h.tenant_id = o.tenant_tag
               AND h.cust_num = o.cust_num
               AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+            ORDER BY h.inv_date DESC, h.invoice_num DESC
             LIMIT 1
           ) n ON true
         ) x
@@ -228,10 +229,11 @@ export async function GET(request: Request) {
       sql`
         WITH ar_cust AS (
           SELECT DISTINCT
+            TRIM(ar.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
           FROM public.nte_accounting_open_ar ar
           LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
-            AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+            AND h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')
             AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
             AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
@@ -243,15 +245,17 @@ export async function GET(request: Request) {
             )
         )
         SELECT
+          c.tenant_tag,
           c.label,
-          COALESCE(NULLIF(n.name, ''), c.label) as name
+          COALESCE(NULLIF(n.name, ''), '') as name
         FROM ar_cust c
         LEFT JOIN LATERAL (
           SELECT NULLIF(TRIM(h.cust_nm), '') as name
           FROM public.nte_invoice_h h
-          WHERE h.tenant_id = ANY(${tenantTags}::text[])
+          WHERE h.tenant_id = c.tenant_tag
             AND h.cust_num = c.label
             AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+          ORDER BY h.inv_date DESC, h.invoice_num DESC
           LIMIT 1
         ) n ON true
         ORDER BY label
@@ -311,15 +315,11 @@ export async function GET(request: Request) {
     overdueCust.sort((a, b) => b.total - a.total);
     const overdueTop = overdueCust.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
-    const catalog = labels(customerRows, "label");
+    const collapsed = collapseArOpenCatalog(customerRows);
+    const catalog = collapsed.customers;
     let selectedCustomerName = "";
     if (customer) {
-      for (let i = 0; i < customerRows.length; i++) {
-        if (String(customerRows[i].label || "").trim() === customer) {
-          selectedCustomerName = String(customerRows[i].name || "").trim();
-          break;
-        }
-      }
+      selectedCustomerName = String(collapsed.names[customer] || "").trim();
       if (!selectedCustomerName) selectedCustomerName = customer;
     }
 
