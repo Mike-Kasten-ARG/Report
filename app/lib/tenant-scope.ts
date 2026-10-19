@@ -1018,6 +1018,19 @@ export async function assertRequestTenantParams(
   request: Request | null | undefined
 ): Promise<void> {
   if (!request) return;
+  const scoped: TenantScopeSession = {
+    userId: str(session.userId),
+    username: str(session.username),
+    isMaster: !!session.isMaster,
+    forceDemo: !!session.forceDemo,
+    demoMode: !!(session as TenantScopeSession).demoMode,
+    tenantId: str(session.tenantId),
+    tenantCompanyTag: str(session.tenantCompanyTag),
+    tenantName: str(session.tenantName),
+    allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
+    tenantSelection: (session as TenantScopeSession).tenantSelection,
+  };
+  if (scoped.isMaster || sessionLooksDemo(scoped, request)) return;
   await assertTenantTokenList(session, requestTenantTokens(request));
 }
 
@@ -1047,10 +1060,7 @@ export async function resolveTenantScope(
     if (!tenants.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
-    if (requestedTenantId && !findAccessibleTenant(tenants, requestedTenantId)) {
-      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
-    }
-    const chosen = requestedTenantId ? findAccessibleTenant(tenants, requestedTenantId) || tenants[0] : tenants[0];
+    const chosen = tenants[0];
     return buildTenantScope({
       tenants: [chosen],
       salesmanByTenant: { [chosen.tag]: null },

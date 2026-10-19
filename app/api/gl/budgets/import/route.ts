@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { auditActorFromTenant, auditGlBudgetsImport } from "../../../../lib/audit";
+import { glWriteIdentity, requireGlWrite } from "../../../../lib/glScope";
 import {
   collapseValidRows,
   emptyMapping,
@@ -50,13 +50,14 @@ function readMapping(raw: any): GlBudgetImportMapping {
 }
 
 export async function GET(request: Request) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
+  const identity = glWriteIdentity(scoped);
   try {
     const [budgets, catalog, savedMap] = await Promise.all([
-      listGlBudgets(scoped.tenant.tenantId),
-      loadGlCatalog(scoped.tenant.tenantCompanyTag),
-      loadBudgetImportMap(scoped.tenant.tenantId).catch(function () {
+      listGlBudgets(identity.tenantId),
+      loadGlCatalog(scoped.load),
+      loadBudgetImportMap(identity.tenantId).catch(function () {
         return null;
       }),
     ]);
@@ -97,8 +98,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
+  const identity = glWriteIdentity(scoped);
   try {
     const body = await request.json().catch(function () {
       return {};
@@ -112,7 +114,7 @@ export async function POST(request: Request) {
 
     if (action === "save-map") {
       const saved = await saveBudgetImportMap({
-        tenantId: scoped.tenant.tenantId,
+        tenantId: identity.tenantId,
         name: str(body.mapName) || "Budget import map",
         columnMapping: incoming,
         lineMap: lineMap,
@@ -133,7 +135,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "File has more than " + MAX_ROWS + " data rows" }, { status: 400 });
     }
 
-    const savedMap = await loadBudgetImportMap(scoped.tenant.tenantId).catch(function () {
+    const savedMap = await loadBudgetImportMap(identity.tenantId).catch(function () {
       return null;
     });
     const mapping = mergeColumnMapping(table.headers, incoming, savedMap ? savedMap.columnMapping : null);
@@ -143,7 +145,7 @@ export async function POST(request: Request) {
       fallbackYear: !!fallbackYear,
     });
 
-    const catalog = await loadGlCatalog(scoped.tenant.tenantCompanyTag);
+    const catalog = await loadGlCatalog(scoped.load);
     const accountNums = catalog.accounts.map(function (a) {
       return a.glNum;
     });
@@ -244,9 +246,9 @@ export async function POST(request: Request) {
     for (let i = 0; i < GL_BUDGET_STATUSES.length; i++) {
       if (GL_BUDGET_STATUSES[i] === statusRaw) status = GL_BUDGET_STATUSES[i];
     }
-    const prefs = parseBudgetPrefs(body, scoped.tenant.tenantCompanyTag);
+    const prefs = parseBudgetPrefs(body, identity.companyTag);
     if (prefs.scope.kind === "company" && !prefs.scope.company) {
-      prefs.scope.company = scoped.tenant.tenantCompanyTag;
+      prefs.scope.company = identity.companyTag;
     }
 
     const imported: { budgetId: string; name: string; fiscalYear: string; upserted: number }[] = [];
@@ -255,17 +257,17 @@ export async function POST(request: Request) {
       const rows = groups[key];
       const first = rows[0];
       const header = await findOrCreateBudget({
-        tenantId: scoped.tenant.tenantId,
+        tenantId: identity.tenantId,
         budgetId: targetBudgetId || undefined,
         name: targetBudgetId ? fallbackName || first.budgetName : first.budgetName,
         fiscalYear: targetBudgetId ? fallbackYear || first.fiscalYear : first.fiscalYear,
         status: status,
         versionKind: prefs.versionKind,
         scope: prefs.scope,
-        companyTag: scoped.tenant.tenantCompanyTag,
+        companyTag: identity.companyTag,
       });
       const upserted = await upsertBudgetLines(
-        scoped.tenant.tenantId,
+        identity.tenantId,
         header.id,
         rows.map(function (row) {
           return {
@@ -286,7 +288,7 @@ export async function POST(request: Request) {
     }
 
     await saveBudgetImportMap({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: identity.tenantId,
       name: str(body.mapName) || "Budget import map",
       columnMapping: mapping,
       lineMap: mergedLineMap,

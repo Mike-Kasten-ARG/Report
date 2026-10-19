@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
 import { parseGlQuery } from "../../../lib/glLib";
 import { buildGlOverviewModel } from "../../../lib/glOverview";
+import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { loadGlPeriodsForScope } from "../../../lib/glTenantScope";
 
 export const dynamic = "force-dynamic";
@@ -9,23 +10,26 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenantScope(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const q = Object.assign({}, parseGlQuery(request), {
-      companyTag: scoped.scope.mode === "single" ? scoped.scope.primary.tag : null,
-    });
-    const loaded = await loadGlPeriodsForScope(q.year, 2, scoped.scope);
-    const model = buildGlOverviewModel(loaded, {
-      year: q.year,
-      month: q.month,
-      report: q.report,
-      groups: q.groups,
-      item: q.item,
-    });
+    const q = parseGlQuery(request);
+    const loaded = await loadGlPeriodsForScope(q.year, 2, scoped.load);
+    const aligned = await loadCoaAlignment(scoped.scope, q.year);
     return NextResponse.json(
-      Object.assign({}, model, {
-        alignmentBanner: loaded.alignmentBanner,
-      })
+      withGlAlign(
+        Object.assign(
+          {},
+          buildGlOverviewModel(loaded, {
+            year: q.year,
+            month: q.month,
+            report: q.report,
+            groups: q.groups,
+            item: q.item,
+          }),
+          { alignmentBanner: loaded.alignmentBanner }
+        ),
+        aligned.aligned
+      )
     );
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

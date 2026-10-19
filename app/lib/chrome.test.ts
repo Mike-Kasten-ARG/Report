@@ -32,6 +32,8 @@ const CHROME = [
   "app/components/BudgetVersionBar.tsx",
   "app/gl-dash/budgets/page.tsx",
   "app/gl-dash/budgets/[id]/page.tsx",
+  "app/components/GlAlignBanner.tsx",
+  "app/gl-dash/layout.tsx",
 ];
 
 test("key chrome files have no emoji", function () {

@@ -35,7 +35,7 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(tools, /PICK_ONE_TENANT/, "single-tenant-only tools surface Pick one tenant");
   assert.match(tools, /alignmentBanner/, "GL tools forward the combined alignment banner");
   const cashFlow = readFileSync(join(ROOT, "app/api/gl/cash-flow/route.ts"), "utf8");
-  assert.match(cashFlow, /requireApiTenantScope/);
+  assert.match(cashFlow, /requireGlRead/);
   assert.match(cashFlow, /alignmentBanner/);
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
   assert.match(ask, /bindRequestTenantScope/);

@@ -42,9 +42,31 @@ test("Customer 360 inner requests copy tenant from the inbound URL", function ()
 
 test("GL budgets UI sends the selected tenant and does not paint Pick one tenant in single", function () {
   const page = read("app/gl-dash/budgets/page.tsx");
-  assert.match(page, /useGlQuery/);
-  assert.match(page, /\/api\/gl\/budgets" \+ \(query\.suffix/);
-  assert.match(page, /PICK_ONE_TENANT && query\.tenantId/);
+  assert.match(page, /useSelectedTenantId/);
+  assert.match(page, /\/api\/gl\/budgets" \+ querySuffix\(new URLSearchParams\(\), tenantId\)/);
+  assert.match(page, /loadedFor === tenantId/);
   const route = read("app/api/gl/budgets/route.ts");
-  assert.match(route, /requireApiSessionTenant\(request\)/);
+  assert.match(route, /requireGlRead/);
+  assert.doesNotMatch(page, /PICK_ONE_TENANT/);
+});
+
+test("combined GL budgets UI is read-only and asks to pick one tenant", function () {
+  const page = read("app/gl-dash/budgets/page.tsx");
+  const detail = read("app/gl-dash/budgets/[id]/page.tsx");
+  const imports = read("app/gl-dash/budgets/import/page.tsx");
+  const write = read("app/api/gl/budgets/route.ts");
+  const writeId = read("app/api/gl/budgets/[id]/route.ts");
+  const writeImport = read("app/api/gl/budgets/import/route.ts");
+  assert.match(page, /const canWrite = !!tenantId/);
+  assert.match(detail, /const canWrite = !!tenantId/);
+  assert.match(imports, /const canWrite = !!tenantId/);
+  assert.match(page, /Pick one tenant to edit budgets/);
+  assert.match(detail, /Pick one tenant to edit budgets/);
+  assert.match(imports, /Pick one tenant to edit budgets/);
+  assert.match(page, /canWrite \? \(/);
+  assert.match(detail, /canWrite \? \(/);
+  assert.match(detail, /onCreate=\{canWrite \? createVersion : undefined\}/);
+  assert.match(write, /requireGlWrite/);
+  assert.match(writeId, /requireGlWrite/);
+  assert.match(writeImport, /requireGlWrite/);
 });

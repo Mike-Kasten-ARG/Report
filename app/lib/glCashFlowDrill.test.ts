@@ -168,7 +168,7 @@ test("CF line drill UI reuses fmtAcct / empty states and stays off recon + Coder
   assert.match(activity, /UiEmpty/);
   assert.match(activity, /Back to Cash Flow/);
   assert.match(route, /attachCashFlowLineDrills/);
-  assert.match(route, /requireApiTenant/);
+  assert.match(route, /requireGlRead/);
   const plActivity = readFileSync(join(process.cwd(), "app/gl-dash/statements/activity/page.tsx"), "utf8");
   assert.doesNotMatch(plActivity, /cash-flow\/activity/);
 });

@@ -34,6 +34,9 @@ import {
   tenantsForFilterSelect,
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
+import { switchSessionTenant } from "../lib/auth/tenantSelection";
+import { clearAllDashCache } from "../lib/format/dashCache";
+import { applyTenantToSearchParams } from "../lib/tenantScopeConstants";
 import { sidebarYears } from "../lib/years";
 import {
   applySearchParam,
@@ -201,12 +204,14 @@ export default function Sidebar() {
         params.delete("productLine");
         params.delete("priceGroup");
         params.delete("line");
-        if (nextId === "all") {
-          params.delete("tenant");
-          params.delete("_tenant");
-        } else {
-          params.set("tenant", nextId);
-        }
+        const switched = await switchSessionTenant({
+          nextId: nextId,
+          isMaster: isMaster,
+          updateSession: updateSession,
+        });
+        if (!switched.ok) return;
+        clearAllDashCache();
+        applyTenantToSearchParams(params, switched.urlTenant);
         commitLiveSearchParams(params);
         router.replace(hrefFromSearchParams(pathname, params));
         router.refresh();
@@ -214,7 +219,7 @@ export default function Sidebar() {
         setTenantPending(false);
       }
     },
-    [selectedFilterTenantId, tenantPending, searchParams, pathname, router]
+    [selectedFilterTenantId, tenantPending, searchParams, pathname, router, isMaster, updateSession]
   );
 
   const buildHref = useCallback(
