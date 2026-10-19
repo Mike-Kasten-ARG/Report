@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
   assertLiveConfigIfRequested,
+  browserContextDefaults,
   hasLiveE2eEnv,
   liveE2eSkipReason,
   readBaseUrl,
@@ -26,7 +27,7 @@ const projects: Array<{
   {
     name: "setup",
     testMatch: /auth\.setup\.ts/,
-    use: { ...devices["Desktop Chrome"], ignoreHTTPSErrors: false },
+    use: { ...devices["Desktop Chrome"], ...browserContextDefaults() },
   },
 ];
 
@@ -38,10 +39,10 @@ for (let i = 0; i < viewports.length; i++) {
       testMatch: /smoke\.spec\.ts/,
       dependencies: enabled ? ["setup"] : [],
       use: {
+        ...browserContextDefaults(),
         viewport: { width: width, height: 860 },
         isMobile: true,
         hasTouch: true,
-        ignoreHTTPSErrors: false,
         userAgent: devices["iPhone SE"].userAgent,
       },
     });
@@ -52,7 +53,7 @@ for (let i = 0; i < viewports.length; i++) {
       dependencies: enabled ? ["setup"] : [],
       use: {
         ...devices["Desktop Chrome"],
-        ignoreHTTPSErrors: false,
+        ...browserContextDefaults(),
         viewport: { width: width, height: 900 },
       },
     });
@@ -71,8 +72,8 @@ export default defineConfig({
   outputDir: "../e2e/artifacts/test-output",
   globalTeardown: "./combined/teardown.ts",
   use: {
+    ...browserContextDefaults(),
     baseURL: baseURL,
-    ignoreHTTPSErrors: false,
     trace: "off",
     video: "off",
     screenshot: "off",

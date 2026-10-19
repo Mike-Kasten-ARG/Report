@@ -93,9 +93,50 @@ export function isApiPath(url: string): boolean {
   return isApiUrl(url);
 }
 
+export const BYPASS_HEADER_NAMES = [
+  "x-vercel-protection-bypass",
+  "x-vercel-set-bypass-cookie",
+];
+
+function isBypassHeaderName(name: string): boolean {
+  const key = String(name || "").toLowerCase();
+  return key === "x-vercel-protection-bypass" || key === "x-vercel-set-bypass-cookie";
+}
+
+export function stripBypassHeaders(headers: Record<string, string>): Record<string, string> {
+  const incoming = headers || {};
+  const out: Record<string, string> = {};
+  const keys = Object.keys(incoming);
+  for (let i = 0; i < keys.length; i++) {
+    if (isBypassHeaderName(keys[i])) continue;
+    out[keys[i]] = incoming[keys[i]];
+  }
+  return out;
+}
+
+/**
+ * Attach the Vercel bypass secret only when the request URL origin equals the
+ * app origin. On any other origin — including redirect hops — strip it.
+ * Returns null when the incoming headers can be left untouched.
+ */
+export function headersForRoutedRequest(
+  requestUrl: string,
+  appOrigin: string,
+  incoming: Record<string, string>,
+  bypass: Record<string, string>
+): Record<string, string> | null {
+  if (isSameOrigin(requestUrl, appOrigin)) {
+    const extra = bypass || {};
+    if (!Object.keys(extra).length) return null;
+    return Object.assign({}, incoming, extra);
+  }
+  return stripBypassHeaders(incoming);
+}
+
 /**
  * Write-guard + origin-scoped Vercel bypass. The secret is attached only to
- * requests whose origin equals the app origin — never as a global header.
+ * requests whose origin equals the app origin — never as a global header,
+ * and never forwarded onto other-origin redirect hops.
  */
 export async function installWriteGuard(
   context: BrowserContext,
@@ -104,7 +145,6 @@ export async function installWriteGuard(
 ): Promise<void> {
   const origin = originOf(appOrigin) || appOrigin;
   const bypass = vercelBypassHeaders();
-  const hasBypass = Object.keys(bypass).length > 0;
   await context.route("**/*", function (route: Route) {
     const req = route.request();
     const method = req.method();
@@ -113,10 +153,8 @@ export async function installWriteGuard(
       attempts.push({ method: method, url: url });
       return route.abort("blockedbyclient");
     }
-    if (hasBypass && isSameOrigin(url, origin)) {
-      const headers = Object.assign({}, req.headers(), bypass);
-      return route.continue({ headers: headers });
-    }
+    const headers = headersForRoutedRequest(url, origin, req.headers(), bypass);
+    if (headers) return route.continue({ headers: headers });
     return route.continue();
   });
 }

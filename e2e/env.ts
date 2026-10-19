@@ -3,7 +3,7 @@
  * Never log, print, or serialize password values.
  */
 
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { E2E_DIR, resolveRepoPath } from "./paths";
 
 export const E2E_USER_KEYS = [
@@ -103,7 +103,18 @@ export function isSameOrigin(url: string, baseUrl: string): boolean {
 }
 
 export const BYPASS_COOKIE_NAME = "x-vercel-protection-bypass";
+export const VERCEL_PREVIEW_JWT_COOKIE = "_vercel_jwt";
 export const WORKSPACE_ROOT = "/workspace";
+export const ASKMIKE_REVIEW_DIR = join(WORKSPACE_ROOT, "askmike-review");
+export const E2E_ARTIFACTS_DIR = join(E2E_DIR, "artifacts");
+
+/** Defaults for every Playwright browser context. */
+export function browserContextDefaults(): {
+  serviceWorkers: "block";
+  ignoreHTTPSErrors: false;
+} {
+  return { serviceWorkers: "block", ignoreHTTPSErrors: false };
+}
 
 function isInsideDir(child: string, parent: string): boolean {
   const rel = relative(resolve(parent), resolve(child));
@@ -116,7 +127,7 @@ function isInsideDir(child: string, parent: string): boolean {
 
 export function isAllowedScreenshotDir(dir: string): boolean {
   const real = resolve(dir);
-  return isInsideDir(real, E2E_DIR) || isInsideDir(real, WORKSPACE_ROOT);
+  return isInsideDir(real, E2E_ARTIFACTS_DIR) || isInsideDir(real, ASKMIKE_REVIEW_DIR);
 }
 
 export function isProdHost(hostname: string): boolean {
@@ -147,7 +158,7 @@ export function readBatch(): string {
 export function readScreenshotDir(): string {
   const resolved = resolve(resolveRepoPath(env("E2E_SCREENSHOT_DIR") || "e2e/artifacts/cc"));
   if (!isAllowedScreenshotDir(resolved)) {
-    throw new Error("E2E_SCREENSHOT_DIR must be a folder under e2e/ or /workspace");
+    throw new Error("E2E_SCREENSHOT_DIR must be a folder under e2e/artifacts or /workspace/askmike-review");
   }
   return resolved;
 }

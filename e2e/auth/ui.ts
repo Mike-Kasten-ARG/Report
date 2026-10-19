@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { BYPASS_COOKIE_NAME, readBaseUrl, readCredentials, type E2eUserKey } from "../env";
+import { BYPASS_COOKIE_NAME, VERCEL_PREVIEW_JWT_COOKIE, readBaseUrl, readCredentials, type E2eUserKey } from "../env";
 import { REPO_ROOT } from "../paths";
 
 export function storageStatePath(user: E2eUserKey): string {
@@ -14,6 +14,7 @@ export function stripSecretCookies<T extends { name: string }>(cookies: T[]): T[
   for (let i = 0; i < list.length; i++) {
     const name = String(list[i].name || "");
     if (name === BYPASS_COOKIE_NAME) continue;
+    if (name === VERCEL_PREVIEW_JWT_COOKIE) continue;
     if (/bypass|secret|password|token/i.test(name) && name.indexOf("authjs") < 0 && name.indexOf("next-auth") < 0) {
       continue;
     }

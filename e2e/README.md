@@ -52,7 +52,7 @@ view (`st_cpg`), not `mt_cpg_bf` with `?tenant=cpg`.
 | `E2E_ALLOW_PROD_READ` | `1` required in addition to `E2E_ENV=prod` for prod reads |
 | `E2E_ALLOW_PENDING` | `1` allows exit 0 when EXPECTED-NOTICE (later-batch) screens remain |
 | `E2E_BATCH` | Batch id, default `B14` |
-| `E2E_SCREENSHOT_DIR` | Default `e2e/artifacts/cc`. Must be under `e2e/` or `/workspace` |
+| `E2E_SCREENSHOT_DIR` | Default `e2e/artifacts/cc`. Must be under `e2e/artifacts` (gitignored) or `/workspace/askmike-review` |
 | `E2E_VIEWPORTS` | Comma widths; default `1440,400` (desktop ≥500, mobile &lt;500) |
 | `E2E_VIEWS` | Default `combined,single-cpg,rep` (add `st-cpg` for the single-tenant user) |
 | `E2E_TENANTS` | Tags for the sum harness, default `cpg,bf` |
@@ -69,10 +69,16 @@ Credentials are read only from env. They are never written to the repo, HAR, con
 logs, or screenshot names. Do not print them in CI logs. Playwright deletes
 `e2e/.auth` after an e2e run; `npm test` does not.
 
-Every browser context route-blocks non-GET/HEAD requests to the **app origin**
-except `/api/auth/*` (including Next server-action POSTs to page URLs) and
-records a blocked write as a failure. Combined-scope views send `tenant=all`
-explicitly.
+Setup logs in through the same-origin Auth.js API (`GET /api/auth/csrf`,
+`POST /api/auth/callback/credentials`, `GET /api/auth/session`), injects the
+session cookies, then installs the write guard — it never POSTs `/login`.
+Every browser context is created with `serviceWorkers: "block"`. Contexts
+route-block non-GET/HEAD requests to the **app origin** except `/api/auth/*`
+(including Next server-action POSTs to page URLs) and record a blocked write
+as a failure. The Vercel bypass header is attached only on the app origin and
+stripped on other-origin redirect hops. `_vercel_jwt` is never stored in
+`e2e/.auth` (and the directory is deleted after the run). Combined-scope views
+send `tenant=all` explicitly.
 
 ## Screenshots
 
@@ -82,7 +88,7 @@ Example: `cc-B14-prev-mt_cpg_bf-combined-invoice-dash-overview-1440.png`
 
 Matching `.har` (API URLs + real HTTP methods + statuses only, no cookies) and `.console.txt` use the
 same basename. The live sum report is `cc-<batch>-sums.md`. The smoke run also
-writes `cc-<batch>-summary.json` and `cc-<batch>-summary.md`.
+writes `cc-<batch>-<viewport>-summary.json` and `cc-<batch>-<viewport>-summary.md`.
 
 ## Extending in later batches
 

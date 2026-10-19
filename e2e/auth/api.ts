@@ -14,6 +14,29 @@ import {
   vercelBypassHeaders,
   type E2eUserKey,
 } from "../env";
+import { stripSecretCookies } from "./ui";
+
+/** Node fetch steps used by Playwright setup. None is a non-GET page request. */
+export const SETUP_LOGIN_STEPS: ReadonlyArray<{ method: string; path: string }> = [
+  { method: "GET", path: "/api/auth/csrf" },
+  { method: "POST", path: "/api/auth/callback/credentials" },
+  { method: "GET", path: "/api/auth/session" },
+];
+
+export function isNonGetPageRequest(method: string, path: string): boolean {
+  const m = String(method || "").toUpperCase();
+  if (m === "GET" || m === "HEAD") return false;
+  const pathname = String(path || "").split("?")[0];
+  return pathname.indexOf("/api/") !== 0 && pathname !== "/api";
+}
+
+export function setupLoginNeedsNonGetPageRequest(): boolean {
+  for (let i = 0; i < SETUP_LOGIN_STEPS.length; i++) {
+    const step = SETUP_LOGIN_STEPS[i];
+    if (isNonGetPageRequest(step.method, step.path)) return true;
+  }
+  return false;
+}
 
 export function headersForSameOrigin(
   url: string,
@@ -142,6 +165,55 @@ export class CookieJar {
   names(): string {
     return Object.keys(this.cookies).sort().join(", ");
   }
+}
+
+export type InjectedCookie = {
+  name: string;
+  value: string;
+  url: string;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "Strict" | "Lax" | "None";
+};
+
+function cookieFlags(raw: string, origin: string): {
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "Strict" | "Lax" | "None";
+} {
+  let sameSite: "Strict" | "Lax" | "None" = "Lax";
+  const match = /(?:^|;)\s*samesite\s*=\s*(strict|lax|none)/i.exec(raw);
+  if (match) {
+    const value = match[1].toLowerCase();
+    if (value === "strict") sameSite = "Strict";
+    else if (value === "none") sameSite = "None";
+  }
+  const originSecure = originOf(origin).indexOf("https:") === 0;
+  return {
+    httpOnly: /(?:^|;)\s*httponly\b/i.test(raw),
+    secure: originSecure || /(?:^|;)\s*secure\b/i.test(raw),
+    sameSite: sameSite,
+  };
+}
+
+/** Playwright addCookies() payload. Strips bypass / preview-jwt secrets. */
+export function playwrightCookiesFromJar(jar: CookieJar, origin: string): InjectedCookie[] {
+  const base = String(origin || "").replace(/\/+$/, "");
+  const names = Object.keys(jar.cookies);
+  const rawCookies: InjectedCookie[] = [];
+  for (let i = 0; i < names.length; i++) {
+    const cookie = jar.cookies[names[i]];
+    const flags = cookieFlags(cookie.raw, base);
+    rawCookies.push({
+      name: cookie.name,
+      value: cookie.value,
+      url: base + "/",
+      httpOnly: flags.httpOnly,
+      secure: flags.secure,
+      sameSite: flags.sameSite,
+    });
+  }
+  return stripSecretCookies(rawCookies);
 }
 
 async function parseJson(res: Response): Promise<Record<string, unknown>> {

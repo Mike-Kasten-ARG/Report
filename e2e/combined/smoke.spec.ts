@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { storageStatePath, pageUrl } from "../auth/ui";
 import {
+  browserContextDefaults,
   hasCredentials,
   hasLiveE2eEnv,
   isCombinedScopeView,
@@ -57,11 +58,12 @@ test.describe("combined coverage smoke", function () {
   const batch = readBatch();
   const envName = enabled ? readE2eEnv() : "prev";
 
-  test.afterAll(function () {
+  test.afterAll(function ({}, testInfo) {
     const line = formatSmokeSummary(summary);
     console.log(line);
+    const viewport = (testInfo.project.use.viewport as { width?: number } | undefined)?.width || 1440;
     if (enabled) {
-      const files = writeSmokeSummary(summary, envName);
+      const files = writeSmokeSummary(summary, envName, viewport);
       console.log("wrote " + files.json);
       console.log("wrote " + files.md);
     }
@@ -90,9 +92,9 @@ test.describe("combined coverage smoke", function () {
           const writes: WriteAttempt[] = [];
           const origin = readBaseUrl();
           const context = await browser.newContext({
+            ...browserContextDefaults(),
             baseURL: origin,
             storageState: statePath,
-            ignoreHTTPSErrors: false,
             viewport: viewport,
           });
           await installWriteGuard(context, writes, origin);

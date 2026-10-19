@@ -30,14 +30,24 @@ export function formatSmokeSummary(summary: SmokeSummary): string {
   );
 }
 
-export function writeSmokeSummary(summary: SmokeSummary, envName: string): { json: string; md: string } {
+export function summaryBasename(batch: string, viewport: number): string {
+  return "cc-" + batch + "-" + viewport + "-summary";
+}
+
+export function writeSmokeSummary(
+  summary: SmokeSummary,
+  envName: string,
+  viewport: number
+): { json: string; md: string } {
   const dir = readScreenshotDir();
   mkdirSync(dir, { recursive: true });
   const batch = readBatch();
-  const jsonPath = join(dir, "cc-" + batch + "-summary.json");
-  const mdPath = join(dir, "cc-" + batch + "-summary.md");
+  const base = summaryBasename(batch, viewport);
+  const jsonPath = join(dir, base + ".json");
+  const mdPath = join(dir, base + ".md");
   const payload = {
     batch: batch,
+    viewport: viewport,
     env: envName,
     pass: summary.pass,
     fail: summary.fail,
@@ -48,7 +58,7 @@ export function writeSmokeSummary(summary: SmokeSummary, envName: string): { jso
   };
   writeFileSync(jsonPath, JSON.stringify(payload, null, 2));
   const md = [
-    "# cc-" + batch + " smoke summary (" + envName + ")",
+    "# cc-" + batch + " " + viewport + " smoke summary (" + envName + ")",
     "",
     "| status | count |",
     "|---|---|",

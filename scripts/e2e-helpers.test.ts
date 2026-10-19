@@ -3,10 +3,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { pageUrl, stripSecretCookies } from "../e2e/auth/ui";
-import { assertSameOriginHop, headersForSameOrigin } from "../e2e/auth/api";
+import {
+  CookieJar,
+  SETUP_LOGIN_STEPS,
+  assertSameOriginHop,
+  headersForSameOrigin,
+  isNonGetPageRequest,
+  playwrightCookiesFromJar,
+  setupLoginNeedsNonGetPageRequest,
+} from "../e2e/auth/api";
 import {
   BYPASS_COOKIE_NAME,
+  VERCEL_PREVIEW_JWT_COOKIE,
   assertLiveConfigIfRequested,
+  browserContextDefaults,
   envHostMismatch,
   hasLiveE2eEnv,
   hostnameFromBaseUrl,
@@ -23,6 +33,7 @@ import {
   viewUser,
 } from "../e2e/env";
 import {
+  headersForRoutedRequest,
   isAuthApiPath,
   isBlockedAppWrite,
   isDeniedPath,
@@ -30,7 +41,7 @@ import {
   looksLikeGlLock,
 } from "../e2e/combined/network";
 import { compareCatalogToAppPages, formatMissingScreens, pageFileToRoute } from "../e2e/combined/screens/coverage";
-import { pendingNoticesBlockExit, emptySummary } from "../e2e/combined/summary";
+import { pendingNoticesBlockExit, emptySummary, summaryBasename } from "../e2e/combined/summary";
 import { classifyLiveStatus, LIVE_CALL_GAP_MS, fetchWithRetry, isTimeoutError } from "../e2e/api/retry";
 import {
   ABS_PER_TENANT_SKIP,
@@ -263,7 +274,8 @@ test("typecheck:e2e script exists; npm test does not delete e2e/.auth", function
 test("playwright config uses E2E_VIEWPORTS, a 400px mobile profile, and does not ignore HTTPS errors", function () {
   const src = readFileSync(join(process.cwd(), "e2e/playwright.config.ts"), "utf8");
   assert.match(src, /readViewports/);
-  assert.match(src, /ignoreHTTPSErrors: false/);
+  assert.match(src, /browserContextDefaults/);
+  assert.equal(browserContextDefaults().ignoreHTTPSErrors, false);
   assert.doesNotMatch(src, /extraHTTPHeaders/);
   const smoke = readFileSync(join(process.cwd(), "e2e/combined/smoke.spec.ts"), "utf8");
   assert.doesNotMatch(smoke, /method: "GET"/);
@@ -271,22 +283,32 @@ test("playwright config uses E2E_VIEWPORTS, a 400px mobile profile, and does not
   assert.doesNotMatch(smoke, /contextForUser/);
   assert.doesNotMatch(smoke, /extraHTTPHeaders/);
   assert.doesNotMatch(smoke, /applyVercelBypass/);
+  assert.match(smoke, /browserContextDefaults/);
+  const setup = readFileSync(join(process.cwd(), "e2e/combined/auth.setup.ts"), "utf8");
+  assert.match(setup, /browserContextDefaults/);
+  assert.equal(browserContextDefaults().serviceWorkers, "block");
+  const envSrc = readFileSync(join(process.cwd(), "e2e/env.ts"), "utf8");
+  assert.match(envSrc, /serviceWorkers: "block"/);
 });
 
-test("screenshot dir must be under e2e/ or /workspace", function () {
+test("screenshot dir must be under e2e/artifacts or /workspace/askmike-review", function () {
   assert.equal(isAllowedScreenshotDir(join(process.cwd(), "e2e/artifacts/cc")), true);
   assert.equal(isAllowedScreenshotDir("/workspace/askmike-review/cc"), true);
+  assert.equal(isAllowedScreenshotDir("/workspace/askmike-review"), true);
+  assert.equal(isAllowedScreenshotDir(join(process.cwd(), "e2e/combined")), false);
+  assert.equal(isAllowedScreenshotDir("/workspace/other"), false);
   assert.equal(isAllowedScreenshotDir("/tmp/not-allowed"), false);
   withEnv({ E2E_SCREENSHOT_DIR: "/tmp/not-allowed" }, function () {
     assert.throws(function () {
       readScreenshotDir();
-    }, /e2e\/ or \/workspace/);
+    }, /e2e\/artifacts or \/workspace\/askmike-review/);
   });
 });
 
 test("bypass secret is not stored in .auth cookies; same-origin only", function () {
   const stripped = stripSecretCookies([
     { name: BYPASS_COOKIE_NAME, value: "secret" },
+    { name: VERCEL_PREVIEW_JWT_COOKIE, value: "preview-jwt" },
     { name: "authjs.session-token", value: "ok" },
   ]);
   assert.equal(stripped.length, 1);
@@ -299,6 +321,90 @@ test("bypass secret is not stored in .auth cookies; same-origin only", function 
   assert.throws(function () {
     headersForSameOrigin("https://other.example/x", "https://a.example");
   }, /cross-origin/);
+});
+
+test("setup login path never needs a non-GET page request", function () {
+  assert.equal(isNonGetPageRequest("POST", "/login"), true);
+  assert.equal(isNonGetPageRequest("POST", "/login?foo=1"), true);
+  assert.equal(isNonGetPageRequest("GET", "/login"), false);
+  assert.equal(isNonGetPageRequest("POST", "/api/auth/callback/credentials"), false);
+  assert.equal(isNonGetPageRequest("GET", "/api/auth/csrf"), false);
+  assert.equal(setupLoginNeedsNonGetPageRequest(), false);
+  for (let i = 0; i < SETUP_LOGIN_STEPS.length; i++) {
+    const step = SETUP_LOGIN_STEPS[i];
+    assert.equal(
+      isNonGetPageRequest(step.method, step.path),
+      false,
+      step.method + " " + step.path + " is a non-GET page request"
+    );
+  }
+  const setupSrc = readFileSync(join(process.cwd(), "e2e/combined/auth.setup.ts"), "utf8");
+  assert.match(setupSrc, /apiLogin/);
+  assert.match(setupSrc, /playwrightCookiesFromJar/);
+  assert.match(setupSrc, /addCookies/);
+  assert.doesNotMatch(setupSrc, /loginWithCredentials/);
+  const loginCall = setupSrc.indexOf("await apiLogin");
+  const guardCall = setupSrc.indexOf("await installWriteGuard");
+  assert.ok(loginCall >= 0, "setup should call apiLogin");
+  assert.ok(guardCall > loginCall, "write guard must be installed after API login");
+});
+
+test("injected setup cookies drop bypass and _vercel_jwt", function () {
+  const jar = new CookieJar();
+  jar.cookies["authjs.session-token"] = {
+    name: "authjs.session-token",
+    value: "sess",
+    raw: "authjs.session-token=sess; HttpOnly; Path=/; SameSite=Lax",
+  };
+  jar.cookies[BYPASS_COOKIE_NAME] = {
+    name: BYPASS_COOKIE_NAME,
+    value: "bypass-secret",
+    raw: BYPASS_COOKIE_NAME + "=bypass-secret",
+  };
+  jar.cookies[VERCEL_PREVIEW_JWT_COOKIE] = {
+    name: VERCEL_PREVIEW_JWT_COOKIE,
+    value: "preview-jwt",
+    raw: VERCEL_PREVIEW_JWT_COOKIE + "=preview-jwt",
+  };
+  const cookies = playwrightCookiesFromJar(jar, "https://preview.vercel.app");
+  assert.equal(cookies.length, 1);
+  assert.equal(cookies[0].name, "authjs.session-token");
+});
+
+test("bypass header is stripped on other-origin redirect hops", function () {
+  const origin = "https://preview.vercel.app";
+  const bypass = {
+    "x-vercel-protection-bypass": "secret",
+    "x-vercel-set-bypass-cookie": "true",
+  };
+  const same = headersForRoutedRequest(origin + "/login", origin, { accept: "text/html" }, bypass);
+  assert.ok(same);
+  assert.equal(same && same["x-vercel-protection-bypass"], "secret");
+  const hop = headersForRoutedRequest(
+    "https://other.example/cb",
+    origin,
+    {
+      accept: "text/html",
+      "x-vercel-protection-bypass": "secret",
+      "x-vercel-set-bypass-cookie": "true",
+    },
+    bypass
+  );
+  assert.ok(hop);
+  assert.equal(hop && hop["x-vercel-protection-bypass"], undefined);
+  assert.equal(hop && hop["x-vercel-set-bypass-cookie"], undefined);
+  assert.equal(hop && hop.accept, "text/html");
+  const networkSrc = readFileSync(join(process.cwd(), "e2e/combined/network.ts"), "utf8");
+  assert.match(networkSrc, /headersForRoutedRequest/);
+});
+
+test("smoke summary filenames include the viewport", function () {
+  assert.equal(summaryBasename("B14", 1440), "cc-B14-1440-summary");
+  assert.equal(summaryBasename("B14", 400), "cc-B14-400-summary");
+  const smoke = readFileSync(join(process.cwd(), "e2e/combined/smoke.spec.ts"), "utf8");
+  assert.match(smoke, /writeSmokeSummary\(summary, envName, viewport\)/);
+  const summarySrc = readFileSync(join(process.cwd(), "e2e/combined/summary.ts"), "utf8");
+  assert.match(summarySrc, /cc-" \+ batch \+ "-" \+ viewport \+ "-summary"/);
 });
 
 test("EXPECTED-NOTICE is never a pass and fails the run unless E2E_ALLOW_PENDING=1", function () {
