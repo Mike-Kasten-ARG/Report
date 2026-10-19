@@ -15,7 +15,11 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { combinedChartLabel, combinedCustomerChartLabel } from "../../lib/combinedChartLabel";
-import { formatSeasonalSalesmanLabel } from "../../lib/seasonalSalesmanLabel";
+import {
+  formatSeasonalSalesmanLabel,
+  SEASONAL_SALESMAN_NOTE,
+  showSeasonalSalesmanNote,
+} from "../../lib/seasonalSalesmanLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -69,7 +73,7 @@ function PatternChart({ rows }: { rows: { name: string; label: string; dollars: 
 }
 
 export default function SeasonalNoShowPage() {
-  const { year, month, suffix } = useInvoiceQuery();
+  const { year, month, salesman, suffix } = useInvoiceQuery();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +135,10 @@ export default function SeasonalNoShowPage() {
   const products = Array.isArray(data && data.products) ? data.products : [];
   const seasonName = windowInfo.seasonName || "Season";
   const patternSeasons = Array.isArray(windowInfo.patternSeasons) ? windowInfo.patternSeasons : [];
+  const showSalesmanNote = showSeasonalSalesmanNote({
+    salesmanFilter: salesman,
+    salesmanRestricted: data && data.salesmanScoped,
+  });
   const customerBars = customers.slice(0, 12).map(function (row: any) {
     return {
       name: row.name,
@@ -174,7 +182,12 @@ export default function SeasonalNoShowPage() {
             .join(" · ")}
         </p>
       ) : null}
-      <p className="text-sm text-m-text-muted mb-6 max-w-3xl">{windowInfo.definition}</p>
+      <p className={"text-sm text-m-text-muted max-w-3xl " + (showSalesmanNote ? "mb-2" : "mb-6")}>
+        {windowInfo.definition}
+      </p>
+      {showSalesmanNote ? (
+        <p className="text-xs text-m-text-muted mb-6 max-w-3xl">{SEASONAL_SALESMAN_NOTE}</p>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard

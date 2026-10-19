@@ -8,7 +8,9 @@ import {
   predictedSales,
   seasonWindow,
   tallySeasonal,
+  tenantScopeRestrictsSalesman,
 } from "./seasonalNoShow";
+import { buildTenantScope } from "./tenant-scope";
 
 const NOW = new Date("2026-10-18T16:00:00Z");
 
@@ -149,6 +151,43 @@ test("combined $ missed equals the sum of each tenant", function () {
   assert.notEqual(combinedProductMissed, 900 + 1100 + 300 + 100);
 });
 
+test("a rep no-show needs two seasons under their own salesman code", function () {
+  const handedOff = { seasons: 1, priorSales: 8552.49, thisSales: 0 };
+  const ownedBothYears = { seasons: 2, priorSales: 1045.71, thisSales: 0 };
+  assert.equal(isPattern(handedOff.seasons), false);
+  assert.equal(isPredicted(handedOff), false);
+  assert.equal(missedDollars(handedOff), 0);
+  assert.equal(isPredicted(ownedBothYears), true);
+  assert.equal(missedDollars(ownedBothYears), predictedSales(1045.71, 2));
+  assert.equal(tallySeasonal([handedOff, ownedBothYears]).predicted, 1);
+  assert.equal(tallySeasonal([handedOff, ownedBothYears]).predictedDollars, predictedSales(1045.71, 2));
+});
+
+test("tenantScopeRestrictsSalesman is true when any tenant has a code lock", function () {
+  const unrestricted = buildTenantScope({
+    tenants: [
+      { id: "1", tag: "bf", name: "BF" },
+      { id: "2", tag: "cpg", name: "CPG" },
+    ],
+    salesmanByTenant: { bf: null, cpg: null },
+  });
+  const ellen = buildTenantScope({
+    tenants: [{ id: "1", tag: "bf", name: "BF" }],
+    salesmanByTenant: { bf: ["18"] },
+  });
+  const combinedRep = buildTenantScope({
+    tenants: [
+      { id: "1", tag: "bf", name: "BF" },
+      { id: "2", tag: "cpg", name: "CPG" },
+    ],
+    salesmanByTenant: { bf: ["18"], cpg: ["44"] },
+  });
+  assert.equal(tenantScopeRestrictsSalesman(unrestricted), false);
+  assert.equal(tenantScopeRestrictsSalesman(ellen), true);
+  assert.equal(tenantScopeRestrictsSalesman(combinedRep), true);
+  assert.equal(tenantScopeRestrictsSalesman(null), false);
+});
+
 test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by tenant", function () {
   const lib = readFileSync("app/lib/seasonalNoShow.ts", "utf8");
   const route = readFileSync("app/api/invoice/seasonal-no-show/route.ts", "utf8");
@@ -177,6 +216,12 @@ test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by ten
   assert.match(page, /TenantChartLegend/);
   assert.match(page, /formatSeasonalSalesmanLabel/);
   assert.match(lib, /salesman_code/);
+  assert.match(lib, /salesmanScoped/);
+  assert.match(lib, /tenantScopeRestrictsSalesman/);
+  assert.match(
+    lib,
+    /LOWER\(NULLIF\(TRIM\(h\.slsman\), ''\)\) IN \(SELECT LOWER\(TRIM\(x\)\) FROM unnest/
+  );
   assert.match(lib, /tallySeasonal/);
   assert.match(lib, /missedDollars/);
   assert.match(lib, /predictedDollars \+= missedDollars/);
