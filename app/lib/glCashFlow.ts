@@ -416,13 +416,62 @@ function isBsKind(kind: string) {
   );
 }
 
+/**
+ * Inform CPG/BF park cash GLs on CURASTS (current-asset catch-all), not B CASH.
+ * Sweep / market-smart / petty / bank / savings descriptions are cash.
+ * Do not treat discounts, bank charges, cash over/short, AR, or inventory as cash.
+ */
+export function looksLikeInformCashAccount(
+  groupCode: string,
+  glDesc?: string | null,
+  glNum?: string | null
+): boolean {
+  const kind = classifyGroup(groupCode);
+  const c = normalizeGroupCode(groupCode);
+  const assetCatchAll = kind === "cash" || kind === "curasts" || kind === "oca" || c === "CURASTS";
+  if (!assetCatchAll) return false;
+  void glNum;
+  const desc = String(glDesc || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!desc) return false;
+  if (
+    /discount|over\s*\/\s*short|over\/short|bank charge|n\/p|note payable|receivable|inventory|freight/.test(
+      desc
+    )
+  ) {
+    return false;
+  }
+  return (
+    /\bpetty cash\b/.test(desc) ||
+    /\bcash in bank\b/.test(desc) ||
+    /\bcash\b/.test(desc) ||
+    /\bsweep\b/.test(desc) ||
+    /\bsavings\b/.test(desc) ||
+    /\bchecking\b/.test(desc) ||
+    /undeposit/.test(desc) ||
+    /\bmoney market\b/.test(desc) ||
+    /\bmarket smart\b/.test(desc)
+  );
+}
+
 export function cashFlowRole(
   groupCode: string,
   statement: string,
   groupMap?: CashFlowGroupMap | null,
-  glNum?: string | null
+  glNum?: string | null,
+  glDesc?: string | null
 ): CfRole {
   const mapped = lookupCashFlowGroupMap(groupCode, groupMap, glNum);
+  // CURASTS is mapped to operating (op_asset). Cash GLs on that catch-all
+  // still have to be cash, or begin/end cash stay $0.
+  if (
+    looksLikeInformCashAccount(groupCode, glDesc, glNum) &&
+    (!mapped || mapped === "op_asset" || mapped === "other")
+  ) {
+    return "cash";
+  }
   if (mapped) return mapped;
 
   const kind = classifyGroup(groupCode);
@@ -723,7 +772,7 @@ function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
     if (!key) continue;
     if (!byKey[key]) byKey[key] = emptySnap(key);
     const snap = byKey[key];
-    const role = cashFlowRole(row.groupCode, row.statement, groupMap, row.glNum);
+    const role = cashFlowRole(row.groupCode, row.statement, groupMap, row.glNum, row.glDesc);
     const side = naturalBalance(row.groupCode, row.statement);
     const sheet = sheetForRole(role, row.groupCode, row.statement);
     if (role === "cash" && sheet === "BS") snap.cash += row.endBal;

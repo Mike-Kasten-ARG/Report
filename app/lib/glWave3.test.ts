@@ -173,6 +173,31 @@ test("combined statements sum by account number as-is; no account mapping", func
   assert.equal(cos.amount, 40);
 });
 
+test("combined statements do not collapse the same GL number across different groups", function () {
+  const summed = sumGlPeriodsByAccount([
+    period({ glNum: "60280000", groupCode: "COS", statement: "IS", amount: 31241.18, endBal: 31241.18 }),
+    period({ glNum: "60280000", groupCode: "LABEXP", statement: "IS", amount: 11200, endBal: 11200 }),
+    period({ glNum: "63000000", groupCode: "OPE", statement: "IS", amount: 30996.41, endBal: 30996.41 }),
+    period({ glNum: "63000000", groupCode: "FREIGHT", statement: "IS", amount: 0, endBal: 0 }),
+  ]);
+  const mileage = summed.filter(function (row) {
+    return row.glNum === "60280000";
+  });
+  const freight = summed.filter(function (row) {
+    return row.glNum === "63000000";
+  });
+  assert.equal(mileage.length, 2);
+  assert.equal(freight.length, 2);
+  const cos = mileage.find(function (row) {
+    return row.groupCode === "COS";
+  });
+  const lab = mileage.find(function (row) {
+    return row.groupCode === "LABEXP";
+  });
+  assert.equal(cos && cos.amount, 31241.18);
+  assert.equal(lab && lab.amount, 11200);
+});
+
 test("ratios recompute from combined bucket sums and never average tenant ratios", function () {
   const seen: BucketKindSeen = new Set();
   const combined = emptyBuckets();

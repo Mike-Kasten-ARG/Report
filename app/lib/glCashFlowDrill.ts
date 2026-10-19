@@ -105,7 +105,7 @@ export function monthsForLineAccounts(
       const row = rows[i];
       const key = monthKey(row.endDate);
       if (!key) continue;
-      const role = cashFlowRole(row.groupCode, row.statement, null, row.glNum);
+      const role = cashFlowRole(row.groupCode, row.statement, null, row.glNum, row.glDesc);
       const side = naturalBalance(row.groupCode, row.statement);
       const isBs = row.statement === "BS" || role === "op_asset" || role === "op_liab" || role === "invest" || role === "finance";
       let impact = 0;

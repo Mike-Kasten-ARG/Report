@@ -128,7 +128,7 @@ test("combined cash flow keeps 65500000 unmapped on the owning tenant and recomp
   assert.ok(Math.abs(roll - merged.tieDiff) < 0.51);
 });
 
-test("row-level combine can zero cash when the same GL number means different things; fan-out does not", function () {
+test("row-level combine keeps cash when the same GL number has a different group; fan-out still sums", function () {
   const cpg = [
     period({ glNum: "1000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
     period({ glNum: "1000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 80 }),
@@ -145,8 +145,8 @@ test("row-level combine can zero cash when the same GL number means different th
   assert.equal(bfStmt.beginCash, 50);
   assert.equal(bfStmt.endCash, 40);
   const rowLevel = buildCashFlowStatement(periodsForCombinedView(cpg.concat(bf), "combined"), 2026, 12)!;
-  assert.equal(rowLevel.beginCash, 0);
-  assert.equal(rowLevel.endCash, 0);
+  assert.equal(rowLevel.beginCash, 50);
+  assert.equal(rowLevel.endCash, 40);
   const fanOut = mergeCashFlowStatements([
     { tag: "cpg", statement: cpgStmt },
     { tag: "bf", statement: bfStmt },
