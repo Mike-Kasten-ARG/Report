@@ -1,0 +1,248 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import ChartContainer from "../../components/ChartContainer";
+import DataTable from "../../components/DataTable";
+import KPICard from "../../components/KPICard";
+import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+
+const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function money(n: number) {
+  return "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function compactMoney(n: number) {
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
+  if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
+  return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
+}
+
+function clip(text: string, n: number) {
+  const value = String(text || "");
+  if (value.length <= n) return value;
+  return value.slice(0, n - 1) + "…";
+}
+
+function MoneyTooltip({ active, payload }: any) {
+  if (!active || !payload || !payload.length) return null;
+  const row = payload[0].payload || {};
+  return (
+    <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
+      <p className="text-white mb-1">{row.name}</p>
+      <p className="text-m-accent">{compactMoney(Number(row.dollars) || 0)} in earlier seasons</p>
+      {row.predictedSales != null ? (
+        <p className="text-m-text-muted">Typical season {compactMoney(Number(row.predictedSales) || 0)}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function PatternChart({ rows }: { rows: { name: string; label: string; dollars: number; predictedSales: number }[] }) {
+  if (!rows.length) {
+    return <p className="text-sm text-m-text-muted px-2 py-6">No open predictions for this season.</p>;
+  }
+  return (
+    <div style={{ height: Math.max(280, rows.length * 36) }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 4 }}>
+          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+          <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+          <YAxis type="category" dataKey="label" tick={TICK} width={150} interval={0} />
+          <Tooltip content={<MoneyTooltip />} cursor={{ fill: "rgba(194,24,91,0.12)" }} />
+          <Bar dataKey="dollars" fill="#c2185b" radius={[0, 4, 4, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export default function SeasonalNoShowPage() {
+  const { year, month, suffix } = useInvoiceQuery();
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    setError(null);
+    fetch("/api/invoice/seasonal-no-show" + suffix)
+      .then(function (res) {
+        return res.json();
+      })
+      .then(function (body) {
+        if (body && body.error) {
+          setError(String(body.error));
+          setData(null);
+        } else {
+          setData(body);
+        }
+        setLoading(false);
+      })
+      .catch(function (err) {
+        setError(err && err.message ? err.message : "Failed to fetch data");
+        setLoading(false);
+      });
+  }, [year, month, suffix]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-m-accent"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <h1 className="text-2xl font-bold text-white mb-6">Seasonal patterns</h1>
+        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+          <p className="text-red-400 font-medium">API Error</p>
+          <p className="text-red-300 text-sm mt-1">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const summary = data && data.summary ? data.summary : {};
+  const windowInfo = data && data.window ? data.window : {};
+  const customers = Array.isArray(data && data.customers) ? data.customers : [];
+  const products = Array.isArray(data && data.products) ? data.products : [];
+  const seasonName = windowInfo.seasonName || "Season";
+  const patternSeasons = Array.isArray(windowInfo.patternSeasons) ? windowInfo.patternSeasons : [];
+  const customerBars = customers.slice(0, 12).map(function (row: any) {
+    return {
+      name: row.name,
+      label: clip(row.name, 24),
+      dollars: Number(row.priorSales) || 0,
+      predictedSales: Number(row.predictedSales) || 0,
+    };
+  });
+  const productBars = products.slice(0, 12).map(function (row: any) {
+    return {
+      name: row.description ? row.product + " · " + row.description : row.product,
+      label: clip(row.product, 24),
+      dollars: Number(row.priorSales) || 0,
+      predictedSales: Number(row.predictedSales) || 0,
+    };
+  });
+
+  return (
+    <div>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted mb-1">Season on this screen</p>
+      <h1 className="text-3xl font-bold text-white mb-2">{seasonName}</h1>
+      <p className="text-sm text-white mb-1">
+        This season: {windowInfo.thisSeason || seasonName}
+        {windowInfo.status === "open" ? " · open through the " + windowInfo.throughDay : ""}
+        {windowInfo.status === "closed" ? " · month closed" : ""}
+        {windowInfo.status === "not_started" ? " · has not started" : ""}
+      </p>
+      {patternSeasons.length ? (
+        <p className="text-sm text-m-text-muted mb-2">
+          Pattern from earlier {seasonName} seasons:{" "}
+          {patternSeasons
+            .map(function (row: any) {
+              return row.label;
+            })
+            .join(" · ")}
+        </p>
+      ) : null}
+      <p className="text-sm text-m-text-muted mb-6 max-w-3xl">{windowInfo.definition}</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <KPICard
+          title="Customer patterns"
+          value={Number(summary.customerPatterns || 0).toLocaleString("en-US")}
+          subtitle={"Bought in both earlier " + seasonName + "s"}
+        />
+        <KPICard
+          title="Predicted customers"
+          value={Number(summary.customerPredicted || 0).toLocaleString("en-US")}
+          subtitle={compactMoney(Number(summary.customerPredictedDollars) || 0) + " in those seasons"}
+        />
+        <KPICard
+          title="Product patterns"
+          value={Number(summary.productPatterns || 0).toLocaleString("en-US")}
+          subtitle={"Bought in both earlier " + seasonName + "s"}
+        />
+        <KPICard
+          title="Predicted products"
+          value={Number(summary.productPredicted || 0).toLocaleString("en-US")}
+          subtitle={compactMoney(Number(summary.productPredictedDollars) || 0) + " in those seasons"}
+        />
+      </div>
+
+      {windowInfo.status === "not_started" ? null : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <ChartContainer title={"Predicted customers · " + seasonName}>
+            <PatternChart rows={customerBars} />
+          </ChartContainer>
+          <ChartContainer title={"Predicted products · " + seasonName}>
+            <PatternChart rows={productBars} />
+          </ChartContainer>
+        </div>
+      )}
+
+      <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
+        <h3 className="text-sm font-medium text-m-text-muted mb-4">
+          Predicted customers
+          {customers.length ? " · " + customers.length.toLocaleString("en-US") + " largest first" : ""}
+        </h3>
+        <DataTable
+          columns={[
+            { key: "name", label: "Account" },
+            { key: "customer", label: "Number" },
+            { key: "salesman", label: "Salesman" },
+            { key: "branch", label: "Branch" },
+            { key: "seasons", label: seasonName + " seasons" },
+            { key: "priorSales", label: "Earlier seasons $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Typical season $", format: (v: number) => money(v) },
+            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None yet" },
+          ]}
+          data={customers}
+          drilldown={(row) => ({
+            metric: "invoices",
+            customer: row.customer,
+            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+            month: windowInfo.month ? String(windowInfo.month) : undefined,
+          })}
+        />
+      </div>
+
+      <div className="bg-m-card rounded-lg p-5 border border-m-border">
+        <h3 className="text-sm font-medium text-m-text-muted mb-4">
+          Predicted products
+          {products.length ? " · " + products.length.toLocaleString("en-US") + " largest first" : ""}
+        </h3>
+        <DataTable
+          columns={[
+            { key: "product", label: "Product" },
+            { key: "description", label: "Description" },
+            { key: "seasons", label: seasonName + " seasons" },
+            { key: "priorSales", label: "Earlier seasons $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Typical season $", format: (v: number) => money(v) },
+          ]}
+          data={products}
+          drilldown={(row) => ({
+            metric: "lines",
+            product: row.product,
+            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+            month: windowInfo.month ? String(windowInfo.month) : undefined,
+          })}
+        />
+      </div>
+    </div>
+  );
+}
