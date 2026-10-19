@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { setSessionAuthForTests } from "./auth/sessionTenant";
+import {
+  internalBriefActorFromSession,
+  internalBriefRequest,
+  setSessionAuthForTests,
+} from "./auth/sessionTenant";
+import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import {
   GL_FORBIDDEN,
   glAllowedTenants,
@@ -96,6 +101,7 @@ function walk(dir: string, out: string[]) {
 test.afterEach(function () {
   setTenantScopeReadersForTests(null);
   setSessionAuthForTests(null);
+  resetRequestSalesmanScopeForTests();
 });
 
 function useSalesmanRows(rows: typeof QA_SALESMAN_ROWS | typeof MIXED_ROWS | []) {
@@ -270,6 +276,44 @@ test("mixed CPG 14 + BF tenant_admin: combined drops CPG; CPG-only is 403; BF is
     assert.equal(writeCombined.response.status, 400);
     const body = await writeCombined.response.json();
     assert.equal(body.error, PICK_ONE_TENANT);
+  }
+});
+
+test("briefing.internal owner actor uses the same GL lock", async function () {
+  const salesman = internalBriefRequest(
+    new Request("http://local.test/api/gl/overview"),
+    "/api/gl/overview",
+    "bf",
+    internalBriefActorFromSession({
+      isMaster: false,
+      forceDemo: false,
+      userType: "salesman",
+      slsmanCodes: ["18"],
+    })
+  );
+  const denied = await requireGlRead(salesman);
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.response.status, 403);
+    const body = await denied.response.json();
+    assert.equal(body.error, GL_FORBIDDEN);
+  }
+
+  const admin = internalBriefRequest(
+    new Request("http://local.test/api/gl/overview"),
+    "/api/gl/overview",
+    "bf",
+    internalBriefActorFromSession({
+      isMaster: false,
+      forceDemo: false,
+      userType: "tenant_admin",
+      slsmanCodes: [],
+    })
+  );
+  const open = await requireGlRead(admin);
+  assert.equal(open.ok, true);
+  if (open.ok) {
+    assert.deepEqual(open.load.tenantTags, ["bf"]);
   }
 });
 
