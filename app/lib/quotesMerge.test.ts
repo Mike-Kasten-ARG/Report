@@ -57,7 +57,17 @@ test("combined quotes merge equals the sum of per-tenant slices and keeps shared
   assert.equal(json.timeline[0].quotes, 6);
   assert.equal(json.timeline[0].converted, 3);
   assert.equal(json.timeline[0].pct, 50);
-  assert.deepEqual(json.warehouses, ["WH-A", "WH-B"]);
+  const warehouses = json.warehouses as Array<{ value: string; label: string; tenant: string }>;
+  const warehouseValues = warehouses
+    .map(function (row) {
+      return row.value;
+    })
+    .sort();
+  assert.deepEqual(warehouseValues, ["bf:WH-B", "cpg:WH-A", "cpg:WH-B"]);
+  assert.equal(warehouses.filter(function (row) { return row.value.endsWith(":WH-B"); }).length, 2);
+  const writers = json.writers as Array<{ value: string; label: string; tenant: string }>;
+  assert.equal(writers.length, 2);
+  assert.equal(writers.some(function (row) { return row.value === "cpg:CPG Writer" && row.label === "CPG · CPG Writer"; }), true);
 });
 
 test("single-mode present omits tenant on quote branches", function () {
@@ -66,4 +76,6 @@ test("single-mode present omits tenant on quote branches", function () {
   assert.doesNotMatch(JSON.stringify(json.branches[0]), /tenant/);
   assert.equal(json.kpis.quotes, 4);
   assert.equal(json.conversion.filter(function (row) { return row.label === "Converted"; })[0].value, 2);
+  assert.deepEqual(json.warehouses, ["WH-A", "WH-B"]);
+  assert.equal(typeof json.warehouses[0], "string");
 });

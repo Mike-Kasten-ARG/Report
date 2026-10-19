@@ -1,3 +1,8 @@
+import {
+  mergeTenantFilterCatalogs,
+  type FilterCatalog,
+  type FilterCatalogItem,
+} from "./openOrderCombinedFilters";
 import { num } from "./openOrderQuery";
 import {
   emptyQuoteDashboardKpis,
@@ -17,9 +22,9 @@ export type QuoteDashSlice = {
   kpis: QuoteDashboardKpis;
   branches: QuoteDashBranch[];
   timeline: QuoteDashTimelinePoint[];
-  warehouses: string[];
-  writers: string[];
-  customers: string[];
+  warehouses: FilterCatalog;
+  writers: FilterCatalog;
+  customers: FilterCatalog;
 };
 
 export type QuoteDashJson = {
@@ -39,9 +44,9 @@ export type QuoteDashJson = {
   branches: QuoteDashBranch[];
   timeline: { month: string; pct: number; quotes: number; converted: number }[];
   avgPct: number;
-  warehouses: string[];
-  writers: string[];
-  customers: string[];
+  warehouses: FilterCatalog;
+  writers: FilterCatalog;
+  customers: FilterCatalog;
 };
 
 function finalizeKpis(out: QuoteDashboardKpis): QuoteDashboardKpis {
@@ -53,19 +58,22 @@ function finalizeKpis(out: QuoteDashboardKpis): QuoteDashboardKpis {
   return out;
 }
 
-function uniqueLabels(lists: string[][]): string[] {
-  const seen: Record<string, boolean> = {};
+function catalogStrings(list: FilterCatalog | undefined): string[] {
+  const rows = Array.isArray(list) ? list : [];
   const out: string[] = [];
-  for (let i = 0; i < lists.length; i++) {
-    const list = lists[i] || [];
-    for (let j = 0; j < list.length; j++) {
-      const label = String(list[j] || "").trim();
-      if (!label || seen[label]) continue;
-      seen[label] = true;
-      out.push(label);
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i];
+    if (typeof item === "string") {
+      const label = item.trim();
+      if (label) out.push(label);
+      continue;
     }
+    const rec = item as FilterCatalogItem;
+    const raw = String(rec && rec.value || "").trim();
+    const sep = raw.indexOf(":") >= 0 ? raw.indexOf(":") : raw.indexOf("|");
+    const code = sep > 0 ? raw.slice(sep + 1).trim() : String(rec && rec.label || "").trim();
+    if (code) out.push(code);
   }
-  out.sort();
   return out;
 }
 
@@ -73,9 +81,9 @@ export function mergeQuoteDashSlices(parts: QuoteDashSlice[]): QuoteDashSlice {
   const kpis = emptyQuoteDashboardKpis();
   const branches: QuoteDashBranch[] = [];
   const monthMap: Record<string, QuoteDashTimelinePoint> = {};
-  const warehouses: string[][] = [];
-  const writers: string[][] = [];
-  const customers: string[][] = [];
+  const warehouseParts: Array<{ tag: string; items: string[] }> = [];
+  const writerParts: Array<{ tag: string; items: string[] }> = [];
+  const customerParts: Array<{ tag: string; items: string[] }> = [];
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     kpis.quoted += num(part.kpis.quoted);
@@ -99,9 +107,9 @@ export function mergeQuoteDashSlices(parts: QuoteDashSlice[]): QuoteDashSlice {
       monthMap[month].quotes += num(row.quotes);
       monthMap[month].converted += num(row.converted);
     }
-    warehouses.push(part.warehouses);
-    writers.push(part.writers);
-    customers.push(part.customers);
+    warehouseParts.push({ tag: part.tag, items: catalogStrings(part.warehouses) });
+    writerParts.push({ tag: part.tag, items: catalogStrings(part.writers) });
+    customerParts.push({ tag: part.tag, items: catalogStrings(part.customers) });
   }
   branches.sort(function (a, b) {
     return b.value - a.value;
@@ -116,9 +124,9 @@ export function mergeQuoteDashSlices(parts: QuoteDashSlice[]): QuoteDashSlice {
     kpis: finalizeKpis(kpis),
     branches: branches,
     timeline: timeline,
-    warehouses: uniqueLabels(warehouses),
-    writers: uniqueLabels(writers),
-    customers: uniqueLabels(customers),
+    warehouses: mergeTenantFilterCatalogs(warehouseParts),
+    writers: mergeTenantFilterCatalogs(writerParts),
+    customers: mergeTenantFilterCatalogs(customerParts),
   };
 }
 

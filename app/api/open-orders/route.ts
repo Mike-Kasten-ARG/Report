@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
-import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
+import {
+  OPEN_ORDERS_FAILED,
+  presentFilterCatalog,
+  tenantScopeFailedResponse,
+} from "../../lib/openOrderCombinedFilters";
+import { num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../lib/tenantScopeQuery";
 import { demoJson } from "../../lib/demo/session";
@@ -26,11 +30,17 @@ export async function GET(request: Request) {
     const endDate = q.endDate;
     const salesman = q.salesman;
     const branch = q.branch;
+    const branchTenant = q.branchTenant;
     const warehouse = q.warehouse;
+    const warehouseTenant = q.warehouseTenant;
     const writer = q.writer;
+    const writerTenant = q.writerTenant;
     const customer = q.customer;
+    const customerTenant = q.customerTenant;
     const shpvia = q.shpvia;
+    const shpviaTenant = q.shpviaTenant;
     const state = q.state;
+    const combined = scope.mode === "combined";
     const statusFilter = q.status;
     const ageFilter = q.age;
 
@@ -73,7 +83,7 @@ export async function GET(request: Request) {
               WHEN TRIM(h."date") ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
               WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
               WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{2}'), 'MM-DD-YY')
-              WHEN TRIM(h."date") ~ '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}'), 'MM.DD.YYYY')
+              WHEN TRIM(h."date") ~ '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}\\.[0-9]{1,2}\\.[0-9]{4}'), 'MM.DD.YYYY')
               WHEN TRIM(h."date") ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{8}'), 'YYYYMMDD')
               WHEN TRIM(h."date") ~ '^[0-9]{5}(\.[0-9]+)?$' THEN DATE '1899-12-30' + FLOOR(TRIM(h."date")::numeric)::int
               WHEN TRIM(h."date") ~ '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{4}' THEN to_date(substring(TRIM(h."date") from '^[0-9]{1,2}-[A-Za-z]{3}-[0-9]{4}'), 'DD-Mon-YYYY')
@@ -90,15 +100,44 @@ export async function GET(request: Request) {
             AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-            AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-            AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+            AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+            AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+            AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
             AND (
               ${customer}::text IS NULL
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              OR (
+                (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+                AND (
+                  LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                  OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+                )
+              )
             )
-            AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+            AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
         ),
         dated AS (
@@ -161,35 +200,43 @@ export async function GET(request: Request) {
         ) x
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label
         FROM public.nte_so_h h
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
-      ORDER BY label
+      ORDER BY 1, 2
         LIMIT 200
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
         FROM public.nte_so_h h
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
-      ORDER BY label
+      ORDER BY 1, 2
         LIMIT 200
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_so_h h
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
-      ORDER BY label
+      ORDER BY 1, 2
         LIMIT 400
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as label
+        SELECT DISTINCT
+          TRIM(h.tenant_id::text) as tenant_tag,
+          COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as label
         FROM public.nte_so_h h
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
-      ORDER BY label
+      ORDER BY 1, 2
         LIMIT 200
       `,
     ]);
@@ -241,12 +288,12 @@ export async function GET(request: Request) {
       branches: branches,
       aging: aging,
       map: map,
-      warehouses: labels(warehouseRows, "label"),
-      writers: labels(writerRows, "label"),
-      customers: labels(customerRows, "label"),
-      shipvias: labels(shipviaRows, "label"),
+      warehouses: presentFilterCatalog(warehouseRows, combined),
+      writers: presentFilterCatalog(writerRows, combined),
+      customers: presentFilterCatalog(customerRows, combined),
+      shipvias: presentFilterCatalog(shipviaRows, combined),
     });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch (e: unknown) {
+    return tenantScopeFailedResponse(e, OPEN_ORDERS_FAILED);
   }
 }

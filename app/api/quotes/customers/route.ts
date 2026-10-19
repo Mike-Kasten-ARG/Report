@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
+import {
+  QUOTES_FAILED,
+  presentFilterCatalog,
+  tenantScopeFailedResponse,
+} from "../../../lib/openOrderCombinedFilters";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
@@ -26,10 +30,15 @@ export async function GET(request: Request) {
     const endDate = q.endDate;
     const salesman = q.salesman;
     const branch = q.branch;
+    const branchTenant = q.branchTenant;
     const warehouse = q.warehouse;
+    const warehouseTenant = q.warehouseTenant;
     const writer = q.writer;
+    const writerTenant = q.writerTenant;
     const customer = q.customer;
+    const customerTenant = q.customerTenant;
     const shpvia = q.shpvia;
+    const shpviaTenant = q.shpviaTenant;
 
     const ranked = await sql`
       SELECT
@@ -85,15 +94,44 @@ export async function GET(request: Request) {
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-            AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-            AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+            AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+            AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+            AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
             AND (
               ${customer}::text IS NULL
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              OR (
+                (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+                AND (
+                  LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                  OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+                )
+              )
             )
-            AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+            AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
           GROUP BY 1, 2
         ) x
         WHERE x.quotes > 0
@@ -125,8 +163,12 @@ export async function GET(request: Request) {
       return item;
     });
 
-    const names = [];
-    for (let i = 0; i < customers.length; i++) names.push(customers[i].name);
+    const catalogRows = ranked.map(function (r: any) {
+      return {
+        label: String(r.name || r.cust || "Unknown"),
+        tenant_tag: r.tenant_tag,
+      };
+    });
 
     let sales = 0;
     let quotes = 0;
@@ -150,9 +192,9 @@ export async function GET(request: Request) {
       bottomFulfillment: byFulfillment.slice(-5).reverse(),
       topAvg: byAvg.slice(0, 5),
       bottomAvg: byAvg.slice(-5).reverse(),
-      customers: names,
+      customers: presentFilterCatalog(catalogRows, scope.mode === "combined"),
     });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch (e: unknown) {
+    return tenantScopeFailedResponse(e, QUOTES_FAILED);
   }
 }

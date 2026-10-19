@@ -56,6 +56,10 @@ function optionMatchesNeedle(name: string, display: string, needle: string, demo
 const SELECT_CLASS =
   "min-h-11 rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-m-text normal-case tracking-normal focus:border-m-accent focus:outline-none focus:ring-2 focus:ring-m-accent/25";
 
+export type FilterOption =
+  | string
+  | { value?: string; id?: string; label?: string; name?: string; tenant?: string };
+
 export function FilterSelect({
   title,
   value,
@@ -65,7 +69,7 @@ export function FilterSelect({
 }: {
   title: string;
   value: string;
-  options: string[];
+  options: FilterOption[];
   allLabel: string;
   onChange: (value: string) => void;
 }) {
@@ -101,7 +105,7 @@ export function FilterSearchSelect({
 }: {
   title: string;
   value: string;
-  options: string[];
+  options: FilterOption[];
   allLabel: string;
   onChange: (value: string) => void;
   searchPlaceholder?: string;
@@ -114,7 +118,8 @@ export function FilterSearchSelect({
   const { enabled: demoMode } = useDemoMode();
   const optionLabel = useFilterOptionLabel(title);
   const isAll = !value || value === "all";
-  const label = isAll ? allLabel : optionLabel(value);
+  const selectedIdx = optionIndex(options, value);
+  const label = isAll ? allLabel : optionLabel(selectedIdx >= 0 ? options[selectedIdx] : value);
   const shown: string[] = [];
   const needle = q.trim().toLowerCase();
   if (!needle || allLabel.toLowerCase().indexOf(needle) >= 0) shown.push("all");
@@ -218,7 +223,8 @@ export function FilterSearchSelect({
           >
             {shown.map((name, idx) => {
               const isAllOpt = name === "all";
-              const text = isAllOpt ? allLabel : optionLabel(name);
+              const optIdx = optionIndex(options, name);
+              const text = isAllOpt ? allLabel : optionLabel(optIdx >= 0 ? options[optIdx] : name);
               const selected = isAllOpt ? isAll : value === name;
               const highlighted = idx === active;
               return (
@@ -264,7 +270,7 @@ export function FilterMultiSelect({
 }: {
   title: string;
   values: string[];
-  options: string[];
+  options: FilterOption[];
   allLabel: string;
   onChange: (values: string[]) => void;
   countNoun?: string;

@@ -70,6 +70,35 @@ test("quotes combined mode fans out per tenant then merges in TS", function () {
   assert.match(src, /LIMIT 25000/);
 });
 
+test("open-orders dotted-date WHEN is MM.DD.YYYY (not an extra group)", function () {
+  const src = read(OPEN);
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const when = /WHEN TRIM\(h\."date"\) ~ '\^\[0-9\]\{1,2\}\\\\\.\[0-9\]\{1,2\}\\\\\.\[0-9\]\{4\}' THEN to_date\(substring\(TRIM\(h\."date"\) from '\^\[0-9\]\{1,2\}\\\\\.\[0-9\]\{1,2\}\\\\\.\[0-9\]\{4\}'\), 'MM\.DD\.YYYY'\)/;
+  assert.match(src, when);
+  assert.match(drill, when);
+  assert.doesNotMatch(src, /WHEN TRIM\(h\."date"\) ~ '\^\[0-9\]\{1,2\}\\\\\.\[0-9\]\{1,2\}\\\\\.\[0-9\]\{1,2\}\\\\\.\[0-9\]\{4\}'/);
+});
+
+test("open-order list APIs tenant-qualify combined filters and do not leak catch messages", function () {
+  const files = [OPEN, QUOTES, CUSTOMERS];
+  for (let i = 0; i < files.length; i++) {
+    const src = read(files[i]);
+    assert.match(src, /writerTenant/, files[i]);
+    assert.match(src, /customerTenant/, files[i]);
+    assert.match(src, /warehouseTenant/, files[i]);
+    assert.match(src, /branchTenant/, files[i]);
+    assert.match(src, /\$\{writerTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{writerTenant\}/, files[i]);
+    assert.match(src, /tenantScopeFailedResponse/, files[i]);
+    assert.doesNotMatch(src, /error:\s*e\.message/, files[i]);
+    assert.doesNotMatch(src, /\$\{writerTenant\}::text IS NULL OR/, files[i]);
+  }
+  const open = read(OPEN);
+  assert.match(open, /presentFilterCatalog/);
+  assert.match(open, /TRIM\(h\.tenant_id::text\) as tenant_tag/);
+  const quotes = read(QUOTES);
+  assert.match(quotes, /mergeQuoteDashSlices/);
+});
+
 test("open-order combined labels and drills keep raw identity and stamp tenant", function () {
   const orders = read("app/open-order-dash/orders/page.tsx");
   const quotes = read("app/open-order-dash/quotes/page.tsx");

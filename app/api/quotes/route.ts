@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
+import { QUOTES_FAILED, tenantScopeFailedResponse } from "../../lib/openOrderCombinedFilters";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import {
   accumulateQuoteDashboardKpis,
@@ -49,8 +49,8 @@ export async function GET(request: Request) {
       return demoJson(presentQuoteDash(mergeQuoteDashSlices(parts), true));
     }
     return demoJson(presentQuoteDash(await loadQuotesSlice(scope, request), false));
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch (e: unknown) {
+    return tenantScopeFailedResponse(e, QUOTES_FAILED);
   }
 }
 
@@ -67,10 +67,15 @@ async function loadQuotesSlice(scope: TenantScope, request: Request): Promise<Qu
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
+  const branchTenant = q.branchTenant;
   const warehouse = q.warehouse;
+  const warehouseTenant = q.warehouseTenant;
   const writer = q.writer;
+  const writerTenant = q.writerTenant;
   const customer = q.customer;
+  const customerTenant = q.customerTenant;
   const shpvia = q.shpvia;
+  const shpviaTenant = q.shpviaTenant;
   const expireDays = q.expireDays;
   const expireN = expireDays && expireDays !== "expired" ? parseInt(expireDays, 10) : NaN;
 
@@ -130,15 +135,44 @@ async function loadQuotesSlice(scope: TenantScope, request: Request): Promise<Qu
           END
         ) BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+          AND (
+            ${branch}::text IS NULL
+            OR (
+              (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+              AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+            )
+          )
+          AND (
+            ${warehouse}::text IS NULL
+            OR (
+              (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+            )
+          )
+          AND (
+            ${writer}::text IS NULL
+            OR (
+              (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+            )
+          )
           AND (
             ${customer}::text IS NULL
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+            OR (
+              (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+              AND (
+                LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              )
+            )
           )
-          AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+          AND (
+            ${shpvia}::text IS NULL
+            OR (
+              (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+            )
+          )
         LIMIT 25000
       `,
     sql`

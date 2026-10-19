@@ -189,7 +189,12 @@ function rowsForSql(sqlText: string, values: unknown[]) {
     return rows;
   }
   if (/SELECT DISTINCT/.test(sqlText) && /as label/.test(sqlText)) {
-    return [{ label: "DAL" }, { label: "Shared Co" }];
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < use.length; i++) {
+      rows.push({ tenant_tag: use[i], label: "DG" });
+      rows.push({ tenant_tag: use[i], label: "Shared Co" });
+    }
+    return rows;
   }
   return [];
 }
@@ -396,6 +401,90 @@ test("quotes/customers groups by tenant+cust and stamps tenant in combined", asy
   const one = Array.isArray(single.body.topSales) ? single.body.topSales : [];
   assert.equal(one.length, 1);
   assert.equal(one[0].tenant, undefined);
+});
+
+function boundSql(call: SqlCall) {
+  let out = "";
+  for (let i = 0; i < call.strings.length; i++) {
+    out += call.strings[i];
+    if (i < call.values.length) out += JSON.stringify(call.values[i]);
+  }
+  return out;
+}
+
+test("combined open-orders catalogs are tenant-qualified objects; single stays string[]", async function () {
+  useSession(combinedUser());
+  const all = await invoke("openOrders", routeRequest("/api/open-orders"));
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  const writers = Array.isArray(all.body.writers) ? all.body.writers : [];
+  assert.ok(writers.length >= 2, JSON.stringify(writers));
+  assert.equal(typeof writers[0], "object");
+  const values = writers
+    .map(function (row: { value?: string }) {
+      return String(row.value || "");
+    })
+    .sort();
+  assert.ok(values.indexOf("bf:DG") >= 0, JSON.stringify(values));
+  assert.ok(values.indexOf("cpg:DG") >= 0, JSON.stringify(values));
+  const cpgWriter = writers.find(function (row: { value?: string }) {
+    return row.value === "cpg:DG";
+  });
+  assert.equal(cpgWriter.label, "CPG · DG");
+  assert.equal(cpgWriter.tenant, "cpg");
+
+  const single = await invoke("openOrders", routeRequest("/api/open-orders", "tenant=cpg"));
+  assert.equal(single.status, 200, JSON.stringify(single.body));
+  const singleWriters = Array.isArray(single.body.writers) ? single.body.writers : [];
+  assert.equal(typeof singleWriters[0], "string");
+  assert.ok(singleWriters.indexOf("DG") >= 0, JSON.stringify(singleWriters));
+  assert.doesNotMatch(JSON.stringify(singleWriters), /tenant/);
+});
+
+test("combined writer=cpg:DG binds CPG only and does not match BF's DG", async function () {
+  useSession(combinedUser());
+  const res = await invoke("openOrders", routeRequest("/api/open-orders", "writer=cpg:DG"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const fact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /nte_so_h/.test(text) && /kind/.test(text);
+  });
+  assert.ok(fact);
+  const bound = boundSql(fact!);
+  assert.match(bound, /"cpg"::text = '' OR TRIM\(h\.tenant_id::text\) = "cpg"/);
+  assert.match(bound, /LOWER\(COALESCE\(NULLIF\(TRIM\(h\.writer\), ''\), 'Unknown'\)\) = LOWER\("DG"\)/);
+  assert.match(bound, /""::text = '' OR TRIM\(h\.tenant_id::text\) = ""[\s\S]*h\.whse/);
+});
+
+test("combined quotes catalogs keep colliding writer codes on separate tenants", async function () {
+  useSession(combinedUser());
+  const all = await invoke("quotes", routeRequest("/api/quotes"));
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  const writers = Array.isArray(all.body.writers) ? all.body.writers : [];
+  const values = writers
+    .map(function (row: { value?: string; label?: string; tenant?: string }) {
+      return String(row.value || "");
+    })
+    .sort();
+  assert.ok(values.indexOf("bf:DG") >= 0, JSON.stringify(writers));
+  assert.ok(values.indexOf("cpg:DG") >= 0, JSON.stringify(writers));
+  assert.equal(typeof writers[0], "object");
+  assert.match(String(writers[0].label || ""), / · /);
+  const customers = await invoke("quoteCustomers", routeRequest("/api/quotes/customers"));
+  assert.equal(customers.status, 200, JSON.stringify(customers.body));
+  const catalog = Array.isArray(customers.body.customers) ? customers.body.customers : [];
+  assert.equal(typeof catalog[0], "object");
+  const custValues = catalog
+    .map(function (row: { value?: string }) {
+      return String(row.value || "");
+    })
+    .sort();
+  assert.ok(custValues.indexOf("bf:Shared Co") >= 0, JSON.stringify(custValues));
+  assert.ok(custValues.indexOf("cpg:Shared Co") >= 0, JSON.stringify(custValues));
+
+  const single = await invoke("quoteCustomers", routeRequest("/api/quotes/customers", "tenant=cpg"));
+  assert.equal(single.status, 200, JSON.stringify(single.body));
+  const names = Array.isArray(single.body.customers) ? single.body.customers : [];
+  assert.equal(typeof names[0], "string");
 });
 
 test(
