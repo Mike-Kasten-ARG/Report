@@ -5,6 +5,7 @@ import {
   parseFiltersFromSearch,
   attachUserSalesmanScopes,
   saveMembershipSalesmanScopes,
+  validateMembershipSalesmanScopes,
   serializeListedUsers,
   serializeTenants,
 } from "../../../lib/admin/userMasterLoad";
@@ -105,6 +106,7 @@ export async function POST(request: Request) {
         });
       }
       if (items.length) {
+        await validateMembershipSalesmanScopes(user.id, items);
         await replaceMembershipsDetailed(
           user.id,
           items.map(function (row) {
