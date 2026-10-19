@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const sql = scopedSql(getSql() as any);
     const companyTag = scope.primary.tag;
     const demoMode = await sessionDemoEnabled();
-    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined), {
+    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope), {
       sql: getSql() as any,
       companyTag: companyTag,
       demoMode: demoMode,
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
         ? scopedResolvedInvoiceSalesman(
             parseSalesmanValue(entityId),
             await loadInvoiceSalesmanCatalog(sql, companyTag, scope),
-            querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+            querySalesmanScope(scope),
             { demoMode: demoMode }
           ).salesman
         : parsed.salesman;

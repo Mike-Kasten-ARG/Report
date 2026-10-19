@@ -65,6 +65,8 @@ const handlers: {
 } = {};
 
 before(async function () {
+  const scopeMod = await import("../lib/tenant-scope");
+  setTenantScopeReadersForTests = scopeMod.setTenantScopeReadersForTests;
   const kpis = await import("./kpis/route.ts");
   const filters = await import("./filters/route.ts");
   const variance = await import("./invoice/variance/breakdown/route.ts");
@@ -81,9 +83,43 @@ before(async function () {
   handlers.drilldown = drilldown.GET as Handler;
 });
 
+let setTenantScopeReadersForTests: typeof import("../lib/tenant-scope").setTenantScopeReadersForTests;
+
+function installLegacySalesmanReaders() {
+  if (!setTenantScopeReadersForTests) return;
+  const user = sessionBox.current && sessionBox.current.user;
+  if (!user) {
+    setTenantScopeReadersForTests(null);
+    return;
+  }
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [{ id: user.tenantId, tag: user.tenantCompanyTag, name: user.tenantName }];
+    },
+    salesmanScopes: async function () {
+      if (user.userType !== "salesman") return [];
+      return [
+        {
+          userId: user.userId,
+          tenantId: user.tenantId,
+          userType: "salesman" as const,
+          slsmanCodes: user.slsmanCodes.slice(),
+        },
+      ];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+  });
+}
+
 function useSession(kind: SessionKind) {
   sessionBox.current = salesmanSession(kind);
   sqlCalls.length = 0;
+  installLegacySalesmanReaders();
 }
 
 function requireHandler(name: keyof typeof handlers): Handler {
@@ -137,6 +173,7 @@ function assertUnrestrictedOrPassThrough(calls: SqlCall[], expected: string | nu
 
 after(function () {
   restoreFetch();
+  if (setTenantScopeReadersForTests) setTenantScopeReadersForTests(null);
 });
 
 test("/api/kpis salesman: foreign-only salesman=76 is 403, not a SQL bind", async function () {
@@ -252,33 +289,27 @@ test("/api/ask Why Down POST salesman: mixed CT,76 keeps CT; omitted scopes to C
   assertSalesmanSqlCsv(omit.calls, "CT,H", "/api/ask omit");
 });
 
-test("/api/mikes-360/salesman salesman: foreign 76 is empty/__none__; mixed keeps CT; omit is CT,H", async function () {
+test("/api/mikes-360/salesman salesman: foreign 76 and mixed 403; omit is CT,H", async function () {
   useSession("salesman");
   const foreign = await invoke(
     requireHandler("mikes360"),
     routeRequest("/api/mikes-360/salesman", "core=1&salesman=76")
   );
-  assertOk(foreign.status, "/api/mikes-360/salesman foreign");
-  assert.equal(foreign.body && foreign.body.selectedSalesman, SALESMAN_NONE);
-  assert.deepEqual(foreign.body && foreign.body.salesmen, []);
-  assert.equal(foreign.body && foreign.body.identity, null);
+  assert.equal(foreign.status, 403, "/api/mikes-360/salesman foreign");
+  assert.equal(foreign.body.error, "Salesman not in your scope");
   assertNoForeignSql(foreign.calls, "/api/mikes-360/salesman foreign");
 
   const mixedCsv = await invoke(
     requireHandler("mikes360"),
     routeRequest("/api/mikes-360/salesman", "core=1&salesman=CT,76")
   );
-  assertOk(mixedCsv.status, "/api/mikes-360/salesman mixed csv");
-  assert.equal(mixedCsv.body && mixedCsv.body.selectedSalesman, "CT");
-  assertSalesmanSqlCsv(mixedCsv.calls, "CT", "/api/mikes-360/salesman mixed csv");
+  assert.equal(mixedCsv.status, 403, "/api/mikes-360/salesman mixed csv");
 
   const mixedRep = await invoke(
     requireHandler("mikes360"),
     routeRequest("/api/mikes-360/salesman", "core=1&salesman=CT&salesman=76")
   );
-  assertOk(mixedRep.status, "/api/mikes-360/salesman mixed repeated");
-  assert.equal(mixedRep.body && mixedRep.body.selectedSalesman, "CT");
-  assertSalesmanSqlCsv(mixedRep.calls, "CT", "/api/mikes-360/salesman mixed repeated");
+  assert.equal(mixedRep.status, 403, "/api/mikes-360/salesman mixed repeated");
 
   const omit = await invoke(requireHandler("mikes360"), routeRequest("/api/mikes-360/salesman", "core=1"));
   assertOk(omit.status, "/api/mikes-360/salesman omit");
@@ -286,20 +317,20 @@ test("/api/mikes-360/salesman salesman: foreign 76 is empty/__none__; mixed keep
   assertSalesmanSqlCsv(omit.calls, "CT,H", "/api/mikes-360/salesman omit");
 });
 
-test("/api/drilldown purchasing salesman: foreign 76 never reaches SQL; buyer is a page filter", async function () {
+test("/api/drilldown purchasing salesman: foreign 76 and mixed 403; buyer is a page filter", async function () {
   useSession("salesman");
   const foreign = await invoke(
     requireHandler("drilldown"),
     routeRequest("/api/drilldown", "dash=purchasing&metric=poOrderedYtd&salesman=76&buyer=Pat")
   );
-  assertOk(foreign.status, "/api/drilldown purchasing foreign");
+  assert.equal(foreign.status, 403, "/api/drilldown purchasing foreign");
   assertNoForeignSql(foreign.calls, "/api/drilldown purchasing foreign");
 
   const mixed = await invoke(
     requireHandler("drilldown"),
     routeRequest("/api/drilldown", "dash=purchasing&metric=poOrderedYtd&salesman=CT,76&buyer=Pat")
   );
-  assertOk(mixed.status, "/api/drilldown purchasing mixed");
+  assert.equal(mixed.status, 403, "/api/drilldown purchasing mixed");
   assertNoForeignSql(mixed.calls, "/api/drilldown purchasing mixed");
 
   const omit = await invoke(
@@ -310,28 +341,27 @@ test("/api/drilldown purchasing salesman: foreign 76 never reaches SQL; buyer is
   assertNoForeignSql(omit.calls, "/api/drilldown purchasing omit");
 });
 
-test("/api/drilldown/export salesman: foreign 76 is __none__; mixed CT; omit CT,H", async function () {
+test("/api/drilldown/export salesman: foreign 76 and mixed 403; omit CT,H", async function () {
   useSession("salesman");
   const foreign = await invoke(
     requireHandler("export"),
     routeRequest("/api/drilldown/export", "dash=invoice&format=csv&salesman=76")
   );
-  assertOk(foreign.status, "/api/drilldown/export foreign");
-  assertSalesmanSqlCsv(foreign.calls, SALESMAN_NONE, "/api/drilldown/export foreign");
+  assert.equal(foreign.status, 403, "/api/drilldown/export foreign");
+  assert.equal(foreign.body.error, "Salesman not in your scope");
+  assertNoForeignSql(foreign.calls, "/api/drilldown/export foreign");
 
   const mixed = await invoke(
     requireHandler("export"),
     routeRequest("/api/drilldown/export", "dash=invoice&format=csv&salesman=CT,76")
   );
-  assertOk(mixed.status, "/api/drilldown/export mixed csv");
-  assertSalesmanSqlCsv(mixed.calls, "CT", "/api/drilldown/export mixed csv");
+  assert.equal(mixed.status, 403, "/api/drilldown/export mixed csv");
 
   const repeated = await invoke(
     requireHandler("export"),
     routeRequest("/api/drilldown/export", "dash=invoice&format=csv&salesman=CT&salesman=76")
   );
-  assertOk(repeated.status, "/api/drilldown/export mixed repeated");
-  assertSalesmanSqlCsv(repeated.calls, "CT", "/api/drilldown/export mixed repeated");
+  assert.equal(repeated.status, 403, "/api/drilldown/export mixed repeated");
 
   const omit = await invoke(requireHandler("export"), routeRequest("/api/drilldown/export", "dash=invoice&format=csv"));
   assertOk(omit.status, "/api/drilldown/export omit");

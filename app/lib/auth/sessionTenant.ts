@@ -92,6 +92,33 @@ export async function getAuthSession(): Promise<AuthSession> {
   return readAuth();
 }
 
+function overlayTenantFromScope(tenant: SessionTenant, scope: import("../tenant-scope").TenantScope): SessionTenant {
+  const primary = scope.primary;
+  const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, primary.tag)
+    ? scope.salesmanByTenant[primary.tag]
+    : null;
+  const userType = codes === null ? "tenant_admin" : "salesman";
+  const slsmanCodes = codes || [];
+  return {
+    ...tenant,
+    tenantId: primary.id,
+    tenantCompanyTag: primary.tag,
+    tenantName: primary.name,
+    tenantSelection: primary.id,
+    userType: userType,
+    slsmanCodes: slsmanCodes,
+    salesmanScope: bindAndScope(
+      {
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        userType: userType,
+        slsmanCodes: slsmanCodes,
+      },
+      true
+    ),
+  };
+}
+
 function bindAndScope(
   user: {
     isMaster?: boolean;
@@ -224,35 +251,15 @@ export async function getSessionTenant(request?: Request): Promise<SessionTenant
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
   const requested = scopeMod.requestedTenantFromRequest(request);
-  if (!requested) return tenant;
-  const scope = await scopeMod.resolveTenantScope(tenant, requested);
+  if (!requested && !request) return tenant;
+  let scope = await scopeMod.resolveTenantScope(tenant, requested);
+  if (request) {
+    scope = await scopeMod.applyRequestSalesmanSelection(scope, request);
+  }
   if (scope.mode === "combined") {
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
-  const primary = scope.primary;
-  const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, primary.tag)
-    ? scope.salesmanByTenant[primary.tag]
-    : null;
-  const userType = codes === null ? "tenant_admin" : "salesman";
-  const slsmanCodes = codes || [];
-  return {
-    ...tenant,
-    tenantId: primary.id,
-    tenantCompanyTag: primary.tag,
-    tenantName: primary.name,
-    tenantSelection: primary.id,
-    userType: userType,
-    slsmanCodes: slsmanCodes,
-    salesmanScope: bindAndScope(
-      {
-        isMaster: tenant.isMaster,
-        forceDemo: !!tenant.forceDemo,
-        userType: userType,
-        slsmanCodes: slsmanCodes,
-      },
-      true
-    ),
-  };
+  return overlayTenantFromScope(tenant, scope);
 }
 
 export type ApiTenantOk = {
@@ -270,23 +277,28 @@ export async function requireApiTenant(request: Request): Promise<
     if (peeked.scope.mode === "combined") {
       return { ok: false, response: NextResponse.json({ error: PICK_ONE_TENANT }, { status: PICK_ONE_TENANT_STATUS }) };
     }
-    const primary = peeked.scope.primary;
-    const companyTag = String((primary && primary.tag) || "").trim();
-    if (!companyTag) {
-      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+    try {
+      const scopeMod = await import("../tenant-scope");
+      const scope = await scopeMod.applyRequestSalesmanSelection(peeked.scope, request);
+      const primary = scope.primary;
+      const companyTag = String((primary && primary.tag) || "").trim();
+      if (!companyTag) {
+        return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
+      }
+      const tenant = peeked.tenant ? overlayTenantFromScope(peeked.tenant, scope) : null;
+      const salesmanScope = tenant
+        ? tenant.salesmanScope
+        : scopeMod.salesmanScopeFromTenantScope(scope);
+      if (!tenant) {
+        bindRequestSalesmanScope({ hasSession: false, scope: salesmanScope });
+      }
+      return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: salesmanScope };
+    } catch (e) {
+      if (e instanceof TenantAuthError) {
+        return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+      }
+      throw e;
     }
-    const tenant = peeked.tenant
-      ? {
-          ...peeked.tenant,
-          tenantId: primary.id,
-          tenantCompanyTag: primary.tag,
-          tenantName: primary.name,
-          tenantSelection: primary.id,
-        }
-      : null;
-    const salesmanScope =
-      tenant && tenant.salesmanScope ? tenant.salesmanScope : UNRESTRICTED_SALESMAN_SCOPE;
-    return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: salesmanScope };
   }
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);

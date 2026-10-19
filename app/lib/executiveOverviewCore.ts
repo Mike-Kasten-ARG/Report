@@ -127,7 +127,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const request = opts.request;
   const companyTag = opts.companyTag;
   const tenantScope = requireTenantScope(opts.scope);
-  const salesmanScope = querySalesmanScope(tenantScope, opts.salesmanScope);
+  const salesmanScope = querySalesmanScope(tenantScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,

@@ -74,7 +74,7 @@ test("every BI API route that reads a salesman filter goes through the scoped pa
     scanned += 1;
     if (!SCOPED_PATH.test(src)) missing.push(rel);
     else if (
-      !/scoped\.salesmanScope|peekRequestSalesmanScope|tenant\.salesmanScope/.test(src) &&
+      !/scoped\.salesmanScope|peekRequestSalesmanScope|tenant\.salesmanScope|querySalesmanScope\(scope\)/.test(src) &&
       !INTENTIONAL_UNSCOPED.test(rel)
     ) {
       missing.push(rel + " (missing explicit or session-derived salesmanScope)");
@@ -176,9 +176,10 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
   assert.match(customersList, /scoped\.salesmanScope/);
 
   const filters = readFileSync(join(ROOT, "app/api/filters/route.ts"), "utf8");
-  assert.match(filters, /filterSalesmanOptions/);
-  assert.match(filters, /querySalesmanScope/);
+  assert.match(filters, /buildSalesmanFilterOptions/);
+  assert.match(filters, /querySalesmanScope\(scope\)/);
   assert.match(filters, /requireApiTenantScope/);
+  assert.doesNotMatch(filters, /filterSalesmanOptions/);
 
   const exportRoute = readFileSync(join(ROOT, "app/api/drilldown/export/route.ts"), "utf8");
   assert.match(exportRoute, /salesmanScope: scoped\.salesmanScope/);

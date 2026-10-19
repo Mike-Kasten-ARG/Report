@@ -148,7 +148,7 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
   }
   const kpis = readRepo("app/api/kpis/route.ts");
   assert.match(kpis, /nteTenantFrag\(\s*["']ddim["']/);
-  assert.match(kpis, /querySalesmanScope\(scope, scoped\.tenant \? scoped\.tenant\.salesmanScope/);
+  assert.match(kpis, /querySalesmanScope\(scope\)/);
 });
 
 test("Wave 1 cacheKey uses sorted tags + per-tenant salesman + demo, not ids alone", function () {

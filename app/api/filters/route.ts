@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
-import { filterSalesmanOptions } from "../../lib/auth/salesmanFilter";
 import { demoJson } from "../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +21,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
     const sql = scopedSql(getSql() as any);
-    const salesmanScope = querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined);
+    const salesmanScope = querySalesmanScope(scope);
     const { startDate, endDate } = parseYearMonth(request, undefined, salesmanScope);
 
     const [salesmen, branches, productLines, priceGroups] = await Promise.all([
@@ -66,10 +65,7 @@ export async function GET(request: Request) {
       `,
     ]);
 
-    let salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
-    if (scope.mode === "single") {
-      salesmanOptions = filterSalesmanOptions(salesmanOptions, salesmanScope);
-    }
+    const salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
     const ui = salesmanUiFromTenantScope(scope);
 
     return demoJson({

@@ -272,16 +272,27 @@ export function assertSalesmanAliasNotDetail(alias: string): void {
 }
 
 /**
- * Legacy JWT salesmanScope is the *active* tenant's codes. Combined mode must
- * not apply those globally (that over-filters unrestricted tenants). Per-tenant
- * restriction lives on nteScopeFrag("h") / salesmanPredicateSql instead.
+ * Single-tenant SalesmanScope from the selected tenant's DB row, never the JWT
+ * active tenant. Combined stays unrestricted here: the pair lock lives on
+ * nteScopeFrag / salesmanPredicateSql.
  */
-export function querySalesmanScope(
-  scope: TenantScope,
-  salesmanScope?: SalesmanScope | null
-): SalesmanScope {
+export function salesmanScopeFromTenantScope(scope: TenantScope): SalesmanScope {
   if (!scope || scope.mode === "combined") return UNRESTRICTED_SALESMAN_SCOPE;
-  return salesmanScope || UNRESTRICTED_SALESMAN_SCOPE;
+  const tag = scope.primary && scope.primary.tag;
+  if (!tag || !Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)) {
+    return UNRESTRICTED_SALESMAN_SCOPE;
+  }
+  const codes = scope.salesmanByTenant[tag];
+  if (codes == null) return UNRESTRICTED_SALESMAN_SCOPE;
+  return {
+    mode: "forced",
+    userType: "salesman",
+    assignedCodes: uniqueSlsmanCodes(codes),
+  };
+}
+
+export function querySalesmanScope(scope: TenantScope, _jwtScope?: SalesmanScope | null): SalesmanScope {
+  return salesmanScopeFromTenantScope(scope);
 }
 
 function findScopeTag(scope: TenantScope, tag: string): string | null {
@@ -518,7 +529,7 @@ export async function applySalesmanSelectionToScope(
   return narrowScopeBySalesmanSelection(scope, tokens, catalog);
 }
 
-async function applyRequestSalesmanSelection(scope: TenantScope, req: Request): Promise<TenantScope> {
+export async function applyRequestSalesmanSelection(scope: TenantScope, req: Request): Promise<TenantScope> {
   let salesmanTokens: string[] = [];
   try {
     salesmanTokens = parseSalesmanPairParam(new URL(req.url).searchParams);
@@ -883,14 +894,7 @@ async function loadSalesmanByTenant(
   for (let i = 0; i < tenants.length; i++) {
     const row = byId[tenants[i].id];
     if (!row) {
-      if (
-        tenants.length === 1 &&
-        str(session.userType).toLowerCase() === "salesman"
-      ) {
-        out[tenants[i].tag] = uniqueSlsmanCodes(session.slsmanCodes);
-      } else {
-        out[tenants[i].tag] = null;
-      }
+      out[tenants[i].tag] = null;
       continue;
     }
     if (row.userType === "salesman") {
@@ -1090,7 +1094,7 @@ export async function requireApiTenantScope(
     if (scope.mode === "combined") {
       bindRequestSalesmanScope({
         hasSession: true,
-        scope: querySalesmanScope(scope, tenant.salesmanScope),
+        scope: querySalesmanScope(scope),
       });
     }
     let productPath = "";

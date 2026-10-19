@@ -159,19 +159,9 @@ function askTenantParam(ctx: AskContext): string | undefined {
 
 function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
-  if (scope && scope.mode === "combined" && scope.salesmanByTenant) {
-    const parts: string[] = [];
-    const tags = scope.tenantTags || [];
-    for (let i = 0; i < tags.length; i++) {
-      const codes = scope.salesmanByTenant[tags[i]];
-      if (!Array.isArray(codes)) continue;
-      for (let c = 0; c < codes.length; c++) {
-        const code = String(codes[c] || "").trim();
-        if (code) parts.push(tags[i] + ":" + code);
-      }
-    }
-    if (parts.length) return parts.join(",");
-  }
+  // Combined: the bound TenantScope already carries the pair lock. Emitting
+  // cpg:X would re-narrow and zero out unrestricted tenants (BF admin + CPG salesman).
+  if (scope && scope.mode === "combined") return undefined;
   const raw = String(ctx.salesman || "").trim();
   if (raw && raw.toLowerCase() !== "all") return raw;
   return undefined;

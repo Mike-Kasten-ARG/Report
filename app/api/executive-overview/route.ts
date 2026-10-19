@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       isMaster: scoped.tenant ? scoped.tenant.isMaster : true,
       mode: mode,
       skipNarrative: skipNarrative,
-      salesmanScope: querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      salesmanScope: querySalesmanScope(scope),
     });
     return demoJson(payload);
   } catch (e: any) {

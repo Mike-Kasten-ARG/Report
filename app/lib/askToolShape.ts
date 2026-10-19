@@ -130,10 +130,17 @@ export function shapeAskSalesScorecard(d: Record<string, unknown> | null | undef
   >;
   const sales = metrics.sales ? Number(metrics.sales.current) : 0;
   const gp = metrics.gp ? Number(metrics.gp.current) : 0;
+  const fromRows = Array.isArray(data.rows) ? data.rows : [];
+  const rows = [];
+  for (let i = 0; i < fromRows.length; i++) {
+    rows.push(shapePeerRow(fromRows[i] as PeerLike, i + 1));
+  }
   return {
     vsLabel: data.vsLabel,
     ytdStart: data.ytdStart,
     ytdEnd: data.ytdEnd,
+    periodStart: data.ytdStart,
+    periodEnd: data.ytdEnd,
     score: data.score,
     grade: data.grade,
     invoices: data.invoices,
@@ -142,5 +149,6 @@ export function shapeAskSalesScorecard(d: Record<string, unknown> | null | undef
     gpPct: gpPctFromSums(gp, sales),
     metrics: data.metrics,
     mom: data.mom,
+    rows: rows,
   };
 }

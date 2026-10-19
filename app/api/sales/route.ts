@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseInvoiceYearMonth(
       request,
       undefined,
-      querySalesmanScope(scope, scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      querySalesmanScope(scope),
       { sql: getSql() as any, companyTag: companyTag, demoMode: demoMode, scope: scope }
     );
 

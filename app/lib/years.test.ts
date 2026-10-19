@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   briefSalesScanStart,
   capIsoToNyToday,
+  defaultAskYear,
   executiveWindows,
   explicitDateRange,
   inclusiveIsoDays,
@@ -64,6 +65,24 @@ test("week windows straddle year-end on early January as-of dates", function () 
     briefSalesScanStart({ ytdStart: "2026-01-01", lastWeekStart: "2026-01-04" }),
     "2026-01-01"
   );
+});
+
+test("NY New Year's Eve: defaultAskYear and exec windows stay on 2026 until midnight ET", function () {
+  const nyeEt = new Date("2027-01-01T04:30:00Z");
+  assert.equal(defaultAskYear("", nyeEt), "2026");
+  const nyeWin = executiveWindows(null, null, nyeEt);
+  assert.equal(nyeWin.asOf, "2026-12-31");
+  assert.equal(nyeWin.mtdStart, "2026-12-01");
+  assert.equal(nyeWin.mtdEnd, "2026-12-31");
+  assert.equal(nyeWin.ytdStart, "2026-01-01");
+  assert.equal(nyeWin.ytdEnd, "2026-12-31");
+
+  const newYearEt = new Date("2027-01-01T05:30:00Z");
+  assert.equal(defaultAskYear("", newYearEt), "2027");
+  const nyWin = executiveWindows(null, null, newYearEt);
+  assert.equal(nyWin.asOf, "2027-01-01");
+  assert.equal(nyWin.mtdStart, "2027-01-01");
+  assert.equal(nyWin.ytdStart, "2027-01-01");
 });
 
 test("executiveWindows live as-of uses America/New_York, not UTC", function () {

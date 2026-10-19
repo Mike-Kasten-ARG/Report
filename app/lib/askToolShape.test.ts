@@ -67,13 +67,22 @@ test("salesperson scorecard recomputes GP% and returns every rep row", function 
 test("sales scorecard GP% is GP / sales from metric sums", function () {
   const shaped = shapeAskSalesScorecard({
     grade: "B",
+    ytdStart: "2026-09-01",
+    ytdEnd: "2026-09-30",
     metrics: {
       sales: { current: 1441965.78, yoyPct: 4.2 },
       gp: { current: 324535.68, yoyPct: 1.1 },
       gpPct: { current: 7.3, yoyPct: 7.3, contribution: 7.3 },
     },
+    rows: [
+      { salesman: "06", sales: 163072.06, gp: 40000, invoices: 260 },
+      { salesman: "04", sales: 124625.28, gp: 30000, invoices: 127 },
+    ],
   });
   assert.equal(shaped.sales, 1441965.78);
   assert.equal(shaped.gp, 324535.68);
   assert.equal(shaped.gpPct, 22.5);
+  assert.equal(shaped.periodStart, "2026-09-01");
+  assert.equal(shaped.rows.length, 2);
+  assert.equal(shaped.rows[0].gpPct, 24.5);
 });

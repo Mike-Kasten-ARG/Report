@@ -6,6 +6,7 @@ import {
   findAccessibleTenant,
   nteTenantInSql,
   querySalesmanScope,
+  salesmanScopeFromTenantScope,
   requestedTenantFromRequest,
   requestTenantTokens,
   requireApiTenantScope,
@@ -545,12 +546,49 @@ test("querySalesmanScope ignores JWT assigned codes in combined mode", function 
   assert.deepEqual(skipped.assignedCodes, []);
   const single = buildTenantScope({
     tenants: [CPG],
-    salesmanByTenant: { cpg: ["18"] },
+    salesmanByTenant: { cpg: ["14"] },
   });
   const kept = querySalesmanScope(single, jwt);
   assert.equal(kept.mode, "forced");
-  assert.deepEqual(kept.assignedCodes, ["18"]);
-  assert.equal(querySalesmanScope(single, undefined).mode, "unrestricted");
+  assert.deepEqual(kept.assignedCodes, ["14"], "selected tenant DB codes, not JWT 18");
+  assert.deepEqual(salesmanScopeFromTenantScope(single).assignedCodes, ["14"]);
+  const unrestricted = buildTenantScope({
+    tenants: [BF],
+    salesmanByTenant: { bf: null },
+  });
+  assert.equal(querySalesmanScope(unrestricted, jwt).mode, "unrestricted");
+  const empty = buildTenantScope({
+    tenants: [CPG],
+    salesmanByTenant: { cpg: [] },
+  });
+  assert.equal(querySalesmanScope(empty).mode, "forced");
+  assert.deepEqual(querySalesmanScope(empty).assignedCodes, []);
+});
+
+test("M1: missing DB row does not apply JWT codes to another tenant", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [{ userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["14"] }];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const cpgJwt = session({
+    userType: "salesman",
+    slsmanCodes: ["14"],
+    tenantId: CPG_ID,
+    tenantCompanyTag: "cpg",
+    tenantSelection: CPG_ID,
+  });
+  const bf = await resolveTenantScope(cpgJwt, BF_ID);
+  assert.equal(bf.mode, "single");
+  assert.equal(bf.salesmanByTenant.bf, null, "BF has no row: unrestricted, not CPG 14");
+  const cpg = await resolveTenantScope(cpgJwt, CPG_ID);
+  assert.deepEqual(cpg.salesmanByTenant.cpg, ["14"]);
 });
 
 test("combined product access requires the product on every selected tenant", async function () {
