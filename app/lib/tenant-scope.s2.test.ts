@@ -50,11 +50,12 @@ test("Master tenant switch rewrites URL tenant keys and builder label follows sc
   assert.match(helper, /urlTenant: opts\.isMaster \|\| isAll \? "" : tenantId/);
   assert.match(switcher, /isMaster\s*\n\s*\? currentTenantId/);
   assert.match(picker, /useSelectedTenantId/);
-  assert.match(picker, /tenantLabelFromSession/);
+  assert.match(picker, /dataReady/);
   assert.match(picker, /Saved for \{customerLabel\}/);
   assert.match(picker, /loadedFor === tenantId/);
   assert.match(picker, /\[kind, tenantId\]/);
   assert.match(picker, /querySuffix/);
+  assert.doesNotMatch(picker, /tenantLabelFromSession/);
   assert.match(builder, /useSelectedTenantId/);
   assert.match(builder, /tenantLabelFromSession/);
   assert.match(builder, /loadedFor === tenantId/);

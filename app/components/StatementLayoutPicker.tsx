@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSession } from "next-auth/react";
-import { querySuffix, tenantLabelFromSession } from "../lib/auth/tenantFilter";
+import { querySuffix } from "../lib/auth/tenantFilter";
 import type { StatementLayoutKind } from "../lib/glStatementLayout";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 
@@ -16,20 +15,20 @@ type LayoutRow = {
 export default function StatementLayoutPicker({
   kind,
   onActivated,
+  dataReady = true,
 }: {
   kind: StatementLayoutKind;
   onActivated?: () => void;
+  /** Hide Saved-for until the statement table for this tenant has loaded. */
+  dataReady?: boolean;
 }) {
   const tenantId = useSelectedTenantId();
-  const { data } = useSession();
   const [layouts, setLayouts] = useState<LayoutRow[]>([]);
   const [customer, setCustomer] = useState("");
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [activeId, setActiveId] = useState("");
   const [busy, setBusy] = useState(false);
-  const scopeLabel = tenantLabelFromSession(data && data.user);
-  const customerLabel =
-    loadedFor === tenantId ? customer || (!tenantId ? scopeLabel : "") : "";
+  const customerLabel = dataReady && loadedFor === tenantId ? customer : "";
 
   useEffect(
     function () {
