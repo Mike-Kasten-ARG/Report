@@ -11,7 +11,7 @@ import {
   loadSessionTenant,
   setSessionAuthForTests,
 } from "./auth/sessionTenant";
-import { setFindActiveTenantByIdForTests } from "./auth/users";
+import { runWithFindActiveTenantForTests } from "./auth/users";
 import { FAIL_CLOSED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
@@ -85,7 +85,6 @@ function req(path: string, query = "") {
 test.afterEach(function () {
   setTenantScopeReadersForTests(null);
   setSessionAuthForTests(null);
-  setFindActiveTenantByIdForTests(null);
   resetRequestSalesmanScopeForTests();
   resetRequestTenantScopeForTests();
 });
@@ -185,75 +184,79 @@ test("combined scope after a deleted tenant is the remaining memberships", async
 });
 
 test("live session whose only tenant was deleted is treated as no tenant", async function () {
-  setFindActiveTenantByIdForTests(async function () {
-    return null;
-  });
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [];
+  await runWithFindActiveTenantForTests(
+    async function () {
+      return null;
     },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-  });
-  const live = session({
-    tenantId: CPG_ID,
-    tenantCompanyTag: "cpg",
-    tenantName: "CPG",
-    tenantSelection: CPG_ID,
-    allowedTenantIds: [CPG_ID],
-  });
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(live);
-    },
-    function (e: unknown) {
-      return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-    }
-  );
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(session({ isMaster: true, tenantId: CPG_ID, tenantCompanyTag: "cpg" }));
-    },
-    function (e: unknown) {
-      return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-    }
-  );
-
-  setSessionAuthForTests(async function () {
-    return { user: live };
-  });
-  await assert.rejects(
-    function () {
-      return loadSessionTenant();
-    },
-    function (e: unknown) {
-      return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
-    }
-  );
-
-  setSessionAuthForTests(async function () {
-    return {
-      user: {
-        userId: USER_ID,
-        username: "master",
-        isMaster: true,
+    async function () {
+      setTenantScopeReadersForTests({
+        memberships: async function () {
+          return [];
+        },
+        salesmanScopes: async function () {
+          return [];
+        },
+        scopeReadable: async function () {
+          return true;
+        },
+      });
+      const live = session({
         tenantId: CPG_ID,
         tenantCompanyTag: "cpg",
         tenantName: "CPG",
+        tenantSelection: CPG_ID,
         allowedTenantIds: [CPG_ID],
-      },
-    };
-  });
-  await assert.rejects(
-    function () {
-      return loadSessionTenant();
-    },
-    function (e: unknown) {
-      return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+      });
+      await assert.rejects(
+        function () {
+          return resolveTenantScope(live);
+        },
+        function (e: unknown) {
+          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+        }
+      );
+      await assert.rejects(
+        function () {
+          return resolveTenantScope(session({ isMaster: true, tenantId: CPG_ID, tenantCompanyTag: "cpg" }));
+        },
+        function (e: unknown) {
+          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+        }
+      );
+
+      setSessionAuthForTests(async function () {
+        return { user: live };
+      });
+      await assert.rejects(
+        function () {
+          return loadSessionTenant();
+        },
+        function (e: unknown) {
+          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+        }
+      );
+
+      setSessionAuthForTests(async function () {
+        return {
+          user: {
+            userId: USER_ID,
+            username: "master",
+            isMaster: true,
+            tenantId: CPG_ID,
+            tenantCompanyTag: "cpg",
+            tenantName: "CPG",
+            allowedTenantIds: [CPG_ID],
+          },
+        };
+      });
+      await assert.rejects(
+        function () {
+          return loadSessionTenant();
+        },
+        function (e: unknown) {
+          return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+        }
+      );
     }
   );
 });
