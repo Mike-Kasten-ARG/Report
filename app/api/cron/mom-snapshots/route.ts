@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { briefingInternalSecretMissingResponse } from "../../../lib/auth/sessionTenant";
 import { runScheduledMomSnapshots } from "../../../lib/mom/run";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ async function handle(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const missingSecret = briefingInternalSecretMissingResponse();
+  if (missingSecret) return missingSecret;
   try {
     const url = new URL(request.url);
     const force = url.searchParams.get("force") === "1" || url.searchParams.get("backfill") === "1";

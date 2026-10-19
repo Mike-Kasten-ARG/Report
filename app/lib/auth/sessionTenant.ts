@@ -62,6 +62,16 @@ export function requireBriefingInternalSecret(): string {
   return secret;
 }
 
+/** Route-level fail-closed: 500 JSON before any briefing work/sends. */
+export function briefingInternalSecretMissingResponse(): NextResponse | null {
+  try {
+    requireBriefingInternalSecret();
+    return null;
+  } catch {
+    return NextResponse.json({ error: BRIEFING_INTERNAL_SECRET_MISSING }, { status: 500 });
+  }
+}
+
 function timingSafeStringEqual(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);

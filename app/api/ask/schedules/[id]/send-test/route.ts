@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTab } from "../../../../../lib/auth/sessionTenant";
+import { briefingInternalSecretMissingResponse, requireApiSessionTab } from "../../../../../lib/auth/sessionTenant";
 import { ASK_MIKE_TAB_ID } from "../../../../../lib/nav/tabs";
 import { sendTestAskScheduleMail } from "../../../../../lib/askSchedules";
 
@@ -11,6 +11,8 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
   try {
     const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
     if (!scoped.ok) return scoped.response;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const result = await sendTestAskScheduleMail({
       request: request,
       tenantId: scoped.tenant.tenantId,

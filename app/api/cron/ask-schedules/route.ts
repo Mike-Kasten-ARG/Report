@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { briefingInternalSecretMissingResponse } from "../../../lib/auth/sessionTenant";
 import { runScheduledAskMail } from "../../../lib/askSchedules";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ async function handle(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const missingSecret = briefingInternalSecretMissingResponse();
+  if (missingSecret) return missingSecret;
   try {
     const result = await runScheduledAskMail({ request: request });
     return NextResponse.json({ ok: true, result: result });

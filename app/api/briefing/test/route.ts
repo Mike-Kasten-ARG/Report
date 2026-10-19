@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { runMorningBrief } from "../../../lib/briefing/run";
-import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { briefingInternalSecretMissingResponse, requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 
@@ -12,6 +12,8 @@ export async function POST(request: Request) {
   try {
     const scoped = await requireApiSessionTab("briefing");
     if (!scoped.ok) return scoped.response;
+    const missingSecret = briefingInternalSecretMissingResponse();
+    if (missingSecret) return missingSecret;
     const result = await runMorningBrief({
       request: request,
       tenantId: scoped.tenant.tenantId,
