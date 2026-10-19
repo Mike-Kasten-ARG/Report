@@ -9,7 +9,7 @@ import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { combinedChartFill, combinedSalesmanChartLabel } from "../../lib/combinedChartLabel";
+import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
@@ -116,7 +116,7 @@ export default function InvoiceOverview() {
       title: name + " · " + exactMoney(total),
       color: color || undefined,
       tenantTag: s.tenantTag,
-      drilldown: { metric: "invoices", salesman: drillSalesman || name },
+      drilldown: withRowTenant({ metric: "invoices", salesman: drillSalesman || name }, s),
     };
   });
 
@@ -196,7 +196,7 @@ export default function InvoiceOverview() {
           }}
           onSelect={function (row) {
             const drillSalesman = invoiceSalesmanDrillValue(row);
-            if (drillSalesman) go({ metric: "invoices", salesman: drillSalesman });
+            if (drillSalesman) go(withRowTenant({ metric: "invoices", salesman: drillSalesman }, row));
           }}
           empty="No salesman sales for this filter."
         />

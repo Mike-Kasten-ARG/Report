@@ -27,6 +27,7 @@ import {
   MiniTable,
   Mikes360Error,
   Mikes360Header,
+  Mikes360PickOneTenant,
   Mikes360Identity,
   Mikes360Loading,
   Mikes360Retry,
@@ -119,6 +120,24 @@ export default function Customer360Page() {
       priorSpan: salesView.status === "ready" ? salesView.lytd : null,
     },
   ];
+
+  if (!query.tenantId) {
+    return (
+      <div>
+        <Mikes360Header
+          title="Customer 360"
+          blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard. Numbers are not invented."
+          filterLine={
+            (query.year ? query.year : "Last 3 years") +
+            (query.month ? " · month " + query.month : "") +
+            (query.salesman ? " · " + query.salesman : " · All salesmen") +
+            (query.branch ? " · branch " + query.branch : " · All branches")
+          }
+        />
+        <Mikes360PickOneTenant />
+      </div>
+    );
+  }
 
   return (
     <div>

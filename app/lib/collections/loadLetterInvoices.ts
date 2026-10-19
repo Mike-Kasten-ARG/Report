@@ -1,4 +1,6 @@
 import { getSql } from "../db";
+import { resolveNteTags, type ScopeTagOpts } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 
 export type LetterInvoice = {
   invoiceId: string;
@@ -14,6 +16,7 @@ export type LetterInvoice = {
   totalAmount: number;
   daysPastDue: number;
   found: boolean;
+  tenantTag?: string;
 };
 
 function text(value: unknown, fallback = "") {
@@ -51,6 +54,7 @@ function stubInvoice(invoiceId: string, customerId: string | null): LetterInvoic
     totalAmount: 0,
     daysPastDue: 0,
     found: false,
+    tenantTag: undefined,
   };
 }
 
@@ -69,16 +73,21 @@ function rowToInvoice(raw: Record<string, unknown>): LetterInvoice {
     totalAmount: money(raw.total_amount),
     daysPastDue: Math.max(0, int(raw.days_past_due)),
     found: true,
+    tenantTag: text(raw.tenant_tag) || undefined,
   };
 }
 
 /** Load open AR rows for the selected invoice numbers. Missing IDs still print as stubs. */
 export async function loadLetterInvoices(opts: {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   invoiceIds: string[];
+  invoiceKeys?: Array<{ tag: string; invoice: string }>;
   customerId?: string | null;
-}): Promise<LetterInvoice[]> {
+} & ScopeTagOpts): Promise<LetterInvoice[]> {
   const ids = Array.isArray(opts.invoiceIds) ? opts.invoiceIds : [];
+  const invoiceKeys = Array.isArray(opts.invoiceKeys) ? opts.invoiceKeys : [];
   const customerId = String(opts.customerId || "").trim() || null;
   const stubs: LetterInvoice[] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -87,10 +96,12 @@ export async function loadLetterInvoices(opts: {
   if (!ids.length) return stubs;
   try {
     const sql = getSql();
-    const companyTag = String(opts.companyTag || "").trim() || null;
+    const tenantTags = resolveNteTags(opts);
     const invoiceJson = JSON.stringify(ids);
+    const invoiceKeyJson = JSON.stringify(invoiceKeys);
     const rows = await sql`
       SELECT
+        TRIM(ar.tenant_id::text) as tenant_tag,
         NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
         COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), '') as cust_num,
@@ -124,27 +135,61 @@ export async function loadLetterInvoices(opts: {
       FROM public.nte_accounting_open_ar ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-      WHERE (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
-        AND LOWER(NULLIF(TRIM(ar.invoice_num), '')) IN (
-          SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${invoiceJson}::jsonb) AS value
+        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND (
+          ${invoiceKeys.length}::int > 0
+          AND EXISTS (
+            SELECT 1 FROM jsonb_to_recordset(${invoiceKeyJson}::jsonb) AS k(tag text, invoice text)
+            WHERE TRIM(ar.tenant_id::text) = TRIM(k.tag)
+              AND LOWER(NULLIF(TRIM(ar.invoice_num), '')) = LOWER(TRIM(k.invoice))
+          )
+          OR (
+            ${invoiceKeys.length}::int = 0
+            AND LOWER(NULLIF(TRIM(ar.invoice_num), '')) IN (
+              SELECT LOWER(TRIM(value)) FROM jsonb_array_elements_text(${invoiceJson}::jsonb) AS value
+            )
+          )
         )
     `;
-    const byId: Record<string, LetterInvoice> = {};
+    const byKey: Record<string, LetterInvoice> = {};
     for (let i = 0; i < rows.length; i++) {
       const invoice = rowToInvoice(rows[i] as Record<string, unknown>);
       if (!invoice.invoiceId) continue;
-      byId[invoice.invoiceId.toLowerCase()] = invoice;
+      if (customerId && !invoice.customerId) invoice.customerId = customerId;
+      const key = String(invoice.tenantTag || "").trim() + "|" + invoice.invoiceId.toLowerCase();
+      if (!byKey[key]) byKey[key] = invoice;
     }
     const out: LetterInvoice[] = [];
-    for (let i = 0; i < stubs.length; i++) {
-      const found = byId[stubs[i].invoiceId.toLowerCase()];
-      if (found) {
-        if (customerId && !found.customerId) found.customerId = customerId;
-        out.push(found);
-      } else {
-        out.push(stubs[i]);
+    const seen: Record<string, boolean> = {};
+    const requested = invoiceKeys.length
+      ? invoiceKeys.map(function (k) {
+          return { tag: String(k.tag || "").trim(), invoice: String(k.invoice || "").trim() };
+        })
+      : ids.map(function (id) {
+          return { tag: "", invoice: String(id || "").trim() };
+        });
+    for (let i = 0; i < requested.length; i++) {
+      const req = requested[i];
+      if (!req.invoice) continue;
+      const exact = req.tag + "|" + req.invoice.toLowerCase();
+      const loose = "|" + req.invoice.toLowerCase();
+      let found = byKey[exact];
+      if (!found && !req.tag) {
+        const keys = Object.keys(byKey);
+        for (let k = 0; k < keys.length; k++) {
+          if (keys[k].slice(keys[k].indexOf("|") + 1) === req.invoice.toLowerCase()) {
+            found = byKey[keys[k]];
+            break;
+          }
+        }
       }
+      if (!found) found = byKey[loose];
+      const seenKey = found ? String(found.tenantTag || req.tag) + "|" + found.invoiceId.toLowerCase() : exact;
+      if (seen[seenKey]) continue;
+      seen[seenKey] = true;
+      out.push(found || stubInvoice(req.invoice, customerId));
     }
     return out;
   } catch {

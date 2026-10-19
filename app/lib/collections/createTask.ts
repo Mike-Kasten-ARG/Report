@@ -8,7 +8,12 @@
 
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "./followUp";
 import { promiseTaskId } from "./promiseModel";
-import type { CollectionTask } from "./tasks";
+import {
+  collectionTaskCustomerKey,
+  collectionTaskId,
+  collectionTaskTenantTag,
+  type CollectionTask,
+} from "./tasks";
 
 export { FOLLOW_UP_AT_FIELD };
 
@@ -34,7 +39,7 @@ export function customerKeyFromTaskId(taskId: string): string {
 
 export function parseCreateTaskBody(body: unknown): CreateTaskInput {
   const row = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-  const customerId = customerKeyFromTaskId(
+  const customerId = collectionTaskCustomerKey(
     String(row.customerId || row.customer_id || row.customerKey || row.custNum || row.taskId || "").trim()
   );
   if (!customerId) throw new Error("customerId is required");
@@ -56,13 +61,21 @@ export function taskFromFollowUp(opts: {
   customerId: string;
   customerName?: string | null;
   followUpAt: string;
+  tenantTag?: string | null;
+  combined?: boolean;
 }): CollectionTask {
-  const customerId = customerKeyFromTaskId(opts.customerId);
+  const raw = String(opts.customerId || "").trim();
+  const combined = opts.combined === true;
+  const tenantTag = combined
+    ? String(opts.tenantTag || collectionTaskTenantTag(raw) || "").trim() || undefined
+    : undefined;
+  const customerId = collectionTaskCustomerKey(raw) || customerKeyFromTaskId(raw);
   const followUpAt = normalizeFollowUpAt(opts.followUpAt);
   const name = String(opts.customerName || customerId).trim() || customerId;
   return {
-    id: promiseTaskId(customerId),
+    id: collectionTaskId(tenantTag, customerId, combined),
     customerKey: customerId,
+    tenantTag: tenantTag,
     customerName: name,
     balance: 0,
     overdueBalance: 0,
@@ -86,7 +99,11 @@ export function taskFromFollowUp(opts: {
  * Aging rows win when both exist. Stored follow-ups for customers not yet
  * on the aging list are appended so the calendar is not blocked on AR.
  */
-export function mergeFollowUpTasks(agingTasks: CollectionTask[], followUps: StoredFollowUp[]): CollectionTask[] {
+export function mergeFollowUpTasks(
+  agingTasks: CollectionTask[],
+  followUps: StoredFollowUp[],
+  combined?: boolean
+): CollectionTask[] {
   const aging = Array.isArray(agingTasks) ? agingTasks : [];
   const extras: CollectionTask[] = [];
   const seen: Record<string, boolean> = {};
@@ -94,16 +111,19 @@ export function mergeFollowUpTasks(agingTasks: CollectionTask[], followUps: Stor
   const list = Array.isArray(followUps) ? followUps : [];
   for (let j = 0; j < list.length; j++) {
     const row = list[j];
-    const taskId = promiseTaskId(row.taskId || "");
-    if (!customerKeyFromTaskId(taskId) || seen[taskId]) continue;
+    const rawId = String(row.taskId || "").trim();
+    const listId = collectionTaskId(collectionTaskTenantTag(rawId), collectionTaskCustomerKey(rawId) || rawId, combined === true);
+    if (!collectionTaskCustomerKey(listId) || seen[listId]) continue;
     const followUpAt = normalizeFollowUpAt(row.followUpAt);
     if (!followUpAt) continue;
-    seen[taskId] = true;
+    seen[listId] = true;
     extras.push(
       taskFromFollowUp({
-        customerId: taskId,
+        customerId: listId,
         customerName: row.customerName,
         followUpAt: followUpAt,
+        tenantTag: collectionTaskTenantTag(listId),
+        combined: combined === true,
       })
     );
   }

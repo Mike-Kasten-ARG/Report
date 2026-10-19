@@ -67,6 +67,8 @@ export type MarginLeakInvoiceRow = {
   cost: number;
   gp: number;
   gpPct: number;
+  tenant?: string;
+  tenantTag?: string;
 };
 
 export type MarginLeakCustomerRow = {

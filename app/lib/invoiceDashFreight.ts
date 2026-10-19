@@ -51,6 +51,8 @@ export type FreightEaterRow = {
   damage: number;
   gp: number;
   sales: number;
+  tenant?: string;
+  tenantTag?: string;
 };
 
 export type FreightCustomerRow = {

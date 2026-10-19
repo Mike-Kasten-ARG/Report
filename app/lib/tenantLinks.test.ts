@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { dashHref } from "./dashHref";
 import { buildDrilldownHref } from "./drilldown";
+import { mikes360Href } from "./mikes360/href";
 import { scorecardHref } from "./scorecardDigIn";
 
 function read(rel: string) {
@@ -14,15 +15,33 @@ test("internal links and drills carry the current tenant", function () {
   assert.match(buildDrilldownHref({ metric: "totalRevenue", tenant: "cpg" }), /tenant=cpg/);
   assert.match(dashHref("/invoice-dash/overview", { tenant: "cpg" }), /tenant=cpg/);
   assert.match(dashHref("/invoice-dash/drilldown", { year: "2026" }, { tenant: "bf" }), /tenant=bf/);
+  assert.match(mikes360Href("customer", "1001", { tenant: "bf" }), /tenant=bf/);
+  assert.doesNotMatch(mikes360Href("customer", "1001", {}), /tenant=/);
   assert.match(scorecardHref("/invoice-dash/overview", { tenant: "cpg" }), /tenant=cpg/);
   const drill = read("app/components/ContextMenu.tsx");
-  assert.match(drill, /tenant: query\.tenant \?\? \(tenantId/);
+  assert.match(drill, /tenant: query\.tenant \?\? query\.tenantTag \?\? \(tenantId/);
   const overview = read("app/invoice-dash/overview/page.tsx");
   assert.match(overview, /drilldown=\{\{ metric: "totalRevenue" \}\}/);
   assert.match(read("app/lib/dashHref.ts"), /tenantToken/);
   const raw = read("app/components/RawDataPage.tsx");
   assert.match(raw, /CardError/);
   assert.equal(raw.indexOf("API Error") < 0, true);
+});
+
+test("open-order list pages and Customer 360 show Pick one tenant instead of API Error", function () {
+  const orders = read("app/open-order-dash/orders/page.tsx");
+  const quotes = read("app/open-order-dash/quotes/page.tsx");
+  const customer = read("app/mikes-360/customer/page.tsx");
+  const ui = read("app/components/UiStates.tsx");
+  assert.match(orders, /UiError/);
+  assert.match(quotes, /UiError/);
+  assert.doesNotMatch(orders, /API Error/);
+  assert.doesNotMatch(quotes, /API Error/);
+  assert.match(ui, /isPickOneTenantError/);
+  assert.match(ui, /PickOneTenantNotice/);
+  assert.match(customer, /Mikes360PickOneTenant/);
+  assert.match(customer, /if \(!query\.tenantId\)/);
+  assert.doesNotMatch(customer, /No top accounts/);
 });
 
 test("Customer 360 inner requests copy tenant from the inbound URL", function () {
