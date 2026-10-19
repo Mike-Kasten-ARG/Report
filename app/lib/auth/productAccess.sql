@@ -17,4 +17,5 @@ INSERT INTO public.tenant_product_access (tenant_id, bi, crm, collections, updat
 SELECT t.id, TRUE, FALSE, FALSE, now()
 FROM public.tenants t
 WHERE LOWER(TRIM(t.company_tag)) IN ('yb', 'mg')
+  AND t.deleted_at IS NULL
 ON CONFLICT (tenant_id) DO NOTHING;

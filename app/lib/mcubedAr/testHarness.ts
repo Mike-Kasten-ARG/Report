@@ -433,6 +433,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
     if (q.indexOf("FROM public.tenants") >= 0 && q.indexOf("WHERE id =") >= 0) {
       const id = text(values[0]);
       for (let i = 0; i < store.tenants.length; i++) {
+        if (store.tenants[i].deleted_at) continue;
         if (String(store.tenants[i].id) === id) {
           return [{ id: store.tenants[i].id, name: store.tenants[i].name }];
         }
@@ -444,6 +445,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       const out: Record<string, unknown>[] = [];
       for (let i = 0; i < store.tenants.length; i++) {
         if (store.tenants[i].active === false) continue;
+        if (store.tenants[i].deleted_at) continue;
         out.push({ id: store.tenants[i].id, name: store.tenants[i].name });
       }
       return out;

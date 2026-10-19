@@ -143,6 +143,44 @@ test("two users with the same tenants but different salesman scope get different
   assert.notEqual(a.cacheKey, b.cacheKey);
 });
 
+test("combined scope after a deleted tenant is the remaining memberships", async function () {
+  const SS = { id: "33333333-3333-3333-3333-333333333333", tag: "ss", name: "Supply Solutions" };
+  const SUP = { id: "77777777-7777-7777-7777-777777777777", tag: "sup", name: "SUP" };
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [BF, CPG, SUP];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const scope = await resolveTenantScope(
+    session({
+      tenantSelection: "all",
+      allowedTenantIds: [BF_ID, CPG_ID, SS.id, SUP.id],
+      tenantId: BF_ID,
+      tenantCompanyTag: "bf",
+      tenantName: "BF",
+    })
+  );
+  assert.equal(scope.mode, "combined");
+  assert.deepEqual(
+    scope.tenants.map(function (row) {
+      return row.tag;
+    }),
+    ["bf", "cpg", "sup"]
+  );
+  assert.equal(
+    scope.tenants.some(function (row) {
+      return row.tag === "ss";
+    }),
+    false
+  );
+});
+
 test("tamper: out-of-access uuid or tag throws 403 Tenant is not in your memberships", async function () {
   setTenantScopeReadersForTests({
     memberships: async function () {

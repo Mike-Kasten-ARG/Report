@@ -75,6 +75,7 @@ export async function listManagedTenants(): Promise<ManagedTenant[]> {
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.tenants
+    WHERE deleted_at IS NULL
     ORDER BY name
   `;
   const out: ManagedTenant[] = [];
@@ -92,6 +93,7 @@ export async function getManagedTenant(tenantId: string): Promise<ManagedTenant 
   const rows = await sql`
     SELECT * FROM public.tenants
     WHERE id = ${id}::uuid
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   const tenant = mapTenant(rows && rows[0] ? (rows[0] as Record<string, unknown>) : null);
@@ -112,6 +114,7 @@ export async function updateManagedTenant(tenantId: string, input: { name?: unkn
       UPDATE public.tenants
       SET name = ${parsed.name}
       WHERE id = ${id}::uuid
+        AND deleted_at IS NULL
     `;
   } catch (e: unknown) {
     if (isPermissionError(e)) throw new Error(tenantsWriteSetupError(e));
@@ -161,6 +164,7 @@ export async function setManagedTenantActive(tenantId: string, active: boolean) 
   const existingRows = await sql`
     SELECT * FROM public.tenants
     WHERE id = ${id}::uuid
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   const existing = mapTenant(existingRows && existingRows[0] ? (existingRows[0] as Record<string, unknown>) : null);
@@ -170,6 +174,7 @@ export async function setManagedTenantActive(tenantId: string, active: boolean) 
       SELECT COUNT(*)::int as n
       FROM public.tenants
       WHERE active IS TRUE
+        AND deleted_at IS NULL
         AND COALESCE(NULLIF(TRIM(company_tag), ''), '') <> ''
     `;
     const n = Number((countRows && countRows[0] && (countRows[0] as { n?: unknown }).n) || 0);
@@ -180,6 +185,7 @@ export async function setManagedTenantActive(tenantId: string, active: boolean) 
       UPDATE public.tenants
       SET active = ${!!active}
       WHERE id = ${id}::uuid
+        AND deleted_at IS NULL
     `;
   } catch (e: unknown) {
     if (isPermissionError(e)) throw new Error(tenantsWriteSetupError(e));
@@ -188,6 +194,7 @@ export async function setManagedTenantActive(tenantId: string, active: boolean) 
   const nextRows = await sql`
     SELECT * FROM public.tenants
     WHERE id = ${id}::uuid
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   const next = mapTenant(nextRows && nextRows[0] ? (nextRows[0] as Record<string, unknown>) : null);
@@ -216,10 +223,23 @@ async function nteTagHits(table: "nte_gl_group" | "nte_glb" | "nte_customer") {
   }
 }
 
+async function listMappedCompanyTags(): Promise<string[]> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT company_tag
+    FROM public.tenants
+    WHERE COALESCE(NULLIF(TRIM(company_tag), ''), '') <> ''
+  `;
+  const out: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const tag = str((rows[i] as { company_tag?: unknown }).company_tag);
+    if (tag) out.push(tag);
+  }
+  return out;
+}
+
 export async function listUnmappedNteCompanyTags(): Promise<UnmappedNteTag[]> {
-  const tenants = await listManagedTenants();
-  const mapped: string[] = [];
-  for (let i = 0; i < tenants.length; i++) mapped.push(tenants[i].company_tag);
+  const mapped = await listMappedCompanyTags();
   const groupHits = await nteTagHits("nte_gl_group");
   const glbHits = await nteTagHits("nte_glb");
   const customerHits = await nteTagHits("nte_customer");

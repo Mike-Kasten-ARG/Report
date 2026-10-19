@@ -58,6 +58,7 @@ export async function requireExistingTenantId(raw: unknown): Promise<string | nu
   const rows = await sql`
     SELECT id FROM public.tenants
     WHERE id = ${id}::uuid
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   if (!rows || !rows[0]) throw new ArHttpError(400, "tenantId not found");

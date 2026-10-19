@@ -927,6 +927,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${uid}
       AND t.active IS TRUE
+      AND t.deleted_at IS NULL
   `;
   const out: TenantRef[] = [];
   if (!Array.isArray(rows)) return out;
