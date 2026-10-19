@@ -78,8 +78,15 @@ export default function ArOpenInvoicesPage() {
   const kpis = data?.kpis || {};
   const overdue = (data?.overdue || []).map((row: any) => ({
     ...row,
-    chartKey: combinedChartKey(row, row.name || row.cust || ""),
-    label: clipCombinedLabel(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust || row.name, name: row.name }), 22),
+    chartKey: combinedChartKey(row, row.cust || row.name || ""),
+    label: clipCombinedLabel(
+      combinedCustomerChartLabel({
+        tenantTag: row.tenantTag || row.tenant,
+        cust: row.cust,
+        name: row.name,
+      }),
+      22
+    ),
   }));
 
   return (
@@ -98,7 +105,9 @@ export default function ArOpenInvoicesPage() {
           />
         </div>
       </div>
-      <p className="text-lg text-m-text-muted mb-6">{query.customer || "All customers"}</p>
+      <p className="text-lg text-m-text-muted mb-6">
+        {(data && data.selectedCustomerName) || query.customer || "All customers"}
+      </p>
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Days open" value={query.age} options={AR_AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />
@@ -166,7 +175,7 @@ export default function ArOpenInvoicesPage() {
                       cursor="pointer"
                       onClick={(item: any) => {
                         const row = item?.payload || item;
-                        const customer = String(row?.name || "").trim();
+                        const customer = String(row?.cust || "").trim();
                         if (customer) go(withRowTenant({ dash: "ar-open", metric: "arOverdueAmt", overdue: "1", customer }, row));
                       }}
                     />

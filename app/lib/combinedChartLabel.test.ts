@@ -96,6 +96,9 @@ test("AR/AP combined charts prefix labels and stamp row tenant on drills", funct
     assert.match(src, /withRowTenant/, files[i]);
     assert.match(src, /clipCombinedLabel/, files[i]);
   }
+  const open = readFileSync("app/ar-ap-dash/open/page.tsx", "utf8");
+  assert.match(open, /customer = String\(row\?\.cust \|\| ""\)\.trim\(\)/);
+  assert.doesNotMatch(open, /row\?\.name \|\| ""/);
 });
 
 test("Top Customers / Top Products charts use combined labels in the UI", function () {

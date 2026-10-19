@@ -386,7 +386,7 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
           END as due_date
         FROM public.nte_accounting_open_ar ar
         LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
-          AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')
           AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
           AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1

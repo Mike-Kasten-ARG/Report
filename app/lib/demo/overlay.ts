@@ -1393,6 +1393,10 @@ function overlayRecord(
       out[key] = overlayCustomerFilterAlias(value);
       continue;
     }
+    if (key === "selectedCustomerName" && typeof value === "string" && value.trim()) {
+      out[key] = overlayCustomerName(str(obj.selectedCustomer) || str(obj.cust) || value);
+      continue;
+    }
     if (key === "selectedProductLines" && Array.isArray(value)) {
       const next: unknown[] = [];
       for (let s = 0; s < value.length; s++) {

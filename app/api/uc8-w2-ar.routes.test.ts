@@ -51,6 +51,9 @@ type SessionUser = {
 const sessionBox: { current: { user: SessionUser } | null } = { current: null };
 const sqlCalls: SqlCall[] = [];
 let salesmanRows: Array<{ userId: string; tenantId: string; userType: "tenant_admin" | "salesman"; slsmanCodes: string[] }> = [];
+let catalogSize = 0;
+let lateCatalogCust = "";
+let catalogRowsOverride: Array<{ tenant_tag?: string; label: string; name: string }> | null = null;
 
 function combinedUser(partial?: Partial<SessionUser>): SessionUser {
   return {
@@ -154,12 +157,53 @@ function agingRowsForTags(tags: string[]) {
 function rowsForSql(sqlText: string, values: unknown[]) {
   const tags = tagsFromValues(values);
   const scoped = tags.length ? tags : [];
+  if (/ORDER BY label/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+    if (catalogRowsOverride) return catalogRowsOverride.slice();
+    const n = catalogSize;
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < n; i++) {
+      const num = String(1000000 + i).padStart(7, "0");
+      rows.push({ label: num, name: "Customer " + num });
+    }
+    if (lateCatalogCust) {
+      rows.push({ label: lateCatalogCust, name: "Late Sort Co" });
+    }
+    return rows;
+  }
   if (/kind/.test(sqlText) && /nte_accounting_open_ar|nte_accounting_open_ap|nte_accounting_invoice_paid/.test(sqlText)) {
-    const kpi = kpiForTags(scoped.length ? scoped : ["cpg"]);
-    return [
-      { kind: "kpi", label: "all", n: kpi.invoices, balance: kpi.balance, disc: 0, tenant_tag: null },
-      { kind: "overdue", label: "all", n: 0, balance: 0, disc: 0, tenant_tag: null },
+    const use = scoped.length ? scoped : ["cpg"];
+    const kpi = kpiForTags(use);
+    const rows: Record<string, unknown>[] = [
+      { kind: "kpi", label: "all", n: kpi.invoices, balance: kpi.balance, disc: 0, tenant_tag: null, cust_num: null },
+      { kind: "overdue", label: "all", n: 0, balance: 0, disc: 0, tenant_tag: null, cust_num: null },
     ];
+    if (/overdue_cust/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+      if (lateCatalogCust) {
+        rows.push({
+          kind: "overdue_cust",
+          label: "Late Sort Co",
+          n: 3,
+          balance: 500000,
+          disc: 0,
+          tenant_tag: "cpg",
+          cust_num: lateCatalogCust,
+        });
+      }
+      for (let i = 0; i < use.length; i++) {
+        const tag = use[i];
+        const fact = AR_FACTS[tag];
+        rows.push({
+          kind: "overdue_cust",
+          label: "Shared Co",
+          n: 1,
+          balance: fact ? fact.balance : 0,
+          disc: 0,
+          tenant_tag: tag,
+          cust_num: "1001",
+        });
+      }
+    }
+    return rows;
   }
   if (/customer_key/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
     return agingRowsForTags(scoped.length ? scoped : ["cpg"]);
@@ -287,6 +331,9 @@ before(async function () {
 
 afterEach(function () {
   salesmanRows = [];
+  catalogSize = 0;
+  lateCatalogCust = "";
+  catalogRowsOverride = null;
   sqlCalls.length = 0;
   setTenantScopeReadersForTests(null);
   installReaders();
@@ -638,9 +685,10 @@ test("every Wave 2 NTE-to-NTE JOIN matches tenant on the ON clause", function ()
   }
 });
 
-test("overdue_cust groups by tenant_tag + customer", function () {
+test("overdue_cust groups by tenant_tag + cust_num", function () {
   const src = repoSrc("app/api/ar/open/route.ts");
-  assert.match(src, /SELECT 'overdue_cust', customer[\s\S]*GROUP BY tenant_tag, customer/);
+  assert.match(src, /'overdue_cust'[\s\S]*GROUP BY tenant_tag, cust_num/);
+  assert.doesNotMatch(src, /GROUP BY tenant_tag, customer/);
   assert.doesNotMatch(src, /GROUP BY customer, cust_num/);
 });
 
@@ -840,9 +888,12 @@ test("CPG salesman-scoped /api/kpis does not emit ddim.slsman", async function (
   assert.match(sql, /ddim\.tenant_id/);
 });
 
-test("S2 ar/open joins the invoice header when salesman scope is needed", async function () {
+test("S2 ar/open keeps salesman unnest and joins header only when salesman scope needs it", async function () {
   const src = repoSrc("app/api/ar/open/route.ts");
+  assert.match(src, /h\.invoice_num = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.doesNotMatch(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
+  assert.match(src, /LEFT JOIN public\.nte_invoice_h h ON \(\$\{joinHeader\}::boolean\)/);
   salesmanRows = [
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
     { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
@@ -852,14 +903,127 @@ test("S2 ar/open joins the invoice header when salesman scope is needed", async 
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const joined = sqlJoined();
   assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON \(/);
-  let sawJoinTrue = false;
+  assert.match(joined, /h\.invoice_num = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(joined, /unnest\(/);
+});
+
+async function assertBarsRoundTrip(
+  openQuery: string,
+  drillTenant: string | null
+) {
+  const open = await invoke("arOpen", routeRequest("/api/ar/open", openQuery));
+  assert.equal(open.status, 200, openQuery + " " + JSON.stringify(open.body));
+  const bars = Array.isArray(open.body.overdue) ? open.body.overdue : [];
+  assert.ok(bars.length > 0, "expected overdue bars for " + openQuery);
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    assert.equal(String(bar.cust || ""), "1001");
+    assert.equal(String(bar.name || ""), "Shared Co");
+    assert.notEqual(String(bar.name || ""), "00000001");
+    const params = [
+      "dash=ar-open",
+      "metric=arOverdueAmt",
+      "overdue=1",
+      "customer=" + encodeURIComponent(String(bar.cust)),
+    ];
+    const tenant = drillTenant || (bar.tenant ? String(bar.tenant) : "");
+    if (tenant) params.push("tenant=" + tenant);
+    const drill = await invoke("drilldown", routeRequest("/api/drilldown", params.join("&")));
+    assert.equal(drill.status, 200, JSON.stringify(drill.body));
+    const totals = drill.body.totals || {};
+    assert.equal(Number(totals.rows), Number(bar.count), "drill count " + openQuery);
+    assert.equal(Number(totals.revenue), Number(bar.total), "drill total " + openQuery);
+    const rows = Array.isArray(drill.body.rows) ? drill.body.rows : [];
+    assert.ok(rows.length > 0, "empty drilldown for " + bar.cust);
+  }
+}
+
+test("overdue bar cust round-trips to a drilldown with the same count and amount", async function () {
+  useSession(combinedUser());
+  await assertBarsRoundTrip("tenant=cpg", "cpg");
+  await assertBarsRoundTrip("tenant=bf", "bf");
+  await assertBarsRoundTrip("", null);
+});
+
+test("AR Open customer dropdown is not truncated at 400", async function () {
+  catalogSize = 450;
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 450);
+  assert.equal(customers[0], "1000000");
+  assert.equal(customers[449], "1000449");
+  assert.equal(customers.indexOf("1000399") >= 0, true);
+  const src = repoSrc("app/api/ar/open/route.ts");
+  assert.doesNotMatch(src, /LIMIT 5000/);
+  assert.doesNotMatch(src, /LIMIT 400/);
+  assert.doesNotMatch(src, /ORDER BY label\s+LIMIT/);
+  let catalogSql = "";
   for (let i = 0; i < sqlCalls.length; i++) {
     const text = sqlCalls[i].strings.join("");
-    if (text.indexOf("nte_accounting_open_ar") < 0 || text.indexOf("nte_invoice_h") < 0) continue;
-    const values = sqlCalls[i].values;
-    for (let v = 0; v < values.length; v++) {
-      if (values[v] === true) sawJoinTrue = true;
-    }
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
   }
-  assert.equal(sawJoinTrue, true, "expected joinHeader true when sm.needed");
+  assert.match(catalogSql, /ar_cust/);
+  assert.doesNotMatch(catalogSql, /ORDER BY label\s+LIMIT/);
+});
+
+test("combined catalog includes the top overdue customer even when it sorts last among 450+", async function () {
+  catalogSize = 450;
+  lateCatalogCust = "9999999";
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const overdue = Array.isArray(res.body.overdue) ? res.body.overdue : [];
+  assert.ok(overdue.length > 0, "expected overdue bars");
+  assert.equal(String(overdue[0].cust || ""), "9999999");
+  assert.equal(Number(overdue[0].total), 500000);
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 451);
+  assert.equal(customers.indexOf("9999999") >= 0, true);
+  assert.equal(customers.indexOf("1000000") >= 0, true);
+  assert.equal(customers.indexOf("1000449") >= 0, true);
+  let catalogSql = "";
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
+  }
+  assert.doesNotMatch(catalogSql, /ORDER BY label\s+LIMIT/);
+});
+
+test("combined catalog subtitle never uses an out-of-scope tenant name for a shared cust_num", async function () {
+  catalogRowsOverride = [{ tenant_tag: "bf", label: "SHARED1", name: "BF Visible Co" }];
+  salesmanRows = [
+    { userId: USER_ID, tenantId: BF_ID, userType: "salesman", slsmanCodes: ["18"] },
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] },
+  ];
+  useSession(combinedUser({ userType: "salesman", slsmanCodes: ["18"] }));
+  const res = await invoke("arOpen", routeRequest("/api/ar/open", "customer=SHARED1"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0], "SHARED1");
+  assert.equal(res.body.selectedCustomerName, "BF Visible Co");
+  assert.notEqual(res.body.selectedCustomerName, "CPG Hidden Co");
+  let catalogSql = "";
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
+  }
+  assert.match(catalogSql, /h\.tenant_id = c\.tenant_tag/);
+  assert.doesNotMatch(catalogSql, /h\.tenant_id = ANY\(\$\{tenantTags\}::text\[\]\)\s+AND h\.cust_num = c\.label/);
+});
+
+test("combined catalog dual-names a shared cust_num only when both tenants are in scope", async function () {
+  catalogRowsOverride = [
+    { tenant_tag: "cpg", label: "SHARED1", name: "CPG Co" },
+    { tenant_tag: "bf", label: "SHARED1", name: "BF Co" },
+  ];
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open", "customer=SHARED1"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0], "SHARED1");
+  assert.equal(res.body.selectedCustomerName, "CPG · CPG Co / BF · BF Co");
 });
