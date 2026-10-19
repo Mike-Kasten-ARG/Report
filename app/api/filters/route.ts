@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
-import { getAuthSession } from "../../lib/auth/sessionTenant";
+import { TenantAuthError, getAuthSession } from "../../lib/auth/sessionTenant";
 import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
@@ -8,9 +8,12 @@ import { demoJson } from "../../lib/demo/session";
 export const dynamic = "force-dynamic";
 
 function labels(rows: any[], key: string) {
+  const list = Array.isArray(rows) ? rows : [];
   const out: string[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const label = String(rows[i][key] || "").trim();
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row || typeof row !== "object") continue;
+    const label = String((row as Record<string, unknown>)[key] || "").trim();
     if (label) out.push(label);
   }
   return out;
@@ -93,8 +96,7 @@ export async function GET(request: Request) {
 
     const salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
     const ui = salesmanUiFromTenantScope(scope);
-
-    return demoJson({
+    const payload = {
       salesmen: salesmanOptions.map(function (opt) {
         return opt.value;
       }),
@@ -105,8 +107,26 @@ export async function GET(request: Request) {
       branches: labels(branches, "branch"),
       productLines: labels(productLines, "label"),
       priceGroups: labels(priceGroups, "label"),
-    });
+    };
+    try {
+      return await demoJson(payload);
+    } catch (overlayErr: unknown) {
+      if (overlayErr instanceof TenantAuthError) {
+        return NextResponse.json({ error: overlayErr.message }, { status: overlayErr.status });
+      }
+      // Demo must fail closed: never return the raw NTE lists if overlay throws.
+      if (scope.demo) {
+        return NextResponse.json(emptyFilters());
+      }
+      return NextResponse.json(
+        { error: overlayErr instanceof Error && overlayErr.message ? overlayErr.message : "Forbidden" },
+        { status: 500 }
+      );
+    }
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    if (e instanceof TenantAuthError) {
+      return NextResponse.json({ error: e.message }, { status: e.status });
+    }
+    return NextResponse.json({ error: e && e.message ? e.message : "Forbidden" }, { status: 500 });
   }
 }

@@ -7,6 +7,7 @@ import { parseSalesmanTokens } from "../../lib/auth/salesmanFilter";
 import {
   assertTenantTokenList,
   applySalesmanSelectionToScope,
+  querySalesmanScope,
   requireApiTenantScope,
   tenantTokensFromUnknown,
 } from "../../lib/tenant-scope";
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
       surface: body && body.surface,
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
-      salesmanScope: gated.tenant ? gated.tenant.salesmanScope : undefined,
+      salesmanScope: gated.tenant ? gated.tenant.salesmanScope : querySalesmanScope(scope),
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

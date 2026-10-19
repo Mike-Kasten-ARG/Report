@@ -2,7 +2,7 @@ import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getArPaid } from "../../api/ar/paid/route";
 import { GET as getApOpen } from "../../api/ap/open/route";
 import { GET as getApPaid } from "../../api/ap/paid/route";
-import { internalBriefRequest } from "../auth/sessionTenant";
+import { COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR, internalBriefRequest } from "../auth/sessionTenant";
 import { buildLacking, buildOverview, buildValue, loadInventoryBundle } from "../inventoryLib";
 import { tenantUiLabel } from "../auth/tenantFilter";
 import { freezeSectionKpis } from "./freeze";
@@ -47,7 +47,9 @@ export async function loadSectionKpis(opts: {
   const tag = String(opts.companyTag || "").trim();
   if (!tag) throw new Error("Select a tenant");
   const reqFor = (path: string) =>
-    opts.mode === "cron" ? internalBriefRequest(opts.request, path, tag) : sessionRequest(opts.request, path);
+    opts.mode === "cron"
+      ? internalBriefRequest(opts.request, path, tag, COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR)
+      : sessionRequest(opts.request, path);
 
   if (opts.section === "inventory") {
     const bundle = await loadInventoryBundle(tag);

@@ -440,6 +440,45 @@ test("zero-code CPG tenant returns empty and rejects cpg:anything", async functi
   assert.equal(cpgOnly.body.invoiceCount, 0);
 });
 
+test("restricted salesman CPG[44]+BF[18]: /api/filters returns 200 combined and single-tenant", async function () {
+  kind = "cross";
+  installReaders();
+  const combined = await filters("year=2026&month=9");
+  assert.equal(combined.status, 200, "combined /api/filters " + String(combined.body.error || combined.status));
+  assert.notEqual(combined.status, 500);
+  const combinedVals = (combined.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.equal(
+    combinedVals.some(function (value: string) {
+      return value === "cpg:44";
+    }),
+    true,
+    "combined options include cpg:44, got " + combinedVals.join(",")
+  );
+  assert.equal(
+    combinedVals.some(function (value: string) {
+      return value === "bf:18";
+    }),
+    true,
+    "combined options include bf:18, got " + combinedVals.join(",")
+  );
+
+  const cpg = await filters("year=2026&month=9&tenant=cpg");
+  assert.equal(cpg.status, 200, "CPG /api/filters " + String(cpg.body.error || cpg.status));
+  const cpgVals = (cpg.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.deepEqual(cpgVals, ["44"]);
+
+  const bf = await filters("year=2026&month=9&tenant=bf");
+  assert.equal(bf.status, 200, "BF /api/filters " + String(bf.body.error || bf.status));
+  const bfVals = (bf.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.deepEqual(bfVals, ["18"]);
+});
+
 test("combined /api/filters labels CPG – X and does not merge 14/14", async function () {
   kind = "pair";
   installReaders();
