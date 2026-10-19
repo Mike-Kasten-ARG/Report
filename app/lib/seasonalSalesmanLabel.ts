@@ -23,6 +23,12 @@ export function seasonalSalesmanNoteText(input: {
   return showSeasonalSalesmanNote(input) ? SEASONAL_SALESMAN_NOTE : null;
 }
 
+export function formatSeasonalInvoiceThisSeason(value: unknown): string {
+  if (value == null || value === "") return "None";
+  const text = String(value).trim();
+  return text || "None";
+}
+
 function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }

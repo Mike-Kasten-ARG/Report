@@ -232,6 +232,20 @@ export function isPredicted(row: PatternRow) {
   return isPattern(row.seasons) && !((Number(row.thisSales) || 0) > 0);
 }
 
+/** Latest invoice date among invoices with merchandise amount > 0. */
+export function lastPositiveInvoiceDate(
+  invoices: { date: unknown; amount: number }[]
+): string | null {
+  let latest: string | null = null;
+  for (let i = 0; i < invoices.length; i++) {
+    if (!((Number(invoices[i].amount) || 0) > 0)) continue;
+    const text = dayText(invoices[i].date);
+    if (!text) continue;
+    if (!latest || text > latest) latest = text;
+  }
+  return latest;
+}
+
 function dayText(value: unknown) {
   if (value == null || value === "") return null;
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString().slice(0, 10);
@@ -336,7 +350,7 @@ export async function loadSeasonalNoShow(opts: {
           MAX(x.name) AS name,
           EXTRACT(YEAR FROM x.d)::int AS yr,
           SUM(x.amt) AS sales,
-          MAX(x.d) AS last_d,
+          MAX(x.d) FILTER (WHERE x.amt > 0) AS last_d,
           (ARRAY_AGG(x.salesman ORDER BY x.amt DESC NULLS LAST))[1] AS salesman,
           (ARRAY_AGG(x.salesman_code ORDER BY x.amt DESC NULLS LAST))[1] AS salesman_code,
           (ARRAY_AGG(x.branch ORDER BY x.amt DESC NULLS LAST))[1] AS branch
