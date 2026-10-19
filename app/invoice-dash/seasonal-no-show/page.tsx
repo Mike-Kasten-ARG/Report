@@ -41,17 +41,14 @@ function MoneyTooltip({ active, payload }: any) {
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
       <p className="text-white mb-1">{row.name}</p>
-      <p className="text-m-accent">{compactMoney(Number(row.dollars) || 0)} in earlier seasons</p>
-      {row.predictedSales != null ? (
-        <p className="text-m-text-muted">Typical season {compactMoney(Number(row.predictedSales) || 0)}</p>
-      ) : null}
+      <p className="text-m-accent">{compactMoney(Number(row.dollars) || 0)} missed</p>
     </div>
   );
 }
 
 function PatternChart({ rows }: { rows: { name: string; label: string; dollars: number; predictedSales: number }[] }) {
   if (!rows.length) {
-    return <p className="text-sm text-m-text-muted px-2 py-6">No open predictions for this season.</p>;
+    return <p className="text-sm text-m-text-muted px-2 py-6">Nothing missed for this season.</p>;
   }
   return (
     <div style={{ height: Math.max(280, rows.length * 36) }}>
@@ -151,7 +148,7 @@ export default function SeasonalNoShowPage() {
       </p>
       {patternSeasons.length ? (
         <p className="text-sm text-m-text-muted mb-2">
-          Pattern from earlier {seasonName} seasons:{" "}
+          Compared with:{" "}
           {patternSeasons
             .map(function (row: any) {
               return row.label;
@@ -163,33 +160,33 @@ export default function SeasonalNoShowPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard
-          title="Customer patterns"
-          value={Number(summary.customerPatterns || 0).toLocaleString("en-US")}
-          subtitle={"Bought in both earlier " + seasonName + "s"}
-        />
-        <KPICard
-          title="Predicted customers"
+          title="Customers missed"
           value={Number(summary.customerPredicted || 0).toLocaleString("en-US")}
-          subtitle={compactMoney(Number(summary.customerPredictedDollars) || 0) + " in those seasons"}
+          subtitle={"No " + seasonName + " invoice this season"}
         />
         <KPICard
-          title="Product patterns"
-          value={Number(summary.productPatterns || 0).toLocaleString("en-US")}
+          title="Customer $ missed"
+          value={compactMoney(Number(summary.customerPredictedDollars) || 0)}
           subtitle={"Bought in both earlier " + seasonName + "s"}
         />
         <KPICard
-          title="Predicted products"
+          title="Products missed"
           value={Number(summary.productPredicted || 0).toLocaleString("en-US")}
-          subtitle={compactMoney(Number(summary.productPredictedDollars) || 0) + " in those seasons"}
+          subtitle={"No " + seasonName + " invoice this season"}
+        />
+        <KPICard
+          title="Product $ missed"
+          value={compactMoney(Number(summary.productPredictedDollars) || 0)}
+          subtitle={"Bought in both earlier " + seasonName + "s"}
         />
       </div>
 
       {windowInfo.status === "not_started" ? null : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          <ChartContainer title={"Predicted customers · " + seasonName}>
+          <ChartContainer title={"Customers missed · " + seasonName}>
             <PatternChart rows={customerBars} />
           </ChartContainer>
-          <ChartContainer title={"Predicted products · " + seasonName}>
+          <ChartContainer title={"Products missed · " + seasonName}>
             <PatternChart rows={productBars} />
           </ChartContainer>
         </div>
@@ -197,7 +194,7 @@ export default function SeasonalNoShowPage() {
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border mb-8">
         <h3 className="text-sm font-medium text-m-text-muted mb-4">
-          Predicted customers
+          Customers missed
           {customers.length ? " · " + customers.length.toLocaleString("en-US") + " largest first" : ""}
         </h3>
         <DataTable
@@ -207,9 +204,8 @@ export default function SeasonalNoShowPage() {
             { key: "salesman", label: "Salesman" },
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Earlier seasons $", format: (v: number) => money(v) },
-            { key: "predictedSales", label: "Typical season $", format: (v: number) => money(v) },
-            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None yet" },
+            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
           ]}
           data={customers}
           drilldown={(row) => ({
@@ -223,7 +219,7 @@ export default function SeasonalNoShowPage() {
 
       <div className="bg-m-card rounded-lg p-5 border border-m-border">
         <h3 className="text-sm font-medium text-m-text-muted mb-4">
-          Predicted products
+          Products missed
           {products.length ? " · " + products.length.toLocaleString("en-US") + " largest first" : ""}
         </h3>
         <DataTable
@@ -231,8 +227,7 @@ export default function SeasonalNoShowPage() {
             { key: "product", label: "Product" },
             { key: "description", label: "Description" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Earlier seasons $", format: (v: number) => money(v) },
-            { key: "predictedSales", label: "Typical season $", format: (v: number) => money(v) },
+            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
           ]}
           data={products}
           drilldown={(row) => ({

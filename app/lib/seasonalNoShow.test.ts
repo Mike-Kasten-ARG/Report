@@ -20,6 +20,8 @@ test("the screen season is the month, patterned on the two earlier years", funct
   assert.equal(window.patternSeasons[1].end, "2024-10-18");
   assert.match(window.definition, /Season on this screen: October/);
   assert.match(window.definition, /October 2025 and October 2024/);
+  assert.match(window.definition, /These are the misses/);
+  assert.doesNotMatch(window.definition, /Predicted/);
 });
 
 test("a finished month uses the full month in every pattern year", function () {
