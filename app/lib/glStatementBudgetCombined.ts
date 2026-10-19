@@ -9,13 +9,15 @@
  */
 
 import { listGlBudgetLines, listGlBudgets, type GlBudgetHeader, type GlBudgetLine } from "app/lib/glBudget";
-import { missingBudgetBanner } from "./glCopy";
+import { missingBudgetBanner, ownerScopeChip, statementBudgetChromeLabel } from "./glCopy";
 import {
   pickStatementBudget,
   type StatementBudgetLine,
   type StatementBudgetPick,
 } from "./glStatement";
 import type { GlLoadScope } from "./glScope";
+
+export { ownerScopeChip, statementBudgetChromeLabel };
 
 export type CombinedStatementBudget = {
   id: string | null;
@@ -32,19 +34,6 @@ export function ownerBudgetLabel(tag: string, name?: string | null): string {
   const owner = String(tag || "").trim().toUpperCase() || "TENANT";
   const extra = String(name || "").trim();
   return extra ? "Budget: " + owner + " only · " + extra : "Budget: " + owner + " only";
-}
-
-/** Avoid "Budget Budget: CPG only" when the name already starts with Budget. */
-export function statementBudgetChromeLabel(name?: string | null): string {
-  const text = String(name || "").trim();
-  if (!text) return "";
-  if (/^budget\b/i.test(text)) return text;
-  return "Budget " + text;
-}
-
-export function ownerScopeChip(ownerTag?: string | null): string {
-  const tag = String(ownerTag || "").trim().toUpperCase();
-  return tag ? tag + " only" : "Owner tenant only";
 }
 
 function lineKey(line: { glNum?: string; groupCode?: string; period?: number }) {

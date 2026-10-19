@@ -18,3 +18,16 @@ export function missingBudgetBanner(tags: string[] | null | undefined): string |
   if (!out.length) return null;
   return GL_MISSING_BUDGET_BANNER + ": " + out.join(", ");
 }
+
+/** Avoid "Budget Budget: CPG only" when the name already starts with Budget. */
+export function statementBudgetChromeLabel(name?: string | null): string {
+  const text = String(name || "").trim();
+  if (!text) return "";
+  if (/^budget\b/i.test(text)) return text;
+  return "Budget " + text;
+}
+
+export function ownerScopeChip(ownerTag?: string | null): string {
+  const tag = String(ownerTag || "").trim().toUpperCase();
+  return tag ? tag + " only" : "Owner tenant only";
+}

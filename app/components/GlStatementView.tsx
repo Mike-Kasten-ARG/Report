@@ -28,7 +28,7 @@ import {
   type StatementMoneyColumn,
 } from "../lib/glStatement";
 import { defaultStatementScope, statementScopeChip, type StatementScope } from "../lib/glStatementScope";
-import { ownerScopeChip, statementBudgetChromeLabel } from "../lib/glStatementBudgetCombined";
+import { ownerScopeChip, statementBudgetChromeLabel } from "../lib/glCopy";
 
 function moneyClass(n: number) {
   if (n < 0) return "text-rose-300 tabular-nums";
