@@ -32,6 +32,6 @@ export function useInvoiceQuery() {
     priceGroups: dims.priceGroups,
     tenantId: tenantId,
     suffix: querySuffix(params, tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, tenantId),
   };
 }

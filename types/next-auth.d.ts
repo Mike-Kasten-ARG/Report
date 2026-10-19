@@ -11,6 +11,8 @@ declare module "next-auth" {
       /** Demo overlay. True for forced demo users, or Master when toggled on. */
       demoMode: boolean;
       tenantId: string | null;
+      /** UC8: 'all' for combined, or the last-selected tenants.id uuid. */
+      tenantSelection?: "all" | string | null;
       tenantCompanyTag: string | null;
       tenantName: string | null;
       // TODO(v2): multi-select tenants / combined reporting across selected tenantIds
@@ -33,6 +35,7 @@ declare module "next-auth" {
     forceDemo: boolean;
     demoMode: boolean;
     tenantId: string | null;
+    tenantSelection?: "all" | string | null;
     tenantCompanyTag: string | null;
     tenantName: string | null;
     allowedTenantIds: string[];
@@ -52,6 +55,7 @@ declare module "next-auth/jwt" {
     forceDemo: boolean;
     demoMode: boolean;
     tenantId: string | null;
+    tenantSelection?: "all" | string | null;
     tenantCompanyTag: string | null;
     tenantName: string | null;
     // TODO(v2): multi-select tenants / combined reporting across selected tenantIds

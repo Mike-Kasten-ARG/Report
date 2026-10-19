@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const url = new URL(request.url);
   const layout = String(url.searchParams.get("layout") || "").toLowerCase();

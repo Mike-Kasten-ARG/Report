@@ -16,6 +16,9 @@ export type ScorecardHrefFilters = {
   branch?: string;
   productLine?: string;
   priceGroup?: string;
+  tenant?: string;
+  tenantId?: string;
+  companyTag?: string;
 };
 
 export type DigInDriver = {
@@ -72,6 +75,7 @@ export function scorecardApiSuffix(filters: ScorecardHrefFilters, weightQs?: str
   setParam(params, "branch", filters.branch);
   setParam(params, "productLine", filters.productLine);
   setParam(params, "priceGroup", filters.priceGroup);
+  setParam(params, "tenant", filters.tenant || filters.tenantId || filters.companyTag);
   if (weightQs) {
     const parts = weightQs.split("&");
     for (let i = 0; i < parts.length; i++) {
@@ -206,6 +210,7 @@ export function scorecardHref(
     setParam(params, "branch", filters.branch);
     setParam(params, "productLine", filters.productLine);
     setParam(params, "priceGroup", filters.priceGroup);
+    setParam(params, "tenant", filters.tenant || filters.tenantId || filters.companyTag);
   }
   if (extra) {
     const keys = Object.keys(extra);

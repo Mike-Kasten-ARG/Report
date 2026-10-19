@@ -2,20 +2,20 @@
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
 import { attachCashFlowLineDrills } from "../../../lib/glCashFlowDrill";
-import { resolveStatementPeriod, statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
+import { statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { resolveStatementPeriodForScope } from "../../../lib/glTenantScope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const resolved = await resolveStatementPeriod(request, companyTag);
+    const resolved = await resolveStatementPeriodForScope(request, scoped.scope);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
     // O/I/F map: CODER1_CASH_FLOW_ACTIVITY_MAP is the default. Pass { groupMap } to override.
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     let layoutName = "Ask Mike Cash Flow";
     let savedLayout = false;
     let next = statement;
-    const tenantId = scoped.tenant && scoped.tenant.tenantId;
+    const tenantId = scoped.scope.mode === "single" && scoped.tenant && scoped.tenant.tenantId;
     if (tenantId) {
       try {
         const layoutId = String(new URL(request.url).searchParams.get("layout") || "").trim();
@@ -47,6 +47,7 @@ export async function GET(request: Request) {
       Object.assign({}, next, {
         layoutName: layoutName,
         savedLayout: savedLayout,
+        alignmentBanner: resolved.alignmentBanner,
       })
     );
   } catch (e: any) {

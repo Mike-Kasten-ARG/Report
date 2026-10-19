@@ -1,25 +1,30 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { loadGlPeriods, parseGlQuery } from "../../../lib/glLib";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { parseGlQuery } from "../../../lib/glLib";
 import { buildGlOverviewModel } from "../../../lib/glOverview";
+import { loadGlPeriodsForScope } from "../../../lib/glTenantScope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
-    const loaded = await loadGlPeriods(q.year, 2, companyTag);
+    const q = Object.assign({}, parseGlQuery(request), {
+      companyTag: scoped.scope.mode === "single" ? scoped.scope.primary.tag : null,
+    });
+    const loaded = await loadGlPeriodsForScope(q.year, 2, scoped.scope);
+    const model = buildGlOverviewModel(loaded, {
+      year: q.year,
+      month: q.month,
+      report: q.report,
+      groups: q.groups,
+      item: q.item,
+    });
     return NextResponse.json(
-      buildGlOverviewModel(loaded, {
-        year: q.year,
-        month: q.month,
-        report: q.report,
-        groups: q.groups,
-        item: q.item,
+      Object.assign({}, model, {
+        alignmentBanner: loaded.alignmentBanner,
       })
     );
   } catch (e: any) {

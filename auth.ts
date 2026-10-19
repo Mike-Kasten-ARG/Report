@@ -1,6 +1,9 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
+
+applyPreviewAuthUrl();
 import {
   authenticateUser,
   listMembershipTenants,
@@ -20,6 +23,8 @@ import { resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
 import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
+import { sanitizeJwtTenantSelection } from "./app/lib/auth/tenantSelection";
+import { ALL_TENANTS_SELECTION } from "./app/lib/tenantScopeConstants";
 import { cookies } from "next/headers";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
@@ -178,10 +183,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           let tenantId: string | null = null;
           let tenantCompanyTag: string | null = null;
           let tenantName: string | null = null;
+          let tenantSelection: string | null = null;
           if (!user.is_master && memberships.length === 1) {
             tenantId = memberships[0].tenantId;
             tenantCompanyTag = memberships[0].tenantCompanyTag;
             tenantName = memberships[0].tenantName;
+            tenantSelection = tenantId;
+          } else if (!user.is_master && memberships.length > 1) {
+            tenantId = memberships[0].tenantId;
+            tenantCompanyTag = memberships[0].tenantCompanyTag;
+            tenantName = memberships[0].tenantName;
+            tenantSelection = ALL_TENANTS_SELECTION;
           }
           const forceDemo = isForcedDemoUser({ forceDemo: user.force_demo, username: user.username });
           const pickable = user.is_master
@@ -204,6 +216,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             forceDemo: forceDemo,
             demoMode: forceDemo || (!!user.is_master && demoModeFromCookie()),
             tenantId: tenantId,
+            tenantSelection: tenantSelection,
             tenantCompanyTag: tenantCompanyTag,
             tenantName: tenantName,
             allowedTenantIds: allowedIdsFromMemberships(memberships),
@@ -258,6 +271,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.forceDemo = !!user.forceDemo;
         token.demoMode = !!user.forceDemo || (!!user.isMaster && parseDemoFlag(user.demoMode));
         token.tenantId = user.tenantId;
+        token.tenantSelection = user.tenantSelection || (user.tenantId ? String(user.tenantId) : null);
         token.tenantCompanyTag = user.tenantCompanyTag;
         token.tenantName = user.tenantName;
         token.allowedTenantIds = user.allowedTenantIds || [];
@@ -293,12 +307,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         writeDemoCookie(resolved.demoMode);
       }
       if (trigger === "update" && session && typeof session === "object") {
-        if (!("tenantId" in session)) return token;
-        const nextId = String((session as { tenantId?: string }).tenantId || "").trim();
+        const rec = session as { tenantId?: string; tenantSelection?: string };
         const userId = String(token.userId || "");
         const isMaster = !!token.isMaster;
         const forceDemo = !!token.forceDemo;
-        if (!userId || !nextId) return token;
+        if (!userId) return token;
+        const memberships = await listMembershipTenants(userId);
+        const membershipIds = allowedIdsFromMemberships(memberships);
+        if ("tenantSelection" in rec) {
+          const previous = token.tenantSelection ? String(token.tenantSelection) : null;
+          token.tenantSelection = sanitizeJwtTenantSelection(
+            rec.tenantSelection,
+            membershipIds,
+            previous,
+            { isMaster: isMaster, forceDemo: forceDemo }
+          );
+        }
+        if (!("tenantId" in rec)) return token;
+        const nextId = String(rec.tenantId || "").trim();
+        if (!nextId) return token;
         const tenant = await userCanActivateTenant({
           userId: userId,
           isMaster: isMaster,
@@ -308,7 +335,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.tenantId = tenant.id;
         token.tenantCompanyTag = tenant.company_tag;
         token.tenantName = tenant.name;
-        const memberships = await listMembershipTenants(userId);
+        if (!("tenantSelection" in rec) || String(token.tenantSelection || "") !== ALL_TENANTS_SELECTION) {
+          token.tenantSelection = tenant.id;
+        }
         token.allowedTabs = tabsForActiveTenant({
           isMaster: isMaster,
           tenantId: tenant.id,

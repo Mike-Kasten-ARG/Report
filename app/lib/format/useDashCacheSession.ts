@@ -21,7 +21,15 @@ export function useDashCacheSession() {
       if (status !== "authenticated" || !user) return;
       bindDashCacheSession(dashCacheSessionStamp(user));
     },
-    [status, user && user.userId, user && user.username, user && user.tenantId, user && user.isMaster, tabs]
+    [
+      status,
+      user && user.userId,
+      user && user.username,
+      user && user.tenantId,
+      user && user.tenantSelection,
+      user && user.isMaster,
+      tabs,
+    ]
   );
 }
 

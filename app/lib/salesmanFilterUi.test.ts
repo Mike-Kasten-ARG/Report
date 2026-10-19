@@ -9,6 +9,7 @@ import {
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
   invoiceSalesmanDrillValue,
+  salesmanCodeForOverlay,
   isReadOnlySalesmanFilter,
   isSalesmanUserType,
   normalizeSalesmanOptions,
@@ -31,6 +32,15 @@ test("invoiceSalesmanDrillValue prefers codes over the display name", function (
   );
   assert.equal(invoiceSalesmanDrillValue({ salesman: "SHLOMO BRAVER" }), "SHLOMO BRAVER");
   assert.equal(invoiceSalesmanDrillValue({ slsman_codes: "SB, SB2", label: "SHLOMO BRAVER" }), "SB,SB2");
+  assert.equal(
+    invoiceSalesmanDrillValue({ salesman: "Fourteen", slsmanCodes: ["14"], tenantTag: "cpg" }),
+    "cpg:14"
+  );
+  assert.equal(invoiceSalesmanDrillValue({ salesman: "Fourteen", tenant_tag: "bf" }), "bf:Fourteen");
+  assert.equal(serializeSalesmanParam(["cpg:14", "bf:18"]), "cpg:14,bf:18");
+  assert.deepEqual(parseSalesmanSearchParam(new URLSearchParams("salesman=cpg:14,bf:18")), ["cpg:14", "bf:18"]);
+  assert.equal(formatSalesmanOptionLabel({ value: "cpg:14", label: "CPG – 14 · Fourteen" }), "CPG – 14 · Fourteen");
+  assert.equal(salesmanCodeForOverlay("cpg:14"), "14");
 });
 
 test("parseSalesmanCsv accepts CSV and drops all/empty/dupes", function () {

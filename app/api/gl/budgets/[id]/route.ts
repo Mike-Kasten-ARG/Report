@@ -33,7 +33,7 @@ function displayOf(tenant: { tenantCompanyTag: string; tenantName: string }) {
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
@@ -138,7 +138,7 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
@@ -185,7 +185,7 @@ export async function POST(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
@@ -255,8 +255,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant();
+export async function DELETE(request: Request, context: RouteContext) {
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });

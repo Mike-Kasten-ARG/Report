@@ -200,6 +200,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     branch: opts.branch,
     productLine: opts.productLine || parsed.productLine || "",
     priceGroup: opts.priceGroup || parsed.priceGroup || "",
+    tenant: text(opts.companyTag),
   };
   const product = text(opts.product);
   const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
