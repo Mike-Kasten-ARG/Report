@@ -15,7 +15,11 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { clipCombinedLabel, combinedChartLabel, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
-import { formatSeasonalSalesmanLabel } from "../../lib/seasonalSalesmanLabel";
+import {
+  formatSeasonalSalesmanLabel,
+  SEASONAL_SALESMAN_NOTE,
+  showSeasonalSalesmanNote,
+} from "../../lib/seasonalSalesmanLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -63,7 +67,7 @@ function PatternChart({ rows }: { rows: { name: string; label: string; dollars: 
 }
 
 export default function SeasonalNoShowPage() {
-  const { year, month, suffix } = useInvoiceQuery();
+  const { year, month, salesman, suffix } = useInvoiceQuery();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -125,11 +129,15 @@ export default function SeasonalNoShowPage() {
   const products = Array.isArray(data && data.products) ? data.products : [];
   const seasonName = windowInfo.seasonName || "Season";
   const patternSeasons = Array.isArray(windowInfo.patternSeasons) ? windowInfo.patternSeasons : [];
+  const showSalesmanNote = showSeasonalSalesmanNote({
+    salesmanFilter: salesman,
+    salesmanRestricted: data && data.salesmanScoped,
+  });
   const customerBars = customers.slice(0, 12).map(function (row: any) {
     return {
       name: row.name,
       label: clipCombinedLabel(row.name, 24),
-      dollars: Number(row.priorSales) || 0,
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -142,7 +150,7 @@ export default function SeasonalNoShowPage() {
     return {
       name: name,
       label: clipCombinedLabel(combinedChartLabel(row, row.product), 24),
-      dollars: Number(row.priorSales) || 0,
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -168,7 +176,12 @@ export default function SeasonalNoShowPage() {
             .join(" · ")}
         </p>
       ) : null}
-      <p className="text-sm text-m-text-muted mb-6 max-w-3xl">{windowInfo.definition}</p>
+      <p className={"text-sm text-m-text-muted max-w-3xl " + (showSalesmanNote ? "mb-2" : "mb-6")}>
+        {windowInfo.definition}
+      </p>
+      {showSalesmanNote ? (
+        <p className="text-xs text-m-text-muted mb-6 max-w-3xl">{SEASONAL_SALESMAN_NOTE}</p>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard
@@ -218,7 +231,7 @@ export default function SeasonalNoShowPage() {
             { key: "salesman", label: "Salesman" },
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
             { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
           ]}
           data={customers}
@@ -246,7 +259,7 @@ export default function SeasonalNoShowPage() {
             { key: "product", label: "Product" },
             { key: "description", label: "Description" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
           ]}
           data={products}
           drilldown={(row) =>
