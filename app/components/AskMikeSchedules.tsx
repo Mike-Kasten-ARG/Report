@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 function cadenceLabel(cadence: AskScheduleCadence) {
@@ -47,6 +48,7 @@ export default function AskMikeSchedules({
   filterPromptIds,
   heading,
   hint,
+  hidePickOneNotice,
 }: {
   open: boolean;
   prompts: { id: string; name: string }[];
@@ -55,6 +57,7 @@ export default function AskMikeSchedules({
   filterPromptIds?: string[] | null;
   heading?: string;
   hint?: string;
+  hidePickOneNotice?: boolean;
 }) {
   const [items, setItems] = useState<AskSchedule[]>([]);
   const [defaultEmail, setDefaultEmail] = useState("");
@@ -442,7 +445,7 @@ export default function AskMikeSchedules({
           {draft ? "Cancel" : "New schedule"}
         </button>
       </div>
-      {error ? (
+      {error && !(hidePickOneNotice && isPickOneTenantError(error)) ? (
         <PickOneOrFallback
           error={error}
           fallback={<p className="text-[11px] text-red-300">{error}</p>}

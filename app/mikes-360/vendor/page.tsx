@@ -30,6 +30,7 @@ import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../../components/DashLoadStates";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -57,7 +58,7 @@ function KpiLink({ href, children }: { href: string; children: any }) {
 }
 
 function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error) return null;
+  if (!error || isPickOneTenantError(error)) return null;
   return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
 }
 
@@ -221,7 +222,9 @@ export default function Vendor360Page() {
         }
       />
       {error && !data ? (
-        <UiError error={error} />
+        <div className="mb-6">
+          <UiError error={error} />
+        </div>
       ) : null}
       {loading && !data ? <DashPageSkeleton kpis={4} charts={1} tables={1} /> : null}
       {!identity && !loading ? (

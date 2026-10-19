@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { isPickOneTenantError, PICK_ONE_TENANT } from "../lib/tenantScopeConstants";
 
 export default function PickOneTenantNotice({

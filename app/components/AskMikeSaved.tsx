@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { modeFromAskUi, sortSavedPrompts } from "../lib/askSaved/normalize";
 import type { SavedPrompt, SavedPromptMode } from "../lib/askSaved/types";
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 import AskMikeSchedules from "./AskMikeSchedules";
 
@@ -368,6 +369,7 @@ export default function AskMikeSaved({
         prompts={items}
         focusPromptId={schedulePromptId}
         onFocusConsumed={() => setSchedulePromptId(null)}
+        hidePickOneNotice={isPickOneTenantError(error)}
       />
     </div>
   );

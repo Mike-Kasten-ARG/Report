@@ -1,22 +1,46 @@
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { PickOneOrFallback } from "../components/PickOneTenantNotice";
+import { UiError } from "../components/UiStates";
+import { PICK_ONE_TENANT } from "./tenantScopeConstants";
 
 const ROOT = process.cwd();
 const SKIP_DIRS = new Set(["node_modules", ".next"]);
 const RAW_BOX_OWNERS = [
   "app/components/UiStates.tsx",
 ];
-/** Coder 4 owns these paths (#419). Do not fail the B4 lint on them. */
+/**
+ * Out-of-lane or not B4:
+ * - open-order-dash / api/open-orders / api/quotes — Coder 4 (#419)
+ * - tenant-scope.ts — frozen until #418
+ * - app/lib/help/ — help copy, not page error UI
+ * - CRM / login / master-settings — B3 or auth/settings, not combined dashboards
+ */
 const EXCLUDED_PREFIXES = [
   "app/open-order-dash/",
   "app/api/open-orders",
   "app/api/quotes",
-  "app/api/ar/paid/route.ts",
   "app/lib/tenant-scope.ts",
   "app/lib/help/",
+  "app/crm/",
+  "app/components/crm/",
+  "app/login/",
+  "app/master-settings/",
 ];
+
+const RAW_BOX_RES = [
+  /bg-red-900\/20[\s\S]{0,240}\{[^}]*error[^}]*\}/g,
+  /text-red-300[\s\S]{0,160}\{(?:error|resolved\.error)(?:\s|\||\}|\?)/g,
+  /font-medium["']?[^>]*>API Error</g,
+  />API Error<\/p>/g,
+];
+const SITE_LOOKBACK = 400;
+const HANDLER_RE =
+  /\b(?:PickOneOrFallback|PickOneTenantNotice|isPickOneTenantError|UiError|CardError|BuilderError|Mikes360Error|Mikes360PickOneTenant)\b/;
 
 function walk(dir: string, out: string[]) {
   let entries;
@@ -60,17 +84,33 @@ function stripComments(src: string) {
   return src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-function hasPickOneHandler(src: string) {
-  return (
-    /\bPickOneOrFallback\b/.test(src) ||
-    /\bPickOneTenantNotice\b/.test(src) ||
-    /\bisPickOneTenantError\b/.test(src) ||
-    /\bUiError\b/.test(src) ||
-    /\bCardError\b/.test(src) ||
-    /\bBuilderError\b/.test(src) ||
-    /\bMikes360Error\b/.test(src) ||
-    /\bMikes360PickOneTenant\b/.test(src)
-  );
+function lineAt(src: string, index: number) {
+  let line = 1;
+  for (let i = 0; i < index && i < src.length; i++) {
+    if (src.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+function findRawBoxSites(src: string) {
+  const sites: { index: number; line: number }[] = [];
+  const seen = new Set<number>();
+  for (let r = 0; r < RAW_BOX_RES.length; r++) {
+    const re = new RegExp(RAW_BOX_RES[r].source, "g");
+    let m;
+    while ((m = re.exec(src))) {
+      const index = m.index;
+      if (seen.has(index)) continue;
+      seen.add(index);
+      sites.push({ index: index, line: lineAt(src, index) });
+    }
+  }
+  return sites;
+}
+
+function siteHandled(src: string, index: number) {
+  const before = src.slice(Math.max(0, index - SITE_LOOKBACK), index);
+  return HANDLER_RE.test(before);
 }
 
 test("shared page error helpers map Pick one tenant to the friendly notice", function () {
@@ -90,7 +130,7 @@ test("shared page error helpers map Pick one tenant to the friendly notice", fun
   assert.match(constants, /pickOneTenantResponseBody/);
 });
 
-test("pages do not render a raw API Error box for Pick one tenant", function () {
+test("each raw error box is wrapped or guarded for Pick one tenant", function () {
   const files: string[] = [];
   walk(join(ROOT, "app"), files);
   const offenders: string[] = [];
@@ -100,15 +140,47 @@ test("pages do not render a raw API Error box for Pick one tenant", function () 
     if (rel.endsWith(".test.ts") || rel.endsWith(".test.tsx")) continue;
     if (RAW_BOX_OWNERS.indexOf(rel) >= 0) continue;
     const src = readFileSync(files[i], "utf8");
-    const rawHeading = /font-medium["']?[^>]*>API Error</.test(src) || />API Error<\/p>/.test(src);
-    const rawBox = /bg-red-900\/20[\s\S]{0,240}\{[^}]*error[^}]*\}/i.test(src);
-    if ((rawHeading || rawBox) && !hasPickOneHandler(src)) {
-      offenders.push(rel);
-    } else if (rawHeading && !hasPickOneHandler(src)) {
-      offenders.push(rel);
+    const sites = findRawBoxSites(src);
+    for (let s = 0; s < sites.length; s++) {
+      if (!siteHandled(src, sites[s].index)) {
+        offenders.push(rel + ":" + sites[s].line);
+      }
     }
   }
-  assert.deepEqual(offenders, [], "raw API Error boxes must go through UiError / PickOneOrFallback:\n" + offenders.join("\n"));
+  assert.deepEqual(
+    offenders,
+    [],
+    "each raw error box must sit behind UiError / PickOneOrFallback / isPickOneTenantError:\n" +
+      offenders.join("\n")
+  );
+});
+
+test("UiError and PickOneOrFallback render the notice only for Pick one tenant", function () {
+  const pick = renderToStaticMarkup(createElement(UiError, { error: PICK_ONE_TENANT }));
+  assert.match(pick, /data-testid="pick-one-tenant"/);
+  assert.doesNotMatch(pick, /API Error/);
+
+  const server = renderToStaticMarkup(createElement(UiError, { error: "Internal Server Error" }));
+  assert.match(server, /API Error/);
+  assert.doesNotMatch(server, /data-testid="pick-one-tenant"/);
+
+  const empty = renderToStaticMarkup(
+    createElement(PickOneOrFallback, {
+      error: "",
+      fallback: createElement("div", { className: "ui-error" }, "fallback-empty"),
+    })
+  );
+  assert.match(empty, /fallback-empty/);
+  assert.doesNotMatch(empty, /data-testid="pick-one-tenant"/);
+
+  const missing = renderToStaticMarkup(
+    createElement(PickOneOrFallback, {
+      error: null,
+      fallback: createElement("div", { className: "ui-error" }, "fallback-null"),
+    })
+  );
+  assert.match(missing, /fallback-null/);
+  assert.doesNotMatch(missing, /data-testid="pick-one-tenant"/);
 });
 
 test("APIs that say Pick one tenant must use the standard PICK_ONE_TENANT code", function () {

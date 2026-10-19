@@ -1,3 +1,4 @@
+import React from "react";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 export function UiLoading({ label = "Loading" }: { label?: string }) {

@@ -387,7 +387,9 @@ export default function InvoiceVariancePage() {
       </div>
 
       {error ? (
-        <UiError error={error} />
+        <div className="mb-6">
+          <UiError error={error} />
+        </div>
       ) : null}
 
       <ChartContainer title={by === "customer" ? "Variance by customer" : "Variance by salesman"} loading={false}>
