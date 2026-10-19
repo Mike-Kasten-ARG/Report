@@ -96,7 +96,10 @@ function assertGenericFailure(result: unknown, username: string, password: strin
   assert.doesNotMatch(raw, /crypt/i);
   assert.equal(raw.indexOf(username), -1);
   assert.equal(raw.indexOf(password), -1);
-  assert.doesNotMatch(raw, /not_found|bad_password|AUTH_DB|AUTH_MAP|AUTH_CRYPT|NO_MEMBERSHIPS|inactive/);
+  assert.doesNotMatch(
+    raw,
+    /not_found|bad_password|AUTH_DB|AUTH_MAP|AUTH_CRYPT|AUTH_SALESMAN_SCOPE|NO_MEMBERSHIPS|inactive/
+  );
 }
 
 function assertLogsSafe(password: string) {
@@ -198,6 +201,22 @@ test("unexpected exceptions return the generic failure and leak nothing", async 
   assertLogsSafe(password);
   assert.doesNotMatch(JSON.stringify(result), /ECONNRESET/);
   assert.match(logs.map(function (a) { return a.map(String).join(" "); }).join("\n"), /ECONNRESET/);
+});
+
+test("salesman-scope sign-in block returns the generic failure and leaks nothing", async function () {
+  captureErrors();
+  const username = "iris-scope";
+  const password = "secret-pass-8b";
+  probeBox.impl = async function () {
+    return { error: null, user: { id: "u1b", username: username } };
+  };
+  signInBox.impl = async function () {
+    throw new Error("AUTH_SALESMAN_SCOPE");
+  };
+  const result = await loginAction(username, password);
+  assertGenericFailure(result, username, password);
+  assertLogsSafe(password);
+  assert.match(logs.map(function (a) { return a.map(String).join(" "); }).join("\n"), /AUTH_SALESMAN_SCOPE/);
 });
 
 test("NO_MEMBERSHIPS returns the generic failure and leaks nothing", async function () {
