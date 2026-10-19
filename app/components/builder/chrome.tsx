@@ -1,6 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
+import PickOneTenantNotice from "../PickOneTenantNotice";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { UiEmpty } from "../UiStates";
 
 export const builderPrimaryBtn = "ui-btn-primary disabled:cursor-not-allowed disabled:opacity-50";
@@ -48,6 +50,9 @@ export function BuilderError({
   message: string;
   onRetry?: () => void;
 }) {
+  if (isPickOneTenantError(message)) {
+    return <PickOneTenantNotice />;
+  }
   return (
     <div role="alert" className="ui-error mb-6 text-sm text-red-200">
       <p>{message}</p>

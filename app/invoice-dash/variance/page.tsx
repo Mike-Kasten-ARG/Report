@@ -28,6 +28,7 @@ import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { formatMoney } from "../../lib/format/display";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 function compactMoney(n: number) {
   return formatMoney(n, { compact: true, empty: "$0" });
@@ -386,9 +387,8 @@ export default function InvoiceVariancePage() {
       </div>
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <div className="mb-6">
+          <UiError error={error} />
         </div>
       ) : null}
 

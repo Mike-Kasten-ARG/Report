@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { COPY } from "../../lib/copy/format";
-import { PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import Icon from "../icons/Icon";
+import PickOneTenantNotice from "../PickOneTenantNotice";
 import CardShell from "./CardShell";
 
 export type CardErrorProps = {
@@ -18,6 +19,9 @@ export default function CardError({
   error,
   className,
 }: CardErrorProps) {
+  if (isPickOneTenantError(error)) {
+    return <PickOneTenantNotice />;
+  }
   return (
     <CardShell tone="alert" kicker={kicker} title={title} className={className}>
       <div className="flex items-start gap-3">
@@ -25,19 +29,8 @@ export default function CardError({
           <Icon name="triangle-alert" size={20} />
         </span>
         <div>
-          {error === PICK_ONE_TENANT ? (
-            <>
-              <p className="text-sm font-medium text-alert-critical">{PICK_ONE_TENANT}</p>
-              <p className="mt-1 text-sm leading-relaxed text-commentary">
-                Choose one company in the tenant picker to continue. Combined view is not available here yet.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm font-medium text-alert-critical">This card could not load.</p>
-              <p className="mt-1 text-sm leading-relaxed text-commentary">{error}</p>
-            </>
-          )}
+          <p className="text-sm font-medium text-alert-critical">This card could not load.</p>
+          <p className="mt-1 text-sm leading-relaxed text-commentary">{error}</p>
         </div>
       </div>
     </CardShell>

@@ -19,6 +19,7 @@ import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
+import { UiError } from "../../components/UiStates";
 
 function money(n: unknown) {
   return formatMoneyExact(n, "signed", "$0.00");
@@ -316,10 +317,7 @@ export default function InvoiceMarginLeakPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Margin leak</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 

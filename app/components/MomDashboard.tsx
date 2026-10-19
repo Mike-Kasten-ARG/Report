@@ -20,6 +20,7 @@ import { LocalTimestamp } from "./LocalTimestamp";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const SELECT_CLASS =
@@ -187,9 +188,16 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
       </div>
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-6">
-          <p className="text-red-400 font-medium">MoM error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <div className="mb-6">
+          <PickOneOrFallback
+            error={error}
+            fallback={
+              <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+                <p className="text-red-400 font-medium">MoM error</p>
+                <p className="text-red-300 text-sm mt-1">{error}</p>
+              </div>
+            }
+          />
         </div>
       ) : null}
 

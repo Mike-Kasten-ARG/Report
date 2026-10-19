@@ -7,6 +7,7 @@ import Drillable from "../../components/Drillable";
 import { withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 export default function ShipVia() {
   const { year, month, suffix } = useInvoiceQuery();
@@ -42,10 +43,7 @@ export default function ShipVia() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Ship Via Breakdown</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 

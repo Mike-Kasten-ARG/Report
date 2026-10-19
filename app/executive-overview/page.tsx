@@ -36,7 +36,7 @@ import {
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { briefSectionReady, briefSectionState } from "../lib/briefReadiness";
 import { briefYtdVsLytdPct, filterBriefExceptions } from "../lib/briefSalesGrade";
-import { PICK_ONE_TENANT } from "../lib/tenantScopeConstants";
+import PickOneTenantNotice from "../components/PickOneTenantNotice";
 import { useBriefLoad } from "../lib/useBriefLoad";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
@@ -260,10 +260,11 @@ export default function ExecutiveOverviewPage() {
   const pickOne = data && data.unconvertedCombined;
   const arPickOne = !!(pickOne && pickOne.ar);
   const forecastsPickOne = !!(pickOne && pickOne.forecasts);
+  const someTilesNeedTenant = !!(arPickOne || forecastsPickOne);
   const forecastsReady =
     !forecastsPickOne && forecastsState === "ready" && Array.isArray(data?.predictionGroups) && data.predictionGroups.length;
   const showForecastSkeleton = !forecastsPickOne && forecastsState === "pending" && (filling || loading || !data);
-  const showForecastUnavailable = forecastsPickOne || forecastsState === "unavailable" || forecastsState === "error";
+  const showForecastUnavailable = !forecastsPickOne && (forecastsState === "unavailable" || forecastsState === "error");
 
   return (
     <div>
@@ -303,6 +304,11 @@ export default function ExecutiveOverviewPage() {
       />
 
       {error && !data ? <UiError title="" error={error} /> : null}
+      {someTilesNeedTenant ? (
+        <div className="mb-6">
+          <PickOneTenantNotice heading="Some tiles need one tenant" testId="pick-one-tenant-tiles" />
+        </div>
+      ) : null}
 
       <div className="card-shell card-shell-commentary mb-6">
         <div className="p-6">
@@ -514,9 +520,16 @@ export default function ExecutiveOverviewPage() {
             status="Loading forecasts…"
           />
         </div>
+      ) : forecastsPickOne ? (
+        <div className="card-shell card-shell-forecast mb-8">
+          <div className="p-5">
+            <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
+            <p className="text-sm text-m-text-muted">Single tenant only</p>
+          </div>
+        </div>
       ) : showForecastUnavailable ? (
         <div className="mb-8">
-          <CardError kicker={COPY.forecasts} error={forecastsPickOne ? PICK_ONE_TENANT : COPY.unavailableForecasts} />
+          <CardError kicker={COPY.forecasts} error={COPY.unavailableForecasts} />
         </div>
       ) : null}
 
@@ -534,10 +547,10 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
           <KPICard
             title="Current AR"
-            value={arPickOne ? PICK_ONE_TENANT : compactMoney(data?.ar || 0)}
+            value={arPickOne ? "—" : compactMoney(data?.ar || 0)}
             subtitle={
               arPickOne
-                ? PICK_ONE_TENANT
+                ? "Single tenant only"
                 : arOverdueState === "error"
                   ? COPY.unavailableOverdue
                   : arOverdueReady
@@ -564,8 +577,8 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
           <KPICard
             title="AR + Inv − AP"
-            value={arPickOne ? PICK_ONE_TENANT : compactMoney(data?.workingCapital || 0)}
-            subtitle={arPickOne ? PICK_ONE_TENANT : "Rough working capital from the three ledgers"}
+            value={arPickOne ? "—" : compactMoney(data?.workingCapital || 0)}
+            subtitle={arPickOne ? "Single tenant only" : "Rough working capital from the three ledgers"}
             tone="secondary"
           />
         </BriefKpiDrill>
