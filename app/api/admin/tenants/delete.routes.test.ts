@@ -32,7 +32,7 @@ test("non-master Delete tenant is 403", async function () {
 
 test("unauthenticated Delete tenant is 401", async function () {
   setSessionAuthForTests(async function () {
-    return { user: null };
+    return { user: undefined };
   });
   const res = await DELETE(
     new Request("http://local.test/api/admin/tenants/ss", {

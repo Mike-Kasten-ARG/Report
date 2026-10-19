@@ -195,7 +195,10 @@ function createSql() {
     const text = parts.join(" ");
     return Promise.resolve(handleSql(text, values));
   };
-  (sql as { transaction: (queries: unknown[]) => Promise<unknown[]> }).transaction = async function (queries) {
+  const tagged = sql as unknown as {
+    transaction: (queries: unknown[]) => Promise<unknown[]>;
+  };
+  tagged.transaction = async function (queries) {
     const out: unknown[] = [];
     for (let i = 0; i < queries.length; i++) out.push(await queries[i]);
     return out;
