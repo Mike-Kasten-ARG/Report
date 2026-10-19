@@ -168,9 +168,9 @@ export function seasonWindow(year: number | null, month: number | null, now = ne
       seasonName +
       ". This season is " +
       thisSeason +
-      ", and the month is closed. A pattern is a customer or product with merchandise sales in both " +
+      ", and the month is closed. These are the misses: customers and products that had merchandise sales in both " +
       patternLabels +
-      ". Predicted means that pattern did not invoice in " +
+      " and did not invoice in " +
       thisSeason +
       ".";
   } else if (status === "open") {
@@ -181,11 +181,11 @@ export function seasonWindow(year: number | null, month: number | null, now = ne
       thisSeason +
       ", open through the " +
       ordinal(throughDay) +
-      ". A pattern is a customer or product with merchandise sales in both " +
+      ". These are the misses: customers and products that had merchandise sales in both " +
       patternLabels +
       " (" +
       daySpan +
-      " in each year). Predicted means that pattern has no invoice yet in this " +
+      " in each year) and have no invoice in this " +
       seasonName +
       ".";
   }
