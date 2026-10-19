@@ -12,8 +12,8 @@ import {
 import {
   classifyGroup,
   periodsFromGlBalanceRows,
+  periodsForCombinedView,
   pickPreferredReport,
-  sumGlPeriodsByAccount,
   type GlBalanceSourceRow,
   type GlPeriod,
 } from "./glLib";
@@ -388,13 +388,80 @@ function src(
   };
 }
 
-function cashFlowAndPlNi(rows: GlBalanceSourceRow[], sumCombined?: boolean) {
+function cashFlowAndPlNi(rows: GlBalanceSourceRow[], mode: "single" | "combined" = "single") {
   let periods = periodsFromGlBalanceRows(rows, 2026, 2).periods;
-  if (sumCombined) periods = sumGlPeriodsByAccount(periods);
+  periods = periodsForCombinedView(periods, mode);
   const pl = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
   const cf = buildCashFlowStatement(periods, 2026, 9);
   assert.ok(cf);
-  return { pl: round2(pl.recon.netIncome), cf: round2(cf!.netIncome) };
+  return { pl: round2(pl.recon.netIncome), cf: round2(cf!.netIncome), stmt: cf! };
+}
+
+function codesOn(stmt: NonNullable<ReturnType<typeof buildCashFlowStatement>>, id: string): string[] {
+  const line = lineById(stmt, id);
+  const out: string[] = [];
+  const groups = line && line.groups ? line.groups : [];
+  for (let i = 0; i < groups.length; i++) out.push(groups[i].code);
+  const accounts = line && line.accounts ? line.accounts : [];
+  for (let i = 0; i < accounts.length; i++) out.push(accounts[i].groupCode);
+  return out;
+}
+
+/** Real loadGlPeriods rows: P&L + IS catch-all + TB copies + BS CURASTS/CURLIA. */
+function scopedTenantRows(
+  tenantId: string,
+  reports: string,
+  pl: { rev: number; cos: number; labexp: number },
+  bs: { cash: number; ar: number; ap: number }
+): GlBalanceSourceRow[] {
+  return [
+    src({ tenantId: tenantId, glNum: "41000000", groupCode: "REV", reports: reports, bals: ytdBals(-pl.rev) }),
+    src({ tenantId: tenantId, glNum: "51000000", groupCode: "COS", reports: reports, bals: ytdBals(pl.cos) }),
+    src({ tenantId: tenantId, glNum: "61000000", groupCode: "LABEXP", reports: reports, bals: ytdBals(pl.labexp) }),
+    src({ tenantId: tenantId, glNum: "62000000", groupCode: "OPE", reports: reports, bals: ytdBals(0) }),
+    src({
+      tenantId: tenantId,
+      glNum: "41000000",
+      groupCode: "IS",
+      reports: "Income Statement",
+      bals: ytdBals(-pl.rev),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "41000000",
+      groupCode: "REV",
+      reports: "Trial Balance",
+      bals: ytdBals(-pl.rev * 40),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "10000000",
+      groupCode: "CURASTS",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.cash),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "11000000",
+      groupCode: "CURASTS",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.ar),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "20000000",
+      groupCode: "CURLIA",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.ap),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "10000000",
+      groupCode: "CURASTS",
+      reports: "Trial Balance",
+      bals: ytdBals(bs.cash * 40),
+    }),
+  ];
 }
 
 test("cross-tenant group reports must not pick Balance Sheet for REV", function () {
@@ -418,7 +485,7 @@ test("combined CPG+BF cash-flow NI equals P&L NI when each tenant keeps its own 
   ];
   const cpgNi = cashFlowAndPlNi(cpg);
   const bfNi = cashFlowAndPlNi(bf);
-  const combined = cashFlowAndPlNi(cpg.concat(bf), true);
+  const combined = cashFlowAndPlNi(cpg.concat(bf), "combined");
   assert.equal(cpgNi.pl, 600);
   assert.equal(cpgNi.cf, cpgNi.pl);
   assert.equal(bfNi.pl, 1200);
@@ -426,6 +493,43 @@ test("combined CPG+BF cash-flow NI equals P&L NI when each tenant keeps its own 
   assert.equal(combined.pl, 1800);
   assert.equal(combined.cf, combined.pl);
   assert.equal(combined.cf, round2(cpgNi.cf + bfNi.cf));
+});
+
+test("scoped TB/BS rows do not steal P&L NI on single-tenant or combined cash flow", function () {
+  assert.equal(cashFlowRole("REV", "IS"), "income");
+  assert.equal(cashFlowRole("LABEXP", "IS"), "income");
+  assert.equal(cashFlowRole("OPE", "IS"), "income");
+  assert.equal(cashFlowRole("REV", "BS"), "income");
+  const cpg = scopedTenantRows(
+    "cpg",
+    "P&L Statement",
+    { rev: 900, cos: 300, labexp: 0 },
+    { cash: 500000, ar: 250000, ap: 180000 }
+  );
+  const bf = scopedTenantRows(
+    "bf",
+    "Income Statement",
+    { rev: 1800, cos: 600, labexp: 0 },
+    { cash: 800000, ar: 400000, ap: 220000 }
+  );
+  const cpgNi = cashFlowAndPlNi(cpg, "single");
+  const bfNi = cashFlowAndPlNi(bf, "single");
+  const combined = cashFlowAndPlNi(cpg.concat(bf), "combined");
+  assert.equal(cpgNi.pl, 600);
+  assert.equal(cpgNi.cf, cpgNi.pl);
+  assert.equal(bfNi.pl, 1200);
+  assert.equal(bfNi.cf, bfNi.pl);
+  assert.equal(combined.pl, 1800);
+  assert.equal(combined.cf, combined.pl);
+  assert.equal(combined.cf, round2(cpgNi.cf + bfNi.cf));
+  function revStaysOnNi(got: ReturnType<typeof cashFlowAndPlNi>) {
+    assert.ok(codesOn(got.stmt, "ni").indexOf("REV") >= 0);
+    assert.equal(codesOn(got.stmt, "op_asset_other").indexOf("REV"), -1);
+    assert.equal(lineById(got.stmt, "ni") && round2(lineById(got.stmt, "ni")!.amount), got.cf);
+  }
+  revStaysOnNi(cpgNi);
+  revStaysOnNi(bfNi);
+  revStaysOnNi(combined);
 });
 
 test("filing REV as Balance Sheet (the combined group-join collision) makes CF NI diverge from P&L", function () {
