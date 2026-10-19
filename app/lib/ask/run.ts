@@ -30,6 +30,9 @@ import {
   sanitizeAskLinkList,
 } from "./display";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
+import type { SessionTenant } from "../auth/sessionTenant";
+import { bindRequestTenantScope } from "../auth/tenantRequestScope";
+import type { TenantScope } from "../tenant-scope";
 import {
   applyDemoOverlay,
   overlayCustomerName,
@@ -40,12 +43,15 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
+import { defaultAskYear } from "../years";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
 
 export type AskQuestionInput = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: TenantScope;
+  sessionTenant?: SessionTenant | null;
   question: unknown;
   year?: unknown;
   month?: unknown;
@@ -316,6 +322,9 @@ function historyFromBody(value: unknown): AskChatMsg[] {
 }
 
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
+  if (input.tenantScope) {
+    bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
+  }
   const { key: apiKey, url, model } = openaiAskConfig(input.request);
   if (!apiKey) {
     return {
@@ -339,10 +348,16 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       })
     : null;
 
-  const year = strOrAll(input.year);
+  const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
   const salesmanScope = input.salesmanScope;
-  const salesman = scopedSalesmanFilterValue(input.salesman, salesmanScope);
+  const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();
+  const salesman =
+    input.tenantScope && input.tenantScope.mode === "combined"
+      ? salesmanRaw && salesmanRaw.toLowerCase() !== "all"
+        ? salesmanRaw
+        : "all"
+      : scopedSalesmanFilterValue(input.salesman, salesmanScope);
   const branch = strOrAll(input.branch);
   const productLine = strOrAll(input.productLine);
   const priceGroup = strOrAll(input.priceGroup);
@@ -355,6 +370,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
+    tenantScope: input.tenantScope,
     tenantId: input.tenantId != null ? String(input.tenantId) : "",
     year: year,
     month: month,

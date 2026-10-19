@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantScope } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 import { executiveOverviewLoadMode, loadExecutiveOverview } from "../../lib/executiveOverview";
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       isMaster: scoped.tenant ? scoped.tenant.isMaster : true,
       mode: mode,
       skipNarrative: skipNarrative,
-      salesmanScope: (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      salesmanScope: querySalesmanScope(scope),
     });
     return demoJson(payload);
   } catch (e: any) {

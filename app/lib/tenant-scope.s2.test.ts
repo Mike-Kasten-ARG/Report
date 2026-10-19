@@ -47,7 +47,7 @@ test("Master tenant switch rewrites URL tenant keys and builder label follows sc
   assert.doesNotMatch(switcher, /params\.set\(TENANT_QUERY_PARAM/);
   assert.match(switcher, /switchSessionTenant/);
   assert.match(switcher, /applyTenantToSearchParams\(params, switched\.urlTenant\)/);
-  assert.match(helper, /urlTenant: opts\.isMaster \? "" : tenantId/);
+  assert.match(helper, /urlTenant: opts\.isMaster \|\| isAll \? "" : tenantId/);
   assert.match(switcher, /isMaster\s*\n\s*\? currentTenantId/);
   assert.match(picker, /useSelectedTenantId/);
   assert.match(picker, /tenantLabelFromSession/);

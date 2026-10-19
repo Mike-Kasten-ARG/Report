@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { getSql } from "./db";
-import type { TenantScope } from "./tenant-scope";
-import { nteScopeFrag, requireTenantScope, scopedSql } from "./scope-sql";
+import { querySalesmanScope, type TenantScope } from "./tenant-scope";
+import { nteScopeFrag, nteTenantFrag, requireTenantScope, scopedSql } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import {
   buildExecutiveExceptions,
@@ -126,7 +126,7 @@ async function loadOpsSignals(
     INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND ${nteScopeFrag("h", tenantScopeResolved)}
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteScopeFrag("d", tenantScopeResolved)}
+        AND ${nteTenantFrag("d", tenantScopeResolved)}
         AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${kpiStart}::date
       AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')
@@ -324,7 +324,7 @@ async function loadCoreLedger(opts: {
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND ${nteScopeFrag("ddim", tenantScope)}
+            AND ${nteTenantFrag("ddim", tenantScope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -350,7 +350,7 @@ async function loadCoreLedger(opts: {
         END), 0) as ap_overdue
       FROM public.nte_accounting_open_ap ap
       WHERE 1=1
-        AND ${nteScopeFrag("ap", tenantScope)}
+        AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
@@ -366,7 +366,7 @@ async function loadCoreLedger(opts: {
       ), 0) as inv_value
       FROM public.nte_inventory_value v
       WHERE 1=1
-        AND ${nteScopeFrag("v", tenantScope)}
+        AND ${nteTenantFrag("v", tenantScope)}
     `,
   ]);
   const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
@@ -455,7 +455,7 @@ export async function loadBriefMonthScoreWindows(opts: {
         WHERE ddim."INVOICE#" = h.invoice_num
         AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-          AND ${nteScopeFrag("ddim", tenantScope)}
+          AND ${nteTenantFrag("ddim", tenantScope)}
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       ))
@@ -502,11 +502,13 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const tenantScope = requireTenantScope(opts.scope);
   const mode: ExecutiveOverviewLoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
   const skipNarrative = !!opts.skipNarrative;
+  const salesmanScope = querySalesmanScope(tenantScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
-    opts.salesmanScope,
-    companyTag
+    salesmanScope,
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const monthWindows = trailingScoreWindows(year, month, new Date(), false);
@@ -530,13 +532,14 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   if (mode === "core") {
     return loadExecutiveOverviewCore({
       request: request,
       companyTag: companyTag,
       scope: tenantScope,
-      salesmanScope: opts.salesmanScope,
+      salesmanScope: salesmanScope,
     });
   }
 
@@ -578,7 +581,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     : Promise.resolve(null);
 
   const opsP = needSlices
-    ? loadOpsSignals(request, companyTag, opts.salesmanScope, tenantScope).catch(function () {
+    ? loadOpsSignals(request, companyTag, salesmanScope, tenantScope).catch(function () {
         return EMPTY_OPS;
       })
     : Promise.resolve(EMPTY_OPS);

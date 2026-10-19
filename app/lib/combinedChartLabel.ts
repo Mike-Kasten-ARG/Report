@@ -1,0 +1,105 @@
+/**
+ * Combined-mode chart labels and tenant colors. API rows already carry
+ * tenant/tenantTag; single-tenant mode omits those fields so labels and
+ * fills stay unchanged.
+ */
+
+function str(value: unknown): string {
+  return String(value == null ? "" : value).trim();
+}
+
+/** Stable fills keyed by tenant tag — not by bar order. */
+export const TENANT_CHART_COLORS: Record<string, string> = {
+  cpg: "#2563eb",
+  bf: "#d97706",
+};
+
+const TENANT_CHART_FALLBACK = ["#7c3aed", "#059669", "#db2777", "#0891b2"];
+
+export type TenantChartLegendItem = {
+  tag: string;
+  label: string;
+  color: string;
+};
+
+function fallbackTenantColor(tag: string): string {
+  let hash = 0;
+  for (let i = 0; i < tag.length; i++) {
+    hash = (hash * 31 + tag.charCodeAt(i)) >>> 0;
+  }
+  return TENANT_CHART_FALLBACK[hash % TENANT_CHART_FALLBACK.length];
+}
+
+export function tenantChartColor(tag: unknown): string | null {
+  const raw = str(tag).toLowerCase();
+  if (!raw) return null;
+  if (TENANT_CHART_COLORS[raw]) return TENANT_CHART_COLORS[raw];
+  return fallbackTenantColor(raw);
+}
+
+export function combinedChartFill(
+  row: { tenantTag?: unknown; tenant?: unknown } | null | undefined,
+  fallback: string
+): string {
+  return tenantChartColor(row && (row.tenantTag || row.tenant)) || fallback;
+}
+
+export function tenantChartLegendItems(
+  rows: Array<{ tenantTag?: unknown; tenant?: unknown } | null | undefined> | null | undefined
+): TenantChartLegendItem[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const seen: Record<string, boolean> = {};
+  const out: TenantChartLegendItem[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const tag = str(list[i] && (list[i]!.tenantTag || list[i]!.tenant)).toLowerCase();
+    if (!tag || seen[tag]) continue;
+    const color = tenantChartColor(tag);
+    if (!color) continue;
+    seen[tag] = true;
+    out.push({ tag: tag, label: tag.toUpperCase(), color: color });
+  }
+  out.sort(function (a, b) {
+    return a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0;
+  });
+  return out;
+}
+
+export function combinedChartLabel(
+  row: { tenantTag?: unknown; tenant?: unknown } | null | undefined,
+  base: string
+): string {
+  const tag = str(row && row.tenantTag);
+  const body = str(base);
+  if (!tag) return body;
+  return tag.toUpperCase() + " · " + body;
+}
+
+export function combinedCustomerChartLabel(row: {
+  tenantTag?: unknown;
+  cust?: unknown;
+  name?: unknown;
+} | null | undefined): string {
+  const cust = str(row && row.cust);
+  const name = str(row && row.name);
+  const tag = str(row && row.tenantTag);
+  if (!tag) return name || cust || "Unknown";
+  const base = cust && name && name !== cust && name.indexOf(cust) !== 0 ? cust + " " + name : name || cust || "Unknown";
+  return combinedChartLabel(row, base);
+}
+
+export function combinedProductChartLabel(row: {
+  tenantTag?: unknown;
+  product?: unknown;
+} | null | undefined): string {
+  return combinedChartLabel(row, str(row && row.product) || "Unknown");
+}
+
+export function combinedSalesmanChartLabel(row: {
+  tenantTag?: unknown;
+  salesman?: unknown;
+  label?: unknown;
+  name?: unknown;
+} | null | undefined): string {
+  const base = str(row && (row.salesman != null ? row.salesman : row.label != null ? row.label : row.name)) || "Unknown";
+  return combinedChartLabel(row, base);
+}

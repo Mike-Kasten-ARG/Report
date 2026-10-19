@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
-import { attachTenantFields, nteScopeFrag, scopedSql } from "../../../lib/scope-sql";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
-    const parsed = await parseYearMonthForApi(request, undefined, (scoped.tenant ? scoped.tenant.salesmanScope : undefined), scope.primary.tag);
+    const parsed = await parseYearMonthForApi(request, undefined, querySalesmanScope(scope), scope.primary.tag, scope);
     const compare = parseFreightCompare(searchParams.get("compare"));
     const windows = freightDashWindows(compare, parsed.year, parsed.month);
     const sql = scopedSql(getSql() as any);
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
             WHERE ddim."INVOICE#" = h.invoice_num
             AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
             AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-              AND ${nteScopeFrag("ddim", scope)}
+              AND ${nteTenantFrag("ddim", scope)}
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
@@ -118,7 +118,7 @@ export async function GET(request: Request) {
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND ${nteScopeFrag("ddim", scope)}
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -161,7 +161,7 @@ export async function GET(request: Request) {
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND ${nteScopeFrag("ddim", scope)}
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -201,7 +201,7 @@ export async function GET(request: Request) {
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND ${nteScopeFrag("ddim", scope)}
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))

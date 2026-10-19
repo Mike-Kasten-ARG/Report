@@ -15,6 +15,21 @@ export type SelectableMembership = {
   companyTag?: string | null;
 };
 
+type MembershipsReader = (userId: string) => Promise<SelectableMembership[]>;
+let membershipsReaderForTests: MembershipsReader | null = null;
+
+export function setSelectTenantMembershipsForTests(reader: MembershipsReader | null) {
+  membershipsReaderForTests = reader;
+}
+
+export async function loadSelectTenantMemberships(
+  userId: string,
+  fallback: (userId: string) => Promise<SelectableMembership[]>
+): Promise<SelectableMembership[]> {
+  if (membershipsReaderForTests) return membershipsReaderForTests(userId);
+  return fallback(userId);
+}
+
 export type SelectTenantOk = {
   ok: true;
   tenantSelection: string;
@@ -177,19 +192,12 @@ export async function switchSessionTenant(opts: {
   if (!nextId) {
     return { ok: false, error: FORBIDDEN_TENANT, status: 403 };
   }
-  if (nextId.toLowerCase() === ALL_TENANTS_SELECTION) {
-    return {
-      ok: true,
-      tenantId: "",
-      tenantSelection: ALL_TENANTS_SELECTION,
-      urlTenant: "",
-    };
-  }
+  const isAll = nextId.toLowerCase() === ALL_TENANTS_SELECTION;
   const fetchFn = opts.fetchImpl || fetch;
   const res = await fetchFn(SELECT_TENANT_API_PATH, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ tenantSelection: nextId }),
+    body: JSON.stringify({ tenantSelection: isAll ? ALL_TENANTS_SELECTION : nextId }),
   });
   const payload = (await res.json().catch(function () {
     return {};
@@ -201,13 +209,15 @@ export async function switchSessionTenant(opts: {
       status: res.status || 403,
     };
   }
-  const tenantId = str(payload && payload.tenantId) || nextId;
-  const tenantSelection = str(payload && payload.tenantSelection) || nextId;
+  const tenantId = isAll ? "" : (str(payload && payload.tenantId) || nextId);
+  const tenantSelection = isAll
+    ? ALL_TENANTS_SELECTION
+    : str(payload && payload.tenantSelection) || nextId;
   await opts.updateSession({ tenantId: tenantId, tenantSelection: tenantSelection });
   return {
     ok: true,
     tenantId: tenantId,
     tenantSelection: tenantSelection,
-    urlTenant: opts.isMaster ? "" : tenantId,
+    urlTenant: opts.isMaster || isAll ? "" : tenantId,
   };
 }

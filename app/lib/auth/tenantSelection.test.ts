@@ -175,18 +175,39 @@ test("switchSessionTenant POSTs select-tenant then updates session before return
   );
 
   calls.length = 0;
+  const allFetch = async function (url: string | URL | Request, init?: RequestInit) {
+    calls.push({ type: "fetch" });
+    assert.equal(String(url), SELECT_TENANT_API_PATH);
+    assert.equal(JSON.parse(String(init && init.body)).tenantSelection, "all");
+    return {
+      ok: true,
+      status: 200,
+      json: async function () {
+        return { tenantId: null, tenantSelection: "all" };
+      },
+    } as Response;
+  };
+  const allUpdate = async function (payload: { tenantId: string; tenantSelection: string }) {
+    calls.push({ type: "update" });
+    assert.deepEqual(payload, { tenantId: "", tenantSelection: "all" });
+  };
   const all = await switchSessionTenant({
     nextId: "all",
     isMaster: false,
-    updateSession: updateSession,
-    fetchImpl: fetchImpl as typeof fetch,
+    updateSession: allUpdate,
+    fetchImpl: allFetch as typeof fetch,
   });
   assert.equal(all.ok, true);
   if (all.ok) {
     assert.equal(all.urlTenant, "");
     assert.equal(all.tenantSelection, "all");
   }
-  assert.equal(calls.length, 0, "all does not POST or update");
+  assert.deepEqual(
+    calls.map(function (c) {
+      return c.type;
+    }),
+    ["fetch", "update"]
+  );
 });
 
 test("jwt update ignores tenantSelection that is not all or a membership uuid", function () {

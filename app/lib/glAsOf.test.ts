@@ -193,12 +193,15 @@ test("YTD vs prior year does not mix future months into actuals", function () {
 test("GL overview and ratios stay on the scoped tenant path and never ALTER NTE_*", function () {
   const overview = readFileSync("app/api/gl/overview/route.ts", "utf8");
   const ratios = readFileSync("app/api/gl/ratios/route.ts", "utf8");
+  const cashFlow = readFileSync("app/api/gl/cash-flow/route.ts", "utf8");
   const helper = readFileSync("app/lib/glAsOf.ts", "utf8");
   const model = readFileSync("app/lib/glOverview.ts", "utf8");
   assert.match(overview, /requireGlRead/);
   assert.match(ratios, /requireGlRead/);
-  assert.doesNotMatch(overview + ratios + helper + model, /ALTER\s+TABLE/i);
-  assert.doesNotMatch(overview + ratios + helper + model, /ADD\s+COLUMN/i);
+  assert.match(cashFlow, /requireGlRead/);
+  assert.match(overview + ratios + cashFlow, /alignmentBanner/);
+  assert.doesNotMatch(overview + ratios + cashFlow + helper + model, /ALTER\s+TABLE/i);
+  assert.doesNotMatch(overview + ratios + cashFlow + helper + model, /ADD\s+COLUMN/i);
 });
 
 test("splitGlMonthKeys separates actual trend from future", function () {

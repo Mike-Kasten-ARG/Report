@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { tenantUiLabel } from "../lib/auth/tenantFilter";
+import { tenantUiLabel, uniqueTenantsById } from "../lib/auth/tenantFilter";
 import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -13,6 +13,7 @@ import {
   ALL_TENANTS_SELECTION,
   applyTenantToSearchParams,
 } from "../lib/tenantScopeConstants";
+import { commitLiveSearchParams, hrefFromSearchParams, liveSearchParams } from "../lib/urlSearchMerge";
 import { useTenantFilterValue } from "../lib/useTenantScope";
 
 type TenantOpt = { id: string; name: string; companyTag: string; displayLabel?: string };
@@ -49,7 +50,7 @@ export default function TenantSwitcher({
       })
       .then(function (d) {
         if (cancelled) return;
-        if (d && Array.isArray(d.tenants)) setTenants(d.tenants);
+        if (d && Array.isArray(d.tenants)) setTenants(uniqueTenantsById(d.tenants));
       })
       .catch(function () {});
     return function () {
@@ -67,7 +68,7 @@ export default function TenantSwitcher({
   async function onSwitch(next: string) {
     if (!next || next === selected) return;
     clearAllDashCache();
-    const params = new URLSearchParams(searchParams ? searchParams.toString() : "");
+    const params = liveSearchParams(searchParams);
     const switched = await switchSessionTenant({
       nextId: next,
       isMaster: isMaster,
@@ -75,8 +76,8 @@ export default function TenantSwitcher({
     });
     if (!switched.ok) return;
     applyTenantToSearchParams(params, switched.urlTenant);
-    const qs = params.toString();
-    router.replace(pathname + (qs ? "?" + qs : ""));
+    commitLiveSearchParams(params);
+    router.replace(hrefFromSearchParams(pathname, params));
     router.refresh();
   }
 
@@ -90,7 +91,7 @@ export default function TenantSwitcher({
       title="Switch tenant"
     >
       {showAll ? <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option> : null}
-      {tenants.map(function (t) {
+      {uniqueTenantsById(tenants).map(function (t) {
         const label = demoMode
           ? t.id === currentTenantId
             ? DEMO_COMPANY_NAME

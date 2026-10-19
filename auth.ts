@@ -1,6 +1,9 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
+
+applyPreviewAuthUrl();
 import {
   authenticateUser,
   listMembershipTenants,

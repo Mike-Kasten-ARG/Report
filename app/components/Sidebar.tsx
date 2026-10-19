@@ -32,6 +32,13 @@ import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { clearAllDashCache } from "../lib/format/dashCache";
 import { applyTenantToSearchParams } from "../lib/tenantScopeConstants";
 import { sidebarYears } from "../lib/years";
+import {
+  applySearchParam,
+  commitLiveSearchParams,
+  hrefFromSearchParams,
+  liveSearchParams,
+  syncLiveSearchParams,
+} from "../lib/urlSearchMerge";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
 import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
@@ -69,6 +76,8 @@ export default function Sidebar() {
   const [askPendingPredict, setAskPendingPredict] = useState(false);
   const [askPendingWhyDown, setAskPendingWhyDown] = useState(null);
   const [salesmen, setSalesmen] = useState<string[]>([]);
+  const [salesmanUserTypeFromApi, setSalesmanUserTypeFromApi] = useState<string | null>(null);
+  const [salesmanAssignedFromApi, setSalesmanAssignedFromApi] = useState<string[]>([]);
   const [branches, setBranches] = useState<string[]>([]);
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
@@ -114,46 +123,49 @@ export default function Sidebar() {
     },
     [tenantsLoaded, tenants, sessionTenants, session]
   );
-  const showAllTenants = !isMaster && !(session && session.user && session.user.forceDemo) && tenantOptions.length > 1;
+  const allowedTenantCount =
+    session && session.user && Array.isArray(session.user.allowedTenantIds) ? session.user.allowedTenantIds.length : 0;
+  const showAllTenants =
+    !isMaster &&
+    !(session && session.user && session.user.forceDemo) &&
+    (allowedTenantCount > 1 || tenantOptions.length > 1);
   const selectedFilterTenantId =
     urlTenant && urlTenant.toLowerCase() === "all"
       ? "all"
       : urlTenant
         ? urlTenant
-        : session && session.user && session.user.tenantSelection === "all" && showAllTenants
+        : session && session.user && session.user.tenantSelection === "all"
           ? "all"
           : currentTenantId;
 
+  syncLiveSearchParams(searchParams.toString());
+
   const updateFilter = useCallback(
     (key: string, value: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (value === "all") {
-        params.delete(key);
-      } else {
-        params.set(key, value);
-      }
-      const qs = params.toString();
-      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+      const params = liveSearchParams(searchParams);
+      applySearchParam(params, key, value);
+      commitLiveSearchParams(params);
+      router.replace(hrefFromSearchParams(pathname, params));
     },
     [searchParams, pathname, router]
   );
 
   const updateList = useCallback(
     (key: string, values: string[]) => {
-      const params = new URLSearchParams(searchParams.toString());
+      const params = liveSearchParams(searchParams);
       if (key === "salesman") writeSalesmanSearchParam(params, values);
       else setCsvParam(params, key, values);
       if (key === "productLine") params.delete("line");
-      const qs = params.toString();
-      router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+      commitLiveSearchParams(params);
+      router.replace(hrefFromSearchParams(pathname, params));
     },
     [searchParams, pathname, router]
   );
 
   const clearFilters = useCallback(() => {
-    const params = stripSidebarFilterParams(new URLSearchParams(searchParams.toString()));
-    const qs = params.toString();
-    router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+    const params = stripSidebarFilterParams(liveSearchParams(searchParams));
+    commitLiveSearchParams(params);
+    router.replace(hrefFromSearchParams(pathname, params));
   }, [searchParams, pathname, router]);
 
   const onTenantChange = useCallback(
@@ -162,7 +174,7 @@ export default function Sidebar() {
       if (!nextId || nextId === selectedFilterTenantId || tenantPending) return;
       setTenantPending(true);
       try {
-        const params = new URLSearchParams(searchParams.toString());
+        const params = liveSearchParams(searchParams);
         params.delete("salesman");
         params.delete("branch");
         params.delete("productLine");
@@ -176,8 +188,8 @@ export default function Sidebar() {
         if (!switched.ok) return;
         clearAllDashCache();
         applyTenantToSearchParams(params, switched.urlTenant);
-        const qs = params.toString();
-        router.replace(`${pathname}${qs ? "?" + qs : ""}`);
+        commitLiveSearchParams(params);
+        router.replace(hrefFromSearchParams(pathname, params));
         router.refresh();
       } finally {
         setTenantPending(false);
@@ -305,6 +317,7 @@ export default function Sidebar() {
     const params = new URLSearchParams();
     if (selectedYear !== "all") params.set("year", selectedYear);
     if (selectedMonth !== "all") params.set("month", selectedMonth);
+    if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
     const qs = params.toString();
     const timer = setTimeout(function () {
       fetch(`/api/filters${qs ? `?${qs}` : ""}`)
@@ -315,6 +328,8 @@ export default function Sidebar() {
           setBranches(Array.isArray(d.branches) ? d.branches : []);
           setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
+          setSalesmanUserTypeFromApi(d.salesmanUserType ? String(d.salesmanUserType) : null);
+          setSalesmanAssignedFromApi(Array.isArray(d.salesmanAssignedCodes) ? d.salesmanAssignedCodes : []);
         })
         .catch(() => {});
     }, briefFiltersDeferMs(pathname));
@@ -322,7 +337,7 @@ export default function Sidebar() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [selectedYear, selectedMonth, pathname, currentTenantId]);
+  }, [selectedYear, selectedMonth, pathname, currentTenantId, selectedFilterTenantId]);
 
   return (
     <>
@@ -427,9 +442,9 @@ export default function Sidebar() {
         selectedMonth={selectedMonth}
         selectedSalesman={selectedSalesman}
         selectedSalesmen={selectedSalesmen}
-        salesmanAllLabel={salesmanAllOptionLabel(session && session.user ? session.user.userType : null)}
-        salesmanUserType={session && session.user ? session.user.userType : null}
-        salesmanAssignedCodes={session && session.user ? session.user.slsmanCodes : []}
+        salesmanAllLabel={salesmanAllOptionLabel(salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null))}
+        salesmanUserType={salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null)}
+        salesmanAssignedCodes={salesmanAssignedFromApi.length ? salesmanAssignedFromApi : session && session.user ? session.user.slsmanCodes : []}
         selectedBranch={selectedBranch}
         selectedProductLines={selectedProductLines}
         selectedPriceGroups={selectedPriceGroups}
@@ -590,7 +605,7 @@ export default function Sidebar() {
         ) : null}
         </div>
       </nav>
-      <SidebarAuth collapsed={!showLabels} />
+      <SidebarAuth collapsed={!showLabels} selectedTenantId={selectedFilterTenantId} tenants={tenantOptions} />
     </aside>
     {canAskMike ? (
     <AskMike

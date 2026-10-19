@@ -22,6 +22,7 @@ type Filters = {
   month?: string;
   salesman?: string;
   branch?: string;
+  tenant?: string;
 };
 
 function money(n: number) {
@@ -51,6 +52,7 @@ function querySuffix(filters?: Filters) {
   if (filters && filters.month && filters.month !== "all") params.set("month", filters.month);
   if (filters && filters.salesman && filters.salesman !== "all") params.set("salesman", filters.salesman);
   if (filters && filters.branch && filters.branch !== "all") params.set("branch", filters.branch);
+  if (filters && filters.tenant && filters.tenant !== "all") params.set("tenant", filters.tenant);
   const qs = params.toString();
   return qs ? "?" + qs : "";
 }

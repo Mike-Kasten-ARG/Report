@@ -113,14 +113,20 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
   const scope = fixtureScope("combined", ["bf", "cpg"], { cpg: ["CT"], bf: null });
   const params: unknown[] = [];
   const pred = salesmanPredicateSql("h", scope, params);
-  assert.match(pred, /TRIM\(h\.tenant_id::text\) = \$1 AND TRUE|TRIM\(h\.tenant_id::text\) = \$3 AND TRUE/);
-  assert.match(pred, /slsman/);
-  assert.ok(params.indexOf("cpg") >= 0);
-  assert.ok(params.indexOf("bf") >= 0);
+  assert.match(pred, /EXISTS \(SELECT 1 FROM unnest/);
+  assert.match(pred, /LOWER\(TRIM\(h\.slsman\)\)/);
+  assert.ok(params.some(function (v) {
+    return Array.isArray(v) && v.indexOf("cpg") >= 0;
+  }));
+  assert.ok(params.some(function (v) {
+    return Array.isArray(v) && v.indexOf("bf") >= 0;
+  }));
   const empty = fixtureScope("combined", ["cpg", "bf"], { cpg: [], bf: ["X"] });
   const emptyParams: unknown[] = [];
   const emptyPred = salesmanPredicateSql("h", empty, emptyParams);
-  assert.match(emptyPred, /AND FALSE/);
+  assert.match(emptyPred, /NULLIF\(s\.c, ''\)/);
+  assert.deepEqual(empty.tenantTags, ["bf", "cpg"]);
+  assert.deepEqual(emptyParams[2], ["X", ""]);
   const files = [
     "app/api/kpis/route.ts",
     "app/api/sales/route.ts",
@@ -137,7 +143,12 @@ test("Wave 1 SQL uses ANY(tags) and salesmanPredicateSql fragments", function ()
     assert.match(src, /nteScopeFrag\(/, files[i]);
     assert.match(src, /requireApiTenantScope|requireTenantScope/, files[i]);
     assert.doesNotMatch(src, /scopeFromCompanyTag/, files[i]);
+    assert.match(src, /querySalesmanScope\(/, files[i]);
+    assert.doesNotMatch(src, /nteScopeFrag\(\s*["']d(?:dim)?["']/, files[i]);
   }
+  const kpis = readRepo("app/api/kpis/route.ts");
+  assert.match(kpis, /nteTenantFrag\(\s*["']ddim["']/);
+  assert.match(kpis, /querySalesmanScope\(scope\)/);
 });
 
 test("Wave 1 cacheKey uses sorted tags + per-tenant salesman + demo, not ids alone", function () {
@@ -165,13 +176,15 @@ test("single-tenant scope matches current one-tag filter shape", function () {
   assert.equal(scope.primary.tag, "cpg");
   assert.equal(scope.salesmanByTenant.cpg, null);
   const params: unknown[] = [scope.tenantTags];
-  const sql = nteTenantInSql("h", "$1") + " AND " + salesmanPredicateSql("h", scope, params);
+  const skipped = salesmanPredicateSql("h", scope, params);
+  assert.equal(skipped, "");
+  const sql = nteTenantInSql("h", "$1") + (skipped ? " AND " + skipped : "");
   assert.match(sql, /ANY\(\$1::text\[\]\)/);
-  assert.match(sql, /AND TRUE/);
+  assert.doesNotMatch(sql, /slsman/);
   const forced = fixtureScope("single", ["cpg"], { cpg: ["CT", "H"] }, false);
   const forcedParams: unknown[] = [];
   const forcedSql = salesmanPredicateSql("h", forced, forcedParams);
-  assert.match(forcedSql, /ANY\(\$\d+::text\[\]\)/);
+  assert.match(forcedSql, /string_to_array\(LOWER\(NULLIF\(s\.c, ''\)\), ','\)/);
   const single = kpiFromTotals(SEP.cpg);
   assert.equal(single.invoiceCount, 2233);
   assert.equal(single.totalRevenue, 1441965.78);
@@ -207,7 +220,9 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   assert.equal(captured.length, 1);
   const joined = captured[0].strings.join("?");
   assert.match(joined, /ANY\(\?::text\[\]\)/);
-  assert.match(captured[0].strings.join(""), /AND TRUE/);
+  const frag = nteScopeFrag("h", scope);
+  assert.doesNotMatch(frag.text, /\.slsman/);
+  assert.doesNotMatch(frag.text, /unnest/);
   const parts = captured[0].strings;
   let hasSalesmanSlot = false;
   for (let i = 0; i < parts.length; i++) {
@@ -220,20 +235,18 @@ test("scopedSql splices TenantScope fragments and keeps salesman interpolation s
   }));
 });
 
-test("Ask Mike combined mode must Pick one tenant", async function () {
+test("Ask Mike combined mode uses the gated TenantScope (no Pick one tenant)", function () {
   const combined = fixtureScope("combined", ["bf", "cpg"]);
+  assert.equal(combined.mode, "combined");
   const blocked = requireSingleTenantScope(combined);
   assert.equal(blocked.ok, false);
-  if (!blocked.ok) {
-    assert.equal(blocked.response.status, 400);
-    const body = await blocked.response.json();
-    assert.equal(body.error, PICK_ONE_TENANT);
-  }
   const single = requireSingleTenantScope(fixtureScope("single", ["cpg"]));
   assert.equal(single.ok, true);
   const ask = readRepo("app/api/ask/route.ts");
-  assert.match(ask, /requireSingleTenantScope/);
-  assert.match(ask, /if \(!single\.ok\) return single\.response/);
+  assert.equal(ask.indexOf("requireSingleTenantScope") < 0, true);
+  assert.match(ask, /bindRequestTenantScope/);
+  assert.match(ask, /applySalesmanSelectionToScope/);
+  assert.match(ask, /tenantScope: scope/);
 });
 
 test("Wave 1 combined reports use nteScopeFrag so Combined equals CPG + BF", function () {
@@ -286,7 +299,9 @@ test("combined exec overview leaves AR / shorts / purchasing / forecasts unavail
   assert.match(page, /arPickOne/);
   assert.equal(exec.indexOf("loadOpenArPosition") >= 0, true);
   assert.match(exec, /tenantScope\.mode === "combined"/);
-  assert.doesNotMatch(salesmanPredicateSql("h", combined, []), /LOWER/);
+  assert.equal(salesmanPredicateSql("h", combined, []), "");
+  const restricted = salesmanPredicateSql("h", fixtureScope("combined", ["bf", "cpg"], { cpg: ["18"], bf: null }), []);
+  assert.match(restricted, /LOWER\(TRIM\(h\.slsman\)\)/);
 });
 
 test("combined customer variance drill requires tenantTag and filters (tenant, cust#)", function () {

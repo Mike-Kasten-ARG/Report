@@ -11,7 +11,10 @@ import {
   selectedTenantId,
   tenantDisplayLabel,
   tenantLabelFromSession,
+  sidebarFooterTenantLabel,
   tenantUiLabel,
+  tenantListHasId,
+  uniqueTenantsById,
   tenantsForFilterSelect,
   tenantsFromSession,
   toFilterTenant,
@@ -80,6 +83,57 @@ test("tenantLabelFromSession uses Y&B for the yb session tag", function () {
     "Y&B"
   );
   assert.equal(tenantLabelFromSession({}), "");
+  assert.equal(
+    tenantLabelFromSession({
+      tenantId: "t-bf",
+      tenantName: "BF",
+      tenantCompanyTag: "bf",
+      tenantSelection: "all",
+    }),
+    "All my tenants"
+  );
+});
+
+test("sidebarFooterTenantLabel uses the selected tenant, not All my tenants", function () {
+  const tenants = [
+    { id: "t-cpg", companyTag: "cpg", name: "CPG" },
+    { id: "t-bf", companyTag: "bf", name: "BF" },
+  ];
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "cpg",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
+    }),
+    "CPG"
+  );
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "all",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
+    }),
+    "All my tenants"
+  );
+});
+
+test("uniqueTenantsById drops duplicate tenant ids", function () {
+  const listed = uniqueTenantsById([
+    { id: "t-cpg", companyTag: "cpg", name: "CPG", displayLabel: "CPG" },
+    { id: "t-cpg", companyTag: "cpg", name: "cpg", displayLabel: "cpg" },
+    { id: "t-bf", companyTag: "bf", name: "BF", displayLabel: "BF" },
+  ]);
+  assert.equal(listed.length, 2);
+  assert.equal(listed[0].id, "t-cpg");
+  assert.equal(listed[1].id, "t-bf");
+  const parsed = parseTenantList([
+    { id: "t-cpg", name: "CPG", companyTag: "cpg" },
+    { id: "t-cpg", name: "cpg", companyTag: "cpg" },
+  ]);
+  assert.equal(parsed.length, 1);
+  assert.equal(tenantListHasId(parsed, "cpg"), true);
+  assert.equal(tenantListHasId(parsed, "t-cpg"), true);
+  assert.equal(tenantListHasId(parsed, "bf"), false);
 });
 
 test("parseTenantList and tenantsFromSession accept Coder 3 session/API shapes", function () {

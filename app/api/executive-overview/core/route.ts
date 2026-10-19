@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { loadExecutiveOverviewCore } from "../../../lib/executiveOverviewCore";
 
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
       request: request,
       companyTag: scope.primary.tag,
       scope: scope,
-      salesmanScope: (scoped.tenant ? scoped.tenant.salesmanScope : undefined),
+      salesmanScope: querySalesmanScope(scope),
     });
     return demoJson(payload);
   } catch (e: any) {

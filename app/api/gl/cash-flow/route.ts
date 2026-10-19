@@ -2,11 +2,12 @@
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
 import { attachCashFlowLineDrills } from "../../../lib/glCashFlowDrill";
-import { resolveStatementPeriod, statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
+import { statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
 import { requireGlRead, withGlAlign } from "../../../lib/glScope";
+import { resolveStatementPeriodForScope } from "../../../lib/glTenantScope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -15,7 +16,7 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const resolved = await resolveStatementPeriod(request, scoped.load);
+    const resolved = await resolveStatementPeriodForScope(request, scoped.load);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
     // O/I/F map: CODER1_CASH_FLOW_ACTIVITY_MAP is the default. Pass { groupMap } to override.
@@ -52,6 +53,7 @@ export async function GET(request: Request) {
         Object.assign({}, next, {
           layoutName: layoutName,
           savedLayout: savedLayout,
+          alignmentBanner: resolved.alignmentBanner,
         }),
         aligned.aligned
       )
