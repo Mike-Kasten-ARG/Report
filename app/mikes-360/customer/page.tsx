@@ -295,6 +295,7 @@ export default function Customer360Page() {
               month: query.month,
               salesman: query.salesman,
               branch: query.branch,
+              tenant: query.tenantId,
             }}
           />
 

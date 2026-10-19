@@ -20,6 +20,9 @@ test("internal links and drills carry the current tenant", function () {
   const overview = read("app/invoice-dash/overview/page.tsx");
   assert.match(overview, /drilldown=\{\{ metric: "totalRevenue" \}\}/);
   assert.match(read("app/lib/dashHref.ts"), /tenantToken/);
+  const raw = read("app/components/RawDataPage.tsx");
+  assert.match(raw, /CardError/);
+  assert.equal(raw.indexOf("API Error") < 0, true);
 });
 
 test("Customer 360 inner requests copy tenant from the inbound URL", function () {
@@ -28,6 +31,10 @@ test("Customer 360 inner requests copy tenant from the inbound URL", function ()
   assert.match(assemble, /params\.set\("tenant"/);
   const page = read("app/mikes-360/customer/page.tsx");
   assert.match(page, /querySuffix\(params, query\.tenantId\)/);
+  assert.match(page, /tenant: query\.tenantId/);
+  const variance = read("app/components/mikes360/CustomerVarianceSection.tsx");
+  assert.match(variance, /tenant\?: string/);
+  assert.match(variance, /params\.set\("tenant", filters\.tenant\)/);
   const shell = read("app/components/mikes360/shell.tsx");
   assert.match(shell, /Mikes360PickOneTenant/);
   assert.match(shell, /isPickOneTenantError/);
