@@ -34,6 +34,7 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
+import { isInternalBriefRequest } from "./auth/sessionTenant";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { decodeSkuParam } from "./demo/skuAlias";
@@ -205,7 +206,14 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
 
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   const qs = askSearchParams(ctx, extra).toString();
-  return new Request("http://ask.local" + path + (qs ? "?" + qs : ""), {
+  const pathWithQs = path + (qs ? "?" + qs : "");
+  if (isInternalBriefRequest(ctx.request)) {
+    return new Request("http://briefing.internal" + pathWithQs, {
+      headers: ctx.request.headers,
+      method: "GET",
+    });
+  }
+  return new Request("http://ask.local" + pathWithQs, {
     headers: ctx.request.headers,
     method: "GET",
   });

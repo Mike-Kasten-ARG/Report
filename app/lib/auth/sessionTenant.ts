@@ -5,9 +5,11 @@ import { canAccessTab } from "../nav/tabs";
 import {
   resolveRequestSalesmanScope,
   salesmanScopeFromSession,
+  uniqueSlsmanCodes,
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
+
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -46,6 +48,131 @@ export class TenantAuthError extends Error {
 }
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+export const INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER = "x-mcubed-salesman-scope";
+
+/**
+ * Actor carried on briefing.internal requests. `company` is unrestricted
+ * (cron / tenant-wide jobs that already require master/admin). `user` is the
+ * JWT salesman fields for that tenant — same mapping as getSessionTenant.
+ */
+export type InternalBriefActor = {
+  kind: "company" | "user";
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+};
+
+export const COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR: InternalBriefActor = { kind: "company" };
+
+export const FAIL_CLOSED_INTERNAL_BRIEF_ACTOR: InternalBriefActor = {
+  kind: "user",
+  userType: "salesman",
+  slsmanCodes: [],
+};
+
+export function internalBriefActorFromSession(user: {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+}): InternalBriefActor {
+  return {
+    kind: "user",
+    isMaster: !!user.isMaster,
+    forceDemo: !!user.forceDemo,
+    userType: String(user.userType || "tenant_admin"),
+    slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+  };
+}
+
+function actorBindUser(actor: InternalBriefActor): {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+} {
+  if (actor.kind === "company") return { isMaster: true };
+  return {
+    isMaster: !!actor.isMaster,
+    forceDemo: !!actor.forceDemo,
+    userType: actor.userType,
+    slsmanCodes: Array.isArray(actor.slsmanCodes) ? actor.slsmanCodes : [],
+  };
+}
+
+export function encodeInternalBriefSalesmanScope(actor: InternalBriefActor | null | undefined): string | null {
+  if (!actor || (actor.kind !== "company" && actor.kind !== "user")) return null;
+  if (actor.kind === "company") return JSON.stringify({ kind: "company" });
+  return JSON.stringify({
+    kind: "user",
+    isMaster: !!actor.isMaster,
+    forceDemo: !!actor.forceDemo,
+    userType: String(actor.userType || "tenant_admin"),
+    slsmanCodes: uniqueSlsmanCodes(actor.slsmanCodes),
+  });
+}
+
+export function parseInternalBriefSalesmanScopeHeader(value: string | null): InternalBriefActor | null {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const kind = String(parsed.kind || "").trim();
+    if (kind === "company") return { kind: "company" };
+    if (kind !== "user") return null;
+    if (parsed.slsmanCodes != null && !Array.isArray(parsed.slsmanCodes)) return null;
+    return {
+      kind: "user",
+      isMaster: !!parsed.isMaster,
+      forceDemo: !!parsed.forceDemo,
+      userType: String(parsed.userType || "tenant_admin"),
+      slsmanCodes: uniqueSlsmanCodes(parsed.slsmanCodes),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readInternalBriefActor(request: Request): InternalBriefActor | null {
+  return parseInternalBriefSalesmanScopeHeader(request.headers.get(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER));
+}
+
+/**
+ * Cron / scheduled-on-behalf-of-owner: load the owner's JWT salesman fields
+ * for the tenant. Unreadable / missing user → fail-closed (restricted to nothing).
+ */
+export async function internalBriefActorForOwner(opts: {
+  userId?: string | null;
+  tenantId?: string | null;
+}): Promise<InternalBriefActor> {
+  const userId = String(opts.userId || "").trim();
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!userId || !tenantId) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  try {
+    const { findUserById } = await import("./users");
+    const { resolveSessionSalesmanScope } = await import("./userSalesmanScope");
+    const user = await findUserById(userId);
+    if (!user) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+    const resolved = await resolveSessionSalesmanScope({
+      userId: userId,
+      tenantId: tenantId,
+      isMaster: !!user.is_master,
+      forceDemo: !!user.force_demo,
+      username: user.username || "",
+    });
+    return {
+      kind: "user",
+      isMaster: !!user.is_master,
+      forceDemo: !!user.force_demo,
+      userType: resolved.userType,
+      slsmanCodes: resolved.slsmanCodes,
+    };
+  } catch {
+    return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  }
+}
 
 type AuthUser = {
   userId?: string;
@@ -101,10 +228,18 @@ export function isInternalBriefRequest(request: Request) {
   }
 }
 
-export function internalBriefRequest(request: Request, path: string, companyTag: string) {
+export function internalBriefRequest(
+  request: Request,
+  path: string,
+  companyTag: string,
+  actor: InternalBriefActor | null
+) {
   const headers = new Headers(request.headers);
+  headers.delete(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER);
   const tag = String(companyTag || "").trim();
   if (tag) headers.set(INTERNAL_BRIEF_COMPANY_TAG_HEADER, tag);
+  const encoded = encodeInternalBriefSalesmanScope(actor);
+  if (encoded) headers.set(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER, encoded);
   return new Request("http://briefing.internal" + path, { headers: headers });
 }
 
@@ -209,7 +344,12 @@ export async function requireApiTenant(request: Request): Promise<
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
-    const salesmanScope = bindAndScope({ isMaster: true }, false);
+    const actor = readInternalBriefActor(request);
+    if (!actor) {
+      bindAndScope(null, true);
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    const salesmanScope = bindAndScope(actorBindUser(actor), true);
     return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: salesmanScope };
   }
   try {

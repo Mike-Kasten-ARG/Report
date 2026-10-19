@@ -1,7 +1,13 @@
 import { runAskQuestion } from "../ask/run";
 import { isPredictMode } from "../askSaved/normalize";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
-import { internalBriefRequest } from "../auth/sessionTenant";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorForOwner,
+  internalBriefRequest,
+  requireApiTenant,
+  type InternalBriefActor,
+} from "../auth/sessionTenant";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { isAskScheduleDue, mergeRecipients } from "./normalize";
@@ -123,6 +129,7 @@ export async function sendAskScheduleMail(opts: {
   ownerUsername?: string | null;
   force?: boolean;
   isTest?: boolean;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const job = opts.job;
   const now = new Date();
@@ -184,15 +191,33 @@ export async function sendAskScheduleMail(opts: {
     };
   }
 
-  const toolRequest = internalBriefRequest(opts.request, "/api/ask", job.companyTag);
+  const salesmanActor = opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  const toolRequest = internalBriefRequest(opts.request, "/api/ask", job.companyTag, salesmanActor);
+  const scoped = await requireApiTenant(toolRequest);
+  if (!scoped.ok) {
+    const err = "Forbidden";
+    await recordAskScheduleSend({
+      scheduleId: job.id,
+      tenantId: job.tenantId,
+      localDate: due.clock.localDate,
+      recipients: recipients,
+      subject: job.promptName,
+      ok: false,
+      error: err,
+      isTest: !!opts.isTest,
+      updateLastSent: false,
+    });
+    return { sent: false, error: err, scheduleId: job.id, tenantId: job.tenantId };
+  }
   const asked = await runAskQuestion({
     request: toolRequest,
     companyTag: job.companyTag,
     question: job.prompt,
     predict: isPredictMode(job.mode),
     allowedTabs: null,
-    isMaster: true,
+    isMaster: scoped.salesmanScope.userType === "master",
     tenantId: job.tenantId,
+    salesmanScope: scoped.salesmanScope,
   });
   if (!asked.ok) {
     await recordAskScheduleSend({
@@ -289,6 +314,7 @@ export async function sendTestAskScheduleMail(opts: {
   scheduleId: string;
   userId: string;
   ownerUsername?: string | null;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const schedule = await getAskSchedule(opts.tenantId, opts.userId, opts.scheduleId);
   if (!schedule) return { ok: false as const, status: 404 as const, error: "Schedule not found" };
@@ -298,6 +324,7 @@ export async function sendTestAskScheduleMail(opts: {
     ownerUsername: opts.ownerUsername || null,
     force: true,
     isTest: true,
+    salesmanActor: opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   });
   return { ok: true as const, result: result };
 }
@@ -313,6 +340,7 @@ export async function runScheduledAskMail(opts: { request: Request }) {
         job: job,
         force: false,
         isTest: false,
+        salesmanActor: await internalBriefActorForOwner({ userId: job.userId, tenantId: job.tenantId }),
       });
       results.push(result);
     } catch (e: any) {

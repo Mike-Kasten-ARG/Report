@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTab } from "../../../../../lib/auth/sessionTenant";
+import { internalBriefActorFromSession, requireApiSessionTab } from "../../../../../lib/auth/sessionTenant";
 import { ASK_MIKE_TAB_ID } from "../../../../../lib/nav/tabs";
 import { sendTestAskScheduleMail } from "../../../../../lib/askSchedules";
 
@@ -18,6 +18,7 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       scheduleId: ctx.params.id,
       userId: scoped.tenant.userId,
       ownerUsername: scoped.tenant.username,
+      salesmanActor: internalBriefActorFromSession(scoped.tenant),
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

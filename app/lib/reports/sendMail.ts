@@ -1,4 +1,9 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorForOwner,
+  type InternalBriefActor,
+} from "../auth/sessionTenant";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { todayStamp } from "./format";
@@ -73,6 +78,7 @@ export async function sendSavedReportMail(opts: {
   filters?: ReportFilters;
   force?: boolean;
   isTest?: boolean;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const filters = opts.filters || emptyReportFilters();
   const now = new Date();
@@ -126,6 +132,7 @@ export async function sendSavedReportMail(opts: {
     companyTag: opts.companyTag,
     filters: filters,
     internal: true,
+    salesmanActor: opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   });
   const asOf = todayStamp();
   const stamp = safeName(opts.name) + "-" + asOf;
@@ -221,6 +228,7 @@ export async function sendTestReportMail(opts: {
   userId: string;
   ownerUsername?: string | null;
   filters?: ReportFilters;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const report = await getReport(opts.tenantId, opts.reportId, opts.userId, { forWrite: true });
   if (!report) return { ok: false as const, status: 403 as const, error: "Only the owner can email this report" };
@@ -239,6 +247,7 @@ export async function sendTestReportMail(opts: {
     filters: opts.filters,
     force: true,
     isTest: true,
+    salesmanActor: opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   });
   return { ok: true as const, result: result };
 }
@@ -261,6 +270,10 @@ export async function runScheduledReportMail(opts: { request: Request }) {
         ownerUsername: job.ownerUsername,
         force: false,
         isTest: false,
+        salesmanActor: await internalBriefActorForOwner({
+          userId: job.createdBy,
+          tenantId: job.tenantId,
+        }),
       });
       results.push(result);
     } catch (e: any) {
