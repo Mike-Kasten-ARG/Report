@@ -3,6 +3,7 @@ import {
   type AskContext,
   type AskNextStep,
   type AskSource,
+  isAskToolAuthDenied,
   mergeAskNextSteps,
   mergeAskSources,
   openaiAskTools,
@@ -71,6 +72,7 @@ export type AskQuestionInput = {
   prepContext?: unknown;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  hasGlAccess?: boolean;
 };
 
 export type AskQuestionOk = {
@@ -387,6 +389,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
     salesmanScope: salesmanScope,
+    hasGlAccess: input.hasGlAccess,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -503,6 +506,14 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
         const rawResult = await runAskTool(name, ctx, args);
+        if (isAskToolAuthDenied(rawResult)) {
+          const status = rawResult.status === 403 ? 403 : 401;
+          return {
+            ok: false,
+            status: status,
+            error: String(rawResult.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+          };
+        }
         let result = overlayDemo ? applyDemoOverlay(rawResult, undefined, undefined, ctx.companyTag || null) : rawResult;
         if (overlayDemo) {
           result = Object.assign({}, result, {

@@ -20,7 +20,7 @@ import { UiError } from "../../components/UiStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
-import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -301,7 +301,7 @@ export default function InvoiceMargin() {
           rows={topCustomers}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
+          onSelect={(row) => row.cust && go(withRowTenant({ metric: "invoices", cust: row.cust }, row))}
         />
       </ChartContainer>
 
@@ -311,7 +311,7 @@ export default function InvoiceMargin() {
           rows={bottomCustomers}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
+          onSelect={(row) => row.cust && go(withRowTenant({ metric: "invoices", cust: row.cust }, row))}
         />
       </ChartContainer>
 
@@ -321,7 +321,7 @@ export default function InvoiceMargin() {
           rows={topProducts}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+          onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
         />
       </ChartContainer>
 
@@ -331,7 +331,7 @@ export default function InvoiceMargin() {
           rows={bottomProducts}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+          onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
         />
       </ChartContainer>
 
@@ -342,8 +342,8 @@ export default function InvoiceMargin() {
           tooltip={<DropTooltip />}
           fill="#ef4444"
           onSelect={(row) => {
-            if (row.kind === "product" && row.key) go({ metric: "lines", product: row.key });
-            else if (row.key) go({ metric: "invoices", cust: row.key });
+            if (row.kind === "product" && row.key) go(withRowTenant({ metric: "lines", product: row.key }, row));
+            else if (row.key) go(withRowTenant({ metric: "invoices", cust: row.key }, row));
           }}
         />
       </ChartContainer>

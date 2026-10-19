@@ -84,7 +84,7 @@ export default function GlRatiosPage() {
           <KPICard
             key={card.key}
             title={card.label}
-            value={fmtCard(card.format, card.value)}
+            value={card.insufficientData ? "insufficient data" : fmtCard(card.format, card.value)}
             subtitle={card.hint}
             trend={card.momPct != null ? fmtPct(card.momPct) + " MoM" : undefined}
             trendUp={card.mom != null ? card.mom >= 0 : undefined}
@@ -145,7 +145,9 @@ export default function GlRatiosPage() {
               {cards.map((card: any) => (
                 <tr key={card.key} className="border-b border-m-border/50">
                   <td className="px-3 py-2 text-white">{card.label}</td>
-                  <td className="px-3 py-2 text-right text-white font-medium">{fmtCard(card.format, card.value)}</td>
+                  <td className="px-3 py-2 text-right text-white font-medium">
+                    {card.insufficientData ? "insufficient data" : fmtCard(card.format, card.value)}
+                  </td>
                   <td className="px-3 py-2 text-right text-m-text-muted">{card.momPct == null ? "—" : fmtPct(card.momPct)}</td>
                   <td className="px-3 py-2 text-m-text-muted">{card.hint}</td>
                 </tr>

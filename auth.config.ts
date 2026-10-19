@@ -19,6 +19,7 @@ function copyAuthFields(
   if (source.allowedProducts != null) target.allowedProducts = source.allowedProducts;
   if (source.userType != null) target.userType = source.userType;
   if (source.slsmanCodes != null) target.slsmanCodes = source.slsmanCodes;
+  if (source.hasGlAccess != null) target.hasGlAccess = !!source.hasGlAccess;
   return target;
 }
 
@@ -81,6 +82,7 @@ export const authConfig = {
           }
         }
         session.user.slsmanCodes = slsmanCodes;
+        session.user.hasGlAccess = token.hasGlAccess !== false;
       }
       return session;
     },

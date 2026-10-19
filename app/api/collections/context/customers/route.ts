@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
+import { requireCollectionsTenantScope } from "../../../../lib/collections/letterAuth";
 import { loadContextCustomers, parseContextBucket } from "../../../../lib/collections/contextCustomers";
 import { demoJson } from "../../../../lib/demo/session";
 
@@ -12,11 +12,13 @@ export const maxDuration = 60;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireCollectionsTenant(request);
+    const scoped = await requireCollectionsTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const data = await loadContextCustomers({
-      companyTag: scoped.companyTag,
+      companyTag: scoped.scope.primary.tag,
+      tenantTags: scoped.scope.tenantTags,
+      scope: scoped.scope,
       bucket: parseContextBucket(searchParams.get("bucket")),
       q: searchParams.get("q"),
     });

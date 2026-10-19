@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ASK_EVAL_CASES } from "../lib/askEval";
+import { askStarterCases } from "../lib/askEval";
+import { GL_ROLE_DENIED, sessionHasGlAccess } from "../lib/glAccess";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import {
@@ -63,10 +64,6 @@ type Msg = {
   retryQuestion?: string;
 };
 
-const STARTERS = ASK_EVAL_CASES.map(function (row) {
-  return { label: row.chip, question: row.question };
-});
-
 function readPrepSoftNote(value: unknown): string {
   if (!value || typeof value !== "object") return "";
   const row = value as { sourceNote?: unknown };
@@ -74,6 +71,7 @@ function readPrepSoftNote(value: unknown): string {
 }
 
 function errorCopy(status: number, message: string) {
+  if (status === 403 && message === GL_ROLE_DENIED) return message;
   if (status === 401 || status === 403) {
     return "Ask Mike is not available for this user or tenant. Check that you are signed in and have Ask Mike access.";
   }
@@ -156,7 +154,13 @@ export default function AskMike({
   const [prepSoftNote, setPrepSoftNote] = useState("");
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
-  const chips = starters && starters.length ? starters : STARTERS;
+  const hasGlAccess = sessionHasGlAccess(sessionUser);
+  const chips =
+    starters && starters.length
+      ? starters
+      : askStarterCases({ hasGlAccess: hasGlAccess }).map(function (row) {
+          return { label: row.chip, question: row.question };
+        });
   const collectionsSurface = surface === "collections";
   const crmSurface = surface === "crm";
   const scopedDesk = collectionsSurface || crmSurface;

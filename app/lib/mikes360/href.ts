@@ -19,6 +19,9 @@ export type Mikes360HrefFilters = {
   customer?: string | null;
   vendor?: string | null;
   product?: string | null;
+  tenant?: string | null;
+  tenantId?: string | null;
+  companyTag?: string | null;
 };
 
 export const MIKES_360_LABELS: Record<Mikes360HrefKind, string> = {
@@ -52,6 +55,7 @@ function chromeFilters(filters?: Mikes360HrefFilters | null) {
     branch: src.branch,
     productLine: src.productLine,
     priceGroup: src.priceGroup,
+    tenant: src.tenant || src.tenantId || src.companyTag,
   };
 }
 
@@ -79,6 +83,7 @@ export function mikes360Href(
         branch: chrome.branch,
         productLine: chrome.productLine,
         priceGroup: chrome.priceGroup,
+        tenant: chrome.tenant,
       },
       id ? { salesman: id } : undefined
     );
@@ -96,6 +101,7 @@ export function mikes360Href(
       salesman: chrome.salesman,
       branch: chrome.branch,
       priceGroup: chrome.priceGroup,
+      tenant: chrome.tenant,
     },
     line ? { productLine: line } : undefined
   );

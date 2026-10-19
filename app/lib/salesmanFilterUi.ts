@@ -146,6 +146,23 @@ export function isReadOnlySalesmanFilter(input: {
   return options.length === 1;
 }
 
+/** Keep only values present in the loaded options. Empty options → none (no stale/foreign pick). */
+export function pruneSalesmanSelection(
+  values: string[],
+  options: Array<{ value: string }> | null | undefined
+): string[] {
+  const list = Array.isArray(values) ? values : [];
+  const opts = Array.isArray(options) ? options : [];
+  if (!list.length || !opts.length) return [];
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const value = String(list[i] || "").trim();
+    if (!value) continue;
+    if (salesmanOptionByValue(opts as SalesmanFilterOption[], value)) out.push(value);
+  }
+  return out;
+}
+
 export function salesmanOptionByValue(
   options: SalesmanFilterOption[],
   value: string

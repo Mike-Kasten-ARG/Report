@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
 
@@ -10,11 +10,13 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
+    const scope = scoped.scope;
+    const tenantTags = scope.tenantTags;
+    const companyTag = scope.primary.tag;
     const sql = getSql();
-    const q = Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag });
+    const q = Object.assign({}, parseArQuery(request, "open", null), { companyTag: companyTag });
     const startDate = q.startDate;
     const endDate = q.endDate;
     const branch = q.branch;
@@ -54,7 +56,7 @@ export async function GET(request: Request) {
             END as due_date
           FROM public.nte_accounting_open_ap ap
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND TRIM(ap.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
             AND (
               ${vendor}::text IS NULL
@@ -131,7 +133,7 @@ export async function GET(request: Request) {
         SELECT DISTINCT COALESCE(NULLIF(TRIM(ap.name), ''), NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ap ap
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND TRIM(ap.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 400
       `,

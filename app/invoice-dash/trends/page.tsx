@@ -15,6 +15,7 @@ import ChartContainer from "../../components/ChartContainer";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -315,7 +316,7 @@ export default function InvoiceTrends() {
                 return Number(row.delta) >= 0 ? "#22c55e" : "#ef4444";
               }}
               onSelect={function (row) {
-                if (row && row.cust) go({ metric: "invoices", cust: row.cust });
+                if (row && row.cust) go(withRowTenant({ metric: "invoices", cust: row.cust }, row));
               }}
             />
           )}

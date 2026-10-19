@@ -9,6 +9,8 @@ import {
   eligiblePopulationFromInvoices,
   type EligibleInvoiceLoadResult,
 } from "./eligibleInvoices";
+import { resolveNteTags, tenantLabelByTag, type ScopeTagOpts } from "../tenantScopeQuery";
+import type { TenantScope } from "../tenant-scope";
 
 /** @deprecated Import loadEligibleInvoicePopulation from eligibleInvoices.ts */
 export type LoadEligibleOpenArResult = EligibleInvoiceLoadResult;
@@ -34,9 +36,12 @@ function emptyPopulation(error?: string): LoadEligibleOpenArResult {
  * invoice_h is not joined: eligibility is open AR balance > 0 only.
  */
 export async function loadEligibleOpenArInvoices(opts: {
-  companyTag: string;
-}): Promise<LoadEligibleOpenArResult> {
-  const companyTag = String(opts.companyTag || "").trim() || null;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
+} & ScopeTagOpts): Promise<LoadEligibleOpenArResult> {
+  const tenantTags = resolveNteTags(opts);
+  const labels = tenantLabelByTag(opts.scope);
   try {
     const sql = getSql();
     const rows = await sql`
@@ -53,11 +58,13 @@ export async function loadEligibleOpenArInvoices(opts: {
         x.terms,
         x.branch,
         x.salesman,
-        x.cust_po
+        x.cust_po,
+        x.tenant_tag
       FROM (
         SELECT
           NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
           COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
+          TRIM(ar.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name,
           COALESCE(NULLIF(TRIM(ar.branch), ''), 'Unknown') as branch,
           COALESCE(NULLIF(TRIM(ar.slsmn), ''), 'Unknown') as salesman,
@@ -85,7 +92,7 @@ export async function loadEligibleOpenArInvoices(opts: {
           END as due_date
         FROM public.nte_accounting_open_ar ar
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+          AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ) x
       WHERE x.balance > 0
       ORDER BY CASE WHEN x.due_date IS NULL THEN NULL ELSE CURRENT_DATE - x.due_date END DESC NULLS LAST, x.customer_name, x.invoice_num
@@ -96,6 +103,7 @@ export async function loadEligibleOpenArInvoices(opts: {
       const raw = asRecord(rows[i]);
       if (!asOf && raw.as_of) asOf = String(raw.as_of).slice(0, 10);
       const invoice = agingInvoiceFromSql(raw);
+      if (invoice.tenantTag && labels[invoice.tenantTag]) invoice.tenantLabel = labels[invoice.tenantTag];
       if (!eligibleRow(invoice)) continue;
       invoices.push(invoice);
     }

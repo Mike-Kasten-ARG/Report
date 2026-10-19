@@ -1,4 +1,10 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorFromScope,
+  nestedInternalBriefRequest,
+  readInternalBriefActor,
+} from "../auth/sessionTenant";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
@@ -81,10 +87,9 @@ async function loadMikeSays(ctx: AskContext): Promise<string> {
     if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
     if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
     const qs = params.toString();
-    const req = new Request("http://ask.local/api/executive-overview" + (qs ? "?" + qs : ""), {
-      headers: ctx.request.headers,
-      method: "GET",
-    });
+    const overviewPath = "/api/executive-overview" + (qs ? "?" + qs : "");
+    const actor = readInternalBriefActor(ctx.request) || internalBriefActorFromScope(ctx.salesmanScope) || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+    const req = nestedInternalBriefRequest(ctx.request, overviewPath, ctx.companyTag, actor);
     const res = await getExecutiveOverview(req);
     const data = await res.json();
     if (!res.ok || (data && data.error)) return "";

@@ -10,9 +10,11 @@ import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import ExportButtons from "../../../components/ExportButtons";
 import KPICard from "../../../components/KPICard";
 import StatementChrome from "../../../components/StatementChrome";
-import { UiError } from "../../../components/UiStates";
+import { UiEmpty, UiError } from "../../../components/UiStates";
+import { querySuffix } from "../../../lib/auth/tenantFilter";
 import { formatBudgetCompareValue, type GlBudgetPackageRef, type GlBudgetScope, type GlBudgetVersionCompareRow, type GlBudgetVersionKind } from "../../../lib/glBudget/prefs";
 import { fmtAcct, fmtPct } from "../../../lib/glFormat";
+import { useSelectedTenantId } from "../../../lib/useTenantScope";
 
 type Budget = {
   id: string;
@@ -52,6 +54,8 @@ const emptyCatalog: BudgetScopeCatalog = {
 export default function GlBudgetDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const tenantId = useSelectedTenantId();
+  const canWrite = !!tenantId;
   const id = String((params && (params.id as string)) || "");
   const [budget, setBudget] = useState<Budget | null>(null);
   const [kpis, setKpis] = useState<any>(null);
@@ -68,10 +72,12 @@ export default function GlBudgetDetailPage() {
   const [scope, setScope] = useState<GlBudgetScope | null>(null);
   const [saving, setSaving] = useState(false);
   const [groupFilter, setGroupFilter] = useState("all");
+  const [insufficientData, setInsufficientData] = useState(false);
 
   async function loadDetail(budgetId: string, compare?: string) {
-    const qs = compare ? "?compare=" + encodeURIComponent(compare) : "";
-    const res = await fetch("/api/gl/budgets/" + budgetId + qs);
+    const params = new URLSearchParams();
+    if (compare) params.set("compare", compare);
+    const res = await fetch("/api/gl/budgets/" + budgetId + querySuffix(params, tenantId));
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to load budget");
     setBudget(data.budget);
@@ -83,6 +89,7 @@ export default function GlBudgetDetailPage() {
     setCompareRows(data.compare && Array.isArray(data.compare.rows) ? data.compare.rows : []);
     setCompareRef(data.compare && data.compare.packageRef ? data.compare.packageRef : null);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
+    setInsufficientData(!!data.insufficientData);
   }
 
   useEffect(
@@ -90,7 +97,7 @@ export default function GlBudgetDetailPage() {
       if (!id) return;
       setLoading(true);
       setError(null);
-      Promise.all([loadDetail(id, compareId), fetch("/api/gl/budgets").then(function (r) { return r.json(); })])
+      Promise.all([loadDetail(id, compareId), fetch("/api/gl/budgets" + querySuffix(new URLSearchParams(), tenantId)).then(function (r) { return r.json(); })])
         .then(function (res) {
           const list = res[1];
           if (list && list.catalog) {
@@ -108,7 +115,7 @@ export default function GlBudgetDetailPage() {
           setLoading(false);
         });
     },
-    [id, compareId]
+    [id, compareId, tenantId]
   );
 
   const groups = useMemo(
@@ -212,36 +219,38 @@ export default function GlBudgetDetailPage() {
         ". Actuals join existing /api/gl keys: gl_num, group, period 1-12. No invented GL numbers."
       }
       actions={
-        <>
-          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
-            Status
-            <select
-              value={status}
-              onChange={function (e) {
-                setStatus(e.target.value);
-              }}
-              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
+        canWrite ? (
+          <>
+            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
+              Status
+              <select
+                value={status}
+                onChange={function (e) {
+                  setStatus(e.target.value);
+                }}
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
+              >
+                <option value="draft">draft</option>
+                <option value="active">active</option>
+                <option value="archived">archived</option>
+              </select>
+            </label>
+            <button type="button" onClick={saveSettings} disabled={saving} className="ui-btn disabled:opacity-50">
+              Save
+            </button>
+            <Link href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)} className="ui-btn-primary">
+              Import lines
+            </Link>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50 min-h-11"
             >
-              <option value="draft">draft</option>
-              <option value="active">active</option>
-              <option value="archived">archived</option>
-            </select>
-          </label>
-          <button type="button" onClick={saveSettings} disabled={saving} className="ui-btn disabled:opacity-50">
-            Save
-          </button>
-          <Link href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)} className="ui-btn-primary">
-            Import lines
-          </Link>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={saving}
-            className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50 min-h-11"
-          >
-            Delete
-          </button>
-        </>
+              Delete
+            </button>
+          </>
+        ) : null
       }
       filterSlot={
         <div className="mb-6 space-y-3">
@@ -252,26 +261,41 @@ export default function GlBudgetDetailPage() {
             <span> / </span>
             <span>{budget?.name}</span>
           </p>
+          {!canWrite ? (
+            <p className="text-xs text-commentary" data-testid="budgets-pick-one-tenant">
+              Pick one tenant to edit budgets
+            </p>
+          ) : null}
           <BudgetVersionBar
             versionKind={budget?.versionKind || "original"}
             versions={versions}
             compareId={compareId}
-            disabled={saving}
+            disabled={saving || !canWrite}
             creating={saving}
             onSelect={function (nextId) {
               setCompareId("");
               router.push("/gl-dash/budgets/" + nextId);
             }}
-            onCreate={createVersion}
+            onCreate={canWrite ? createVersion : undefined}
             onCompare={setCompareId}
           />
           {scope ? (
-            <BudgetScopeBar scope={scope} catalog={catalog} disabled={saving} onChange={setScope} />
+            <BudgetScopeBar
+              scope={scope}
+              catalog={canWrite ? catalog : emptyCatalog}
+              disabled={saving || !canWrite}
+              onChange={setScope}
+            />
           ) : null}
         </div>
       }
     >
       {error ? <div className="mb-6"><UiError error={error} /></div> : null}
+      {insufficientData ? (
+        <div className="mb-6" data-testid="gl-budget-insufficient">
+          <UiEmpty>insufficient data</UiEmpty>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <KPICard title="Budget" value={fmtAcct(kpis?.totalBudget)} subtitle="Sum of imported lines" />

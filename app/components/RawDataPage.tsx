@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
 import { CardError } from "./chrome";
 import { EXPORT_ROW_MAX, formatDate, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import { rowDrilldownQuery } from "../lib/rowDrilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { humanizeFieldLabel } from "../lib/format/labels";
@@ -96,24 +97,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   );
 
   const rowDrilldown = (row: any): DrilldownQuery | null => {
-    const grain = data?.grain;
-    const dash = data?.dash || "invoice";
-    if (dash === "inventory" && grain !== "cells" && row.prod) {
-      return { dash: "inventory", metric: "cells", product: String(row.prod) };
-    }
-    if (dash === "orders" && grain === "headers" && row.orderNum) {
-      return { dash: "orders", metric: "lines", order: String(row.orderNum) };
-    }
-    if (dash === "quotes" && grain === "headers" && row.quoteNum) {
-      return { dash: "quotes", metric: "lines", order: String(row.quoteNum) };
-    }
-    if (grain === "customers" && row.custNum) {
-      return { metric: "invoices", cust: row.custNum };
-    }
-    if (grain === "invoices" && row.invoiceNum) {
-      return { metric: "lines", invoice: String(row.invoiceNum) };
-    }
-    return null;
+    return rowDrilldownQuery(data, row);
   };
 
   if (loading)

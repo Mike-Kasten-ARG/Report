@@ -8,11 +8,13 @@ import {
   STATEMENT_MONEY_COLUMNS,
   buildStatement,
   defaultLineIdForGroup,
+  defaultPlLayout,
   finishMoney,
   mappingCatalog,
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
+  plLineNiSign,
   resolveLineId,
   resolveStatementAsOf,
   statementExportColumns,
@@ -21,6 +23,7 @@ import {
 import { buildStatementPdf } from "./glStatementPdf";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
 import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
+import { buildCashFlowStatement } from "./glCashFlow";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -41,6 +44,10 @@ function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string;
 test("Inform groups map onto formatted P&L and balance-sheet lines", function () {
   assert.equal(parseStatementKind("Balance Sheet"), "bs");
   assert.equal(defaultLineIdForGroup("pl", "PSI"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "REV"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "SALES"), "sales-product");
+  assert.equal(defaultLineIdForGroup("pl", "LABEXP"), "payroll");
+  assert.equal(defaultLineIdForGroup("pl", "PERS"), "payroll");
   assert.equal(defaultLineIdForGroup("pl", "COS"), "cogs");
   assert.equal(defaultLineIdForGroup("bs", "B CASH"), "cash");
   assert.equal(defaultLineIdForGroup("bs", "IS"), "income-summary");
@@ -247,7 +254,7 @@ test("shared statement columns cover current, YTD, prior year, budget, and both 
 
 test("balance sheet recon badge is RECONCILED when the as-of trial balance ties", function () {
   const periods = [
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 80, amount: 5 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 130, amount: 5 }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", period: 12, endBal: 80, amount: 2 }),
     period({ glNum: "3000", groupCode: "B RE", statement: "BS", period: 12, endBal: 0, amount: 0 }),
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 50, endBal: 50 }),
@@ -259,8 +266,12 @@ test("balance sheet recon badge is RECONCILED when the as-of trial balance ties"
   const ap = built.lines.find(function (row) {
     return row.id === "ap";
   });
-  assert.equal(cash && cash.money.ytd, 80);
+  assert.equal(cash && cash.money.ytd, 130);
   assert.equal(ap && ap.money.ytd, 80);
+  const cyNi = built.lines.find(function (row) {
+    return row.id === "current-year-ni";
+  });
+  assert.equal(cyNi && cyNi.money.ytd, 50);
   assert.equal(built.recon.status, "reconciled");
   assert.match(built.recon.label, /RECONCILED/i);
   const catalog = mappingCatalog(periods, "bs", { groups: {}, accounts: {} });
@@ -286,7 +297,8 @@ test("P&L badge is RECONCILED when net income ties to as-of Income Summary, not 
   assert.equal(built.recon.incomeSummary, 60);
   assert.equal(built.recon.status, "reconciled");
   assert.equal(built.recon.label, "RECONCILED");
-  assert.doesNotMatch(built.recon.note, /\$|difference/i);
+  assert.doesNotMatch(built.recon.note, /difference/i);
+  assert.match(built.recon.note, /\$1/);
   assert.equal(built.recon.difference, 0);
 });
 
@@ -307,7 +319,7 @@ test("unmapped debit P&L groups land on other operating and are exposed in Mappi
   assert.equal(built.recon.status, "reconciled");
 });
 
-test("Income Summary gap group is flagged reconciling and parked so the P&L is RECONCILED", function () {
+test("OTHCOGS reconciling items are excluded from net income (prod NI, no double-count)", function () {
   const periods = [
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
@@ -315,15 +327,19 @@ test("Income Summary gap group is flagged reconciling and parked so the P&L is R
     period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 60, endBal: 60 }),
   ];
   const open = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
-  assert.equal(open.recon.status, "reconciled");
-  assert.equal(open.recon.label, "RECONCILED");
-  assert.equal(open.recon.netIncome, 60);
-  assert.ok(open.reconcilingGroups.indexOf("OTHCOGS") >= 0);
-  const flagged = annotateMappingRows(mappingCatalog(periods, "pl", { groups: {}, accounts: {} }), open);
-  const oth = flagged.find(function (row) {
-    return row.groupCode === "OTHCOGS";
+  assert.equal(plLineNiSign("exclude-ni"), 0);
+  const niLine = defaultPlLayout().lines.find(function (row) {
+    return row.id === "net-income";
   });
-  assert.equal(oth && oth.issue, "reconciling");
+  assert.deepEqual(niLine && niLine.sumIds, ["gross-profit", "neg-opex", "other-pl"]);
+  assert.equal(open.recon.netIncome, 60);
+  const cf = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(cf);
+  assert.equal(cf.netIncome, 60);
+  const excluded = open.lines.find(function (row) {
+    return row.id === "exclude-ni";
+  });
+  assert.ok(excluded && Math.abs(excluded.money.ytd - 6.229) < 0.01);
   const forced = buildStatement({
     kind: "pl",
     periods: periods,
@@ -333,6 +349,34 @@ test("Income Summary gap group is flagged reconciling and parked so the P&L is R
   });
   assert.equal(forced.recon.status, "review_required");
   assert.ok(Math.abs(forced.recon.difference + 6.229) < 0.01);
+});
+
+test("balance sheet Actual current-year earnings uses YTD in every column", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 9, endBal: 160, amount: 10 }),
+    period({ glNum: "2000", groupCode: "B AP", statement: "BS", period: 9, endBal: 80, amount: 2 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 8, amount: 70, endBal: 70 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 9, amount: 10, endBal: 80 }),
+  ];
+  const built = buildStatement({ kind: "bs", periods: periods, year: 2026, month: 9 });
+  const cyNi = built.lines.find(function (row) {
+    return row.id === "current-year-ni";
+  });
+  assert.equal(cyNi && cyNi.money.current, 80);
+  assert.equal(cyNi && cyNi.money.ytd, 80);
+  assert.equal(built.recon.status, "reconciled");
+});
+
+test("balance sheet $6k gap on a $13M book is REVIEW REQUIRED, not hidden by 0.1%", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 9, endBal: 12936718.62, amount: 0 }),
+    period({ glNum: "2000", groupCode: "B AP", statement: "BS", period: 9, endBal: 3625231.17, amount: 0 }),
+    period({ glNum: "3000", groupCode: "B RE", statement: "BS", period: 9, endBal: 7339648.24, amount: 0 }),
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 9, amount: 1965609.74, endBal: 1965609.74 }),
+  ];
+  const built = buildStatement({ kind: "bs", periods: periods, year: 2026, month: 9 });
+  assert.equal(built.recon.status, "review_required");
+  assert.ok(Math.abs(built.recon.difference) > 1);
 });
 
 test("current month defaults to the last period with P&L activity, not an empty P12", function () {
@@ -403,4 +447,16 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(periodAdapter.indexOf("parseReportingPeriodQuery") >= 0, true);
   assert.equal(periodAdapter.indexOf("catalogReportingPeriods") >= 0, true);
   assert.equal(periodAdapter.indexOf("resolveReportingPeriod") >= 0, true);
+});
+
+test("P&L check is n/a when Income Summary rows are gone after IS-row dedupe", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.netIncome, 60);
+  assert.equal(built.recon.incomeSummary, 0);
+  assert.equal(built.recon.status, "incomplete");
+  assert.equal(built.recon.label, "n/a");
 });

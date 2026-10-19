@@ -4,11 +4,15 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { tenantUiLabel, uniqueTenantsById } from "../lib/auth/tenantFilter";
-import { SELECT_TENANT_API_PATH } from "../lib/auth/tenantSelection";
+import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { clearAllDashCache } from "../lib/format/dashCache";
-import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION, TENANT_QUERY_PARAM } from "../lib/tenantScopeConstants";
+import {
+  ALL_TENANTS_LABEL,
+  ALL_TENANTS_SELECTION,
+  applyTenantToSearchParams,
+} from "../lib/tenantScopeConstants";
 import { commitLiveSearchParams, hrefFromSearchParams, liveSearchParams } from "../lib/urlSearchMerge";
 import { useTenantFilterValue } from "../lib/useTenantScope";
 
@@ -33,7 +37,9 @@ export default function TenantSwitcher({
   const forceDemo = !!(user && user.forceDemo);
   const currentTenantId = (user && user.tenantId) || "";
   const showAll = !isMaster && !forceDemo && !demoMode && tenants.length > 1;
-  const selected = urlTenant || (showAll && (!user || user.tenantSelection === ALL_TENANTS_SELECTION) ? ALL_TENANTS_SELECTION : currentTenantId);
+  const selected = isMaster
+    ? currentTenantId
+    : urlTenant || (showAll && (!user || user.tenantSelection === ALL_TENANTS_SELECTION) ? ALL_TENANTS_SELECTION : currentTenantId);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -63,32 +69,13 @@ export default function TenantSwitcher({
     if (!next || next === selected) return;
     clearAllDashCache();
     const params = liveSearchParams(searchParams);
-    if (next === ALL_TENANTS_SELECTION) {
-      const res = await fetch(SELECT_TENANT_API_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenantSelection: ALL_TENANTS_SELECTION }),
-      });
-      if (!res.ok) return;
-      await update({ tenantSelection: ALL_TENANTS_SELECTION });
-      params.delete(TENANT_QUERY_PARAM);
-      params.delete("_tenant");
-    } else {
-      const res = await fetch(SELECT_TENANT_API_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenantSelection: next }),
-      });
-      if (!res.ok) return;
-      const payload = await res.json().catch(function () {
-        return {};
-      });
-      await update({
-        tenantId: payload.tenantId || next,
-        tenantSelection: payload.tenantSelection || next,
-      });
-      params.set(TENANT_QUERY_PARAM, next);
-    }
+    const switched = await switchSessionTenant({
+      nextId: next,
+      isMaster: isMaster,
+      updateSession: update,
+    });
+    if (!switched.ok) return;
+    applyTenantToSearchParams(params, switched.urlTenant);
     commitLiveSearchParams(params);
     router.replace(hrefFromSearchParams(pathname, params));
     router.refresh();

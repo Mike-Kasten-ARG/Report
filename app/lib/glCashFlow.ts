@@ -17,6 +17,7 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import { isPlExcludeNiGroup } from "./glStatement";
 import {
   classifyGlBooksVariance,
   glBooksStatusLabel,
@@ -350,6 +351,15 @@ const KNOWN_PL_CODES: Record<string, true> = {
   "INV SHR": true,
   "INV-SHR": true,
   OTHCOGS: true,
+  REV: true,
+  OPE: true,
+  GAE: true,
+  VEHEXP: true,
+  LABEXP: true,
+  OE: true,
+  TAX: true,
+  FREIGHT: true,
+  MARKET: true,
 };
 
 function isDepreciation(code: string) {
@@ -423,12 +433,20 @@ export function cashFlowRole(
   if (c.indexOf("BANK") >= 0 && c.indexOf("FEE") < 0 && c.indexOf("CC") < 0) return "cash";
 
   if (isDepreciation(c)) return "depreciation";
-  if (isPrepaid(c) || kind === "ar" || kind === "inv" || kind === "oca") return "op_asset";
-  if (kind === "ap" || kind === "ccp" || kind === "custdep" || kind === "prliab" || kind === "rentpay" || kind === "accrexp") {
+  if (isPrepaid(c) || kind === "ar" || kind === "inv" || kind === "oca" || kind === "curasts") return "op_asset";
+  if (
+    kind === "ap" ||
+    kind === "ccp" ||
+    kind === "custdep" ||
+    kind === "prliab" ||
+    kind === "rentpay" ||
+    kind === "accrexp" ||
+    kind === "curlia"
+  ) {
     return "op_liab";
   }
   if (kind === "ppe" || kind === "othast" || kind === "mkt") return "invest";
-  if (kind === "np" || kind === "distrib" || kind === "owndrw" || kind === "opbaleq") return "finance";
+  if (kind === "np" || kind === "distrib" || kind === "owndrw" || kind === "opbaleq" || kind === "ltlia") return "finance";
 
   if (c === "B ADDPIC" || c === "ADDPIC") return "finance";
   if (c === "B STDEBT" || c === "STDEBT") return "finance";
@@ -881,6 +899,7 @@ function statementForWindow(
     for (let g = 0; g < acctKeys.length; g++) {
       const acc = snap.accounts[acctKeys[g]];
       if (acc.statement === "BS") continue;
+      if (isPlExcludeNiGroup(acc.groupCode)) continue;
       const contrib = acc.side === "credit" ? acc.amount : -acc.amount;
       rememberUnmapped(acc, contrib);
       if (acc.role === "income" || acc.role === "depreciation") netIncome += contrib;

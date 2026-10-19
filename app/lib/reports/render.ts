@@ -1,4 +1,10 @@
-import { internalBriefRequest } from "../auth/sessionTenant";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefRequest,
+  requireApiTenant,
+  type InternalBriefActor,
+} from "../auth/sessionTenant";
+import type { SalesmanScope } from "../auth/salesmanFilter";
 import { buildReportPdf } from "./composePdf";
 import { buildReportCsv } from "./exportCsv";
 import { layoutReport } from "./layout";
@@ -23,12 +29,26 @@ export async function renderLiveReport(opts: {
   companyTag: string;
   filters?: ReportFilters;
   internal?: boolean;
+  salesmanActor?: InternalBriefActor | null;
+  salesmanScope?: SalesmanScope | null;
 }): Promise<LiveReportRender> {
   const filters = opts.filters || emptyReportFilters();
-  const request = opts.internal
-    ? internalBriefRequest(opts.request, "/api/reports/internal", opts.companyTag)
-    : opts.request;
-  const askCtx = askContextFromRequest(request, opts.companyTag, filters);
+  let request = opts.request;
+  let salesmanScope = opts.salesmanScope || undefined;
+  if (opts.internal) {
+    request = internalBriefRequest(
+      opts.request,
+      "/api/reports/internal",
+      opts.companyTag,
+      opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR
+    );
+    const scoped = await requireApiTenant(request);
+    if (!scoped.ok) {
+      throw new Error("Forbidden");
+    }
+    salesmanScope = scoped.salesmanScope;
+  }
+  const askCtx = askContextFromRequest(request, opts.companyTag, filters, salesmanScope);
   const resolved = await resolveReportDoc(opts.doc, askCtx);
   const pages = layoutReport(opts.doc, resolved, filters);
   return {

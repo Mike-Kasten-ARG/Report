@@ -144,9 +144,21 @@ export default function GlOverviewPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard title={(kpis.acYear || "") + " End Balance"} value={fmtAcct(kpis.endBalance)} subtitle="Selected groups, latest actual period" />
-        <KPICard title="Net Sales YTD" value={compactMoney(kpis.netSales || 0)} subtitle="Actuals through as-of · PSI + other sales + discounts" />
-        <KPICard title="Gross Margin %" value={fmtPct(kpis.grossMarginPct)} subtitle="Actuals through as-of · sales after COS" />
-        <KPICard title="Quick Ratio" value={fmtRatio(kpis.quickRatio)} subtitle="(Current assets − inventory) / current liabilities" />
+        <KPICard
+          title="Net Sales YTD"
+          value={kpis.netSalesInsufficient ? "insufficient data" : compactMoney(kpis.netSales || 0)}
+          subtitle="Actuals through as-of · PSI + other sales + discounts"
+        />
+        <KPICard
+          title="Gross Margin %"
+          value={kpis.grossMarginInsufficient ? "insufficient data" : fmtPct(kpis.grossMarginPct)}
+          subtitle="Actuals through as-of · sales after COS"
+        />
+        <KPICard
+          title="Quick Ratio"
+          value={kpis.quickRatioInsufficient ? "insufficient data" : fmtRatio(kpis.quickRatio)}
+          subtitle="(Current assets − inventory) / current liabilities"
+        />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">

@@ -12,6 +12,7 @@ import {
   TableSkeleton,
 } from "../DashLoadStates";
 import { UiEmpty, UiError } from "../UiStates";
+import PickOneTenantNotice from "../PickOneTenantNotice";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 
 export function money(n: any) {
@@ -181,12 +182,7 @@ export function Mikes360SliceGate({
 
 export function Mikes360PickOneTenant() {
   return (
-    <div className="rounded-lg border border-m-border bg-m-card p-4" data-testid="mikes360-pick-one-tenant">
-      <p className="text-sm font-medium text-white">Pick one tenant</p>
-      <p className="mt-1 text-sm text-m-text-muted">
-        This view is per tenant. Choose one company in the sidebar instead of All my tenants.
-      </p>
-    </div>
+    <PickOneTenantNotice testId="mikes360-pick-one-tenant" />
   );
 }
 

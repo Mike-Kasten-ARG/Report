@@ -77,6 +77,8 @@ export function glNaturalSide(groupCode: string): "debit" | "credit" {
 export const DOLLAR_RECON_TOLERANCE_CENTS = 0;
 /** GL books variance as a percent of the larger side (|debits| vs |credits|). */
 export const GL_BOOKS_VARIANCE_PCT = 0.1;
+/** Statement A=L+E+NI / P&L vs IS: flag when the dollar gap is over $1. */
+export const GL_STATEMENT_VARIANCE_ABS = 1;
 
 export type DollarReconStatus =
   | "reconciled"
@@ -226,6 +228,12 @@ export function glBooksVariance(debitTotal: number, creditTotal: number): GlBook
 export function classifyGlBooksVariance(books: GlBooksVariance): DollarReconStatus {
   if (!Number.isFinite(books.percent)) return "incomplete";
   return books.percent <= GL_BOOKS_VARIANCE_PCT ? "reconciled" : "review_required";
+}
+
+/** P&L / Balance Sheet badges: percent-only 0.1% hid multi-thousand-dollar gaps on large books. */
+export function classifyStatementBooksVariance(books: GlBooksVariance): DollarReconStatus {
+  if (!Number.isFinite(books.absVariance)) return "incomplete";
+  return books.absVariance > GL_STATEMENT_VARIANCE_ABS ? "review_required" : "reconciled";
 }
 
 export function glBooksStatusLabel(status: DollarReconStatus) {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import {
   loadFinancialReportingPackage,
   parseFinancialReportScope,
@@ -17,17 +18,18 @@ export const runtime = "nodejs";
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const search = new URL(request.url).searchParams;
     const query = parseReportingPeriodQuery(search);
     const pack = await loadFinancialReportingPackage({
-      companyTag: scoped.companyTag,
-      tenantId: scoped.tenant && scoped.tenant.tenantId,
+      load: scoped.load,
+      tenantId: scoped.load.primaryId,
       query: query,
       scope: parseFinancialReportScope(search),
     });
-    return NextResponse.json(pack);
+    const aligned = await loadCoaAlignment(scoped.scope, query.fiscalYear);
+    return NextResponse.json(withGlAlign(pack, aligned.aligned));
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load financial reporting period" }, { status: 500 });
   }

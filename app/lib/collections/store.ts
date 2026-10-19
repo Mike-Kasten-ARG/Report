@@ -1,4 +1,5 @@
 import { getSql } from "../db";
+import { resolveTenantIds } from "../tenantScopeQuery";
 import {
   isCollectionsMissingColumn,
   isCollectionsMissingRelation,
@@ -372,8 +373,8 @@ async function writeBrokenFollowUp(opts: { tenantId: string; customerId: string;
   });
 }
 
-export async function listPromises(tenantId: string, filters: PromiseListFilters = {}): Promise<CollectionPromise[]> {
-  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+export async function listPromises(tenantId: string | string[], filters: PromiseListFilters = {}): Promise<CollectionPromise[]> {
+  const tenantIds = resolveTenantIds({ tenantId: Array.isArray(tenantId) ? null : tenantId, tenantIds: Array.isArray(tenantId) ? tenantId : null });
   await ensureCollectionsContextSchema();
   const sql = getSql();
   const customerId = text(filters.customerId) || null;
@@ -393,7 +394,7 @@ export async function listPromises(tenantId: string, filters: PromiseListFilters
       rows = await sql`
         SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, promised_at, paid_amount, follow_up_at, status, created_by, created_at, updated_at
         FROM public.collection_promises
-        WHERE tenant_id = ${tenantId}::uuid
+        WHERE tenant_id = ANY(${tenantIds}::uuid[])
           AND (${customerId}::text IS NULL OR customer_id = ${customerId})
           AND (
             ${invoiceNum}::text IS NULL
@@ -430,7 +431,7 @@ export async function listPromises(tenantId: string, filters: PromiseListFilters
       rows = await sql`
         SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, amount, follow_up_at, status, created_by, created_at, updated_at
         FROM public.collection_promises
-        WHERE tenant_id = ${tenantId}::uuid
+        WHERE tenant_id = ANY(${tenantIds}::uuid[])
           AND (${customerId}::text IS NULL OR customer_id = ${customerId})
           AND (
             ${invoiceNum}::text IS NULL
@@ -796,7 +797,7 @@ export async function updatePromise(opts: {
 }
 
 export async function listNotes(
-  tenantId: string,
+  tenantId: string | string[],
   filters: {
     customerId?: string | null;
     invoiceNum?: string | null;
@@ -805,7 +806,7 @@ export async function listNotes(
     limit?: number;
   } = {}
 ): Promise<CollectionNote[]> {
-  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+  const tenantIds = resolveTenantIds({ tenantId: Array.isArray(tenantId) ? null : tenantId, tenantIds: Array.isArray(tenantId) ? tenantId : null });
   await ensureCollectionsContextSchema();
   const sql = getSql();
   const customerId = text(filters.customerId) || null;
@@ -818,7 +819,7 @@ export async function listNotes(
     const rows = await sql`
       SELECT id, tenant_id, customer_id, customer_name, invoice_num, invoice_ids, note_type, promise_id, body, created_by, created_at
       FROM public.collection_notes
-      WHERE tenant_id = ${tenantId}::uuid
+      WHERE tenant_id = ANY(${tenantIds}::uuid[])
         AND (${customerId}::text IS NULL OR customer_id = ${customerId})
         AND (
           ${invoiceNum}::text IS NULL

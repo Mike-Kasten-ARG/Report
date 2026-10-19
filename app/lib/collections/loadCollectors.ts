@@ -51,13 +51,16 @@ export async function loadCollectorsDesk(opts: {
   tenantId: string;
   username?: string | null;
   owner?: string | null;
+  scope?: import("../tenant-scope").TenantScope;
 }): Promise<CollectorsDeskPayload> {
   const tenantId = String(opts.tenantId || "").trim();
   const owner = parseOwnerFilter(opts.owner);
   const [taskResult, assignments, roster, ptp, exceptions, notes, letters, history] = await Promise.all([
     loadCollectionTasks({
       companyTag: String(opts.companyTag || ""),
-      tenantId: tenantId,
+      tenantId: opts.scope ? opts.scope.tenantIds : tenantId,
+      tenantTags: opts.scope ? opts.scope.tenantTags : undefined,
+      scope: opts.scope,
     }),
     listAssignments(tenantId).catch(function (): CollectorAssignment[] {
       return [];

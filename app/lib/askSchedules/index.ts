@@ -28,6 +28,7 @@ export {
   updateAskSchedule,
   deleteAskSchedule,
   listEnabledAskScheduleJobs,
+  getOwnedAskScheduleJob,
   recordAskScheduleSend,
   defaultAskScheduleDraft,
 } from "./store";

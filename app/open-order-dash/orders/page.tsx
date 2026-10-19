@@ -19,6 +19,7 @@ import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import UsHeatMap from "../../components/UsHeatMap";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const AGE_OPTIONS = ["0-30", "31-60", "61-90", "91-150", "150+"];
@@ -66,15 +67,7 @@ export default function OpenOrdersPage() {
   }
 
   if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Open Orders</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
+    return <UiError title="Open Orders" error={error} />;
   }
 
   const kpis = data?.kpis || {};
