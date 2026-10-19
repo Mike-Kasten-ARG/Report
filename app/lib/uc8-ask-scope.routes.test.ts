@@ -218,6 +218,20 @@ function createFixtureSql(calls: SqlCall[]) {
     const text = parts.join(" ");
     const key = fixtureKey(values);
     if (/nte_glb|nte_gl_group/i.test(text)) return Promise.resolve(glRows(key));
+    if (/GROUP BY/i.test(text) && /slmn_name_full/i.test(text) && / as total/i.test(text)) {
+      const rows = [];
+      for (let i = 0; i < 21; i++) {
+        rows.push({
+          tenant_tag: key === "combined" ? (i % 2 ? "bf" : "cpg") : key,
+          salesman: "Rep " + i,
+          slsman_codes: String(i),
+          total: 1,
+          count: 1,
+          avg: 1,
+        });
+      }
+      return Promise.resolve(rows);
+    }
     return Promise.resolve([kitchenRow(key)]);
   }
   (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
@@ -542,4 +556,50 @@ test("combined sales-scorecard API is Pick one tenant", async function () {
   const person = await readRes(await handlers.salespersonScorecard!(req("/api/salesperson-scorecard")));
   assert.equal(person.status, 400);
   assert.equal(person.body.error, PICK_ONE_TENANT);
+});
+
+test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", async function () {
+  resetRequestTenantScopeForTests();
+  const cpgKpis = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&month=9&tenant=cpg")));
+  const bfKpis = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&month=9&tenant=bf")));
+  const combinedKpis = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&month=9")));
+  assert.equal(cpgKpis.status, 200, String(cpgKpis.body.error || ""));
+  assert.equal(bfKpis.status, 200, String(bfKpis.body.error || ""));
+  assert.equal(combinedKpis.status, 200, String(combinedKpis.body.error || ""));
+  const monthSum = SEP.cpg.totalRevenue + SEP.bf.totalRevenue;
+  assert.equal(combinedKpis.body.totalRevenue, monthSum);
+  assert.equal(cpgKpis.body.totalRevenue + bfKpis.body.totalRevenue, monthSum);
+
+  resetRequestTenantScopeForTests();
+  const gatedMonth = await gate("combined");
+  const execMonth = await runAskTool("get_executive_overview", askCtx(gatedMonth), {});
+  assert.equal(execMonth.ok, true, String(execMonth.error || ""));
+  assert.equal(execMonth.data.mtd, monthSum, "combined exec MTD equals CPG+BF");
+  assert.equal(execMonth.data.mtd, combinedKpis.body.totalRevenue, "combined exec MTD equals combined /api/kpis");
+
+  const salesMonth = await runAskTool("get_sales", askCtx(gatedMonth), {});
+  assert.equal(salesMonth.ok, true, String(salesMonth.error || ""));
+  assert.equal(salesMonth.data.total, monthSum, "combined Sales overview total is kpis, not top-20 row sum");
+  assert.ok(Array.isArray(salesMonth.data.rows) && salesMonth.data.rows.length === 21);
+  let rowSum = 0;
+  for (let i = 0; i < salesMonth.data.rows.length; i++) rowSum += Number(salesMonth.data.rows[i].total) || 0;
+  assert.notEqual(rowSum, monthSum);
+
+  resetRequestTenantScopeForTests();
+  const cpgYear = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&tenant=cpg")));
+  const bfYear = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&tenant=bf")));
+  const combinedYear = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026")));
+  const yearSum = cpgYear.body.totalRevenue + bfYear.body.totalRevenue;
+  assert.equal(combinedYear.body.totalRevenue, yearSum);
+
+  resetRequestTenantScopeForTests();
+  const gatedYear = await gate("combined");
+  const execYear = await runAskTool(
+    "get_executive_overview",
+    Object.assign({}, askCtx(gatedYear), { month: "all" }),
+    {}
+  );
+  assert.equal(execYear.ok, true, String(execYear.error || ""));
+  assert.equal(execYear.data.ytd, yearSum, "combined exec YTD equals CPG+BF");
+  assert.equal(execYear.data.ytd, combinedYear.body.totalRevenue, "combined exec YTD equals combined /api/kpis");
 });

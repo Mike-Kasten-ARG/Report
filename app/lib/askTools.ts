@@ -448,13 +448,17 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const result = await callGet(getSales, scoped, "/api/sales");
       if (!result.ok) return result;
+      const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
       const rows = Array.isArray(result.data) ? result.data : [];
-      let total = 0;
-      let count = 0;
+      let fallbackTotal = 0;
+      let fallbackCount = 0;
       for (let i = 0; i < rows.length; i++) {
-        total += Number(rows[i] && rows[i].total) || 0;
-        count += Number(rows[i] && rows[i].count) || 0;
+        fallbackTotal += Number(rows[i] && rows[i].total) || 0;
+        fallbackCount += Number(rows[i] && rows[i].count) || 0;
       }
+      const kpiData = kpis.ok && kpis.data ? kpis.data : null;
+      const total = kpiData && kpiData.totalRevenue != null ? Number(kpiData.totalRevenue) || 0 : fallbackTotal;
+      const count = kpiData && kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : fallbackCount;
       return {
         ok: true,
         data: {

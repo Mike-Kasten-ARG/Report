@@ -378,6 +378,14 @@ export async function GET(request: Request) {
         growthPct: peer ? peer.growthPct : null,
       };
     });
+    let periodSales = 0;
+    let periodGp = 0;
+    let periodInvoices = 0;
+    for (let i = 0; i < rows.length; i++) {
+      periodSales += num(rows[i].sales);
+      periodGp += num(rows[i].gp);
+      periodInvoices += num(rows[i].invoices);
+    }
 
     function scoreSelectedMonth(monthIndex: number, row: PeerRow) {
       const salesValsM: number[] = [];
@@ -464,6 +472,13 @@ export async function GET(request: Request) {
       return demoJson({
         weights: weights,
         vsLabel: ytd.vsLabel,
+        ytdStart: ytdStart,
+        ytdEnd: ytdEnd,
+        periodStart: ytdStart,
+        periodEnd: ytdEnd,
+        sales: periodSales,
+        gp: periodGp,
+        invoices: periodInvoices,
         peers: keys.length,
         salespeople: salespeople,
         rows: rows,
@@ -521,6 +536,13 @@ export async function GET(request: Request) {
     return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
+      ytdStart: ytdStart,
+      ytdEnd: ytdEnd,
+      periodStart: ytdStart,
+      periodEnd: ytdEnd,
+      sales: periodSales,
+      gp: periodGp,
+      invoices: periodInvoices,
       peers: keys.length,
       salespeople: salespeople,
       selected: {
@@ -530,6 +552,7 @@ export async function GET(request: Request) {
         score: built.score,
         rank: rank,
         usableWeight: built.usableWeight,
+        sales: selectedRow.sales,
         invoices: selectedRow.invoices,
         ytd: selectedRow.ytd,
         lytd: selectedRow.lytd,

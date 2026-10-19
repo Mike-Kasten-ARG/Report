@@ -78,6 +78,18 @@ function peerSales(row: PeerLike): number {
   return num(row.ytd);
 }
 
+function peerListSales(rows: Array<{ sales?: unknown }>) {
+  let total = 0;
+  for (let i = 0; i < rows.length; i++) total += num(rows[i].sales);
+  return total;
+}
+
+function peerListGp(rows: Array<{ gp?: unknown }>) {
+  let total = 0;
+  for (let i = 0; i < rows.length; i++) total += num(rows[i].gp);
+  return total;
+}
+
 function shapePeerRow(row: PeerLike | null | undefined, rank?: number) {
   const src = row || {};
   const sales = peerSales(src);
@@ -113,11 +125,21 @@ export function shapeAskSalespersonScorecard(d: Record<string, unknown> | null |
   if (selected && selectedRaw && selectedRaw.metrics) {
     selected = Object.assign({}, selected, { metrics: selectedRaw.metrics });
   }
+  const sales = data.sales != null && Number.isFinite(Number(data.sales)) ? Number(data.sales) : peerListSales(rows);
+  const gp = data.gp != null && Number.isFinite(Number(data.gp)) ? Number(data.gp) : peerListGp(rows);
   return {
     vsLabel: data.vsLabel,
+    ytdStart: data.ytdStart,
+    ytdEnd: data.ytdEnd,
+    periodStart: data.ytdStart || data.periodStart,
+    periodEnd: data.ytdEnd || data.periodEnd,
     peers: data.peers,
     selected: selected,
     rows: rows,
+    sales: sales,
+    gp: gp,
+    gpPct: gpPctFromSums(gp, sales),
+    invoices: data.invoices,
     mom: data.mom,
   };
 }

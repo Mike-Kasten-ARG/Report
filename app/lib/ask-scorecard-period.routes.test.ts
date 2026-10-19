@@ -265,6 +265,9 @@ test("salesperson scorecard September sales match the period, not calendar YTD",
   assert.equal(sepSix!.sales, 163072.06);
   assert.equal(sepSix!.invoices, 260);
   assert.equal(sumSales(sep.body.rows), SEP.total);
+  assert.equal(sep.body.sales, SEP.total);
+  assert.equal(sep.body.periodStart, "2026-09-01");
+  assert.equal(sep.body.ytdStart, "2026-09-01");
 
   sqlCalls.length = 0;
   const ytd = await readRes(
@@ -305,6 +308,9 @@ test("Ask sales and salesperson scorecard tools keep month rows on the same peri
   assert.equal(person.ok, true, String(person.error || ""));
   assert.equal(rowByCode(person.data.rows, "06")!.sales, 163072.06);
   assert.equal(sumSales(person.data.rows), SEP.total);
+  assert.equal(person.data.sales, SEP.total, "Ask salesperson total is the query period sum, not YTD");
+  assert.equal(person.data.periodStart, "2026-09-01");
+  assert.equal(person.data.periodEnd, "2026-09-30");
 });
 
 const REAL_REP_NAMES = ["NATHAN WEISS", "CHAIM KLEIN", "LEE"];

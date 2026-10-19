@@ -64,6 +64,24 @@ test("salesperson scorecard recomputes GP% and returns every rep row", function 
   assert.equal(shaped.rows[2].salesman, "Three");
 });
 
+test("salesperson scorecard exposes query period total instead of leaving the model to add rows", function () {
+  const shaped = shapeAskSalespersonScorecard({
+    ytdStart: "2026-09-01",
+    ytdEnd: "2026-09-30",
+    sales: 1441965.78,
+    gp: 324535.68,
+    invoices: 2233,
+    rows: [
+      { salesman: "06", name: "Six", code: "06", sales: 163072.06, gp: 40000, invoices: 260 },
+      { salesman: "04", name: "Four", code: "04", sales: 124625.28, gp: 30000, invoices: 127 },
+    ],
+  });
+  assert.equal(shaped.sales, 1441965.78);
+  assert.equal(shaped.periodStart, "2026-09-01");
+  assert.equal(shaped.periodEnd, "2026-09-30");
+  assert.notEqual(shaped.sales, 163072.06 + 124625.28);
+});
+
 test("sales scorecard GP% is GP / sales from metric sums", function () {
   const shaped = shapeAskSalesScorecard({
     grade: "B",
