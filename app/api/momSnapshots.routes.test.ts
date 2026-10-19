@@ -109,7 +109,19 @@ function rowsForSql(sqlText: string) {
     return [{ preview_svg: row.preview_svg }];
   }
   if (/INSERT INTO public\.mom_snapshots/.test(sqlText)) {
-    return [];
+    const current = currentMonthKey();
+    return [
+      {
+        id: "id-inserted-ar-" + current,
+        section: "ar",
+        month_key: current,
+        captured_at: current + "-01T12:00:00.000Z",
+        capture_kind: "backfill",
+        as_of: null,
+        kpis: companyArKpis(),
+        has_preview: true,
+      },
+    ];
   }
   if (/FROM public\.mom_snapshots/.test(sqlText) && /month_key/.test(sqlText)) {
     if (emptySnapshots) return [];
@@ -295,7 +307,25 @@ function useRestrictedRep() {
 
 function useUnrestrictedAdmin() {
   salesmanRows = [];
-  sessionBox.current = { user: baseUser({ username: "st_cpg" }) };
+  sessionBox.current = { user: baseUser({ username: "st_cpg", userType: "tenant_admin" }) };
+  setSessionAuthForTests(async function () {
+    return sessionBox.current;
+  });
+  installReaders();
+  resetRequestSalesmanScopeForTests();
+  sqlCalls.length = 0;
+  emptySnapshots = false;
+}
+
+function useTenantAdmin() {
+  salesmanRows = [];
+  sessionBox.current = {
+    user: baseUser({
+      username: "tenant_admin",
+      userType: "tenant_admin",
+      slsmanCodes: [],
+    }),
+  };
   setSessionAuthForTests(async function () {
     return sessionBox.current;
   });
@@ -510,8 +540,9 @@ test("restricted salesman AP POST capture is 403", async function () {
   assert.equal(sawMomInsert(sqlCalls), false);
 });
 
-test("unrestricted st_cpg POST capture is not 403", async function () {
-  useUnrestrictedAdmin();
+test("tenant admin POST capture succeeds and dashboard has whole-company data", async function () {
+  useTenantAdmin();
+  const current = currentMonthKey();
   const res = await invoke(
     handlers.post,
     routeRequest("/api/mom/snapshots", "section=ar", {
@@ -520,7 +551,46 @@ test("unrestricted st_cpg POST capture is not 403", async function () {
       body: JSON.stringify({ section: "ar" }),
     })
   );
-  assert.notEqual(res.status, 403, JSON.stringify(res.body));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  assert.equal(body.ok, true);
+  assert.ok(body.status === "inserted" || body.status === "exists", String(body.status));
+  assert.equal(sawMomInsert(sqlCalls), true, "tenant admin capture must INSERT mom_snapshots");
+  const dashboard = body.dashboard;
+  assert.ok(dashboard, "expected dashboard in capture response");
+  const dump = leakBody(dashboard);
+  assert.ok(dump.indexOf(FOREIGN_CUSTOMER) >= 0, "admin capture must keep other-rep customers");
+  assert.ok(dump.indexOf(String(COMPANY_AR_BALANCE)) >= 0, "admin capture must keep company AR total");
+  const cards = (dashboard.selected && dashboard.selected.kpis && dashboard.selected.kpis.cards) || [];
+  const open = cards.filter(function (row: { key?: string }) {
+    return row.key === "openBalance";
+  })[0];
+  assert.equal(open && open.value, COMPANY_AR_BALANCE);
+  const highlights = (dashboard.selected && dashboard.selected.kpis && dashboard.selected.kpis.highlights) || [];
+  const names = highlights.map(function (row: { name?: string }) {
+    return row.name;
+  });
+  assert.ok(names.indexOf(FOREIGN_CUSTOMER) >= 0);
+  assert.equal(dashboard.access, undefined);
+  assert.notEqual(dashboard.selectedMonth, undefined);
+  assert.equal(dashboard.selectedMonth, current);
+});
+
+test("tenant admin AR MoM GET still sees whole-company snapshot data", async function () {
+  useTenantAdmin();
+  const current = currentMonthKey();
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ar&month=" + current));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  const dump = leakBody(body);
+  assert.ok(dump.indexOf(FOREIGN_CUSTOMER) >= 0);
+  assert.ok(dump.indexOf(String(COMPANY_AR_BALANCE)) >= 0);
+  assert.equal(body.access, undefined);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  const open = cards.filter(function (row: { key?: string }) {
+    return row.key === "openBalance";
+  })[0];
+  assert.equal(open && open.value, COMPANY_AR_BALANCE);
 });
 
 test("restricted GET with no stored snapshots still hides capture (prod-empty)", async function () {
