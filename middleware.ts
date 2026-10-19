@@ -8,6 +8,7 @@ import {
   canAccessAnyTab,
   canAccessTab,
   firstAllowedHref,
+  tabAccessFromUser,
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
@@ -52,11 +53,12 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   return NextResponse.redirect(url);
 }
 
-function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
-  return {
-    isMaster: !!(user && user.isMaster),
-    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
-  };
+function tabAccess(user: {
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+  hasGlAccess?: boolean | null;
+} | undefined) {
+  return tabAccessFromUser(user);
 }
 
 function productAccess(user: {

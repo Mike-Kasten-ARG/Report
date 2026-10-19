@@ -91,11 +91,13 @@ export default function GlStatementView({
   kind,
   querySuffix,
   onLayoutChange,
+  dataReady = true,
 }: {
   data: BuiltStatement;
   kind: "pl" | "bs";
   querySuffix: string;
   onLayoutChange?: () => void;
+  dataReady?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -200,7 +202,7 @@ export default function GlStatementView({
               )}
             </select>
           </label>
-          <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} />
+          <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} dataReady={dataReady} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
             Mapping
           </Link>

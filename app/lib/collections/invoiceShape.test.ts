@@ -52,6 +52,44 @@ test("groupInvoicesByCustomer sorts by open balance", function () {
   assert.equal(grouped[1].balance, 15);
 });
 
+test("groupInvoicesByCustomer keeps same cust# in two tenants as two rows", function () {
+  const grouped = groupInvoicesByCustomer([
+    {
+      id: "cpg-1",
+      invoiceNum: "cpg-1",
+      customerId: "1001",
+      customerName: "Shared Co",
+      branch: "",
+      dueDate: null,
+      invoiceDate: null,
+      balance: 10,
+      bucket: "0-30",
+      daysPastDue: 1,
+      status: "Open",
+      tenantTag: "cpg",
+    },
+    {
+      id: "bf-1",
+      invoiceNum: "bf-1",
+      customerId: "1001",
+      customerName: "Shared Co",
+      branch: "",
+      dueDate: null,
+      invoiceDate: null,
+      balance: 20,
+      bucket: "30-60",
+      daysPastDue: 40,
+      status: "Open",
+      tenantTag: "bf",
+    },
+  ]);
+  assert.equal(grouped.length, 2);
+  assert.equal(grouped[0].id, "1001");
+  assert.equal(grouped[1].id, "1001");
+  const tags = grouped.map(function (row) { return row.tenantTag; }).sort();
+  assert.deepEqual(tags, ["bf", "cpg"]);
+});
+
 test("parseLetterInvoicesPayload accepts Coder 1 customer→invoices and flat invoices", function () {
   const nested = parseLetterInvoicesPayload(
     {

@@ -250,9 +250,10 @@ test("Master (isMaster) stays unrestricted full book even if JWT says salesman",
   });
 });
 
-test("internal brief / Master session shape is unrestricted (requireApiTenant briefing path)", function () {
+test("internal brief company-level actor is unrestricted; session still binds salesmanScope", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/auth/sessionTenant.ts"), "utf8");
-  assert.match(src, /bindAndScope\(\{ isMaster: true \}/);
+  assert.match(src, /COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR/);
+  assert.match(src, /kind === ["']company["']/);
   assert.match(src, /salesmanScope: tenant\.salesmanScope/);
   assert.equal(src.indexOf("enterSalesmanScope"), -1);
   const brief = salesmanScopeFromSession({ isMaster: true });

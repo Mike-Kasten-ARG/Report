@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { demoJson } from "../../../../lib/demo/session";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireApiTenantScope } from "../../../../lib/tenant-scope";
 import { buildAgingSummary, filterAgingInvoices, parseAgingBucketParam } from "../../../../lib/collections/aging";
 import { letterCustomersFromEligible } from "../../../../lib/collections/eligibleInvoices";
 import { loadOpenArAgingInvoices } from "../../../../lib/collections/loadAging";
@@ -15,12 +15,15 @@ export const maxDuration = 30;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const bucket = parseAgingBucketParam(searchParams.get("bucket") || searchParams.get("aging"));
-    const companyTag = String(scoped.companyTag || "");
-    const loaded = await loadOpenArAgingInvoices({ companyTag: companyTag });
+    const loaded = await loadOpenArAgingInvoices({
+      companyTag: scoped.scope.primary.tag,
+      tenantTags: scoped.scope.tenantTags,
+      scope: scoped.scope,
+    });
     if (loaded.error) {
       return NextResponse.json({ error: loaded.error }, { status: 500 });
     }

@@ -1,6 +1,6 @@
 import { getSql } from "../db";
 import { isForcedDemoUsername } from "../demo/forceFlag";
-import { hashPassword, verifyPassword } from "./passwords";
+import { dummyPasswordCheck, hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
 import {
   collectTenantIds,
@@ -128,7 +128,10 @@ export async function authenticateUser(username: string, password: string) {
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
     if (msg.indexOf("crypt") >= 0 || msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0) {
       const user = await findUserByUsername(wanted);
-      if (!user) return { error: "not_found" as const };
+      if (!user) {
+        await dummyPasswordCheck(password);
+        return { error: "not_found" as const };
+      }
       if (!user.active) return { error: "inactive" as const };
       const ok = await verifyPassword(password, user.password_hash);
       if (!ok) return { error: "bad_password" as const };
@@ -137,7 +140,10 @@ export async function authenticateUser(username: string, password: string) {
     throw e;
   }
   const row = rows && rows[0] ? rows[0] : null;
-  if (!row) return { error: "not_found" as const };
+  if (!row) {
+    await dummyPasswordCheck(password);
+    return { error: "not_found" as const };
+  }
   const user = mapUser(row);
   if (!user) {
     console.error("[auth] users row not mapped keys=" + Object.keys(row).join(","));

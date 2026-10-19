@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { CardShell } from "./chrome";
 import StatementChrome from "./StatementChrome";
 import { UiError } from "./UiStates";
+import { querySuffix, tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { COPY } from "../lib/copy/format";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 import type { StatementLayoutDefinition, StatementLayoutKind } from "../lib/glStatementLayout";
 import {
   defaultLayoutForKind,
@@ -31,6 +34,8 @@ type SavedRow = {
 const KINDS: StatementLayoutKind[] = ["pl", "bs", "cf"];
 
 export default function StatementBuilder({ initialKind }: { initialKind: StatementLayoutKind }) {
+  const tenantId = useSelectedTenantId();
+  const { data } = useSession();
   const [kind, setKind] = useState<StatementLayoutKind>(initialKind);
   const [layouts, setLayouts] = useState<SavedRow[]>([]);
   const [customer, setCustomer] = useState("");
@@ -41,13 +46,21 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const customerLabel =
+    loadedFor === tenantId ? customer || (!tenantId ? tenantLabelFromSession(data && data.user) : "") : "";
+  function layoutHref(extra?: Record<string, string>) {
+    return "/api/gl/statements/layout" + querySuffix(new URLSearchParams(extra || {}), tenantId);
+  }
 
   useEffect(
     function () {
       setLoading(true);
       setError("");
       setNote("");
-      fetch("/api/gl/statements/layout?kind=" + kind)
+      setCustomer("");
+      setLoadedFor(null);
+      fetch(layoutHref({ kind: kind }))
         .then(function (res) {
           return res.json();
         })
@@ -63,6 +76,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
             const rows = (body.layouts || []) as SavedRow[];
             setLayouts(rows);
             setCustomer((body.customer && body.customer.displayLabel) || "");
+            setLoadedFor(tenantId);
             const active = body.active as SavedRow | null;
             if (active && active.definition) {
               setSelectedId(active.id);
@@ -82,7 +96,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
           setLoading(false);
         });
     },
-    [kind]
+    [kind, tenantId]
   );
 
   const sectionMap = useMemo(
@@ -120,7 +134,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
     setError("");
     setNote("");
     try {
-      const res = await fetch("/api/gl/statements/layout", {
+      const res = await fetch(layoutHref(), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -139,7 +153,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
         setDraft(body.definition || draft);
         setName(body.name || name);
         setNote("Saved " + (body.name || "layout") + " for this customer.");
-        const listed = await fetch("/api/gl/statements/layout?kind=" + kind);
+        const listed = await fetch(layoutHref({ kind: kind }));
         const next = await listed.json();
         if (next && next.layouts) setLayouts(next.layouts);
       }
@@ -153,7 +167,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/gl/statements/layout", {
+      const res = await fetch(layoutHref(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id }),
@@ -162,7 +176,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
       if (!res.ok || (body && body.error)) setError((body && body.error) || "Activate failed");
       else {
         setNote("Activated " + (body.name || "layout") + " for this customer.");
-        const listed = await fetch("/api/gl/statements/layout?kind=" + kind);
+        const listed = await fetch(layoutHref({ kind: kind }));
         const next = await listed.json();
         if (next && next.layouts) setLayouts(next.layouts);
         if (body.definition) {
@@ -182,12 +196,12 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/gl/statements/layout?id=" + encodeURIComponent(id), { method: "DELETE" });
+      const res = await fetch(layoutHref({ id: id }), { method: "DELETE" });
       const body = await res.json();
       if (!res.ok || (body && body.error)) setError((body && body.error) || "Delete failed");
       else {
         setNote("Deleted layout.");
-        const listed = await fetch("/api/gl/statements/layout?kind=" + kind);
+        const listed = await fetch(layoutHref({ kind: kind }));
         const next = await listed.json();
         const rows = (next && next.layouts) || [];
         setLayouts(rows);
@@ -212,7 +226,7 @@ export default function StatementBuilder({ initialKind }: { initialKind: Stateme
     <StatementChrome
       title="Statement Builder"
       subtitle={
-        (customer ? "Layouts for " + customer + ". " : "") +
+        (customerLabel ? "Layouts for " + customerLabel + ". " : "") +
         "Arrange rows and sections for this customer. Hidden lines still count in totals. Branch and consolidated filters are owned elsewhere."
       }
       actions={

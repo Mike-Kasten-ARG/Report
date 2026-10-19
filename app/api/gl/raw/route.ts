@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import {
   lastNMonths,
   loadGlPeriods,
   matchesGroups,
+  periodsForCombinedView,
   matchesReport,
   monthKey,
   monthLabel,
@@ -20,14 +22,15 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const q = Object.assign({}, parseGlQuery(request), { companyTag: companyTag });
+    const q = parseGlQuery(request);
     const format = parseExportFormat(request);
-    const loaded = await loadGlPeriods(q.year, 2, companyTag);
+    const loaded = await loadGlPeriods(q.year, 2, scoped.load);
+    const aligned = await loadCoaAlignment(scoped.scope, q.year);
     const catalog: string[] = [];
-    const periods = loaded.periods.filter((row) => {
+    const combined = periodsForCombinedView(loaded.periods, scoped.load.mode);
+    const periods = combined.filter((row) => {
       if (!matchesReport(row, q.report === "all" ? "all" : q.report)) return false;
       if (catalog.indexOf(row.groupCode) < 0) catalog.push(row.groupCode);
       if (!matchesGroups(row.groupCode, q.groups)) return false;
@@ -95,7 +98,7 @@ export async function GET(request: Request) {
       years: loaded.pair,
     };
 
-    if (!format) return NextResponse.json(payload);
+    if (!format) return NextResponse.json(withGlAlign(payload, aligned.aligned));
 
     const columns: { key: string; label: string; format?: string }[] = [
       { key: "group", label: "GROUP" },

@@ -1,3 +1,4 @@
+import type { TenantScope } from "../tenant-scope";
 import {
   COLLECTIONS_AGING_NOTE,
   buildAgingBucketDetail,
@@ -18,11 +19,17 @@ export type CollectionsAgingLoadResult = {
 };
 
 export type LoadOpenArAgingOpts = {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   bucket?: CollectionsAgingBucketId | null;
   lite?: boolean;
   limit?: number;
 };
+
+function eligibleOpts(opts: { companyTag?: string; tenantTags?: string[]; scope?: TenantScope }) {
+  return { companyTag: opts.companyTag, tenantTags: opts.tenantTags, scope: opts.scope };
+}
 
 function invoicesForBucket(invoices: CollectionsAgingInvoice[], bucket?: CollectionsAgingBucketId | null) {
   if (!bucket) return invoices;
@@ -38,7 +45,7 @@ function invoicesForBucket(invoices: CollectionsAgingInvoice[], bucket?: Collect
  * `lite` / `limit` do not cap the population or change totals.
  */
 export async function loadOpenArAgingInvoices(opts: LoadOpenArAgingOpts): Promise<CollectionsAgingLoadResult> {
-  const loaded = await loadEligibleOpenArInvoices({ companyTag: opts.companyTag });
+  const loaded = await loadEligibleOpenArInvoices(eligibleOpts(opts));
   const invoices = invoicesForBucket(loaded.invoices, opts.bucket);
   return {
     asOf: loaded.asOf,
@@ -51,10 +58,12 @@ export async function loadOpenArAgingInvoices(opts: LoadOpenArAgingOpts): Promis
 }
 
 export async function loadCollectionsAgingSummary(opts: {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   filters?: CollectionsAgingFilters;
 }) {
-  const loaded = await loadEligibleOpenArInvoices({ companyTag: opts.companyTag });
+  const loaded = await loadEligibleOpenArInvoices(eligibleOpts(opts));
   const summary = buildAgingSummary(loaded.invoices, opts.filters);
   return {
     asOf: loaded.asOf,
@@ -66,13 +75,15 @@ export async function loadCollectionsAgingSummary(opts: {
 }
 
 export async function loadCollectionsAgingBucket(opts: {
-  companyTag: string;
+  companyTag?: string;
+  tenantTags?: string[];
+  scope?: TenantScope;
   bucket: CollectionsAgingBucketId;
   filters?: CollectionsAgingFilters;
   lite?: boolean;
   limit?: number;
 }) {
-  const loaded = await loadEligibleOpenArInvoices({ companyTag: opts.companyTag });
+  const loaded = await loadEligibleOpenArInvoices(eligibleOpts(opts));
   const detail = buildAgingBucketDetail(loaded.invoices, opts.bucket, opts.filters);
   return {
     asOf: loaded.asOf,

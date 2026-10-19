@@ -17,7 +17,11 @@ import { NextResponse } from "next/server";
 import {
   INTERNAL_BRIEF_COMPANY_TAG_HEADER,
   TenantAuthError,
+  applyInternalBriefActorOrDeny,
   isInternalBriefRequest,
+  readInternalBriefActor,
+  salesmanByTenantCodesFromScope,
+  type InternalBriefActor,
   type SessionTenant,
 } from "./auth/sessionTenant";
 import {
@@ -98,6 +102,8 @@ export type TenantScopeSession = {
   tenantSelection?: string | null;
   userType?: string;
   slsmanCodes?: string[];
+  /** Internal owner briefs: empty memberships 403 instead of JWT tenant-wide. */
+  forbidJwtTenantFallback?: boolean;
 };
 
 export type SalesmanCatalogRow = {
@@ -157,9 +163,31 @@ function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
   return out;
 }
 
+function salesmanCodesList(codes: unknown): string[] | null {
+  if (codes === null || codes === undefined) return null;
+  if (Array.isArray(codes)) return codes.slice();
+  if (typeof codes === "string") {
+    const raw = codes.trim();
+    if (!raw) return [];
+    if (raw.charAt(0) === "{" && raw.charAt(raw.length - 1) === "}") {
+      return uniqueSlsmanCodes(
+        raw
+          .slice(1, -1)
+          .split(",")
+          .map(function (part) {
+            return part.replace(/^"|"$/g, "").trim();
+          })
+      );
+    }
+    return uniqueSlsmanCodes(raw);
+  }
+  return uniqueSlsmanCodes(codes);
+}
+
 function salesmanToken(codes: string[] | null | undefined): string {
-  if (codes === null || codes === undefined) return "null";
-  const sorted = codes.slice().sort();
+  const list = salesmanCodesList(codes);
+  if (list === null) return "null";
+  const sorted = list.slice().sort();
   return "[" + sorted.join(",") + "]";
 }
 
@@ -306,8 +334,7 @@ function findScopeTag(scope: TenantScope, tag: string): string | null {
 function allowedCodesForTag(scope: TenantScope, tag: string): string[] | null {
   const key = findScopeTag(scope, tag) || tag;
   if (!Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, key)) return null;
-  const codes = scope.salesmanByTenant[key];
-  return codes === undefined ? null : codes;
+  return salesmanCodesList(scope.salesmanByTenant[key]);
 }
 
 export function salesmanCodeAllowedForTag(scope: TenantScope, tag: string, code: string): boolean {
@@ -617,10 +644,12 @@ export function salesmanByTenantUnnest(scope: TenantScope): SalesmanUnnest {
   const codesCsv: string[] = [];
   let needed = false;
   for (let i = 0; i < tags.length; i++) {
-    const codes = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
-      ? scope.salesmanByTenant[tags[i]]
-      : null;
-    if (codes === null || codes === undefined) {
+    const codes = salesmanCodesList(
+      Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tags[i])
+        ? scope.salesmanByTenant[tags[i]]
+        : null
+    );
+    if (codes === null) {
       restricted.push(false);
       codesCsv.push("");
     } else {
@@ -680,6 +709,29 @@ export function salesmanPredicateSql(
   );
 }
 
+/** One-tenant single scope with that tenant's salesman list. Combined fan-out uses this. */
+export function sliceScopeToSingleTenant(scope: TenantScope, tag: string): TenantScope {
+  const wanted = str(tag);
+  let tenant: TenantRef | null = null;
+  for (let i = 0; i < scope.tenants.length; i++) {
+    if (scope.tenants[i].tag === wanted || scope.tenants[i].tag.toLowerCase() === wanted.toLowerCase()) {
+      tenant = scope.tenants[i];
+      break;
+    }
+  }
+  if (!tenant) throwEmptyScope();
+  const salesmanByTenant: Record<string, string[] | null> = {};
+  salesmanByTenant[tenant.tag] = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tenant.tag)
+    ? scope.salesmanByTenant[tenant.tag]
+    : null;
+  return buildTenantScope({
+    tenants: [tenant],
+    salesmanByTenant: salesmanByTenant,
+    demo: scope.demo,
+    mode: "single",
+  });
+}
+
 export function buildTenantScope(opts: {
   tenants: TenantRef[];
   salesmanByTenant?: Record<string, string[] | null>;
@@ -699,7 +751,7 @@ export function buildTenantScope(opts: {
     const incoming = opts.salesmanByTenant && Object.prototype.hasOwnProperty.call(opts.salesmanByTenant, tenants[i].tag)
       ? opts.salesmanByTenant[tenants[i].tag]
       : null;
-    salesmanByTenant[tenants[i].tag] = incoming === undefined ? null : incoming;
+    salesmanByTenant[tenants[i].tag] = salesmanCodesList(incoming);
   }
   const demo = !!opts.demo;
   const mode = demo ? "single" : opts.mode || (tenants.length > 1 ? "combined" : "single");
@@ -902,14 +954,18 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   }
   if (membershipLoaderForTests) {
     const listed = await membershipLoaderForTests(session.userId);
-    return sortTenantRefs(listed);
+    if (listed.length) return sortTenantRefs(listed);
+  } else {
+    try {
+      const listed = await queryMembershipTenants(session.userId);
+      if (listed.length) return listed;
+    } catch (e) {
+      console.error("[tenant-scope] memberships query failed", e);
+      throw new TenantAuthError(503, "Tenant memberships unavailable");
+    }
   }
-  try {
-    const listed = await queryMembershipTenants(session.userId);
-    if (listed.length) return listed;
-  } catch (e) {
-    console.error("[tenant-scope] memberships query failed", e);
-    throw new TenantAuthError(503, "Tenant memberships unavailable");
+  if (session.forbidJwtTenantFallback) {
+    throw new TenantAuthError(403, "Forbidden");
   }
   return jwtFallbackTenants(session);
 }
@@ -1001,6 +1057,19 @@ export async function assertRequestTenantParams(
   request: Request | null | undefined
 ): Promise<void> {
   if (!request) return;
+  const scoped: TenantScopeSession = {
+    userId: str(session.userId),
+    username: str(session.username),
+    isMaster: !!session.isMaster,
+    forceDemo: !!session.forceDemo,
+    demoMode: !!(session as TenantScopeSession).demoMode,
+    tenantId: str(session.tenantId),
+    tenantCompanyTag: str(session.tenantCompanyTag),
+    tenantName: str(session.tenantName),
+    allowedTenantIds: Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds : [],
+    tenantSelection: (session as TenantScopeSession).tenantSelection,
+  };
+  if (scoped.isMaster || sessionLooksDemo(scoped, request)) return;
   await assertTenantTokenList(session, requestTenantTokens(request));
 }
 
@@ -1021,6 +1090,7 @@ export async function resolveTenantScope(
     tenantSelection: (session as TenantScopeSession).tenantSelection,
     userType: session.userType,
     slsmanCodes: session.slsmanCodes,
+    forbidJwtTenantFallback: !!(session as TenantScopeSession).forbidJwtTenantFallback,
   };
 
   const demo = sessionLooksDemo(scoped);
@@ -1029,10 +1099,7 @@ export async function resolveTenantScope(
     if (!tenants.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
-    if (requestedTenantId && !findAccessibleTenant(tenants, requestedTenantId)) {
-      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
-    }
-    const chosen = requestedTenantId ? findAccessibleTenant(tenants, requestedTenantId) || tenants[0] : tenants[0];
+    const chosen = tenants[0];
     return buildTenantScope({
       tenants: [chosen],
       salesmanByTenant: { [chosen.tag]: null },
@@ -1113,10 +1180,54 @@ export async function tenantScopeHasProductAccess(
   return scope.tenants.length > 0;
 }
 
+function internalOwnerActorUserId(actor: InternalBriefActor | null): string {
+  if (!actor || actor.kind !== "user") return "";
+  if (actor.isMaster || actor.forceDemo) return "";
+  return str(actor.userId);
+}
+
+function internalRequestedTenant(req: Request, companyTag: string): string {
+  const requested = requestedTenantFromRequest(req);
+  if (requested) return requested;
+  if (companyTag && companyTag.toLowerCase() !== ALL_TENANTS_SELECTION) return companyTag;
+  return ALL_TENANTS_SELECTION;
+}
+
+/**
+ * Owner-actor internal briefs: salesmanByTenant comes from user_salesman_scope
+ * per membership (same as the session path), not from a single actor snapshot.
+ * A mixed tenant_admin + salesman user stays restricted on the salesman tenant
+ * even when the header was encoded for the admin tenant.
+ */
+async function resolveInternalOwnerTenantScope(
+  req: Request,
+  actor: InternalBriefActor,
+  companyTag: string
+): Promise<TenantScope> {
+  const userId = internalOwnerActorUserId(actor);
+  const wanted = internalRequestedTenant(req, companyTag);
+  const session: TenantScopeSession = {
+    userId: userId,
+    username: "",
+    isMaster: false,
+    forceDemo: false,
+    tenantId: wanted !== ALL_TENANTS_SELECTION ? wanted : "",
+    tenantCompanyTag: companyTag && companyTag.toLowerCase() !== ALL_TENANTS_SELECTION ? companyTag : "",
+    tenantName: "",
+    allowedTenantIds: [],
+    tenantSelection: wanted === ALL_TENANTS_SELECTION ? ALL_TENANTS_SELECTION : wanted,
+    userType: actor.userType ? String(actor.userType) : "tenant_admin",
+    slsmanCodes: Array.isArray(actor.slsmanCodes) ? actor.slsmanCodes : [],
+    forbidJwtTenantFallback: true,
+  };
+  return applyRequestSalesmanSelection(await resolveTenantScope(session, wanted), req);
+}
+
 export async function requireApiTenantScope(
-  req: Request
+  req: Request,
+  opts?: { ignorePeek?: boolean }
 ): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
-  const peeked = peekBoundTenantScopeForRequest(req);
+  const peeked = opts && opts.ignorePeek ? undefined : peekBoundTenantScopeForRequest(req);
   if (peeked) {
     try {
       const scope = await applyRequestSalesmanSelection(peeked.scope as TenantScope, req);
@@ -1129,14 +1240,33 @@ export async function requireApiTenantScope(
     }
   }
   if (isInternalBriefRequest(req)) {
+    const applied = applyInternalBriefActorOrDeny(req);
+    if (!applied.ok) {
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    const actor = readInternalBriefActor(req);
     const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
+    if (internalOwnerActorUserId(actor)) {
+      try {
+        const scope = await resolveInternalOwnerTenantScope(req, actor as InternalBriefActor, companyTag);
+        return { ok: true, scope: scope, tenant: null };
+      } catch (e) {
+        if (e instanceof TenantAuthError) {
+          return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+        }
+        if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
+          return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+        }
+        throw e;
+      }
+    }
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
     const ref: TenantRef = { id: companyTag, tag: companyTag, name: companyTag };
     const scope = buildTenantScope({
       tenants: [ref],
-      salesmanByTenant: { [companyTag]: null },
+      salesmanByTenant: { [companyTag]: salesmanByTenantCodesFromScope(applied.salesmanScope) },
       demo: false,
       mode: "single",
     });

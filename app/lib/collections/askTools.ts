@@ -34,12 +34,14 @@ import {
   COLLECTIONS_TASK_LIST_HREF,
   collectionsLettersHref,
 } from "./routes";
+import type { TenantScope } from "../tenant-scope";
 
 type CollectionsAskCtx = {
   companyTag: string | null;
   tenantId?: string | null;
   customer?: string;
   isMaster?: boolean;
+  tenantScope?: TenantScope | null;
 };
 
 type CollectionsAskToolResult = {
@@ -112,6 +114,8 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       if (denied) return denied;
       const summary = await loadCollectionsAgingSummary({
         companyTag: String(ctx.companyTag || ""),
+        scope: ctx.tenantScope || undefined,
+        tenantTags: ctx.tenantScope ? ctx.tenantScope.tenantTags : undefined,
         filters: {
           q: argText(args, "q"),
           customer: argText(args, "customer") || String(ctx.customer || ""),
@@ -148,7 +152,9 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       if (denied) return denied;
       const loaded = await loadCollectionTasks({
         companyTag: String(ctx.companyTag || ""),
-        tenantId: String(ctx.tenantId || ""),
+        tenantId: ctx.tenantScope ? ctx.tenantScope.tenantIds : String(ctx.tenantId || ""),
+        scope: ctx.tenantScope || undefined,
+        tenantTags: ctx.tenantScope ? ctx.tenantScope.tenantTags : undefined,
         filters: {
           q: argText(args, "q") || argText(args, "customer") || String(ctx.customer || ""),
           agingBucket: argText(args, "aging") || argText(args, "agingBucket"),
@@ -181,7 +187,8 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       if (denied) return denied;
       const strip = await loadCollectionsManagerStrip({
         companyTag: String(ctx.companyTag || ""),
-        tenantId: String(ctx.tenantId || ""),
+        tenantId: ctx.tenantScope ? ctx.tenantScope.tenantIds : String(ctx.tenantId || ""),
+        scope: ctx.tenantScope || undefined,
       });
       const data = compactKpisForAsk(strip);
       const letterHref = data.buckets[0] ? collectionsLettersHref(data.buckets[0].id) : COLLECTIONS_LETTERS_HREF;
@@ -320,8 +327,10 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       const denied = requireTenant(ctx);
       if (denied) return denied;
       const loaded = await loadOverPromiseWorklist({
-        tenantId: String(ctx.tenantId || ""),
+        tenantId: ctx.tenantScope ? ctx.tenantScope.tenantIds : String(ctx.tenantId || ""),
         companyTag: String(ctx.companyTag || ""),
+        tenantTags: ctx.tenantScope ? ctx.tenantScope.tenantTags : undefined,
+        scope: ctx.tenantScope || undefined,
       });
       const q = argText(args, "q") || argText(args, "customer") || String(ctx.customer || "");
       let rows = loaded.rows;
@@ -416,6 +425,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
       const loaded = await loadCollectorsDesk({
         companyTag: String(ctx.companyTag || ""),
         tenantId: String(ctx.tenantId || ""),
+        scope: ctx.tenantScope || undefined,
         owner: argText(args, "owner") || argText(args, "collector"),
       });
       return {

@@ -1,5 +1,10 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
-import { internalBriefRequest } from "../auth/sessionTenant";
+import { resolveRequestSalesmanScope, salesmanScopeFromSession } from "../auth/salesmanFilter";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefRequest,
+  type InternalBriefActor,
+} from "../auth/sessionTenant";
 import { formatMoneyCompact } from "../format/display";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
@@ -38,8 +43,26 @@ function withSearch(path: string, search?: string) {
   return path + (search.charAt(0) === "?" ? search : "?" + search);
 }
 
+function salesmanScopeFromActor(actor: InternalBriefActor) {
+  if (actor.kind === "company") return salesmanScopeFromSession({ isMaster: true });
+  return resolveRequestSalesmanScope(
+    {
+      isMaster: actor.isMaster,
+      forceDemo: actor.forceDemo,
+      userType: actor.userType,
+      slsmanCodes: actor.slsmanCodes,
+    },
+    { sessionExpected: true }
+  );
+}
+
 function snapshotRequest(ctx: BriefContext) {
-  return internalBriefRequest(ctx.request, withSearch("/api/executive-overview", ctx.search), ctx.companyTag);
+  return internalBriefRequest(
+    ctx.request,
+    withSearch("/api/executive-overview", ctx.search),
+    ctx.companyTag,
+    ctx.salesmanActor
+  );
 }
 
 async function loadExecSnapshot(ctx: BriefContext) {
@@ -442,12 +465,19 @@ export async function composeMorningBrief(opts: {
   customBriefEnabled?: boolean;
   customBriefPromptIds?: string[];
   customBriefUserId?: string | null;
+  salesmanActor?: InternalBriefActor | null;
 }): Promise<ComposedBrief> {
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
     throw new Error("Select a tenant");
   }
-  const ctx: BriefContext = { request: opts.request, companyTag: companyTag, search: opts.search };
+  const salesmanActor = opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  const ctx: BriefContext = {
+    request: opts.request,
+    companyTag: companyTag,
+    search: opts.search,
+    salesmanActor: salesmanActor,
+  };
   const exec = await loadExecSnapshot(ctx);
   const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
   let customSections: BriefSection[] = [];
@@ -459,6 +489,8 @@ export async function composeMorningBrief(opts: {
       enabled: opts.customBriefEnabled === true && !!opts.tenantId,
       ownerUserId: opts.customBriefUserId || null,
       promptIds: opts.customBriefPromptIds || [],
+      isMaster: salesmanActor.kind === "company" || !!salesmanActor.isMaster,
+      salesmanScope: salesmanScopeFromActor(salesmanActor),
     });
   } catch {
     customSections = [];

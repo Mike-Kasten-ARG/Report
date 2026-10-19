@@ -1,3 +1,6 @@
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
+import PickOneTenantNotice from "./PickOneTenantNotice";
+
 export function UiLoading({ label = "Loading" }: { label?: string }) {
   return (
     <div className="ui-loading" role="status" aria-live="polite">
@@ -8,6 +11,9 @@ export function UiLoading({ label = "Loading" }: { label?: string }) {
 }
 
 export function UiError({ title, error }: { title?: string; error: string }) {
+  if (isPickOneTenantError(error)) {
+    return <PickOneTenantNotice title={title} />;
+  }
   return (
     <div>
       {title ? <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">{title}</h1> : null}

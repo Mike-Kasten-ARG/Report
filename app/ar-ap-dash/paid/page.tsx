@@ -20,8 +20,9 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useArQuery } from "../../lib/useArQuery";
+import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -35,7 +36,8 @@ function Ranked({
   const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.cust || row.name || ""),
+    label: clipCombinedLabel(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust, name: row.name }), 22),
     rankValue: Number(row.pct || 0),
   }));
   return (
@@ -58,7 +60,7 @@ function Ranked({
                 onClick={(item: any) => {
                   const row = item?.payload || item;
                   const customer = String(row?.cust || row?.name || "").trim();
-                  if (customer) go({ dash: "ar-paid", metric: "arPaid", customer });
+                  if (customer) go(withRowTenant({ dash: "ar-paid", metric: "arPaid", customer }, row));
                 }}
               />
             </BarChart>

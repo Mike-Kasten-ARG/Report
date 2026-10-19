@@ -13,11 +13,11 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
     if (!scoped.ok) return scoped.response;
     const result = await sendTestAskScheduleMail({
       request: request,
-      tenantId: scoped.tenant.tenantId,
-      companyTag: scoped.tenant.tenantCompanyTag,
       scheduleId: ctx.params.id,
       userId: scoped.tenant.userId,
       ownerUsername: scoped.tenant.username,
+      isMaster: scoped.tenant.isMaster,
+      allowedTenantIds: scoped.tenant.allowedTenantIds,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

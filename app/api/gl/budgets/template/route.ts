@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { TEMPLATE_CSV, TEMPLATE_WIDE_CSV } from "../../../../lib/glBudget/types";
+import { requireGlWrite } from "../../../../lib/glScope";
 import { buildXlsxBuffer } from "../../../../lib/writeXlsx";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
   const url = new URL(request.url);
   const layout = String(url.searchParams.get("layout") || "").toLowerCase();

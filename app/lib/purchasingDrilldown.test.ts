@@ -65,7 +65,7 @@ test("ContextMenu copies buyer onto purchasing drills", function () {
 test("drilldown GET stays on the explicit salesmanScope path and demoJson", function () {
   const route = read("app/api/drilldown/route.ts");
   assert.match(route, /requireApiTenant/);
-  assert.match(route, /salesmanScope:\s*scoped\.salesmanScope/);
+  assert.match(route, /querySalesmanScope\(scoped\.scope\)/);
   assert.match(route, /return demoJson\(data\)/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /parsePurchasingQuery\(request,\s*options && options\.salesmanScope\)/);

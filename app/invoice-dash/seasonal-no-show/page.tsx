@@ -14,7 +14,7 @@ import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
-import { combinedChartLabel, combinedCustomerChartLabel } from "../../lib/combinedChartLabel";
+import { clipCombinedLabel, combinedChartLabel, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import {
   formatSeasonalSalesmanLabel,
   SEASONAL_SALESMAN_NOTE,
@@ -34,12 +34,6 @@ function compactMoney(n: number) {
   if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
   if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
   return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
 }
 
 function MoneyTooltip({ active, payload }: any) {
@@ -142,7 +136,7 @@ export default function SeasonalNoShowPage() {
   const customerBars = customers.slice(0, 12).map(function (row: any) {
     return {
       name: row.name,
-      label: clip(row.name, 24),
+      label: clipCombinedLabel(row.name, 24),
       dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
@@ -155,7 +149,7 @@ export default function SeasonalNoShowPage() {
     );
     return {
       name: name,
-      label: clip(combinedChartLabel(row, row.product), 24),
+      label: clipCombinedLabel(combinedChartLabel(row, row.product), 24),
       dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
@@ -241,12 +235,17 @@ export default function SeasonalNoShowPage() {
             { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
           ]}
           data={customers}
-          drilldown={(row) => ({
-            metric: "invoices",
-            customer: row.customer,
-            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
-            month: windowInfo.month ? String(windowInfo.month) : undefined,
-          })}
+          drilldown={(row) =>
+            withRowTenant(
+              {
+                metric: "invoices",
+                customer: row.customer,
+                year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+                month: windowInfo.month ? String(windowInfo.month) : undefined,
+              },
+              row
+            )
+          }
         />
       </div>
 
@@ -263,12 +262,17 @@ export default function SeasonalNoShowPage() {
             { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
           ]}
           data={products}
-          drilldown={(row) => ({
-            metric: "lines",
-            product: row.product,
-            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
-            month: windowInfo.month ? String(windowInfo.month) : undefined,
-          })}
+          drilldown={(row) =>
+            withRowTenant(
+              {
+                metric: "lines",
+                product: row.product,
+                year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+                month: windowInfo.month ? String(windowInfo.month) : undefined,
+              },
+              row
+            )
+          }
         />
       </div>
     </div>

@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import BudgetScopeBar, { type BudgetScopeCatalog } from "../../components/BudgetScopeBar";
 import BudgetVersionBar from "../../components/BudgetVersionBar";
 import { CardShell } from "../../components/chrome";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import StatementChrome from "../../components/StatementChrome";
-import { UiError } from "../../components/UiStates";
+import { UiEmpty, UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   budgetScopeLabel,
   budgetVersionLabel,
@@ -16,8 +17,7 @@ import {
   type GlBudgetScope,
   type GlBudgetVersionKind,
 } from "../../lib/glBudget/prefs";
-import { PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
-import { useGlQuery } from "../../lib/useGlQuery";
+import { useSelectedTenantId } from "../../lib/useTenantScope";
 
 type BudgetRow = {
   id: string;
@@ -45,7 +45,7 @@ const emptyCatalog: BudgetScopeCatalog = {
 };
 
 export default function GlBudgetsPage() {
-  const query = useGlQuery();
+  const tenantId = useSelectedTenantId();
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [catalog, setCatalog] = useState<BudgetScopeCatalog>(emptyCatalog);
   const [customer, setCustomer] = useState("");
@@ -59,21 +59,20 @@ export default function GlBudgetsPage() {
   const [versionKind, setVersionKind] = useState<GlBudgetVersionKind>("original");
   const [scope, setScope] = useState<GlBudgetScope>(defaultBudgetPrefs().scope);
   const [saving, setSaving] = useState(false);
+  const [insufficientData, setInsufficientData] = useState(false);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   async function reload() {
-    const res = await fetch("/api/gl/budgets" + (query.suffix || ""));
+    const res = await fetch("/api/gl/budgets" + querySuffix(new URLSearchParams(), tenantId));
     const data = await res.json();
     if (data && data.dbError) setError(String(data.dbError));
-    if (!res.ok && !Array.isArray(data.budgets)) {
-      const msg = String(data.error || "Failed to load budgets");
-      if (msg === PICK_ONE_TENANT && query.tenantId) {
-        throw new Error("Failed to load budgets");
-      }
-      throw new Error(msg);
-    }
+    if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
     setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
+    setInsufficientData(!!data.insufficientData);
     setPrefsReady(data.prefsReady !== false);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
+    else setCustomer("");
+    setLoadedFor(tenantId);
     if (data.catalog) {
       setCatalog({
         companies: Array.isArray(data.catalog.companies) ? data.catalog.companies : [],
@@ -81,10 +80,11 @@ export default function GlBudgetsPage() {
         depts: Array.isArray(data.catalog.depts) ? data.catalog.depts : [],
         accounts: Array.isArray(data.catalog.accounts) ? data.catalog.accounts : [],
       });
-      const company = data.catalog.companies && data.catalog.companies[0];
-      if (company && company.tag) {
+      const companies = Array.isArray(data.catalog.companies) ? data.catalog.companies : [];
+      if (companies.length === 1 && companies[0] && companies[0].tag) {
+        const tag = String(companies[0].tag);
         setScope(function (prev) {
-          return prev.company ? prev : Object.assign({}, prev, { company: company.tag });
+          return prev.company ? prev : Object.assign({}, prev, { company: tag });
         });
       }
     }
@@ -92,7 +92,8 @@ export default function GlBudgetsPage() {
 
   useEffect(
     function () {
-      setLoading(true);
+      setCustomer("");
+      setLoadedFor(null);
       reload()
         .catch(function (e) {
           setError(e && e.message ? String(e.message) : "Failed to load budgets");
@@ -101,16 +102,12 @@ export default function GlBudgetsPage() {
           setLoading(false);
         });
     },
-    [query.suffix]
+    [tenantId]
   );
 
-  const companyLabel = useMemo(
-    function () {
-      const row = catalog.companies[0];
-      return row ? row.label : customer;
-    },
-    [catalog.companies, customer]
-  );
+  const canWrite = !!tenantId;
+  const customerLabel = loadedFor === tenantId ? customer : "";
+  const companyLabel = customerLabel;
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -118,7 +115,7 @@ export default function GlBudgetsPage() {
     setNotice(null);
     setSaving(true);
     try {
-      const res = await fetch("/api/gl/budgets" + (query.suffix || ""), {
+      const res = await fetch("/api/gl/budgets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -149,21 +146,34 @@ export default function GlBudgetsPage() {
     <StatementChrome
       title="GL Budgets"
       subtitle={
-        (customer ? "Saved for " + customer : "Tenant-scoped budget headers and lines") +
+        (customerLabel ? "Saved for " + customerLabel : "Tenant-scoped budget headers and lines") +
         ". Company, branch, dept, and account are labels on the header — GL actuals stay company-level."
       }
       actions={
-        <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
-          Import Excel / CSV
-        </Link>
+        canWrite ? (
+          <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
+            Import Excel / CSV
+          </Link>
+        ) : null
       }
       filterSlot={
-        <p className="text-xs text-commentary mb-4">
-          Versions are Original, Revised, and Forecast of the same name and year. Import Excel/CSV and map lines onto GL accounts on the existing pipeline.
-        </p>
+        canWrite ? (
+          <p className="text-xs text-commentary mb-4">
+            Versions are Original, Revised, and Forecast of the same name and year. Import Excel/CSV and map lines onto GL accounts on the existing pipeline.
+          </p>
+        ) : (
+          <p className="text-xs text-commentary mb-4" data-testid="budgets-pick-one-tenant">
+            Pick one tenant to edit budgets
+          </p>
+        )
       }
     >
       {error ? <UiError error={error} /> : null}
+      {insufficientData ? (
+        <div className="mb-4" data-testid="gl-budget-insufficient">
+          <UiEmpty>insufficient data</UiEmpty>
+        </div>
+      ) : null}
       {notice ? (
         <div className="bg-green-900/20 border border-green-500/40 rounded-lg p-4 mb-6">
           <p className="text-green-300 text-sm">{notice}</p>
@@ -182,6 +192,7 @@ export default function GlBudgetsPage() {
         </div>
       ) : null}
 
+      {canWrite ? (
       <CardShell kicker="New budget" className="mb-6">
         <form onSubmit={onCreate} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
@@ -244,6 +255,7 @@ export default function GlBudgetsPage() {
           />
         </form>
       </CardShell>
+      ) : null}
 
       <CardShell padded={false}>
         <div className="overflow-auto">
@@ -286,7 +298,7 @@ export default function GlBudgetsPage() {
               ) : (
                 <tr>
                   <td className="px-4 py-8 text-commentary" colSpan={7}>
-                    No budgets yet. Create one or import Excel/CSV.
+                    {canWrite ? "No budgets yet. Create one or import Excel/CSV." : "No budgets yet. Pick one tenant to edit budgets"}
                   </td>
                 </tr>
               )}

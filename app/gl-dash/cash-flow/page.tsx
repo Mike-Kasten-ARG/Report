@@ -188,6 +188,7 @@ export default function GlCashFlowPage() {
           <>
             <StatementLayoutPicker
               kind="cf"
+              dataReady={!loading}
               onActivated={function () {
                 setReload(function (n) {
                   return n + 1;

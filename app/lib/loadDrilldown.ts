@@ -10,7 +10,11 @@ import { loadReturnsDrilldown } from "./loadReturnsDrilldown";
 
 export async function loadDrilldown(
   request: Request,
-  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+  options?: {
+    allRows?: boolean;
+    salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
+    scope?: import("./tenant-scope").TenantScope;
+  }
 ): Promise<any> {
   const dash = emptyToNull(new URL(request.url).searchParams.get("dash")) || "invoice";
   if (dash === "orders" || dash === "quotes") {

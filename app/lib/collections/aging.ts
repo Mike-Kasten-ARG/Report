@@ -77,6 +77,10 @@ export type CollectionsAgingInvoice = {
   bucketId: CollectionsAgingBucketId;
   customerKey: string;
   customerName: string;
+  /** Present in combined mode. Identity is (tenantTag, customerKey). */
+  tenantTag?: string;
+  tenantId?: string;
+  tenantLabel?: string;
   balance: number;
   totalAmount: number;
   terms: string;
@@ -90,6 +94,9 @@ export type CollectionsAgingInvoice = {
 export type CollectionsAgingCustomer = {
   customerKey: string;
   customerName: string;
+  tenantTag?: string;
+  tenantId?: string;
+  tenantLabel?: string;
   /** Balance of invoices in the selected bucket (or all buckets on the summary grain). */
   balance: number;
   /** Customer open AR across every bucket. */
@@ -284,7 +291,17 @@ export function normalizeAgingInvoice(partial: Partial<CollectionsAgingInvoice> 
     salesman: text(partial.salesman, "Unknown"),
     custPo: text(partial.custPo, ""),
     letterAssignment: partial.letterAssignment || null,
+    tenantTag: partial.tenantTag ? String(partial.tenantTag).trim() : undefined,
+    tenantId: partial.tenantId ? String(partial.tenantId).trim() : undefined,
+    tenantLabel: partial.tenantLabel ? String(partial.tenantLabel).trim() : undefined,
   };
+}
+
+/** Grouping key: (tenant, cust#) when a tenant tag is present; cust# alone otherwise. */
+export function agingCustomerIdentityKey(invoice: { customerKey?: string; tenantTag?: string }): string {
+  const cust = text(invoice.customerKey, "Unknown");
+  const tag = String(invoice.tenantTag || "").trim();
+  return tag ? tag + "|" + cust : cust;
 }
 
 function invoiceMatchesFilters(invoice: CollectionsAgingInvoice, filters: CollectionsAgingFilters): boolean {
@@ -328,7 +345,7 @@ export function customerOpenBalances(invoices: CollectionsAgingInvoice[]): Recor
   const sums: Record<string, number> = {};
   for (let i = 0; i < invoices.length; i++) {
     const invoice = invoices[i];
-    const key = invoice.customerKey;
+    const key = agingCustomerIdentityKey(invoice);
     sums[key] = money(sums[key]) + invoice.balance;
   }
   return sums;
@@ -343,12 +360,15 @@ export function groupAgingCustomers(
   for (let i = 0; i < invoices.length; i++) {
     const invoice = invoices[i];
     if (invoice.balance <= 0) continue;
-    const key = invoice.customerKey;
+    const key = agingCustomerIdentityKey(invoice);
     let customer = byKey[key];
     if (!customer) {
       customer = {
-        customerKey: key,
+        customerKey: invoice.customerKey,
         customerName: invoice.customerName,
+        tenantTag: invoice.tenantTag,
+        tenantId: invoice.tenantId,
+        tenantLabel: invoice.tenantLabel,
         balance: 0,
         openBalance: openBalances && openBalances[key] != null ? money(openBalances[key]) : 0,
         invoiceCount: 0,
@@ -402,10 +422,10 @@ export function summarizeAgingInvoices(invoices: CollectionsAgingInvoice[]): {
     bucket.balance += invoice.balance;
     bucket.invoiceCount += 1;
     if (invoice.overdue) bucket.overdueBalance += invoice.balance;
-    bucketCustomers[invoice.bucketId].add(invoice.customerKey);
+    bucketCustomers[invoice.bucketId].add(agingCustomerIdentityKey(invoice));
     totals.balance += invoice.balance;
     totals.invoiceCount += 1;
-    customers.add(invoice.customerKey);
+    customers.add(agingCustomerIdentityKey(invoice));
     if (invoice.overdue) {
       totals.overdueBalance += invoice.balance;
       totals.overdueInvoiceCount += 1;
@@ -540,6 +560,9 @@ export function agingInvoiceFromSql(raw: Record<string, unknown>): CollectionsAg
     salesman: text(raw.salesman, "Unknown"),
     custPo: text(raw.cust_po, ""),
     letterAssignment: null,
+    tenantTag: raw.tenant_tag != null ? text(raw.tenant_tag, "") || undefined : undefined,
+    tenantId: raw.tenant_id != null ? text(raw.tenant_id, "") || undefined : undefined,
+    tenantLabel: raw.tenant_label != null ? text(raw.tenant_label, "") || undefined : undefined,
   });
 }
 

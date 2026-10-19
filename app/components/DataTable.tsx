@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDrillMenu } from "./ContextMenu";
+import { withRowTenant } from "../lib/combinedChartLabel";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { displayCell, displayLabel } from "../lib/displayCell";
 import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
@@ -367,7 +368,8 @@ export default function DataTable({
           </thead>
           <tbody>
             {paged.map(function (row, i) {
-              const query = drilldown ? drilldown(row) : null;
+              const raw = drilldown ? drilldown(row) : null;
+              const query = raw ? withRowTenant(raw, row) : null;
               const href = query ? hrefFor(query) : "";
               return (
                 <tr

@@ -4,6 +4,7 @@ import DataTable from "../../components/DataTable";
 import ChartContainer from "../../components/ChartContainer";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import UsHeatMap from "../../components/UsHeatMap";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -64,7 +65,7 @@ export default function StateBreakdown() {
             { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
           ]}
           data={states}
-          drilldown={(row) => ({ metric: "invoices", state: row.state })}
+          drilldown={(row) => withRowTenant({ metric: "invoices", state: row.state }, row)}
         />
       </div>
     </div>

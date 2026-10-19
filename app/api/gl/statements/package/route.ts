@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { requireGlRead } from "../../../../lib/glScope";
 import { fileStamp, parseExportFormat } from "../../../../lib/export";
 import { loadStatementPackage } from "../../../../lib/glStatementLoad";
 import { statementPackageFilename, statementPackageReadiness } from "../../../../lib/glStatementPackage";
@@ -16,17 +16,17 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const url = new URL(request.url);
     const format = parseExportFormat(request);
-    const companyTag = scoped.companyTag || undefined;
+    const companyTag = scoped.load.primaryTag || undefined;
     const budgetPrefs = parseBudgetPrefsQuery(url.searchParams, companyTag);
     const budgetRefs = parseStatementPackageBudgetRefQuery(url.searchParams, companyTag);
     const pack = await loadStatementPackage({
       request: request,
-      companyTag: scoped.companyTag,
-      tenantId: scoped.tenant && scoped.tenant.tenantId,
+      load: scoped.load,
+      tenantId: scoped.load.primaryId,
     });
     const ready = statementPackageReadiness(pack);
     if (!ready.ok) {
@@ -34,8 +34,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: ready.error, missing: ready.missing }, { status: status });
     }
     const budget = await loadStatementPackageBudget({
-      tenantId: scoped.tenant && scoped.tenant.tenantId,
-      companyTag: scoped.companyTag,
+      tenantId: scoped.load.tenantIds,
+      load: scoped.load,
       year: (pack.pl && pack.pl.asOf && pack.pl.asOf.year) || pack.year || 0,
       month: (pack.pl && pack.pl.asOf && pack.pl.asOf.period) || pack.month,
       budgetId: budgetPrefs.budgetId || budgetRefs.budgetId,
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
         cashFlow: pack.cashFlow!,
         budget: budget,
         tenantName: scoped.tenant && scoped.tenant.tenantName,
-        companyTag: scoped.companyTag,
+        companyTag: scoped.load.primaryTag,
         generatedAt: generatedAt,
       });
       const filename = statementPackageFilename(ready.asOf, "xlsx");
@@ -89,7 +89,7 @@ export async function GET(request: Request) {
       bs: pack.bs,
       cashFlow: pack.cashFlow!,
       tenantName: scoped.tenant && scoped.tenant.tenantName,
-      companyTag: scoped.companyTag,
+      companyTag: scoped.load.primaryTag,
       generatedAt: generatedAt,
       budgetComparison: budget,
     });

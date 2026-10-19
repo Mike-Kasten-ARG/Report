@@ -103,6 +103,8 @@ export type OpenArPosition = OpenArOverdueSummary | OpenArOverdueUnavailable;
 
 export type OpenArPositionFilters = {
   companyTag?: string | null;
+  tenantTags?: string[] | null;
+  scope?: import("./tenant-scope").TenantScope | null;
   salesman?: string | null;
   branch?: string | null;
   customer?: string | null;
@@ -325,7 +327,25 @@ export function demoDoesNotChangeOverdue(live: OpenArOverdueSummary, demo: OpenA
 }
 
 export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): Promise<OpenArPosition> {
-  const companyTag = filters.companyTag || null;
+  const { resolveNteTags, salesmanByTenantUnnest } = await import("./tenantScopeQuery");
+  const tenantTags = resolveNteTags({
+    companyTag: filters.companyTag,
+    tenantTags: filters.tenantTags || undefined,
+    scope: filters.scope || undefined,
+  });
+  const sm = filters.scope
+    ? salesmanByTenantUnnest(filters.scope)
+    : {
+        tags: tenantTags,
+        restricted: tenantTags.map(function () {
+          return false;
+        }),
+        codesCsv: tenantTags.map(function () {
+          return "";
+        }),
+        needed: false,
+      };
+  const companyTag = filters.companyTag || tenantTags[0] || null;
   const salesman = filters.salesman && String(filters.salesman).trim() !== "all" ? filters.salesman : null;
   const branch = filters.branch && String(filters.branch).trim() !== "all" ? filters.branch : null;
   const customer = filters.customer || null;
@@ -336,7 +356,7 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
   const termsFilter = filters.terms || null;
   const overdueOnly =
     filters.overdueOnly === true || String(filters.overdueOnly || "").trim() === "1" ? "1" : null;
-  const joinHeader = shouldJoinInvoiceHForAr(salesman);
+  const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
   const { getSql } = await import("./db");
   const sql = getSql();
 
@@ -367,9 +387,15 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
         FROM public.nte_accounting_open_ar ar
         LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
           AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+          AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND EXISTS (
+            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            WHERE TRIM(ar.tenant_id::text) = s.tag
+              AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+          )
           AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (

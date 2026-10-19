@@ -8,7 +8,7 @@ import { FilterMultiSelect } from "../../components/OpenOrderControls";
 import { setCsvParam } from "../../lib/dimensionFilters";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
-import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel } from "../../lib/combinedChartLabel";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
@@ -326,7 +326,7 @@ export default function BottomProducts() {
             by={by}
             rankLabel={rankLabel}
             tooltip={<ProductTooltip />}
-            onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+            onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
             loading={loading}
           />
         </ChartContainer>
@@ -363,7 +363,7 @@ export default function BottomProducts() {
               if (!row.cust) return;
               const query: any = { metric: "invoices", cust: row.cust };
               if (custState !== "all") query.state = custState;
-              go(query);
+              go(withRowTenant(query, row));
             }}
             loading={custLoading}
           />

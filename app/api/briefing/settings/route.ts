@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
-import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTab, restrictedSalesmanResponse } from "../../../lib/auth/sessionTenant";
 import {
   briefingDbSetupError,
   defaultBriefingSettings,
@@ -91,6 +91,10 @@ export async function PUT(request: Request) {
     const body = await request.json().catch(function () {
       return {};
     });
+    if (Array.isArray(body.recipients)) {
+      const denied = restrictedSalesmanResponse(scoped.tenant);
+      if (denied) return denied;
+    }
     const existing = (await loadBriefingSettings(tenantId)) || defaultBriefingSettings();
     const customTouched =
       typeof body.customBriefEnabled === "boolean" || Array.isArray(body.customBriefPromptIds);
