@@ -4,9 +4,10 @@
  * POST stays pick-one-tenant.
  */
 import assert from "node:assert/strict";
-import { after, afterEach, mock, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { setSessionAuthForTests } from "../../lib/auth/sessionTenant";
 import { freezeArKpis } from "../../lib/mom/freeze";
+import { setListMomSnapshotsForTests } from "../../lib/mom/store";
 import type { MomSnapshotRow } from "../../lib/mom/types";
 import { PICK_ONE_TENANT, setTenantScopeReadersForTests } from "../../lib/tenant-scope";
 
@@ -46,22 +47,9 @@ function snap(tenantId: string, monthKey: string, balance: number, overdueAmt: n
   };
 }
 
-mock.module(new URL("../../lib/mom/store.ts", import.meta.url).href, {
-  namedExports: {
-    listMomSnapshots: async function (tenantId: string) {
-      listCalls.push(tenantId);
-      return (snapshotsByTenant[tenantId] || []).slice();
-    },
-    getMomPreviewSvg: async function () {
-      return null;
-    },
-    getMomSnapshot: async function () {
-      return null;
-    },
-    insertMomSnapshot: async function () {
-      return { inserted: false, row: null };
-    },
-  },
+setListMomSnapshotsForTests(async function (tenantId: string) {
+  listCalls.push(tenantId);
+  return (snapshotsByTenant[tenantId] || []).slice();
 });
 
 function session(partial?: Record<string, unknown>) {
@@ -125,11 +113,16 @@ afterEach(function () {
   listCalls.length = 0;
   snapshotsByTenant[CPG_ID] = [snap(CPG_ID, "2026-04", 100, 40)];
   snapshotsByTenant[BF_ID] = [snap(BF_ID, "2026-04", 50, 10)];
+  setListMomSnapshotsForTests(async function (tenantId: string) {
+    listCalls.push(tenantId);
+    return (snapshotsByTenant[tenantId] || []).slice();
+  });
 });
 
 after(function () {
   setTenantScopeReadersForTests(null);
   setSessionAuthForTests(null);
+  setListMomSnapshotsForTests(null);
 });
 
 snapshotsByTenant[CPG_ID] = [snap(CPG_ID, "2026-04", 100, 40)];
@@ -165,19 +158,27 @@ test("combined AR MoM GET equals the sum of CPG and BF singles", async function 
   const bfRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=bf"));
   const bf = await bfRes.json();
   assert.equal(card(bf, "openBalance"), 50);
-  assert.equal(card(combined, "openBalance"), card(cpg, "openBalance") + card(bf, "openBalance"));
-  assert.equal(card(combined, "overdueAmt"), card(cpg, "overdueAmt") + card(bf, "overdueAmt"));
+  const cpgOpen = card(cpg, "openBalance");
+  const bfOpen = card(bf, "openBalance");
+  const cpgOverdue = card(cpg, "overdueAmt");
+  const bfOverdue = card(bf, "overdueAmt");
+  assert.ok(cpgOpen != null && bfOpen != null);
+  assert.ok(cpgOverdue != null && bfOverdue != null);
+  assert.equal(card(combined, "openBalance"), cpgOpen + bfOpen);
+  assert.equal(card(combined, "overdueAmt"), cpgOverdue + bfOverdue);
 });
 
 test("combined MoM POST stays Pick one tenant", async function () {
   installReaders();
   useSession(session());
   const route = await import("./snapshots/route");
-  const res = await route.POST(req("/api/mom/snapshots", "section=ar"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ section: "ar" }),
-  });
+  const res = await route.POST(
+    req("/api/mom/snapshots", "section=ar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ section: "ar" }),
+    })
+  );
   assert.equal(res.status, 400);
   const body = await res.json();
   assert.equal(body.error, PICK_ONE_TENANT);

@@ -209,13 +209,18 @@ export function mergeMomSnapshotsForDashboard(
   return { snapshots: snapshots, missingByMonth: missingByMonth };
 }
 
+export type MomPresentedDashboard = ReturnType<typeof dashboardPayload> & {
+  combined?: boolean;
+  missingSnapshotTenants?: string[];
+};
+
 export function presentMomDashboard(
   section: MomSection,
   snapshots: MomSnapshotRow[],
   selectedMonth: string,
   combined: boolean,
   missingTenants?: string[]
-) {
+): MomPresentedDashboard {
   const payload = dashboardPayload({
     section: section,
     snapshots: snapshots,
