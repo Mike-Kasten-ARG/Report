@@ -31,11 +31,11 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Backorder Report reads live sales-order lines (nte_so_d joined to nte_so_h on tenant + order number). A line counts when parsed QTY.BO > 0 and TRIM(PROD) is distinct from SP — the same Seasonal No-Show exclusion. Dollars are QTY.BO × NET.PRICE only. PRICE is not used: it is per PRICE.PER.UOM and differs from the order UOM on about 7% of lines (for example a CS line with NET 46.31 versus PRICE 9.262 per EA). NET.PRICE is never null, but it is 0 on some lines; those still count in line and qty totals at $0. The chip and BO $ subtitle show zero-price lines: N.",
+          text: "Backorder Report reads live sales-order lines, matched to the same-tenant order header. A line counts when backorder quantity is greater than zero and the product is not the Seasonal No-Show SP exclusion. Dollars are backorder quantity × net price only. The list price is not used: it is per price-per-UOM and differs from the order UOM on about 7% of lines (for example a case line with net 46.31 versus a each list price of 9.262). Net price is never missing, but it is 0 on some lines; those still count in line and qty totals at $0. The chip and BO $ subtitle show zero-price lines: N.",
         },
         {
           type: "p",
-          text: "Salesperson is the order header slsman, labeled Code - Name (same formatSeasonalSalesmanLabel as Seasonal No-Show; names come from the invoice salesman catalog slmn_name_full by tenant + slsman). Combined mode shows CPG 44 - Name. Order Writer is header writer (initials) plus oper_name, labeled EM - Ellen Mayes. Writer keys are (tenant, writer): DG is Danny Gray in BF and Daniel Gray in CPG.",
+          text: "Salesperson is the order-header salesman code, labeled Code - Name (same format as Seasonal No-Show; names come from the invoice salesman catalog by tenant + code). Combined mode shows CPG 44 - Name. Order Writer is the header writer initials plus the operator name, labeled EM - Ellen Mayes. Writer keys are (tenant, writer): DG is Danny Gray in BF and Daniel Gray in CPG.",
         },
         {
           type: "callout",
