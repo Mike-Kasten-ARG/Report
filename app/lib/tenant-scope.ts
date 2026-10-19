@@ -102,6 +102,8 @@ export type TenantScopeSession = {
   tenantSelection?: string | null;
   userType?: string;
   slsmanCodes?: string[];
+  /** Internal owner briefs: empty memberships 403 instead of JWT tenant-wide. */
+  forbidJwtTenantFallback?: boolean;
 };
 
 export type SalesmanCatalogRow = {
@@ -916,7 +918,10 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
       throw new TenantAuthError(503, "Tenant memberships unavailable");
     }
   }
-  throw new TenantAuthError(403, "Forbidden");
+  if (session.forbidJwtTenantFallback) {
+    throw new TenantAuthError(403, "Forbidden");
+  }
+  return jwtFallbackTenants(session);
 }
 
 async function loadSalesmanByTenant(
@@ -1026,6 +1031,7 @@ export async function resolveTenantScope(
     tenantSelection: (session as TenantScopeSession).tenantSelection,
     userType: session.userType,
     slsmanCodes: session.slsmanCodes,
+    forbidJwtTenantFallback: !!(session as TenantScopeSession).forbidJwtTenantFallback,
   };
 
   const demo = sessionLooksDemo(scoped);
@@ -1156,6 +1162,7 @@ async function resolveInternalOwnerTenantScope(
     tenantSelection: wanted === ALL_TENANTS_SELECTION ? ALL_TENANTS_SELECTION : wanted,
     userType: actor.userType ? String(actor.userType) : "tenant_admin",
     slsmanCodes: Array.isArray(actor.slsmanCodes) ? actor.slsmanCodes : [],
+    forbidJwtTenantFallback: true,
   };
   return applyRequestSalesmanSelection(await resolveTenantScope(session, wanted), req);
 }
