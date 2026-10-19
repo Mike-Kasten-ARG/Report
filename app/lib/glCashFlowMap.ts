@@ -263,6 +263,7 @@ const OPERATING_LIAB: Record<string, true> = {
   "B OTHCURLI": true,
   OTHCURLI: true,
   OTHCURLIA: true,
+  CURLIA: true,
 };
 
 /** O/I/F activity → named CF line role (NI, dep, AR, AP, PPE, …). */

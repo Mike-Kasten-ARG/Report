@@ -47,6 +47,8 @@ test("CODER1_CASH_FLOW_ACTIVITY_MAP uses O/I/F keys that refine to named CF line
   assert.equal(lookupCashFlowGroupMap("OPE"), "income");
   assert.equal(lookupCashFlowGroupMap("B PPD EXP"), "op_asset");
   assert.equal(lookupCashFlowGroupMap("B AP"), "op_liab");
+  assert.equal(lookupCashFlowGroupMap("CURLIA"), "op_liab");
+  assert.equal(lookupCashFlowGroupMap("CURASTS"), "op_asset");
   assert.equal(lookupCashFlowGroupMap("DEPR"), "depreciation");
   assert.equal(lookupCashFlowGroupMap("B PPE"), "invest");
   assert.equal(lookupCashFlowGroupMap("B NP"), "finance");
