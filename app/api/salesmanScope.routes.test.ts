@@ -139,22 +139,22 @@ after(function () {
   restoreFetch();
 });
 
-test("/api/kpis salesman: foreign-only salesman=76 is __none__ and never reaches SQL", async function () {
+test("/api/kpis salesman: foreign-only salesman=76 is 403, not a SQL bind", async function () {
   useSession("salesman");
   const got = await invoke(requireHandler("kpis"), routeRequest("/api/kpis", "year=2024&month=1&salesman=76"));
-  assertOk(got.status, "/api/kpis foreign");
-  assertSalesmanSqlCsv(got.calls, SALESMAN_NONE, "/api/kpis foreign");
+  assert.equal(got.status, 403, "/api/kpis foreign status " + got.status);
+  assert.equal(got.body.error, "Salesman not in your scope");
+  assertNoForeignSql(got.calls, "/api/kpis foreign");
 });
 
-test("/api/kpis salesman: mixed CT,76 and repeated CT&76 keep only CT", async function () {
+test("/api/kpis salesman: mixed CT,76 and repeated CT&76 403 on the foreign code", async function () {
   useSession("salesman");
   const csv = await invoke(requireHandler("kpis"), routeRequest("/api/kpis", "year=2024&month=1&salesman=CT,76"));
-  assertOk(csv.status, "/api/kpis mixed csv");
-  assertSalesmanSqlCsv(csv.calls, "CT", "/api/kpis mixed csv");
+  assert.equal(csv.status, 403, "/api/kpis mixed csv");
+  assert.equal(csv.body.error, "Salesman not in your scope");
 
   const repeated = await invoke(requireHandler("kpis"), routeRequest("/api/kpis", "year=2024&month=1&salesman=CT&salesman=76"));
-  assertOk(repeated.status, "/api/kpis mixed repeated");
-  assertSalesmanSqlCsv(repeated.calls, "CT", "/api/kpis mixed repeated");
+  assert.equal(repeated.status, 403, "/api/kpis mixed repeated");
 });
 
 test("/api/kpis salesman: omitted salesman scopes to CT,H not unrestricted", async function () {
@@ -167,13 +167,11 @@ test("/api/kpis salesman: omitted salesman scopes to CT,H not unrestricted", asy
 test("/api/filters salesman: options clipped to own codes, never 76", async function () {
   useSession("salesman");
   const foreign = await invoke(requireHandler("filters"), routeRequest("/api/filters", "salesman=76"));
-  assertOk(foreign.status, "/api/filters foreign");
-  assert.deepEqual(optionValues(foreign.body), ["CT", "H"]);
-  assertNoForeignSql(foreign.calls, "/api/filters foreign");
+  assert.equal(foreign.status, 403, "/api/filters foreign");
+  assert.equal(foreign.body.error, "Salesman not in your scope");
 
   const mixed = await invoke(requireHandler("filters"), routeRequest("/api/filters", "salesman=CT,76"));
-  assertOk(mixed.status, "/api/filters mixed");
-  assert.deepEqual(optionValues(mixed.body), ["CT", "H"]);
+  assert.equal(mixed.status, 403, "/api/filters mixed");
 
   const omit = await invoke(requireHandler("filters"), routeRequest("/api/filters"));
   assertOk(omit.status, "/api/filters omit");

@@ -883,7 +883,14 @@ async function loadSalesmanByTenant(
   for (let i = 0; i < tenants.length; i++) {
     const row = byId[tenants[i].id];
     if (!row) {
-      out[tenants[i].tag] = null;
+      if (
+        tenants.length === 1 &&
+        str(session.userType).toLowerCase() === "salesman"
+      ) {
+        out[tenants[i].tag] = uniqueSlsmanCodes(session.slsmanCodes);
+      } else {
+        out[tenants[i].tag] = null;
+      }
       continue;
     }
     if (row.userType === "salesman") {

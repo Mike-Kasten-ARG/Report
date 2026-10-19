@@ -177,8 +177,8 @@ test("Ask Mike POST and 360 GET read salesman through the scoped helpers", funct
 
   const filters = readFileSync(join(ROOT, "app/api/filters/route.ts"), "utf8");
   assert.match(filters, /filterSalesmanOptions/);
-  assert.match(filters, /scoped\.salesmanScope/);
-  assert.match(filters, /requireApiTenant/);
+  assert.match(filters, /querySalesmanScope/);
+  assert.match(filters, /requireApiTenantScope/);
 
   const exportRoute = readFileSync(join(ROOT, "app/api/drilldown/export/route.ts"), "utf8");
   assert.match(exportRoute, /salesmanScope: scoped\.salesmanScope/);
