@@ -362,20 +362,40 @@ test("combined aging buckets equal the sum of each tenant and keep shared cust# 
 
 test("invoice drill tenant=bf keeps the shared invoice# on BF only", async function () {
   useSession(combinedUser());
+  const all = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=invoice&metric=customers&invoice=386")
+  );
+  assert.equal(all.status, 200, JSON.stringify(all.body));
+  const allRows = Array.isArray(all.body.rows) ? all.body.rows : [];
+  assert.equal(allRows.length, 2);
+  const allTags = allRows.map(function (row: { tenant?: string }) {
+    return String(row.tenant || "");
+  }).sort();
+  assert.deepEqual(allTags, ["bf", "cpg"]);
+
   const res = await invoke(
     "drilldown",
     routeRequest("/api/drilldown", "dash=invoice&metric=customers&invoice=386&tenant=bf")
   );
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const rows = Array.isArray(res.body.rows) ? res.body.rows : [];
-  assert.ok(rows.length >= 1, "expected BF rows");
-  for (let i = 0; i < rows.length; i++) {
-    assert.equal(String(rows[i].tenant || rows[i].tenantTag || ""), "bf");
+  assert.equal(rows.length, 1, JSON.stringify(res.body));
+  assert.equal(String(rows[0].custNum || ""), "1001");
+  assert.equal(String(rows[0].tenant || ""), "");
+  const joined = sqlJoined();
+  assert.match(joined, /TRIM\([a-z.]+\.tenant_id::text\) = ANY\(/);
+  let sawBf = false;
+  let sawCpg = false;
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const values = sqlCalls[i].values;
+    for (let v = 0; v < values.length; v++) {
+      if (Array.isArray(values[v]) && values[v].indexOf("bf") >= 0) sawBf = true;
+      if (Array.isArray(values[v]) && values[v].indexOf("cpg") >= 0) sawCpg = true;
+    }
   }
-  const tags = rows.map(function (row: { tenant?: string }) {
-    return String(row.tenant || "");
-  });
-  assert.equal(tags.indexOf("cpg") < 0, true);
+  assert.equal(sawBf, true, "expected BF tenant tag bound");
+  assert.equal(sawCpg, false, "CPG must not be in a tenant=bf drill");
 });
 
 test("invoice drill in combined mode exposes a tenant column and two rows for the same cust#", async function () {
