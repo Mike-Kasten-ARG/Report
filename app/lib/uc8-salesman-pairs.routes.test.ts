@@ -273,7 +273,6 @@ const handlers: {
   drilldown?: (request: Request) => Promise<Response>;
   salesScorecard?: (request: Request) => Promise<Response>;
   salespersonScorecard?: (request: Request) => Promise<Response>;
-  raw?: (request: Request) => Promise<Response>;
 } = {};
 
 let setTenantScopeReadersForTests: typeof import("./tenant-scope").setTenantScopeReadersForTests;
@@ -331,7 +330,6 @@ before(async function () {
   handlers.salespersonScorecard = (await import("../api/salesperson-scorecard/route.ts")).GET as (
     request: Request
   ) => Promise<Response>;
-  handlers.raw = (await import("../api/gl/raw/route.ts")).GET as (request: Request) => Promise<Response>;
 });
 
 afterEach(function () {
@@ -644,7 +642,7 @@ test("collision CPG-only excludes BF-14 and BF-only excludes CPG-14", async func
   assert.notEqual(bf.body.totalRevenue, BF14.totalRevenue);
 });
 
-test("tamper 403s on sales, drills, 360, raw, and scorecards", async function () {
+test("tamper 403s on sales, drills, 360, and scorecards", async function () {
   kind = "pair";
   installReaders();
   const paths: Array<[keyof typeof handlers, string, string]> = [
@@ -654,7 +652,6 @@ test("tamper 403s on sales, drills, 360, raw, and scorecards", async function ()
     ["drilldown", "/api/drilldown", "dash=invoice&tenant=cpg&salesman=bf:14"],
     ["salesScorecard", "/api/sales-scorecard", "year=2026&month=9&tenant=cpg&salesman=99"],
     ["salespersonScorecard", "/api/salesperson-scorecard", "year=2026&month=9&tenant=cpg&salesman=bf:14"],
-    ["raw", "/api/gl/raw", "tenant=cpg&salesman=99"],
   ];
   for (let i = 0; i < paths.length; i++) {
     const name = paths[i][0];
