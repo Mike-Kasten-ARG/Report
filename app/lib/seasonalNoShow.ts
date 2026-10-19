@@ -51,6 +51,7 @@ export type CustomerPattern = PatternRow & {
   customer: string;
   name: string;
   salesman: string;
+  salesmanCode: string;
   branch: string;
   predictedSales: number;
   lastInvoice: string | null;
@@ -298,6 +299,7 @@ export async function loadSeasonalNoShow(opts: {
         y.cust,
         MAX(y.name) AS name,
         (ARRAY_AGG(y.salesman ORDER BY y.yr DESC) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0))[1] AS salesman,
+        (ARRAY_AGG(y.salesman_code ORDER BY y.yr DESC) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0))[1] AS salesman_code,
         (ARRAY_AGG(y.branch ORDER BY y.yr DESC) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0))[1] AS branch,
         COUNT(*) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0)::int AS seasons,
         COALESCE(SUM(y.sales) FILTER (WHERE y.yr < ${window.year}), 0) AS prior_sales,
@@ -312,6 +314,7 @@ export async function loadSeasonalNoShow(opts: {
           SUM(x.amt) AS sales,
           MAX(x.d) AS last_d,
           (ARRAY_AGG(x.salesman ORDER BY x.amt DESC NULLS LAST))[1] AS salesman,
+          (ARRAY_AGG(x.salesman_code ORDER BY x.amt DESC NULLS LAST))[1] AS salesman_code,
           (ARRAY_AGG(x.branch ORDER BY x.amt DESC NULLS LAST))[1] AS branch
         FROM (
           SELECT
@@ -319,6 +322,7 @@ export async function loadSeasonalNoShow(opts: {
             COALESCE(NULLIF(TRIM(h.cust_num), ''), '') AS cust,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') AS name,
             COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') AS salesman,
+            COALESCE(NULLIF(TRIM(h.slsman), ''), '') AS salesman_code,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') AS branch,
             h.inv_date::date AS d,
             COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) AS amt
@@ -405,6 +409,7 @@ export async function loadSeasonalNoShow(opts: {
         customer: String(row.cust || "").trim(),
         name: String(row.name || row.cust || "Unknown").trim(),
         salesman: String(row.salesman || "Unknown").trim() || "Unknown",
+        salesmanCode: String(row.salesman_code || "").trim(),
         branch: String(row.branch || "Unknown").trim() || "Unknown",
         seasons: seasons,
         priorSales: moneyRound(priorSales),

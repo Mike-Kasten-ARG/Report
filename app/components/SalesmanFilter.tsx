@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { identityMatchesSearch } from "../lib/demo/nameSearch";
 import { overlaySalesmanCode, overlaySalesmanName } from "../lib/demo/overlay";
+import { usePathname } from "next/navigation";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import {
+  formatSeasonalSalesmanLabel,
+  formatSeasonalSalesmanOptionLabel,
+  isSeasonalNoShowPath,
+} from "../lib/seasonalSalesmanLabel";
 import {
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
@@ -48,6 +54,8 @@ export default function SalesmanFilter({
   inline?: boolean;
 }) {
   const { enabled: demoMode } = useDemoMode();
+  const pathname = usePathname();
+  const seasonal = isSeasonalNoShowPath(pathname);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<string[]>(values);
@@ -66,9 +74,29 @@ export default function SalesmanFilter({
     if (typeof opt === "string") {
       const match = salesmanOptionByValue(resolved, opt);
       if (match) return displayFor(match);
+      if (seasonal) {
+        if (!demoMode) return formatSeasonalSalesmanOptionLabel(opt);
+        const code = salesmanCodeForOverlay(opt);
+        const colon = opt.indexOf(":");
+        return formatSeasonalSalesmanLabel({
+          code: overlaySalesmanCode(code),
+          name: overlaySalesmanName(code),
+          tenantTag: colon > 0 ? opt.slice(0, colon) : "",
+        });
+      }
       if (!demoMode) return opt;
       const code = salesmanCodeForOverlay(opt);
       return overlaySalesmanName(code) + " (" + overlaySalesmanCode(code) + ")";
+    }
+    if (seasonal) {
+      if (!demoMode) return formatSeasonalSalesmanOptionLabel(opt);
+      const code = salesmanCodeForOverlay(opt.value);
+      const colon = String(opt.value || "").indexOf(":");
+      return formatSeasonalSalesmanLabel({
+        code: overlaySalesmanCode(code),
+        name: overlaySalesmanName(code),
+        tenantTag: colon > 0 ? String(opt.value).slice(0, colon) : "",
+      });
     }
     if (!demoMode) return formatSalesmanOptionLabel(opt);
     const code = salesmanCodeForOverlay(opt.value);

@@ -92,4 +92,6 @@ test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by ten
   assert.match(page, /combinedCustomerChartLabel/);
   assert.match(page, /combinedChartLabel/);
   assert.match(page, /TenantChartLegend/);
+  assert.match(page, /formatSeasonalSalesmanLabel/);
+  assert.match(lib, /salesman_code/);
 });

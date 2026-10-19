@@ -1,6 +1,7 @@
 "use client";
 // @ts-nocheck
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FilterMultiSelect } from "./OpenOrderControls";
 import Icon from "./icons/Icon";
@@ -16,6 +17,11 @@ import { tenantListHasId, uniqueTenantsById, type FilterTenant } from "../lib/au
 import { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION } from "../lib/tenantScopeConstants";
 import { DEMO_COMPANY_NAME, overlayProductLinePickerLabel, overlaySalesmanCode, overlaySalesmanName, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
+import {
+  formatSeasonalSalesmanLabel,
+  formatSeasonalSalesmanOptionLabel,
+  isSeasonalNoShowPath,
+} from "../lib/seasonalSalesmanLabel";
 import {
   displaySalesmanSelection,
   formatSalesmanOptionLabel,
@@ -115,6 +121,8 @@ export default function SidebarFilters({
   collapsed = false,
 }: SidebarFiltersProps) {
   const { enabled: demoMode } = useDemoMode();
+  const pathname = usePathname();
+  const seasonal = isSeasonalNoShowPath(pathname);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -141,6 +149,19 @@ export default function SidebarFilters({
       : [];
   const resolvedAllLabel = salesmanAllLabel || salesmanAllOptionLabel(salesmanUserType);
   const labeledOptions = salesmanOptions.map(function (opt) {
+    if (seasonal) {
+      if (!demoMode) return { value: opt.value, label: formatSeasonalSalesmanOptionLabel(opt) };
+      const code = salesmanCodeForOverlay(opt.value);
+      const colon = String(opt.value || "").indexOf(":");
+      return {
+        value: opt.value,
+        label: formatSeasonalSalesmanLabel({
+          code: overlaySalesmanCode(code),
+          name: overlaySalesmanName(code),
+          tenantTag: colon > 0 ? String(opt.value).slice(0, colon) : "",
+        }),
+      };
+    }
     if (!demoMode) return { value: opt.value, label: formatSalesmanOptionLabel(opt) };
     const code = salesmanCodeForOverlay(opt.value);
     return {

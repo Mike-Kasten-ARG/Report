@@ -15,6 +15,7 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { combinedChartLabel, combinedCustomerChartLabel } from "../../lib/combinedChartLabel";
+import { formatSeasonalSalesmanLabel } from "../../lib/seasonalSalesmanLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -120,6 +121,11 @@ export default function SeasonalNoShowPage() {
   const customers = (Array.isArray(data && data.customers) ? data.customers : []).map(function (row: any) {
     return Object.assign({}, row, {
       name: combinedCustomerChartLabel({ tenantTag: row.tenantTag, cust: row.customer, name: row.name }),
+      salesman: formatSeasonalSalesmanLabel({
+        code: row.salesmanCode,
+        name: row.salesman,
+        tenantTag: row.tenantTag,
+      }),
     });
   });
   const products = Array.isArray(data && data.products) ? data.products : [];
