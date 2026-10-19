@@ -17,9 +17,9 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useApQuery } from "../../lib/useApQuery";
-import { combinedChartKey, combinedVendorChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { clipCombinedLabel, combinedChartKey, combinedVendorChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -82,7 +82,7 @@ export default function ApPaymentsPage() {
   const vendors = (data?.vendors || []).map((row: any) => ({
     ...row,
     chartKey: combinedChartKey(row, row.name || row.vendor || ""),
-    label: clip(combinedVendorChartLabel({ tenantTag: row.tenantTag || row.tenant, vendor: row.vendor, name: row.name }), 22),
+    label: clipCombinedLabel(combinedVendorChartLabel({ tenantTag: row.tenantTag || row.tenant, vendor: row.vendor, name: row.name }), 22),
   }));
   const discounts = data?.discounts || [];
   const timeline = data?.timeline || [];

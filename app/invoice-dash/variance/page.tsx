@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
 import { overlayAskSalesmanHref } from "../../lib/ask/display";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { dashHref } from "../../lib/dashHref";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import {
@@ -318,12 +319,16 @@ export default function InvoiceVariancePage() {
 
   function invoiceHref(row: InvoiceVarianceRow) {
     if (by === "customer") {
-      return dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: row.id });
+      return dashHref(
+        "/invoice-dash/drilldown",
+        filters,
+        withRowTenant({ metric: "invoices", cust: row.id }, row)
+      );
     }
     const href = dashHref(
       "/invoice-dash/drilldown",
       { ...filters, salesman: invoiceSalesmanDrillValue(row) || row.id },
-      { metric: "invoices" }
+      withRowTenant({ metric: "invoices" }, row)
     );
     return demoMode ? overlayAskSalesmanHref(href) : href;
   }
@@ -556,7 +561,11 @@ function VarianceBody({
                   title="Product downs"
                   rows={breakdown.products}
                   hrefFor={function (prod) {
-                    return dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: prod.id });
+                    return dashHref(
+                      "/invoice-dash/drilldown",
+                      filters,
+                      withRowTenant({ metric: "lines", product: prod.id }, prod)
+                    );
                   }}
                 />
               </div>

@@ -20,9 +20,9 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useArQuery } from "../../lib/useArQuery";
-import { combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -37,7 +37,7 @@ function Ranked({
   const data = (rows || []).map((row) => ({
     ...row,
     chartKey: combinedChartKey(row, row.cust || row.name || ""),
-    label: clip(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust, name: row.name }), 22),
+    label: clipCombinedLabel(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust, name: row.name }), 22),
     rankValue: Number(row.pct || 0),
   }));
   return (

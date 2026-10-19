@@ -15,6 +15,7 @@ import {
   type FreightShipViaRow,
   type FreightSlice,
 } from "../../lib/invoiceDashFreight";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
@@ -393,7 +394,7 @@ export default function InvoiceFreightPage() {
               <RankedDamage
                 rows={eaterBars}
                 onSelect={function (row) {
-                  if (row && row.invoice) go({ metric: "invoices", invoice: row.invoice });
+                  if (row && row.invoice) go(withRowTenant({ metric: "invoices", invoice: row.invoice }, row));
                 }}
               />
             </ChartContainer>
@@ -401,7 +402,7 @@ export default function InvoiceFreightPage() {
               <RankedDamage
                 rows={shipBars}
                 onSelect={function (row) {
-                  if (row && row.shipVia) go({ metric: "invoices", shipVia: row.shipVia });
+                  if (row && row.shipVia) go(withRowTenant({ metric: "invoices", shipVia: row.shipVia }, row));
                 }}
               />
             </ChartContainer>
@@ -423,7 +424,7 @@ export default function InvoiceFreightPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={eaters}
-                drilldown={(row) => ({ metric: "invoices", invoice: row.invoice })}
+                drilldown={(row) => withRowTenant({ metric: "invoices", invoice: row.invoice }, row)}
               />
             ) : (
               <EmptyFreight title="" />
@@ -439,7 +440,7 @@ export default function InvoiceFreightPage() {
             <RankedDamage
               rows={customerBars}
               onSelect={function (row) {
-                if (row && row.cust) go({ metric: "invoices", cust: row.cust });
+                if (row && row.cust) go(withRowTenant({ metric: "invoices", cust: row.cust }, row));
               }}
             />
           </ChartContainer>
@@ -458,7 +459,7 @@ export default function InvoiceFreightPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={customers}
-                drilldown={(row) => ({ metric: "invoices", cust: row.cust })}
+                drilldown={(row) => withRowTenant({ metric: "invoices", cust: row.cust }, row)}
               />
             ) : (
               <EmptyFreight title="" />

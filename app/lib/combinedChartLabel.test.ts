@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  clipCombinedLabel,
   combinedChartFill,
   combinedChartKey,
   combinedChartLabel,
@@ -71,6 +72,17 @@ test("withRowTenant adds tenant only when the row is combined", function () {
   assert.doesNotMatch(singleHref, /tenant=/);
 });
 
+test("clipCombinedLabel keeps the space after · and clips only the body", function () {
+  assert.equal(clipCombinedLabel("CPG · NameThatIsQuiteLong", 12), "CPG · NameT…");
+  assert.equal(clipCombinedLabel("CPG · Name", 22), "CPG · Name");
+  const tight = clipCombinedLabel("CPG · LongCustomerName", 8);
+  assert.equal(tight.slice(0, 6), "CPG · ");
+  assert.match(tight, /^CPG · /);
+  assert.equal(clipCombinedLabel(combinedChartLabel({ tenant: "cpg" }, "NameThatIsQuiteLong"), 12), "CPG · NameT…");
+  assert.equal(clipCombinedLabel("ShortNameOnly", 8), "ShortNa…");
+  assert.equal(clipCombinedLabel("BF · Widget", 22), "BF · Widget");
+});
+
 test("AR/AP combined charts prefix labels and stamp row tenant on drills", function () {
   const files = [
     "app/ar-ap-dash/open/page.tsx",
@@ -82,6 +94,7 @@ test("AR/AP combined charts prefix labels and stamp row tenant on drills", funct
     assert.match(src, /combinedCustomerChartLabel|combinedVendorChartLabel/, files[i]);
     assert.match(src, /combinedChartKey/, files[i]);
     assert.match(src, /withRowTenant/, files[i]);
+    assert.match(src, /clipCombinedLabel/, files[i]);
   }
 });
 

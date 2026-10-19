@@ -101,6 +101,21 @@ export function combinedChartLabel(
   return tag.toUpperCase() + " · " + body;
 }
 
+/** Clip the body only. Combined prefixes keep the space: "CPG · Name…". */
+export function clipCombinedLabel(text: string, n: number): string {
+  const value = String(text || "");
+  if (value.length <= n) return value;
+  const match = value.match(/^([A-Za-z0-9]+) · /);
+  if (match) {
+    const prefix = match[0];
+    const body = value.slice(prefix.length);
+    const bodyBudget = n - prefix.length;
+    if (bodyBudget <= 1) return prefix + "…";
+    return prefix + body.slice(0, bodyBudget - 1) + "…";
+  }
+  return value.slice(0, n - 1) + "…";
+}
+
 export function combinedCustomerChartLabel(row: {
   tenantTag?: unknown;
   tenant?: unknown;

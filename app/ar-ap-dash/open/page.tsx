@@ -17,11 +17,11 @@ import { UiError } from "../../components/UiStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useArQuery } from "../../lib/useArQuery";
 import ExportButtons from "../../components/ExportButtons";
-import { combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -79,7 +79,7 @@ export default function ArOpenInvoicesPage() {
   const overdue = (data?.overdue || []).map((row: any) => ({
     ...row,
     chartKey: combinedChartKey(row, row.name || row.cust || ""),
-    label: clip(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust || row.name, name: row.name }), 22),
+    label: clipCombinedLabel(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust || row.name, name: row.name }), 22),
   }));
 
   return (
