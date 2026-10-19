@@ -6,6 +6,7 @@ import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
 import { dashboardPayload } from "../../../lib/mom/payload";
 import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
+import { applyMomReadScope } from "../../../lib/mom/scope";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 
@@ -36,10 +37,15 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const month = String(url.searchParams.get("month") || "").trim();
     const snapshots = await listMomSnapshots(tenant.tenantId, section);
-    const payload = dashboardPayload({
+    const payload = await applyMomReadScope({
+      request: request,
+      tenant: tenant,
       section: section,
-      snapshots: snapshots,
-      selectedMonth: month,
+      payload: dashboardPayload({
+        section: section,
+        snapshots: snapshots,
+        selectedMonth: month,
+      }),
     });
     return NextResponse.json(payload);
   } catch (e: any) {
