@@ -157,7 +157,8 @@ export function reconcileBackorderFilterSelection(input: {
 }): string {
   const selected = String(input && input.selected != null ? input.selected : "").trim();
   if (!selected || selected === "all") return "";
-  const catalog = Array.isArray(input && input.catalog) ? input.catalog : [];
+  const rawCatalog = input && input.catalog;
+  const catalog = Array.isArray(rawCatalog) ? rawCatalog : [];
   for (let i = 0; i < catalog.length; i++) {
     const item = catalog[i];
     const value =
