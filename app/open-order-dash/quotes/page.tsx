@@ -22,6 +22,7 @@ import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const EXPIRE_OPTIONS = ["7", "14", "30", "60", "expired"];
@@ -92,6 +93,7 @@ export default function OpenQuotesPage() {
           onChange={(v) => setParam("expireDays", v)}
         />
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Warehouse" value={query.warehouse} options={data?.warehouses || []} allLabel="All warehouses" onChange={(v) => setParam("warehouse", v)} />

@@ -226,6 +226,7 @@ test("backorder route uses TenantScope, demo overlay, and does not leak catch me
   assert.doesNotMatch(src, /requireApiTenant\b/);
   assert.match(src, /salesmanByTenantUnnest/);
   assert.match(src, /demoJson/);
+  assert.match(src, /withProductExclusions/);
   assert.match(src, /resolveDemoOpenOrderQuery/);
   assert.match(src, /tenantScopeFailedResponse/);
   assert.doesNotMatch(src, /error:\s*e\.message/);

@@ -233,6 +233,10 @@ function createFixtureSql(calls: SqlCall[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     calls.push({ strings: parts, values: values });
     const text = parts.join(" ");
+    if (/FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text) && /deleted_at IS NULL/i.test(text)) {
+      const id = String(values[0] || "").trim();
+      return Promise.resolve(id ? [{ id: id, name: id, slug: null, company_tag: id, active: true }] : []);
+    }
     const key = fixtureKey(values);
     if (/nte_glb|nte_gl_group/i.test(text)) return Promise.resolve(glRows(key));
     if (/GROUP BY/i.test(text) && /slmn_name_full/i.test(text) && / as total/i.test(text)) {

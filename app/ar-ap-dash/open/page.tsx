@@ -22,6 +22,7 @@ import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useArQuery } from "../../lib/useArQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -108,6 +109,7 @@ export default function ArOpenInvoicesPage() {
       <p className="text-lg text-m-text-muted mb-6">
         {(data && data.selectedCustomerName) || query.customer || "All customers"}
       </p>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-4 mb-6" />
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Days open" value={query.age} options={AR_AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />

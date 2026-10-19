@@ -93,7 +93,7 @@ async function resolveTenant(sql) {
   const tagged = await sql`
     SELECT id, name, company_tag
     FROM public.tenants
-    WHERE active IS TRUE AND LOWER(TRIM(company_tag)) = LOWER(${wanted})
+    WHERE active IS TRUE AND deleted_at IS NULL AND LOWER(TRIM(company_tag)) = LOWER(${wanted})
     ORDER BY name
     LIMIT 1
   `;
@@ -101,7 +101,7 @@ async function resolveTenant(sql) {
   const any = await sql`
     SELECT id, name, company_tag
     FROM public.tenants
-    WHERE active IS TRUE
+    WHERE active IS TRUE AND deleted_at IS NULL
     ORDER BY name
     LIMIT 1
   `;

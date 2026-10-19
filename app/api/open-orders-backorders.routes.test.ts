@@ -391,18 +391,31 @@ test("single-tenant omits tenant on identity rows and keeps bare writer", async 
   assert.equal(byWriter[0].tenant, undefined);
 });
 
-test(
-  "backorder combined API skips a BI-off tenant in scope instead of 403",
-  {
-    skip: "Coder 5 requireApiTenantScope skip-not-403 is not on main yet; tenantScopeHasProductAccess currently 403s if any selected tenant lacks BI. Enable after PR #418 lands.",
-  },
-  async function () {
-    productAccessByTenant = {};
-    productAccessByTenant[CPG_ID] = ["bi", "collections"];
-    productAccessByTenant[BF_ID] = ["collections"];
-    useSession(combinedUser());
-    const res = await invoke(routeRequest("/api/open-orders/backorders"));
-    assert.notEqual(res.status, 403, "backorders " + JSON.stringify(res.body));
-    assert.equal(res.status, 200, JSON.stringify(res.body));
-  }
-);
+test("backorder combined API skips a BI-off tenant in scope instead of 403", async function () {
+  productAccessByTenant = {};
+  productAccessByTenant[CPG_ID] = ["bi", "collections"];
+  productAccessByTenant[BF_ID] = ["collections"];
+  useSession(combinedUser());
+  const res = await invoke(routeRequest("/api/open-orders/backorders"));
+  assert.notEqual(res.status, 403, "backorders " + JSON.stringify(res.body));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const notes = Array.isArray(res.body.excludedTenants)
+    ? res.body.excludedTenants.map(function (row: { note?: string }) {
+        return String(row.note || "");
+      })
+    : [];
+  assert.deepEqual(notes, ["BF excluded: no BI access"]);
+  const fact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /WITH lines AS/.test(text);
+  });
+  assert.ok(fact);
+  assert.deepEqual(tagsFromValues(fact!.values), ["cpg"]);
+  const salesmen = Array.isArray(res.body.salesmen) ? res.body.salesmen : [];
+  assert.equal(salesmen.length, 1, JSON.stringify(salesmen));
+  assert.equal(String(salesmen[0].code), "44");
+  assert.equal(salesmen[0].tenant, undefined);
+  const writers = Array.isArray(res.body.writers) ? res.body.writers : [];
+  assert.equal(writers[0].value, "DG");
+  assert.equal(writers[0].tenant, undefined);
+});

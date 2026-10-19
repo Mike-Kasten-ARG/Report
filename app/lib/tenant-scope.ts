@@ -38,6 +38,7 @@ import {
   canAccessProduct,
   defaultProductIds,
   isProductAccessId,
+  PRODUCT_ACCESS_LABELS,
   sessionAllowsDemoProducts,
   sessionAllowsMaster,
 } from "./auth/productAccess";
@@ -110,6 +111,27 @@ export type SalesmanCatalogRow = {
   slsman: string;
   name?: string;
   tenantTag?: string;
+};
+
+export type ProductExclusion = {
+  id: string;
+  tag: string;
+  name: string;
+  productId: string;
+  productLabel: string;
+};
+
+export type ProductExclusionPayload = {
+  name: string;
+  tag: string;
+  productId: string;
+  productLabel: string;
+  note: string;
+};
+
+export type NarrowedProductScope = {
+  scope: TenantScope;
+  excluded: ProductExclusion[];
 };
 
 type MembershipLoader = (userId: string) => Promise<TenantRef[]>;
@@ -917,6 +939,21 @@ function jwtFallbackTenants(session: TenantScopeSession): TenantRef[] {
   return [primary];
 }
 
+async function verifiedJwtFallbackTenants(session: TenantScopeSession): Promise<TenantRef[]> {
+  const fallback = jwtFallbackTenants(session);
+  if (!fallback.length) return [];
+  const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
+  const live = await lookupActiveSessionTenant(session.tenantId);
+  if (!live) return [];
+  return [
+    {
+      id: live.id,
+      tag: str(live.company_tag) && live.company_tag !== live.id ? live.company_tag : fallback[0].tag,
+      name: str(live.name) && live.name !== live.id ? live.name : fallback[0].name,
+    },
+  ];
+}
+
 async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
   const uid = str(userId);
   if (!uid) return [];
@@ -927,6 +964,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${uid}
       AND t.active IS TRUE
+      AND t.deleted_at IS NULL
   `;
   const out: TenantRef[] = [];
   if (!Array.isArray(rows)) return out;
@@ -946,7 +984,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
 
 async function loadAccessibleTenants(session: TenantScopeSession): Promise<TenantRef[]> {
   if (session.isMaster) {
-    const only = jwtFallbackTenants(session);
+    const only = await verifiedJwtFallbackTenants(session);
     if (!only.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
@@ -967,7 +1005,11 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   if (session.forbidJwtTenantFallback) {
     throw new TenantAuthError(403, "Forbidden");
   }
-  return jwtFallbackTenants(session);
+  const fallback = await verifiedJwtFallbackTenants(session);
+  if (!fallback.length) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  return fallback;
 }
 
 async function loadSalesmanByTenant(
@@ -1077,6 +1119,19 @@ export async function resolveTenantScope(
   session: SessionTenant | TenantScopeSession,
   requestedTenantId?: string | null
 ): Promise<TenantScope> {
+  const { runWithActiveTenantRequestCache, installLiveSessionTenantForTests } = await import(
+    "./auth/activeSessionTenantState"
+  );
+  if (membershipLoaderForTests) installLiveSessionTenantForTests();
+  return runWithActiveTenantRequestCache(function () {
+    return resolveTenantScopeInner(session, requestedTenantId);
+  });
+}
+
+async function resolveTenantScopeInner(
+  session: SessionTenant | TenantScopeSession,
+  requestedTenantId?: string | null
+): Promise<TenantScope> {
   const scoped: TenantScopeSession = {
     userId: str(session.userId),
     username: str(session.username),
@@ -1093,9 +1148,17 @@ export async function resolveTenantScope(
     forbidJwtTenantFallback: !!(session as TenantScopeSession).forbidJwtTenantFallback,
   };
 
+  if (scoped.tenantId && !scoped.forbidJwtTenantFallback) {
+    const { lookupActiveSessionTenant } = await import("./auth/activeSessionTenant");
+    const live = await lookupActiveSessionTenant(scoped.tenantId);
+    if (!live) {
+      throw new TenantAuthError(403, "Select a tenant");
+    }
+  }
+
   const demo = sessionLooksDemo(scoped);
   if (demo || scoped.isMaster) {
-    const tenants = jwtFallbackTenants(scoped);
+    const tenants = await verifiedJwtFallbackTenants(scoped);
     if (!tenants.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
@@ -1139,24 +1202,99 @@ async function productIdsForTenant(tenantId: string): Promise<string[]> {
   return loadAllowedProductIds(tenantId);
 }
 
+function tenantIdsHasProduct(ids: string[], productId: string): boolean {
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === productId) return true;
+  }
+  return false;
+}
+
+/** Remaining tenants must be a subset of the input. Never widen. */
+export function tenantScopeIsSubset(input: TenantScope, output: TenantScope): boolean {
+  if (!input || !output || !input.tenants || !output.tenants) return false;
+  const allowedIds: Record<string, true> = {};
+  const allowedTags: Record<string, true> = {};
+  for (let i = 0; i < input.tenants.length; i++) {
+    allowedIds[input.tenants[i].id] = true;
+    allowedTags[input.tenants[i].tag] = true;
+  }
+  for (let j = 0; j < output.tenants.length; j++) {
+    if (!allowedIds[output.tenants[j].id] || !allowedTags[output.tenants[j].tag]) return false;
+  }
+  for (let k = 0; k < output.tenantIds.length; k++) {
+    if (!allowedIds[output.tenantIds[k]]) return false;
+  }
+  for (let t = 0; t < output.tenantTags.length; t++) {
+    if (!allowedTags[output.tenantTags[t]]) return false;
+  }
+  return output.tenants.length <= input.tenants.length;
+}
+
+function assertTenantScopeIsSubset(input: TenantScope, output: TenantScope): void {
+  if (!tenantScopeIsSubset(input, output)) {
+    throw new Error("narrowScopeByProductAccess must not widen tenant scope");
+  }
+}
+
+export function productExclusionNote(row: { name?: string; tag?: string; productLabel?: string }): string {
+  const name = str(row.name) || str(row.tag) || "Tenant";
+  const label = str(row.productLabel) || "product";
+  return name + " excluded: no " + label + " access";
+}
+
+export function productExclusionPayloads(exclusions: ProductExclusion[] | undefined): ProductExclusionPayload[] {
+  if (!exclusions || !exclusions.length) return [];
+  const out: ProductExclusionPayload[] = [];
+  for (let i = 0; i < exclusions.length; i++) {
+    const row = exclusions[i];
+    out.push({
+      name: row.name,
+      tag: row.tag,
+      productId: row.productId,
+      productLabel: row.productLabel,
+      note: productExclusionNote(row),
+    });
+  }
+  return out;
+}
+
+export function withProductExclusions<T extends object>(
+  data: T,
+  exclusions: ProductExclusion[] | undefined
+): T & { excludedTenants?: ProductExclusionPayload[] } {
+  const rows = productExclusionPayloads(exclusions);
+  if (!rows.length) return data;
+  return Object.assign({}, data, { excludedTenants: rows });
+}
+
+type ProductGateSession = {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  username?: string;
+  allowedProducts?: string[] | null;
+  tenantId?: string;
+};
+
+function productLabelForId(productId: string): string {
+  if (isProductAccessId(productId)) return PRODUCT_ACCESS_LABELS[productId];
+  return productId;
+}
+
 /**
- * Combined mode: every selected tenant must entitle `productId`.
- * Single tenant that matches the JWT tenant uses session.allowedProducts (no DB).
- * Master / Demo stay unrestricted.
+ * Combined mode: drop tenants that do not entitle `productId` and continue
+ * with the reduced scope. Empty remainder → null (403). Single-tenant
+ * product-off stays 403. Master / Demo stay unrestricted. The result is
+ * always a subset of the input tenants.
  */
-export async function tenantScopeHasProductAccess(
-  session: {
-    isMaster?: boolean;
-    forceDemo?: boolean;
-    username?: string;
-    allowedProducts?: string[] | null;
-    tenantId?: string;
-  },
+export async function narrowScopeByProductAccess(
+  session: ProductGateSession,
   scope: TenantScope,
   productId: string
-): Promise<boolean> {
-  if (!isProductAccessId(productId)) return false;
-  if (sessionAllowsMaster(session) || sessionAllowsDemoProducts(session)) return true;
+): Promise<NarrowedProductScope | null> {
+  if (!isProductAccessId(productId)) return null;
+  if (sessionAllowsMaster(session) || sessionAllowsDemoProducts(session)) {
+    return { scope: scope, excluded: [] };
+  }
   const sessionTenantId = str(session.tenantId);
   if (
     scope.mode !== "combined" &&
@@ -1164,20 +1302,91 @@ export async function tenantScopeHasProductAccess(
     sessionTenantId &&
     sessionTenantId === scope.tenantIds[0]
   ) {
-    return canAccessProduct(session, productId);
+    return canAccessProduct(session, productId) ? { scope: scope, excluded: [] } : null;
   }
+
+  const productLabel = productLabelForId(productId);
+  const kept: TenantRef[] = [];
+  const excluded: ProductExclusion[] = [];
   for (let i = 0; i < scope.tenants.length; i++) {
-    const ids = await productIdsForTenant(scope.tenants[i].id);
-    let ok = false;
-    for (let j = 0; j < ids.length; j++) {
-      if (ids[j] === productId) {
-        ok = true;
-        break;
-      }
+    const tenant = scope.tenants[i];
+    const ids = await productIdsForTenant(tenant.id);
+    if (tenantIdsHasProduct(ids, productId)) {
+      kept.push(tenant);
+    } else {
+      excluded.push({
+        id: tenant.id,
+        tag: tenant.tag,
+        name: tenant.name,
+        productId: productId,
+        productLabel: productLabel,
+      });
     }
-    if (!ok) return false;
   }
-  return scope.tenants.length > 0;
+  if (!kept.length) return null;
+  if (!excluded.length) return { scope: scope, excluded: [] };
+
+  const salesmanByTenant: Record<string, string[] | null> = {};
+  for (let i = 0; i < kept.length; i++) {
+    const tag = kept[i].tag;
+    salesmanByTenant[tag] = Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)
+      ? scope.salesmanByTenant[tag]
+      : null;
+  }
+  const narrowed = buildTenantScope({
+    tenants: kept,
+    salesmanByTenant: salesmanByTenant,
+    demo: scope.demo,
+    mode: kept.length > 1 ? "combined" : "single",
+  });
+  assertTenantScopeIsSubset(scope, narrowed);
+  return { scope: narrowed, excluded: excluded };
+}
+
+/**
+ * Combined mode: at least one selected tenant must entitle `productId`.
+ * Single tenant that matches the JWT tenant uses session.allowedProducts (no DB).
+ * Master / Demo stay unrestricted.
+ */
+export async function tenantScopeHasProductAccess(
+  session: ProductGateSession,
+  scope: TenantScope,
+  productId: string
+): Promise<boolean> {
+  const narrowed = await narrowScopeByProductAccess(session, scope, productId);
+  return !!narrowed;
+}
+
+async function gateScopeByProduct(
+  session: ProductGateSession,
+  scope: TenantScope,
+  req: Request
+): Promise<
+  { ok: true; scope: TenantScope; productExclusions: ProductExclusion[] } | { ok: false; response: NextResponse }
+> {
+  let productPath = "";
+  try {
+    productPath = new URL(req.url).pathname;
+  } catch {
+    productPath = "";
+  }
+  const productId = productPath ? gatedProductIdForPath(productPath) : null;
+  if (!productId) return { ok: true, scope: scope, productExclusions: [] };
+  const narrowed = await narrowScopeByProductAccess(session, scope, productId);
+  if (!narrowed) {
+    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+  }
+  return { ok: true, scope: narrowed.scope, productExclusions: narrowed.excluded };
+}
+
+function productGateSessionFromTenant(tenant: SessionTenant | null | undefined): ProductGateSession {
+  return {
+    isMaster: !!(tenant && tenant.isMaster),
+    forceDemo: !!(tenant && tenant.forceDemo),
+    username: tenant && tenant.username ? String(tenant.username) : "",
+    allowedProducts: tenant ? tenant.allowedProducts : null,
+    tenantId: tenant && tenant.tenantId ? String(tenant.tenantId) : "",
+  };
 }
 
 function internalOwnerActorUserId(actor: InternalBriefActor | null): string {
@@ -1226,12 +1435,28 @@ async function resolveInternalOwnerTenantScope(
 export async function requireApiTenantScope(
   req: Request,
   opts?: { ignorePeek?: boolean }
-): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
+): Promise<
+  | { ok: true; scope: TenantScope; tenant: SessionTenant | null; productExclusions: ProductExclusion[] }
+  | { ok: false; response: NextResponse }
+> {
+  const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenantState");
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiTenantScopeInner(req, opts);
+  });
+}
+
+async function requireApiTenantScopeInner(
+  req: Request,
+  opts?: { ignorePeek?: boolean }
+): Promise<
+  | { ok: true; scope: TenantScope; tenant: SessionTenant | null; productExclusions: ProductExclusion[] }
+  | { ok: false; response: NextResponse }
+> {
   const peeked = opts && opts.ignorePeek ? undefined : peekBoundTenantScopeForRequest(req);
   if (peeked) {
     try {
       const scope = await applyRequestSalesmanSelection(peeked.scope as TenantScope, req);
-      return { ok: true, scope: scope, tenant: peeked.tenant };
+      return { ok: true, scope: scope, tenant: peeked.tenant, productExclusions: [] };
     } catch (e) {
       if (e instanceof TenantAuthError) {
         return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
@@ -1249,7 +1474,7 @@ export async function requireApiTenantScope(
     if (internalOwnerActorUserId(actor)) {
       try {
         const scope = await resolveInternalOwnerTenantScope(req, actor as InternalBriefActor, companyTag);
-        return { ok: true, scope: scope, tenant: null };
+        return { ok: true, scope: scope, tenant: null, productExclusions: [] };
       } catch (e) {
         if (e instanceof TenantAuthError) {
           return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
@@ -1270,7 +1495,7 @@ export async function requireApiTenantScope(
       demo: false,
       mode: "single",
     });
-    return { ok: true, scope: scope, tenant: null };
+    return { ok: true, scope: scope, tenant: null, productExclusions: [] };
   }
 
   try {
@@ -1285,17 +1510,9 @@ export async function requireApiTenantScope(
         scope: querySalesmanScope(scope),
       });
     }
-    let productPath = "";
-    try {
-      productPath = new URL(req.url).pathname;
-    } catch {
-      productPath = "";
-    }
-    const productId = productPath ? gatedProductIdForPath(productPath) : null;
-    if (productId && !(await tenantScopeHasProductAccess(tenant, scope, productId))) {
-      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
-    }
-    return { ok: true, scope: scope, tenant: tenant };
+    const gated = await gateScopeByProduct(productGateSessionFromTenant(tenant), scope, req);
+    if (!gated.ok) return gated;
+    return { ok: true, scope: gated.scope, tenant: tenant, productExclusions: gated.productExclusions };
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };

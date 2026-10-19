@@ -5,6 +5,7 @@ import {
   attachUserSalesmanScopes,
   catalogPayload,
   saveMembershipSalesmanScopes,
+  validateMembershipSalesmanScopes,
   serializeListedUsers,
   serializeTenants,
 } from "../../../../lib/admin/userMasterLoad";
@@ -156,6 +157,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           slsmanCodes: row.slsmanCodes,
         });
       }
+      await validateMembershipSalesmanScopes(userId, items);
       await replaceMembershipsDetailed(
         userId,
         items.map(function (row) {

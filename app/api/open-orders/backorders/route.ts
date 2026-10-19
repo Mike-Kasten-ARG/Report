@@ -3,7 +3,7 @@ import { BACKORDERS_FAILED, presentWriterCatalog } from "../../../lib/backorderR
 import { tenantScopeFailedResponse } from "../../../lib/openOrderCombinedFilters";
 import { formatSeasonalSalesmanLabel } from "../../../lib/seasonalSalesmanLabel";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
-import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
@@ -418,13 +418,18 @@ export async function GET(request: Request) {
       return 0;
     });
 
-    return demoJson({
-      kpis: kpis,
-      salesmen: salesmen,
-      linesByWriter: linesByWriter,
-      writers: presentWriterCatalog(writerRows, combined),
-      salesmanOptions: salesmanOptions,
-    });
+    return demoJson(
+      withProductExclusions(
+        {
+          kpis: kpis,
+          salesmen: salesmen,
+          linesByWriter: linesByWriter,
+          writers: presentWriterCatalog(writerRows, combined),
+          salesmanOptions: salesmanOptions,
+        },
+        scoped.productExclusions
+      )
+    );
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, BACKORDERS_FAILED);
   }

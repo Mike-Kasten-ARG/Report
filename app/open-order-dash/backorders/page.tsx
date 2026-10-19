@@ -37,6 +37,7 @@ import {
   writerFilterValue,
 } from "../../lib/backorderReport";
 import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 import type { DrilldownQuery } from "../../lib/drilldown";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -222,6 +223,8 @@ export default function BackorderReportPage() {
           />
         </div>
       </div>
+
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="flex flex-wrap items-center gap-2 mb-6">
         <span

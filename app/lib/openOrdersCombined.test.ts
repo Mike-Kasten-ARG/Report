@@ -90,6 +90,7 @@ test("open-order list APIs tenant-qualify combined filters and do not leak catch
     assert.match(src, /branchTenant/, files[i]);
     assert.match(src, /\$\{writerTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{writerTenant\}/, files[i]);
     assert.match(src, /tenantScopeFailedResponse/, files[i]);
+    assert.match(src, /withProductExclusions/, files[i]);
     assert.doesNotMatch(src, /error:\s*e\.message/, files[i]);
     assert.doesNotMatch(src, /\$\{writerTenant\}::text IS NULL OR/, files[i]);
   }
@@ -113,6 +114,14 @@ test("open-order combined labels and drills keep raw identity and stamp tenant",
   assert.match(backorders, /dash: "orders"/);
   assert.match(backorders, /metric: "lines"/);
   assert.match(backorders, /bo: "1"/);
+  assert.equal((orders.match(/<ProductExclusionNote\b/g) || []).length, 1);
+  assert.equal((quotes.match(/<ProductExclusionNote\b/g) || []).length, 1);
+  assert.equal((breakdown.match(/<ProductExclusionNote\b/g) || []).length, 1);
+  assert.equal((backorders.match(/<ProductExclusionNote\b/g) || []).length, 1);
+  assert.match(orders, /data\?\.excludedTenants/);
+  assert.match(quotes, /data\?\.excludedTenants/);
+  assert.match(breakdown, /data\?\.excludedTenants/);
+  assert.match(backorders, /data\?\.excludedTenants/);
   const href = buildDrilldownHref(
     withRowTenant({ dash: "orders", metric: "openOrders", branch: "DAL" }, { tenant: "cpg" })
   );

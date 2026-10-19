@@ -18,6 +18,7 @@ import { FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 import {
   clipCombinedLabel,
   combinedChartKey,
@@ -135,6 +136,7 @@ export default function QuoteCustomerBreakdownPage() {
           onChange={(v) => setParam("customer", v)}
         />
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
