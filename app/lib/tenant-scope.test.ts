@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
   FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
@@ -8,8 +9,14 @@ import {
   encodeInternalBriefSalesmanScope,
   internalBriefActorFromSession,
   internalBriefRequest,
+  loadSessionTenant,
+  requireMasterAdmin,
   setSessionAuthForTests,
 } from "./auth/sessionTenant";
+import {
+  runWithActiveTenantRequestCache,
+  runWithFindActiveTenantForTests,
+} from "./auth/activeSessionTenant";
 import { FAIL_CLOSED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
@@ -33,6 +40,10 @@ import {
   shouldBlockLegacyCombined,
   tenantScopeCacheKey,
   tenantScopeHasProductAccess,
+  narrowScopeByProductAccess,
+  tenantScopeIsSubset,
+  productExclusionNote,
+  withProductExclusions,
   uuidTenantInSql,
   EMPTY_TENANT_SCOPE,
   PICK_ONE_TENANT,
@@ -51,10 +62,12 @@ import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
 const YB_ID = "33333333-3333-3333-3333-333333333333";
+const SS_ID = "44444444-4444-4444-4444-444444444444";
 const USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
 const CPG = { id: CPG_ID, tag: "cpg", name: "CPG" };
 const BF = { id: BF_ID, tag: "bf", name: "BF" };
+const SS = { id: SS_ID, tag: "ss", name: "Southern States" };
 
 function session(partial?: Partial<Parameters<typeof resolveTenantScope>[0]>) {
   return {
@@ -141,6 +154,234 @@ test("two users with the same tenants but different salesman scope get different
   });
   assert.deepEqual(a.tenantTags, b.tenantTags);
   assert.notEqual(a.cacheKey, b.cacheKey);
+});
+
+test("combined scope after a deleted tenant is the remaining memberships", async function () {
+  const SS = { id: "33333333-3333-3333-3333-333333333333", tag: "ss", name: "Supply Solutions" };
+  const SUP = { id: "77777777-7777-7777-7777-777777777777", tag: "sup", name: "SUP" };
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [BF, CPG, SUP];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const scope = await resolveTenantScope(
+    session({
+      tenantSelection: "all",
+      allowedTenantIds: [BF_ID, CPG_ID, SS.id, SUP.id],
+      tenantId: BF_ID,
+      tenantCompanyTag: "bf",
+      tenantName: "BF",
+    })
+  );
+  assert.equal(scope.mode, "combined");
+  assert.deepEqual(
+    scope.tenants.map(function (row) {
+      return row.tag;
+    }),
+    ["bf", "cpg", "sup"]
+  );
+  assert.equal(
+    scope.tenants.some(function (row) {
+      return row.tag === "ss";
+    }),
+    false
+  );
+});
+
+function assertSelectTenant(e: unknown) {
+  return e instanceof TenantAuthError && e.status === 403 && e.message === "Select a tenant";
+}
+
+async function assertDeadLiveSession(opts: { tenantId: string; tag: string; memberships: { id: string; tag: string; name: string }[]; isMaster?: boolean }) {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return opts.memberships;
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const live = session({
+    isMaster: !!opts.isMaster,
+    tenantId: opts.tenantId,
+    tenantCompanyTag: opts.tag,
+    tenantName: opts.tag.toUpperCase(),
+    tenantSelection: opts.tenantId,
+    allowedTenantIds: [opts.tenantId].concat(
+      opts.memberships.map(function (row) {
+        return row.id;
+      })
+    ),
+  });
+  await assert.rejects(function () { return resolveTenantScope(live); }, assertSelectTenant);
+  await assert.rejects(
+    function () {
+      return resolveTenantScope(session({ isMaster: true, tenantId: opts.tenantId, tenantCompanyTag: opts.tag }));
+    },
+    assertSelectTenant
+  );
+  setSessionAuthForTests(async function () {
+    return { user: live };
+  });
+  await assert.rejects(function () { return loadSessionTenant(); }, assertSelectTenant);
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "master",
+        isMaster: true,
+        tenantId: opts.tenantId,
+        tenantCompanyTag: opts.tag,
+        tenantName: opts.tag.toUpperCase(),
+        allowedTenantIds: [opts.tenantId],
+      },
+    };
+  });
+  await assert.rejects(function () { return loadSessionTenant(); }, assertSelectTenant);
+}
+
+test("live session whose only tenant was deleted is treated as no tenant", async function () {
+  await runWithFindActiveTenantForTests(
+    async function () {
+      return null;
+    },
+    async function () {
+      await assertDeadLiveSession({ tenantId: CPG_ID, tag: "cpg", memberships: [] });
+    }
+  );
+});
+
+test("live session whose only tenant was deactivated is treated as no tenant", async function () {
+  await runWithFindActiveTenantForTests(
+    async function () {
+      return null;
+    },
+    async function () {
+      await assertDeadLiveSession({ tenantId: CPG_ID, tag: "cpg", memberships: [] });
+    }
+  );
+});
+
+test("live session on a deactivated tenant is 403 even when other memberships remain", async function () {
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      if (tenantId === CPG_ID) return null;
+      return { id: tenantId, name: tenantId, slug: null, company_tag: tenantId, active: true };
+    },
+    async function () {
+      await assertDeadLiveSession({
+        tenantId: CPG_ID,
+        tag: "cpg",
+        memberships: [BF],
+      });
+    }
+  );
+});
+
+test("live session on a deleted tenant is 403 even when other memberships remain", async function () {
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      if (tenantId === CPG_ID) return null;
+      return { id: tenantId, name: tenantId, slug: null, company_tag: tenantId, active: true };
+    },
+    async function () {
+      await assertDeadLiveSession({
+        tenantId: CPG_ID,
+        tag: "cpg",
+        memberships: [BF],
+      });
+    }
+  );
+});
+
+test("session tenant lookup is a single active + deleted_at IS NULL indexed read", function () {
+  const src = readFileSync(new URL("./auth/activeSessionTenant.ts", import.meta.url), "utf8");
+  assert.match(src, /AND active IS TRUE/);
+  assert.match(src, /AND deleted_at IS NULL/);
+  assert.match(src, /WHERE id = \$\{id\}::uuid/);
+  assert.match(src, /runWithActiveTenantRequestCache/);
+  assert.doesNotMatch(src, /canQueryActiveTenant/);
+  assert.doesNotMatch(src, /indexOf\(["']@["']\)/);
+  assert.match(src, /setFindActiveTenantForTests/);
+  const sessionSrc = readFileSync(new URL("./auth/sessionTenant.ts", import.meta.url), "utf8");
+  assert.match(sessionSrc, /function requireMasterAdminInner/);
+  assert.match(sessionSrc, /runWithActiveTenantRequestCache/);
+  assert.match(sessionSrc, /loadSessionTenant\(\)/);
+  const scopeSrc = readFileSync(new URL("./tenant-scope.ts", import.meta.url), "utf8");
+  assert.match(scopeSrc, /function requireApiTenantScopeInner/);
+  assert.match(scopeSrc, /runWithActiveTenantRequestCache/);
+});
+
+test("requireApiTenantScope shares one live-tenant lookup with loadSessionTenant + resolveTenantScope", async function () {
+  let lookups = 0;
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return { user: session() };
+  });
+  await runWithFindActiveTenantForTests(
+    async function (tenantId) {
+      lookups += 1;
+      return { id: tenantId, name: "CPG", slug: "cpg", company_tag: "cpg", active: true };
+    },
+    async function () {
+      const api = await requireApiTenantScope(req("/api/kpis", "tenant=cpg"));
+      assert.equal(api.ok, true);
+    }
+  );
+  assert.equal(lookups, 1);
+});
+
+test("requireMasterAdmin shares the per-request cache and treats a dead JWT tenant as no tenant", async function () {
+  let lookups = 0;
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "master",
+        isMaster: true,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        tenantName: "CPG",
+        allowedTenantIds: [CPG_ID],
+      },
+    };
+  });
+  await runWithFindActiveTenantForTests(
+    async function () {
+      lookups += 1;
+      return null;
+    },
+    async function () {
+      await runWithActiveTenantRequestCache(async function () {
+        const gated = await requireMasterAdmin();
+        assert.equal(gated.ok, true);
+        if (gated.ok) assert.equal(gated.tenant, null);
+        await assert.rejects(function () {
+          return loadSessionTenant();
+        }, assertSelectTenant);
+      });
+    }
+  );
+  assert.equal(lookups, 1);
 });
 
 test("tamper: out-of-access uuid or tag throws 403 Tenant is not in your memberships", async function () {
@@ -733,58 +974,55 @@ test("M1: missing DB row does not apply JWT codes to another tenant", async func
   assert.deepEqual(cpg.salesmanByTenant.cpg, ["14"]);
 });
 
-test("combined product access requires the product on every selected tenant", async function () {
-  const combined = buildTenantScope({ tenants: [CPG, BF] });
-  const jwtCrm = session({ allowedProducts: ["bi", "crm"] });
+function productAccessReaders(
+  memberships: Array<{ id: string; tag: string; name: string }>,
+  productsFor: (tenantId: string) => string[],
+  salesmanScopes?: Array<{ userId: string; tenantId: string; userType: string; slsmanCodes: string[] }>
+) {
   setTenantScopeReadersForTests({
     memberships: async function () {
-      return [CPG, BF];
+      return memberships;
     },
     salesmanScopes: async function () {
-      return [];
+      return salesmanScopes || [];
     },
     scopeReadable: async function () {
       return true;
     },
     productAccess: async function (tenantId) {
-      if (tenantId === CPG_ID) return ["bi", "crm"];
-      if (tenantId === BF_ID) return ["bi"];
-      return ["bi"];
+      return productsFor(tenantId);
     },
   });
-  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "crm"), false);
-  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "bi"), true);
+}
 
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [CPG, BF];
-    },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-    productAccess: async function () {
-      return ["bi", "crm"];
-    },
+test("combined product access filters to entitled tenants instead of all-or-nothing 403", async function () {
+  const combined = buildTenantScope({ tenants: [CPG, BF] });
+  const jwtCrm = session({ allowedProducts: ["bi", "crm"] });
+  productAccessReaders([CPG, BF], function (tenantId) {
+    if (tenantId === CPG_ID) return ["bi", "crm"];
+    if (tenantId === BF_ID) return ["bi"];
+    return ["bi"];
   });
   assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "crm"), true);
+  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "bi"), true);
+  const narrowedCrm = await narrowScopeByProductAccess(jwtCrm, combined, "crm");
+  assert.ok(narrowedCrm);
+  assert.deepEqual(narrowedCrm && narrowedCrm.scope.tenantIds, [CPG_ID]);
+  assert.equal(narrowedCrm && narrowedCrm.scope.mode, "single");
+  assert.deepEqual(narrowedCrm && narrowedCrm.excluded.map(function (row) { return row.tag; }), ["bf"]);
+  assert.equal(tenantScopeIsSubset(combined, narrowedCrm!.scope), true);
+
+  productAccessReaders([CPG, BF], function () {
+    return ["bi", "crm"];
+  });
+  assert.equal(await tenantScopeHasProductAccess(jwtCrm, combined, "crm"), true);
+  const allCrm = await narrowScopeByProductAccess(jwtCrm, combined, "crm");
+  assert.equal(allCrm && allCrm.scope, combined);
+  assert.deepEqual(allCrm && allCrm.excluded, []);
 
   const singleCpg = buildTenantScope({ tenants: [CPG] });
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [CPG, BF];
-    },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-    productAccess: async function () {
-      return ["bi"];
-    },
+  productAccessReaders([CPG, BF], function () {
+    return ["bi"];
   });
   assert.equal(
     await tenantScopeHasProductAccess(jwtCrm, singleCpg, "crm"),
@@ -795,44 +1033,201 @@ test("combined product access requires the product on every selected tenant", as
   setSessionAuthForTests(async function () {
     return { user: session({ tenantSelection: "all", allowedProducts: ["bi", "crm"] }) };
   });
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [CPG, BF];
-    },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-    productAccess: async function (tenantId) {
-      if (tenantId === CPG_ID) return ["bi", "crm"];
-      return ["bi"];
-    },
+  productAccessReaders([CPG, BF], function (tenantId) {
+    if (tenantId === CPG_ID) return ["bi", "crm"];
+    return ["bi"];
   });
-  const blocked = await requireApiTenantScope(req("/api/crm/accounts"));
-  assert.equal(blocked.ok, false);
-  if (!blocked.ok) assert.equal(blocked.response.status, 403);
+  const mixedCrm = await requireApiTenantScope(req("/api/crm/accounts"));
+  assert.equal(mixedCrm.ok, true, "combined CRM with one entitled tenant continues with reduced scope");
+  if (mixedCrm.ok) {
+    assert.deepEqual(mixedCrm.scope.tenantIds, [CPG_ID]);
+    assert.equal(mixedCrm.scope.tenantTags.indexOf("bf"), -1);
+    assert.equal(mixedCrm.productExclusions.length, 1);
+    assert.equal(mixedCrm.productExclusions[0].name, "BF");
+    assert.equal(mixedCrm.productExclusions[0].productLabel, "CRM");
+  }
 
-  setTenantScopeReadersForTests({
-    memberships: async function () {
-      return [CPG, BF];
-    },
-    salesmanScopes: async function () {
-      return [];
-    },
-    scopeReadable: async function () {
-      return true;
-    },
-    productAccess: async function () {
-      return ["bi", "crm"];
-    },
+  productAccessReaders([CPG, BF], function () {
+    return ["bi", "crm"];
   });
   const allowed = await requireApiTenantScope(req("/api/crm/accounts"));
   assert.equal(allowed.ok, true);
+  if (allowed.ok) {
+    assert.deepEqual(allowed.scope.tenantIds, [BF_ID, CPG_ID]);
+    assert.deepEqual(allowed.productExclusions, []);
+  }
 
   const masterOk = await tenantScopeHasProductAccess(session({ isMaster: true, allowedProducts: [] }), combined, "crm");
   assert.equal(masterOk, true);
+});
+
+test("combined mixed BI on/off reduces scope and never queries the excluded tenant_id", async function () {
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: "all", allowedProducts: ["bi"] }) };
+  });
+  productAccessReaders([CPG, BF, SS], function (tenantId) {
+    if (tenantId === SS_ID) return [];
+    return ["bi"];
+  });
+  const input = buildTenantScope({ tenants: [CPG, BF, SS] });
+  const mixed = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(mixed.ok, true);
+  if (!mixed.ok) return;
+  assert.equal(mixed.scope.mode, "combined");
+  assert.deepEqual(mixed.scope.tenantTags, ["bf", "cpg"]);
+  assert.deepEqual(mixed.scope.tenantIds, [BF_ID, CPG_ID]);
+  assert.equal(mixed.scope.tenantIds.indexOf(SS_ID), -1);
+  assert.equal(mixed.scope.tenantTags.indexOf("ss"), -1);
+  assert.ok(!Object.prototype.hasOwnProperty.call(mixed.scope.salesmanByTenant, "ss"));
+  assert.equal(tenantScopeIsSubset(input, mixed.scope), true);
+  assert.equal(JSON.stringify(mixed.scope.tenantIds).indexOf(SS_ID), -1);
+  const frag = nteScopeFrag("h", mixed.scope);
+  const tags = frag.values[0] as string[];
+  assert.deepEqual(tags, ["bf", "cpg"]);
+  assert.equal(tags.indexOf("ss"), -1);
+  assert.equal(mixed.productExclusions.length, 1);
+  assert.equal(mixed.productExclusions[0].name, "Southern States");
+  assert.equal(productExclusionNote(mixed.productExclusions[0]), "Southern States excluded: no BI access");
+  const payload = withProductExclusions({ ok: true }, mixed.productExclusions);
+  assert.equal(payload.excludedTenants[0].note, "Southern States excluded: no BI access");
+});
+
+test("combined all-off and single-tenant product-off still 403", async function () {
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: "all", allowedProducts: ["bi"] }) };
+  });
+  productAccessReaders([CPG, BF], function () {
+    return [];
+  });
+  const allOff = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(allOff.ok, false);
+  if (!allOff.ok) assert.equal(allOff.response.status, 403);
+
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        tenantSelection: SS_ID,
+        tenantId: SS_ID,
+        tenantCompanyTag: "ss",
+        allowedProducts: [],
+        allowedTenantIds: [SS_ID],
+      }),
+    };
+  });
+  productAccessReaders([SS], function () {
+    return [];
+  });
+  const singleOff = await requireApiTenantScope(req("/api/kpis", "tenant=ss"));
+  assert.equal(singleOff.ok, false);
+  if (!singleOff.ok) assert.equal(singleOff.response.status, 403);
+});
+
+test("CRM and Collections combined gates use the same product-scope narrowing", async function () {
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: "all", allowedProducts: ["bi", "crm", "collections"] }) };
+  });
+  productAccessReaders([CPG, BF], function (tenantId) {
+    if (tenantId === CPG_ID) return ["bi", "crm", "collections"];
+    return ["bi"];
+  });
+  const crm = await requireApiTenantScope(req("/api/crm/accounts"));
+  assert.equal(crm.ok, true);
+  if (crm.ok) {
+    assert.deepEqual(crm.scope.tenantIds, [CPG_ID]);
+    assert.equal(crm.productExclusions[0].productLabel, "CRM");
+    assert.equal(productExclusionNote(crm.productExclusions[0]), "BF excluded: no CRM access");
+  }
+  const collections = await requireApiTenantScope(req("/api/collections/aging"));
+  assert.equal(collections.ok, true);
+  if (collections.ok) {
+    assert.deepEqual(collections.scope.tenantIds, [CPG_ID]);
+    assert.equal(collections.productExclusions[0].productLabel, "Collections");
+    assert.equal(productExclusionNote(collections.productExclusions[0]), "BF excluded: no Collections access");
+  }
+
+  productAccessReaders([CPG, BF], function () {
+    return ["bi"];
+  });
+  const crmOff = await requireApiTenantScope(req("/api/crm/accounts"));
+  assert.equal(crmOff.ok, false);
+  if (!crmOff.ok) assert.equal(crmOff.response.status, 403);
+  const collectionsOff = await requireApiTenantScope(req("/api/collections/aging"));
+  assert.equal(collectionsOff.ok, false);
+  if (!collectionsOff.ok) assert.equal(collectionsOff.response.status, 403);
+});
+
+test("narrowScopeByProductAccess never widens and keeps salesmanByTenant on the reduced set", async function () {
+  const input = buildTenantScope({
+    tenants: [CPG, BF, SS],
+    salesmanByTenant: { cpg: ["14"], bf: null, ss: ["99"] },
+    mode: "combined",
+  });
+  productAccessReaders([CPG, BF, SS], function (tenantId) {
+    if (tenantId === SS_ID) return [];
+    return ["bi"];
+  });
+  const narrowed = await narrowScopeByProductAccess(session({ allowedProducts: ["bi"] }), input, "bi");
+  assert.ok(narrowed);
+  if (!narrowed) return;
+  assert.equal(tenantScopeIsSubset(input, narrowed.scope), true);
+  assert.deepEqual(narrowed.scope.tenantTags, ["bf", "cpg"]);
+  assert.deepEqual(narrowed.scope.salesmanByTenant.cpg, ["14"]);
+  assert.equal(narrowed.scope.salesmanByTenant.bf, null);
+  assert.ok(!Object.prototype.hasOwnProperty.call(narrowed.scope.salesmanByTenant, "ss"));
+  assert.equal(narrowed.scope.tenants.length < input.tenants.length, true);
+  const fakeWider = buildTenantScope({ tenants: [CPG, BF, SS, { id: YB_ID, tag: "yb", name: "Y&B" }] });
+  assert.equal(tenantScopeIsSubset(input, fakeWider), false);
+});
+
+test("GL lock and salesman scope stay unchanged beside the product filter", async function () {
+  const { applyGlTenantGate } = await import("./glScope");
+  const mixedGl = applyGlTenantGate(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["14"], bf: null },
+      mode: "combined",
+    })
+  );
+  assert.ok(mixedGl);
+  assert.deepEqual(mixedGl && mixedGl.tenantTags, ["bf"]);
+  assert.equal(mixedGl && mixedGl.salesmanByTenant.bf, null);
+  const locked = applyGlTenantGate(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+      mode: "combined",
+    })
+  );
+  assert.equal(locked, null);
+
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        tenantSelection: "all",
+        userType: "tenant_admin",
+        slsmanCodes: [],
+        allowedProducts: ["bi"],
+      }),
+    };
+  });
+  productAccessReaders(
+    [CPG, BF, SS],
+    function (tenantId) {
+      if (tenantId === SS_ID) return [];
+      return ["bi"];
+    },
+    [
+      { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["14"] },
+      { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
+      { userId: USER_ID, tenantId: SS_ID, userType: "salesman", slsmanCodes: ["99"] },
+    ]
+  );
+  const combined = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(combined.ok, true);
+  if (!combined.ok) return;
+  assert.deepEqual(combined.scope.salesmanByTenant.cpg, ["14"], "combined CPG must stay 14 after product filter");
+  assert.equal(combined.scope.salesmanByTenant.bf, null, "combined BF tenant_admin stays unrestricted");
+  assert.ok(!Object.prototype.hasOwnProperty.call(combined.scope.salesmanByTenant, "ss"));
 });
 
 const PAIR_CATALOG = [
@@ -1200,5 +1595,37 @@ test("internal owner with no memberships is 403, not JWT tenant-wide", async fun
     assert.equal(gated.response.status, 403);
     const body = await gated.response.json();
     assert.equal(body.error, "Forbidden");
+  }
+});
+
+test("dashboards render exactly one product-exclusion note; sidebar does not", function () {
+  const pages = [
+    "app/ar-ap-dash/open/page.tsx",
+    "app/invoice-dash/overview/page.tsx",
+    "app/components/CollectionsAgingCards.tsx",
+  ];
+  const note = readFileSync("app/components/ProductExclusionNote.tsx", "utf8");
+  assert.match(note, /excluded: no /);
+  assert.match(note, /data-testid="product-exclusion-note"/);
+
+  const sidebar = readFileSync("app/components/Sidebar.tsx", "utf8");
+  assert.equal(sidebar.indexOf("ProductExclusionNote"), -1);
+  assert.equal(sidebar.indexOf("excludedTenants"), -1);
+
+  for (let i = 0; i < pages.length; i++) {
+    const src = readFileSync(pages[i], "utf8");
+    const renders = src.match(/<ProductExclusionNote\b/g);
+    assert.equal(renders && renders.length, 1, pages[i] + " must render exactly one note");
+    assert.match(src, /excludedTenants/);
+  }
+
+  const apis = [
+    "app/api/kpis/route.ts",
+    "app/api/ar/open/route.ts",
+    "app/api/filters/route.ts",
+    "app/api/collections/aging/route.ts",
+  ];
+  for (let i = 0; i < apis.length; i++) {
+    assert.match(readFileSync(apis[i], "utf8"), /withProductExclusions/);
   }
 });

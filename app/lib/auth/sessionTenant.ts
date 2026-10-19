@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
-import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
+import { canAccessProduct, type ProductAccessId } from "./productAccess";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
 import {
   resolveRequestSalesmanScope,
-  salesmanScopeFromSession,
   uniqueSlsmanCodes,
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import {
+  installLiveSessionTenantForTests,
+  runWithActiveTenantRequestCache,
+} from "./activeSessionTenantState";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -295,6 +298,7 @@ let authReaderForTests: AuthReader | null = null;
 /** Test hook so regression tests can call the real getSessionTenant without NextAuth. */
 export function setSessionAuthForTests(reader: AuthReader | null) {
   authReaderForTests = reader;
+  if (reader) installLiveSessionTenantForTests();
 }
 
 async function readAuth(): Promise<AuthSession> {
@@ -432,6 +436,12 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
 
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
+  return runWithActiveTenantRequestCache(function () {
+    return loadSessionTenantInner();
+  });
+}
+
+async function loadSessionTenantInner(): Promise<SessionTenant> {
   const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
@@ -440,6 +450,11 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
   const tenantId = String(user.tenantId || "").trim();
   const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
   if (!tenantId || !tenantCompanyTag) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  const { lookupActiveSessionTenant } = await import("./activeSessionTenant");
+  const live = await lookupActiveSessionTenant(tenantId);
+  if (!live) {
     throw new TenantAuthError(403, "Select a tenant");
   }
   if (!user.isMaster) {
@@ -489,6 +504,12 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
  * 400 "Pick one tenant". Converted routes must call requireApiTenantScope.
  */
 export async function getSessionTenant(request?: Request): Promise<SessionTenant> {
+  return runWithActiveTenantRequestCache(function () {
+    return getSessionTenantInner(request);
+  });
+}
+
+async function getSessionTenantInner(request?: Request): Promise<SessionTenant> {
   const tenant = await loadSessionTenant();
   const scopeMod = await import("../tenant-scope");
   if (request) {
@@ -517,6 +538,14 @@ export type ApiTenantOk = {
 };
 
 export async function requireApiTenant(request: Request): Promise<
+  ApiTenantOk | { ok: false; response: NextResponse }
+> {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiTenantInner(request);
+  });
+}
+
+async function requireApiTenantInner(request: Request): Promise<
   ApiTenantOk | { ok: false; response: NextResponse }
 > {
   const peeked = peekBoundTenantScopeForRequest(request);
@@ -625,6 +654,14 @@ export async function requireApiTenantTab(
 export async function requireApiSessionTenant(request?: Request): Promise<
   { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
 > {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiSessionTenantInner(request);
+  });
+}
+
+async function requireApiSessionTenantInner(request?: Request): Promise<
+  { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
+> {
   try {
     const tenant = await getSessionTenant(request);
     return { ok: true, tenant: tenant };
@@ -643,6 +680,15 @@ export async function requireApiSessionTenant(request?: Request): Promise<
  * (tenant is null); data routes that need NTE still use requireApiTenantScope.
  */
 export async function requireApiSessionUser(request?: Request): Promise<
+  | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
+  | { ok: false; response: NextResponse }
+> {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiSessionUserInner(request);
+  });
+}
+
+async function requireApiSessionUserInner(request?: Request): Promise<
   | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
   | { ok: false; response: NextResponse }
 > {
@@ -677,6 +723,9 @@ export async function requireApiSessionUser(request?: Request): Promise<
     };
   } catch (e) {
     if (e instanceof TenantAuthError) {
+      if (isMaster && e.message === "Select a tenant") {
+        return { ok: true, tenant: null, userId: userId, username: username, isMaster: true };
+      }
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
     }
     throw e;
@@ -728,6 +777,14 @@ export async function requireMasterSession(): Promise<
 export async function requireMasterAdmin(): Promise<
   { ok: true; userId: string; username: string; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
+  return runWithActiveTenantRequestCache(function () {
+    return requireMasterAdminInner();
+  });
+}
+
+async function requireMasterAdminInner(): Promise<
+  { ok: true; userId: string; username: string; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
+> {
   const gated = await requireMasterSession();
   if (!gated.ok) return gated;
   const session = await readAuth();
@@ -737,26 +794,18 @@ export async function requireMasterAdmin(): Promise<
   if (!tenantId || !tenantCompanyTag) {
     return { ok: true, userId: gated.userId, username: gated.username, tenant: null };
   }
-  return {
-    ok: true,
-    userId: gated.userId,
-    username: gated.username,
-    tenant: {
-      userId: gated.userId,
-      username: gated.username,
-      isMaster: true,
-      forceDemo: !!(user && user.forceDemo),
-      tenantId: tenantId,
-      tenantCompanyTag: tenantCompanyTag,
-      tenantName: String((user && user.tenantName) || "").trim(),
-      allowedTenantIds: allowedIds(user && user.allowedTenantIds),
-      allowedTabs: sessionAllowedTabs(user && user.allowedTabs),
-      allowedProducts: masterProductIds(),
-      userType: "tenant_admin",
-      slsmanCodes: [],
-      salesmanScope: salesmanScopeFromSession({ isMaster: true }),
-    },
-  };
+  try {
+    const tenant = await loadSessionTenant();
+    return { ok: true, userId: gated.userId, username: gated.username, tenant: tenant };
+  } catch (e) {
+    if (e instanceof TenantAuthError && e.message === "Select a tenant") {
+      return { ok: true, userId: gated.userId, username: gated.username, tenant: null };
+    }
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
 }
 
 /**

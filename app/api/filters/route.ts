@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import { TenantAuthError, getAuthSession } from "../../lib/auth/sessionTenant";
-import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions, withProductExclusions } from "../../lib/tenant-scope";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
 
@@ -141,7 +141,7 @@ export async function GET(request: Request) {
       priceGroups: labels(priceGroups, "label"),
     };
     try {
-      return await demoJson(payload);
+      return await demoJson(withProductExclusions(payload, scoped.productExclusions));
     } catch (overlayErr: unknown) {
       if (overlayErr instanceof TenantAuthError) {
         return NextResponse.json({ error: overlayErr.message }, { status: overlayErr.status });

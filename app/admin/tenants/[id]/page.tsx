@@ -3,7 +3,7 @@
 /** Soft-scaffold tenant detail. Coder 1 owns Admin shell + Master gate. */
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import {
   ADMIN_TENANTS_LIST_PATH,
@@ -18,6 +18,7 @@ import TenantProductChecks from "../TenantProductChecks";
 
 export default function AdminTenantDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const tenantId = String(params && params.id ? params.id : "").trim();
   const [tenant, setTenant] = useState<AdminTenantRow | null>(null);
   const [canWrite, setCanWrite] = useState(true);
@@ -28,6 +29,8 @@ export default function AdminTenantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [name, setName] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   async function reload() {
     if (!tenantId) throw new Error("tenantId is required");
@@ -96,6 +99,27 @@ export default function AdminTenantDetailPage() {
   async function onProducts(products: TenantProductFlags) {
     if (!tenant) return;
     await patch({ products: products }, "Product access saved for " + tenantUiLabel(tenant) + ".");
+  }
+
+  async function onDelete() {
+    if (!tenant) return;
+    setError("");
+    setNotice("");
+    setPending(true);
+    try {
+      const res = await fetch(adminTenantApiPath(tenantId), {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmId: deleteConfirm }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Delete failed");
+      setNotice("Tenant deleted.");
+      router.push(ADMIN_TENANTS_LIST_PATH);
+    } catch (err: any) {
+      setError(err && err.message ? String(err.message) : "Delete failed");
+      setPending(false);
+    }
   }
 
   if (loading) {
@@ -208,6 +232,73 @@ export default function AdminTenantDetailPage() {
           {tenant.active ? "Deactivate" : "Reactivate"}
         </button>
       </div>
+
+      <div className="bg-m-card border border-m-border rounded-lg p-4 mt-6">
+        <h2 className="text-sm font-semibold text-white mb-2">Delete tenant</h2>
+        <p className="text-xs text-m-text-muted mb-3">
+          Master-only soft delete. The tenant row and warehouse data stay, but it is hidden from pickers, switchers,
+          and scope. Memberships and product access for this tenant are removed. Type the exact tenant id or company
+          tag to enable Delete.
+        </p>
+        {deleteOpen ? (
+          <div>
+            <label htmlFor="admin-tenant-delete-confirm" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+              Type {tenant.companyTag || tenant.id} to confirm
+            </label>
+            <input
+              id="admin-tenant-delete-confirm"
+              value={deleteConfirm}
+              autoComplete="off"
+              onChange={function (e) {
+                setDeleteConfirm(e.target.value);
+              }}
+              disabled={pending || !canWrite}
+              className="w-full max-w-md bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50"
+            />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={pending || !canWrite || !deleteConfirmMatches(deleteConfirm, tenant)}
+                onClick={onDelete}
+                className="px-3 py-2 rounded border border-red-500/60 text-xs text-red-200 hover:border-red-400 disabled:opacity-50"
+              >
+                {pending ? "Deleting…" : "Delete"}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={function () {
+                  setDeleteOpen(false);
+                  setDeleteConfirm("");
+                }}
+                className="px-3 py-2 rounded border border-m-border text-xs text-white hover:border-m-accent disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={pending || !canWrite}
+            onClick={function () {
+              setDeleteOpen(true);
+            }}
+            className="px-3 py-2 rounded border border-red-500/60 text-xs text-red-200 hover:border-red-400 disabled:opacity-50"
+          >
+            Delete tenant
+          </button>
+        )}
+      </div>
     </div>
   );
+}
+
+function deleteConfirmMatches(value: string, tenant: AdminTenantRow) {
+  const wanted = String(value || "").trim().toLowerCase();
+  if (!wanted) return false;
+  if (wanted === String(tenant.id || "").trim().toLowerCase()) return true;
+  if (wanted === String(tenant.companyTag || "").trim().toLowerCase()) return true;
+  if (tenant.slug && wanted === String(tenant.slug).trim().toLowerCase()) return true;
+  return false;
 }
