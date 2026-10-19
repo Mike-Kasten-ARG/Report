@@ -9,6 +9,7 @@ const DEAD_ID = "55555555-5555-5555-5555-555555555555";
 
 type MembershipRow = { user_id: string; tenant_id: string; role: string };
 type TabGrantRow = { user_id: string; tenant_id: string; allowed_tabs: string[] };
+type ScopeRow = { user_id: string; tenant_id: string; user_type: string; slsman_codes: string[] };
 
 const tenants: Record<string, Record<string, unknown>> = {
   [CPG_ID]: { id: CPG_ID, name: "CPG Co", company_tag: "cpg", slug: "cpg", active: true },
@@ -20,6 +21,7 @@ const tenants: Record<string, Record<string, unknown>> = {
 const sqlCalls: { text: string; values: unknown[] }[] = [];
 let memberships: MembershipRow[] = [];
 let tabGrants: TabGrantRow[] = [];
+let salesmanScopes: ScopeRow[] = [];
 
 function resetStore() {
   sqlCalls.length = 0;
@@ -30,6 +32,9 @@ function resetStore() {
   tabGrants = [
     { user_id: USER_ID, tenant_id: CPG_ID, allowed_tabs: ["home"] },
     { user_id: USER_ID, tenant_id: SS_ID, allowed_tabs: ["invoices"] },
+  ];
+  salesmanScopes = [
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
   ];
 }
 
@@ -150,6 +155,65 @@ function createSql() {
       return Promise.resolve([]);
     }
 
+    if (/FROM\s+public\.user_salesman_scope/i.test(text) && /LIMIT 0/i.test(text)) {
+      return Promise.resolve([]);
+    }
+
+    if (/CREATE TABLE IF NOT EXISTS public\.user_salesman_scope/i.test(text)) {
+      return Promise.resolve([]);
+    }
+
+    if (/FROM\s+public\.user_salesman_scope/i.test(text) && /SELECT/i.test(text)) {
+      const uid = String(values[0] || "");
+      const tid = values.length > 1 ? String(values[1] || "") : "";
+      return Promise.resolve(
+        salesmanScopes.filter(function (row) {
+          if (row.user_id !== uid) return false;
+          if (tid && row.tenant_id !== tid) return false;
+          return true;
+        })
+      );
+    }
+
+    if (/INSERT INTO public\.user_salesman_scope/i.test(text)) {
+      const uid = String(values[0] || "");
+      const tid = String(values[1] || "");
+      const userType = String(values[2] || "");
+      const codes = Array.isArray(values[3]) ? (values[3] as string[]) : [];
+      let replaced = false;
+      salesmanScopes = salesmanScopes.map(function (row) {
+        if (row.user_id === uid && row.tenant_id === tid) {
+          replaced = true;
+          return { user_id: uid, tenant_id: tid, user_type: userType, slsman_codes: codes };
+        }
+        return row;
+      });
+      if (!replaced) {
+        salesmanScopes.push({ user_id: uid, tenant_id: tid, user_type: userType, slsman_codes: codes });
+      }
+      return Promise.resolve([]);
+    }
+
+    if (/DELETE FROM public\.user_salesman_scope/i.test(text)) {
+      const uid = String(values[0] || "");
+      const keep = Array.isArray(values[1]) ? (values[1] as string[]) : [];
+      if (!keep.length && !/ANY\(/i.test(text)) {
+        salesmanScopes = salesmanScopes.filter(function (row) {
+          return row.user_id !== uid;
+        });
+        return Promise.resolve([]);
+      }
+      salesmanScopes = salesmanScopes.filter(function (row) {
+        if (row.user_id !== uid) return true;
+        return keep.indexOf(row.tenant_id) >= 0;
+      });
+      return Promise.resolve([]);
+    }
+
+    if (/FROM\s+public\.nte_invoice_h/i.test(text) || /FROM\s+public\.nte_so_h/i.test(text)) {
+      return Promise.resolve([{ slsman: "18", name: "Rep 18" }]);
+    }
+
     return Promise.resolve([]);
   };
   return sql;
@@ -165,9 +229,15 @@ mock.module(new URL("../db.ts", import.meta.url).href, {
 
 let mapTenant: typeof import("./users").mapTenant;
 let replaceMembershipsDetailed: typeof import("./users").replaceMembershipsDetailed;
+let listInactiveMembershipTenantIds: typeof import("./users").listInactiveMembershipTenantIds;
+let saveMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").saveMembershipSalesmanScopes;
+let validateMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").validateMembershipSalesmanScopes;
+let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
 
 before(async function () {
-  ({ mapTenant, replaceMembershipsDetailed } = await import("./users"));
+  ({ mapTenant, replaceMembershipsDetailed, listInactiveMembershipTenantIds } = await import("./users"));
+  ({ saveMembershipSalesmanScopes, validateMembershipSalesmanScopes } = await import("../admin/userMasterLoad"));
+  ({ resetUserSalesmanScopeEnsureForTests } = await import("./userSalesmanScope"));
 });
 
 test("mapTenant returns null for missing rows and maps a valid tenant", function () {
@@ -264,4 +334,98 @@ test("replaceMembershipsDetailed rejects a new inactive tenant", async function 
     return /DELETE FROM public\.memberships/i.test(call.text);
   });
   assert.equal(deletes.length, 0);
+});
+
+test("listInactiveMembershipTenantIds returns existing inactive memberships", async function () {
+  resetStore();
+  assert.deepEqual(await listInactiveMembershipTenantIds(USER_ID), [SS_ID]);
+});
+
+async function saveMembershipsAndScopes(
+  items: { tenantId: string; role?: string; userType?: string; slsmanCodes?: unknown }[]
+) {
+  resetUserSalesmanScopeEnsureForTests();
+  await replaceMembershipsDetailed(
+    USER_ID,
+    items.map(function (row) {
+      return { tenantId: row.tenantId, role: row.role };
+    })
+  );
+  await saveMembershipSalesmanScopes(USER_ID, items);
+}
+
+function ssScopeSnapshot() {
+  return salesmanScopes.filter(function (row) {
+    return row.user_id === USER_ID && row.tenant_id === SS_ID;
+  });
+}
+
+test("save keeps inactive salesman scope when payload omits or includes that tenant", async function () {
+  resetStore();
+  await saveMembershipsAndScopes([
+    { tenantId: CPG_ID, role: "admin" },
+    { tenantId: NEW_ID, role: "finance" },
+  ]);
+  assert.deepEqual(ssScopeSnapshot(), [
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
+  ]);
+  assert.equal(
+    memberships.filter(function (m) {
+      return m.user_id === USER_ID && m.tenant_id === SS_ID;
+    }).length,
+    1
+  );
+  assert.equal(
+    memberships.filter(function (m) {
+      return m.user_id === USER_ID && m.tenant_id === NEW_ID;
+    }).length,
+    1
+  );
+
+  resetStore();
+  await saveMembershipsAndScopes([
+    { tenantId: CPG_ID, role: "admin" },
+    { tenantId: SS_ID, role: "readonly", userType: "salesman", slsmanCodes: ["99"] },
+    { tenantId: NEW_ID, role: "finance" },
+  ]);
+  assert.deepEqual(ssScopeSnapshot(), [
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
+  ]);
+  assert.equal(
+    memberships.filter(function (m) {
+      return m.user_id === USER_ID && m.tenant_id === CPG_ID;
+    }).length,
+    1
+  );
+  assert.equal(
+    memberships.filter(function (m) {
+      return m.user_id === USER_ID && m.tenant_id === NEW_ID;
+    }).length,
+    1
+  );
+});
+
+test("salesman-scope validation fails before any membership or scope write", async function () {
+  resetStore();
+  resetUserSalesmanScopeEnsureForTests();
+  const beforeMemberships = memberships.slice();
+  const beforeScopes = salesmanScopes.map(function (row) {
+    return {
+      user_id: row.user_id,
+      tenant_id: row.tenant_id,
+      user_type: row.user_type,
+      slsman_codes: row.slsman_codes.slice(),
+    };
+  });
+  await assert.rejects(
+    function () {
+      return validateMembershipSalesmanScopes(USER_ID, [
+        { tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["18"] },
+        { tenantId: DEAD_ID, userType: "salesman", slsmanCodes: ["18"] },
+      ]);
+    },
+    { message: "Tenant not found or inactive" }
+  );
+  assert.deepEqual(memberships, beforeMemberships);
+  assert.deepEqual(salesmanScopes, beforeScopes);
 });

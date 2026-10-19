@@ -598,6 +598,30 @@ export type MembershipWriteItem = {
   allowedTabs?: string[] | null;
 };
 
+/** Existing memberships whose tenant is inactive or missing. */
+export async function listInactiveMembershipTenantIds(userId: string): Promise<string[]> {
+  const id = str(userId);
+  if (!id) return [];
+  const sql = getSql();
+  const keptRows = await sql`
+    SELECT m.tenant_id::text AS tenant_id
+    FROM public.memberships m
+    LEFT JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = ${id}::uuid
+      AND t.active IS NOT TRUE
+  `;
+  const keptInactive: Record<string, boolean> = {};
+  const keptIds: string[] = [];
+  for (let i = 0; i < keptRows.length; i++) {
+    const tid = str((keptRows[i] as { tenant_id?: unknown }).tenant_id);
+    if (tid && !keptInactive[tid]) {
+      keptInactive[tid] = true;
+      keptIds.push(tid);
+    }
+  }
+  return keptIds;
+}
+
 /**
  * Ask Mike Admin membership write. Keeps existing roles when omitted,
  * applies per-tenant role + optional tab grants. No new tables.
@@ -611,22 +635,9 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
   for (let i = 0; i < existing.length; i++) existingById[existing[i].tenantId] = existing[i];
   // Existing memberships in tenants that are now inactive (or missing) are kept untouched:
   // not re-validated, not deleted, role and tab grants unchanged.
-  const keptRows = await sql`
-    SELECT m.tenant_id::text AS tenant_id
-    FROM public.memberships m
-    LEFT JOIN public.tenants t ON t.id = m.tenant_id
-    WHERE m.user_id = ${user.id}::uuid
-      AND t.active IS NOT TRUE
-  `;
+  const keptIds = await listInactiveMembershipTenantIds(user.id);
   const keptInactive: Record<string, boolean> = {};
-  const keptIds: string[] = [];
-  for (let i = 0; i < keptRows.length; i++) {
-    const tid = str((keptRows[i] as { tenant_id?: unknown }).tenant_id);
-    if (tid && !keptInactive[tid]) {
-      keptInactive[tid] = true;
-      keptIds.push(tid);
-    }
-  }
+  for (let i = 0; i < keptIds.length; i++) keptInactive[keptIds[i]] = true;
   const resolved: { tenantId: string; role: MembershipRole; allowedTabs?: string[] | null }[] = [];
   for (let i = 0; i < items.length; i++) {
     if (keptInactive[str(items[i].tenantId)]) continue;
