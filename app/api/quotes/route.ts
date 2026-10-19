@@ -1,14 +1,26 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
+import { QUOTES_FAILED, tenantScopeFailedResponse } from "../../lib/openOrderCombinedFilters";
 import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import {
   accumulateQuoteDashboardKpis,
   quoteDashboardDaysLeft,
   quoteDashboardStatus,
 } from "../../lib/quoteDashboardStatus";
-import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import {
+  querySalesmanScope,
+  requireApiTenantScope,
+  sliceScopeToSingleTenant,
+  withProductExclusions,
+  type TenantScope,
+} from "../../lib/tenant-scope";
+import { salesmanByTenantUnnest } from "../../lib/tenantScopeQuery";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../lib/demo/resolveIdentityFilter";
+import {
+  mergeQuoteDashSlices,
+  presentQuoteDash,
+  type QuoteDashSlice,
+} from "../../lib/quotesMerge";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,26 +38,54 @@ function parseDate(value: unknown) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const sql = getSql();
-    const q = await resolveDemoOpenOrderQuery(
-      Object.assign({}, parseOpenOrderQuery(request, scoped.salesmanScope), { companyTag: companyTag })
+    const scope = scoped.scope;
+    if (scope.mode === "combined" && scope.tenantTags.length > 1) {
+      const parts = await Promise.all(
+        scope.tenantTags.map(function (tag) {
+          return loadQuotesSlice(sliceScopeToSingleTenant(scope, tag), request);
+        })
+      );
+      return demoJson(
+        withProductExclusions(presentQuoteDash(mergeQuoteDashSlices(parts), true), scoped.productExclusions)
+      );
+    }
+    return demoJson(
+      withProductExclusions(presentQuoteDash(await loadQuotesSlice(scope, request), false), scoped.productExclusions)
     );
-    const startDate = q.startDate;
-    const endDate = q.endDate;
-    const salesman = q.salesman;
-    const branch = q.branch;
-    const warehouse = q.warehouse;
-    const writer = q.writer;
-    const customer = q.customer;
-    const shpvia = q.shpvia;
-    const expireDays = q.expireDays;
-    const expireN = expireDays && expireDays !== "expired" ? parseInt(expireDays, 10) : NaN;
+  } catch (e: unknown) {
+    return tenantScopeFailedResponse(e, QUOTES_FAILED);
+  }
+}
 
-    const [quoteRows, warehouseRows, writerRows, customerRows] = await Promise.all([
-      sql`
+async function loadQuotesSlice(scope: TenantScope, request: Request): Promise<QuoteDashSlice> {
+  const tenantTags = scope.tenantTags;
+  const sm = salesmanByTenantUnnest(scope);
+  const salesmanScope = querySalesmanScope(scope);
+  const companyTag = scope.primary.tag;
+  const sql = getSql();
+  const q = await resolveDemoOpenOrderQuery(
+    Object.assign({}, parseOpenOrderQuery(request, salesmanScope), { companyTag: companyTag })
+  );
+  const startDate = q.startDate;
+  const endDate = q.endDate;
+  const salesman = q.salesman;
+  const branch = q.branch;
+  const branchTenant = q.branchTenant;
+  const warehouse = q.warehouse;
+  const warehouseTenant = q.warehouseTenant;
+  const writer = q.writer;
+  const writerTenant = q.writerTenant;
+  const customer = q.customer;
+  const customerTenant = q.customerTenant;
+  const shpvia = q.shpvia;
+  const shpviaTenant = q.shpviaTenant;
+  const expireDays = q.expireDays;
+  const expireN = expireDays && expireDays !== "expired" ? parseInt(expireDays, 10) : NaN;
+
+  const [quoteRows, warehouseRows, writerRows, customerRows] = await Promise.all([
+    sql`
         SELECT
           NULLIF(TRIM(h.order_num), '') as order_num,
           COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer_name,
@@ -77,12 +117,17 @@ export async function GET(request: Request) {
           (c.quote_num IS NOT NULL) as converted
         FROM public.nte_quotes_h h
         LEFT JOIN (
-          SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
+          SELECT DISTINCT TRIM(tenant_id::text) as tenant_tag, NULLIF(TRIM(quote_num), '') as quote_num
           FROM public.nte_quotes_converted
-          WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
-        ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
+          WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
+        ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '') AND c.tenant_tag = TRIM(h.tenant_id::text)
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(h.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
         AND (${startDate}::date IS NULL OR (
           CASE
             WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL
@@ -95,133 +140,132 @@ export async function GET(request: Request) {
           END
         ) BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+          AND (
+            ${branch}::text IS NULL
+            OR (
+              (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+              AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+            )
+          )
+          AND (
+            ${warehouse}::text IS NULL
+            OR (
+              (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+            )
+          )
+          AND (
+            ${writer}::text IS NULL
+            OR (
+              (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+            )
+          )
           AND (
             ${customer}::text IS NULL
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+            OR (
+              (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+              AND (
+                LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              )
+            )
           )
-          AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+          AND (
+            ${shpvia}::text IS NULL
+            OR (
+              (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+            )
+          )
         LIMIT 25000
       `,
-      sql`
+    sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 200
       `,
-      sql`
+    sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 200
       `,
-      sql`
+    sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_quotes_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       ORDER BY label
         LIMIT 400
       `,
-    ]);
+  ]);
 
-    const now = new Date();
-    const rows = quoteRows
-      .map((r: any) => {
-        const exp = parseDate(r.exp_date);
-        const quoteDate = parseDate(r.quote_date);
-        const converted = Boolean(r.converted);
-        const status = quoteDashboardStatus(converted, exp, now);
-        const daysLeft = quoteDashboardDaysLeft(exp, now);
-        return {
-          sales: num(r.sales),
-          gp: num(r.gp),
-          branch: String(r.branch || "Unknown"),
-          status: status,
-          quoteDate: quoteDate,
-          daysLeft: daysLeft,
-          converted: converted,
-        };
-      })
-      .filter((r: any) => {
-        if (!expireDays) return true;
-        if (expireDays === "expired") return r.status === "Expired";
-        if (!Number.isNaN(expireN)) return r.status === "Open" && r.daysLeft != null && r.daysLeft >= 0 && r.daysLeft <= expireN;
-        return true;
-      });
-
-    const kpis = accumulateQuoteDashboardKpis(rows);
-    const converted = kpis.converted;
-    const expired = kpis.expired;
-    const open = kpis.open;
-    const branchMap: Record<string, number> = {};
-    const monthMap: Record<string, { quotes: number; converted: number }> = {};
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      branchMap[row.branch] = (branchMap[row.branch] || 0) + 1;
-      if (row.quoteDate) {
-        const month =
-          row.quoteDate.getFullYear() + "-" + String(row.quoteDate.getMonth() + 1).padStart(2, "0");
-        if (!monthMap[month]) monthMap[month] = { quotes: 0, converted: 0 };
-        monthMap[month].quotes += 1;
-        if (row.converted) monthMap[month].converted += 1;
-      }
-    }
-
-    const conversion = [
-      { label: "Converted", value: converted },
-      { label: "Expired", value: expired },
-      { label: "Open", value: open },
-    ].filter((row) => row.value > 0);
-
-    const branches = Object.keys(branchMap)
-      .map((label) => ({ label: label, value: branchMap[label] }))
-      .sort((a, b) => b.value - a.value);
-
-    const timeline = Object.keys(monthMap)
-      .sort()
-      .map((month) => ({
-        month: month,
-        pct: monthMap[month].quotes ? (monthMap[month].converted / monthMap[month].quotes) * 100 : 0,
-        quotes: monthMap[month].quotes,
-        converted: monthMap[month].converted,
-      }));
-
-    const avgPct =
-      timeline.length > 0
-        ? timeline.reduce((sum, row) => sum + row.pct, 0) / timeline.length
-        : kpis.fulfilledPct;
-
-    return demoJson({
-      kpis: {
-        quoted: kpis.quoted,
-        gp: kpis.gp,
-        gpPct: kpis.gpPct,
-        quotes: kpis.quotes,
-        fulfilledPct: kpis.fulfilledPct,
-        expiredPct: kpis.expiredPct,
-        openPct: kpis.openPct,
-        openQuoted: kpis.openQuoted,
-        openQuotes: kpis.openQuotes,
-        openGp: kpis.openGp,
-      },
-      conversion: conversion,
-      branches: branches,
-      timeline: timeline,
-      avgPct: avgPct,
-      warehouses: labels(warehouseRows, "label"),
-      writers: labels(writerRows, "label"),
-      customers: labels(customerRows, "label"),
+  const now = new Date();
+  const rows = quoteRows
+    .map((r: any) => {
+      const exp = parseDate(r.exp_date);
+      const quoteDate = parseDate(r.quote_date);
+      const converted = Boolean(r.converted);
+      const status = quoteDashboardStatus(converted, exp, now);
+      const daysLeft = quoteDashboardDaysLeft(exp, now);
+      return {
+        sales: num(r.sales),
+        gp: num(r.gp),
+        branch: String(r.branch || "Unknown"),
+        status: status,
+        quoteDate: quoteDate,
+        daysLeft: daysLeft,
+        converted: converted,
+      };
+    })
+    .filter((r: any) => {
+      if (!expireDays) return true;
+      if (expireDays === "expired") return r.status === "Expired";
+      if (!Number.isNaN(expireN)) return r.status === "Open" && r.daysLeft != null && r.daysLeft >= 0 && r.daysLeft <= expireN;
+      return true;
     });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+
+  const kpis = accumulateQuoteDashboardKpis(rows);
+  const branchMap: Record<string, number> = {};
+  const monthMap: Record<string, { quotes: number; converted: number }> = {};
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    branchMap[row.branch] = (branchMap[row.branch] || 0) + 1;
+    if (row.quoteDate) {
+      const month =
+        row.quoteDate.getFullYear() + "-" + String(row.quoteDate.getMonth() + 1).padStart(2, "0");
+      if (!monthMap[month]) monthMap[month] = { quotes: 0, converted: 0 };
+      monthMap[month].quotes += 1;
+      if (row.converted) monthMap[month].converted += 1;
+    }
   }
+
+  const branches = Object.keys(branchMap)
+    .map((label) => ({ label: label, value: branchMap[label] }))
+    .sort((a, b) => b.value - a.value);
+
+  const timeline = Object.keys(monthMap)
+    .sort()
+    .map((month) => ({
+      month: month,
+      quotes: monthMap[month].quotes,
+      converted: monthMap[month].converted,
+    }));
+
+  return {
+    tag: scope.primary.tag,
+    kpis: kpis,
+    branches: branches,
+    timeline: timeline,
+    warehouses: labels(warehouseRows, "label"),
+    writers: labels(writerRows, "label"),
+    customers: labels(customerRows, "label"),
+  };
 }

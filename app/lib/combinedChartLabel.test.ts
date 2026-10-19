@@ -83,6 +83,37 @@ test("clipCombinedLabel keeps the space after · and clips only the body", funct
   assert.equal(clipCombinedLabel("BF · Widget", 22), "BF · Widget");
 });
 
+test("open-order combined charts prefix labels and stamp row tenant on drills", function () {
+  const files = [
+    "app/open-order-dash/orders/page.tsx",
+    "app/open-order-dash/quotes/page.tsx",
+    "app/open-order-dash/customer-breakdown/page.tsx",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(files[i], "utf8");
+    assert.match(src, /combinedChartLabel|combinedCustomerChartLabel/, files[i]);
+    assert.match(src, /withRowTenant/, files[i]);
+  }
+  const orders = readFileSync("app/open-order-dash/orders/page.tsx", "utf8");
+  assert.match(orders, /branch: row\.branch \|\| row\.label/);
+  assert.match(orders, /nameKey="displayLabel"/);
+  const quotes = readFileSync("app/open-order-dash/quotes/page.tsx", "utf8");
+  assert.match(quotes, /nameKey="displayLabel"/);
+  const breakdown = readFileSync("app/open-order-dash/customer-breakdown/page.tsx", "utf8");
+  assert.match(breakdown, /combinedCustomerChartLabel/);
+  assert.match(breakdown, /clipCombinedLabel/);
+  assert.match(breakdown, /customer = String\(row\?\.cust \|\| ""\)\.trim\(\)/);
+  assert.doesNotMatch(breakdown, /row\?\.name \|\| ""/);
+  const combinedHref = buildDrilldownHref(
+    withRowTenant({ dash: "orders", metric: "openOrders", branch: "DAL" }, { tenant: "bf" })
+  );
+  assert.match(combinedHref, /tenant=bf/);
+  const quoteHref = buildDrilldownHref(
+    withRowTenant({ dash: "quotes", metric: "quoted", customer: "1001" }, { tenant: "cpg" })
+  );
+  assert.match(quoteHref, /tenant=cpg/);
+});
+
 test("AR/AP combined charts prefix labels and stamp row tenant on drills", function () {
   const files = [
     "app/ar-ap-dash/open/page.tsx",

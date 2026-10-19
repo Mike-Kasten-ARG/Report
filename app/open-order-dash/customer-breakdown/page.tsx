@@ -14,9 +14,17 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, clip, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
+import {
+  clipCombinedLabel,
+  combinedChartKey,
+  combinedCustomerChartLabel,
+  withRowTenant,
+} from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -34,7 +42,8 @@ function Ranked({
   const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.cust || row.name || ""),
+    label: clipCombinedLabel(combinedCustomerChartLabel(row), 22),
     rankValue: Number(row[valueKey] || 0),
   }));
   return (
@@ -56,8 +65,8 @@ function Ranked({
                 cursor="pointer"
                 onClick={(item: any) => {
                   const row = item?.payload || item;
-                  const customer = String(row?.cust || row?.name || "").trim();
-                  if (customer) go({ dash: "quotes", metric: "quoted", customer });
+                  const customer = String(row?.cust || "").trim();
+                  if (customer) go(withRowTenant({ dash: "quotes", metric: "quoted", customer }, row));
                 }}
               />
             </BarChart>
@@ -109,15 +118,7 @@ export default function QuoteCustomerBreakdownPage() {
   }
 
   if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Customer Breakdown</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
+    return <UiError title="Customer Breakdown" error={error} />;
   }
 
   const kpis = data?.kpis || {};
@@ -135,6 +136,7 @@ export default function QuoteCustomerBreakdownPage() {
           onChange={(v) => setParam("customer", v)}
         />
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">

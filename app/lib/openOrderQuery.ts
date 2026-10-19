@@ -1,5 +1,6 @@
 import { parseYearMonth } from "./db";
 import type { SalesmanScope } from "./auth/salesmanFilter";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 
 function emptyToNull(value: string | null) {
   const text = (value || "").trim();
@@ -10,17 +11,29 @@ export function parseOpenOrderQuery(request: Request, scope?: SalesmanScope | nu
   const base = parseYearMonth(request, undefined, scope);
   const { searchParams } = new URL(request.url);
   const yearInUrl = Boolean(emptyToNull(searchParams.get("year")));
+  const branchParts = splitTenantQualifiedFilter(base.branch);
+  const warehouseParts = splitTenantQualifiedFilter(emptyToNull(searchParams.get("warehouse")));
+  const writerParts = splitTenantQualifiedFilter(emptyToNull(searchParams.get("writer")));
+  const customerParts = splitTenantQualifiedFilter(emptyToNull(searchParams.get("customer")));
+  const shpviaParts = splitTenantQualifiedFilter(
+    emptyToNull(searchParams.get("shpvia") || searchParams.get("shipvia"))
+  );
   return {
     startDate: yearInUrl ? base.startDate : null,
     endDate: yearInUrl ? base.endDate : null,
     salesman: base.salesman,
-    branch: base.branch,
+    branch: branchParts.value,
+    branchTenant: branchParts.tenant,
     year: yearInUrl ? base.year : null,
     month: yearInUrl ? base.month : null,
-    warehouse: emptyToNull(searchParams.get("warehouse")),
-    writer: emptyToNull(searchParams.get("writer")),
-    customer: emptyToNull(searchParams.get("customer")),
-    shpvia: emptyToNull(searchParams.get("shpvia") || searchParams.get("shipvia")),
+    warehouse: warehouseParts.value,
+    warehouseTenant: warehouseParts.tenant,
+    writer: writerParts.value,
+    writerTenant: writerParts.tenant,
+    customer: customerParts.value,
+    customerTenant: customerParts.tenant,
+    shpvia: shpviaParts.value,
+    shpviaTenant: shpviaParts.tenant,
     age: emptyToNull(searchParams.get("age")),
     status: emptyToNull(searchParams.get("status")),
     expireDays: emptyToNull(searchParams.get("expireDays")),

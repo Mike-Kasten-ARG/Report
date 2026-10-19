@@ -219,10 +219,11 @@ test("quotes API and quote drilldown share the dashboard open CASE", function ()
   const customer360 = read("app/lib/mikes360/customer360.ts");
   const salesman360 = read("app/lib/mikes360/salesman360.ts");
   const brief = read("app/lib/executiveOverview.ts");
+  const presented = read("app/lib/quotesMerge.ts");
   assert.match(api, /quoteDashboardStatus/);
   assert.match(api, /accumulateQuoteDashboardKpis/);
-  assert.match(api, /openQuoted:\s*kpis\.openQuoted/);
-  assert.match(api, /openQuotes:\s*kpis\.openQuotes/);
+  assert.match(presented, /openQuoted:\s*kpis\.openQuoted/);
+  assert.match(presented, /openQuotes:\s*kpis\.openQuotes/);
   const caseRe = new RegExp(escapeRegExp(QUOTE_DASHBOARD_STATUS_SQL), "g");
   const cases = drill.match(caseRe) || [];
   assert.equal(cases.length, 3, "quote drilldown SQL must use the shared open CASE three times");

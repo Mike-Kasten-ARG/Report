@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { formatDate as formatDisplayDate, formatMoneyExact, formatPct, UNAVAILABLE_LABEL } from "./format/display";
+import { stampImpliedFilterTenant } from "./tenantQualifiedFilter";
 
 export type DrilldownDash =
   | "invoice"
@@ -156,8 +157,9 @@ export function drilldownPath(dash?: string | null) {
 }
 
 export function buildDrilldownHref(q: DrilldownQuery): string {
+  const stamped = stampImpliedFilterTenant(q);
   const params = new URLSearchParams();
-  Object.entries(q).forEach(([key, value]) => {
+  Object.entries(stamped).forEach(([key, value]) => {
     if (value == null) return;
     const text = String(value).trim();
     if (!text || text === "all") return;

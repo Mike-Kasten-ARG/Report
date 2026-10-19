@@ -19,7 +19,9 @@ import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import UsHeatMap from "../../components/UsHeatMap";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const AGE_OPTIONS = ["0-30", "31-60", "61-90", "91-150", "150+"];
@@ -72,6 +74,11 @@ export default function OpenOrdersPage() {
 
   const kpis = data?.kpis || {};
   const aging = data?.aging || [];
+  const branchRows = (data?.branches || []).map((row: any) => ({
+    ...row,
+    branch: row.branch || row.label,
+    displayLabel: combinedChartLabel(row, row.branch || row.label),
+  }));
 
   return (
     <div>
@@ -82,6 +89,7 @@ export default function OpenOrdersPage() {
           <FilterSelect title="Order status" value={query.status} options={STATUS_OPTIONS} allLabel="All" onChange={(v) => setParam("status", v)} />
         </div>
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Warehouse" value={query.warehouse} options={data?.warehouses || []} allLabel="All warehouses" onChange={(v) => setParam("warehouse", v)} />
@@ -95,13 +103,16 @@ export default function OpenOrdersPage() {
           <ChartContainer title="Order Status Breakdown">
             <DonutChart
               rows={data?.status || []}
-              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", status: row.label })}
+              drilldownFor={(row) => withRowTenant({ dash: "orders", metric: "openOrders", status: row.label }, row)}
             />
           </ChartContainer>
           <ChartContainer title="Open Orders by Branch">
             <DonutChart
-              rows={data?.branches || []}
-              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", branch: row.label })}
+              rows={branchRows}
+              nameKey="displayLabel"
+              drilldownFor={(row) =>
+                withRowTenant({ dash: "orders", metric: "openOrders", branch: row.branch || row.label }, row)
+              }
             />
           </ChartContainer>
           <ChartContainer title="Aging Breakdown">

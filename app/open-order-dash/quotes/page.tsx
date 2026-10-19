@@ -19,8 +19,10 @@ import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { outstandingQuoteTotals } from "../../lib/quoteDashboardStatus";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const EXPIRE_OPTIONS = ["7", "14", "30", "60", "expired"];
@@ -73,6 +75,11 @@ export default function OpenQuotesPage() {
   const kpis = data?.kpis || {};
   const open = outstandingQuoteTotals(kpis);
   const timeline = data?.timeline || [];
+  const branchRows = (data?.branches || []).map((row: any) => ({
+    ...row,
+    branch: row.branch || row.label,
+    displayLabel: combinedChartLabel(row, row.branch || row.label),
+  }));
 
   return (
     <div>
@@ -86,6 +93,7 @@ export default function OpenQuotesPage() {
           onChange={(v) => setParam("expireDays", v)}
         />
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Warehouse" value={query.warehouse} options={data?.warehouses || []} allLabel="All warehouses" onChange={(v) => setParam("warehouse", v)} />
@@ -138,13 +146,16 @@ export default function OpenQuotesPage() {
           <ChartContainer title="Quote Conversion Breakdown">
             <DonutChart
               rows={data?.conversion || []}
-              drilldownFor={(row) => ({ dash: "quotes", metric: "quoted", status: row.label })}
+              drilldownFor={(row) => withRowTenant({ dash: "quotes", metric: "quoted", status: row.label }, row)}
             />
           </ChartContainer>
           <ChartContainer title="# of Quotes by Branch">
             <DonutChart
-              rows={data?.branches || []}
-              drilldownFor={(row) => ({ dash: "quotes", metric: "quoteCount", branch: row.label })}
+              rows={branchRows}
+              nameKey="displayLabel"
+              drilldownFor={(row) =>
+                withRowTenant({ dash: "quotes", metric: "quoteCount", branch: row.branch || row.label }, row)
+              }
             />
           </ChartContainer>
         </div>
