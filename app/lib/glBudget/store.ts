@@ -7,7 +7,7 @@ import {
   monthLabel,
   type GlPeriod,
 } from "../glLib";
-import { requireGlTenantIds, requireGlTenantTags, type GlLoadScope } from "../glScope";
+import { glLoadScopeForBudget, requireGlTenantIds, requireGlTenantTags, type GlLoadScope } from "../glScope";
 import { emptyMapping, readLineMap } from "./csv";
 import {
   normalizeBudgetScope,
@@ -635,9 +635,10 @@ export async function attachActuals(
   lines: GlBudgetLine[]
 ): Promise<{ lines: GlBudgetLineActual[]; totalActual: number; matched: number }> {
   const year = fiscalYearNum(budget.fiscalYear);
+  const owner = glLoadScopeForBudget(scope, budget);
   let periods: GlPeriod[] = [];
   try {
-    const loaded = await loadGlPeriods(year || null, 2, scope);
+    const loaded = await loadGlPeriods(year || null, 2, owner);
     periods = loaded.periods.filter(function (row) {
       const y = periodYear(row);
       return !year || y === year;

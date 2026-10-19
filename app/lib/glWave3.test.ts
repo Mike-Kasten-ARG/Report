@@ -15,7 +15,7 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { GL_ALIGN_BANNER, GL_INSUFFICIENT_DATA } from "./glCopy";
-import { glScopeCustomer, requireGlRead, requireGlWrite } from "./glScope";
+import { glLoadScopeForBudget, glLoadScopeFrom, glScopeCustomer, requireGlRead, requireGlWrite } from "./glScope";
 import { defaultBsLayout, defaultPlLayout } from "./glStatement";
 import {
   packageBudgetEmptyLinesMessage,
@@ -334,6 +334,31 @@ test("requireGlRead 403s a tampered tenant param; requireGlWrite 400s combined",
   }
   const single = await requireGlWrite(req("/api/gl/budgets", "tenant=cpg"));
   assert.equal(single.ok, true);
+});
+
+test("combined budget actuals load only the owning tenant", function () {
+  const combined = glLoadScopeFrom(buildTenantScope({ tenants: [CPG, BF], mode: "combined" }));
+  assert.equal(combined.mode, "combined");
+  assert.deepEqual(combined.tenantTags, ["bf", "cpg"]);
+  const cpgBudget = glLoadScopeForBudget(combined, { tenantId: CPG_ID, scope: { company: "cpg" } });
+  assert.equal(cpgBudget.mode, "single");
+  assert.deepEqual(cpgBudget.tenantTags, ["cpg"]);
+  assert.deepEqual(cpgBudget.tenantIds, [CPG_ID]);
+  const bfBudget = glLoadScopeForBudget(combined, { tenantId: BF_ID, scope: { company: "bf" } });
+  assert.equal(bfBudget.mode, "single");
+  assert.deepEqual(bfBudget.tenantTags, ["bf"]);
+  assert.deepEqual(bfBudget.tenantIds, [BF_ID]);
+  const store = read("app/lib/glBudget/store.ts");
+  const detail = read("app/api/gl/budgets/[id]/route.ts");
+  assert.match(store, /glLoadScopeForBudget\(scope, budget\)/);
+  assert.match(store, /loadGlPeriods\(year \|\| null, 2, owner\)/);
+  assert.match(detail, /attachActuals\(scoped\.load, budget/);
+});
+
+test("combined cash-flow does not apply the primary tenant saved layout", function () {
+  const src = read("app/api/gl/cash-flow/route.ts");
+  assert.match(src, /scoped\.load\.mode === "single" \? scoped\.load\.primaryId : ""/);
+  assert.match(src, /loadActiveStatementLayout/);
 });
 
 test("Wave 3 owns nte_glb IS-row dedupe and the tenant-scoped group join", function () {

@@ -47,6 +47,47 @@ export function glLoadScopeFrom(scope: TenantScope): GlLoadScope {
   };
 }
 
+/** Budget actuals always load the header's tenant, never the combined membership. */
+export function glLoadScopeForBudget(
+  scope: GlLoadScope,
+  budget: { tenantId?: string | null; scope?: { company?: string | null } | null }
+): GlLoadScope {
+  const ownerId = String(budget && budget.tenantId ? budget.tenantId : "").trim();
+  const company = String(budget && budget.scope && budget.scope.company ? budget.scope.company : "").trim();
+  let id = ownerId;
+  let tag = "";
+  if (ownerId) {
+    const wanted = ownerId.toLowerCase();
+    for (let i = 0; i < scope.tenantIds.length; i++) {
+      if (String(scope.tenantIds[i] || "").trim().toLowerCase() === wanted) {
+        id = scope.tenantIds[i];
+        tag = String(scope.tenantTags[i] || "").trim();
+        break;
+      }
+    }
+  }
+  if (!tag && company) {
+    const wanted = company.toLowerCase();
+    for (let i = 0; i < scope.tenantTags.length; i++) {
+      if (String(scope.tenantTags[i] || "").trim().toLowerCase() === wanted) {
+        tag = String(scope.tenantTags[i] || "").trim();
+        if (!id) id = String(scope.tenantIds[i] || "").trim();
+        break;
+      }
+    }
+  }
+  if (!tag) tag = company || scope.primaryTag;
+  if (!id) id = scope.primaryId;
+  return {
+    tenantTags: [tag],
+    tenantIds: [id],
+    cacheKey: ["budget-actuals", id, tag].join(":"),
+    mode: "single",
+    primaryId: id,
+    primaryTag: tag,
+  };
+}
+
 export function requireGlTenantTags(scope: { tenantTags?: string[] | null } | null | undefined): string[] {
   const tags = scope && Array.isArray(scope.tenantTags) ? scope.tenantTags.filter(Boolean) : [];
   if (!tags.length) {
