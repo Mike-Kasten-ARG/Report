@@ -155,11 +155,28 @@ function rowsForSql(sqlText: string, values: unknown[]) {
   const tags = tagsFromValues(values);
   const scoped = tags.length ? tags : [];
   if (/kind/.test(sqlText) && /nte_accounting_open_ar|nte_accounting_open_ap|nte_accounting_invoice_paid/.test(sqlText)) {
-    const kpi = kpiForTags(scoped.length ? scoped : ["cpg"]);
-    return [
-      { kind: "kpi", label: "all", n: kpi.invoices, balance: kpi.balance, disc: 0, tenant_tag: null },
-      { kind: "overdue", label: "all", n: 0, balance: 0, disc: 0, tenant_tag: null },
+    const use = scoped.length ? scoped : ["cpg"];
+    const kpi = kpiForTags(use);
+    const rows: Record<string, unknown>[] = [
+      { kind: "kpi", label: "all", n: kpi.invoices, balance: kpi.balance, disc: 0, tenant_tag: null, cust_num: null },
+      { kind: "overdue", label: "all", n: 0, balance: 0, disc: 0, tenant_tag: null, cust_num: null },
     ];
+    if (/overdue_cust/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+      for (let i = 0; i < use.length; i++) {
+        const tag = use[i];
+        const fact = AR_FACTS[tag];
+        rows.push({
+          kind: "overdue_cust",
+          label: "Shared Co",
+          n: 1,
+          balance: fact ? fact.balance : 0,
+          disc: 0,
+          tenant_tag: tag,
+          cust_num: "1001",
+        });
+      }
+    }
+    return rows;
   }
   if (/customer_key/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
     return agingRowsForTags(scoped.length ? scoped : ["cpg"]);
@@ -638,9 +655,10 @@ test("every Wave 2 NTE-to-NTE JOIN matches tenant on the ON clause", function ()
   }
 });
 
-test("overdue_cust groups by tenant_tag + customer", function () {
+test("overdue_cust groups by tenant_tag + cust_num", function () {
   const src = repoSrc("app/api/ar/open/route.ts");
-  assert.match(src, /SELECT 'overdue_cust', customer[\s\S]*GROUP BY tenant_tag, customer/);
+  assert.match(src, /'overdue_cust'[\s\S]*GROUP BY tenant_tag, cust_num/);
+  assert.doesNotMatch(src, /GROUP BY tenant_tag, customer/);
   assert.doesNotMatch(src, /GROUP BY customer, cust_num/);
 });
 
@@ -840,9 +858,10 @@ test("CPG salesman-scoped /api/kpis does not emit ddim.slsman", async function (
   assert.match(sql, /ddim\.tenant_id/);
 });
 
-test("S2 ar/open joins the invoice header when salesman scope is needed", async function () {
+test("S2 ar/open always joins the invoice header with trimmed invoice_num", async function () {
   const src = repoSrc("app/api/ar/open/route.ts");
-  assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
+  assert.match(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.doesNotMatch(src, /joinHeader = shouldJoinInvoiceHForAr/);
   salesmanRows = [
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
     { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
@@ -851,15 +870,44 @@ test("S2 ar/open joins the invoice header when salesman scope is needed", async 
   const res = await invoke("arOpen", routeRequest("/api/ar/open"));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const joined = sqlJoined();
-  assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON \(/);
-  let sawJoinTrue = false;
-  for (let i = 0; i < sqlCalls.length; i++) {
-    const text = sqlCalls[i].strings.join("");
-    if (text.indexOf("nte_accounting_open_ar") < 0 || text.indexOf("nte_invoice_h") < 0) continue;
-    const values = sqlCalls[i].values;
-    for (let v = 0; v < values.length; v++) {
-      if (values[v] === true) sawJoinTrue = true;
-    }
+  assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(joined, /unnest\(/);
+});
+
+async function assertBarsRoundTrip(
+  openQuery: string,
+  drillTenant: string | null
+) {
+  const open = await invoke("arOpen", routeRequest("/api/ar/open", openQuery));
+  assert.equal(open.status, 200, openQuery + " " + JSON.stringify(open.body));
+  const bars = Array.isArray(open.body.overdue) ? open.body.overdue : [];
+  assert.ok(bars.length > 0, "expected overdue bars for " + openQuery);
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    assert.equal(String(bar.cust || ""), "1001");
+    assert.equal(String(bar.name || ""), "Shared Co");
+    assert.notEqual(String(bar.name || ""), "00000001");
+    const params = [
+      "dash=ar-open",
+      "metric=arOverdueAmt",
+      "overdue=1",
+      "customer=" + encodeURIComponent(String(bar.cust)),
+    ];
+    const tenant = drillTenant || (bar.tenant ? String(bar.tenant) : "");
+    if (tenant) params.push("tenant=" + tenant);
+    const drill = await invoke("drilldown", routeRequest("/api/drilldown", params.join("&")));
+    assert.equal(drill.status, 200, JSON.stringify(drill.body));
+    const totals = drill.body.totals || {};
+    assert.equal(Number(totals.rows), Number(bar.count), "drill count " + openQuery);
+    assert.equal(Number(totals.revenue), Number(bar.total), "drill total " + openQuery);
+    const rows = Array.isArray(drill.body.rows) ? drill.body.rows : [];
+    assert.ok(rows.length > 0, "empty drilldown for " + bar.cust);
   }
-  assert.equal(sawJoinTrue, true, "expected joinHeader true when sm.needed");
+}
+
+test("overdue bar cust round-trips to a drilldown with the same count and amount", async function () {
+  useSession(combinedUser());
+  await assertBarsRoundTrip("tenant=cpg", "cpg");
+  await assertBarsRoundTrip("tenant=bf", "bf");
+  await assertBarsRoundTrip("", null);
 });

@@ -4,7 +4,6 @@ import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
-import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
@@ -60,7 +59,6 @@ export async function GET(request: Request) {
     const dueFilter = q.dueBucket;
     const termsFilter = q.terms;
     const overdueFilter = q.overdue;
-    const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
 
     const positionP = loadOpenArPosition({
       companyTag: companyTag,
@@ -83,6 +81,7 @@ export async function GET(request: Request) {
             TRIM(ar.tenant_id::text) as tenant_tag,
             NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
+            NULLIF(TRIM(h.cust_nm), '') as cust_nm,
             COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
             COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) as salesman_key,
@@ -117,8 +116,7 @@ export async function GET(request: Request) {
               ELSE NULL
             END as disc_due_date
           FROM public.nte_accounting_open_ar ar
-          LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
-            AND h.invoice_num = ar.invoice_num
+          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
             AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
             AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
@@ -169,7 +167,7 @@ export async function GET(request: Request) {
             AND (${termsFilter}::text IS NULL OR terms = ${termsFilter})
             AND (${overdueFilter}::text IS NULL OR is_overdue = 1)
         )
-        SELECT kind, label, n, balance, disc, tenant_tag
+        SELECT kind, label, n, balance, disc, tenant_tag, cust_num
         FROM (
           SELECT
             'kpi' as kind,
@@ -177,7 +175,8 @@ export async function GET(request: Request) {
             COUNT(*)::numeric as n,
             COALESCE(SUM(balance), 0) as balance,
             COALESCE(SUM(potential_disc), 0) as disc,
-            NULL::text as tenant_tag
+            NULL::text as tenant_tag,
+            NULL::text as cust_num
           FROM filtered
           UNION ALL
           SELECT
@@ -186,21 +185,29 @@ export async function GET(request: Request) {
             COALESCE(SUM(is_overdue), 0),
             COALESCE(SUM(CASE WHEN is_overdue = 1 THEN balance ELSE 0 END), 0),
             0,
+            NULL::text,
             NULL::text
           FROM filtered
           UNION ALL
-          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, NULL::text
+          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, NULL::text, NULL::text
           FROM filtered
           GROUP BY terms
           UNION ALL
-          SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, tenant_tag
+          SELECT
+            'overdue_cust',
+            COALESCE(NULLIF(MAX(cust_nm), ''), cust_num),
+            COUNT(*)::numeric,
+            COALESCE(SUM(balance), 0),
+            0,
+            tenant_tag,
+            cust_num
           FROM filtered
           WHERE is_overdue = 1
-          GROUP BY tenant_tag, customer
+          GROUP BY tenant_tag, cust_num
         ) x
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
+        SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_open_ar ar
         LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
           AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
@@ -226,7 +233,7 @@ export async function GET(request: Request) {
       overdueAmt: 0,
     };
     const terms: { label: string; value: number }[] = [];
-    const overdueCust: { name: string; total: number; count: number; tenant?: string }[] = [];
+    const overdueCust: { name: string; cust: string; total: number; count: number; tenant?: string }[] = [];
 
     for (let i = 0; i < factRows.length; i++) {
       const row = factRows[i];
@@ -244,8 +251,10 @@ export async function GET(request: Request) {
       } else if (kind === "terms") {
         terms.push({ label: label, value: count });
       } else if (kind === "overdue_cust") {
-        const item: { name: string; total: number; count: number; tenant?: string } = {
+        const cust = String(row.cust_num || "").trim() || label;
+        const item: { name: string; cust: string; total: number; count: number; tenant?: string } = {
           name: label,
+          cust: cust,
           total: balance,
           count: count,
         };

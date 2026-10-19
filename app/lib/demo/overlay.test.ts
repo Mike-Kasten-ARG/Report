@@ -300,6 +300,14 @@ test("filter customer string arrays overlay; overdue display names overlay", fun
   assert.equal(payload.selectedCustomer, overlayCustomerFilterAlias("Acme Lighting"));
   assert.equal(payload.overdue[0].name, overlayCustomerName("Acme Lighting"));
   assert.equal(payload.overdue[0].total, 88.5);
+  const keyed = applyDemoOverlay({
+    overdue: [{ name: "Acme Lighting", cust: "00000001", total: 88.5, count: 2, pct: 40, tenant: "bf" }],
+  });
+  assert.equal(keyed.overdue[0].cust, "00000001");
+  assert.equal(keyed.overdue[0].tenant, "bf");
+  assert.equal(keyed.overdue[0].total, 88.5);
+  assert.equal(keyed.overdue[0].name, overlayCustomerName("00000001"));
+  assert.notEqual(keyed.overdue[0].name, "Acme Lighting");
 });
 
 test("invoice drilldown camelCase name keys overlay; dollars and ids stay real", function () {

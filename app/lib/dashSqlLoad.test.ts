@@ -72,12 +72,13 @@ test("Invoice Dash KPIs scan once in parallel and skip REGEXP_REPLACE", function
   assert.equal(templates[2].indexOf("MIN(h.inv_date::date)") >= 0, true);
 });
 
-test("AR Open skips invoice_h join unless salesman is set and catalogs from open AR only", function () {
+test("AR Open always joins invoice_h with trimmed invoice_num and catalogs customers by cust_num", function () {
   const src = read("app/api/ar/open/route.ts");
-  assert.equal(src.indexOf("shouldJoinInvoiceHForAr") >= 0, true);
-  assert.equal(src.indexOf("ON (${joinHeader}::boolean)") >= 0, true);
-  assert.equal(src.indexOf("h.invoice_num = ar.invoice_num") >= 0, true);
-  assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto)') >= 0, true);
+  assert.equal(src.indexOf("shouldJoinInvoiceHForAr"), -1);
+  assert.equal(src.indexOf("ON (${joinHeader}::boolean)"), -1);
+  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')") >= 0, true);
+  assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.cust_num)') >= 0, true);
+  assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto)'), -1);
   assert.equal(src.indexOf("REGEXP_REPLACE(TRIM(ar.balance)"), -1);
 });
 
