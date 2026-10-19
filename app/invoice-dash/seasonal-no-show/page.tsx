@@ -13,6 +13,8 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
+import { combinedChartLabel, combinedCustomerChartLabel } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -115,7 +117,11 @@ export default function SeasonalNoShowPage() {
 
   const summary = data && data.summary ? data.summary : {};
   const windowInfo = data && data.window ? data.window : {};
-  const customers = Array.isArray(data && data.customers) ? data.customers : [];
+  const customers = (Array.isArray(data && data.customers) ? data.customers : []).map(function (row: any) {
+    return Object.assign({}, row, {
+      name: combinedCustomerChartLabel({ tenantTag: row.tenantTag, cust: row.customer, name: row.name }),
+    });
+  });
   const products = Array.isArray(data && data.products) ? data.products : [];
   const seasonName = windowInfo.seasonName || "Season";
   const patternSeasons = Array.isArray(windowInfo.patternSeasons) ? windowInfo.patternSeasons : [];
@@ -125,14 +131,20 @@ export default function SeasonalNoShowPage() {
       label: clip(row.name, 24),
       dollars: Number(row.priorSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
+      tenantTag: row.tenantTag,
     };
   });
   const productBars = products.slice(0, 12).map(function (row: any) {
+    const name = combinedChartLabel(
+      row,
+      row.description ? row.product + " · " + row.description : row.product
+    );
     return {
-      name: row.description ? row.product + " · " + row.description : row.product,
-      label: clip(row.product, 24),
+      name: name,
+      label: clip(combinedChartLabel(row, row.product), 24),
       dollars: Number(row.priorSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
+      tenantTag: row.tenantTag,
     };
   });
 
@@ -185,9 +197,11 @@ export default function SeasonalNoShowPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           <ChartContainer title={"Customers missed · " + seasonName}>
             <PatternChart rows={customerBars} />
+            <TenantChartLegend rows={customerBars} />
           </ChartContainer>
           <ChartContainer title={"Products missed · " + seasonName}>
             <PatternChart rows={productBars} />
+            <TenantChartLegend rows={productBars} />
           </ChartContainer>
         </div>
       )}

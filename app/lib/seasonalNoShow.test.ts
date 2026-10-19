@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isPattern, isPredicted, predictedSales, seasonWindow } from "./seasonalNoShow";
 
 const NOW = new Date("2026-10-18T16:00:00Z");
@@ -63,4 +64,30 @@ test("one earlier season is not a pattern", function () {
     false
   );
   assert.equal(predictedSales(4000, 2), 2000);
+});
+
+test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by tenant", function () {
+  const lib = readFileSync("app/lib/seasonalNoShow.ts", "utf8");
+  const route = readFileSync("app/api/invoice/seasonal-no-show/route.ts", "utf8");
+  const page = readFileSync("app/invoice-dash/seasonal-no-show/page.tsx", "utf8");
+  assert.match(route, /requireApiTenantScope/);
+  assert.match(route, /querySalesmanScope\(scope\)/);
+  assert.match(route, /parseYearMonthForApi/);
+  assert.match(route, /demoJson/);
+  assert.doesNotMatch(route, /requireApiTenant\b/);
+  assert.doesNotMatch(route, /companyTag/);
+  assert.match(lib, /nteScopeFrag\(\s*"h"/);
+  assert.match(lib, /nteTenantFrag\(\s*"d"/);
+  assert.match(lib, /nteTenantFrag\(\s*"ddim"/);
+  assert.match(lib, /GROUP BY y\.tenant_tag, y\.cust/);
+  assert.match(lib, /GROUP BY y\.tenant_tag, y\.product/);
+  assert.match(lib, /attachTenantFields/);
+  assert.doesNotMatch(lib, /companyTag/);
+  assert.doesNotMatch(
+    lib,
+    /\(\s*\$\{[^}]+\}::text\s+IS NULL OR[\s\S]{0,160}(?:tenant_id|company_tag|companyTag)/
+  );
+  assert.match(page, /combinedCustomerChartLabel/);
+  assert.match(page, /combinedChartLabel/);
+  assert.match(page, /TenantChartLegend/);
 });

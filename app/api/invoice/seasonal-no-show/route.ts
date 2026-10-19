@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { parseYearMonth } from "../../../lib/db";
+import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
+import { demoJson } from "../../../lib/demo/session";
 import { loadSeasonalNoShow } from "../../../lib/seasonalNoShow";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const parsed = parseYearMonth(request);
+    const scope = scoped.scope;
+    const parsed = await parseYearMonthForApi(
+      request,
+      undefined,
+      querySalesmanScope(scope),
+      scope.primary.tag,
+      scope
+    );
     const result = await loadSeasonalNoShow({
-      companyTag: scoped.companyTag,
+      scope: scope,
       year: parsed.year,
       month: parsed.month,
       salesman: parsed.salesman,
@@ -20,7 +28,7 @@ export async function GET(request: Request) {
       productLine: parsed.productLine,
       priceGroup: parsed.priceGroup,
     });
-    return NextResponse.json(result);
+    return demoJson(result);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Seasonal no-show failed" }, { status: 500 });
   }

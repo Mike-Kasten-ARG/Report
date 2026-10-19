@@ -23,6 +23,8 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/executive-overview/core/route.ts",
   "app/api/executive-overview/route.ts",
   "app/api/invoice/freight/route.ts",
+  "app/api/invoice/seasonal-no-show/route.ts",
+  "app/lib/seasonalNoShow.ts",
   "app/api/invoice/margin-leak/route.ts",
   "app/api/invoice/margin/route.ts",
   "app/api/invoice/variance/breakdown/route.ts",

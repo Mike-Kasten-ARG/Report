@@ -1,4 +1,6 @@
 import { getSql } from "./db";
+import type { TenantScope } from "./tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "./scope-sql";
 
 const MONTHS = [
   "January",
@@ -267,7 +269,7 @@ function tally(rows: PatternRow[]) {
 }
 
 export async function loadSeasonalNoShow(opts: {
-  companyTag: string | null;
+  scope: TenantScope;
   year: number | null;
   month: number | null;
   salesman: string | null;
@@ -279,8 +281,8 @@ export async function loadSeasonalNoShow(opts: {
   const window = seasonWindow(opts.year, opts.month, opts.now || new Date());
   if (window.status === "not_started") return emptyResult(window);
 
-  const sql = getSql();
-  const companyTag = opts.companyTag;
+  const scope = opts.scope;
+  const sql = scopedSql(getSql() as any);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -292,6 +294,7 @@ export async function loadSeasonalNoShow(opts: {
   const [customerRows, productRows] = await Promise.all([
     sql`
       SELECT
+        y.tenant_tag,
         y.cust,
         MAX(y.name) AS name,
         (ARRAY_AGG(y.salesman ORDER BY y.yr DESC) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0))[1] AS salesman,
@@ -302,6 +305,7 @@ export async function loadSeasonalNoShow(opts: {
         MAX(y.last_d) FILTER (WHERE y.yr = ${window.year}) AS last_invoice
       FROM (
         SELECT
+          x.tenant_tag,
           x.cust,
           MAX(x.name) AS name,
           EXTRACT(YEAR FROM x.d)::int AS yr,
@@ -311,6 +315,7 @@ export async function loadSeasonalNoShow(opts: {
           (ARRAY_AGG(x.branch ORDER BY x.amt DESC NULLS LAST))[1] AS branch
         FROM (
           SELECT
+            TRIM(h.tenant_id::text) AS tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), '') AS cust,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') AS name,
             COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') AS salesman,
@@ -323,24 +328,26 @@ export async function loadSeasonalNoShow(opts: {
             AND EXTRACT(MONTH FROM h.inv_date::date) = ${window.month}
             AND EXTRACT(DAY FROM h.inv_date::date) <= ${window.throughDay}
             AND EXTRACT(YEAR FROM h.inv_date::date) IN (${window.year}::int, ${year0}::int, ${year1}::int)
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND ${nteScopeFrag("h", scope)}
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
         ) x
-        GROUP BY x.cust, EXTRACT(YEAR FROM x.d)
+        GROUP BY x.tenant_tag, x.cust, EXTRACT(YEAR FROM x.d)
       ) y
-      GROUP BY y.cust
+      GROUP BY y.tenant_tag, y.cust
       HAVING COUNT(*) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0) >= ${minSeasons}
     `,
     sql`
       SELECT
+        y.tenant_tag,
         y.product,
         MAX(y.description) AS description,
         COUNT(*) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0)::int AS seasons,
@@ -348,34 +355,37 @@ export async function loadSeasonalNoShow(opts: {
         COALESCE(SUM(y.sales) FILTER (WHERE y.yr = ${window.year}), 0) AS this_sales
       FROM (
         SELECT
+          x.tenant_tag,
           x.product,
           MAX(x.description) AS description,
           EXTRACT(YEAR FROM x.d)::int AS yr,
           SUM(x.amt) AS sales
         FROM (
           SELECT
+            TRIM(d.tenant_id::text) AS tenant_tag,
             COALESCE(NULLIF(TRIM(d."PROD"), ''), '') AS product,
             COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') AS description,
             h.inv_date::date AS d,
             COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) AS amt
           FROM public.nte_invoice_d d
           INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
           WHERE COALESCE(NULLIF(TRIM(d."PROD"), ''), '') <> ''
             AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) <> 'unknown'
             AND h.inv_date IS NOT NULL
             AND EXTRACT(MONTH FROM h.inv_date::date) = ${window.month}
             AND EXTRACT(DAY FROM h.inv_date::date) <= ${window.throughDay}
             AND EXTRACT(YEAR FROM h.inv_date::date) IN (${window.year}::int, ${year0}::int, ${year1}::int)
-            AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
-            AND (${salesman}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')) = LOWER(${salesman}))
+            AND ${nteTenantFrag("d", scope)}
+            AND ${nteScopeFrag("h", scope)}
+            AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ) x
-        GROUP BY x.product, EXTRACT(YEAR FROM x.d)
+        GROUP BY x.tenant_tag, x.product, EXTRACT(YEAR FROM x.d)
       ) y
-      GROUP BY y.product
+      GROUP BY y.tenant_tag, y.product
       HAVING COUNT(*) FILTER (WHERE y.yr < ${window.year} AND y.sales > 0) >= ${minSeasons}
     `,
   ]);
@@ -387,17 +397,20 @@ export async function loadSeasonalNoShow(opts: {
     const priorSales = Number(row.prior_sales) || 0;
     const thisSales = Number(row.this_sales) || 0;
     if (!isPredicted({ seasons: seasons, priorSales: priorSales, thisSales: thisSales })) continue;
-    customers.push({
-      customer: String(row.cust || "").trim(),
-      name: String(row.name || row.cust || "Unknown").trim(),
-      salesman: String(row.salesman || "Unknown").trim() || "Unknown",
-      branch: String(row.branch || "Unknown").trim() || "Unknown",
-      seasons: seasons,
-      priorSales: moneyRound(priorSales),
-      thisSales: moneyRound(thisSales),
-      predictedSales: predictedSales(priorSales, seasons),
-      lastInvoice: dayText(row.last_invoice),
-    });
+    const tag = String(row.tenant_tag || "").trim();
+    customers.push(
+      attachTenantFields(scope, tag, {
+        customer: String(row.cust || "").trim(),
+        name: String(row.name || row.cust || "Unknown").trim(),
+        salesman: String(row.salesman || "Unknown").trim() || "Unknown",
+        branch: String(row.branch || "Unknown").trim() || "Unknown",
+        seasons: seasons,
+        priorSales: moneyRound(priorSales),
+        thisSales: moneyRound(thisSales),
+        predictedSales: predictedSales(priorSales, seasons),
+        lastInvoice: dayText(row.last_invoice),
+      }) as CustomerPattern
+    );
   }
   customers.sort(function (a, b) {
     return b.priorSales - a.priorSales;
@@ -410,14 +423,17 @@ export async function loadSeasonalNoShow(opts: {
     const priorSales = Number(row.prior_sales) || 0;
     const thisSales = Number(row.this_sales) || 0;
     if (!isPredicted({ seasons: seasons, priorSales: priorSales, thisSales: thisSales })) continue;
-    products.push({
-      product: String(row.product || "").trim(),
-      description: String(row.description || "").trim(),
-      seasons: seasons,
-      priorSales: moneyRound(priorSales),
-      thisSales: moneyRound(thisSales),
-      predictedSales: predictedSales(priorSales, seasons),
-    });
+    const tag = String(row.tenant_tag || "").trim();
+    products.push(
+      attachTenantFields(scope, tag, {
+        product: String(row.product || "").trim(),
+        description: String(row.description || "").trim(),
+        seasons: seasons,
+        priorSales: moneyRound(priorSales),
+        thisSales: moneyRound(thisSales),
+        predictedSales: predictedSales(priorSales, seasons),
+      }) as ProductPattern
+    );
   }
   products.sort(function (a, b) {
     return b.priorSales - a.priorSales;
