@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import { internalBriefActorFromSession, requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { composeMorningBrief } from "../../../lib/briefing/compose";
 import { getBriefingSettings } from "../../../lib/briefing/settings";
 import { buildBriefPdf } from "../../../lib/export/briefPdf";
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
       selectedScorecardIds: settings.selectedScorecardIds,
       companyTag: tenant.tenantCompanyTag,
       search: search ? "?" + search : "",
+      salesmanActor: internalBriefActorFromSession(tenant),
     });
     const buffer = buildBriefPdf(composed);
     const filename = "morning-brief-" + fileStamp() + ".pdf";

@@ -6,6 +6,18 @@ export type AskEvalCase = {
   chip: string;
 };
 
+export const GL_ASK_CHIP_ID = "gl-ratio";
+export const GL_ASK_CHIP = "GL net sales / quick ratio";
+
+/** Hide the GL starter when the session has no GL access (same flag as nav). */
+export function askStarterCases(opts?: { hasGlAccess?: boolean | null }): AskEvalCase[] {
+  const allowGl = !opts || opts.hasGlAccess !== false;
+  if (allowGl) return ASK_EVAL_CASES.slice();
+  return ASK_EVAL_CASES.filter(function (row) {
+    return row.id !== GL_ASK_CHIP_ID;
+  });
+}
+
 export const ASK_EVAL_CASES: AskEvalCase[] = [
   {
     id: "brief-health",

@@ -1,6 +1,13 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
-import { fiscalYearNum, loadGlPeriods, monthLabel, type GlPeriod } from "../glLib";
+import {
+  fiscalYearNum,
+  isGlCatchAllGroup,
+  loadGlPeriods,
+  monthLabel,
+  type GlPeriod,
+} from "../glLib";
+import { glLoadScopeForBudget, requireGlTenantIds, requireGlTenantTags, type GlLoadScope } from "../glScope";
 import { emptyMapping, readLineMap } from "./csv";
 import {
   normalizeBudgetScope,
@@ -103,7 +110,8 @@ function mapLine(row: Record<string, unknown>): GlBudgetLine {
   };
 }
 
-export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]> {
+export async function listGlBudgets(tenantId: string | string[]): Promise<GlBudgetHeader[]> {
+  const ids = requireGlTenantIds({ tenantIds: Array.isArray(tenantId) ? tenantId : [tenantId] });
   await ensureGlBudgetSchema();
   const sql = getSql();
   const prefsReady = await glBudgetPrefsColumnsReady();
@@ -117,7 +125,7 @@ export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]>
       COALESCE(SUM(l.amount), 0)::float8 AS total_amount
     FROM public.gl_budget b
     LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
-    WHERE b.tenant_id = ${tenantId}::uuid
+    WHERE b.tenant_id = ANY(${ids}::uuid[])
     GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
       b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account
     ORDER BY b.fiscal_year DESC, b.name ASC, b.version_kind ASC
@@ -129,7 +137,7 @@ export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]>
       COALESCE(SUM(l.amount), 0)::float8 AS total_amount
     FROM public.gl_budget b
     LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
-    WHERE b.tenant_id = ${tenantId}::uuid
+    WHERE b.tenant_id = ANY(${ids}::uuid[])
     GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at
     ORDER BY b.fiscal_year DESC, b.name ASC
   `;
@@ -144,7 +152,8 @@ export async function listGlBudgets(tenantId: string): Promise<GlBudgetHeader[]>
   }
 }
 
-export async function getGlBudget(tenantId: string, budgetId: string): Promise<GlBudgetHeader | null> {
+export async function getGlBudget(tenantId: string | string[], budgetId: string): Promise<GlBudgetHeader | null> {
+  const ids = requireGlTenantIds({ tenantIds: Array.isArray(tenantId) ? tenantId : [tenantId] });
   await ensureGlBudgetSchema();
   const sql = getSql();
   const prefsReady = await glBudgetPrefsColumnsReady();
@@ -157,7 +166,7 @@ export async function getGlBudget(tenantId: string, budgetId: string): Promise<G
       COALESCE(SUM(l.amount), 0)::float8 AS total_amount
     FROM public.gl_budget b
     LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
-    WHERE b.tenant_id = ${tenantId}::uuid AND b.id = ${budgetId}::uuid
+    WHERE b.tenant_id = ANY(${ids}::uuid[]) AND b.id = ${budgetId}::uuid
     GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at,
       b.version_kind, b.scope_kind, b.scope_company, b.scope_branch, b.scope_dept, b.scope_account
     LIMIT 1
@@ -169,7 +178,7 @@ export async function getGlBudget(tenantId: string, budgetId: string): Promise<G
       COALESCE(SUM(l.amount), 0)::float8 AS total_amount
     FROM public.gl_budget b
     LEFT JOIN public.gl_budget_line l ON l.budget_id = b.id AND l.tenant_id = b.tenant_id
-    WHERE b.tenant_id = ${tenantId}::uuid AND b.id = ${budgetId}::uuid
+    WHERE b.tenant_id = ANY(${ids}::uuid[]) AND b.id = ${budgetId}::uuid
     GROUP BY b.id, b.tenant_id, b.name, b.fiscal_year, b.status, b.created_at, b.updated_at
     LIMIT 1
   `;
@@ -506,8 +515,10 @@ export type GlCatalog = {
   years: string[];
 };
 
-export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalog> {
+export async function loadGlCatalog(scope: GlLoadScope | { tenantTags: string[] }): Promise<GlCatalog> {
+  const tags = requireGlTenantTags(scope);
   const sql = getSql();
+  const rowLimit = 8000 * Math.max(1, tags.length);
   const rows = await sql`
     SELECT
       NULLIF(TRIM(b.gl_num), '') as gl_num,
@@ -517,12 +528,15 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
       NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
+        TRIM(tenant_id::text) as tenant_id,
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
+      WHERE TRIM(tenant_id::text) = ANY(${tags}::text[])
       ORDER BY
+        TRIM(tenant_id::text),
         LOWER(TRIM(group_code)),
         CASE
           WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
@@ -542,12 +556,13 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
         END,
         LENGTH(TRIM(reports)),
         TRIM(reports)
-    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
-    WHERE (${companyTag}::text IS NULL OR TRIM(b.tenant_id::text) = ${companyTag})
-    LIMIT 8000
+    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
+      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    WHERE TRIM(b.tenant_id::text) = ANY(${tags}::text[])
+    LIMIT ${rowLimit}
   `;
   const accounts: GlCatalog["accounts"] = [];
-  const accountSeen: Record<string, boolean> = {};
+  const accountAt: Record<string, number> = {};
   const groups: GlCatalog["groups"] = [];
   const groupSeen: Record<string, boolean> = {};
   const years: string[] = [];
@@ -556,9 +571,15 @@ export async function loadGlCatalog(companyTag: string | null): Promise<GlCatalo
     const glNum = str(row.gl_num);
     const groupCode = str(row.group_code);
     const year = str(row.fiscal_year);
-    if (glNum && !accountSeen[glNum.toLowerCase()]) {
-      accountSeen[glNum.toLowerCase()] = true;
-      accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
+    if (glNum) {
+      const key = glNum.toLowerCase();
+      const prev = accountAt[key];
+      if (prev == null) {
+        accountAt[key] = accounts.length;
+        accounts.push({ glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode });
+      } else if (isGlCatchAllGroup(accounts[prev].groupCode) && !isGlCatchAllGroup(groupCode)) {
+        accounts[prev] = { glNum: glNum, glDesc: str(row.gl_desc), groupCode: groupCode };
+      }
     }
     if (groupCode && !groupSeen[groupCode.toLowerCase()]) {
       groupSeen[groupCode.toLowerCase()] = true;
@@ -581,15 +602,16 @@ export type BudgetScopeCatalog = GlCatalog & {
 };
 
 /** Scope pick-lists from existing books. Do not invent GL accounts or groups. */
-export async function loadBudgetScopeCatalog(companyTag: string | null): Promise<BudgetScopeCatalog> {
-  const catalog = await loadGlCatalog(companyTag);
+export async function loadBudgetScopeCatalog(scope: GlLoadScope | { tenantTags: string[] }): Promise<BudgetScopeCatalog> {
+  const catalog = await loadGlCatalog(scope);
+  const tags = requireGlTenantTags(scope);
   const sql = getSql();
   let branches: string[] = [];
   try {
     const rows = await sql`
       SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), '') as branch
       FROM public.nte_invoice_h h
-      WHERE (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      WHERE TRIM(h.tenant_id::text) = ANY(${tags}::text[])
       ORDER BY branch
       LIMIT 400
     `;
@@ -608,14 +630,15 @@ function periodYear(row: GlPeriod) {
 }
 
 export async function attachActuals(
-  companyTag: string | null,
+  scope: GlLoadScope,
   budget: GlBudgetHeader,
   lines: GlBudgetLine[]
 ): Promise<{ lines: GlBudgetLineActual[]; totalActual: number; matched: number }> {
   const year = fiscalYearNum(budget.fiscalYear);
+  const owner = glLoadScopeForBudget(scope, budget);
   let periods: GlPeriod[] = [];
   try {
-    const loaded = await loadGlPeriods(year || null, 2, companyTag);
+    const loaded = await loadGlPeriods(year || null, 2, owner);
     periods = loaded.periods.filter(function (row) {
       const y = periodYear(row);
       return !year || y === year;
@@ -624,11 +647,20 @@ export async function attachActuals(
     periods = [];
   }
 
+  const hasSpecificAccount: Record<string, boolean> = {};
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    if (row.glNum && !isGlCatchAllGroup(row.groupCode)) {
+      hasSpecificAccount[row.glNum.toLowerCase() + "|" + row.period] = true;
+    }
+  }
+
   const byAccount: Record<string, { amount: number; label: string; desc: string; group: string }> = {};
   const byGroup: Record<string, { amount: number; label: string }> = {};
   for (let i = 0; i < periods.length; i++) {
     const row = periods[i];
     const aKey = row.glNum.toLowerCase() + "|" + row.period;
+    if (isGlCatchAllGroup(row.groupCode) && row.glNum && hasSpecificAccount[aKey]) continue;
     const gKey = row.groupCode.toLowerCase() + "|" + row.period;
     const label = row.endDate ? monthLabel(row.endDate) : "P" + row.period;
     if (row.glNum) {

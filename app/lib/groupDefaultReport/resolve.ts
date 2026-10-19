@@ -15,6 +15,7 @@ export type GroupDefaultSession = {
   userId: string;
   isMaster?: boolean;
   allowedTabs?: string[] | null;
+  hasGlAccess?: boolean;
 };
 
 export type ResolvedGroupDefault = {
@@ -27,6 +28,7 @@ function accessOf(session: GroupDefaultSession): TabAccess {
   return {
     isMaster: !!session.isMaster,
     allowedTabs: Array.isArray(session.allowedTabs) ? session.allowedTabs : null,
+    hasGlAccess: session.hasGlAccess !== false,
   };
 }
 

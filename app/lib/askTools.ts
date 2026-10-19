@@ -43,6 +43,12 @@ import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
 import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorFromScope,
+  nestedInternalBriefRequest,
+  readInternalBriefActor,
+} from "./auth/sessionTenant";
+import {
   ALL_TENANTS_SELECTION,
   isPickOneTenantError,
   PICK_ONE_TENANT,
@@ -50,6 +56,7 @@ import {
   TENANT_REQUEST_PARAM_KEYS,
 } from "./tenantScopeConstants";
 import { defaultAskYear } from "./years";
+import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
@@ -63,6 +70,7 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
+import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -70,10 +78,18 @@ export type AskNextStep = { label: string; href: string };
 export type AskToolResult = {
   ok: boolean;
   error?: string;
+  status?: number;
   data?: any;
   sources?: AskSource[];
   nextSteps?: AskNextStep[];
 };
+
+export function isAskToolAuthDenied(result: { ok: boolean; status?: number; error?: string }): boolean {
+  if (result.ok) return false;
+  if (result.status === 401 || result.status === 403) return true;
+  const err = String(result.error || "").trim().toLowerCase();
+  return err === "unauthorized" || err === "forbidden";
+}
 
 export type AskContext = {
   request: Request;
@@ -95,6 +111,7 @@ export type AskContext = {
   question?: string;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  hasGlAccess?: boolean;
 };
 
 export type AskToolDef = {
@@ -157,11 +174,18 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
-function askSalesmanParam(ctx: AskContext): string | undefined {
+export function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
-  // Combined: the bound TenantScope already carries the pair lock. Emitting
-  // cpg:X would re-narrow and zero out unrestricted tenants (BF admin + CPG salesman).
-  if (scope && scope.mode === "combined") return undefined;
+  if (scope && scope.mode === "combined") {
+    // Fully restricted: emit every assigned pair (cpg:44,bf:18). Mixed /
+    // unrestricted combined stays omitted so a leftover JWT code cannot
+    // re-narrow the other tenant.
+    const ui = salesmanUiFromTenantScope(scope);
+    if (ui.salesmanUserType === "salesman" && ui.salesmanAssignedCodes.length) {
+      return ui.salesmanAssignedCodes.join(",");
+    }
+    return undefined;
+  }
   const raw = String(ctx.salesman || "").trim();
   if (raw && raw.toLowerCase() !== "all") return raw;
   return undefined;
@@ -175,7 +199,10 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
-    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
+    salesman: scopedSalesmanFilterValue(
+      overrideFilter(ctx.salesman, args.salesman),
+      ctx.tenantScope ? querySalesmanScope(ctx.tenantScope) : ctx.salesmanScope
+    ),
     branch: overrideFilter(ctx.branch, args.branch),
     productLine: decodeAskProductLine(overrideFilter(ctx.productLine || "", args.productLine), ctx.companyTag),
     priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
@@ -237,14 +264,18 @@ function argText(args: Record<string, unknown>, key: string) {
   return text && text !== "all" ? text : "";
 }
 
-function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefined>) {
+function askSearchParams(
+  ctx: AskContext,
+  extra?: Record<string, string | undefined>,
+  opts?: { omitSalesman?: boolean }
+) {
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
   const year = defaultAskYear(ctx.year);
   if (year) params.set("year", year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
-  const salesman = askSalesmanParam(ctx);
+  const salesman = opts && opts.omitSalesman ? "" : askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
@@ -261,12 +292,15 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   return params;
 }
 
+function nestedActor(ctx: AskContext) {
+  return readInternalBriefActor(ctx.request) || internalBriefActorFromScope(ctx.salesmanScope) || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+}
+
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
-  const qs = askSearchParams(ctx, extra).toString();
-  return new Request("http://ask.local" + path + (qs ? "?" + qs : ""), {
-    headers: ctx.request.headers,
-    method: "GET",
-  });
+  const omitSalesman = path.indexOf("/api/gl/") === 0;
+  const qs = askSearchParams(ctx, extra, omitSalesman ? { omitSalesman: true } : undefined).toString();
+  const pathWithQs = path + (qs ? "?" + qs : "");
+  return nestedInternalBriefRequest(ctx.request, pathWithQs, ctx.companyTag, nestedActor(ctx));
 }
 
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
@@ -275,7 +309,7 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     {
       year: defaultAskYear(ctx.year),
       month: ctx.month,
-      salesman: askSalesmanParam(ctx) || ctx.salesman,
+      salesman: askSalesmanParam(ctx),
       branch: ctx.branch,
       productLine: ctx.productLine,
       priceGroup: ctx.priceGroup,
@@ -322,7 +356,11 @@ async function callGet(
     const res = await handler(askRequest(ctx, path, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: askFailedError((data && data.error) || "Request failed") };
+      return {
+        ok: false,
+        status: res.status,
+        error: askFailedError((data && data.error) || "Request failed"),
+      };
     }
     return { ok: true, data: data };
   } catch (e: any) {
@@ -332,6 +370,22 @@ async function callGet(
 
 function failed(error: string): AskToolResult {
   return { ok: false, error: askFailedError(error) };
+}
+
+function isAskGlTool(name: string): boolean {
+  return name === "get_gl_overview" || name === "get_gl_ratios" || name === "get_gl_cash_flow";
+}
+
+/** Same salesman lock as requireGlRead. Own restriction only — never the sidebar selection. */
+export function refuseGl(ctx: AskContext): AskToolResult | null {
+  if (ctx.hasGlAccess === false) {
+    return { ok: false, status: 403, error: GL_ROLE_DENIED };
+  }
+  if (ctx.hasGlAccess === true) return null;
+  const scope = ctx.tenantScope;
+  if (!scope) return null;
+  if (hasGlAccessFromSalesmanByTenant(scope.tenantTags, scope.salesmanByTenant)) return null;
+  return { ok: false, status: 403, error: GL_ROLE_DENIED };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {
@@ -1222,6 +1276,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlOverview, scoped, "/api/gl/overview");
       if (!result.ok) return result;
@@ -1589,6 +1645,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL financial ratios as-of: quick/cash ratio, DSO/DIO/DPO, cash conversion cycle, GMROI, working capital.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlRatios, scoped, "/api/gl/ratios");
       if (!result.ok) return result;
@@ -1618,6 +1676,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL cash-flow statement: begin/end cash, period activity, RECONCILED rollforward, operating/investing/financing, net income, and the largest source/use.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlCashFlow, scoped, "/api/gl/cash-flow");
       if (!result.ok) return result;
@@ -1772,6 +1832,10 @@ export async function runAskTool(
   const tool = BY_NAME[name];
   if (!tool) return { ok: false, error: "Unknown tool" };
   try {
+    if (isAskGlTool(name)) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
+    }
     if (await sessionDemoEnabled()) {
       await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
     }

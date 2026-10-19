@@ -9,7 +9,15 @@ import {
   isIncomeSummary,
   isPrepaid,
 } from "./glCashFlow";
-import { classifyGroup, type GlPeriod } from "./glLib";
+import {
+  classifyGroup,
+  periodsFromGlBalanceRows,
+  periodsForCombinedView,
+  pickPreferredReport,
+  type GlBalanceSourceRow,
+  type GlPeriod,
+} from "./glLib";
+import { buildStatement } from "./glStatement";
 import { cashFlowToReport } from "./financial-reporting/columns";
 import { defaultCfLayout } from "./glStatementLayout";
 
@@ -56,6 +64,9 @@ test("classifyGroup and cashFlowRole put B PPD EXP on prepaid, not Other", funct
   assert.equal(isPrepaid("B PPD EXP"), true);
   assert.equal(cashFlowRole("B PPD EXP", "BS"), "op_asset");
   assert.equal(cashFlowRole("B PPD EXP", "IS"), "op_asset");
+  assert.equal(cashFlowRole("REV", "IS"), "income");
+  assert.equal(cashFlowRole("LABEXP", "IS"), "income");
+  assert.equal(cashFlowRole("OPE", "IS"), "income");
 });
 
 test("income summary IS is a closing skip — not NI and not Other", function () {
@@ -348,6 +359,187 @@ test("account-level groupMap override rehomes one GL number and clears it from u
   assert.equal(stmt.investing, -30);
   assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
   assert.equal(cashFlowRole("B FOOAST", "BS", { "1800": "investing" }, "1800"), "invest");
+});
+
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function ytdBals(p9: number): number[] {
+  const bals: number[] = [];
+  for (let i = 1; i <= 12; i++) bals.push(i <= 9 ? (p9 * i) / 9 : p9);
+  return bals;
+}
+
+function src(
+  partial: Partial<GlBalanceSourceRow> & { glNum: string; groupCode: string; bals: number[] }
+): GlBalanceSourceRow {
+  return {
+    tenantId: partial.tenantId || "cpg",
+    glNum: partial.glNum,
+    glDesc: partial.glDesc || partial.glNum,
+    groupCode: partial.groupCode,
+    groupDesc: partial.groupDesc || partial.groupCode,
+    reports: partial.reports != null ? partial.reports : "INCOME STATEMENT",
+    fiscalYear: partial.fiscalYear || "26",
+    fiscal01: partial.fiscal01 == null ? "" : partial.fiscal01,
+    suf: partial.suf == null ? "00" : partial.suf,
+    bals: partial.bals,
+  };
+}
+
+function cashFlowAndPlNi(rows: GlBalanceSourceRow[], mode: "single" | "combined" = "single") {
+  let periods = periodsFromGlBalanceRows(rows, 2026, 2).periods;
+  periods = periodsForCombinedView(periods, mode);
+  const pl = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
+  const cf = buildCashFlowStatement(periods, 2026, 9);
+  assert.ok(cf);
+  return { pl: round2(pl.recon.netIncome), cf: round2(cf!.netIncome), stmt: cf! };
+}
+
+function codesOn(stmt: NonNullable<ReturnType<typeof buildCashFlowStatement>>, id: string): string[] {
+  const line = lineById(stmt, id);
+  const out: string[] = [];
+  const groups = line && line.groups ? line.groups : [];
+  for (let i = 0; i < groups.length; i++) out.push(groups[i].code);
+  const accounts = line && line.accounts ? line.accounts : [];
+  for (let i = 0; i < accounts.length; i++) out.push(accounts[i].groupCode);
+  return out;
+}
+
+/** Real loadGlPeriods rows: P&L + IS catch-all + TB copies + BS CURASTS/CURLIA. */
+function scopedTenantRows(
+  tenantId: string,
+  reports: string,
+  pl: { rev: number; cos: number; labexp: number },
+  bs: { cash: number; ar: number; ap: number }
+): GlBalanceSourceRow[] {
+  return [
+    src({ tenantId: tenantId, glNum: "41000000", groupCode: "REV", reports: reports, bals: ytdBals(-pl.rev) }),
+    src({ tenantId: tenantId, glNum: "51000000", groupCode: "COS", reports: reports, bals: ytdBals(pl.cos) }),
+    src({ tenantId: tenantId, glNum: "61000000", groupCode: "LABEXP", reports: reports, bals: ytdBals(pl.labexp) }),
+    src({ tenantId: tenantId, glNum: "62000000", groupCode: "OPE", reports: reports, bals: ytdBals(0) }),
+    src({
+      tenantId: tenantId,
+      glNum: "41000000",
+      groupCode: "IS",
+      reports: "Income Statement",
+      bals: ytdBals(-pl.rev),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "41000000",
+      groupCode: "REV",
+      reports: "Trial Balance",
+      bals: ytdBals(-pl.rev * 40),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "10000000",
+      groupCode: "CURASTS",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.cash),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "11000000",
+      groupCode: "CURASTS",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.ar),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "20000000",
+      groupCode: "CURLIA",
+      reports: "Balance Sheet",
+      bals: ytdBals(bs.ap),
+    }),
+    src({
+      tenantId: tenantId,
+      glNum: "10000000",
+      groupCode: "CURASTS",
+      reports: "Trial Balance",
+      bals: ytdBals(bs.cash * 40),
+    }),
+  ];
+}
+
+test("cross-tenant group reports must not pick Balance Sheet for REV", function () {
+  assert.equal(pickPreferredReport(["P&L Statement"]), "P&L Statement");
+  assert.equal(pickPreferredReport(["Balance Sheet"]), "Balance Sheet");
+  assert.equal(
+    pickPreferredReport(["P&L Statement", "Balance Sheet"]),
+    "Balance Sheet",
+    "combined DISTINCT ON group_code alone files REV as BS because the shorter/alpha label wins"
+  );
+});
+
+test("combined CPG+BF cash-flow NI equals P&L NI when each tenant keeps its own reports", function () {
+  const cpg = [
+    src({ tenantId: "cpg", glNum: "41000000", groupCode: "REV", reports: "P&L Statement", bals: ytdBals(-900) }),
+    src({ tenantId: "cpg", glNum: "51000000", groupCode: "COS", reports: "P&L Statement", bals: ytdBals(300) }),
+  ];
+  const bf = [
+    src({ tenantId: "bf", glNum: "41000000", groupCode: "REV", reports: "Income Statement", bals: ytdBals(-1800) }),
+    src({ tenantId: "bf", glNum: "51000000", groupCode: "COS", reports: "Income Statement", bals: ytdBals(600) }),
+  ];
+  const cpgNi = cashFlowAndPlNi(cpg);
+  const bfNi = cashFlowAndPlNi(bf);
+  const combined = cashFlowAndPlNi(cpg.concat(bf), "combined");
+  assert.equal(cpgNi.pl, 600);
+  assert.equal(cpgNi.cf, cpgNi.pl);
+  assert.equal(bfNi.pl, 1200);
+  assert.equal(bfNi.cf, bfNi.pl);
+  assert.equal(combined.pl, 1800);
+  assert.equal(combined.cf, combined.pl);
+  assert.equal(combined.cf, round2(cpgNi.cf + bfNi.cf));
+});
+
+test("scoped TB/BS rows do not steal P&L NI on single-tenant or combined cash flow", function () {
+  assert.equal(cashFlowRole("REV", "IS"), "income");
+  assert.equal(cashFlowRole("LABEXP", "IS"), "income");
+  assert.equal(cashFlowRole("OPE", "IS"), "income");
+  assert.equal(cashFlowRole("REV", "BS"), "income");
+  const cpg = scopedTenantRows(
+    "cpg",
+    "P&L Statement",
+    { rev: 900, cos: 300, labexp: 0 },
+    { cash: 500000, ar: 250000, ap: 180000 }
+  );
+  const bf = scopedTenantRows(
+    "bf",
+    "Income Statement",
+    { rev: 1800, cos: 600, labexp: 0 },
+    { cash: 800000, ar: 400000, ap: 220000 }
+  );
+  const cpgNi = cashFlowAndPlNi(cpg, "single");
+  const bfNi = cashFlowAndPlNi(bf, "single");
+  const combined = cashFlowAndPlNi(cpg.concat(bf), "combined");
+  assert.equal(cpgNi.pl, 600);
+  assert.equal(cpgNi.cf, cpgNi.pl);
+  assert.equal(bfNi.pl, 1200);
+  assert.equal(bfNi.cf, bfNi.pl);
+  assert.equal(combined.pl, 1800);
+  assert.equal(combined.cf, combined.pl);
+  assert.equal(combined.cf, round2(cpgNi.cf + bfNi.cf));
+  function revStaysOnNi(got: ReturnType<typeof cashFlowAndPlNi>) {
+    assert.ok(codesOn(got.stmt, "ni").indexOf("REV") >= 0);
+    assert.equal(codesOn(got.stmt, "op_asset_other").indexOf("REV"), -1);
+    assert.equal(lineById(got.stmt, "ni") && round2(lineById(got.stmt, "ni")!.amount), got.cf);
+  }
+  revStaysOnNi(cpgNi);
+  revStaysOnNi(bfNi);
+  revStaysOnNi(combined);
+});
+
+test("filing REV as Balance Sheet (the combined group-join collision) makes CF NI diverge from P&L", function () {
+  const rows = [
+    src({ tenantId: "cpg", glNum: "41000000", groupCode: "REV", reports: "Balance Sheet", bals: ytdBals(-900) }),
+    src({ tenantId: "cpg", glNum: "51000000", groupCode: "COS", reports: "P&L Statement", bals: ytdBals(300) }),
+  ];
+  const got = cashFlowAndPlNi(rows);
+  assert.equal(got.pl, 600);
+  assert.notEqual(got.cf, got.pl);
 });
 
 test("zero-activity unmapped accounts are not listed", function () {

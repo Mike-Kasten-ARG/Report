@@ -103,20 +103,36 @@ function withMoneySign(value: number, body: string, style: MoneyStyle) {
   return body;
 }
 
+/** Round to display digits and collapse -0 so tiny remainders never print as ($0.00). */
+export function roundMoney(value: number, digits = 2): number {
+  const places = Number.isFinite(digits) ? digits : 2;
+  const factor = Math.pow(10, places < 0 ? 0 : places);
+  const rounded = Math.round(Number(value) * factor) / factor;
+  return rounded === 0 ? 0 : rounded;
+}
+
 export function formatMoney(value: unknown, opts?: MoneyOpts): string {
-  const n = toFiniteNumber(value);
-  if (n == null) return emptyLabel(opts);
+  const raw = toFiniteNumber(value);
+  if (raw == null) return emptyLabel(opts);
   const style: MoneyStyle = opts && opts.style ? opts.style : "signed";
-  const abs = Math.abs(n);
   if (opts && opts.compact) {
     const kDigits = opts.digits != null ? opts.digits : 0;
     const mDigits = opts.digits != null ? opts.digits : 2;
-    if (abs >= 1000000) return withMoneySign(n, moneyBody(abs / 1000000, mDigits) + "M", style);
-    if (abs >= COMPACT_MONEY_THRESHOLD) return withMoneySign(n, moneyBody(abs / 1000, kDigits) + "K", style);
-    return withMoneySign(n, moneyBody(abs, kDigits), style);
+    const abs = Math.abs(raw);
+    if (abs >= 1000000) {
+      const n = roundMoney(raw / 1000000, mDigits);
+      return withMoneySign(n, moneyBody(Math.abs(n), mDigits) + "M", style);
+    }
+    if (abs >= COMPACT_MONEY_THRESHOLD) {
+      const n = roundMoney(raw / 1000, kDigits);
+      return withMoneySign(n, moneyBody(Math.abs(n), kDigits) + "K", style);
+    }
+    const n = roundMoney(raw, kDigits);
+    return withMoneySign(n, moneyBody(Math.abs(n), kDigits), style);
   }
   const digits = opts && opts.digits != null ? opts.digits : 2;
-  return withMoneySign(n, moneyBody(abs, digits), style);
+  const n = roundMoney(raw, digits);
+  return withMoneySign(n, moneyBody(Math.abs(n), digits), style);
 }
 
 export function formatMoneyCompact(value: unknown, empty = "—") {

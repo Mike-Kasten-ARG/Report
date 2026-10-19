@@ -1,6 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { setSessionAuthForTests, TenantAuthError } from "./auth/sessionTenant";
+import {
+  COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER,
+  TenantAuthError,
+  encodeInternalBriefSalesmanScope,
+  internalBriefActorFromSession,
+  internalBriefRequest,
+  setSessionAuthForTests,
+} from "./auth/sessionTenant";
+import { FAIL_CLOSED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
+import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
+import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
 import {
   buildTenantScope,
   findAccessibleTenant,
@@ -13,7 +25,9 @@ import {
   tenantTokensFromUnknown,
   requireSingleTenantScope,
   resolveTenantScope,
+  assertRequestTenantParams,
   salesmanPredicateSql,
+  salesmanByTenantUnnest,
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
   tenantScopeCacheKey,
@@ -28,7 +42,9 @@ import {
   applySalesmanSelectionToScope,
   buildSalesmanFilterOptions,
   formatSalesmanPairLabel,
+  salesmanUiFromTenantScope,
 } from "./tenant-scope";
+import { nteScopeFrag } from "./scope-sql";
 import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
@@ -66,6 +82,8 @@ function req(path: string, query = "") {
 test.afterEach(function () {
   setTenantScopeReadersForTests(null);
   setSessionAuthForTests(null);
+  resetRequestSalesmanScopeForTests();
+  resetRequestTenantScopeForTests();
 });
 
 test("cacheKey encodes sorted tenants plus per-tenant salesman scope; null vs [] differ", function () {
@@ -301,6 +319,40 @@ test("SQL helpers throw on an empty tenant set and never NULL-escape", function 
   assert.equal(params.length, 3);
   assert.deepEqual(params[0], ["bf", "cpg"]);
   assert.deepEqual(params[1], [false, true]);
+  const packed = salesmanByTenantUnnest(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: "44" as never, bf: ["18"] },
+    })
+  );
+  const cpgPacked = packed.tags.indexOf("cpg");
+  const bfPacked = packed.tags.indexOf("bf");
+  assert.equal(packed.restricted[cpgPacked], true);
+  assert.equal(packed.codesCsv[cpgPacked], "44");
+  assert.equal(packed.restricted[bfPacked], true);
+  assert.equal(packed.codesCsv[bfPacked], "18");
+  const pgArray = salesmanByTenantUnnest(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: "{44,18}" as never, bf: '{"18"}' as never },
+    })
+  );
+  assert.deepEqual(pgArray.codesCsv[pgArray.tags.indexOf("cpg")].split(",").sort(), ["18", "44"]);
+  assert.equal(pgArray.codesCsv[pgArray.tags.indexOf("bf")], "18");
+  const crossFrag = nteScopeFrag(
+    "h",
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+    })
+  );
+  assert.equal(crossFrag.values.length, 4);
+  assert.equal(
+    (crossFrag.values as unknown[]).some(function (value) {
+      return value === undefined;
+    }),
+    false
+  );
   assert.deepEqual(params[2], ["", "CT"]);
   const skip = salesmanPredicateSql(
     "h",
@@ -498,7 +550,7 @@ test("no ?tenant= falls back to jwt tenantSelection as single-tenant CPG", async
   assert.deepEqual(combined.tenantTags, ["bf", "cpg"]);
 });
 
-test("Master ?tenant= for a tenant other than the JWT tenant is 403", async function () {
+test("Master leftover ?tenant= is not membership-gated and stays on the session tenant", async function () {
   setTenantScopeReadersForTests({
     memberships: async function () {
       return [CPG, BF];
@@ -510,30 +562,98 @@ test("Master ?tenant= for a tenant other than the JWT tenant is 403", async func
       return true;
     },
   });
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(session({ isMaster: true }), YB_ID);
-    },
-    function (e: unknown) {
-      assert.ok(e instanceof TenantAuthError);
-      assert.equal((e as TenantAuthError).status, 403);
-      assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
-      return true;
-    }
-  );
-  await assert.rejects(
-    function () {
-      return resolveTenantScope(session({ isMaster: true }), BF_ID);
-    },
-    function (e: unknown) {
-      assert.ok(e instanceof TenantAuthError);
-      assert.equal((e as TenantAuthError).status, 403);
-      return true;
-    }
-  );
-  const same = await resolveTenantScope(session({ isMaster: true }), CPG_ID);
+  const master = session({ isMaster: true, tenantSelection: CPG_ID });
+  const leftover = await resolveTenantScope(master, YB_ID);
+  assert.equal(leftover.mode, "single");
+  assert.deepEqual(leftover.tenantTags, ["cpg"]);
+  const other = await resolveTenantScope(master, BF_ID);
+  assert.deepEqual(other.tenantTags, ["cpg"]);
+  const same = await resolveTenantScope(master, CPG_ID);
   assert.equal(same.mode, "single");
   assert.deepEqual(same.tenantTags, ["cpg"]);
+
+  setSessionAuthForTests(async function () {
+    return { user: master };
+  });
+  const api = await requireApiTenantScope(req("/api/gl/statements", "tenant=" + YB_ID));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
+});
+
+test("forceDemo ?tenant= of another membership stays on the JWT tenant", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const demo = session({
+    forceDemo: true,
+    username: "Demo",
+    tenantId: CPG_ID,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: CPG_ID,
+    allowedTenantIds: [CPG_ID, BF_ID],
+  });
+  await assertRequestTenantParams(demo, req("/api/kpis", "tenant=bf"));
+  const switched = await resolveTenantScope(demo, "bf");
+  assert.equal(switched.mode, "single");
+  assert.deepEqual(switched.tenantTags, ["cpg"]);
+  assert.equal(switched.primary.id, CPG_ID);
+  const viaUuid = await resolveTenantScope(demo, BF_ID);
+  assert.deepEqual(viaUuid.tenantTags, ["cpg"]);
+
+  setSessionAuthForTests(async function () {
+    return { user: demo };
+  });
+  const api = await requireApiTenantScope(req("/api/kpis", "tenant=bf"));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+    assert.equal(api.scope.primary.id, CPG_ID);
+  }
+});
+
+test("single-tenant user without ?tenant= stays on their own tenant", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const only = session({
+    isMaster: false,
+    tenantSelection: null,
+    tenantId: CPG_ID,
+    allowedTenantIds: [CPG_ID],
+  });
+  const scope = await resolveTenantScope(only, null);
+  assert.equal(scope.mode, "single");
+  assert.deepEqual(scope.tenantTags, ["cpg"]);
+  setSessionAuthForTests(async function () {
+    return { user: only };
+  });
+  const api = await requireApiTenantScope(req("/api/gl/statements/bs"));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
 });
 
 test("querySalesmanScope ignores JWT assigned codes in combined mode", function () {
@@ -895,4 +1015,169 @@ test("combined filter options keep CPG 14 and BF 14 as separate labeled pairs", 
   ]);
   assert.equal(single[0].value, "14");
   assert.equal(single[0].label, "CPG Fourteen");
+});
+
+test("combined restricted UI assigned codes are bf:18,cpg:44; mixed omits a pair csv", function () {
+  const restricted = salesmanUiFromTenantScope(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+    })
+  );
+  assert.equal(restricted.salesmanUserType, "salesman");
+  assert.deepEqual(restricted.salesmanAssignedCodes, ["bf:18", "cpg:44"]);
+  const mixed = salesmanUiFromTenantScope(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["14"], bf: null },
+    })
+  );
+  assert.equal(mixed.salesmanUserType, "tenant_admin");
+});
+
+function briefReq(path: string, actor: Parameters<typeof internalBriefRequest>[3]) {
+  return internalBriefRequest(new Request("http://cron.local" + path), path, "yb", actor);
+}
+
+test("requireApiTenantScope internal: restricted salesman is scoped to that salesman's codes", async function () {
+  const actor = internalBriefActorFromSession({
+    userType: "salesman",
+    slsmanCodes: ["CT", "H"],
+  });
+  const gated = await requireApiTenantScope(briefReq("/api/kpis", actor));
+  assert.equal(gated.ok, true);
+  if (!gated.ok) return;
+  assert.equal(gated.tenant, null);
+  assert.deepEqual(gated.scope.salesmanByTenant.yb, ["CT", "H"]);
+  const salesman = querySalesmanScope(gated.scope);
+  assert.equal(salesman.mode, "forced");
+  assert.deepEqual(salesman.assignedCodes, ["CT", "H"]);
+});
+
+test("requireApiTenantScope internal: company-level actor is tenant-wide; missing actor fails closed", async function () {
+  const company = await requireApiTenantScope(briefReq("/api/kpis", COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR));
+  assert.equal(company.ok, true);
+  if (!company.ok) return;
+  assert.equal(company.scope.salesmanByTenant.yb, null);
+  assert.equal(querySalesmanScope(company.scope).mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+
+  const missing = await requireApiTenantScope(briefReq("/api/kpis", null));
+  assert.equal(missing.ok, false);
+  if (!missing.ok) assert.equal(missing.response.status, 403);
+
+  const failClosed = await requireApiTenantScope(briefReq("/api/kpis", FAIL_CLOSED_INTERNAL_BRIEF_ACTOR));
+  assert.equal(failClosed.ok, true);
+  if (!failClosed.ok) return;
+  assert.deepEqual(failClosed.scope.salesmanByTenant.yb, []);
+  assert.equal(querySalesmanScope(failClosed.scope).mode, FAIL_CLOSED_SALESMAN_SCOPE.mode);
+});
+
+test("mixed tenant_admin + salesman: session path is tenant-wide in admin tenant and salesman-only in the other", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [
+        { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["14"] },
+        { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
+      ];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "tenant_admin",
+        slsmanCodes: [],
+        tenantSelection: "all",
+      }),
+    };
+  });
+  const salesmanTenant = await requireApiTenantScope(req("/api/kpis", "tenant=cpg"));
+  assert.equal(salesmanTenant.ok, true);
+  if (!salesmanTenant.ok) return;
+  assert.deepEqual(salesmanTenant.scope.salesmanByTenant.cpg, ["14"]);
+  assert.equal(querySalesmanScope(salesmanTenant.scope).mode, "forced");
+
+  const adminTenant = await requireApiTenantScope(req("/api/kpis", "tenant=bf"));
+  assert.equal(adminTenant.ok, true);
+  if (!adminTenant.ok) return;
+  assert.equal(adminTenant.scope.salesmanByTenant.bf, null);
+  assert.equal(querySalesmanScope(adminTenant.scope).mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+
+  const combined = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(combined.ok, true);
+  if (!combined.ok) return;
+  assert.equal(combined.scope.mode, "combined");
+  assert.deepEqual(combined.scope.salesmanByTenant.cpg, ["14"], "combined CPG must stay 14, never tenant-wide");
+  assert.equal(combined.scope.salesmanByTenant.bf, null, "combined BF tenant_admin is unrestricted");
+  const packed = salesmanByTenantUnnest(combined.scope);
+  const cpgIdx = packed.tags.indexOf("cpg");
+  const bfIdx = packed.tags.indexOf("bf");
+  assert.equal(packed.restricted[cpgIdx], true);
+  assert.equal(packed.codesCsv[cpgIdx], "14");
+  assert.equal(packed.restricted[bfIdx], false);
+  assert.equal(packed.codesCsv[bfIdx], "");
+  const frag = nteScopeFrag("h", combined.scope);
+  const cpgSql = (frag.values[1] as string[]).indexOf("cpg");
+  const bfSql = (frag.values[1] as string[]).indexOf("bf");
+  assert.equal((frag.values[2] as boolean[])[cpgSql], true);
+  assert.equal((frag.values[3] as string[])[cpgSql], "14");
+  assert.equal((frag.values[2] as boolean[])[bfSql], false);
+  assert.equal((frag.values[3] as string[])[bfSql], "");
+});
+
+test("requireApiTenant peek ignores salesman-scope header on non-internal requests", async function () {
+  const { requireApiTenant } = await import("./auth/sessionTenant");
+  const yb = { id: YB_ID, tag: "yb", name: "Y&B" };
+  bindRequestTenantScope({
+    scope: buildTenantScope({ tenants: [yb], salesmanByTenant: { yb: null }, mode: "single" }),
+    tenant: null,
+  });
+  const encoded = encodeInternalBriefSalesmanScope(
+    internalBriefActorFromSession({ userType: "salesman", slsmanCodes: ["CT", "H"] })
+  );
+  const withActor = await requireApiTenant(
+    new Request("http://ask.local/api/kpis", {
+      headers: encoded ? { [INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER]: encoded } : {},
+    })
+  );
+  assert.equal(withActor.ok, true);
+  if (!withActor.ok) return;
+  assert.equal(withActor.salesmanScope.mode, UNRESTRICTED_SALESMAN_SCOPE.mode, "ask.local must ignore actor header");
+
+  const missing = await requireApiTenant(new Request("http://ask.local/api/kpis"));
+  assert.equal(missing.ok, true);
+  if (!missing.ok) return;
+  assert.equal(missing.salesmanScope.mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+});
+
+test("internal owner with no memberships is 403, not JWT tenant-wide", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const actor = {
+    kind: "user" as const,
+    userId: USER_ID,
+    userType: "tenant_admin",
+    slsmanCodes: [],
+  };
+  const gated = await requireApiTenantScope(briefReq("/api/kpis", actor));
+  assert.equal(gated.ok, false, "empty memberships must not JWT-fallback tenant-wide");
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    const body = await gated.response.json();
+    assert.equal(body.error, "Forbidden");
+  }
 });

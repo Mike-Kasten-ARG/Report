@@ -16,6 +16,7 @@ import {
   monthLabel,
   pctChange,
   uniqueSorted,
+  type BucketKindSeen,
   type BucketSums,
   type GlPeriod,
   type GlReport,
@@ -26,7 +27,7 @@ import {
   currentCalendarMonthKey,
   glMonthKind,
   includeInActualYearTotals,
-  latestActualsMonthKey,
+  resolveGlAsOfMonthKey,
   splitGlMonthKeys,
   type GlMonthKind,
 } from "./glAsOf";
@@ -44,7 +45,7 @@ export type GlOverviewPoint = {
   key: string;
   kind: GlMonthKind;
   kindLabel: string;
-  quickRatio: number;
+  quickRatio: number | null;
   mom: number;
   value: number;
 };
@@ -95,8 +96,13 @@ export function ytdBucketsThrough(
         field === "ccp" ||
         field === "custdep" ||
         field === "prliab" ||
+        field === "taxpay" ||
+        field === "othcurli" ||
         field === "rentpay" ||
-        field === "accrexp";
+        field === "accrexp" ||
+        field === "curasts" ||
+        field === "curlia" ||
+        field === "ltlia";
       if (isBs) {
         if (key === asOfKey) out[field] = snap[field];
       } else if (sameYear) {
@@ -128,16 +134,17 @@ export function buildGlOverviewModel(
   const groupLabels: Record<string, string> = {};
   const items: string[] = [];
   const groups: string[] = [];
+  const seen: BucketKindSeen = new Set();
 
   for (let i = 0; i < loaded.periods.length; i++) {
     const row = loaded.periods[i];
     const key = monthKey(row.endDate);
     if (!key) continue;
     if (!allMonth[key]) allMonth[key] = emptyBuckets();
-    addBucket(allMonth[key], row.groupCode, row.amount, row.endBal, row.statement);
+    addBucket(allMonth[key], row.groupCode, row.amount, row.endBal, row.statement, seen);
   }
 
-  const asOfKey = latestActualsMonthKey(loaded.periods, now);
+  const asOfKey = resolveGlAsOfMonthKey(loaded.periods, q.year, q.month, now);
   const capKey = currentCalendarMonthKey(now);
   const lastBsMonth: Record<string, string> = {};
 
@@ -150,7 +157,7 @@ export function buildGlOverviewModel(
     if (row.glNum && items.indexOf(row.glNum) < 0) items.push(row.glNum);
     if (!key) continue;
     if (!byMonth[key]) byMonth[key] = emptyBuckets();
-    addBucket(byMonth[key], row.groupCode, row.amount, row.endBal, row.statement);
+    addBucket(byMonth[key], row.groupCode, row.amount, row.endBal, row.statement, seen);
     if (!groupMonth[row.groupCode]) groupMonth[row.groupCode] = {};
     groupMonth[row.groupCode][key] = (groupMonth[row.groupCode][key] || 0) + row.amount;
     if (!includeInActualYearTotals(key, asOfKey)) continue;
@@ -172,13 +179,14 @@ export function buildGlOverviewModel(
   const months = actualMonths.concat(split.future);
   const latestBuckets = asOfKey ? ytdBucketsThrough(allMonth, actualMonths, asOfKey) : emptyBuckets();
   const ytdMonths = asOfKey ? parseInt(asOfKey.slice(5, 7), 10) || 12 : 12;
-  const ratios = computeWholesaleRatios(latestBuckets, ytdMonths);
+  const ratios = computeWholesaleRatios(latestBuckets, ytdMonths, seen);
 
   const series: GlOverviewPoint[] = months.map(function (key, idx) {
     const snap = allMonth[key] || emptyBuckets();
     const ca = currentAssets(snap);
     const cl = currentLiabilities(snap);
-    const quick = cl ? (ca - snap.inv) / cl : 0;
+    const canQuick = !!ratios.quickRatio || ratios.quickRatio === 0;
+    const quick = canQuick && cl ? (ca - snap.inv) / cl : null;
     const prevKey = idx > 0 ? months[idx - 1] : "";
     const prev = prevKey && glMonthKind(prevKey, asOfKey, capKey) === "actual" ? allMonth[prevKey] : null;
     const wc = ca - cl;
@@ -189,7 +197,7 @@ export function buildGlOverviewModel(
       key: key,
       kind: kind,
       kindLabel: kindLabel(kind),
-      quickRatio: Number((quick * 100).toFixed(2)) / 100,
+      quickRatio: quick == null ? null : Number((quick * 100).toFixed(2)) / 100,
       mom: kind === "actual" ? wc - prevWc : 0,
       value: sumGroupMonth(groupMonth, q.groups, key),
     };
@@ -232,6 +240,9 @@ export function buildGlOverviewModel(
       netSales: ratios.netSales,
       grossMarginPct: ratios.grossMarginPct,
       quickRatio: ratios.quickRatio,
+      netSalesInsufficient: ratios.netSales == null,
+      grossMarginInsufficient: ratios.grossMarginPct == null,
+      quickRatioInsufficient: ratios.quickRatio == null,
       asOf: asOfKey,
       asOfKind: "actual" as const,
       acYear: loaded.pair.latest,
@@ -260,11 +271,13 @@ export function buildGlOverviewModel(
 
 export function buildGlRatiosModel(
   loaded: { periods: GlPeriod[]; pair: { latest: number; prior: number } },
+  q?: { year?: number | null; month?: number | null } | null,
   now?: Date
 ) {
   const byMonth: Record<string, BucketSums> = {};
   const groupLatest: Record<string, { group: string; statement: string; endBal: number; amount: number }> = {};
   const monthSet: string[] = [];
+  const seen: BucketKindSeen = new Set();
 
   for (let i = 0; i < loaded.periods.length; i++) {
     const row = loaded.periods[i];
@@ -272,10 +285,10 @@ export function buildGlRatiosModel(
     if (!key) continue;
     if (monthSet.indexOf(key) < 0) monthSet.push(key);
     if (!byMonth[key]) byMonth[key] = emptyBuckets();
-    addBucket(byMonth[key], row.groupCode, row.amount, row.endBal, row.statement);
+    addBucket(byMonth[key], row.groupCode, row.amount, row.endBal, row.statement, seen);
   }
 
-  const asOfKey = latestActualsMonthKey(loaded.periods, now);
+  const asOfKey = resolveGlAsOfMonthKey(loaded.periods, q && q.year, q && q.month, now);
   const capKey = currentCalendarMonthKey(now);
   const split = splitGlMonthKeys(monthSet, asOfKey, capKey);
   const actualMonths = lastNMonths(split.actual, 24);
@@ -294,13 +307,13 @@ export function buildGlRatiosModel(
   const latest = asOfKey ? ytdBucketsThrough(byMonth, actualMonths, asOfKey) : emptyBuckets();
   const prev = prevKey ? ytdBucketsThrough(byMonth, actualMonths, prevKey) : emptyBuckets();
   const ytdMonths = asOfKey ? parseInt(asOfKey.slice(5, 7), 10) || 12 : 12;
-  const nowRatios = computeWholesaleRatios(latest, ytdMonths);
-  const before = computeWholesaleRatios(prev, Math.max(1, ytdMonths - 1));
+  const nowRatios = computeWholesaleRatios(latest, ytdMonths, seen);
+  const before = computeWholesaleRatios(prev, Math.max(1, ytdMonths - 1), seen);
 
   const trend = actualMonths.map(function (key) {
     const ytd = ytdBucketsThrough(byMonth, actualMonths, key);
     const mo = parseInt(key.slice(5, 7), 10) || 12;
-    const r = computeWholesaleRatios(ytd, mo);
+    const r = computeWholesaleRatios(ytd, mo, seen);
     return {
       month: monthLabel(key + "-01"),
       key: key,
@@ -339,10 +352,10 @@ export function buildGlRatiosModel(
         kind: kind,
         statement: g.statement,
         cash: kind === "cash" ? value : null,
-        currentAssets: kind === "cash" || kind === "ar" || kind === "inv" || kind === "oca" || kind === "mkt" ? value : null,
+        currentAssets: kind === "cash" || kind === "ar" || kind === "inv" || kind === "oca" || kind === "mkt" || kind === "curasts" ? value : null,
         currentAssetsExInv: kind === "cash" || kind === "ar" || kind === "oca" || kind === "mkt" ? value : null,
         currentLiabilities:
-          kind === "ap" || kind === "ccp" || kind === "custdep" || kind === "prliab" || kind === "rentpay" || kind === "accrexp"
+          kind === "ap" || kind === "ccp" || kind === "custdep" || kind === "prliab" || kind === "rentpay" || kind === "accrexp" || kind === "curlia"
             ? value
             : null,
         inventory: kind === "inv" ? value : null,
@@ -370,8 +383,10 @@ export function buildGlRatiosModel(
     { key: "gmroi", label: "GMROI", value: nowRatios.gmroi, prior: before.gmroi, format: "ratio", hint: "Gross profit per inventory dollar. Core distributor metric" },
     { key: "inventoryToSales", label: "Inventory / Annual Sales", value: nowRatios.inventoryToSales, prior: before.inventoryToSales, format: "pct", hint: "Stock as a share of run-rate sales" },
   ].map(function (row) {
+    const insufficient = row.value == null;
     return {
       ...row,
+      insufficientData: insufficient,
       mom: row.value != null && row.prior != null ? row.value - row.prior : null,
       momPct: row.value != null && row.prior != null ? pctChange(row.value, row.prior) : null,
     };

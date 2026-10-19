@@ -63,6 +63,22 @@ export function latestActualsMonthKey(periods: GlPeriod[], now?: Date) {
   return latest;
 }
 
+/** Honor an explicit FY/month, never past the latest actuals month. */
+export function resolveGlAsOfMonthKey(
+  periods: GlPeriod[],
+  year?: number | null,
+  month?: number | null,
+  now?: Date
+) {
+  const latest = latestActualsMonthKey(periods, now);
+  if (year && month && month >= 1 && month <= 12) {
+    const wanted = year + "-" + pad2(month);
+    if (latest && wanted > latest) return latest;
+    return wanted;
+  }
+  return latest;
+}
+
 function laterMonthKey(a: string, b: string) {
   if (!a) return b;
   if (!b) return a;

@@ -8,10 +8,13 @@ export type BriefSection = {
   bullets: string[];
 };
 
+import type { InternalBriefActor } from "../auth/sessionTenant";
+
 export type BriefContext = {
   request: Request;
   companyTag: string;
   search?: string;
+  salesmanActor: InternalBriefActor;
 };
 
 export type ComposedBrief = {

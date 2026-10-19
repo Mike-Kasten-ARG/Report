@@ -26,7 +26,7 @@ export default function StatementReconBadge({
         (ok
           ? "bg-emerald-950/50 text-emerald-200 border-emerald-800/60"
           : recon.status === "incomplete"
-            ? "bg-slate-800/70 text-slate-200 border-slate-600/60"
+            ? "bg-slate-800/70 text-slate-200 border-slate-600/60 normal-case"
             : "bg-amber-950/50 text-amber-200 border-amber-800/60")
       }
     >

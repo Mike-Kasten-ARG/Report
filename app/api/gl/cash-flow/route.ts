@@ -5,7 +5,8 @@ import { attachCashFlowLineDrills } from "../../../lib/glCashFlowDrill";
 import { statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
-import { requireApiTenantScope } from "../../../lib/tenant-scope";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { resolveStatementPeriodForScope } from "../../../lib/glTenantScope";
 
 export const dynamic = "force-dynamic";
@@ -13,9 +14,9 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenantScope(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const resolved = await resolveStatementPeriodForScope(request, scoped.scope);
+    const resolved = await resolveStatementPeriodForScope(request, scoped.load);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
     // O/I/F map: CODER1_CASH_FLOW_ACTIVITY_MAP is the default. Pass { groupMap } to override.
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
     let layoutName = "Ask Mike Cash Flow";
     let savedLayout = false;
     let next = statement;
-    const tenantId = scoped.scope.mode === "single" && scoped.tenant && scoped.tenant.tenantId;
+    const tenantId = scoped.load.mode === "single" ? scoped.load.primaryId : "";
     if (tenantId) {
       try {
         const layoutId = String(new URL(request.url).searchParams.get("layout") || "").trim();
@@ -43,12 +44,19 @@ export async function GET(request: Request) {
       }
     }
     next = attachCashFlowLineDrills(next, resolved.periods);
+    const aligned = await loadCoaAlignment(
+      scoped.scope,
+      calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear) || null
+    );
     return NextResponse.json(
-      Object.assign({}, next, {
-        layoutName: layoutName,
-        savedLayout: savedLayout,
-        alignmentBanner: resolved.alignmentBanner,
-      })
+      withGlAlign(
+        Object.assign({}, next, {
+          layoutName: layoutName,
+          savedLayout: savedLayout,
+          alignmentBanner: resolved.alignmentBanner,
+        }),
+        aligned.aligned
+      )
     );
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

@@ -83,6 +83,7 @@ test("chrome routes skip the combined Pick-one-tenant gate and Master-without-te
   assert.match(filters, /requireApiTenantScope/);
   assert.match(filters, /masterWithoutTenant/);
   assert.match(filters, /emptyFilters\(\)/);
+  assert.doesNotMatch(filters, /return NextResponse\.json\(payload\)/);
 });
 
 test("requireApiSessionUser allows combined and Master-without-tenant; legacy tenant gate still 400s combined", async function () {

@@ -26,17 +26,19 @@ function sessionOf(tenant: {
   userId: string;
   isMaster: boolean;
   allowedTabs: string[] | null;
+  hasGlAccess?: boolean;
 }): GroupDefaultSession {
   return {
     tenantId: tenant.tenantId,
     userId: tenant.userId,
     isMaster: tenant.isMaster,
     allowedTabs: tenant.allowedTabs,
+    hasGlAccess: tenant.hasGlAccess,
   };
 }
 
-function accessOf(tenant: { isMaster: boolean; allowedTabs: string[] | null }): TabAccess {
-  return { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs };
+function accessOf(tenant: { isMaster: boolean; allowedTabs: string[] | null; hasGlAccess?: boolean }): TabAccess {
+  return { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs, hasGlAccess: tenant.hasGlAccess };
 }
 
 function setupStatus(e: any) {

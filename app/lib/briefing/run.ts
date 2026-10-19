@@ -1,3 +1,4 @@
+import { COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR } from "../auth/sessionTenant";
 import { composeMorningBrief } from "./compose";
 import { mailerConfigured, sendBriefEmail } from "./mailer";
 import {
@@ -93,6 +94,7 @@ export async function runMorningBrief(opts: RunBriefOptions) {
     customBriefEnabled: settings.customBriefEnabled,
     customBriefPromptIds: settings.customBriefPromptIds,
     customBriefUserId: settings.customBriefUserId,
+    salesmanActor: COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
   });
 
   try {
