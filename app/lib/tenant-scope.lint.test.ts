@@ -98,6 +98,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/lib/financial-reporting/load.ts",
   "app/lib/glCashFlow.ts",
   "app/lib/glCashFlowMap.ts",
+  "app/lib/glCashFlowCombined.ts",
   "app/api/gl/alignment/route.ts",
   "app/api/gl/overview/route.ts",
   "app/api/gl/ratios/route.ts",

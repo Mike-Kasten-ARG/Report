@@ -1,5 +1,6 @@
 import { parseFinancialReportScope } from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
+import { fanOutCashFlowStatements, presentCombinedCashFlow } from "./glCashFlowCombined";
 import { listGlBudgetLines, listGlBudgets } from "app/lib/glBudget";
 import {
   resolveStatementPeriod,
@@ -222,9 +223,24 @@ export async function loadStatementPackage(opts: {
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
-  let cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
-  if (cashFlow && cfLayout.layout) {
-    cashFlow = applyCashFlowLayout(cashFlow, cfLayout.layout);
+  let cashFlow: CashFlowStatement | null = null;
+  if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1 && cfYear) {
+    const parts = await fanOutCashFlowStatements({
+      load: opts.load,
+      year: cfYear,
+      month: calendar.month,
+      layout: cfLayout.layout || null,
+      loadPeriods: async function (slice) {
+        const one = await resolveStatementPeriod(opts.request, slice);
+        return scopeFromRequest(opts.request, one.periods).periods;
+      },
+    });
+    cashFlow = parts.length ? presentCombinedCashFlow(parts) : null;
+  } else {
+    cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
+    if (cashFlow && cfLayout.layout) {
+      cashFlow = applyCashFlowLayout(cashFlow, cfLayout.layout);
+    }
   }
   return {
     year: year,

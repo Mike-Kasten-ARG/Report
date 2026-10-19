@@ -1,15 +1,22 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GL_ALIGN_BANNER } from "../lib/glCopy";
 import { useGlQuery } from "../lib/useGlQuery";
 
 export default function GlAlignBanner() {
+  const pathname = usePathname() || "";
   const query = useGlQuery();
   const [banner, setBanner] = useState<string | null>(null);
+  const skipCashFlow = pathname.indexOf("/gl-dash/cash-flow") === 0;
 
   useEffect(
     function () {
+      if (skipCashFlow) {
+        setBanner(null);
+        return;
+      }
       let cancelled = false;
       fetch("/api/gl/alignment" + query.suffix)
         .then(function (res) {
@@ -27,7 +34,7 @@ export default function GlAlignBanner() {
         cancelled = true;
       };
     },
-    [query.suffix]
+    [query.suffix, skipCashFlow]
   );
 
   if (!banner) return null;

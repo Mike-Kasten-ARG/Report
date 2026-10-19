@@ -89,6 +89,8 @@ export type CfUnmappedAccount = {
   heuristicRole: CfRole;
   heuristicSection: CashFlowMapSection;
   note: string;
+  /** Combined fan-out only. Omitted for a single tenant. */
+  tenant?: string;
 };
 
 export type CfTrust = {

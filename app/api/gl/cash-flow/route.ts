@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { buildCashFlowStatement } from "../../../lib/glCashFlow";
 import { attachCashFlowLineDrills } from "../../../lib/glCashFlowDrill";
+import { fanOutCashFlowStatements, presentCombinedCashFlow } from "../../../lib/glCashFlowCombined";
 import { statementCalendarAsOf } from "../../../lib/glStatement/periodAdapter";
 import { applyCashFlowLayout } from "../../../lib/glStatementLayout";
 import { loadActiveStatementLayout, loadStatementLayout } from "../../../lib/glStatement/store";
@@ -20,22 +21,16 @@ export async function GET(request: Request) {
     const resolved = await resolveStatementPeriodForScope(request, scoped.load);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
-    // O/I/F map: CODER1_CASH_FLOW_ACTIVITY_MAP is the default. Pass { groupMap } to override.
-    const statement = year ? buildCashFlowStatement(resolved.periods, year, calendar.month) : null;
-    if (!statement) {
-      return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
-    }
+    const month = calendar.month;
+    const combined = scoped.load.mode === "combined" && scoped.load.tenantIds.length > 1;
     let layoutName = "Ask Mike Cash Flow";
     let savedLayout = false;
     let layoutSource: "default" | "union" | "saved" = "default";
-    let next = statement;
+    let layout = null;
     try {
-      const merged =
-        scoped.load.mode === "combined" && scoped.load.tenantIds.length > 1
-          ? await resolveCombinedStatementLayout({ tenantIds: scoped.load.tenantIds, kind: "cf" })
-          : null;
-      if (merged) {
-        if (merged.layout) next = applyCashFlowLayout(statement, merged.layout);
+      if (combined) {
+        const merged = await resolveCombinedStatementLayout({ tenantIds: scoped.load.tenantIds, kind: "cf" });
+        layout = merged.layout;
         layoutName = merged.layoutName;
         savedLayout = merged.saved;
         layoutSource = merged.source;
@@ -46,12 +41,50 @@ export async function GET(request: Request) {
           ? await loadStatementLayout(tenantId, layoutId)
           : await loadActiveStatementLayout(tenantId, "cf");
         if (saved && saved.kind === "cf") {
-          next = applyCashFlowLayout(statement, saved.definition);
+          layout = saved.definition;
           layoutName = saved.name;
           savedLayout = true;
           layoutSource = "saved";
         }
       }
+    } catch {
+      layout = null;
+    }
+
+    if (combined && year) {
+      const parts = await fanOutCashFlowStatements({
+        load: scoped.load,
+        year: year,
+        month: month,
+        layout: layout,
+        loadPeriods: async function (slice) {
+          const one = await resolveStatementPeriodForScope(request, slice);
+          return one.periods;
+        },
+        finish: function (statement, periods) {
+          return attachCashFlowLineDrills(statement, periods);
+        },
+      });
+      if (!parts.length) {
+        return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
+      }
+      return NextResponse.json(
+        presentCombinedCashFlow(parts, {
+          layoutName: layoutName,
+          savedLayout: savedLayout,
+          layoutSource: layoutSource,
+          alignmentBanner: resolved.alignmentBanner,
+        })
+      );
+    }
+
+    const statement = year ? buildCashFlowStatement(resolved.periods, year, month) : null;
+    if (!statement) {
+      return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
+    }
+    let next = statement;
+    try {
+      if (layout) next = applyCashFlowLayout(statement, layout);
     } catch {
       next = statement;
     }
