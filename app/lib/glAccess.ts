@@ -8,6 +8,7 @@
 
 export const GL_DASH_TAB_ID = "gl-dash";
 export const GL_FORBIDDEN = "Forbidden";
+export const GL_ROLE_DENIED = "Financial statements aren't available for your role.";
 
 export type GlSalesmanByTenant = Record<string, string[] | null>;
 
@@ -112,6 +113,24 @@ export function hasGlAccessFromMemberships(
     if (tag) tags.push(tag);
   }
   return hasGlAccessFromSalesmanByTenant(tags, salesmanByTenant);
+}
+
+/** Sign-in / tenant switch: never throw. Missing scope table hides GL. */
+export async function safeHasGlAccessForSession(opts: {
+  isMaster?: boolean;
+  demo?: boolean;
+  forceDemo?: boolean;
+  tenants: GlMembershipRef[];
+  loadRows: () => Promise<GlScopeRow[]>;
+}): Promise<boolean> {
+  if (opts.isMaster || opts.demo || opts.forceDemo) return true;
+  try {
+    const rows = await opts.loadRows();
+    return hasGlAccessFromMemberships(opts.tenants, rows, opts);
+  } catch (err) {
+    console.error("[auth] GL access lookup failed", err);
+    return false;
+  }
 }
 
 export function sessionHasGlAccess(user: { hasGlAccess?: boolean | null } | null | undefined): boolean {

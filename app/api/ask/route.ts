@@ -58,6 +58,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     let scope = gated.scope;
+    const ownGlAccess = gated.tenant ? gated.tenant.hasGlAccess !== false : undefined;
     try {
       const bodySalesman = parseSalesmanTokens(body && body.salesman);
       if (bodySalesman.length) scope = await applySalesmanSelectionToScope(scope, bodySalesman);
@@ -94,6 +95,7 @@ export async function POST(request: Request) {
       prepContext: body && body.prepContext,
       whyDownContext: body && body.whyDownContext,
       salesmanScope: gated.tenant ? gated.tenant.salesmanScope : querySalesmanScope(scope),
+      hasGlAccess: ownGlAccess,
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

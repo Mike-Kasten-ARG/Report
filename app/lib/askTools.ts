@@ -70,7 +70,7 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
-import { GL_FORBIDDEN, hasGlAccessFromSalesmanByTenant } from "./glAccess";
+import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -111,6 +111,7 @@ export type AskContext = {
   question?: string;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  hasGlAccess?: boolean;
 };
 
 export type AskToolDef = {
@@ -263,14 +264,18 @@ function argText(args: Record<string, unknown>, key: string) {
   return text && text !== "all" ? text : "";
 }
 
-function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefined>) {
+function askSearchParams(
+  ctx: AskContext,
+  extra?: Record<string, string | undefined>,
+  opts?: { omitSalesman?: boolean }
+) {
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
   const year = defaultAskYear(ctx.year);
   if (year) params.set("year", year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
-  const salesman = askSalesmanParam(ctx);
+  const salesman = opts && opts.omitSalesman ? "" : askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
@@ -292,7 +297,8 @@ function nestedActor(ctx: AskContext) {
 }
 
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
-  const qs = askSearchParams(ctx, extra).toString();
+  const omitSalesman = path.indexOf("/api/gl/") === 0;
+  const qs = askSearchParams(ctx, extra, omitSalesman ? { omitSalesman: true } : undefined).toString();
   const pathWithQs = path + (qs ? "?" + qs : "");
   return nestedInternalBriefRequest(ctx.request, pathWithQs, ctx.companyTag, nestedActor(ctx));
 }
@@ -370,12 +376,16 @@ function isAskGlTool(name: string): boolean {
   return name === "get_gl_overview" || name === "get_gl_ratios" || name === "get_gl_cash_flow";
 }
 
-/** Same salesman lock as requireGlRead. No GL numbers for a fully restricted actor. */
-function refuseGl(ctx: AskContext): AskToolResult | null {
+/** Same salesman lock as requireGlRead. Own restriction only — never the sidebar selection. */
+export function refuseGl(ctx: AskContext): AskToolResult | null {
+  if (ctx.hasGlAccess === false) {
+    return { ok: false, status: 403, error: GL_ROLE_DENIED };
+  }
+  if (ctx.hasGlAccess === true) return null;
   const scope = ctx.tenantScope;
   if (!scope) return null;
   if (hasGlAccessFromSalesmanByTenant(scope.tenantTags, scope.salesmanByTenant)) return null;
-  return { ok: false, error: GL_FORBIDDEN };
+  return { ok: false, status: 403, error: GL_ROLE_DENIED };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {

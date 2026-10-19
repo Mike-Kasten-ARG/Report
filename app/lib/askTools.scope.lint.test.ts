@@ -36,6 +36,8 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(tools, /alignmentBanner/, "GL tools forward the combined alignment banner");
   assert.match(tools, /refuseGl/, "Ask GL tools use the shared salesman lock");
   assert.match(tools, /hasGlAccessFromSalesmanByTenant/);
+  assert.match(tools, /omitSalesman/, "Ask inner GL requests drop salesman=");
+  assert.match(tools, /GL_ROLE_DENIED/);
   const cashFlow = readFileSync(join(ROOT, "app/api/gl/cash-flow/route.ts"), "utf8");
   assert.match(cashFlow, /requireGlRead/);
   assert.match(cashFlow, /alignmentBanner/);

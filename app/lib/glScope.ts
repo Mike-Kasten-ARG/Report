@@ -165,12 +165,25 @@ export function applyGlTenantGate(scope: TenantScope): TenantScope | null {
   });
 }
 
+/** GL never splits by salesman. Drop the sidebar param so a selection cannot look like a lock. */
+export function stripSalesmanQuery(request: Request): Request {
+  try {
+    const url = new URL(request.url);
+    if (!url.searchParams.has("salesman")) return request;
+    url.searchParams.delete("salesman");
+    return new Request(url.toString(), request);
+  } catch {
+    return request;
+  }
+}
+
 export async function requireGlRead(
   request: Request
 ): Promise<
   { ok: true; scope: TenantScope; load: GlLoadScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
-  const scoped = await requireApiTenantScope(request);
+  // Own restriction only: ignore an Ask peek already narrowed by ?salesman=.
+  const scoped = await requireApiTenantScope(stripSalesmanQuery(request), { ignorePeek: true });
   if (!scoped.ok) return scoped;
   const gated = applyGlTenantGate(scoped.scope);
   if (!gated) return { ok: false, response: glForbiddenResponse() };
@@ -182,7 +195,7 @@ export async function requireGlWrite(
 ): Promise<
   { ok: true; scope: TenantScope; load: GlLoadScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
-  const scoped = await requireApiTenantScope(request);
+  const scoped = await requireApiTenantScope(stripSalesmanQuery(request), { ignorePeek: true });
   if (!scoped.ok) return scoped;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single;

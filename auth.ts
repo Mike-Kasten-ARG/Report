@@ -20,7 +20,7 @@ import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
 import { masterProductIds } from "./app/lib/auth/productAccess";
 import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 import { loadUserSalesmanScopes, resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
-import { hasGlAccessFromMemberships } from "./app/lib/glAccess";
+import { safeHasGlAccessForSession } from "./app/lib/glAccess";
 import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
 import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
 import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
@@ -61,7 +61,6 @@ async function glAccessForSession(opts: {
   forceDemo: boolean;
   memberships: MembershipTenant[];
 }) {
-  if (opts.isMaster || opts.forceDemo) return true;
   const tenants: { id: string; tag: string }[] = [];
   for (let i = 0; i < opts.memberships.length; i++) {
     tenants.push({
@@ -69,10 +68,13 @@ async function glAccessForSession(opts: {
       tag: opts.memberships[i].tenantCompanyTag,
     });
   }
-  const rows = await loadUserSalesmanScopes(opts.userId);
-  return hasGlAccessFromMemberships(tenants, rows, {
+  return safeHasGlAccessForSession({
     isMaster: opts.isMaster,
     forceDemo: opts.forceDemo,
+    tenants: tenants,
+    loadRows: function () {
+      return loadUserSalesmanScopes(opts.userId);
+    },
   });
 }
 

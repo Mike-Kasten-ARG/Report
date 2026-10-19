@@ -8,12 +8,15 @@ import {
   setSessionAuthForTests,
 } from "./auth/sessionTenant";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
+import { bindRequestTenantScope, resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
 import {
   GL_FORBIDDEN,
+  GL_ROLE_DENIED,
   glAllowedTenants,
   hasGlAccessFromMemberships,
   hasGlAccessFromSalesmanByTenant,
   isGlRestricted,
+  safeHasGlAccessForSession,
   salesmanByTenantForGl,
   sessionHasGlAccess,
 } from "./glAccess";
@@ -26,7 +29,8 @@ import {
 import { homeTiles } from "./nav/home";
 import { canAccessTab, firstAllowedHref, tabAccessFromUser } from "./nav/tabs";
 import { buildTenantScope, PICK_ONE_TENANT, setTenantScopeReadersForTests } from "./tenant-scope";
-import { runAskTool } from "./askTools";
+import { refuseGl, runAskTool } from "./askTools";
+import { askStarterCases, GL_ASK_CHIP } from "./askEval";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -102,9 +106,13 @@ test.afterEach(function () {
   setTenantScopeReadersForTests(null);
   setSessionAuthForTests(null);
   resetRequestSalesmanScopeForTests();
+  resetRequestTenantScopeForTests();
 });
 
-function useSalesmanRows(rows: typeof QA_SALESMAN_ROWS | typeof MIXED_ROWS | []) {
+function useSalesmanRows(
+  rows: typeof QA_SALESMAN_ROWS | typeof MIXED_ROWS | [],
+  extra?: { catalog?: Array<{ slsman: string; name?: string; tenantTag?: string }> }
+) {
   setTenantScopeReadersForTests({
     memberships: async function () {
       return [CPG, BF];
@@ -115,6 +123,12 @@ function useSalesmanRows(rows: typeof QA_SALESMAN_ROWS | typeof MIXED_ROWS | [])
     scopeReadable: async function () {
       return true;
     },
+    salesmanCatalog:
+      extra && extra.catalog
+        ? async function () {
+            return (extra.catalog || []).slice();
+          }
+        : undefined,
   });
 }
 
@@ -336,7 +350,8 @@ test("Ask GL tools refuse a fully restricted user with 403 and no numbers", asyn
   for (let i = 0; i < tools.length; i++) {
     const result = await runAskTool(tools[i], ctx, {});
     assert.equal(result.ok, false, tools[i]);
-    assert.equal(result.error, GL_FORBIDDEN, tools[i]);
+    assert.equal(result.status, 403, tools[i]);
+    assert.equal(result.error, GL_ROLE_DENIED, tools[i]);
     assert.equal(result.data, undefined, tools[i] + " leaked data");
   }
   const mixed = buildTenantScope({
@@ -347,6 +362,161 @@ test("Ask GL tools refuse a fully restricted user with 403 and no numbers", asyn
   const admin = buildTenantScope({ tenants: [CPG, BF], mode: "combined" });
   assert.equal(scopeHasGlAccess(mixed), true);
   assert.equal(scopeHasGlAccess(admin), true);
+  const narrowed = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["14"], bf: ["14"] },
+    mode: "combined",
+  });
+  assert.equal(
+    refuseGl({
+      request: req("/api/ask"),
+      companyTag: "cpg",
+      tenantScope: narrowed,
+      year: "2026",
+      month: "9",
+      salesman: "14",
+      branch: "",
+      hasGlAccess: true,
+    }),
+    null,
+    "admin JWT GL access wins over a sidebar salesman selection"
+  );
+  const roleDenied = refuseGl({
+    request: req("/api/ask"),
+    companyTag: "cpg",
+    year: "2026",
+    month: "9",
+    salesman: "",
+    branch: "",
+    hasGlAccess: false,
+  });
+  assert.ok(roleDenied);
+  assert.equal(roleDenied && roleDenied.ok, false);
+  assert.equal(roleDenied && roleDenied.status, 403);
+  assert.equal(roleDenied && roleDenied.error, GL_ROLE_DENIED);
+});
+
+test("admin / tenant_admin / Master ?salesman=14 still loads combined and single GL", async function () {
+  const catalog = [
+    { slsman: "14", name: "Fourteen", tenantTag: "cpg" },
+    { slsman: "14", name: "Fourteen", tenantTag: "bf" },
+    { slsman: "18", name: "Eighteen", tenantTag: "bf" },
+  ];
+  useSalesmanRows([], { catalog: catalog });
+  setSessionAuthForTests(async function () {
+    return { user: session({ userType: "tenant_admin", slsmanCodes: [], hasGlAccess: true }) };
+  });
+  const combined = await requireGlRead(req("/api/gl/overview", "salesman=14"));
+  assert.equal(combined.ok, true);
+  if (combined.ok) {
+    assert.deepEqual(combined.load.tenantTags, ["bf", "cpg"]);
+    assert.equal(combined.scope.mode, "combined");
+    assert.equal(combined.scope.salesmanByTenant.bf, null);
+    assert.equal(combined.scope.salesmanByTenant.cpg, null);
+  }
+  const single = await requireGlRead(req("/api/gl/statements", "kind=pl&tenant=cpg&salesman=14"));
+  assert.equal(single.ok, true);
+  if (single.ok) {
+    assert.deepEqual(single.load.tenantTags, ["cpg"]);
+  }
+
+  useSalesmanRows(QA_SALESMAN_ROWS, { catalog: catalog });
+  setSessionAuthForTests(async function () {
+    return { user: session({ isMaster: true, userType: "tenant_admin", slsmanCodes: [], hasGlAccess: true }) };
+  });
+  const master = await requireGlRead(req("/api/gl/overview", "salesman=14"));
+  assert.equal(master.ok, true, "Master sidebar salesman must not lock GL");
+  if (master.ok) {
+    assert.ok(master.load.tenantTags.length >= 1);
+    assert.equal(master.scope.salesmanByTenant[master.load.tenantTags[0]], null);
+  }
+});
+
+test("restricted salesman filtering on their own code is still 403", async function () {
+  useSalesmanRows(QA_SALESMAN_ROWS, {
+    catalog: [
+      { slsman: "18", name: "BF Eighteen", tenantTag: "bf" },
+      { slsman: "44", name: "CPG Forty Four", tenantTag: "cpg" },
+    ],
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "salesman",
+        slsmanCodes: ["44"],
+        hasGlAccess: false,
+      }),
+    };
+  });
+  const own = await requireGlRead(req("/api/gl/overview", "salesman=18"));
+  assert.equal(own.ok, false);
+  if (!own.ok) {
+    assert.equal(own.response.status, 403);
+    const body = await own.response.json();
+    assert.equal(body.error, GL_FORBIDDEN);
+  }
+  const cpgOwn = await requireGlRead(req("/api/gl/statements", "kind=pl&tenant=cpg&salesman=44"));
+  assert.equal(cpgOwn.ok, false);
+  if (!cpgOwn.ok) assert.equal(cpgOwn.response.status, 403);
+});
+
+test("Ask peek of a salesman-narrowed admin scope does not lock GL", async function () {
+  useSalesmanRows([]);
+  setSessionAuthForTests(async function () {
+    return { user: session({ userType: "tenant_admin", slsmanCodes: [], hasGlAccess: true }) };
+  });
+  bindRequestTenantScope({
+    scope: buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: ["14"], bf: ["14"] },
+      mode: "combined",
+    }),
+    tenant: null,
+  });
+  const peeked = await requireGlRead(new Request("http://ask.local/api/gl/overview"));
+  assert.equal(peeked.ok, true);
+  if (peeked.ok) {
+    assert.deepEqual(peeked.load.tenantTags, ["bf", "cpg"]);
+    assert.equal(peeked.scope.mode, "combined");
+  }
+});
+
+test("safeHasGlAccessForSession hides GL when the lookup throws", async function () {
+  const hidden = await safeHasGlAccessForSession({
+    tenants: [CPG, BF],
+    loadRows: async function () {
+      throw new Error("user_salesman_scope missing");
+    },
+  });
+  assert.equal(hidden, false);
+  const master = await safeHasGlAccessForSession({
+    isMaster: true,
+    tenants: [CPG, BF],
+    loadRows: async function () {
+      throw new Error("should not run");
+    },
+  });
+  assert.equal(master, true);
+});
+
+test("askStarterCases hides the GL net sales / quick ratio chip without GL access", function () {
+  const open = askStarterCases({ hasGlAccess: true });
+  assert.ok(
+    open.some(function (row) {
+      return row.chip === GL_ASK_CHIP;
+    })
+  );
+  const hidden = askStarterCases({ hasGlAccess: false });
+  assert.equal(
+    hidden.some(function (row) {
+      return row.chip === GL_ASK_CHIP || row.id === "gl-ratio";
+    }),
+    false
+  );
+  assert.equal(hidden.length, open.length - 1);
+  const mike = read("app/components/AskMike.tsx");
+  assert.match(mike, /askStarterCases\(\{ hasGlAccess:/);
+  assert.match(mike, /GL_ROLE_DENIED/);
 });
 
 test("GL nav and home tiles hide for a fully restricted user; mixed still sees GL", function () {
@@ -423,10 +593,19 @@ test("every GL API and Ask GL tool goes through the shared gate", function () {
   const tools = read("app/lib/askTools.ts");
   assert.match(tools, /function refuseGl/);
   assert.match(tools, /hasGlAccessFromSalesmanByTenant/);
+  assert.match(tools, /omitSalesman/);
+  assert.match(tools, /path\.indexOf\("\/api\/gl\/"\) === 0/);
+  assert.match(tools, /GL_ROLE_DENIED/);
   assert.equal((tools.match(/refuseGl\(ctx\)/g) || []).length >= 4, true);
   const scope = read("app/lib/glScope.ts");
   assert.match(scope, /applyGlTenantGate/);
   assert.match(scope, /glAllowedTenants/);
+  assert.match(scope, /stripSalesmanQuery/);
+  assert.match(scope, /ignorePeek: true/);
+  const auth = read("auth.ts");
+  assert.match(auth, /safeHasGlAccessForSession/);
+  const askRoute = read("app/api/ask/route.ts");
+  assert.match(askRoute, /hasGlAccess: ownGlAccess/);
 });
 
 test("PR inventory: every nte_glb reader is listed and GL dash/APIs are gated", function () {
