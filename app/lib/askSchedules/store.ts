@@ -456,6 +456,65 @@ export type ScheduledAskJob = AskSchedule & {
   companyTag: string;
 };
 
+function jobFromRow(row: any): ScheduledAskJob | null {
+  const companyTag = String(row.company_tag || "").trim();
+  const tenantId = String(row.tenant_id || "").trim();
+  if (!isUuid(tenantId) || !companyTag) return null;
+  return {
+    ...rowToSchedule(row),
+    companyTag: companyTag,
+  };
+}
+
+/**
+ * Send-test lookup: owner + schedule id, using the schedule's tenant
+ * (not the clicking user's current session tenant).
+ */
+export async function getOwnedAskScheduleJob(userId: string, id: string): Promise<ScheduledAskJob | null> {
+  if (!isUuid(id)) return null;
+  const owner = requireOwnerId(userId);
+  await ensureAskScheduleSchema();
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      SELECT
+        s.id,
+        s.tenant_id,
+        s.user_id,
+        s.saved_prompt_id,
+        s.cadence,
+        s.send_time,
+        s.tz_name,
+        s.enabled,
+        s.owner_email,
+        s.extra_recipients,
+        s.last_sent_at,
+        s.last_sent_local_date,
+        s.last_error,
+        s.created_at,
+        s.updated_at,
+        p.name AS prompt_name,
+        p.prompt,
+        p.mode,
+        t.company_tag
+      FROM public.ask_mike_schedules s
+      INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
+      INNER JOIN public.tenants t ON t.id = s.tenant_id
+      WHERE s.id = ${id}::uuid
+        AND s.user_id = ${owner}
+        AND p.tenant_id = s.tenant_id
+        AND p.user_id = s.user_id
+      LIMIT 1
+    `;
+    return rows && rows[0] ? jobFromRow(rows[0]) : null;
+  } catch (e: any) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      throw new Error(askScheduleDbSetupError(e));
+    }
+    throw e;
+  }
+}
+
 export async function listEnabledAskScheduleJobs(): Promise<ScheduledAskJob[]> {
   await ensureAskScheduleSchema();
   const sql = getSql();
@@ -491,14 +550,8 @@ export async function listEnabledAskScheduleJobs(): Promise<ScheduledAskJob[]> {
     `;
     const out: ScheduledAskJob[] = [];
     for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const companyTag = String(row.company_tag || "").trim();
-      const tenantId = String(row.tenant_id || "").trim();
-      if (!isUuid(tenantId) || !companyTag) continue;
-      out.push({
-        ...rowToSchedule(row),
-        companyTag: companyTag,
-      });
+      const job = jobFromRow(rows[i]);
+      if (job) out.push(job);
     }
     return out;
   } catch (e: any) {

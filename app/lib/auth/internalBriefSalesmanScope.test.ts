@@ -12,11 +12,15 @@ import { resetRequestSalesmanScopeForTests } from "./salesmanRequestScope";
 import {
   COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR,
   FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  INTERNAL_BRIEF_COMPANY_TAG_HEADER,
   INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER,
+  INTERNAL_BRIEF_SECRET_HEADER,
   encodeInternalBriefSalesmanScope,
   internalBriefActorForOwner,
+  internalBriefActorFromScope,
   internalBriefActorFromSession,
   internalBriefRequest,
+  nestedInternalBriefRequest,
   parseInternalBriefSalesmanScopeHeader,
   requireApiTenant,
   requireApiTenantTab,
@@ -155,6 +159,40 @@ test("internalBriefActorForOwner fails closed when user or tenant is missing", a
   assert.deepEqual(await internalBriefActorForOwner({ userId: "u1", tenantId: "" }), FAIL_CLOSED_INTERNAL_BRIEF_ACTOR);
 });
 
+test("internalBriefActorFromScope never upgrades to company-level / isMaster by default", function () {
+  assert.deepEqual(internalBriefActorFromScope(null), FAIL_CLOSED_INTERNAL_BRIEF_ACTOR);
+  assert.deepEqual(
+    internalBriefActorFromScope({ mode: "forced", userType: "salesman", assignedCodes: ["CT", "H"] }),
+    { kind: "user", userType: "salesman", slsmanCodes: ["CT", "H"] }
+  );
+  const master = internalBriefActorFromScope({ mode: "unrestricted", userType: "master", assignedCodes: [] });
+  assert.equal(master.kind, "user");
+  assert.equal(master.isMaster, true);
+  assert.notEqual(master.kind, "company");
+});
+
+test("nestedInternalBriefRequest stays internal only when the parent is already verified", function () {
+  const actor = internalBriefActorFromSession(SALESMAN_JWT);
+  const parent = internalBriefRequest(new Request("http://cron.local/api/cron/ask-schedules"), "/api/ask", "yb", actor);
+  const nested = nestedInternalBriefRequest(parent, "/api/kpis?year=2024", "acme", actor);
+  assert.equal(new URL(nested.url).hostname, "briefing.internal");
+  assert.equal(nested.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER), "acme");
+  const nestedActor = parseInternalBriefSalesmanScopeHeader(nested.headers.get(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER));
+  assert.equal(nestedActor && nestedActor.kind, "user");
+  assert.deepEqual(nestedActor && nestedActor.slsmanCodes, ["CT", "H"]);
+
+  const userParent = new Request("http://local.test/api/ask", {
+    headers: {
+      [INTERNAL_BRIEF_COMPANY_TAG_HEADER]: "yb",
+      [INTERNAL_BRIEF_SECRET_HEADER]: "smuggled-secret",
+      [INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER]: encodeInternalBriefSalesmanScope(COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR) || "",
+    },
+  });
+  const notPromoted = nestedInternalBriefRequest(userParent, "/api/kpis", "yb", actor);
+  assert.equal(new URL(notPromoted.url).hostname, "ask.local");
+  assert.equal(notPromoted.headers.get(INTERNAL_BRIEF_SECRET_HEADER), null);
+});
+
 test("every internalBriefRequest caller carries salesman actor (user vs company-level)", function () {
   const root = process.cwd();
   function src(rel: string) {
@@ -183,9 +221,24 @@ test("every internalBriefRequest caller carries salesman actor (user vs company-
   assert.match(askSend, /salesmanScope: scoped\.salesmanScope/);
   assert.match(askSend, /internalBriefActorForOwner/);
   assert.match(askSend, /requireApiTenant\(toolRequest\)/);
+  assert.match(askSend, /getOwnedAskScheduleJob\(opts\.userId, opts\.scheduleId\)/);
+  assert.match(askSend, /internalBriefActorForOwner\(\{ userId: job\.userId, tenantId: job\.tenantId \}\)/);
+  assert.match(askSend, /if \(!asked\.ok\)/);
 
   const askTest = src("app/api/ask/schedules/[id]/send-test/route.ts");
-  assert.match(askTest, /internalBriefActorFromSession\(scoped\.tenant\)/);
+  assert.doesNotMatch(askTest, /internalBriefActorFromSession/);
+  assert.doesNotMatch(askTest, /tenantCompanyTag/);
+  assert.match(askTest, /sendTestAskScheduleMail\(\{/);
+  assert.match(askTest, /userId: scoped\.tenant\.userId/);
+
+  const askTools = src("app/lib/askTools.ts");
+  assert.match(askTools, /nestedInternalBriefRequest\(ctx\.request, pathWithQs, ctx\.companyTag, nestedActor\(ctx\)\)/);
+  assert.match(askTools, /isAskToolAuthDenied/);
+  assert.match(askTools, /status: res\.status/);
+
+  const askRun = src("app/lib/ask/run.ts");
+  assert.match(askRun, /isAskToolAuthDenied\(rawResult\)/);
+  assert.match(askRun, /ok: false/);
 
   const reportRender = src("app/lib/reports/render.ts");
   assert.match(reportRender, /internalBriefRequest\(/);

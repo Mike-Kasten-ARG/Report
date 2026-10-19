@@ -49,6 +49,14 @@ export class TenantAuthError extends Error {
 
 export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
 export const INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER = "x-mcubed-salesman-scope";
+/** Same header PR #404 verifies with timingSafeEqual; strip it on non-internal nested GETs. */
+export const INTERNAL_BRIEF_SECRET_HEADER = "x-mcubed-internal-secret";
+
+export function headersWithoutInternalBriefSecret(headers: Headers): Headers {
+  const next = new Headers(headers);
+  next.delete(INTERNAL_BRIEF_SECRET_HEADER);
+  return next;
+}
 
 /**
  * Actor carried on briefing.internal requests. `company` is unrestricted
@@ -84,6 +92,50 @@ export function internalBriefActorFromSession(user: {
     userType: String(user.userType || "tenant_admin"),
     slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
   };
+}
+
+/** Nested handlers: never upgrade to company-level / isMaster unless the parent already was. */
+export function internalBriefActorFromScope(scope: SalesmanScope | null | undefined): InternalBriefActor {
+  if (!scope) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  if (scope.mode === "forced") {
+    return {
+      kind: "user",
+      userType: "salesman",
+      slsmanCodes: uniqueSlsmanCodes(scope.assignedCodes),
+    };
+  }
+  return {
+    kind: "user",
+    isMaster: scope.userType === "master",
+    forceDemo: scope.userType === "demo",
+    userType: scope.userType === "salesman" ? "salesman" : "tenant_admin",
+    slsmanCodes: [],
+  };
+}
+
+export function readInternalBriefActor(request: Request): InternalBriefActor | null {
+  return parseInternalBriefSalesmanScopeHeader(request.headers.get(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER));
+}
+
+/**
+ * Nested GET for Ask/report tools. Only stays on briefing.internal when the
+ * parent is already a verified internal request (same check requireApiTenant
+ * uses). Never promotes a user/session request. Re-applies companyTag + actor
+ * via internalBriefRequest so PR #404's secret header rebases in one place.
+ */
+export function nestedInternalBriefRequest(
+  request: Request,
+  path: string,
+  companyTag: string | null | undefined,
+  actor: InternalBriefActor | null
+): Request {
+  if (!isInternalBriefRequest(request)) {
+    return new Request("http://ask.local" + path, {
+      headers: headersWithoutInternalBriefSecret(request.headers),
+      method: "GET",
+    });
+  }
+  return internalBriefRequest(request, path, String(companyTag || "").trim(), actor);
 }
 
 function actorBindUser(actor: InternalBriefActor): {
@@ -133,10 +185,6 @@ export function parseInternalBriefSalesmanScopeHeader(value: string | null): Int
   } catch {
     return null;
   }
-}
-
-function readInternalBriefActor(request: Request): InternalBriefActor | null {
-  return parseInternalBriefSalesmanScopeHeader(request.headers.get(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER));
 }
 
 /**

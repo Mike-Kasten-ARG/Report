@@ -12,7 +12,7 @@ import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { isAskScheduleDue, mergeRecipients } from "./normalize";
 import {
-  getAskSchedule,
+  getOwnedAskScheduleJob,
   listEnabledAskScheduleJobs,
   recordAskScheduleSend,
   type ScheduledAskJob,
@@ -309,22 +309,19 @@ export async function sendAskScheduleMail(opts: {
 
 export async function sendTestAskScheduleMail(opts: {
   request: Request;
-  tenantId: string;
-  companyTag: string;
   scheduleId: string;
   userId: string;
   ownerUsername?: string | null;
-  salesmanActor?: InternalBriefActor | null;
 }) {
-  const schedule = await getAskSchedule(opts.tenantId, opts.userId, opts.scheduleId);
-  if (!schedule) return { ok: false as const, status: 404 as const, error: "Schedule not found" };
+  const job = await getOwnedAskScheduleJob(opts.userId, opts.scheduleId);
+  if (!job) return { ok: false as const, status: 404 as const, error: "Schedule not found" };
   const result = await sendAskScheduleMail({
     request: opts.request,
-    job: { ...schedule, companyTag: opts.companyTag },
+    job: job,
     ownerUsername: opts.ownerUsername || null,
     force: true,
     isTest: true,
-    salesmanActor: opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+    salesmanActor: await internalBriefActorForOwner({ userId: job.userId, tenantId: job.tenantId }),
   });
   return { ok: true as const, result: result };
 }

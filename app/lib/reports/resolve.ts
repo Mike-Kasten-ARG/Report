@@ -1,5 +1,10 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
-import { isInternalBriefRequest } from "../auth/sessionTenant";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorFromScope,
+  nestedInternalBriefRequest,
+  readInternalBriefActor,
+} from "../auth/sessionTenant";
 import type { AskContext } from "../askTools";
 import { runAskTool } from "../askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
@@ -83,15 +88,8 @@ async function loadMikeSays(ctx: AskContext): Promise<string> {
     if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
     const qs = params.toString();
     const overviewPath = "/api/executive-overview" + (qs ? "?" + qs : "");
-    const req = isInternalBriefRequest(ctx.request)
-      ? new Request("http://briefing.internal" + overviewPath, {
-          headers: ctx.request.headers,
-          method: "GET",
-        })
-      : new Request("http://ask.local" + overviewPath, {
-          headers: ctx.request.headers,
-          method: "GET",
-        });
+    const actor = readInternalBriefActor(ctx.request) || internalBriefActorFromScope(ctx.salesmanScope) || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+    const req = nestedInternalBriefRequest(ctx.request, overviewPath, ctx.companyTag, actor);
     const res = await getExecutiveOverview(req);
     const data = await res.json();
     if (!res.ok || (data && data.error)) return "";

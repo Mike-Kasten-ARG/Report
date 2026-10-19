@@ -34,7 +34,12 @@ import { runPredictions } from "./predictive/run";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
-import { isInternalBriefRequest } from "./auth/sessionTenant";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorFromScope,
+  nestedInternalBriefRequest,
+  readInternalBriefActor,
+} from "./auth/sessionTenant";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { decodeSkuParam } from "./demo/skuAlias";
@@ -54,10 +59,18 @@ export type AskNextStep = { label: string; href: string };
 export type AskToolResult = {
   ok: boolean;
   error?: string;
+  status?: number;
   data?: any;
   sources?: AskSource[];
   nextSteps?: AskNextStep[];
 };
+
+export function isAskToolAuthDenied(result: { ok: boolean; status?: number; error?: string }): boolean {
+  if (result.ok) return false;
+  if (result.status === 401 || result.status === 403) return true;
+  const err = String(result.error || "").trim().toLowerCase();
+  return err === "unauthorized" || err === "forbidden";
+}
 
 export type AskContext = {
   request: Request;
@@ -204,19 +217,14 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   return params;
 }
 
+function nestedActor(ctx: AskContext) {
+  return readInternalBriefActor(ctx.request) || internalBriefActorFromScope(ctx.salesmanScope) || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+}
+
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
   const qs = askSearchParams(ctx, extra).toString();
   const pathWithQs = path + (qs ? "?" + qs : "");
-  if (isInternalBriefRequest(ctx.request)) {
-    return new Request("http://briefing.internal" + pathWithQs, {
-      headers: ctx.request.headers,
-      method: "GET",
-    });
-  }
-  return new Request("http://ask.local" + pathWithQs, {
-    headers: ctx.request.headers,
-    method: "GET",
-  });
+  return nestedInternalBriefRequest(ctx.request, pathWithQs, ctx.companyTag, nestedActor(ctx));
 }
 
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
@@ -258,7 +266,11 @@ async function callGet(
     const res = await handler(askRequest(ctx, path, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: String((data && data.error) || "Request failed") };
+      return {
+        ok: false,
+        status: res.status,
+        error: String((data && data.error) || "Request failed"),
+      };
     }
     return { ok: true, data: data };
   } catch (e: any) {
