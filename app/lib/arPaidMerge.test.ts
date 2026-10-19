@@ -78,6 +78,19 @@ test("combined opposite-signed GL 01 equals abs of the signed sum and a single c
   assert.equal(fromOneQuery.adjustments[0].value, 5784.92);
   assert.deepEqual(combined.adjustments, fromOneQuery.adjustments);
   assert.notEqual(combined.adjustments[0].value, 5884.61 + 99.69);
+  const decimals = String(combined.adjustments[0].value).split(".")[1] || "";
+  assert.ok(decimals.length <= 2, combined.adjustments[0].value);
+
+  const noisy = presentArPaid(
+    mergeArPaidSlices([
+      slice("cpg", 1, 1, 1, { adjustments: [{ label: "01", value: -100.11 }] }),
+      slice("bf", 1, 1, 1, { adjustments: [{ label: "01", value: 4461.52 }] }),
+    ]),
+    true
+  );
+  assert.equal(noisy.adjustments[0].value, 4361.41);
+  const noisyDecimals = String(noisy.adjustments[0].value).split(".")[1] || "";
+  assert.ok(noisyDecimals.length <= 2, noisy.adjustments[0].value);
 });
 
 test("combined KPIs and adjustments equal the sum of single-tenant slices", function () {
@@ -148,7 +161,7 @@ test("combined KPIs and adjustments equal the sum of single-tenant slices", func
   const expectedPresented: Record<string, number> = {};
   const labels = Object.keys(signedByLabel);
   for (let i = 0; i < labels.length; i++) {
-    expectedPresented[labels[i]] = Math.abs(signedByLabel[labels[i]]);
+    expectedPresented[labels[i]] = Math.abs(Math.round(signedByLabel[labels[i]] * 100) / 100);
   }
   assert.deepEqual(presentedByLabel, expectedPresented);
   assert.equal(presentedByLabel["01"], 5784.92);

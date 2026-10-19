@@ -142,10 +142,14 @@ export function mergeArPaidSlices(parts: ArPaidSlice[]): ArPaidSlice {
   };
 }
 
+function roundCents(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
 function presentAdjustments(rows: { label: string; value: number }[]) {
   return rows
     .map(function (row) {
-      return { label: row.label, value: Math.abs(row.value) };
+      return { label: row.label, value: Math.abs(roundCents(row.value)) };
     })
     .filter(function (row) {
       return row.value > 0;
