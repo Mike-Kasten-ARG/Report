@@ -1,6 +1,6 @@
 import { parseYearMonth } from "./db";
 import type { SalesmanScope } from "./auth/salesmanFilter";
-import { splitTenantQualifiedFilter } from "./openOrderCombinedFilters";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 
 function emptyToNull(value: string | null) {
   const text = (value || "").trim();

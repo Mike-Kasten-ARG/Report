@@ -1,6 +1,7 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery } from "./openOrderQuery";
+import { taggedFilterCaption } from "./tenantQualifiedFilter";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { DEMO_UNKNOWN_CUSTOMER, isDemoCustomerFilterAlias } from "./demo/customerFilterAlias";
 import { resolveDemoOpenOrderQuery } from "./demo/resolveIdentityFilter";
@@ -67,10 +68,15 @@ export async function loadOpenOrderDrilldown(
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
+  const branchTenant = q.branchTenant;
   const warehouse = q.warehouse;
+  const warehouseTenant = q.warehouseTenant;
   const writer = q.writer;
+  const writerTenant = q.writerTenant;
   const customer = q.customer;
+  const customerTenant = q.customerTenant;
   const shpvia = q.shpvia;
+  const shpviaTenant = q.shpviaTenant;
   const state = q.state;
   const statusFilter = dash === "quotes" ? quoteStatus : q.status;
   const ageFilter = q.age;
@@ -78,9 +84,12 @@ export async function loadOpenOrderDrilldown(
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
   if (salesman) filters.push(`Salesman: ${salesman}`);
-  if (branch) filters.push(`Branch: ${branch}`);
-  if (warehouse) filters.push(`Warehouse: ${warehouse}`);
-  if (writer) filters.push(`Writer: ${writer}`);
+  const branchCaption = taggedFilterCaption("Branch", branch, branchTenant);
+  if (branchCaption) filters.push(branchCaption);
+  const warehouseCaption = taggedFilterCaption("Warehouse", warehouse, warehouseTenant);
+  if (warehouseCaption) filters.push(warehouseCaption);
+  const writerCaption = taggedFilterCaption("Writer", writer, writerTenant);
+  if (writerCaption) filters.push(writerCaption);
   if (customer) {
     const customerLabel =
       customer === DEMO_UNKNOWN_CUSTOMER
@@ -88,9 +97,11 @@ export async function loadOpenOrderDrilldown(
           ? incomingCustomer
           : null
         : displayFilterLabel(incomingCustomer, customer);
-    if (customerLabel) filters.push(`Customer: ${customerLabel}`);
+    const customerCaption = taggedFilterCaption("Customer", customerLabel, customerTenant);
+    if (customerCaption) filters.push(customerCaption);
   }
-  if (shpvia) filters.push(`Ship via: ${shpvia}`);
+  const shpviaCaption = taggedFilterCaption("Ship via", shpvia, shpviaTenant);
+  if (shpviaCaption) filters.push(shpviaCaption);
   if (state) filters.push(`State: ${state}`);
   if (statusFilter) filters.push(`Status: ${statusFilter}`);
   if (ageFilter) filters.push(`Age: ${ageFilter}`);
@@ -142,15 +153,44 @@ export async function loadOpenOrderDrilldown(
             AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-            AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-            AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+            AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+            AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+            AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
             AND (
               ${customer}::text IS NULL
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              OR (
+                (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+                AND (
+                  LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                  OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+                )
+              )
             )
-            AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+            AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
         ),
         computed AS (
@@ -334,15 +374,44 @@ export async function loadOpenOrderDrilldown(
             AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         )
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-          AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-          AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+          AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+          AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+          AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
           AND (
             ${customer}::text IS NULL
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-            OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+            OR (
+              (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+              AND (
+                LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                OR LOWER(COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              )
+            )
           )
-          AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+          AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
           AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
       ),
       computed AS (
@@ -519,15 +588,44 @@ export async function loadOpenOrderDrilldown(
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-            AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-            AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+            AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+            AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+            AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
             AND (
               ${customer}::text IS NULL
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              OR (
+                (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+                AND (
+                  LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                  OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+                )
+              )
             )
-            AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+            AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
         ),
         computed AS (
           SELECT
@@ -644,15 +742,44 @@ export async function loadOpenOrderDrilldown(
             END
           ) BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-            AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-            AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-            AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+            AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+            AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+            AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
             AND (
               ${customer}::text IS NULL
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+              OR (
+                (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+                AND (
+                  LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+                  OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+                )
+              )
             )
-            AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+            AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
         ),
         computed AS (
           SELECT
@@ -814,15 +941,44 @@ export async function loadOpenOrderDrilldown(
         END
       ) BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
-        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
-        AND (${warehouse}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse}))
-        AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer}))
+        AND (
+              ${branch}::text IS NULL
+              OR (
+                (${branchTenant}::text = '' OR TRIM(h.tenant_id::text) = ${branchTenant})
+                AND COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch}
+              )
+            )
+        AND (
+              ${warehouse}::text IS NULL
+              OR (
+                (${warehouseTenant}::text = '' OR TRIM(h.tenant_id::text) = ${warehouseTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown')) = LOWER(${warehouse})
+              )
+            )
+        AND (
+              ${writer}::text IS NULL
+              OR (
+                (${writerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${writerTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.writer), ''), 'Unknown')) = LOWER(${writer})
+              )
+            )
         AND (
           ${customer}::text IS NULL
-          OR LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
-          OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+          OR (
+            (${customerTenant}::text = '' OR TRIM(h.tenant_id::text) = ${customerTenant})
+            AND (
+              LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), '')) = LOWER(${customer})
+              OR LOWER(COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), 'Unknown')) = LOWER(${customer})
+            )
+          )
         )
-        AND (${shpvia}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia}))
+        AND (
+              ${shpvia}::text IS NULL
+              OR (
+                (${shpviaTenant}::text = '' OR TRIM(h.tenant_id::text) = ${shpviaTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
+              )
+            )
     ),
     computed AS (
       SELECT

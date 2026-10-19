@@ -109,9 +109,162 @@ function tagsFromValues(values: unknown[]): string[] {
   return [];
 }
 
-function rowsForSql(sqlText: string, values: unknown[]) {
+function boundSql(call: { strings: string[]; values: unknown[] }) {
+  let out = "";
+  for (let i = 0; i < call.strings.length; i++) {
+    out += call.strings[i];
+    if (i < call.values.length) out += JSON.stringify(call.values[i]);
+  }
+  return out;
+}
+
+function writerFilterFromCall(strings: string[], values: unknown[]) {
+  let writer: string | null = null;
+  let writerTenant = "";
+  for (let i = 0; i < strings.length; i++) {
+    if (strings[i].indexOf("NULLIF(TRIM(h.writer)") < 0) continue;
+    if (strings[i].indexOf("= LOWER(") < 0) continue;
+    writer = values[i] == null ? null : String(values[i]);
+    writerTenant = i > 0 && values[i - 1] != null ? String(values[i - 1]) : "";
+    break;
+  }
+  return { writer: writer, writerTenant: writerTenant };
+}
+
+function drillOrderRows(tags: string[], writer: string | null, writerTenant: string) {
+  const all = [
+    {
+      order_num: "431323",
+      tenant_tag: "cpg",
+      writer: "DG",
+      customer: "MOONLITE BAR-B-Q INN",
+      cust_num: "0141510",
+      salesman: "14",
+      branch: "01",
+      warehouse: "01",
+      shpvia: "T11",
+      state: "KY",
+      status: "Back Order",
+      age_bucket: "0-30",
+      sales: 0,
+      order_amt: 0,
+      gp: -200,
+      ord_date: "2026-10-05",
+    },
+    {
+      order_num: "430987",
+      tenant_tag: "cpg",
+      writer: "DG",
+      customer: "MOONLITE BAR-B-Q INN",
+      cust_num: "0141510",
+      salesman: "14",
+      branch: "01",
+      warehouse: "01",
+      shpvia: "T11",
+      state: "KY",
+      status: "Shippable",
+      age_bucket: "0-30",
+      sales: 541.42,
+      order_amt: 541.42,
+      gp: 178.05,
+      ord_date: "2026-09-29",
+    },
+    {
+      order_num: "430453",
+      tenant_tag: "cpg",
+      writer: "DG",
+      customer: "SENIOR COMMUNITY CENTER",
+      cust_num: "0141980",
+      salesman: "14",
+      branch: "01",
+      warehouse: "01",
+      shpvia: "T11",
+      state: "KY",
+      status: "Back Order",
+      age_bucket: "0-30",
+      sales: 318.3,
+      order_amt: 318.3,
+      gp: 95.49,
+      ord_date: "2026-09-21",
+    },
+    {
+      order_num: "635693",
+      tenant_tag: "bf",
+      writer: "DG",
+      customer: "Owensboro Board of Education",
+      cust_num: "0001677",
+      salesman: "14",
+      branch: "01",
+      warehouse: "01",
+      shpvia: "T10",
+      state: "KY",
+      status: "Shippable",
+      age_bucket: "0-30",
+      sales: 48.22,
+      order_amt: 48.22,
+      gp: 16.68,
+      ord_date: "2026-09-28",
+    },
+  ];
+  const out = [];
+  for (let i = 0; i < all.length; i++) {
+    const row = all[i];
+    if (tags.indexOf(row.tenant_tag) < 0) continue;
+    if (writer && row.writer.toLowerCase() !== writer.toLowerCase()) continue;
+    if (writerTenant && row.tenant_tag !== writerTenant) continue;
+    out.push(row);
+  }
+  let sales = 0;
+  let gp = 0;
+  for (let i = 0; i < out.length; i++) {
+    sales += Number(out[i].sales);
+    gp += Number(out[i].gp);
+  }
+  return out.map(function (row) {
+    return Object.assign({}, row, {
+      total_rows: out.length,
+      total_sales: sales,
+      total_gp: gp,
+    });
+  });
+}
+
+function drillQuoteRows(tags: string[], writer: string | null, writerTenant: string) {
+  const orders = drillOrderRows(tags, writer, writerTenant);
+  return orders.map(function (row) {
+    return {
+      quote_num: row.order_num,
+      tenant_tag: row.tenant_tag,
+      quote_date: row.ord_date,
+      exp_date: "2027-01-01",
+      customer: row.customer,
+      cust_num: row.cust_num,
+      salesman: row.salesman,
+      branch: row.branch,
+      warehouse: row.warehouse,
+      writer: row.writer,
+      shpvia: row.shpvia,
+      status: "Open",
+      days_left: 90,
+      sales: row.sales,
+      gp: row.gp,
+      total_rows: row.total_rows,
+      total_sales: row.total_sales,
+      total_gp: row.total_gp,
+    };
+  });
+}
+
+function rowsForSql(sqlText: string, values: unknown[], strings?: string[]) {
   const tags = tagsFromValues(values);
   const use = tags.length ? tags : ["cpg"];
+  const writerFilter = writerFilterFromCall(strings || [], values);
+  if (/nte_so_h/.test(sqlText) && /age_bucket/.test(sqlText) && /total_rows/.test(sqlText)) {
+    return drillOrderRows(use, writerFilter.writer, writerFilter.writerTenant);
+  }
+  if (/nte_quotes_h/.test(sqlText) && /days_left/.test(sqlText) && /total_rows/.test(sqlText)) {
+    return drillQuoteRows(use, writerFilter.writer, writerFilter.writerTenant);
+  }
   if (/nte_so_h/.test(sqlText) && /kind/.test(sqlText)) {
     let orders = 0;
     const rows: Record<string, unknown>[] = [];
@@ -207,7 +360,7 @@ function createWaveSql(calls: SqlCall[]) {
     }
     const parts = Array.from(strings);
     calls.push({ strings: parts, values: values });
-    return Promise.resolve(rowsForSql(parts.join(""), values));
+    return Promise.resolve(rowsForSql(parts.join(""), values, parts));
   }
   (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
     return Promise.resolve(fn(sql));
@@ -243,6 +396,8 @@ const handlers: {
   openOrders?: Handler;
   quotes?: Handler;
   quoteCustomers?: Handler;
+  drilldown?: Handler;
+  exportDrill?: Handler;
 } = {};
 
 before(async function () {
@@ -250,9 +405,13 @@ before(async function () {
   const openOrders = await import("./open-orders/route.ts");
   const quotes = await import("./quotes/route.ts");
   const quoteCustomers = await import("./quotes/customers/route.ts");
+  const drilldown = await import("./drilldown/route.ts");
+  const exportDrill = await import("./drilldown/export/route.ts");
   handlers.openOrders = openOrders.GET as Handler;
   handlers.quotes = quotes.GET as Handler;
   handlers.quoteCustomers = quoteCustomers.GET as Handler;
+  handlers.drilldown = drilldown.GET as Handler;
+  handlers.exportDrill = exportDrill.GET as Handler;
 });
 
 afterEach(function () {
@@ -403,15 +562,6 @@ test("quotes/customers groups by tenant+cust and stamps tenant in combined", asy
   assert.equal(one[0].tenant, undefined);
 });
 
-function boundSql(call: SqlCall) {
-  let out = "";
-  for (let i = 0; i < call.strings.length; i++) {
-    out += call.strings[i];
-    if (i < call.values.length) out += JSON.stringify(call.values[i]);
-  }
-  return out;
-}
-
 test("combined open-orders catalogs are tenant-qualified objects; single stays string[]", async function () {
   useSession(combinedUser());
   const all = await invoke("openOrders", routeRequest("/api/open-orders"));
@@ -508,3 +658,87 @@ test(
     assert.equal(customers.status, 200, JSON.stringify(customers.body));
   }
 );
+
+test("combined drilldown writer=bf:DG returns only BF rows and captions Writer: BF · DG", async function () {
+  useSession(combinedUser());
+  const res = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=orders&metric=openOrders&writer=bf%3ADG")
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(String(res.body.subtitle || "").indexOf("Writer: BF · DG") >= 0, true, String(res.body.subtitle));
+  const rows = Array.isArray(res.body.rows) ? res.body.rows : [];
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  assert.equal(String(rows[0].orderNum), "635693");
+  assert.equal(String(rows[0].tenant), "bf");
+  assert.equal(Number(res.body.totals.rows), 1);
+  const fact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /nte_so_h/.test(text) && /age_bucket/.test(text);
+  });
+  assert.ok(fact);
+  const bound = boundSql(fact!);
+  assert.match(bound, /"bf"::text = '' OR TRIM\(h\.tenant_id::text\) = "bf"/);
+  assert.match(bound, /LOWER\(COALESCE\(NULLIF\(TRIM\(h\.writer\), ''\), 'Unknown'\)\) = LOWER\("DG"\)/);
+
+  const quotes = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=quotes&metric=quoted&writer=bf%3ADG")
+  );
+  assert.equal(quotes.status, 200, JSON.stringify(quotes.body));
+  assert.equal(String(quotes.body.subtitle || "").indexOf("Writer: BF · DG") >= 0, true, String(quotes.body.subtitle));
+  const quoteRows = Array.isArray(quotes.body.rows) ? quotes.body.rows : [];
+  assert.equal(quoteRows.length, 1, JSON.stringify(quoteRows));
+  assert.equal(String(quoteRows[0].tenant), "bf");
+});
+
+test("combined drilldown export writer=bf:DG matches the BF-only drill", async function () {
+  useSession(combinedUser());
+  const drill = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=orders&metric=openOrders&writer=bf%3ADG")
+  );
+  const exported = await invoke(
+    "exportDrill",
+    routeRequest("/api/drilldown/export", "dash=orders&metric=openOrders&writer=bf%3ADG&format=csv")
+  );
+  assert.equal(exported.status, 200, String(exported.body).slice(0, 400));
+  const csv = String(exported.body);
+  assert.match(csv, /635693/);
+  assert.doesNotMatch(csv, /431323/);
+  assert.doesNotMatch(csv, /430987/);
+  assert.doesNotMatch(csv, /430453/);
+  const fact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /nte_so_h/.test(text) && /age_bucket/.test(text);
+  });
+  assert.ok(fact);
+  assert.match(boundSql(fact!), /"bf"::text = '' OR TRIM\(h\.tenant_id::text\) = "bf"/);
+  assert.equal(Number(drill.body.totals.rows), 1);
+});
+
+test("single-tenant drilldown writer=DG stays unprefixed and omits tenant on rows", async function () {
+  useSession(
+    combinedUser({
+      tenantSelection: CPG_ID,
+      allowedTenantIds: [CPG_ID],
+    })
+  );
+  const res = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=orders&metric=openOrders&writer=DG&tenant=cpg")
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(String(res.body.subtitle || ""), "Writer: DG");
+  const rows = Array.isArray(res.body.rows) ? res.body.rows : [];
+  assert.ok(rows.length >= 1, JSON.stringify(rows));
+  assert.equal(rows[0].tenant, undefined);
+  const fact = sqlCalls.find(function (call) {
+    const text = call.strings.join("");
+    return /nte_so_h/.test(text) && /age_bucket/.test(text);
+  });
+  assert.ok(fact);
+  const bound = boundSql(fact!);
+  assert.match(bound, /""::text = '' OR TRIM\(h\.tenant_id::text\) = ""/);
+  assert.match(bound, /LOWER\(COALESCE\(NULLIF\(TRIM\(h\.writer\), ''\), 'Unknown'\)\) = LOWER\("DG"\)/);
+});

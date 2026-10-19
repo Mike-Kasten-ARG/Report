@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 import { TenantAuthError } from "./auth/sessionTenant";
 import { isSalesmanScopeUnavailableError } from "./auth/userSalesmanScope";
 import { combinedChartLabel } from "./combinedChartLabel";
+export { splitTenantQualifiedFilter, taggedFilterCaption, stampImpliedFilterTenant } from "./tenantQualifiedFilter";
 
 export const OPEN_ORDERS_FAILED = "Failed to load open orders";
 export const QUOTES_FAILED = "Failed to load quotes";
@@ -22,26 +23,6 @@ export type FilterCatalogItem = {
 };
 
 export type FilterCatalog = string[] | FilterCatalogItem[];
-
-export function splitTenantQualifiedFilter(
-  raw: string | null | undefined
-): { value: string | null; tenant: string } {
-  const text = String(raw == null ? "" : raw).trim();
-  if (!text || text.toLowerCase() === "all") return { value: null, tenant: "" };
-  const colon = text.indexOf(":");
-  if (colon > 0 && colon < text.length - 1) {
-    const tag = text.slice(0, colon).trim();
-    const code = text.slice(colon + 1).trim();
-    if (tag && code) return { value: code, tenant: tag };
-  }
-  const pipe = text.indexOf("|");
-  if (pipe > 0 && pipe < text.length - 1) {
-    const tag = text.slice(0, pipe).trim();
-    const code = text.slice(pipe + 1).trim();
-    if (tag && code) return { value: code, tenant: tag };
-  }
-  return { value: text, tenant: "" };
-}
 
 export function presentFilterCatalog(
   rows: Array<{ label?: unknown; tenant_tag?: unknown; tenantTag?: unknown }> | null | undefined,

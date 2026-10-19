@@ -116,3 +116,72 @@ test("open-order combined labels and drills keep raw identity and stamp tenant",
   );
   assert.doesNotMatch(single, /tenant=/);
 });
+
+test("open-order drill SQL tenant-qualifies writer/customer/branch/warehouse/shpvia like list routes", function () {
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const writerSql =
+    /\$\{writerTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{writerTenant\}/g;
+  const customerSql =
+    /\$\{customerTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{customerTenant\}/g;
+  const warehouseSql =
+    /\$\{warehouseTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{warehouseTenant\}/g;
+  const branchSql =
+    /\$\{branchTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{branchTenant\}/g;
+  const shpviaSql =
+    /\$\{shpviaTenant\}::text = '' OR TRIM\(h\.tenant_id::text\) = \$\{shpviaTenant\}/g;
+  assert.equal((drill.match(writerSql) || []).length, 5);
+  assert.equal((drill.match(customerSql) || []).length, 5);
+  assert.equal((drill.match(warehouseSql) || []).length, 5);
+  assert.equal((drill.match(branchSql) || []).length, 5);
+  assert.equal((drill.match(shpviaSql) || []).length, 5);
+  assert.match(drill, /taggedFilterCaption\("Writer", writer, writerTenant\)/);
+  assert.doesNotMatch(drill, /filters\.push\(`Writer: \$\{writer\}`\)/);
+  assert.doesNotMatch(drill, /\$\{writerTenant\}::text IS NULL OR/);
+  assert.match(drill, /const writerTenant = q\.writerTenant/);
+});
+
+test("View raw data and chart-drill hrefs keep tag:code and stamp implied tenant", function () {
+  const menu = read("app/components/ContextMenu.tsx");
+  assert.match(menu, /writer:\s*searchParams\.get\(["']writer["']\)/);
+  assert.match(menu, /customer:\s*searchParams\.get\(["']customer["']\)/);
+  assert.match(read("app/lib/drilldown.ts"), /stampImpliedFilterTenant/);
+  assert.match(read("app/api/drilldown/route.ts"), /loadDrilldown/);
+  assert.match(read("app/api/drilldown/export/route.ts"), /loadDrilldown/);
+  const combined = buildDrilldownHref({
+    dash: "orders",
+    metric: "openOrders",
+    writer: "bf:DG",
+    tenant: "all",
+    from: "/open-order-dash/orders?tenant=all&writer=bf%3ADG",
+  });
+  assert.match(combined, /\/open-order-dash\/drilldown/);
+  assert.match(combined, /writer=bf%3ADG/);
+  assert.match(combined, /tenant=bf/);
+  assert.doesNotMatch(combined, /tenant=all/);
+  const quotes = buildDrilldownHref({
+    dash: "quotes",
+    metric: "quoted",
+    writer: "bf:DG",
+  });
+  assert.match(quotes, /writer=bf%3ADG/);
+  assert.match(quotes, /tenant=bf/);
+  const customer = buildDrilldownHref({
+    dash: "quotes",
+    metric: "quoted",
+    customer: "bf:0001677",
+  });
+  assert.match(customer, /customer=bf%3A0001677/);
+  assert.match(customer, /tenant=bf/);
+  const single = buildDrilldownHref({
+    dash: "orders",
+    metric: "openOrders",
+    writer: "DG",
+  });
+  assert.match(single, /writer=DG/);
+  assert.doesNotMatch(single, /tenant=/);
+  const rowWins = buildDrilldownHref(
+    withRowTenant({ dash: "orders", metric: "openOrders", writer: "bf:DG" }, { tenant: "cpg" })
+  );
+  assert.match(rowWins, /tenant=cpg/);
+  assert.match(rowWins, /writer=bf%3ADG/);
+});

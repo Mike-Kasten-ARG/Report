@@ -7,6 +7,8 @@ import {
   mergeTenantFilterCatalogs,
   presentFilterCatalog,
   splitTenantQualifiedFilter,
+  stampImpliedFilterTenant,
+  taggedFilterCaption,
   tenantScopeFailedResponse,
 } from "./openOrderCombinedFilters";
 import { parseOpenOrderQuery } from "./openOrderQuery";
@@ -19,6 +21,32 @@ test("splitTenantQualifiedFilter keeps bare codes and splits tag:code / tag|code
   assert.deepEqual(splitTenantQualifiedFilter("bf:DG"), { value: "DG", tenant: "bf" });
   assert.deepEqual(splitTenantQualifiedFilter("cpg|0001677"), { value: "0001677", tenant: "cpg" });
   assert.deepEqual(splitTenantQualifiedFilter("cpg:Acme: Inc"), { value: "Acme: Inc", tenant: "cpg" });
+});
+
+test("taggedFilterCaption prefixes combined filters and leaves single-tenant bare", function () {
+  assert.equal(taggedFilterCaption("Writer", "DG", "bf"), "Writer: BF · DG");
+  assert.equal(taggedFilterCaption("Writer", "DG", ""), "Writer: DG");
+  assert.equal(taggedFilterCaption("Writer", null, "bf"), null);
+});
+
+test("stampImpliedFilterTenant adds tenant= when exactly one tag:code filter is present", function () {
+  assert.deepEqual(stampImpliedFilterTenant({ dash: "orders", writer: "bf:DG", tenant: "all" }), {
+    dash: "orders",
+    writer: "bf:DG",
+    tenant: "bf",
+  });
+  assert.deepEqual(stampImpliedFilterTenant({ dash: "orders", writer: "DG" }), {
+    dash: "orders",
+    writer: "DG",
+  });
+  assert.deepEqual(
+    stampImpliedFilterTenant({ dash: "orders", writer: "bf:DG", tenant: "cpg" }),
+    { dash: "orders", writer: "bf:DG", tenant: "cpg" }
+  );
+  assert.deepEqual(
+    stampImpliedFilterTenant({ writer: "bf:DG", customer: "cpg:Shared Co" }),
+    { writer: "bf:DG", customer: "cpg:Shared Co" }
+  );
 });
 
 test("parseOpenOrderQuery splits combined writer/customer/branch/warehouse without changing bare single-tenant values", function () {
