@@ -300,6 +300,13 @@ test("filter customer string arrays overlay; overdue display names overlay", fun
   assert.equal(payload.selectedCustomer, overlayCustomerFilterAlias("Acme Lighting"));
   assert.equal(payload.overdue[0].name, overlayCustomerName("Acme Lighting"));
   assert.equal(payload.overdue[0].total, 88.5);
+  const named = applyDemoOverlay({
+    selectedCustomer: "00000001",
+    selectedCustomerName: "Acme Lighting",
+  });
+  assert.equal(named.selectedCustomer, overlayCustomerFilterAlias("00000001"));
+  assert.equal(named.selectedCustomerName, overlayCustomerName("00000001"));
+  assert.notEqual(named.selectedCustomerName, "Acme Lighting");
   const keyed = applyDemoOverlay({
     overdue: [{ name: "Acme Lighting", cust: "00000001", total: 88.5, count: 2, pct: 40, tenant: "bf" }],
   });

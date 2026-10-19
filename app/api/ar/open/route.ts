@@ -207,7 +207,12 @@ export async function GET(request: Request) {
         ) x
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
+        SELECT
+          COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
+          COALESCE(
+            NULLIF(MAX(NULLIF(TRIM(h.cust_nm), '')), ''),
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')
+          ) as name
         FROM public.nte_accounting_open_ar ar
         LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
           AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
@@ -219,8 +224,9 @@ export async function GET(request: Request) {
           WHERE TRIM(ar.tenant_id::text) = s.tag
             AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
         )
+        GROUP BY 1
       ORDER BY label
-        LIMIT 400
+        LIMIT 5000
       `,
       positionP,
     ]);
@@ -277,6 +283,17 @@ export async function GET(request: Request) {
     overdueCust.sort((a, b) => b.total - a.total);
     const overdueTop = overdueCust.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
+    const catalog = labels(customerRows, "label");
+    let selectedCustomerName = "";
+    if (customer) {
+      for (let i = 0; i < customerRows.length; i++) {
+        if (String(customerRows[i].label || "").trim() === customer) {
+          selectedCustomerName = String(customerRows[i].name || "").trim();
+          break;
+        }
+      }
+      if (!selectedCustomerName) selectedCustomerName = customer;
+    }
 
     return demoJson({
       kpis: {
@@ -288,8 +305,9 @@ export async function GET(request: Request) {
         ...row,
         pct: overdueTotal > 0 ? (row.total / overdueTotal) * 100 : 0,
       })),
-      customers: labels(customerRows, "label"),
+      customers: catalog,
       selectedCustomer: customer || "",
+      selectedCustomerName: selectedCustomerName,
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

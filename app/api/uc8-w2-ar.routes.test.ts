@@ -51,6 +51,7 @@ type SessionUser = {
 const sessionBox: { current: { user: SessionUser } | null } = { current: null };
 const sqlCalls: SqlCall[] = [];
 let salesmanRows: Array<{ userId: string; tenantId: string; userType: "tenant_admin" | "salesman"; slsmanCodes: string[] }> = [];
+let catalogSize = 0;
 
 function combinedUser(partial?: Partial<SessionUser>): SessionUser {
   return {
@@ -154,6 +155,15 @@ function agingRowsForTags(tags: string[]) {
 function rowsForSql(sqlText: string, values: unknown[]) {
   const tags = tagsFromValues(values);
   const scoped = tags.length ? tags : [];
+  if (/ORDER BY label/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+    const n = catalogSize;
+    const rows: Record<string, unknown>[] = [];
+    for (let i = 0; i < n; i++) {
+      const num = String(1000000 + i).padStart(7, "0");
+      rows.push({ label: num, name: "Customer " + num });
+    }
+    return rows;
+  }
   if (/kind/.test(sqlText) && /nte_accounting_open_ar|nte_accounting_open_ap|nte_accounting_invoice_paid/.test(sqlText)) {
     const use = scoped.length ? scoped : ["cpg"];
     const kpi = kpiForTags(use);
@@ -304,6 +314,7 @@ before(async function () {
 
 afterEach(function () {
   salesmanRows = [];
+  catalogSize = 0;
   sqlCalls.length = 0;
   setTenantScopeReadersForTests(null);
   installReaders();
@@ -910,4 +921,26 @@ test("overdue bar cust round-trips to a drilldown with the same count and amount
   await assertBarsRoundTrip("tenant=cpg", "cpg");
   await assertBarsRoundTrip("tenant=bf", "bf");
   await assertBarsRoundTrip("", null);
+});
+
+test("AR Open customer dropdown is not truncated at 400", async function () {
+  catalogSize = 450;
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 450);
+  assert.equal(customers[0], "1000000");
+  assert.equal(customers[449], "1000449");
+  assert.equal(customers.indexOf("1000399") >= 0, true);
+  const src = repoSrc("app/api/ar/open/route.ts");
+  assert.match(src, /LIMIT 5000/);
+  assert.doesNotMatch(src, /LIMIT 400/);
+  let catalogSql = "";
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
+  }
+  assert.match(catalogSql, /LIMIT 5000/);
+  assert.doesNotMatch(catalogSql, /LIMIT 400/);
 });

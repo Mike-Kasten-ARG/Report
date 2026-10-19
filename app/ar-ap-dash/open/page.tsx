@@ -105,7 +105,9 @@ export default function ArOpenInvoicesPage() {
           />
         </div>
       </div>
-      <p className="text-lg text-m-text-muted mb-6">{query.customer || "All customers"}</p>
+      <p className="text-lg text-m-text-muted mb-6">
+        {(data && data.selectedCustomerName) || query.customer || "All customers"}
+      </p>
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Days open" value={query.age} options={AR_AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />

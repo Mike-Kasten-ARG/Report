@@ -255,6 +255,9 @@ test("AR Open SQL groups overdue bars by cust_num and always joins trimmed invoi
   assert.match(page, /withRowTenant\(\{ dash: "ar-open", metric: "arOverdueAmt", overdue: "1", customer \}, row\)/);
   assert.match(page, /combinedCustomerChartLabel/);
   assert.match(page, /cust: row\.cust/);
+  assert.match(src, /LIMIT 5000/);
+  assert.doesNotMatch(src, /LIMIT 400/);
+  assert.match(page, /selectedCustomerName/);
 });
 
 test("Demo overlay keeps overdue dollars and cust_num; names stay disguised", function () {

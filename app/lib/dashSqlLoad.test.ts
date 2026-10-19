@@ -77,7 +77,9 @@ test("AR Open always joins invoice_h with trimmed invoice_num and catalogs custo
   assert.equal(src.indexOf("shouldJoinInvoiceHForAr"), -1);
   assert.equal(src.indexOf("ON (${joinHeader}::boolean)"), -1);
   assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')") >= 0, true);
-  assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.cust_num)') >= 0, true);
+  assert.equal(src.indexOf("NULLIF(TRIM(ar.cust_num)") >= 0, true);
+  assert.equal(src.indexOf("LIMIT 5000") >= 0, true);
+  assert.equal(src.indexOf("LIMIT 400"), -1);
   assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto)'), -1);
   assert.equal(src.indexOf("REGEXP_REPLACE(TRIM(ar.balance)"), -1);
 });
