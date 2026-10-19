@@ -102,6 +102,7 @@ let GET: Handler;
 let requireApiTenantScope: typeof import("../lib/tenant-scope").requireApiTenantScope;
 let internalBriefRequest: typeof import("../lib/auth/sessionTenant").internalBriefRequest;
 let internalBriefActorForOwner: typeof import("../lib/auth/sessionTenant").internalBriefActorForOwner;
+let setSessionAuthForTests: typeof import("../lib/auth/sessionTenant").setSessionAuthForTests;
 let resolveSessionSalesmanScope: typeof import("../lib/auth/userSalesmanScope").resolveSessionSalesmanScope;
 let setUserSalesmanScopeSqlForTests: typeof import("../lib/auth/userSalesmanScope").setUserSalesmanScopeSqlForTests;
 let resetUserSalesmanScopeEnsureForTests: typeof import("../lib/auth/userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
@@ -113,6 +114,7 @@ before(async function () {
   const sessionTenant = await import("../lib/auth/sessionTenant");
   internalBriefRequest = sessionTenant.internalBriefRequest;
   internalBriefActorForOwner = sessionTenant.internalBriefActorForOwner;
+  setSessionAuthForTests = sessionTenant.setSessionAuthForTests;
   const scopeMod = await import("../lib/auth/userSalesmanScope");
   resolveSessionSalesmanScope = scopeMod.resolveSessionSalesmanScope;
   setUserSalesmanScopeSqlForTests = scopeMod.setUserSalesmanScopeSqlForTests;
@@ -126,6 +128,7 @@ after(function () {
 
 afterEach(function () {
   setTenantScopeReadersForTests(null);
+  if (setSessionAuthForTests) setSessionAuthForTests(null);
   resetRequestSalesmanScopeForTests();
   resetRequestTenantScopeForTests();
   sqlCalls.length = 0;
@@ -303,4 +306,47 @@ test("internal owner-actor mixed CPG salesman 14 + BF tenant_admin: combined is 
   const bfFrag = nteScopeFrag("h", bf.scope);
   assert.deepEqual(bfFrag.values[0], ["bf"]);
   assert.equal(bfFrag.values.length, 1, "BF tenant-wide SQL has no salesman unnest");
+});
+
+test("mixed tenant_admin + salesman: session combined /api/kpis SQL is CPG(14)+BF-wide, never CPG-wide", async function () {
+  installMixedReaders();
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: USER_ID,
+        username: "pat",
+        isMaster: false,
+        forceDemo: false,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        tenantName: "CPG",
+        tenantSelection: "all",
+        allowedTenantIds: [CPG_ID, BF_ID],
+        allowedTabs: null,
+        allowedProducts: null,
+        userType: "tenant_admin",
+        slsmanCodes: [],
+      },
+    };
+  });
+
+  const gated = await requireApiTenantScope(new Request("http://local.test/api/kpis"));
+  assert.equal(gated.ok, true);
+  if (!gated.ok) return;
+  assertCpgFourteenBfWide(gated.scope);
+
+  sqlCalls.length = 0;
+  const res = await GET(new Request("http://local.test/api/kpis?year=2024&month=1"));
+  const read = await readHandlerResponse(res);
+  assert.ok(read.status < 500, "/api/kpis session combined status " + read.status);
+  assert.notEqual(read.status, 401);
+  assert.notEqual(read.status, 403);
+  const unnest = salesmanUnnestFromCalls(sqlCalls);
+  assert.ok(unnest, "/api/kpis session combined expected per-tenant salesman unnest params");
+  const cpgSql = unnest.tags.indexOf("cpg");
+  const bfSql = unnest.tags.indexOf("bf");
+  assert.equal(unnest.restricted[cpgSql], true, "SQL must restrict CPG");
+  assert.equal(unnest.codesCsv[cpgSql], "14");
+  assert.equal(unnest.restricted[bfSql], false, "SQL must leave BF tenant-wide");
+  assert.equal(unnest.codesCsv[bfSql], "");
 });

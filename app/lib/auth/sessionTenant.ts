@@ -532,11 +532,19 @@ export async function requireApiTenant(request: Request): Promise<
         return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
       }
       if (!peeked.tenant) {
-        const applied = applyInternalBriefActorOrDeny(request);
-        if (!applied.ok) {
-          return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+        if (isInternalBriefRequest(request)) {
+          const applied = applyInternalBriefActorOrDeny(request);
+          if (!applied.ok) {
+            return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+          }
+          return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: applied.salesmanScope };
         }
-        return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: applied.salesmanScope };
+        return {
+          ok: true,
+          tenant: null,
+          companyTag: companyTag,
+          salesmanScope: scopeMod.querySalesmanScope(scope),
+        };
       }
       const tenant = overlayTenantFromScope(peeked.tenant, scope);
       return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };

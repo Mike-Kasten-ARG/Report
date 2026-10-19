@@ -26,6 +26,7 @@ import {
   requireSingleTenantScope,
   resolveTenantScope,
   salesmanPredicateSql,
+  salesmanByTenantUnnest,
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
   tenantScopeCacheKey,
@@ -41,6 +42,7 @@ import {
   buildSalesmanFilterOptions,
   formatSalesmanPairLabel,
 } from "./tenant-scope";
+import { nteScopeFrag } from "./scope-sql";
 import { UNRESTRICTED_SALESMAN_SCOPE } from "./auth/salesmanFilter";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
@@ -983,19 +985,36 @@ test("mixed tenant_admin + salesman: session path is tenant-wide in admin tenant
   if (!adminTenant.ok) return;
   assert.equal(adminTenant.scope.salesmanByTenant.bf, null);
   assert.equal(querySalesmanScope(adminTenant.scope).mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+
+  const combined = await requireApiTenantScope(req("/api/kpis"));
+  assert.equal(combined.ok, true);
+  if (!combined.ok) return;
+  assert.equal(combined.scope.mode, "combined");
+  assert.deepEqual(combined.scope.salesmanByTenant.cpg, ["14"], "combined CPG must stay 14, never tenant-wide");
+  assert.equal(combined.scope.salesmanByTenant.bf, null, "combined BF tenant_admin is unrestricted");
+  const packed = salesmanByTenantUnnest(combined.scope);
+  const cpgIdx = packed.tags.indexOf("cpg");
+  const bfIdx = packed.tags.indexOf("bf");
+  assert.equal(packed.restricted[cpgIdx], true);
+  assert.equal(packed.codesCsv[cpgIdx], "14");
+  assert.equal(packed.restricted[bfIdx], false);
+  assert.equal(packed.codesCsv[bfIdx], "");
+  const frag = nteScopeFrag("h", combined.scope);
+  const cpgSql = (frag.values[1] as string[]).indexOf("cpg");
+  const bfSql = (frag.values[1] as string[]).indexOf("bf");
+  assert.equal((frag.values[2] as boolean[])[cpgSql], true);
+  assert.equal((frag.values[3] as string[])[cpgSql], "14");
+  assert.equal((frag.values[2] as boolean[])[bfSql], false);
+  assert.equal((frag.values[3] as string[])[bfSql], "");
 });
 
-test("requireApiTenant peek with no session tenant applies the actor header and 403s when missing", async function () {
+test("requireApiTenant peek ignores salesman-scope header on non-internal requests", async function () {
   const { requireApiTenant } = await import("./auth/sessionTenant");
   const yb = { id: YB_ID, tag: "yb", name: "Y&B" };
   bindRequestTenantScope({
     scope: buildTenantScope({ tenants: [yb], salesmanByTenant: { yb: null }, mode: "single" }),
     tenant: null,
   });
-  const missing = await requireApiTenant(new Request("http://ask.local/api/kpis"));
-  assert.equal(missing.ok, false);
-  if (!missing.ok) assert.equal(missing.response.status, 403);
-
   const encoded = encodeInternalBriefSalesmanScope(
     internalBriefActorFromSession({ userType: "salesman", slsmanCodes: ["CT", "H"] })
   );
@@ -1006,6 +1025,37 @@ test("requireApiTenant peek with no session tenant applies the actor header and 
   );
   assert.equal(withActor.ok, true);
   if (!withActor.ok) return;
-  assert.equal(withActor.salesmanScope.mode, "forced");
-  assert.deepEqual(withActor.salesmanScope.assignedCodes, ["CT", "H"]);
+  assert.equal(withActor.salesmanScope.mode, UNRESTRICTED_SALESMAN_SCOPE.mode, "ask.local must ignore actor header");
+
+  const missing = await requireApiTenant(new Request("http://ask.local/api/kpis"));
+  assert.equal(missing.ok, true);
+  if (!missing.ok) return;
+  assert.equal(missing.salesmanScope.mode, UNRESTRICTED_SALESMAN_SCOPE.mode);
+});
+
+test("internal owner with no memberships is 403, not JWT tenant-wide", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const actor = {
+    kind: "user" as const,
+    userId: USER_ID,
+    userType: "tenant_admin",
+    slsmanCodes: [],
+  };
+  const gated = await requireApiTenantScope(briefReq("/api/kpis", actor));
+  assert.equal(gated.ok, false, "empty memberships must not JWT-fallback tenant-wide");
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    const body = await gated.response.json();
+    assert.equal(body.error, "Forbidden");
+  }
 });

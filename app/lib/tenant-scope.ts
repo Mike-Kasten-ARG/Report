@@ -906,16 +906,17 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   }
   if (membershipLoaderForTests) {
     const listed = await membershipLoaderForTests(session.userId);
-    return sortTenantRefs(listed);
+    if (listed.length) return sortTenantRefs(listed);
+  } else {
+    try {
+      const listed = await queryMembershipTenants(session.userId);
+      if (listed.length) return listed;
+    } catch (e) {
+      console.error("[tenant-scope] memberships query failed", e);
+      throw new TenantAuthError(503, "Tenant memberships unavailable");
+    }
   }
-  try {
-    const listed = await queryMembershipTenants(session.userId);
-    if (listed.length) return listed;
-  } catch (e) {
-    console.error("[tenant-scope] memberships query failed", e);
-    throw new TenantAuthError(503, "Tenant memberships unavailable");
-  }
-  return jwtFallbackTenants(session);
+  throw new TenantAuthError(403, "Forbidden");
 }
 
 async function loadSalesmanByTenant(
