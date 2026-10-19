@@ -43,6 +43,7 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
+import { defaultAskYear } from "../years";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
 
@@ -347,7 +348,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       })
     : null;
 
-  const year = strOrAll(input.year);
+  const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
   const salesmanScope = input.salesmanScope;
   const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();

@@ -373,7 +373,23 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
 
     const exec = await runAskTool("get_executive_overview", ctx, {});
     assert.equal(exec.ok, true, scope + " get_executive_overview " + String(exec.error || ""));
-    assert.equal(exec.data.ytd, kpis.body.totalRevenue, scope + " exec ytd vs kpis");
+    assert.equal(exec.data.mtd, kpis.body.totalRevenue, scope + " exec mtd vs kpis month window");
+    assert.ok(exec.data.mtdStart, scope + " exec mtdStart");
+    assert.ok(exec.data.ytdStart, scope + " exec ytdStart");
+
+    const yearQuery = scope === "combined" ? "year=2026" : tenantQuery(scope) + "&year=2026";
+    resetRequestTenantScopeForTests();
+    const kpisYear = await readRes(await handlers.kpis!(req("/api/kpis", yearQuery)));
+    assert.equal(kpisYear.status, 200, scope + " /api/kpis year " + String(kpisYear.body.error || ""));
+    resetRequestTenantScopeForTests();
+    await gate(scope);
+    const execYtd = await runAskTool(
+      "get_executive_overview",
+      Object.assign({}, askCtx(gated), { month: "all" }),
+      {}
+    );
+    assert.equal(execYtd.ok, true, scope + " exec year-only " + String(execYtd.error || ""));
+    assert.equal(execYtd.data.ytd, kpisYear.body.totalRevenue, scope + " exec ytd vs kpis year");
 
     const sales = await runAskTool("get_sales", ctx, {});
     assert.equal(sales.ok, true, scope + " get_sales " + String(sales.error || ""));
@@ -409,7 +425,24 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
       assert.equal(arAgain.data.ar.kpis.balance, arApi.body.kpis.balance, scope + " AR vs open AR");
       assert.equal(arAgain.data.ar.kpis.balance, AR[scope].balance, scope + " AR fixture");
       assert.equal(salesScore.ok, true, scope + " get_sales_scorecard " + String(salesScore.error || ""));
+      if (salesScore.data.sales) {
+        assert.equal(
+          salesScore.data.gpPct,
+          salesScore.data.sales > 0
+            ? Math.round((salesScore.data.gp / salesScore.data.sales) * 1000) / 10
+            : null,
+          scope + " sales scorecard GP%"
+        );
+      }
       assert.equal(personScore.ok, true, scope + " get_salesperson_scorecard " + String(personScore.error || ""));
+      assert.ok(Array.isArray(personScore.data.rows), scope + " salesperson rows");
+      if (personScore.data.selected && personScore.data.selected.sales > 0) {
+        assert.equal(
+          personScore.data.selected.gpPct,
+          Math.round((personScore.data.selected.gp / personScore.data.selected.sales) * 1000) / 10,
+          scope + " selected GP%"
+        );
+      }
       resetRequestTenantScopeForTests();
       const scoreApi = await readRes(await handlers.salesScorecard!(req("/api/sales-scorecard", tenantQuery(scope))));
       assert.equal(scoreApi.status, 200, scope + " /api/sales-scorecard " + String(scoreApi.body.error || ""));

@@ -37,6 +37,13 @@ export function nyCalendarParts(now = new Date()) {
   return asOfParts(now);
 }
 
+/** Ask tools: omitted / all year defaults to the current America/New_York calendar year. */
+export function defaultAskYear(value: unknown, now = new Date()): string {
+  const raw = String(value == null ? "" : value).trim();
+  if (raw && raw.toLowerCase() !== "all") return raw;
+  return String(asOfParts(now).year);
+}
+
 /** Never let a filter / book-through window run past today's NY calendar date. */
 export function capIsoToNyToday(iso: string, now = new Date()) {
   const today = nyCalendarIso(now);

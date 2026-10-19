@@ -17,6 +17,11 @@ import { GET as getGlCashFlow } from "../api/gl/cash-flow/route";
 import { GET as getInvoiceMargin } from "../api/invoice/margin/route";
 import { GET as getInvoiceFreight } from "../api/invoice/freight/route";
 import { GET as getInvoiceMarginLeak } from "../api/invoice/margin-leak/route";
+import {
+  shapeAskExecutiveOverview,
+  shapeAskSalesScorecard,
+  shapeAskSalespersonScorecard,
+} from "./askToolShape";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
 import { parsePurchasingQuery } from "./purchasingQuery";
@@ -44,6 +49,7 @@ import {
   TENANT_QUERY_PARAM,
   TENANT_REQUEST_PARAM_KEYS,
 } from "./tenantScopeConstants";
+import { defaultAskYear } from "./years";
 import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
@@ -245,7 +251,8 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
-  if (ctx.year && ctx.year !== "all") params.set("year", ctx.year);
+  const year = defaultAskYear(ctx.year);
+  if (year) params.set("year", year);
   if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
   const salesman = askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
@@ -276,7 +283,7 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
   return dashHref(
     path,
     {
-      year: ctx.year,
+      year: defaultAskYear(ctx.year),
       month: ctx.month,
       salesman: askSalesmanParam(ctx) || ctx.salesman,
       branch: ctx.branch,
@@ -414,34 +421,7 @@ const ASK_TOOLS: AskToolDef[] = [
       const d = result.data || {};
       return {
         ok: true,
-        data: {
-          window: d.windows,
-          gradeLetter: d.gradeLetter,
-          gradeScore: d.gradeScore,
-          yesterday: d.yesterday,
-          thisWeek: d.thisWeek,
-          lastWeek: d.lastWeek,
-          thisWeekVsLastWeekPct: d.thisWeekVsLastWeekPct,
-          mtd: d.mtd,
-          ytd: d.ytd,
-          lytd: d.lytd,
-          ytdGp: d.ytdGp,
-          mtdVsLmtdPct: d.mtdVsLmtdPct,
-          ytdVsLytdPct: d.ytdVsLytdPct,
-          ar: d.ar,
-          arOverdue: d.arOverdue,
-          arOverduePct: d.arOverduePct,
-          ap: d.ap,
-          apOverdue: d.apOverdue,
-          inventoryValue: d.inventoryValue,
-          workingCapital: d.workingCapital,
-          fillRate: d.fillRate,
-          shortValue: d.shortValue,
-          atRiskSkus: d.atRiskSkus,
-          expiringQuotes: d.expiringQuotes,
-          expiringQuoteDollars: d.expiringQuoteDollars,
-          exceptions: firstN(d.exceptions, 8),
-        },
+        data: shapeAskExecutiveOverview(d),
         sources: [source("Morning Briefing", href(scoped, "/executive-overview"), "YTD/MTD KPIs + exceptions")],
         nextSteps: withDefaultSteps(stepsFromRows(scoped, d.exceptions, 3), [
           step("Open Morning Briefing", href(scoped, "/executive-overview")),
@@ -458,19 +438,9 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const result = await callGet(getSalesScorecard, scoped, "/api/sales-scorecard");
       if (!result.ok) return result;
-      const d = result.data || {};
       return {
         ok: true,
-        data: {
-          vsLabel: d.vsLabel,
-          ytdStart: d.ytdStart,
-          ytdEnd: d.ytdEnd,
-          score: d.score,
-          grade: d.grade,
-          invoices: d.invoices,
-          metrics: d.metrics,
-          mom: d.mom,
-        },
+        data: shapeAskSalesScorecard(result.data),
         sources: [source("Sales Scorecard", href(scoped, "/executive-scorecards/sales"), "YTD grade vs LYTD")],
         nextSteps: [
           step("Open Sales Scorecard", href(scoped, "/executive-scorecards/sales")),
@@ -500,7 +470,7 @@ const ASK_TOOLS: AskToolDef[] = [
         data: {
           total: total,
           invoiceCount: count,
-          rows: firstN(rows, 12),
+          rows: rows,
         },
         sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
         nextSteps: [
@@ -585,12 +555,7 @@ const ASK_TOOLS: AskToolDef[] = [
           : href(scoped, "/executive-scorecards/salesperson");
       return {
         ok: true,
-        data: {
-          vsLabel: d.vsLabel,
-          peers: d.peers,
-          selected: d.selected,
-          mom: d.mom,
-        },
+        data: shapeAskSalespersonScorecard(d),
         sources: [source("Salesperson Scorecard", selectedHref, "selected rep vs peers")],
         nextSteps: [
           step("Open this salesperson scorecard", selectedHref),

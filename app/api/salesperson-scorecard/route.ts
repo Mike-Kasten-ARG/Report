@@ -13,6 +13,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
+import { gpPctFromSums } from "../../lib/askToolShape";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -206,7 +207,7 @@ export async function GET(request: Request) {
         code: String(row.code || ""),
         sales: num(row.sales),
         gp: num(row.gp),
-        gpPct: nullNum(row.gp_pct),
+        gpPct: gpPctFromSums(num(row.gp), num(row.sales)),
         invoices: num(row.invoices),
         ytd: num(row.ytd),
         lytd: num(row.lytd),
@@ -357,6 +358,26 @@ export async function GET(request: Request) {
     const salespeople = scored.map(function (row) {
       return { salesman: row.salesman, name: row.name, code: row.code };
     });
+    const rows = scored.map(function (row, index) {
+      const peer = peers[row.salesman];
+      const sales = peer ? peer.sales : row.sales;
+      const gp = peer ? peer.gp : 0;
+      return {
+        salesman: row.salesman,
+        name: row.name,
+        code: row.code,
+        score: row.score,
+        rank: index + 1,
+        sales: sales,
+        gp: gp,
+        gpPct: gpPctFromSums(gp, sales),
+        invoices: peer ? peer.invoices : 0,
+        ytd: peer ? peer.ytd : 0,
+        lytd: peer ? peer.lytd : 0,
+        growth: peer ? peer.growth : 0,
+        growthPct: peer ? peer.growthPct : null,
+      };
+    });
 
     function scoreSelectedMonth(monthIndex: number, row: PeerRow) {
       const salesValsM: number[] = [];
@@ -445,6 +466,7 @@ export async function GET(request: Request) {
         vsLabel: ytd.vsLabel,
         peers: keys.length,
         salespeople: salespeople,
+        rows: rows,
         selected: null,
         mom: { delta: null, priorScore: null, priorLabel: null, hint: momHint },
         six: { delta: null, priorScore: null, priorLabel: null, hint: sixHint },
@@ -514,9 +536,10 @@ export async function GET(request: Request) {
         growth: selectedRow.growth,
         growthPct: selectedRow.growthPct,
         gp: selectedRow.gp,
-        gpPct: selectedRow.gpPct,
+        gpPct: gpPctFromSums(selectedRow.gp, selectedRow.sales),
         metrics: metrics,
       },
+      rows: rows,
       mom: {
         delta: momDelta,
         priorScore: priorScore,

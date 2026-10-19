@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  gpPctFromSums,
+  shapeAskExecutiveOverview,
+  shapeAskSalesScorecard,
+  shapeAskSalespersonScorecard,
+} from "./askToolShape";
+import { defaultAskYear } from "./years";
+
+test("gpPctFromSums is GP / sales, not YoY or contribution", function () {
+  assert.equal(gpPctFromSums(582064.54, 960529.75), 60.6);
+  assert.equal(gpPctFromSums(0, 100), 0);
+  assert.equal(gpPctFromSums(10, 0), null);
+});
+
+test("defaultAskYear uses the NY calendar year when omitted", function () {
+  assert.equal(defaultAskYear("", new Date("2026-10-18T16:00:00Z")), "2026");
+  assert.equal(defaultAskYear("all", new Date("2026-10-18T16:00:00Z")), "2026");
+  assert.equal(defaultAskYear("2025"), "2025");
+});
+
+test("exec overview keeps MTD and YTD on their own windows", function () {
+  const shaped = shapeAskExecutiveOverview({
+    mtd: 752769.68,
+    ytd: 13402990.54,
+    windows: {
+      mtdStart: "2026-10-01",
+      mtdEnd: "2026-10-18",
+      ytdStart: "2026-01-01",
+      ytdEnd: "2026-10-18",
+    },
+    exceptions: [],
+  });
+  assert.equal(shaped.mtd, 752769.68);
+  assert.equal(shaped.ytd, 13402990.54);
+  assert.equal(shaped.mtdStart, "2026-10-01");
+  assert.equal(shaped.ytdStart, "2026-01-01");
+});
+
+test("salesperson scorecard recomputes GP% and returns every rep row", function () {
+  const shaped = shapeAskSalespersonScorecard({
+    vsLabel: "LMTD",
+    peers: 3,
+    selected: {
+      salesman: "Top",
+      name: "Top",
+      code: "14",
+      sales: 960529.75,
+      gp: 582064.54,
+      gpPct: 7.3,
+      metrics: { gpPct: { current: 7.3, yoyPct: 7.3, contribution: 7.3 } },
+    },
+    salespeople: [
+      { salesman: "Top", name: "Top", code: "14", sales: 960529.75, gp: 582064.54, gpPct: 7.3 },
+      { salesman: "Two", name: "Two", code: "12", sales: 300000, gp: 90000, gpPct: null },
+      { salesman: "Three", name: "Three", code: "18", sales: 181436.03, gp: 40000 },
+    ],
+  });
+  assert.equal(shaped.rows.length, 3);
+  assert.equal(shaped.rows[0].gpPct, 60.6);
+  assert.equal(shaped.rows[1].gpPct, 30);
+  assert.equal(shaped.selected && shaped.selected.gpPct, 60.6);
+  assert.equal(shaped.rows[2].salesman, "Three");
+});
+
+test("sales scorecard GP% is GP / sales from metric sums", function () {
+  const shaped = shapeAskSalesScorecard({
+    grade: "B",
+    metrics: {
+      sales: { current: 1441965.78, yoyPct: 4.2 },
+      gp: { current: 324535.68, yoyPct: 1.1 },
+      gpPct: { current: 7.3, yoyPct: 7.3, contribution: 7.3 },
+    },
+  });
+  assert.equal(shaped.sales, 1441965.78);
+  assert.equal(shaped.gp, 324535.68);
+  assert.equal(shaped.gpPct, 22.5);
+});
