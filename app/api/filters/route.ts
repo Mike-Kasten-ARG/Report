@@ -114,7 +114,14 @@ export async function GET(request: Request) {
       if (overlayErr instanceof TenantAuthError) {
         return NextResponse.json({ error: overlayErr.message }, { status: overlayErr.status });
       }
-      return NextResponse.json(payload);
+      // Demo must fail closed: never return the raw NTE lists if overlay throws.
+      if (scope.demo) {
+        return NextResponse.json(emptyFilters());
+      }
+      return NextResponse.json(
+        { error: overlayErr instanceof Error && overlayErr.message ? overlayErr.message : "Forbidden" },
+        { status: 500 }
+      );
     }
   } catch (e: any) {
     if (e instanceof TenantAuthError) {

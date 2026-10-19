@@ -165,7 +165,23 @@ function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
 
 function salesmanCodesList(codes: unknown): string[] | null {
   if (codes === null || codes === undefined) return null;
-  return Array.isArray(codes) ? codes.slice() : uniqueSlsmanCodes(codes);
+  if (Array.isArray(codes)) return codes.slice();
+  if (typeof codes === "string") {
+    const raw = codes.trim();
+    if (!raw) return [];
+    if (raw.charAt(0) === "{" && raw.charAt(raw.length - 1) === "}") {
+      return uniqueSlsmanCodes(
+        raw
+          .slice(1, -1)
+          .split(",")
+          .map(function (part) {
+            return part.replace(/^"|"$/g, "").trim();
+          })
+      );
+    }
+    return uniqueSlsmanCodes(raw);
+  }
+  return uniqueSlsmanCodes(codes);
 }
 
 function salesmanToken(codes: string[] | null | undefined): string {

@@ -330,6 +330,14 @@ test("SQL helpers throw on an empty tenant set and never NULL-escape", function 
   assert.equal(packed.codesCsv[cpgPacked], "44");
   assert.equal(packed.restricted[bfPacked], true);
   assert.equal(packed.codesCsv[bfPacked], "18");
+  const pgArray = salesmanByTenantUnnest(
+    buildTenantScope({
+      tenants: [CPG, BF],
+      salesmanByTenant: { cpg: "{44,18}" as never, bf: '{"18"}' as never },
+    })
+  );
+  assert.deepEqual(pgArray.codesCsv[pgArray.tags.indexOf("cpg")].split(",").sort(), ["18", "44"]);
+  assert.equal(pgArray.codesCsv[pgArray.tags.indexOf("bf")], "18");
   const crossFrag = nteScopeFrag(
     "h",
     buildTenantScope({
