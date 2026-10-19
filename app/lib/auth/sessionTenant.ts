@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { canAccessProduct, type ProductAccessId } from "./productAccess";
+import {
+  canAccessProduct,
+  productIdsForTenantClaim,
+  sessionAllowsDemoProducts,
+  sessionAllowsMaster,
+  type ProductAccessId,
+} from "./productAccess";
+import { loadAllowedProductIds } from "./productAccessStore";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
 import {
@@ -35,6 +42,7 @@ export type SessionTenant = {
   allowedTenantIds: string[];
   allowedTabs: string[] | null;
   allowedProducts: string[] | null;
+  productsByTenant?: Record<string, string[]>;
   userType: string;
   slsmanCodes: string[];
   salesmanScope: SalesmanScope;
@@ -286,6 +294,7 @@ type AuthUser = {
   allowedTenantIds?: unknown;
   allowedTabs?: unknown;
   allowedProducts?: unknown;
+  productsByTenant?: unknown;
   userType?: unknown;
   slsmanCodes?: unknown;
   hasGlAccess?: unknown;
@@ -422,6 +431,19 @@ function sessionAllowedProducts(value: unknown): string[] | null {
   return allowedIds(value);
 }
 
+function sessionProductsByTenant(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const rec = value as Record<string, unknown>;
+  const out: Record<string, string[]> = {};
+  const keys = Object.keys(rec);
+  for (let i = 0; i < keys.length; i++) {
+    const id = String(keys[i] || "").trim();
+    if (!id) continue;
+    out[id] = allowedIds(rec[keys[i]]);
+  }
+  return out;
+}
+
 export async function resolveCompanyTag(request: Request): Promise<string | null> {
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);
@@ -483,6 +505,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
     allowedTenantIds: allowedIds(user.allowedTenantIds),
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
+    productsByTenant: sessionProductsByTenant(user.productsByTenant),
     userType: String(user.userType || "tenant_admin"),
     slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
     hasGlAccess: user.hasGlAccess !== false,
@@ -536,6 +559,25 @@ export type ApiTenantOk = {
   companyTag: string | null;
   salesmanScope: SalesmanScope;
 };
+
+async function sessionTenantAllowsProduct(tenant: SessionTenant, productId: string): Promise<boolean> {
+  if (
+    sessionAllowsMaster({ isMaster: tenant.isMaster }) ||
+    sessionAllowsDemoProducts({
+      isMaster: tenant.isMaster,
+      forceDemo: !!tenant.forceDemo,
+      username: tenant.username,
+    })
+  ) {
+    return true;
+  }
+  const fromClaim = productIdsForTenantClaim(tenant.productsByTenant, tenant.tenantId);
+  const ids = fromClaim != null ? fromClaim : await loadAllowedProductIds(tenant.tenantId);
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === productId) return true;
+  }
+  return false;
+}
 
 export async function requireApiTenant(request: Request): Promise<
   ApiTenantOk | { ok: false; response: NextResponse }
@@ -614,18 +656,7 @@ async function requireApiTenantInner(request: Request): Promise<
       productPath = "";
     }
     const productId = productPath ? gatedProductIdForPath(productPath) : null;
-    if (
-      productId &&
-      !canAccessProduct(
-        {
-          isMaster: tenant.isMaster,
-          forceDemo: !!tenant.forceDemo,
-          username: tenant.username,
-          allowedProducts: tenant.allowedProducts,
-        },
-        productId
-      )
-    ) {
+    if (productId && !(await sessionTenantAllowsProduct(tenant, productId))) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
     return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };

@@ -57,6 +57,110 @@ export function masterProductIds(): ProductAccessId[] {
   return flagsToProductIds(MASTER_PRODUCT_FLAGS);
 }
 
+/**
+ * Combined CRM stays on the JWT tenant until B3. Flip to true when CRM
+ * becomes TenantScope-aware so the "All" union can include crm.
+ */
+export const CRM_COMBINED_UNION = false;
+
+/** Default JWT product/tab refresh interval. Override with PRODUCTS_TTL_MS in local/preview tests only. */
+export const DEFAULT_PRODUCTS_TTL_MS = 5 * 60 * 1000;
+
+let productsTtlMsForTests: number | null = null;
+
+export function setProductsTtlMsForTests(ms: number | null) {
+  productsTtlMsForTests = ms == null ? null : ms;
+}
+
+export function productsTtlMs(): number {
+  if (productsTtlMsForTests != null && Number.isFinite(productsTtlMsForTests) && productsTtlMsForTests >= 0) {
+    return productsTtlMsForTests;
+  }
+  const raw = process.env.PRODUCTS_TTL_MS;
+  if (raw == null || String(raw).trim() === "") return DEFAULT_PRODUCTS_TTL_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_PRODUCTS_TTL_MS;
+  return n;
+}
+
+export function sanitizeProductsByTenant(value: unknown): Record<string, ProductAccessId[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const rec = value as Record<string, unknown>;
+  const out: Record<string, ProductAccessId[]> = {};
+  const keys = Object.keys(rec);
+  for (let i = 0; i < keys.length; i++) {
+    const tenantId = String(keys[i] || "").trim();
+    if (!tenantId) continue;
+    out[tenantId] = sanitizeProductIds(rec[keys[i]]);
+  }
+  return out;
+}
+
+export function productIdsForTenantClaim(
+  productsByTenant: Record<string, ProductAccessId[] | string[] | undefined> | null | undefined,
+  tenantId: string | null | undefined
+): ProductAccessId[] | null {
+  if (!productsByTenant || typeof productsByTenant !== "object") return null;
+  const id = String(tenantId || "").trim();
+  if (!id || !Object.prototype.hasOwnProperty.call(productsByTenant, id)) return null;
+  return sanitizeProductIds(productsByTenant[id]);
+}
+
+function unionProductIds(sets: ProductAccessId[][]): ProductAccessId[] {
+  const seen: Record<string, boolean> = {};
+  const out: ProductAccessId[] = [];
+  for (let i = 0; i < PRODUCT_ACCESS_IDS.length; i++) {
+    const id = PRODUCT_ACCESS_IDS[i];
+    for (let j = 0; j < sets.length; j++) {
+      const list = sets[j];
+      for (let k = 0; k < list.length; k++) {
+        if (list[k] === id && !seen[id]) {
+          seen[id] = true;
+          out.push(id);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Session product list for the current selection.
+ * Single tenant → that tenant's set. "All" → union of bi/collections;
+ * crm is included only when the JWT/active tenant has crm (until B3).
+ */
+export function effectiveProductsForSelection(opts: {
+  productsByTenant?: Record<string, ProductAccessId[] | string[] | undefined> | null;
+  selection?: string | null;
+  activeTenantId?: string | null;
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  username?: string | null;
+}): ProductAccessId[] {
+  if (sessionAllowsMaster({ isMaster: opts.isMaster }) || sessionAllowsDemoProducts(opts)) {
+    return masterProductIds();
+  }
+  const map = sanitizeProductsByTenant(opts.productsByTenant);
+  const selection = String(opts.selection == null ? "" : opts.selection).trim();
+  const activeId = String(opts.activeTenantId || "").trim();
+  if (!selection || selection.toLowerCase() === "all") {
+    const keys = Object.keys(map);
+    const sets: ProductAccessId[][] = [];
+    for (let i = 0; i < keys.length; i++) sets.push(map[keys[i]]);
+    const union = unionProductIds(sets);
+    if (CRM_COMBINED_UNION) return union;
+    const pinned = activeId ? productIdsForTenantClaim(map, activeId) : [];
+    const jwtHasCrm = !!(pinned && pinned.indexOf("crm") >= 0);
+    if (jwtHasCrm) return union;
+    const out: ProductAccessId[] = [];
+    for (let j = 0; j < union.length; j++) {
+      if (union[j] !== "crm") out.push(union[j]);
+    }
+    return out;
+  }
+  return productIdsForTenantClaim(map, selection) || [];
+}
+
 export function flagsToProductIds(flags: TenantProductFlags): ProductAccessId[] {
   const out: ProductAccessId[] = [];
   for (let i = 0; i < PRODUCT_ACCESS_IDS.length; i++) {

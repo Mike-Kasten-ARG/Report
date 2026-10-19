@@ -157,6 +157,54 @@ export async function loadAllowedProductIds(tenantId: string | null | undefined)
   return flagsToProductIds(flags);
 }
 
+function uniqueTenantIds(tenantIds: string[] | null | undefined): string[] {
+  if (!Array.isArray(tenantIds)) return [];
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < tenantIds.length; i++) {
+    const id = str(tenantIds[i]);
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    out.push(id);
+  }
+  return out;
+}
+
+/** One SELECT for the user's active memberships. Missing rows default to BI-only. */
+export async function loadProductIdsByTenant(
+  tenantIds: string[] | null | undefined
+): Promise<Record<string, ProductAccessId[]>> {
+  const ids = uniqueTenantIds(tenantIds);
+  const out: Record<string, ProductAccessId[]> = {};
+  const defaults = flagsToProductIds(DEFAULT_TENANT_PRODUCT_FLAGS);
+  for (let i = 0; i < ids.length; i++) out[ids[i]] = defaults.slice();
+  if (!ids.length) return out;
+  const ok = await ensureProductAccessSchema();
+  if (!ok) return out;
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      SELECT tenant_id, bi, crm, collections
+      FROM public.tenant_product_access
+      WHERE tenant_id::text = ANY(${ids}::text[])
+    `;
+    if (!Array.isArray(rows)) return out;
+    for (let j = 0; j < rows.length; j++) {
+      const row = rows[j] as Record<string, unknown>;
+      const tenantId = str(row.tenant_id);
+      if (!tenantId) continue;
+      out[tenantId] = flagsToProductIds(mapFlags(row));
+    }
+    return out;
+  } catch (e: unknown) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      ensureState = "missing";
+      return out;
+    }
+    throw e;
+  }
+}
+
 export async function loadAllTenantProductFlags(): Promise<Record<string, TenantProductFlags>> {
   const out: Record<string, TenantProductFlags> = {};
   const ok = await ensureProductAccessSchema();

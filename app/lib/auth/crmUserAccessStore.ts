@@ -78,6 +78,49 @@ export async function ensureCrmUserAccessSchema(): Promise<boolean> {
   }
 }
 
+export async function loadCrmUserAccessByTenant(
+  userId: string,
+  tenantIds: string[] | null | undefined
+): Promise<Record<string, boolean>> {
+  const uid = str(userId);
+  const out: Record<string, boolean> = {};
+  if (!uid || !Array.isArray(tenantIds) || !tenantIds.length) return out;
+  const ids: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < tenantIds.length; i++) {
+    const id = str(tenantIds[i]);
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    ids.push(id);
+  }
+  if (!ids.length) return out;
+  const ok = await ensureCrmUserAccessSchema();
+  if (!ok) return out;
+  const sql = getSql();
+  try {
+    const rows = await sql`
+      SELECT tenant_id, enabled
+      FROM public.crm_user_access
+      WHERE user_id = ${uid}::uuid
+        AND tenant_id::text = ANY(${ids}::text[])
+    `;
+    if (!Array.isArray(rows)) return out;
+    for (let j = 0; j < rows.length; j++) {
+      const row = rows[j] as Record<string, unknown>;
+      const tenantId = str(row.tenant_id);
+      if (!tenantId) continue;
+      out[tenantId] = boolish(row.enabled);
+    }
+    return out;
+  } catch (e: unknown) {
+    if (isMissingRelation(e) || isPermissionError(e)) {
+      ensureState = "missing";
+      return out;
+    }
+    throw e;
+  }
+}
+
 export async function loadCrmUserAccessEnabled(
   userId: string,
   tenantId: string
