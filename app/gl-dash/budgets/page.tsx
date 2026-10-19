@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
 import BudgetScopeBar, { type BudgetScopeCatalog } from "../../components/BudgetScopeBar";
 import BudgetVersionBar from "../../components/BudgetVersionBar";
 import { CardShell } from "../../components/chrome";
@@ -10,7 +9,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import StatementChrome from "../../components/StatementChrome";
 import { UiEmpty, UiError } from "../../components/UiStates";
 import { fmtAcct } from "../../lib/glFormat";
-import { querySuffix, tenantLabelFromSession } from "../../lib/auth/tenantFilter";
+import { querySuffix } from "../../lib/auth/tenantFilter";
 import {
   budgetScopeLabel,
   budgetVersionLabel,
@@ -47,7 +46,6 @@ const emptyCatalog: BudgetScopeCatalog = {
 
 export default function GlBudgetsPage() {
   const tenantId = useSelectedTenantId();
-  const { data } = useSession();
   const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [catalog, setCatalog] = useState<BudgetScopeCatalog>(emptyCatalog);
   const [customer, setCustomer] = useState("");
@@ -107,8 +105,8 @@ export default function GlBudgetsPage() {
     [tenantId]
   );
 
-  const customerLabel =
-    loadedFor === tenantId ? customer || (!tenantId ? tenantLabelFromSession(data && data.user) : "") : "";
+  const canWrite = !!tenantId;
+  const customerLabel = loadedFor === tenantId ? customer : "";
   const companyLabel = customerLabel;
 
   async function onCreate(e: FormEvent) {
@@ -152,14 +150,22 @@ export default function GlBudgetsPage() {
         ". Company, branch, dept, and account are labels on the header — GL actuals stay company-level."
       }
       actions={
-        <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
-          Import Excel / CSV
-        </Link>
+        canWrite ? (
+          <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
+            Import Excel / CSV
+          </Link>
+        ) : null
       }
       filterSlot={
-        <p className="text-xs text-commentary mb-4">
-          Versions are Original, Revised, and Forecast of the same name and year. Import Excel/CSV and map lines onto GL accounts on the existing pipeline.
-        </p>
+        canWrite ? (
+          <p className="text-xs text-commentary mb-4">
+            Versions are Original, Revised, and Forecast of the same name and year. Import Excel/CSV and map lines onto GL accounts on the existing pipeline.
+          </p>
+        ) : (
+          <p className="text-xs text-commentary mb-4" data-testid="budgets-pick-one-tenant">
+            Pick one tenant to edit budgets
+          </p>
+        )
       }
     >
       {error ? <UiError error={error} /> : null}
@@ -186,6 +192,7 @@ export default function GlBudgetsPage() {
         </div>
       ) : null}
 
+      {canWrite ? (
       <CardShell kicker="New budget" className="mb-6">
         <form onSubmit={onCreate} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
@@ -248,6 +255,7 @@ export default function GlBudgetsPage() {
           />
         </form>
       </CardShell>
+      ) : null}
 
       <CardShell padded={false}>
         <div className="overflow-auto">
@@ -290,7 +298,7 @@ export default function GlBudgetsPage() {
               ) : (
                 <tr>
                   <td className="px-4 py-8 text-commentary" colSpan={7}>
-                    No budgets yet. Create one or import Excel/CSV.
+                    {canWrite ? "No budgets yet. Create one or import Excel/CSV." : "No budgets yet. Pick one tenant to edit budgets"}
                   </td>
                 </tr>
               )}

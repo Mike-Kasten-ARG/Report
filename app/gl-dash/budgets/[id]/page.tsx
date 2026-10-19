@@ -55,6 +55,7 @@ export default function GlBudgetDetailPage() {
   const params = useParams();
   const router = useRouter();
   const tenantId = useSelectedTenantId();
+  const canWrite = !!tenantId;
   const id = String((params && (params.id as string)) || "");
   const [budget, setBudget] = useState<Budget | null>(null);
   const [kpis, setKpis] = useState<any>(null);
@@ -218,36 +219,38 @@ export default function GlBudgetDetailPage() {
         ". Actuals join existing /api/gl keys: gl_num, group, period 1-12. No invented GL numbers."
       }
       actions={
-        <>
-          <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
-            Status
-            <select
-              value={status}
-              onChange={function (e) {
-                setStatus(e.target.value);
-              }}
-              className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
+        canWrite ? (
+          <>
+            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
+              Status
+              <select
+                value={status}
+                onChange={function (e) {
+                  setStatus(e.target.value);
+                }}
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-sm text-white min-h-11 focus:outline-none focus:border-m-accent"
+              >
+                <option value="draft">draft</option>
+                <option value="active">active</option>
+                <option value="archived">archived</option>
+              </select>
+            </label>
+            <button type="button" onClick={saveSettings} disabled={saving} className="ui-btn disabled:opacity-50">
+              Save
+            </button>
+            <Link href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)} className="ui-btn-primary">
+              Import lines
+            </Link>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50 min-h-11"
             >
-              <option value="draft">draft</option>
-              <option value="active">active</option>
-              <option value="archived">archived</option>
-            </select>
-          </label>
-          <button type="button" onClick={saveSettings} disabled={saving} className="ui-btn disabled:opacity-50">
-            Save
-          </button>
-          <Link href={"/gl-dash/budgets/import?budget=" + encodeURIComponent(id)} className="ui-btn-primary">
-            Import lines
-          </Link>
-          <button
-            type="button"
-            onClick={onDelete}
-            disabled={saving}
-            className="px-3 py-2 rounded border border-red-500/40 text-sm text-red-300 hover:border-red-400 disabled:opacity-50 min-h-11"
-          >
-            Delete
-          </button>
-        </>
+              Delete
+            </button>
+          </>
+        ) : null
       }
       filterSlot={
         <div className="mb-6 space-y-3">
@@ -258,21 +261,31 @@ export default function GlBudgetDetailPage() {
             <span> / </span>
             <span>{budget?.name}</span>
           </p>
+          {!canWrite ? (
+            <p className="text-xs text-commentary" data-testid="budgets-pick-one-tenant">
+              Pick one tenant to edit budgets
+            </p>
+          ) : null}
           <BudgetVersionBar
             versionKind={budget?.versionKind || "original"}
             versions={versions}
             compareId={compareId}
-            disabled={saving}
+            disabled={saving || !canWrite}
             creating={saving}
             onSelect={function (nextId) {
               setCompareId("");
               router.push("/gl-dash/budgets/" + nextId);
             }}
-            onCreate={createVersion}
+            onCreate={canWrite ? createVersion : undefined}
             onCompare={setCompareId}
           />
           {scope ? (
-            <BudgetScopeBar scope={scope} catalog={catalog} disabled={saving} onChange={setScope} />
+            <BudgetScopeBar
+              scope={scope}
+              catalog={canWrite ? catalog : emptyCatalog}
+              disabled={saving || !canWrite}
+              onChange={setScope}
+            />
           ) : null}
         </div>
       }
