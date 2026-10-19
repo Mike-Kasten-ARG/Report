@@ -504,13 +504,17 @@ async function loadGlPeriodsUncached(year: number | null, yearSpan: number, tags
       b.per09_end_bal, b.per10_end_bal, b.per11_end_bal, b.per12_end_bal
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+      -- Combined CPG+BF share codes (REV/COS/CURASTS). DISTINCT ON group_code
+      -- alone lets one tenant's Balance Sheet label classify the other's P&L.
+      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
+        TRIM(tenant_id::text) as tenant_id,
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
       WHERE TRIM(tenant_id::text) = ANY(${tags}::text[])
       ORDER BY
+        TRIM(tenant_id::text),
         LOWER(TRIM(group_code)),
         CASE
           WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
@@ -530,7 +534,8 @@ async function loadGlPeriodsUncached(year: number | null, yearSpan: number, tags
         END,
         LENGTH(TRIM(reports)),
         TRIM(reports)
-    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
+      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
       WHERE 1=1
         AND TRIM(b.tenant_id::text) = ANY(${tags}::text[])
       LIMIT ${rowLimit}

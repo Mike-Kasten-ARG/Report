@@ -528,13 +528,15 @@ export async function loadGlCatalog(scope: GlLoadScope | { tenantTags: string[] 
       NULLIF(TRIM(b.fiscal_year), '') as fiscal_year
     FROM public.nte_glb b
     LEFT JOIN (
-      SELECT DISTINCT ON (LOWER(TRIM(group_code)))
+      SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))
+        TRIM(tenant_id::text) as tenant_id,
         group_code,
         "desc",
         reports
       FROM public.nte_gl_group
       WHERE TRIM(tenant_id::text) = ANY(${tags}::text[])
       ORDER BY
+        TRIM(tenant_id::text),
         LOWER(TRIM(group_code)),
         CASE
           WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2
@@ -554,7 +556,8 @@ export async function loadGlCatalog(scope: GlLoadScope | { tenantTags: string[] 
         END,
         LENGTH(TRIM(reports)),
         TRIM(reports)
-    ) g ON LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
+    ) g ON TRIM(g.tenant_id) = TRIM(b.tenant_id::text)
+      AND LOWER(TRIM(g.group_code)) = LOWER(TRIM(b."group"))
     WHERE TRIM(b.tenant_id::text) = ANY(${tags}::text[])
     LIMIT ${rowLimit}
   `;

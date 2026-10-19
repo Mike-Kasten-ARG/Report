@@ -9,7 +9,15 @@ import {
   isIncomeSummary,
   isPrepaid,
 } from "./glCashFlow";
-import { classifyGroup, type GlPeriod } from "./glLib";
+import {
+  classifyGroup,
+  periodsFromGlBalanceRows,
+  pickPreferredReport,
+  sumGlPeriodsByAccount,
+  type GlBalanceSourceRow,
+  type GlPeriod,
+} from "./glLib";
+import { buildStatement } from "./glStatement";
 import { cashFlowToReport } from "./financial-reporting/columns";
 import { defaultCfLayout } from "./glStatementLayout";
 
@@ -56,6 +64,9 @@ test("classifyGroup and cashFlowRole put B PPD EXP on prepaid, not Other", funct
   assert.equal(isPrepaid("B PPD EXP"), true);
   assert.equal(cashFlowRole("B PPD EXP", "BS"), "op_asset");
   assert.equal(cashFlowRole("B PPD EXP", "IS"), "op_asset");
+  assert.equal(cashFlowRole("REV", "IS"), "income");
+  assert.equal(cashFlowRole("LABEXP", "IS"), "income");
+  assert.equal(cashFlowRole("OPE", "IS"), "income");
 });
 
 test("income summary IS is a closing skip — not NI and not Other", function () {
@@ -348,6 +359,83 @@ test("account-level groupMap override rehomes one GL number and clears it from u
   assert.equal(stmt.investing, -30);
   assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
   assert.equal(cashFlowRole("B FOOAST", "BS", { "1800": "investing" }, "1800"), "invest");
+});
+
+function round2(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function ytdBals(p9: number): number[] {
+  const bals: number[] = [];
+  for (let i = 1; i <= 12; i++) bals.push(i <= 9 ? (p9 * i) / 9 : p9);
+  return bals;
+}
+
+function src(
+  partial: Partial<GlBalanceSourceRow> & { glNum: string; groupCode: string; bals: number[] }
+): GlBalanceSourceRow {
+  return {
+    tenantId: partial.tenantId || "cpg",
+    glNum: partial.glNum,
+    glDesc: partial.glDesc || partial.glNum,
+    groupCode: partial.groupCode,
+    groupDesc: partial.groupDesc || partial.groupCode,
+    reports: partial.reports != null ? partial.reports : "INCOME STATEMENT",
+    fiscalYear: partial.fiscalYear || "26",
+    fiscal01: partial.fiscal01 == null ? "" : partial.fiscal01,
+    suf: partial.suf == null ? "00" : partial.suf,
+    bals: partial.bals,
+  };
+}
+
+function cashFlowAndPlNi(rows: GlBalanceSourceRow[], sumCombined?: boolean) {
+  let periods = periodsFromGlBalanceRows(rows, 2026, 2).periods;
+  if (sumCombined) periods = sumGlPeriodsByAccount(periods);
+  const pl = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
+  const cf = buildCashFlowStatement(periods, 2026, 9);
+  assert.ok(cf);
+  return { pl: round2(pl.recon.netIncome), cf: round2(cf!.netIncome) };
+}
+
+test("cross-tenant group reports must not pick Balance Sheet for REV", function () {
+  assert.equal(pickPreferredReport(["P&L Statement"]), "P&L Statement");
+  assert.equal(pickPreferredReport(["Balance Sheet"]), "Balance Sheet");
+  assert.equal(
+    pickPreferredReport(["P&L Statement", "Balance Sheet"]),
+    "Balance Sheet",
+    "combined DISTINCT ON group_code alone files REV as BS because the shorter/alpha label wins"
+  );
+});
+
+test("combined CPG+BF cash-flow NI equals P&L NI when each tenant keeps its own reports", function () {
+  const cpg = [
+    src({ tenantId: "cpg", glNum: "41000000", groupCode: "REV", reports: "P&L Statement", bals: ytdBals(-900) }),
+    src({ tenantId: "cpg", glNum: "51000000", groupCode: "COS", reports: "P&L Statement", bals: ytdBals(300) }),
+  ];
+  const bf = [
+    src({ tenantId: "bf", glNum: "41000000", groupCode: "REV", reports: "Income Statement", bals: ytdBals(-1800) }),
+    src({ tenantId: "bf", glNum: "51000000", groupCode: "COS", reports: "Income Statement", bals: ytdBals(600) }),
+  ];
+  const cpgNi = cashFlowAndPlNi(cpg);
+  const bfNi = cashFlowAndPlNi(bf);
+  const combined = cashFlowAndPlNi(cpg.concat(bf), true);
+  assert.equal(cpgNi.pl, 600);
+  assert.equal(cpgNi.cf, cpgNi.pl);
+  assert.equal(bfNi.pl, 1200);
+  assert.equal(bfNi.cf, bfNi.pl);
+  assert.equal(combined.pl, 1800);
+  assert.equal(combined.cf, combined.pl);
+  assert.equal(combined.cf, round2(cpgNi.cf + bfNi.cf));
+});
+
+test("filing REV as Balance Sheet (the combined group-join collision) makes CF NI diverge from P&L", function () {
+  const rows = [
+    src({ tenantId: "cpg", glNum: "41000000", groupCode: "REV", reports: "Balance Sheet", bals: ytdBals(-900) }),
+    src({ tenantId: "cpg", glNum: "51000000", groupCode: "COS", reports: "P&L Statement", bals: ytdBals(300) }),
+  ];
+  const got = cashFlowAndPlNi(rows);
+  assert.equal(got.pl, 600);
+  assert.notEqual(got.cf, got.pl);
 });
 
 test("zero-activity unmapped accounts are not listed", function () {

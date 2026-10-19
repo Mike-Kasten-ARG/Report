@@ -190,6 +190,18 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
 
 const OPERATING_INCOME: Record<string, true> = {
   PSI: true,
+  REV: true,
+  REVENUE: true,
+  SALES: true,
+  OPE: true,
+  GAE: true,
+  VEHEXP: true,
+  LABEXP: true,
+  OE: true,
+  TAX: true,
+  FREIGHT: true,
+  MARKET: true,
+  OIOE: true,
   COS: true,
   COGS: true,
   CGS: true,

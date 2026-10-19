@@ -340,8 +340,10 @@ test("Wave 3 owns nte_glb IS-row dedupe and the tenant-scoped group join", funct
   const glLib = read("app/lib/glLib.ts");
   const store = read("app/lib/glBudget/store.ts");
   assert.match(glLib, /dedupeGlBalanceRows/);
-  assert.match(glLib, /SELECT DISTINCT ON \(LOWER\(TRIM\(group_code\)\)\)/);
-  assert.match(store, /SELECT DISTINCT ON \(LOWER\(TRIM\(group_code\)\)\)/);
+  assert.match(glLib, /SELECT DISTINCT ON \(TRIM\(tenant_id::text\), LOWER\(TRIM\(group_code\)\)\)/);
+  assert.match(store, /SELECT DISTINCT ON \(TRIM\(tenant_id::text\), LOWER\(TRIM\(group_code\)\)\)/);
+  assert.match(glLib, /TRIM\(g\.tenant_id\) = TRIM\(b\.tenant_id::text\)/);
+  assert.match(store, /TRIM\(g\.tenant_id\) = TRIM\(b\.tenant_id::text\)/);
   assert.match(glLib, /ANY\(\$\{tags\}::text\[\]\)/);
   assert.match(store, /ANY\(\$\{tags\}::text\[\]\)/);
   assert.match(glLib, /ILIKE '%trial balance%'/);

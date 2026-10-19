@@ -382,13 +382,14 @@ test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", functi
   assert.equal(src.indexOf("FROM public.nte_glb") >= 0, true);
   assert.equal(src.indexOf("dedupeGlBalanceRows") >= 0, true);
   assert.equal(src.indexOf("periodsFromGlBalanceRows") >= 0, true);
-  assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true);
+  assert.equal(src.indexOf("SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))") >= 0, true);
   const groupFrom = src.indexOf("FROM public.nte_gl_group");
   const groupJoin = src.indexOf(") g ON", groupFrom);
   assert.equal(groupFrom >= 0, true);
   assert.equal(groupJoin > groupFrom, true);
   const groupSql = src.slice(groupFrom, groupJoin);
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ANY(${tags}::text[])") >= 0, true);
+  assert.equal(src.indexOf("TRIM(g.tenant_id) = TRIM(b.tenant_id::text)") >= 0, true);
   assert.equal(src.indexOf("WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2") >= 0, true);
 });
 
@@ -407,6 +408,7 @@ test("attachActuals and loadGlCatalog tenant-scope the group join and skip IS ca
   assert.equal(groupJoin > groupFrom, true);
   const groupSql = catalogSql.slice(groupFrom, groupJoin);
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ANY(${tags}::text[])") >= 0, true);
+  assert.equal(src.indexOf("TRIM(g.tenant_id) = TRIM(b.tenant_id::text)") >= 0, true);
   assert.equal(src.indexOf("WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2") >= 0, true);
 });
 
@@ -768,7 +770,11 @@ test("loadGlPeriods and loadGlCatalog use the same report-label ranking ORDER BY
   const files = ["app/lib/glLib.ts", "app/lib/glBudget/store.ts"];
   for (let f = 0; f < files.length; f++) {
     const src = readFileSync(files[f], "utf8");
-    assert.equal(src.indexOf("SELECT DISTINCT ON (LOWER(TRIM(group_code)))") >= 0, true, files[f]);
+    assert.equal(
+      src.indexOf("SELECT DISTINCT ON (TRIM(tenant_id::text), LOWER(TRIM(group_code)))") >= 0,
+      true,
+      files[f]
+    );
     for (let i = 0; i < GROUP_REPORT_RANK_SQL.length; i++) {
       assert.equal(src.indexOf(GROUP_REPORT_RANK_SQL[i]) >= 0, true, files[f] + " " + GROUP_REPORT_RANK_SQL[i]);
     }
