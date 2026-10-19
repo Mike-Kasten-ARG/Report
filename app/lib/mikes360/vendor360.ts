@@ -45,10 +45,6 @@ function num(value: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function text(value: unknown) {
-  return String(value == null ? "" : value).trim();
-}
-
 function filterParams(filters: Vendor360Filters, extra?: Record<string, string | undefined>) {
   const params = new URLSearchParams();
   if (filters.year && filters.year !== "all") params.set("year", filters.year);

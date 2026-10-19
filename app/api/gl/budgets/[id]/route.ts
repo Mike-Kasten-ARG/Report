@@ -255,7 +255,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();

@@ -49,7 +49,7 @@ function readMapping(raw: any): GlBudgetImportMapping {
   return base;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped.response;
   try {
