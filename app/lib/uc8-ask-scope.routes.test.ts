@@ -1,7 +1,7 @@
 /**
  * Ask tools must use the identical gated TenantScope as /api/kpis.
  * CPG / BF / Combined fixtures match Wave 1 Sep KPIs; AR is CPG-only when
- * ?tenant=cpg (legacy AR still refuses true combined).
+ * ?tenant=cpg. Wave 2 AR/AP reads are TenantScope, so combined Ask AR sums CPG+BF.
  */
 import assert from "node:assert/strict";
 import { after, afterEach, before, mock, test } from "node:test";
@@ -439,8 +439,20 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
     const salesScore = await runAskTool("get_sales_scorecard", ctx, {});
     const personScore = await runAskTool("get_salesperson_scorecard", ctx, {});
     if (scope === "combined") {
-      assert.equal(ar.ok, false, "combined get_ar_ap_summary should refuse");
-      assert.equal(ar.error, PICK_ONE_TENANT, "combined AR/AP must say Pick one tenant, not cannot retrieve");
+      assert.equal(ar.ok, true, "combined get_ar_ap_summary " + String(ar.error || ""));
+      resetRequestTenantScopeForTests();
+      const arApi = await readRes(await handlers.ar!(req("/api/ar/open")));
+      assert.equal(arApi.status, 200, "combined /api/ar/open " + String(arApi.body.error || ""));
+      resetRequestTenantScopeForTests();
+      await gate(scope);
+      const arAgain = await runAskTool("get_ar_ap_summary", askCtx(gated), {});
+      assert.equal(arAgain.data.ar.error, undefined, "combined AR error " + String(arAgain.data.ar && arAgain.data.ar.error));
+      assert.equal(arAgain.data.ar.kpis.balance, arApi.body.kpis.balance, "combined AR vs open AR");
+      assert.equal(
+        arAgain.data.ar.kpis.balance,
+        AR.cpg.balance + AR.bf.balance,
+        "combined AR fixture"
+      );
       assert.equal(salesScore.ok, false, "combined get_sales_scorecard should refuse");
       assert.equal(salesScore.error, PICK_ONE_TENANT, "combined sales scorecard must say Pick one tenant");
       assert.equal(personScore.ok, false, "combined get_salesperson_scorecard should refuse");

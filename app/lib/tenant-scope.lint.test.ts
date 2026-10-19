@@ -377,8 +377,8 @@ test("converted salesman-bearing routes apply the pair lock, never nteTenantFrag
     const src = readFileSync(join(process.cwd(), rel), "utf8");
     if (!/\brequireApiTenantScope\s*\(/.test(src) && rel.indexOf("app/lib/executive") !== 0) continue;
     if (!tableRe.test(src)) continue;
-    if (!/\bnteScopeFrag\s*\(|\bsalesmanFrag\s*\(/.test(src)) {
-      failures.push(rel + " reads a salesman-bearing table without nteScopeFrag/salesmanFrag");
+    if (!/\bnteScopeFrag\s*\(|\bsalesmanFrag\s*\(|\bsalesmanByTenantUnnest\s*\(/.test(src)) {
+      failures.push(rel + " reads a salesman-bearing table without nteScopeFrag/salesmanFrag/salesmanByTenantUnnest");
     }
     if (/\bnteTenantFrag\s*\(\s*["']h["']/.test(src) && rel.indexOf("filters") < 0) {
       failures.push(rel + " uses nteTenantFrag(\"h\") on a salesman-bearing route");
