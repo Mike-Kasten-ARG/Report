@@ -44,6 +44,12 @@ export const TENANT_QUERY_PARAM = "tenant";
 export const TENANT_REQUEST_PARAM_KEYS = ["tenant", "tenantId", "companyTag", "_tenant"] as const;
 export const SELECT_TENANT_API_PATH = "/api/auth/select-tenant";
 
+/** False while Auth.js is still hydrating and no tenant id is known yet. */
+export function tenantContextReady(status: string, tenantId?: string | null) {
+  if (String(tenantId || "").trim()) return true;
+  return status !== "loading";
+}
+
 /**
  * Master tenant switch: drop every sibling tenant key so leftover
  * tenantId/companyTag/_tenant cannot keep the previous tenant in the URL.

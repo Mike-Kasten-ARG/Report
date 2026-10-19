@@ -6,7 +6,7 @@ import { ChangeEvent, useEffect, useMemo, useState } from "react";
 import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import StatementChrome from "../../../components/StatementChrome";
 import { fmtAcct } from "../../../lib/glFormat";
-import { useSelectedTenantId } from "../../../lib/useTenantScope";
+import { useSelectedTenantId, useTenantContextReady } from "../../../lib/useTenantScope";
 import { PickOneOrFallback } from "../../../components/PickOneTenantNotice";
 
 type BudgetOpt = { id: string; name: string; fiscalYear: string; status: string };
@@ -99,6 +99,7 @@ export default function GlBudgetImportPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const tenantId = useSelectedTenantId();
+  const tenantReady = useTenantContextReady();
   const canWrite = !!tenantId;
   const presetBudget = searchParams.get("budget") || "";
   const [budgets, setBudgets] = useState<BudgetOpt[]>([]);
@@ -145,6 +146,7 @@ export default function GlBudgetImportPage() {
 
   useEffect(
     function () {
+      if (!tenantReady) return;
       if (!canWrite) {
         setLoading(false);
         return;
@@ -167,7 +169,7 @@ export default function GlBudgetImportPage() {
           setLoading(false);
         });
     },
-    [canWrite]
+    [canWrite, tenantReady]
   );
 
   useEffect(
@@ -361,7 +363,7 @@ export default function GlBudgetImportPage() {
     });
   }
 
-  if (loading) {
+  if (!tenantReady || loading) {
     return <DashPageSkeleton title="Import GL Budget" kpis={0} charts={0} tables={1} />;
   }
 

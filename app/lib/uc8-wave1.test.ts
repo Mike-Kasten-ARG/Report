@@ -295,8 +295,11 @@ test("combined exec overview leaves AR / shorts / purchasing / forecasts unavail
   assert.match(exec, /skipForeignSlices/);
   assert.match(exec, /applyCombinedUnconverted/);
   assert.match(core, /combinedArUnavailable|applyCombinedUnconverted/);
-  assert.match(page, /PICK_ONE_TENANT/);
+  assert.match(page, /Some tiles need one tenant/);
+  assert.match(page, /Single tenant only/);
   assert.match(page, /arPickOne/);
+  assert.doesNotMatch(page, /value=\{arPickOne \? PICK_ONE_TENANT/);
+  assert.doesNotMatch(page, /forecastsPickOne \? PICK_ONE_TENANT/);
   assert.equal(exec.indexOf("loadOpenArPosition") >= 0, true);
   assert.match(exec, /tenantScope\.mode === "combined"/);
   assert.equal(salesmanPredicateSql("h", combined, []), "");

@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import MikeChart from "../MikeChart";
 import DataTable from "../DataTable";
 import { asRows, formatValue, getPath } from "../../lib/reports/format";

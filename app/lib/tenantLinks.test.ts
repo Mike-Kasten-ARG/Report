@@ -82,6 +82,8 @@ test("combined GL budgets UI is read-only and asks to pick one tenant", function
   assert.match(page, /const canWrite = !!tenantId/);
   assert.match(detail, /const canWrite = !!tenantId/);
   assert.match(imports, /const canWrite = !!tenantId/);
+  assert.match(imports, /useTenantContextReady/);
+  assert.match(imports, /if \(!tenantReady \|\| loading\)/);
   assert.match(page, /Pick one tenant to edit budgets/);
   assert.match(detail, /Pick one tenant to edit budgets/);
   assert.match(imports, /Pick one tenant to edit budgets/);

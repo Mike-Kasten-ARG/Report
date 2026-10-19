@@ -5,8 +5,9 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { PickOneOrFallback } from "../components/PickOneTenantNotice";
+import CardError from "../components/chrome/CardError";
 import { UiError } from "../components/UiStates";
-import { PICK_ONE_TENANT } from "./tenantScopeConstants";
+import { PICK_ONE_TENANT, tenantContextReady } from "./tenantScopeConstants";
 
 const ROOT = process.cwd();
 const SKIP_DIRS = new Set(["node_modules", ".next"]);
@@ -124,6 +125,8 @@ test("shared page error helpers map Pick one tenant to the friendly notice", fun
   assert.match(ui, /PickOneOrFallback/);
   assert.doesNotMatch(ui, /isPickOneTenantError\(error\)[\s\S]{0,80}API Error/);
   assert.match(card, /isPickOneTenantError/);
+  assert.match(card, /PickOneTenantNotice/);
+  assert.doesNotMatch(card, /not available here yet/);
   assert.match(builder, /isPickOneTenantError/);
   assert.match(builder, /PickOneTenantNotice/);
   assert.match(constants, /PICK_ONE_TENANT_CODE/);
@@ -155,6 +158,13 @@ test("each raw error box is wrapped or guarded for Pick one tenant", function ()
   );
 });
 
+test("tenant context is unresolved while the session is still loading", function () {
+  assert.equal(tenantContextReady("loading", ""), false);
+  assert.equal(tenantContextReady("loading", "st_cpg"), true);
+  assert.equal(tenantContextReady("authenticated", ""), true);
+  assert.equal(tenantContextReady("authenticated", "st_cpg"), true);
+});
+
 test("UiError and PickOneOrFallback render the notice only for Pick one tenant", function () {
   const pick = renderToStaticMarkup(createElement(UiError, { error: PICK_ONE_TENANT }));
   assert.match(pick, /data-testid="pick-one-tenant"/);
@@ -181,6 +191,12 @@ test("UiError and PickOneOrFallback render the notice only for Pick one tenant",
   );
   assert.match(missing, /fallback-null/);
   assert.doesNotMatch(missing, /data-testid="pick-one-tenant"/);
+
+  const cardPick = renderToStaticMarkup(createElement(CardError, { error: PICK_ONE_TENANT }));
+  assert.match(cardPick, /data-testid="pick-one-tenant"/);
+  assert.match(cardPick, /Choose one company in the sidebar tenant picker/);
+  assert.doesNotMatch(cardPick, /not available here yet/);
+  assert.doesNotMatch(cardPick, /This card could not load/);
 });
 
 test("APIs that say Pick one tenant must use the standard PICK_ONE_TENANT code", function () {

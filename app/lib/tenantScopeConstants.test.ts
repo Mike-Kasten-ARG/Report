@@ -6,6 +6,7 @@ import {
   PICK_ONE_TENANT_CODE,
   PICK_ONE_TENANT_STATUS,
   pickOneTenantResponseBody,
+  tenantContextReady,
 } from "./tenantScopeConstants";
 
 test("isPickOneTenantError matches the standard message, code, and body shape", function () {
@@ -31,4 +32,7 @@ test("pickOneTenantResponseBody is the standard 400 Pick one tenant payload", fu
   assert.equal(PICK_ONE_TENANT_STATUS, 400);
   assert.equal(PICK_ONE_TENANT, "Pick one tenant");
   assert.equal(PICK_ONE_TENANT_CODE, "PICK_ONE_TENANT");
+  assert.equal(tenantContextReady("loading", ""), false);
+  assert.equal(tenantContextReady("loading", "st_cpg"), true);
+  assert.equal(tenantContextReady("authenticated", ""), true);
 });
