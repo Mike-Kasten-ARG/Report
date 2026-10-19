@@ -25,6 +25,13 @@ let salesmanScopes: ScopeRow[] = [];
 
 function resetStore() {
   sqlCalls.length = 0;
+  tenants[CPG_ID] = { id: CPG_ID, name: "CPG Co", company_tag: "cpg", slug: "cpg", active: true, deleted_at: null };
+  tenants[SS_ID] = { id: SS_ID, name: "Supply Solutions", company_tag: "ss", slug: "ss", active: false, deleted_at: null };
+  tenants[NEW_ID] = { id: NEW_ID, name: "New Tenant", company_tag: "new", slug: "new", active: true, deleted_at: null };
+  tenants[DEAD_ID] = { id: DEAD_ID, name: "Dead Tenant", company_tag: "dead", slug: "dead", active: false, deleted_at: null };
+  Object.keys(tenants).forEach(function (id) {
+    if (id !== CPG_ID && id !== SS_ID && id !== NEW_ID && id !== DEAD_ID) delete tenants[id];
+  });
   memberships = [
     { user_id: USER_ID, tenant_id: CPG_ID, role: "admin" },
     { user_id: USER_ID, tenant_id: SS_ID, role: "readonly" },
@@ -77,7 +84,9 @@ function createSql() {
         })
         .map(tenantJoinRow)
         .filter(function (row) {
-          return row && row.active === true;
+          if (!row || row.active !== true) return false;
+          const tenant = tenants[String(row.id)];
+          return !tenant || !tenant.deleted_at;
         });
       return Promise.resolve(rows);
     }
@@ -90,6 +99,7 @@ function createSql() {
         })
         .filter(function (m) {
           const tenant = tenants[m.tenant_id];
+          if (tenant && tenant.deleted_at) return false;
           return !tenant || tenant.active !== true;
         })
         .map(function (m) {
@@ -101,8 +111,22 @@ function createSql() {
     if (/FROM\s+public\.tenants/i.test(text) && /id =/i.test(text) && /active IS TRUE/i.test(text)) {
       const id = String(values[0] || "");
       const tenant = tenants[id];
-      if (tenant && tenant.active === true) return Promise.resolve([tenant]);
+      if (tenant && tenant.active === true && !tenant.deleted_at) return Promise.resolve([tenant]);
       return Promise.resolve([]);
+    }
+
+    if (/FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text) && /deleted_at IS NULL/i.test(text)) {
+      const rows = Object.keys(tenants)
+        .map(function (id) {
+          return tenants[id];
+        })
+        .filter(function (tenant) {
+          return tenant.active === true && !tenant.deleted_at;
+        })
+        .sort(function (a, b) {
+          return String(a.name).localeCompare(String(b.name));
+        });
+      return Promise.resolve(rows);
     }
 
     if (/DELETE FROM public\.memberships/i.test(text)) {
@@ -230,12 +254,22 @@ mock.module(new URL("../db.ts", import.meta.url).href, {
 let mapTenant: typeof import("./users").mapTenant;
 let replaceMembershipsDetailed: typeof import("./users").replaceMembershipsDetailed;
 let listInactiveMembershipTenantIds: typeof import("./users").listInactiveMembershipTenantIds;
+let listMembershipTenants: typeof import("./users").listMembershipTenants;
+let listActiveTenants: typeof import("./users").listActiveTenants;
+let pickableTenantsForUser: typeof import("./users").pickableTenantsForUser;
 let saveMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").saveMembershipSalesmanScopes;
 let validateMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").validateMembershipSalesmanScopes;
 let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
 
 before(async function () {
-  ({ mapTenant, replaceMembershipsDetailed, listInactiveMembershipTenantIds } = await import("./users"));
+  ({
+    mapTenant,
+    replaceMembershipsDetailed,
+    listInactiveMembershipTenantIds,
+    listMembershipTenants,
+    listActiveTenants,
+    pickableTenantsForUser,
+  } = await import("./users"));
   ({ saveMembershipSalesmanScopes, validateMembershipSalesmanScopes } = await import("../admin/userMasterLoad"));
   ({ resetUserSalesmanScopeEnsureForTests } = await import("./userSalesmanScope"));
 });
@@ -428,4 +462,78 @@ test("salesman-scope validation fails before any membership or scope write", asy
   );
   assert.deepEqual(memberships, beforeMemberships);
   assert.deepEqual(salesmanScopes, beforeScopes);
+});
+
+test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", async function () {
+  resetStore();
+  const BF_ID = "66666666-6666-6666-6666-666666666666";
+  const SUP_ID = "77777777-7777-7777-7777-777777777777";
+  tenants[BF_ID] = { id: BF_ID, name: "BF", company_tag: "bf", slug: "bf", active: true };
+  tenants[SUP_ID] = { id: SUP_ID, name: "SUP", company_tag: "sup", slug: "sup", active: true };
+  memberships = [
+    { user_id: USER_ID, tenant_id: BF_ID, role: "admin" },
+    { user_id: USER_ID, tenant_id: CPG_ID, role: "admin" },
+    { user_id: USER_ID, tenant_id: SS_ID, role: "admin" },
+    { user_id: USER_ID, tenant_id: SUP_ID, role: "admin" },
+  ];
+  salesmanScopes = [
+    { user_id: USER_ID, tenant_id: BF_ID, user_type: "tenant_admin", slsman_codes: [] },
+    { user_id: USER_ID, tenant_id: CPG_ID, user_type: "tenant_admin", slsman_codes: [] },
+    { user_id: USER_ID, tenant_id: SS_ID, user_type: "salesman", slsman_codes: ["18"] },
+    { user_id: USER_ID, tenant_id: SUP_ID, user_type: "tenant_admin", slsman_codes: [] },
+  ];
+  tenants[SS_ID] = Object.assign({}, tenants[SS_ID], { active: false, deleted_at: "2026-10-19T00:00:00Z" });
+
+  assert.deepEqual(await listInactiveMembershipTenantIds(USER_ID), []);
+
+  const listed = await listMembershipTenants(USER_ID);
+  assert.deepEqual(
+    listed.map(function (row) {
+      return row.tenantCompanyTag;
+    }),
+    ["bf", "cpg", "sup"]
+  );
+
+  const pickable = await pickableTenantsForUser({ userId: USER_ID, isMaster: false });
+  assert.deepEqual(
+    pickable.map(function (row) {
+      return row.company_tag;
+    }),
+    ["bf", "cpg", "sup"]
+  );
+
+  const active = await listActiveTenants();
+  const activeTags = active.map(function (row) {
+    return row.company_tag;
+  });
+  assert.equal(activeTags.indexOf("ss"), -1);
+  assert.equal(activeTags.indexOf("cpg") >= 0, true);
+
+  resetUserSalesmanScopeEnsureForTests();
+  const saved = await replaceMembershipsDetailed(USER_ID, [
+    { tenantId: BF_ID, role: "admin" },
+    { tenantId: CPG_ID, role: "admin" },
+    { tenantId: SUP_ID, role: "admin" },
+  ]);
+  await saveMembershipSalesmanScopes(USER_ID, [
+    { tenantId: BF_ID, role: "admin", userType: "tenant_admin" },
+    { tenantId: CPG_ID, role: "admin", userType: "tenant_admin" },
+    { tenantId: SUP_ID, role: "admin", userType: "tenant_admin" },
+  ]);
+  assert.deepEqual(
+    saved.map(function (row) {
+      return row.tenantCompanyTag;
+    }),
+    ["bf", "cpg", "sup"]
+  );
+  const leftoverSs = memberships.filter(function (m) {
+    return m.tenant_id === SS_ID;
+  });
+  assert.equal(leftoverSs.length, 0);
+  assert.equal(
+    salesmanScopes.filter(function (row) {
+      return row.tenant_id === SS_ID;
+    }).length,
+    0
+  );
 });

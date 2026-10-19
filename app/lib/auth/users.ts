@@ -183,6 +183,7 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${userId}
       AND t.active IS TRUE
+      AND t.deleted_at IS NULL
     ORDER BY t.name
   `;
   const tabsByTenant = await loadMembershipAllowedTabsByUser(userId);
@@ -209,6 +210,7 @@ export async function listActiveTenants(): Promise<TenantRow[]> {
   const rows = await sql`
     SELECT * FROM public.tenants
     WHERE active IS TRUE
+      AND deleted_at IS NULL
     ORDER BY name
   `;
   const out: TenantRow[] = [];
@@ -225,7 +227,9 @@ export async function findActiveTenantById(tenantId: string) {
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.tenants
-    WHERE id = ${id}::uuid AND active IS TRUE
+    WHERE id = ${id}::uuid
+      AND active IS TRUE
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   return mapTenant((rows && rows[0]) as Record<string, unknown>);
@@ -306,6 +310,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
     SELECT m.user_id, m.role, t.id as tenant_id, t.name as tenant_name, t.company_tag
     FROM public.memberships m
     INNER JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE t.deleted_at IS NULL
     ORDER BY t.name
   `;
   const tabsByUser = await loadAllMembershipAllowedTabs();
@@ -609,6 +614,7 @@ export async function listInactiveMembershipTenantIds(userId: string): Promise<s
     LEFT JOIN public.tenants t ON t.id = m.tenant_id
     WHERE m.user_id = ${id}::uuid
       AND t.active IS NOT TRUE
+      AND t.deleted_at IS NULL
   `;
   const keptInactive: Record<string, boolean> = {};
   const keptIds: string[] = [];
@@ -635,6 +641,7 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
   for (let i = 0; i < existing.length; i++) existingById[existing[i].tenantId] = existing[i];
   // Existing memberships in tenants that are now inactive (or missing) are kept untouched:
   // not re-validated, not deleted, role and tab grants unchanged.
+  // Soft-deleted tenants are not kept — Delete tenant already removed those rows.
   const keptIds = await listInactiveMembershipTenantIds(user.id);
   const keptInactive: Record<string, boolean> = {};
   for (let i = 0; i < keptIds.length; i++) keptInactive[keptIds[i]] = true;
