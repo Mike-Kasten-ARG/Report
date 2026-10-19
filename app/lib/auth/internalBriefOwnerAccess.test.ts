@@ -1,6 +1,6 @@
 /**
- * M1: owner actor requires active user, tenant membership, and a scope row
- * (unless master / tenant-admin membership). Failed owners skip send.
+ * M1: owner actor requires active user + tenant membership, then the same
+ * salesman scope snapshot as interactive sign-in (resolveSessionSalesmanScope).
  */
 import assert from "node:assert/strict";
 import { after, before, mock, test } from "node:test";
@@ -32,26 +32,16 @@ const box: {
     company_tag: string;
     active: boolean;
   } | null;
-  memberships: Array<{
-    tenantId: string;
-    tenantName: string;
-    tenantCompanyTag: string;
-    role: string;
-    allowedTabs: string[] | null;
-  }>;
   scopeRow: {
-    userId: string;
-    tenantId: string;
-    userType: "tenant_admin" | "salesman";
-    slsmanCodes: string[];
+    user_id: string;
+    tenant_id: string;
+    user_type: "tenant_admin" | "salesman";
+    slsman_codes: string[];
   } | null;
-  tableOk: boolean;
 } = {
   user: null,
   tenant: null,
-  memberships: [],
   scopeRow: null,
-  tableOk: true,
 };
 
 function denySql(strings: TemplateStringsArray | string, ...values: unknown[]) {
@@ -63,6 +53,15 @@ function denySql(strings: TemplateStringsArray | string, ...values: unknown[]) {
   return Promise.resolve(fn(denySql));
 };
 
+function scopeSql(strings: TemplateStringsArray) {
+  const query = String.raw({ raw: strings });
+  if (query.indexOf("LIMIT 0") >= 0) return [];
+  if (query.indexOf("FROM public.user_salesman_scope") >= 0) {
+    return box.scopeRow ? [box.scopeRow] : [];
+  }
+  throw new Error("unexpected salesman-scope query " + query);
+}
+
 mock.module(new URL("./users.ts", import.meta.url).href, {
   namedExports: {
     findUserById: async function () {
@@ -70,20 +69,6 @@ mock.module(new URL("./users.ts", import.meta.url).href, {
     },
     userCanActivateTenant: async function () {
       return box.tenant;
-    },
-    listMembershipTenants: async function () {
-      return box.memberships;
-    },
-  },
-});
-
-mock.module(new URL("./userSalesmanScope.ts", import.meta.url).href, {
-  namedExports: {
-    ensureUserSalesmanScopeSchema: async function () {
-      return box.tableOk;
-    },
-    loadUserSalesmanScope: async function () {
-      return box.scopeRow;
     },
   },
 });
@@ -130,23 +115,30 @@ globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit)
 
 let internalBriefActorForOwner: typeof import("./sessionTenant").internalBriefActorForOwner;
 let OWNER_LACKS_ACCESS: typeof import("./sessionTenant").OWNER_LACKS_ACCESS;
-let OWNER_SCOPE_MISSING: typeof import("./sessionTenant").OWNER_SCOPE_MISSING;
 let sendAskScheduleMail: typeof import("../askSchedules/sendMail").sendAskScheduleMail;
 let sendSavedReportMail: typeof import("../reports/sendMail").sendSavedReportMail;
 let emptyDoc: typeof import("../reports/normalize").emptyDoc;
+let resolveSessionSalesmanScope: typeof import("./userSalesmanScope").resolveSessionSalesmanScope;
+let setUserSalesmanScopeSqlForTests: typeof import("./userSalesmanScope").setUserSalesmanScopeSqlForTests;
+let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
 
 before(async function () {
   const sessionTenant = await import("./sessionTenant");
   internalBriefActorForOwner = sessionTenant.internalBriefActorForOwner;
   OWNER_LACKS_ACCESS = sessionTenant.OWNER_LACKS_ACCESS;
-  OWNER_SCOPE_MISSING = sessionTenant.OWNER_SCOPE_MISSING;
   sendAskScheduleMail = (await import("../askSchedules/sendMail")).sendAskScheduleMail;
   sendSavedReportMail = (await import("../reports/sendMail")).sendSavedReportMail;
   emptyDoc = (await import("../reports/normalize")).emptyDoc;
+  const scopeMod = await import("./userSalesmanScope");
+  resolveSessionSalesmanScope = scopeMod.resolveSessionSalesmanScope;
+  setUserSalesmanScopeSqlForTests = scopeMod.setUserSalesmanScopeSqlForTests;
+  resetUserSalesmanScopeEnsureForTests = scopeMod.resetUserSalesmanScopeEnsureForTests;
+  setUserSalesmanScopeSqlForTests(scopeSql as never);
 });
 
 after(function () {
   globalThis.fetch = originalFetch;
+  if (setUserSalesmanScopeSqlForTests) setUserSalesmanScopeSqlForTests(null);
 });
 
 function resetBox() {
@@ -165,25 +157,16 @@ function resetBox() {
     company_tag: "yb",
     active: true,
   };
-  box.memberships = [
-    {
-      tenantId: TENANT_ID,
-      tenantName: "Y&B",
-      tenantCompanyTag: "yb",
-      role: "sales",
-      allowedTabs: null,
-    },
-  ];
   box.scopeRow = {
-    userId: USER_ID,
-    tenantId: TENANT_ID,
-    userType: "salesman",
-    slsmanCodes: ["CT", "H"],
+    user_id: USER_ID,
+    tenant_id: TENANT_ID,
+    user_type: "salesman",
+    slsman_codes: ["CT", "H"],
   };
-  box.tableOk = true;
   sqlCalls.length = 0;
   resendCalls.length = 0;
   resetRequestSalesmanScopeForTests();
+  if (resetUserSalesmanScopeEnsureForTests) resetUserSalesmanScopeEnsureForTests();
 }
 
 function sampleJob() {
@@ -233,6 +216,16 @@ function sendLogOk(calls: SqlCall[]) {
     return { ok: calls[c].values[5], error: calls[c].values[6] };
   }
   return null;
+}
+
+async function interactiveSignInScope() {
+  return resolveSessionSalesmanScope({
+    userId: USER_ID,
+    tenantId: TENANT_ID,
+    isMaster: !!(box.user && box.user.is_master),
+    forceDemo: !!(box.user && box.user.force_demo),
+    username: (box.user && box.user.username) || "",
+  });
 }
 
 async function assertNoSend(error: string) {
@@ -285,36 +278,30 @@ test("removed member skips Ask/report send and logs ok:false", async function ()
   await assertNoSend(OWNER_LACKS_ACCESS);
 });
 
-test("no-scope-row non-admin skips Ask/report send and logs ok:false", async function () {
+test("no scope row + active member: owner actor scope === interactive sign-in scope for that user and tenant", async function () {
   resetBox();
   box.scopeRow = null;
-  box.memberships[0].role = "sales";
-  const owner = await internalBriefActorForOwner({ userId: USER_ID, tenantId: TENANT_ID });
-  assert.deepEqual(owner, { ok: false, error: OWNER_SCOPE_MISSING });
-  await assertNoSend(OWNER_SCOPE_MISSING);
-});
-
-test("tenant_admin with no scope row is still tenant-wide", async function () {
-  resetBox();
-  box.scopeRow = null;
-  box.memberships[0].role = "admin";
+  const interactive = await interactiveSignInScope();
   const owner = await internalBriefActorForOwner({ userId: USER_ID, tenantId: TENANT_ID });
   assert.equal(owner.ok, true);
   if (!owner.ok) return;
-  assert.equal(owner.actor.kind, "user");
-  assert.equal(owner.actor.userType, "tenant_admin");
-  assert.deepEqual(owner.actor.slsmanCodes, []);
-  assert.equal(owner.actor.isMaster, false);
+  assert.deepEqual(
+    { userType: owner.actor.userType, slsmanCodes: owner.actor.slsmanCodes },
+    interactive
+  );
+  assert.deepEqual(interactive, { userType: "tenant_admin", slsmanCodes: [] });
 });
 
-test("master with no scope row is unrestricted", async function () {
+test("restricted salesman row still scopes to that salesman's codes", async function () {
   resetBox();
-  box.user = Object.assign({}, box.user, { is_master: true });
-  box.scopeRow = null;
-  box.memberships = [];
+  const interactive = await interactiveSignInScope();
   const owner = await internalBriefActorForOwner({ userId: USER_ID, tenantId: TENANT_ID });
   assert.equal(owner.ok, true);
   if (!owner.ok) return;
-  assert.equal(owner.actor.isMaster, true);
-  assert.equal(owner.actor.userType, "tenant_admin");
+  assert.deepEqual(
+    { userType: owner.actor.userType, slsmanCodes: owner.actor.slsmanCodes },
+    interactive
+  );
+  assert.equal(owner.actor.userType, "salesman");
+  assert.deepEqual(owner.actor.slsmanCodes, ["CT", "H"]);
 });

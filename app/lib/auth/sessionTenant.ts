@@ -188,16 +188,10 @@ export function parseInternalBriefSalesmanScopeHeader(value: string | null): Int
 }
 
 export const OWNER_LACKS_ACCESS = "owner lacks access";
-export const OWNER_SCOPE_MISSING = "owner salesman scope missing";
 
 export type InternalBriefOwnerActor =
   | { ok: true; actor: InternalBriefActor }
   | { ok: false; error: string };
-
-function isTenantAdminMembershipRole(role: string | null | undefined): boolean {
-  const raw = String(role || "").trim().toLowerCase();
-  return raw === "admin" || raw === "owner";
-}
 
 /** Session send-test may use a schedule tenant only if it is still in the user's allowed set. */
 export function sessionMayAccessOwnedTenant(opts: {
@@ -216,10 +210,9 @@ export function sessionMayAccessOwnedTenant(opts: {
 }
 
 /**
- * Cron / scheduled-on-behalf-of-owner: load the owner's salesman fields
- * for the tenant. Requires an active user, an active tenant, and membership
- * (userCanActivateTenant). A missing scope row is unrestricted only for
- * master / Demo / tenant-admin membership; otherwise the job must not send.
+ * Cron / scheduled-on-behalf-of-owner: skip when the owner is inactive or
+ * cannot activate the tenant. Scope is the same snapshot auth.ts writes into
+ * the JWT (resolveSessionSalesmanScope), including the no-row default.
  */
 export async function internalBriefActorForOwner(opts: {
   userId?: string | null;
@@ -229,8 +222,8 @@ export async function internalBriefActorForOwner(opts: {
   const tenantId = String(opts.tenantId || "").trim();
   if (!userId || !tenantId) return { ok: false, error: OWNER_LACKS_ACCESS };
   try {
-    const { findUserById, userCanActivateTenant, listMembershipTenants } = await import("./users");
-    const { ensureUserSalesmanScopeSchema, loadUserSalesmanScope } = await import("./userSalesmanScope");
+    const { findUserById, userCanActivateTenant } = await import("./users");
+    const { resolveSessionSalesmanScope } = await import("./userSalesmanScope");
     const user = await findUserById(userId);
     if (!user || !user.active) return { ok: false, error: OWNER_LACKS_ACCESS };
     const tenant = await userCanActivateTenant({
@@ -239,58 +232,23 @@ export async function internalBriefActorForOwner(opts: {
       tenantId: tenantId,
     });
     if (!tenant) return { ok: false, error: OWNER_LACKS_ACCESS };
-
-    if (user.is_master || user.force_demo) {
-      return {
-        ok: true,
-        actor: {
-          kind: "user",
-          isMaster: !!user.is_master,
-          forceDemo: !!user.force_demo,
-          userType: "tenant_admin",
-          slsmanCodes: [],
-        },
-      };
-    }
-
-    let membershipRole: string | null = null;
-    const memberships = await listMembershipTenants(userId);
-    for (let i = 0; i < memberships.length; i++) {
-      if (memberships[i].tenantId === tenant.id) {
-        membershipRole = memberships[i].role;
-        break;
-      }
-    }
-    if (!membershipRole) return { ok: false, error: OWNER_LACKS_ACCESS };
-
-    const tableReadable = await ensureUserSalesmanScopeSchema();
-    if (!tableReadable) return { ok: false, error: OWNER_SCOPE_MISSING };
-    const existing = await loadUserSalesmanScope(userId, tenantId);
-    if (existing) {
-      return {
-        ok: true,
-        actor: {
-          kind: "user",
-          isMaster: false,
-          forceDemo: false,
-          userType: existing.userType,
-          slsmanCodes: existing.userType === "salesman" ? existing.slsmanCodes : [],
-        },
-      };
-    }
-    if (isTenantAdminMembershipRole(membershipRole)) {
-      return {
-        ok: true,
-        actor: {
-          kind: "user",
-          isMaster: false,
-          forceDemo: false,
-          userType: "tenant_admin",
-          slsmanCodes: [],
-        },
-      };
-    }
-    return { ok: false, error: OWNER_SCOPE_MISSING };
+    const resolved = await resolveSessionSalesmanScope({
+      userId: userId,
+      tenantId: tenant.id,
+      isMaster: !!user.is_master,
+      forceDemo: !!user.force_demo,
+      username: user.username || "",
+    });
+    return {
+      ok: true,
+      actor: {
+        kind: "user",
+        isMaster: !!user.is_master,
+        forceDemo: !!user.force_demo,
+        userType: resolved.userType,
+        slsmanCodes: resolved.slsmanCodes,
+      },
+    };
   } catch {
     return { ok: false, error: OWNER_LACKS_ACCESS };
   }
