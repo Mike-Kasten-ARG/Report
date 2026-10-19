@@ -271,7 +271,9 @@ test("login page shows only the generic failure and does not map cause codes", f
   const page = readFileSync(join(process.cwd(), "app/login/page.tsx"), "utf8");
   const actions = readFileSync(join(process.cwd(), "app/login/actions.ts"), "utf8");
   assert.match(page, /LOGIN_FAILED_MESSAGE/);
+  assert.match(page, /loginFormError/);
   assert.match(page, /isAuthRedirectError/);
+  assert.doesNotMatch(page, /if \(!result \|\| !result\.ok\)/);
   assert.doesNotMatch(page, /public\.users/);
   assert.doesNotMatch(page, /row\(s\)/);
   assert.doesNotMatch(page, /No user named/);

@@ -7,7 +7,7 @@ import {
   authFieldClass,
   authLabelClass,
 } from "../components/AuthScreen";
-import { isAuthRedirectError, LOGIN_FAILED_MESSAGE } from "../lib/auth/loginFailure";
+import { isAuthRedirectError, loginFormError, LOGIN_FAILED_MESSAGE } from "../lib/auth/loginFailure";
 import { loginAction } from "./actions";
 
 const LOGIN_SUBTITLE = "Use your username and password to open the command center.";
@@ -28,8 +28,9 @@ function LoginForm() {
     setPending(true);
     try {
       const result = await loginAction(username.trim(), password);
-      if (!result || !result.ok) {
-        setError(LOGIN_FAILED_MESSAGE);
+      const message = loginFormError(result);
+      if (message) {
+        setError(message);
         setPending(false);
       }
     } catch (err) {
@@ -84,7 +85,7 @@ function LoginForm() {
           aria-describedby={error ? "login-error" : undefined}
           className={authFieldClass + " mb-6"}
         />
-        <button type="submit" disabled={pending} aria-busy={pending} className={authButtonClass}>
+        <button type="submit" disabled={pending} className={authButtonClass} aria-busy={pending}>
           {pending ? "Signing in…" : "Sign in"}
         </button>
       </form>

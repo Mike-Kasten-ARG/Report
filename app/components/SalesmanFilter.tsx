@@ -109,11 +109,6 @@ export default function SalesmanFilter({
     const opt = resolved[i];
     if (optionMatches(opt, displayFor(opt), needle, demoMode)) shown.push(opt);
   }
-  for (let i = 0; i < selected.length; i++) {
-    if (!salesmanOptionByValue(resolved, selected[i]) && !salesmanOptionByValue(shown, selected[i])) {
-      shown.push({ value: selected[i], label: selected[i] });
-    }
-  }
 
   const triggerLabel = displaySalesmanSelection(
     values,
