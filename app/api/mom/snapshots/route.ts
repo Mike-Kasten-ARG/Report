@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionTenant, type SessionTenant } from "../../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../../lib/nav/tabs";
 import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
@@ -27,10 +27,11 @@ function parseSection(request: Request): MomSection | null {
 }
 
 export async function GET(request: Request) {
+  let tenant: SessionTenant | null = null;
   try {
     const scoped = await requireApiSessionTenant();
     if (!scoped.ok) return scoped.response;
-    const tenant = scoped.tenant;
+    tenant = scoped.tenant;
     const section = parseSection(request);
     if (!section) {
       return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
@@ -61,17 +62,20 @@ export async function GET(request: Request) {
       if (!section) {
         return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
       }
+      const empty = dashboardPayload({
+        section: section,
+        snapshots: [],
+        selectedMonth: month,
+      });
       return NextResponse.json({
-        ...(await applyMomReadScope({
-          request: request,
-          tenant: tenant,
-          section: section,
-          payload: dashboardPayload({
-            section: section,
-            snapshots: [],
-            selectedMonth: month,
-          }),
-        })),
+        ...(tenant
+          ? await applyMomReadScope({
+              request: request,
+              tenant: tenant,
+              section: section,
+              payload: empty,
+            })
+          : empty),
         dbError: momDbSetupError(e),
       });
     }
