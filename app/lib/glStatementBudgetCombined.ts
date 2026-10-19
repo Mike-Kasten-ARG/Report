@@ -24,7 +24,15 @@ export type CombinedStatementBudget = {
   missingTenants: string[];
   missingBanner: string | null;
   sources: { tenantId: string; tag: string; budgetId: string; name: string }[];
+  /** Explicit ?budget= on combined: actuals must be owner-scoped (M6). */
+  ownerOnly: boolean;
 };
+
+export function ownerBudgetLabel(tag: string, name?: string | null): string {
+  const owner = String(tag || "").trim().toUpperCase() || "TENANT";
+  const extra = String(name || "").trim();
+  return extra ? "Budget: " + owner + " only · " + extra : "Budget: " + owner + " only";
+}
 
 function lineKey(line: { glNum?: string; groupCode?: string; period?: number }) {
   return [
@@ -105,41 +113,12 @@ export async function loadCombinedStatementBudget(
     missingTenants: [],
     missingBanner: null,
     sources: [],
+    ownerOnly: false,
   };
   if (!load || !load.tenantIds || !load.tenantIds.length) return empty;
   try {
     const budgets = await listGlBudgets(load.tenantIds);
     if (load.mode !== "combined" || load.tenantIds.length < 2) {
-      const picked = pickStatementBudget(budgets, fiscalYear, pick);
-      if (!picked) {
-        const missing = tenantsMissingBudgets(load, []);
-        return Object.assign({}, empty, {
-          missingTenants: missing,
-          missingBanner: missingBudgetBanner(missing),
-        });
-      }
-      const raw = await listGlBudgetLines(picked.tenantId || load.tenantIds[0], picked.id);
-      const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
-      return {
-        id: picked.id,
-        name: picked.name + versionLabel,
-        lines: toStatementLines(raw),
-        missingTenants: [],
-        missingBanner: null,
-        sources: [
-          {
-            tenantId: picked.tenantId,
-            tag: load.primaryTag,
-            budgetId: picked.id,
-            name: picked.name,
-          },
-        ],
-      };
-    }
-
-    const explicit =
-      pick && typeof pick === "object" ? String(pick.budgetId || "").trim() : String(pick || "").trim();
-    if (explicit) {
       const picked = pickStatementBudget(budgets, fiscalYear, pick);
       if (!picked) return empty;
       const raw = await listGlBudgetLines(picked.tenantId || load.tenantIds[0], picked.id);
@@ -158,6 +137,41 @@ export async function loadCombinedStatementBudget(
             name: picked.name,
           },
         ],
+        ownerOnly: false,
+      };
+    }
+
+    const explicit =
+      pick && typeof pick === "object" ? String(pick.budgetId || "").trim() : String(pick || "").trim();
+    if (explicit) {
+      const picked = pickStatementBudget(budgets, fiscalYear, pick);
+      if (!picked) return empty;
+      const raw = await listGlBudgetLines(picked.tenantId || load.tenantIds[0], picked.id);
+      const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
+      let ownerTag = "";
+      const ownerId = String(picked.tenantId || "").trim().toLowerCase();
+      for (let i = 0; i < load.tenantIds.length; i++) {
+        if (String(load.tenantIds[i] || "").trim().toLowerCase() === ownerId) {
+          ownerTag = String(load.tenantTags[i] || "").trim();
+          break;
+        }
+      }
+      if (!ownerTag) ownerTag = load.primaryTag;
+      return {
+        id: picked.id,
+        name: ownerBudgetLabel(ownerTag, picked.name + versionLabel),
+        lines: toStatementLines(raw),
+        missingTenants: [],
+        missingBanner: null,
+        sources: [
+          {
+            tenantId: picked.tenantId,
+            tag: ownerTag,
+            budgetId: picked.id,
+            name: picked.name,
+          },
+        ],
+        ownerOnly: true,
       };
     }
 
@@ -196,6 +210,7 @@ export async function loadCombinedStatementBudget(
       missingTenants: missing,
       missingBanner: missingBudgetBanner(missing),
       sources: sources,
+      ownerOnly: false,
     };
   } catch {
     return empty;

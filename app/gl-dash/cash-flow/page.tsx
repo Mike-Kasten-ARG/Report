@@ -200,6 +200,25 @@ export default function GlCashFlowPage() {
         <p className="text-sm text-white mb-6 max-w-4xl">{data?.story}</p>
       </StatementChrome>
 
+      {data?.partialBanner ? (
+        <div
+          data-testid="cf-partial-banner"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.partialBanner}
+        </div>
+      ) : null}
+      {data?.monthAlignBanner ? (
+        <div
+          data-testid="cf-month-align-banner"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.monthAlignBanner}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-2 mb-6" data-testid="cf-trust-strip">
         {data?.recon ? (
           <StatementReconBadge recon={data.recon} />

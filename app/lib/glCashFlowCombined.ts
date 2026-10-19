@@ -48,7 +48,67 @@ export type CombinedCashFlowPayload = CashFlowStatement & {
   combined: true;
   glsAlign: true;
   glAlignBanner: null;
+  missingTenants?: string[];
+  failedTenants?: string[];
+  monthAlignBanner?: string | null;
+  partialBanner?: string | null;
 };
+
+export type CashFlowFanOutResult = {
+  parts: CashFlowSlice[];
+  missingTenants: string[];
+  failedTenants: string[];
+  tenantAsOf: { tag: string; asOf: string }[];
+  commonAsOf: string | null;
+  monthAlignBanner: string | null;
+  partialBanner: string | null;
+};
+
+export function commonCashFlowAsOf(asOfs: string[]): string | null {
+  const keys = (asOfs || []).filter(Boolean);
+  if (!keys.length) return null;
+  let min = keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    if (keys[i] < min) min = keys[i];
+  }
+  return min;
+}
+
+export function cashFlowPartialBanner(missing: string[], failed: string[]): string | null {
+  const bits: string[] = [];
+  if (missing && missing.length) {
+    bits.push("No cash flow data: " + missing.map(function (tag) { return String(tag || "").toUpperCase(); }).join(", "));
+  }
+  if (failed && failed.length) {
+    bits.push("Failed to load: " + failed.map(function (tag) { return String(tag || "").toUpperCase(); }).join(", "));
+  }
+  return bits.length ? bits.join(". ") + "." : null;
+}
+
+export function cashFlowMonthAlignBanner(
+  rows: Array<{ tag: string; asOf: string }>,
+  commonAsOf: string | null
+): string | null {
+  if (!commonAsOf || !rows || rows.length < 2) return null;
+  const differ = rows.filter(function (row) {
+    return row.asOf && row.asOf !== commonAsOf;
+  });
+  if (!differ.length) return null;
+  const named = rows
+    .map(function (row) {
+      return String(row.tag || "").toUpperCase() + " " + row.asOf;
+    })
+    .join(", ");
+  return "Tenants close on different months: " + named + ". Combined uses " + commonAsOf + ".";
+}
+
+function yearOfAsOf(key: string) {
+  return key ? parseInt(String(key).slice(0, 4), 10) || 0 : 0;
+}
+
+function monthOfAsOf(key: string) {
+  return key ? parseInt(String(key).slice(5, 7), 10) || 0 : 0;
+}
 
 function round2(n: number) {
   return Math.round((n || 0) * 100) / 100;
@@ -100,13 +160,16 @@ function mergeGroups(into: CfLine["groups"], extra: CfLine["groups"]) {
   }
 }
 
-function mergeAccounts(into: NonNullable<CfLine["accounts"]>, extra: CfLine["accounts"]) {
+function mergeAccounts(into: NonNullable<CfLine["accounts"]>, extra: CfLine["accounts"], tenant: string) {
   const rows = extra || [];
+  const tag = String(tenant || "").trim();
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
+    const rowTenant = String(row.tenant || tag || "").trim();
     let found = false;
     for (let j = 0; j < into.length; j++) {
-      if (into[j].glNum === row.glNum && into[j].groupCode === row.groupCode) {
+      const sameTenant = String(into[j].tenant || "").trim() === rowTenant;
+      if (sameTenant && into[j].glNum === row.glNum && into[j].groupCode === row.groupCode) {
         into[j].amount = round2(into[j].amount + num(row.amount));
         into[j].begin = round2(into[j].begin + num(row.begin));
         into[j].end = round2(into[j].end + num(row.end));
@@ -123,16 +186,45 @@ function mergeAccounts(into: NonNullable<CfLine["accounts"]>, extra: CfLine["acc
         amount: round2(num(row.amount)),
         begin: round2(num(row.begin)),
         end: round2(num(row.end)),
+        tenant: rowTenant || undefined,
       });
     }
   }
 }
 
-function mergeLines(parts: CfLine[][]): CfLine[] {
+function mergeLineMonths(into: NonNullable<CfLine["months"]>, extra: CfLine["months"]) {
+  const rows = extra || [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    let found = false;
+    for (let j = 0; j < into.length; j++) {
+      if (into[j].key === row.key) {
+        into[j].amount = round2(into[j].amount + num(row.amount));
+        into[j].endBal = round2(num(into[j].endBal) + num(row.endBal));
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      into.push({
+        key: row.key,
+        month: row.month,
+        amount: round2(num(row.amount)),
+        endBal: round2(num(row.endBal)),
+      });
+    }
+  }
+  into.sort(function (a, b) {
+    return String(a.key || "").localeCompare(String(b.key || ""));
+  });
+}
+
+function mergeLines(parts: Array<{ tag: string; lines: CfLine[] }>): CfLine[] {
   const byId: Record<string, CfLine> = {};
   const order: string[] = [];
   for (let p = 0; p < parts.length; p++) {
-    const lines = parts[p] || [];
+    const tag = String((parts[p] && parts[p].tag) || "").trim();
+    const lines = (parts[p] && parts[p].lines) || [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       if (isResidualLine(line)) continue;
@@ -156,7 +248,8 @@ function mergeLines(parts: CfLine[][]): CfLine[] {
       hit.begin = round2(hit.begin + num(line.begin));
       hit.end = round2(hit.end + num(line.end));
       mergeGroups(hit.groups, line.groups);
-      mergeAccounts(hit.accounts || [], line.accounts);
+      mergeAccounts(hit.accounts || [], line.accounts, tag);
+      mergeLineMonths(hit.months || [], line.months);
     }
   }
   return order.map(function (id) {
@@ -164,17 +257,20 @@ function mergeLines(parts: CfLine[][]): CfLine[] {
   });
 }
 
-function mergeSections(stmts: CashFlowStatement[]): CfSection[] {
+function mergeSections(parts: CashFlowSlice[]): CfSection[] {
+  const stmts = parts.map(function (part) {
+    return part.statement;
+  });
   const ids: Array<CfSection["id"]> = ["operating", "investing", "financing", "other"];
   const out: CfSection[] = [];
   for (let s = 0; s < ids.length; s++) {
     const id = ids[s];
     const lines = mergeLines(
-      stmts.map(function (stmt) {
-        const section = (stmt.sections || []).find(function (row) {
+      parts.map(function (part) {
+        const section = (part.statement.sections || []).find(function (row) {
           return row.id === id;
         });
-        return section ? section.lines : [];
+        return { tag: part.tag, lines: section ? section.lines : [] };
       })
     );
     if (!lines.length && id === "other") continue;
@@ -474,13 +570,19 @@ export function mergeCashFlowStatements(parts: CashFlowSlice[]): CashFlowStateme
             ? ". Heuristics may have placed them on a section — they still need an explicit map entry."
             : ".")
         : "Leftover versus the change in cash after O/I/F. Not an invented reconciling bucket.";
-  let sections = attachResidual(mergeSections(stmts), residual, residualNote);
+  let sections = attachResidual(mergeSections(kept), residual, residualNote);
   const otherSection = sections.find(function (row) {
     return row.id === "other";
   });
   const other = otherSection ? otherSection.total : 0;
   const drivers = pickDrivers(sections);
   const first = stmts[0];
+  const asOf = commonCashFlowAsOf(
+    stmts.map(function (stmt) {
+      return stmt.asOf;
+    })
+  ) || first.asOf;
+  const asOfLabel = first.asOf === asOf ? first.asOfLabel : asOf;
   const priorParts = stmts.filter(function (stmt) {
     return !!stmt.prior;
   });
@@ -529,10 +631,10 @@ export function mergeCashFlowStatements(parts: CashFlowSlice[]): CashFlowStateme
     return sum + ((stmt.trust && stmt.trust.classifiedGroupCount) || 0);
   }, 0);
   return {
-    year: first.year,
+    year: yearOfAsOf(asOf) || first.year,
     priorYear: first.priorYear,
-    asOf: first.asOf,
-    asOfLabel: first.asOfLabel,
+    asOf: asOf,
+    asOfLabel: asOfLabel,
     beginKey: first.beginKey,
     beginLabel: first.beginLabel,
     beginCash: beginCash,
@@ -610,6 +712,19 @@ export function presentCombinedCashFlow(
   return payload;
 }
 
+function finishSlice(
+  statement: CashFlowStatement,
+  periods: GlPeriod[],
+  tag: string,
+  layout?: StatementLayoutDefinition | null,
+  finish?: (statement: CashFlowStatement, periods: GlPeriod[], tag: string) => CashFlowStatement
+) {
+  let next = statement;
+  if (layout) next = applyCashFlowLayout(next, layout);
+  if (finish) next = finish(next, periods, tag);
+  return next;
+}
+
 export async function fanOutCashFlowStatements(opts: {
   load: GlLoadScope;
   year: number;
@@ -617,24 +732,76 @@ export async function fanOutCashFlowStatements(opts: {
   layout?: StatementLayoutDefinition | null;
   loadPeriods: (slice: GlLoadScope) => Promise<GlPeriod[]>;
   finish?: (statement: CashFlowStatement, periods: GlPeriod[], tag: string) => CashFlowStatement;
-}): Promise<CashFlowSlice[]> {
-  const jobs: Array<Promise<CashFlowSlice | null>> = [];
+}): Promise<CashFlowFanOutResult> {
+  const empty: CashFlowFanOutResult = {
+    parts: [],
+    missingTenants: [],
+    failedTenants: [],
+    tenantAsOf: [],
+    commonAsOf: null,
+    monthAlignBanner: null,
+    partialBanner: null,
+  };
+  const jobs: Array<Promise<{ tag: string; periods: GlPeriod[] }>> = [];
+  const tags: string[] = [];
   for (let i = 0; i < opts.load.tenantTags.length; i++) {
     const slice = sliceGlLoadScope(opts.load, i);
+    tags.push(slice.primaryTag);
     jobs.push(
       opts.loadPeriods(slice).then(function (periods) {
-        let statement = buildCashFlowStatement(periods, opts.year, opts.month);
-        if (!statement) return null;
-        if (opts.layout) statement = applyCashFlowLayout(statement, opts.layout);
-        if (opts.finish) statement = opts.finish(statement, periods, slice.primaryTag);
-        return { tag: slice.primaryTag, statement: statement };
+        return { tag: slice.primaryTag, periods: periods || [] };
       })
     );
   }
-  const parts = await Promise.all(jobs);
-  const kept: CashFlowSlice[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i]) kept.push(parts[i] as CashFlowSlice);
+  const settled = await Promise.allSettled(jobs);
+  const missingTenants: string[] = [];
+  const failedTenants: string[] = [];
+  const loaded: Array<{ tag: string; periods: GlPeriod[]; draft: CashFlowStatement }> = [];
+  for (let i = 0; i < settled.length; i++) {
+    const tag = tags[i];
+    const row = settled[i];
+    if (row.status === "rejected") {
+      failedTenants.push(tag);
+      continue;
+    }
+    const draft = buildCashFlowStatement(row.value.periods, opts.year, opts.month);
+    if (!draft) {
+      missingTenants.push(tag);
+      continue;
+    }
+    loaded.push({ tag: tag, periods: row.value.periods, draft: draft });
   }
-  return kept;
+  const tenantAsOf = loaded.map(function (row) {
+    return { tag: row.tag, asOf: row.draft.asOf };
+  });
+  const commonAsOf = commonCashFlowAsOf(
+    tenantAsOf.map(function (row) {
+      return row.asOf;
+    })
+  );
+  const alignYear = commonAsOf ? yearOfAsOf(commonAsOf) : opts.year;
+  const alignMonth = commonAsOf ? monthOfAsOf(commonAsOf) : opts.month;
+  const parts: CashFlowSlice[] = [];
+  for (let i = 0; i < loaded.length; i++) {
+    const row = loaded[i];
+    let statement =
+      commonAsOf && row.draft.asOf !== commonAsOf
+        ? buildCashFlowStatement(row.periods, alignYear, alignMonth)
+        : row.draft;
+    if (!statement) {
+      missingTenants.push(row.tag);
+      continue;
+    }
+    statement = finishSlice(statement, row.periods, row.tag, opts.layout, opts.finish);
+    parts.push({ tag: row.tag, statement: statement });
+  }
+  return Object.assign({}, empty, {
+    parts: parts,
+    missingTenants: missingTenants,
+    failedTenants: failedTenants,
+    tenantAsOf: tenantAsOf,
+    commonAsOf: commonAsOf,
+    monthAlignBanner: cashFlowMonthAlignBanner(tenantAsOf, commonAsOf),
+    partialBanner: cashFlowPartialBanner(missingTenants, failedTenants),
+  });
 }

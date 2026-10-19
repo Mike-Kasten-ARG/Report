@@ -355,16 +355,13 @@ test("combined budget actuals load only the owning tenant", function () {
   assert.match(detail, /attachActuals\(scoped\.load, budget/);
 });
 
-test("combined cash-flow unions saved layouts instead of the primary tenant only", function () {
-  const src = read("app/api/gl/cash-flow/route.ts");
-  assert.match(src, /resolveCombinedStatementLayout/);
-  assert.match(src, /fanOutCashFlowStatements/);
-  assert.match(src, /presentCombinedCashFlow/);
-  assert.match(src, /loadActiveStatementLayout/);
+test("combined statement load still unions layouts and budgets", function () {
   const load = read("app/lib/glStatementLoad.ts");
   assert.match(load, /resolveCombinedStatementLayout/);
   assert.match(load, /loadCombinedStatementBudget/);
   assert.match(load, /fanOutCashFlowStatements/);
+  const banner = read("app/components/GlAlignBanner.tsx");
+  assert.match(banner, /pathname === "\/gl-dash\/cash-flow"/);
 });
 
 test("combined cf layout GET is 200 with empty layouts, not 400", async function () {

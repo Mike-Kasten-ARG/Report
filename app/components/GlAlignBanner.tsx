@@ -9,7 +9,7 @@ export default function GlAlignBanner() {
   const pathname = usePathname() || "";
   const query = useGlQuery();
   const [banner, setBanner] = useState<string | null>(null);
-  const skipCashFlow = pathname.indexOf("/gl-dash/cash-flow") === 0;
+  const skipCashFlow = pathname === "/gl-dash/cash-flow";
 
   useEffect(
     function () {

@@ -8,7 +8,17 @@ import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
-import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
+import { requireApiTenantScope, requireSingleTenantScope, type TenantScope } from "../../../lib/tenant-scope";
+
+function momScopeIsSalesmanRestricted(scope: TenantScope): boolean {
+  const tags = scope.tenantTags || [];
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    if (!Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)) continue;
+    if (scope.salesmanByTenant[tag] != null) return true;
+  }
+  return false;
+}
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -48,6 +58,14 @@ export async function GET(request: Request) {
     const month = String(url.searchParams.get("month") || "").trim();
     const scope = scoped.scope;
     if (scope.mode === "combined" && scope.tenants.length > 1) {
+      if (section === "inventory") {
+        const single = requireSingleTenantScope(scope);
+        if (!single.ok) return single.response;
+      }
+      if (momScopeIsSalesmanRestricted(scope)) {
+        const single = requireSingleTenantScope(scope);
+        if (!single.ok) return single.response;
+      }
       const parts = await Promise.all(
         scope.tenants.map(function (tenant) {
           return listMomSnapshots(tenant.id, section).then(function (snapshots) {

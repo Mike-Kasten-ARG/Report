@@ -2,6 +2,7 @@ import { parseFinancialReportScope } from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
 import { fanOutCashFlowStatements, presentCombinedCashFlow } from "./glCashFlowCombined";
 import { listGlBudgetLines, listGlBudgets } from "app/lib/glBudget";
+import { glLoadScopeForBudget } from "./glScope";
 import {
   resolveStatementPeriod,
   statementCalendarAsOf,
@@ -126,6 +127,12 @@ function withLayoutAndBudget<T extends BuiltStatement>(
       missingBudgetBanner: budget.missingBanner,
     });
   }
+  if (budget.ownerOnly) {
+    built.budget = Object.assign({}, built.budget, {
+      ownerOnly: true,
+      ownerTag: budget.sources[0] ? budget.sources[0].tag : null,
+    });
+  }
   return built;
 }
 
@@ -149,21 +156,28 @@ export async function loadBuiltStatement(opts: {
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.load);
-  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const pick = parseStatementBudgetPick(url.searchParams);
+  let load = opts.load;
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  if (budget.ownerOnly && budget.sources[0]) {
+    load = glLoadScopeForBudget(opts.load, {
+      tenantId: budget.sources[0].tenantId,
+      scope: { company: budget.sources[0].tag },
+    });
+    resolved = await resolveStatementPeriod(opts.request, load);
+    fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+    asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
   const saved = await resolveLayoutForLoad({
     request: opts.request,
-    load: opts.load,
+    load: load,
     kind: kind,
   });
-  const budget = await loadStatementBudget(
-    opts.load,
-    asOf.year || fiscal.year || 0,
-    parseStatementBudgetPick(url.searchParams)
-  );
   return withLayoutAndBudget(
     buildStatement({
       kind: kind,
@@ -198,34 +212,46 @@ export async function loadStatementPackage(opts: {
   cashFlow: CashFlowStatement | null;
 }> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.load);
-  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  const pick = parseStatementBudgetPick(url.searchParams);
+  let load = opts.load;
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
   const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  if (budget.ownerOnly && budget.sources[0]) {
+    load = glLoadScopeForBudget(opts.load, {
+      tenantId: budget.sources[0].tenantId,
+      scope: { company: budget.sources[0].tag },
+    });
+    resolved = await resolveStatementPeriod(opts.request, load);
+    fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+    asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
-  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
-  const budget = await loadStatementBudget(opts.load, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
   const plLayout = await resolveLayoutForLoad({
     request: opts.request,
-    load: opts.load,
+    load: load,
     kind: "pl",
   });
   const bsLayout = await resolveLayoutForLoad({
     request: opts.request,
-    load: opts.load,
+    load: load,
     kind: "bs",
   });
   const cfLayout = await resolveLayoutForLoad({
     request: opts.request,
-    load: opts.load,
+    load: load,
     kind: "cf",
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
   let cashFlow: CashFlowStatement | null = null;
-  if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1 && cfYear) {
-    const parts = await fanOutCashFlowStatements({
+  const cfCombined = opts.load.mode === "combined" && opts.load.tenantIds.length > 1 && !budget.ownerOnly;
+  if (cfCombined && cfYear) {
+    const fan = await fanOutCashFlowStatements({
       load: opts.load,
       year: cfYear,
       month: calendar.month,
@@ -235,7 +261,14 @@ export async function loadStatementPackage(opts: {
         return scopeFromRequest(opts.request, one.periods).periods;
       },
     });
-    cashFlow = parts.length ? presentCombinedCashFlow(parts) : null;
+    cashFlow = fan.parts.length
+      ? presentCombinedCashFlow(fan.parts, {
+          partialBanner: fan.partialBanner,
+          monthAlignBanner: fan.monthAlignBanner,
+          missingTenants: fan.missingTenants,
+          failedTenants: fan.failedTenants,
+        })
+      : null;
   } else {
     cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
     if (cashFlow && cfLayout.layout) {

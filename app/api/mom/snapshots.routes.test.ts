@@ -184,7 +184,7 @@ test("combined MoM POST stays Pick one tenant", async function () {
   assert.equal(body.error, PICK_ONE_TENANT);
 });
 
-test("restricted salesman still fans out MoM reads across membership tenants", async function () {
+test("restricted salesman combined MoM stays Pick one tenant", async function () {
   installReaders([
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
   ]);
@@ -197,10 +197,37 @@ test("restricted salesman still fans out MoM reads across membership tenants", a
   );
   const route = await import("./snapshots/route");
   const res = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04"));
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 400);
   const body = await res.json();
-  assert.equal(body.combined, true);
-  assert.equal(card(body, "openBalance"), 150);
-  assert.ok(listCalls.indexOf(CPG_ID) >= 0);
-  assert.ok(listCalls.indexOf(BF_ID) >= 0);
+  assert.equal(body.error, PICK_ONE_TENANT);
+  assert.equal(listCalls.length, 0);
+});
+
+test("combined inventory MoM stays Pick one tenant", async function () {
+  installReaders();
+  useSession(session());
+  const route = await import("./snapshots/route");
+  const res = await route.GET(req("/api/mom/snapshots", "section=inventory&month=2026-04"));
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.equal(body.error, PICK_ONE_TENANT);
+  assert.equal(listCalls.length, 0);
+});
+
+test("restricted salesman combined MoM preview stays Pick one tenant", async function () {
+  installReaders([
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+  ]);
+  useSession(
+    session({
+      userType: "salesman",
+      slsmanCodes: ["CT"],
+      salesmanScope: { mode: "restricted" as const, userType: "salesman" as const, assignedCodes: ["CT"] },
+    })
+  );
+  const route = await import("./snapshots/preview/route");
+  const res = await route.GET(req("/api/mom/snapshots/preview", "section=ar&month=2026-04"));
+  assert.equal(res.status, 400);
+  const body = await res.json();
+  assert.equal(body.error, PICK_ONE_TENANT);
 });

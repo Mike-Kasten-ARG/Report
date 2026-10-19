@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { buildCashFlowStatement } from "./glCashFlow";
 import {
+  cashFlowMonthAlignBanner,
+  cashFlowPartialBanner,
+  commonCashFlowAsOf,
   mergeCashFlowStatements,
   presentCombinedCashFlow,
   sliceGlLoadScope,
@@ -165,7 +166,7 @@ test("single-tenant cash flow is unchanged when merge sees one slice", function 
   assert.equal((merged as { combined?: boolean }).combined, undefined);
 });
 
-test("sliceGlLoadScope is single-tenant and cash-flow route fans out", function () {
+test("sliceGlLoadScope is single-tenant", function () {
   const sliced = sliceGlLoadScope(
     {
       tenantTags: ["bf", "cpg", "sup"],
@@ -180,10 +181,63 @@ test("sliceGlLoadScope is single-tenant and cash-flow route fans out", function 
   assert.equal(sliced.mode, "single");
   assert.deepEqual(sliced.tenantTags, ["cpg"]);
   assert.deepEqual(sliced.tenantIds, ["c"]);
-  const route = readFileSync(join(process.cwd(), "app/api/gl/cash-flow/route.ts"), "utf8");
-  assert.match(route, /fanOutCashFlowStatements/);
-  assert.match(route, /presentCombinedCashFlow/);
-  assert.match(route, /sliceGlLoadScope|fanOutCashFlowStatements/);
-  const banner = readFileSync(join(process.cwd(), "app/components/GlAlignBanner.tsx"), "utf8");
-  assert.match(banner, /gl-dash\/cash-flow/);
+});
+
+test("common as-of is the earliest latest month and names each tenant", function () {
+  assert.equal(commonCashFlowAsOf(["2026-12", "2026-09", "2026-11"]), "2026-09");
+  const banner = cashFlowMonthAlignBanner(
+    [
+      { tag: "cpg", asOf: "2026-12" },
+      { tag: "bf", asOf: "2026-09" },
+    ],
+    "2026-09"
+  );
+  assert.match(String(banner), /CPG 2026-12/);
+  assert.match(String(banner), /BF 2026-09/);
+  assert.match(String(banner), /Combined uses 2026-09/);
+  assert.equal(cashFlowMonthAlignBanner([{ tag: "cpg", asOf: "2026-12" }, { tag: "bf", asOf: "2026-12" }], "2026-12"), null);
+});
+
+test("partial cash-flow banner names missing and failed tenants", function () {
+  assert.match(String(cashFlowPartialBanner(["sup"], ["yb"])), /No cash flow data: SUP/);
+  assert.match(String(cashFlowPartialBanner(["sup"], ["yb"])), /Failed to load: YB/);
+  assert.equal(cashFlowPartialBanner([], []), null);
+});
+
+test("merged cash-flow accounts keep a tenant label and months sum by key", function () {
+  const cpg = buildCashFlowStatement(cpgBooks(), 2026, 12)!;
+  const bf = buildCashFlowStatement(bfBooks(), 2026, 12)!;
+  const ops = (cpg.sections || []).find(function (row) {
+    return row.id === "operating";
+  });
+  if (ops && ops.lines[0]) {
+    ops.lines[0].accounts = [
+      { glNum: "4000", glDesc: "Sales", groupCode: "REV", groupDesc: "Revenue", amount: 40, begin: 0, end: 0 },
+    ];
+    ops.lines[0].months = [{ key: "2026-12", month: "Dec 2026", amount: 40, endBal: 140 }];
+  }
+  const bfOps = (bf.sections || []).find(function (row) {
+    return row.id === "operating";
+  });
+  if (bfOps && bfOps.lines[0]) {
+    bfOps.lines[0].accounts = [
+      { glNum: "4000", glDesc: "Sales", groupCode: "REV", groupDesc: "Revenue", amount: 20, begin: 0, end: 0 },
+    ];
+    bfOps.lines[0].months = [{ key: "2026-12", month: "Dec 2026", amount: 20, endBal: 70 }];
+  }
+  const merged = mergeCashFlowStatements([
+    { tag: "cpg", statement: cpg },
+    { tag: "bf", statement: bf },
+  ]);
+  const line = ((merged.sections || []).find(function (row) {
+    return row.id === "operating";
+  }) || { lines: [] }).lines[0];
+  const accounts = (line && line.accounts) || [];
+  assert.equal(accounts.length, 2);
+  assert.ok(accounts.some(function (row) { return row.tenant === "cpg" && row.glNum === "4000"; }));
+  assert.ok(accounts.some(function (row) { return row.tenant === "bf" && row.glNum === "4000"; }));
+  const month = ((line && line.months) || []).find(function (row) {
+    return row.key === "2026-12";
+  });
+  assert.equal(month && month.amount, 60);
 });

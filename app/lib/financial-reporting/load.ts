@@ -154,7 +154,7 @@ export async function loadFinancialReportingPackage(opts: {
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
   let cfBuilt = null;
   if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1) {
-    const parts = await fanOutCashFlowStatements({
+    const fan = await fanOutCashFlowStatements({
       load: opts.load,
       year: period.calendarYear,
       month: period.calendarMonth,
@@ -165,7 +165,14 @@ export async function loadFinancialReportingPackage(opts: {
         return resolveStatementScope(parseStatementScope(scope.branch), onePeriods).periods;
       },
     });
-    cfBuilt = parts.length ? presentCombinedCashFlow(parts) : null;
+    cfBuilt = fan.parts.length
+      ? presentCombinedCashFlow(fan.parts, {
+          partialBanner: fan.partialBanner,
+          monthAlignBanner: fan.monthAlignBanner,
+          missingTenants: fan.missingTenants,
+          failedTenants: fan.failedTenants,
+        })
+      : null;
   } else {
     cfBuilt = buildCashFlowStatement(scoped.periods, period.calendarYear, period.calendarMonth);
     if (cfBuilt && cfMap.layout) {

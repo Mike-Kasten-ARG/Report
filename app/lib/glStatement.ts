@@ -137,6 +137,9 @@ export type StatementBudgetMeta = {
   /** Combined only: tenant tags with no matching FY budget. */
   missingBudgetTenants?: string[];
   missingBudgetBanner?: string | null;
+  /** Combined + explicit budget: actuals are the owner tenant only (M6). */
+  ownerOnly?: boolean;
+  ownerTag?: string | null;
 };
 
 /** Combined only: default catalog, or union of saved layouts by group code. */

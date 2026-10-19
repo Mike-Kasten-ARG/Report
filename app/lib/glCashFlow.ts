@@ -47,6 +47,8 @@ export type CfLineAccount = {
   amount: number;
   begin: number;
   end: number;
+  /** Combined fan-out only. Same GL number can exist on more than one tenant. */
+  tenant?: string;
 };
 
 /** Monthly cash impact for the accounts on a CF line. */
