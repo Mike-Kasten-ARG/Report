@@ -79,6 +79,8 @@ test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by ten
   assert.match(lib, /nteScopeFrag\(\s*"h"/);
   assert.match(lib, /nteTenantFrag\(\s*"d"/);
   assert.match(lib, /nteTenantFrag\(\s*"ddim"/);
+  assert.match(lib, /TRIM\(ddim\."PROD"\) IS DISTINCT FROM 'SP'/);
+  assert.match(lib, /TRIM\(d\."PROD"\) IS DISTINCT FROM 'SP'/);
   assert.match(lib, /GROUP BY y\.tenant_tag, y\.cust/);
   assert.match(lib, /GROUP BY y\.tenant_tag, y\.product/);
   assert.match(lib, /attachTenantFields/);

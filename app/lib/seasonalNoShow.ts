@@ -336,6 +336,7 @@ export async function loadSeasonalNoShow(opts: {
               WHERE ddim."INVOICE#" = h.invoice_num
                 AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                 AND ${nteTenantFrag("ddim", scope)}
+                AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -372,6 +373,7 @@ export async function loadSeasonalNoShow(opts: {
             AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text)
           WHERE COALESCE(NULLIF(TRIM(d."PROD"), ''), '') <> ''
             AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) <> 'unknown'
+            AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
             AND h.inv_date IS NOT NULL
             AND EXTRACT(MONTH FROM h.inv_date::date) = ${window.month}
             AND EXTRACT(DAY FROM h.inv_date::date) <= ${window.throughDay}
