@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     let layoutName = "Ask Mike Cash Flow";
     let savedLayout = false;
     let next = statement;
-    const tenantId = scoped.load.primaryId;
+    const tenantId = scoped.load.mode === "single" ? scoped.load.primaryId : "";
     if (tenantId) {
       try {
         const layoutId = String(new URL(request.url).searchParams.get("layout") || "").trim();
