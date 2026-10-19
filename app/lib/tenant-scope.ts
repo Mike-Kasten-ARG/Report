@@ -507,6 +507,13 @@ function tokensNeedSalesmanCatalog(tokens: string[]): boolean {
   return false;
 }
 
+function scopeNeedsCatalogForBareTokens(scope: TenantScope): boolean {
+  for (let i = 0; i < scope.tenantTags.length; i++) {
+    if (allowedCodesForTag(scope, scope.tenantTags[i]) === null) return true;
+  }
+  return false;
+}
+
 async function loadSalesmanCatalogForScope(scope: TenantScope): Promise<SalesmanCatalogRow[]> {
   if (salesmanCatalogLoaderForTests) return salesmanCatalogLoaderForTests(scope);
   const { getSql } = await import("./db");
@@ -523,7 +530,7 @@ export async function applySalesmanSelectionToScope(
   );
   if (!tokens.length) return scope;
   let catalog: SalesmanCatalogRow[] = [];
-  if (tokensNeedSalesmanCatalog(tokens)) {
+  if (tokensNeedSalesmanCatalog(tokens) && scopeNeedsCatalogForBareTokens(scope)) {
     catalog = await loadSalesmanCatalogForScope(scope);
   }
   return narrowScopeBySalesmanSelection(scope, tokens, catalog);

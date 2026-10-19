@@ -279,7 +279,10 @@ export async function requireApiTenant(request: Request): Promise<
     }
     try {
       const scopeMod = await import("../tenant-scope");
-      const scope = await scopeMod.applyRequestSalesmanSelection(peeked.scope, request);
+      const scope = await scopeMod.applyRequestSalesmanSelection(
+        peeked.scope as import("../tenant-scope").TenantScope,
+        request
+      );
       const primary = scope.primary;
       const companyTag = String((primary && primary.tag) || "").trim();
       if (!companyTag) {
