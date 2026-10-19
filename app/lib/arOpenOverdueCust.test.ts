@@ -235,16 +235,18 @@ test("shipto is never the overdue bar key or drill customer", function () {
   }
 });
 
-test("AR Open SQL groups overdue bars by cust_num and always joins trimmed invoice_h", function () {
+test("AR Open SQL groups overdue bars by AR cust_num and looks up names after grouping", function () {
   const src = readFileSync("app/api/ar/open/route.ts", "utf8");
   const page = readFileSync("app/ar-ap-dash/open/page.tsx", "utf8");
   const drill = readFileSync("app/lib/loadArDrilldown.ts", "utf8");
   assert.match(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(drill, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
-  assert.doesNotMatch(src, /joinHeader/);
-  assert.doesNotMatch(src, /shouldJoinInvoiceHForAr/);
+  assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
+  assert.match(src, /LEFT JOIN public\.nte_invoice_h h ON \(\$\{joinHeader\}::boolean\)/);
+  assert.match(src, /COALESCE\(NULLIF\(TRIM\(ar\.cust_num\), ''\), 'Unknown'\) as cust_num/);
+  assert.match(src, /LEFT JOIN LATERAL \(/);
+  assert.match(src, /h\.cust_num = o\.cust_num/);
   assert.match(src, /NULLIF\(TRIM\(h\.cust_nm\), ''\) as cust_nm/);
-  assert.match(src, /COALESCE\(NULLIF\(MAX\(cust_nm\), ''\), cust_num\)/);
   assert.match(src, /GROUP BY tenant_tag, cust_num/);
   assert.doesNotMatch(src, /GROUP BY tenant_tag, customer/);
   const overdueSelect = src.slice(src.indexOf("'overdue_cust'"), src.indexOf("GROUP BY tenant_tag, cust_num"));
@@ -255,8 +257,9 @@ test("AR Open SQL groups overdue bars by cust_num and always joins trimmed invoi
   assert.match(page, /withRowTenant\(\{ dash: "ar-open", metric: "arOverdueAmt", overdue: "1", customer \}, row\)/);
   assert.match(page, /combinedCustomerChartLabel/);
   assert.match(page, /cust: row\.cust/);
-  assert.match(src, /LIMIT 5000/);
+  assert.doesNotMatch(src, /LIMIT 5000/);
   assert.doesNotMatch(src, /LIMIT 400/);
+  assert.doesNotMatch(src, /ORDER BY label\s+LIMIT/);
   assert.match(page, /selectedCustomerName/);
 });
 

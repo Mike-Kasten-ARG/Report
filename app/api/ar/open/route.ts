@@ -9,6 +9,7 @@ import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,6 +54,7 @@ export async function GET(request: Request) {
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
+    const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
     const branch = q.branch;
     const customer = q.customer;
     const ageFilter = q.age;
@@ -80,9 +82,8 @@ export async function GET(request: Request) {
           SELECT
             TRIM(ar.tenant_id::text) as tenant_tag,
             NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
-            COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
-            NULLIF(TRIM(h.cust_nm), '') as cust_nm,
-            COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as cust_num,
             COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) as salesman_key,
             COALESCE(NULLIF(TRIM(ar.terms), ''), 'Unknown') as terms,
@@ -116,7 +117,8 @@ export async function GET(request: Request) {
               ELSE NULL
             END as disc_due_date
           FROM public.nte_accounting_open_ar ar
-          LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
+            AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
             AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
             AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
@@ -195,38 +197,64 @@ export async function GET(request: Request) {
           UNION ALL
           SELECT
             'overdue_cust',
-            COALESCE(NULLIF(MAX(cust_nm), ''), cust_num),
-            COUNT(*)::numeric,
-            COALESCE(SUM(balance), 0),
+            COALESCE(NULLIF(n.cust_nm, ''), o.cust_num),
+            o.n,
+            o.balance,
             0,
-            tenant_tag,
-            cust_num
-          FROM filtered
-          WHERE is_overdue = 1
-          GROUP BY tenant_tag, cust_num
+            o.tenant_tag,
+            o.cust_num
+          FROM (
+            SELECT
+              tenant_tag,
+              cust_num,
+              COUNT(*)::numeric as n,
+              COALESCE(SUM(balance), 0) as balance
+            FROM filtered
+            WHERE is_overdue = 1
+            GROUP BY tenant_tag, cust_num
+            ORDER BY 4 DESC
+            LIMIT 12
+          ) o
+          LEFT JOIN LATERAL (
+            SELECT NULLIF(TRIM(h.cust_nm), '') as cust_nm
+            FROM public.nte_invoice_h h
+            WHERE h.tenant_id = o.tenant_tag
+              AND h.cust_num = o.cust_num
+              AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+            LIMIT 1
+          ) n ON true
         ) x
       `,
       sql`
-        SELECT
-          COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label,
-          COALESCE(
-            NULLIF(MAX(NULLIF(TRIM(h.cust_nm), '')), ''),
-            COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')
-          ) as name
-        FROM public.nte_accounting_open_ar ar
-        LEFT JOIN public.nte_invoice_h h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-          AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
-      WHERE 1=1
-        AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND EXISTS (
-          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-          WHERE TRIM(ar.tenant_id::text) = s.tag
-            AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+        WITH ar_cust AS (
+          SELECT DISTINCT
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
+          FROM public.nte_accounting_open_ar ar
+          LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
+            AND NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+            AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+          WHERE 1=1
+            AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(ar.tenant_id::text) = s.tag
+                AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+            )
         )
-        GROUP BY 1
-      ORDER BY label
-        LIMIT 5000
+        SELECT
+          c.label,
+          COALESCE(NULLIF(n.name, ''), c.label) as name
+        FROM ar_cust c
+        LEFT JOIN LATERAL (
+          SELECT NULLIF(TRIM(h.cust_nm), '') as name
+          FROM public.nte_invoice_h h
+          WHERE h.tenant_id = ANY(${tenantTags}::text[])
+            AND h.cust_num = c.label
+            AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+          LIMIT 1
+        ) n ON true
+        ORDER BY label
       `,
       positionP,
     ]);

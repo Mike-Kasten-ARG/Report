@@ -72,14 +72,18 @@ test("Invoice Dash KPIs scan once in parallel and skip REGEXP_REPLACE", function
   assert.equal(templates[2].indexOf("MIN(h.inv_date::date)") >= 0, true);
 });
 
-test("AR Open always joins invoice_h with trimmed invoice_num and catalogs customers by cust_num", function () {
+test("AR Open groups overdue on AR cust_num, looks up names, and catalogs every open-AR customer", function () {
   const src = read("app/api/ar/open/route.ts");
-  assert.equal(src.indexOf("shouldJoinInvoiceHForAr"), -1);
-  assert.equal(src.indexOf("ON (${joinHeader}::boolean)"), -1);
+  assert.equal(src.indexOf("shouldJoinInvoiceHForAr") >= 0, true);
+  assert.equal(src.indexOf("ON (${joinHeader}::boolean)") >= 0, true);
   assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')") >= 0, true);
   assert.equal(src.indexOf("NULLIF(TRIM(ar.cust_num)") >= 0, true);
-  assert.equal(src.indexOf("LIMIT 5000") >= 0, true);
+  assert.equal(src.indexOf("LEFT JOIN LATERAL") >= 0, true);
+  assert.equal(src.indexOf("h.cust_num = o.cust_num") >= 0, true);
+  assert.equal(src.indexOf("WITH ar_cust AS") >= 0, true);
+  assert.equal(src.indexOf("LIMIT 5000"), -1);
   assert.equal(src.indexOf("LIMIT 400"), -1);
+  assert.equal(/ORDER BY label\s+LIMIT/.test(src), false);
   assert.equal(src.indexOf('SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto)'), -1);
   assert.equal(src.indexOf("REGEXP_REPLACE(TRIM(ar.balance)"), -1);
 });

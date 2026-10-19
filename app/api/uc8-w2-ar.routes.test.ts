@@ -52,6 +52,7 @@ const sessionBox: { current: { user: SessionUser } | null } = { current: null };
 const sqlCalls: SqlCall[] = [];
 let salesmanRows: Array<{ userId: string; tenantId: string; userType: "tenant_admin" | "salesman"; slsmanCodes: string[] }> = [];
 let catalogSize = 0;
+let lateCatalogCust = "";
 
 function combinedUser(partial?: Partial<SessionUser>): SessionUser {
   return {
@@ -162,6 +163,9 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       const num = String(1000000 + i).padStart(7, "0");
       rows.push({ label: num, name: "Customer " + num });
     }
+    if (lateCatalogCust) {
+      rows.push({ label: lateCatalogCust, name: "Late Sort Co" });
+    }
     return rows;
   }
   if (/kind/.test(sqlText) && /nte_accounting_open_ar|nte_accounting_open_ap|nte_accounting_invoice_paid/.test(sqlText)) {
@@ -172,6 +176,17 @@ function rowsForSql(sqlText: string, values: unknown[]) {
       { kind: "overdue", label: "all", n: 0, balance: 0, disc: 0, tenant_tag: null, cust_num: null },
     ];
     if (/overdue_cust/.test(sqlText) && /nte_accounting_open_ar/.test(sqlText)) {
+      if (lateCatalogCust) {
+        rows.push({
+          kind: "overdue_cust",
+          label: "Late Sort Co",
+          n: 3,
+          balance: 500000,
+          disc: 0,
+          tenant_tag: "cpg",
+          cust_num: lateCatalogCust,
+        });
+      }
       for (let i = 0; i < use.length; i++) {
         const tag = use[i];
         const fact = AR_FACTS[tag];
@@ -315,6 +330,7 @@ before(async function () {
 afterEach(function () {
   salesmanRows = [];
   catalogSize = 0;
+  lateCatalogCust = "";
   sqlCalls.length = 0;
   setTenantScopeReadersForTests(null);
   installReaders();
@@ -869,10 +885,11 @@ test("CPG salesman-scoped /api/kpis does not emit ddim.slsman", async function (
   assert.match(sql, /ddim\.tenant_id/);
 });
 
-test("S2 ar/open always joins the invoice header with trimmed invoice_num", async function () {
+test("S2 ar/open keeps salesman unnest and joins header only when salesman scope needs it", async function () {
   const src = repoSrc("app/api/ar/open/route.ts");
   assert.match(src, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
-  assert.doesNotMatch(src, /joinHeader = shouldJoinInvoiceHForAr/);
+  assert.match(src, /joinHeader = shouldJoinInvoiceHForAr\(salesman\) \|\| sm\.needed/);
+  assert.match(src, /LEFT JOIN public\.nte_invoice_h h ON \(\$\{joinHeader\}::boolean\)/);
   salesmanRows = [
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
     { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
@@ -881,7 +898,8 @@ test("S2 ar/open always joins the invoice header with trimmed invoice_num", asyn
   const res = await invoke("arOpen", routeRequest("/api/ar/open"));
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const joined = sqlJoined();
-  assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
+  assert.match(joined, /LEFT JOIN public\.nte_invoice_h h ON \(/);
+  assert.match(joined, /NULLIF\(TRIM\(h\.invoice_num\), ''\) = NULLIF\(TRIM\(ar\.invoice_num\), ''\)/);
   assert.match(joined, /unnest\(/);
 });
 
@@ -934,13 +952,37 @@ test("AR Open customer dropdown is not truncated at 400", async function () {
   assert.equal(customers[449], "1000449");
   assert.equal(customers.indexOf("1000399") >= 0, true);
   const src = repoSrc("app/api/ar/open/route.ts");
-  assert.match(src, /LIMIT 5000/);
+  assert.doesNotMatch(src, /LIMIT 5000/);
   assert.doesNotMatch(src, /LIMIT 400/);
+  assert.doesNotMatch(src, /ORDER BY label\s+LIMIT/);
   let catalogSql = "";
   for (let i = 0; i < sqlCalls.length; i++) {
     const text = sqlCalls[i].strings.join("");
     if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
   }
-  assert.match(catalogSql, /LIMIT 5000/);
-  assert.doesNotMatch(catalogSql, /LIMIT 400/);
+  assert.match(catalogSql, /ar_cust/);
+  assert.doesNotMatch(catalogSql, /ORDER BY label\s+LIMIT/);
+});
+
+test("combined catalog includes the top overdue customer even when it sorts last among 450+", async function () {
+  catalogSize = 450;
+  lateCatalogCust = "9999999";
+  useSession(combinedUser());
+  const res = await invoke("arOpen", routeRequest("/api/ar/open"));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const overdue = Array.isArray(res.body.overdue) ? res.body.overdue : [];
+  assert.ok(overdue.length > 0, "expected overdue bars");
+  assert.equal(String(overdue[0].cust || ""), "9999999");
+  assert.equal(Number(overdue[0].total), 500000);
+  const customers = Array.isArray(res.body.customers) ? res.body.customers : [];
+  assert.equal(customers.length, 451);
+  assert.equal(customers.indexOf("9999999") >= 0, true);
+  assert.equal(customers.indexOf("1000000") >= 0, true);
+  assert.equal(customers.indexOf("1000449") >= 0, true);
+  let catalogSql = "";
+  for (let i = 0; i < sqlCalls.length; i++) {
+    const text = sqlCalls[i].strings.join("");
+    if (text.indexOf("ORDER BY label") >= 0) catalogSql = text;
+  }
+  assert.doesNotMatch(catalogSql, /ORDER BY label\s+LIMIT/);
 });
