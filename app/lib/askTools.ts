@@ -56,6 +56,7 @@ import {
   TENANT_REQUEST_PARAM_KEYS,
 } from "./tenantScopeConstants";
 import { defaultAskYear } from "./years";
+import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
@@ -172,11 +173,18 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
-function askSalesmanParam(ctx: AskContext): string | undefined {
+export function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
-  // Combined: the bound TenantScope already carries the pair lock. Emitting
-  // cpg:X would re-narrow and zero out unrestricted tenants (BF admin + CPG salesman).
-  if (scope && scope.mode === "combined") return undefined;
+  if (scope && scope.mode === "combined") {
+    // Fully restricted: emit every assigned pair (cpg:44,bf:18). Mixed /
+    // unrestricted combined stays omitted so a leftover JWT code cannot
+    // re-narrow the other tenant.
+    const ui = salesmanUiFromTenantScope(scope);
+    if (ui.salesmanUserType === "salesman" && ui.salesmanAssignedCodes.length) {
+      return ui.salesmanAssignedCodes.join(",");
+    }
+    return undefined;
+  }
   const raw = String(ctx.salesman || "").trim();
   if (raw && raw.toLowerCase() !== "all") return raw;
   return undefined;
@@ -190,7 +198,10 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     tenantId: ctx.tenantId,
     year: overrideFilter(ctx.year, args.year),
     month: overrideFilter(ctx.month, args.month),
-    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
+    salesman: scopedSalesmanFilterValue(
+      overrideFilter(ctx.salesman, args.salesman),
+      ctx.tenantScope ? querySalesmanScope(ctx.tenantScope) : ctx.salesmanScope
+    ),
     branch: overrideFilter(ctx.branch, args.branch),
     productLine: decodeAskProductLine(overrideFilter(ctx.productLine || "", args.productLine), ctx.companyTag),
     priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
@@ -292,7 +303,7 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     {
       year: defaultAskYear(ctx.year),
       month: ctx.month,
-      salesman: askSalesmanParam(ctx) || ctx.salesman,
+      salesman: askSalesmanParam(ctx),
       branch: ctx.branch,
       productLine: ctx.productLine,
       priceGroup: ctx.priceGroup,

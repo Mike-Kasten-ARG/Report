@@ -48,5 +48,7 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(mike, /askParams\.set\("tenant"/);
   assert.match(mike, /askParams\.set\("salesman"/);
   assert.match(tools, /askSalesmanParam/);
+  assert.match(tools, /salesmanUiFromTenantScope/);
+  assert.match(tools, /querySalesmanScope/);
   assert.deepEqual(hits, []);
 });
