@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { AUDIT_ACTION_LABELS } from "../lib/audit/actions";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
 type UserOpt = { id: string; username: string };
@@ -156,9 +157,14 @@ export default function AuditTrailView(props: AuditTrailViewProps) {
       <p className="text-sm text-m-text-muted mb-6">{props.description}</p>
 
       {error ? (
-        <p className="mb-4 text-sm text-red-300" role="alert">
-          {error}
-        </p>
+        <PickOneOrFallback
+          error={error}
+          fallback={
+            <p className="mb-4 text-sm text-red-300" role="alert">
+              {error}
+            </p>
+          }
+        />
       ) : null}
 
       <form onSubmit={onFilter} className="bg-m-card border border-m-border rounded-lg p-4 mb-6">

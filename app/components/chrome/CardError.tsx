@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { COPY } from "../../lib/copy/format";
-import { PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
+import { isPickOneTenantError, PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
 import Icon from "../icons/Icon";
 import CardShell from "./CardShell";
 
@@ -25,7 +25,7 @@ export default function CardError({
           <Icon name="triangle-alert" size={20} />
         </span>
         <div>
-          {error === PICK_ONE_TENANT ? (
+          {isPickOneTenantError(error) ? (
             <>
               <p className="text-sm font-medium text-alert-critical">{PICK_ONE_TENANT}</p>
               <p className="mt-1 text-sm leading-relaxed text-commentary">

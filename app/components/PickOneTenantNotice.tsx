@@ -1,4 +1,5 @@
-import { PICK_ONE_TENANT } from "../lib/tenantScopeConstants";
+import type { ReactNode } from "react";
+import { isPickOneTenantError, PICK_ONE_TENANT } from "../lib/tenantScopeConstants";
 
 export default function PickOneTenantNotice({
   title,
@@ -18,4 +19,20 @@ export default function PickOneTenantNotice({
       </div>
     </div>
   );
+}
+
+/** Swap a raw error for the friendly notice when the API said Pick one tenant. */
+export function PickOneOrFallback({
+  error,
+  title,
+  fallback,
+}: {
+  error: unknown;
+  title?: string;
+  fallback: ReactNode;
+}) {
+  if (isPickOneTenantError(error)) {
+    return <PickOneTenantNotice title={title} />;
+  }
+  return fallback;
 }

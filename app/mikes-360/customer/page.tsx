@@ -43,6 +43,7 @@ import { presentCustomerScorecard, presentCustomerSales, scorecardLoadFromPayloa
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
+import { isPickOneTenantError, PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -228,8 +229,8 @@ export default function Customer360Page() {
                 trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
                 subtitle={
                   salesView.status === "error"
-                    ? error && String(error).indexOf("Pick one tenant") >= 0
-                      ? "Pick one tenant"
+                    ? isPickOneTenantError(error)
+                      ? PICK_ONE_TENANT
                       : "Couldn't load — Retry"
                     : salesView.status === "loading"
                       ? "Loading YTD"

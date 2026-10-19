@@ -2,9 +2,37 @@
 
 export const PICK_ONE_TENANT = "Pick one tenant";
 export const PICK_ONE_TENANT_STATUS = 400;
+/** Machine-readable code that travels with `{ error: PICK_ONE_TENANT }`. */
+export const PICK_ONE_TENANT_CODE = "PICK_ONE_TENANT";
+
+export type PickOneTenantResponseBody = {
+  error: typeof PICK_ONE_TENANT;
+  code: typeof PICK_ONE_TENANT_CODE;
+};
+
+export function pickOneTenantResponseBody(): PickOneTenantResponseBody {
+  return { error: PICK_ONE_TENANT, code: PICK_ONE_TENANT_CODE };
+}
+
+function pickOneTenantText(value: unknown): string {
+  return String(value == null ? "" : value);
+}
 
 export function isPickOneTenantError(error: unknown): boolean {
-  return String(error == null ? "" : error).indexOf(PICK_ONE_TENANT) >= 0;
+  if (error == null) return false;
+  if (typeof error === "object") {
+    const rec = error as { error?: unknown; code?: unknown; message?: unknown };
+    if (rec.code === PICK_ONE_TENANT_CODE || rec.code === PICK_ONE_TENANT) return true;
+    if (
+      pickOneTenantText(rec.error).indexOf(PICK_ONE_TENANT) >= 0 ||
+      pickOneTenantText(rec.message).indexOf(PICK_ONE_TENANT) >= 0 ||
+      pickOneTenantText(rec.code).indexOf(PICK_ONE_TENANT) >= 0
+    ) {
+      return true;
+    }
+  }
+  const text = pickOneTenantText(error);
+  return text.indexOf(PICK_ONE_TENANT) >= 0 || text === PICK_ONE_TENANT_CODE;
 }
 export const FORBIDDEN_TENANT = "Forbidden tenant";
 export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";

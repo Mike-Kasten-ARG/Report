@@ -29,6 +29,7 @@ import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../../components/DashLoadStates";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -220,10 +221,7 @@ export default function Vendor360Page() {
         }
       />
       {error && !data ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       ) : null}
       {loading && !data ? <DashPageSkeleton kpis={4} charts={1} tables={1} /> : null}
       {!identity && !loading ? (

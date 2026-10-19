@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { modeFromAskUi, sortSavedPrompts } from "../lib/askSaved/normalize";
 import type { SavedPrompt, SavedPromptMode } from "../lib/askSaved/types";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 import AskMikeSchedules from "./AskMikeSchedules";
 
 type Draft = {
@@ -192,7 +193,12 @@ export default function AskMikeSaved({
           {draft ? "Cancel" : "Save current"}
         </button>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {draft ? (
         <div className="rounded border border-m-border bg-m-card p-2 space-y-2">
           <input

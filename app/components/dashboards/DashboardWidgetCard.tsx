@@ -5,6 +5,7 @@ import DataTable from "../DataTable";
 import { asRows, formatValue, getPath } from "../../lib/reports/format";
 import { openAskMike } from "../../lib/askMikeOpen";
 import { buildDashboardAskPrompt } from "../../lib/dashboards/normalize";
+import { PickOneOrFallback } from "../PickOneTenantNotice";
 import type {
   DashboardLayout,
   DashboardWidget,
@@ -87,7 +88,16 @@ export default function DashboardWidgetCard({
       );
     }
     if (resolved && !resolved.ok) {
-      return <p className="text-sm text-red-300">{resolved.error || "Could not load these numbers. Try refreshing the page."}</p>;
+      return (
+        <PickOneOrFallback
+          error={resolved.error}
+          fallback={
+            <p className="text-sm text-red-300">
+              {resolved.error || "Could not load these numbers. Try refreshing the page."}
+            </p>
+          }
+        />
+      );
     }
     if (!resolved) {
       return <p className="text-sm text-m-text-muted">Loading numbers…</p>;

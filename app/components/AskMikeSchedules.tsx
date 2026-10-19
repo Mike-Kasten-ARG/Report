@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 function cadenceLabel(cadence: AskScheduleCadence) {
   return cadence === "daily" ? "Daily" : "Weekdays";
@@ -441,7 +442,12 @@ export default function AskMikeSchedules({
           {draft ? "Cancel" : "New schedule"}
         </button>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
       {!prompts.length ? (
         <p className="text-[11px] text-m-text-muted">Save a prompt first, then you can email it on a schedule.</p>

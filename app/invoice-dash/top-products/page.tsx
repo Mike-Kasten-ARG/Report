@@ -11,6 +11,7 @@ import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 const PRODUCT_RANK = [
   { id: "sales", label: "Sales" },
@@ -308,10 +309,7 @@ export default function TopProducts() {
       <RankToggles options={PRODUCT_RANK} value={by} onChange={(id) => setParam("by", id)} />
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       ) : loading && !data ? (
         <DashPageSkeleton kpis={0} charts={1} tables={1} />
       ) : (
@@ -340,10 +338,7 @@ export default function TopProducts() {
       <RankToggles options={CUSTOMER_RANK} value={custBy} onChange={(id) => setParam("custBy", id)} />
 
       {custError ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{custError}</p>
-        </div>
+        <UiError error={custError} />
       ) : custLoading && !custData ? (
         <DashPageSkeleton kpis={0} charts={1} tables={0} />
       ) : (
