@@ -13,6 +13,7 @@ import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "..
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 function compactMoney(n: number) {
   return formatMoneyCompact(n, "$0");
@@ -152,6 +153,7 @@ export default function InvoiceOverview() {
           Salesman &amp; customer variance
         </Link>
       </div>
+      <ProductExclusionNote exclusions={kpis?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted mb-2" />
       <DataTimestamp asOf={kpis?.asOf || kpis?.windows?.asOf} extra="Invoice books follow sidebar year / month" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">

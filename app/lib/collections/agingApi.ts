@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenantScope } from "../tenant-scope";
+import { requireApiTenantScope, withProductExclusions } from "../tenant-scope";
 import { demoJson } from "../demo/session";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "./aging";
 import { toHomepageAgingBuckets } from "./agingHomepage";
@@ -27,14 +27,14 @@ export async function respondAgingBuckets(request: Request) {
     return NextResponse.json({ error: summary.error }, { status: 500 });
   }
   const cards = toHomepageAgingBuckets(summary);
-  return demoJson({
+  return demoJson(withProductExclusions({
     buckets: cards.buckets,
     totals: cards.totals,
     asOf: summary.asOf,
     truncated: summary.truncated,
     note: summary.note,
     bucketParam: "bucket",
-  });
+  }, scoped.productExclusions));
 }
 
 /** Customer drill alias of GET /api/collections/aging/:bucket */
@@ -62,5 +62,5 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
     lite: agingLiteFromSearch(searchParams) && (searchParams.has("lite") || searchParams.has("core")),
     filters: agingFilters(searchParams),
   });
-  return demoJson(data);
+  return demoJson(withProductExclusions(data, scoped.productExclusions));
 }
