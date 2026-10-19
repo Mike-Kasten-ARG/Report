@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
+import {
+  AR_PAID_TENANT_CONCURRENCY,
+  arPaidHttpError,
+  loadPaidSliceCached,
+  mapWithConcurrency,
+} from "../../../lib/arPaidLoad";
 import { kpiSliceFromRow, mergeArPaidSlices, presentArPaid, type ArPaidSlice } from "../../../lib/arPaidMerge";
 import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import {
@@ -21,28 +27,32 @@ export async function GET(request: Request) {
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
     if (scope.mode === "combined" && scope.tenantTags.length > 1) {
-      const parts = await Promise.all(
-        scope.tenantTags.map(function (tag) {
-          return loadPaidSlice(sliceScopeToSingleTenant(scope, tag), request);
-        })
-      );
+      const parts = await mapWithConcurrency(scope.tenantTags, AR_PAID_TENANT_CONCURRENCY, function (tag) {
+        return loadPaidSliceFor(sliceScopeToSingleTenant(scope, tag), request);
+      });
       return demoJson(presentArPaid(mergeArPaidSlices(parts), true));
     }
-    return demoJson(presentArPaid(await loadPaidSlice(scope, request), false));
+    return demoJson(presentArPaid(await loadPaidSliceFor(scope, request), false));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    const fail = arPaidHttpError(e);
+    return NextResponse.json({ error: fail.error }, { status: fail.status });
   }
 }
 
-async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPaidSlice> {
+async function loadPaidSliceFor(scope: TenantScope, request: Request): Promise<ArPaidSlice> {
+  const salesmanScope = querySalesmanScope(scope);
+  const q = await resolveDemoArQuery(
+    Object.assign({}, parseArQuery(request, "paid", salesmanScope), { companyTag: scope.primary.tag })
+  );
+  return loadPaidSliceCached(scope, q, function () {
+    return loadPaidSlice(scope, q);
+  });
+}
+
+async function loadPaidSlice(scope: TenantScope, q: ReturnType<typeof parseArQuery> & { companyTag?: string }): Promise<ArPaidSlice> {
   const tenantTags = scope.tenantTags;
   const sm = salesmanByTenantUnnest(scope);
-  const salesmanScope = querySalesmanScope(scope);
-  const companyTag = scope.primary.tag;
-    const sql = getSql();
-    const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "paid", salesmanScope), { companyTag: companyTag })
-    );
+  const sql = getSql();
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
@@ -65,55 +75,48 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.ap_cash), ',', ''), ' ', ''), '')::numeric, 0) as ap_cash,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.adj_taken), ',', ''), ' ', ''), '')::numeric, 0) as adj_taken,
-            CASE
-              WHEN NULLIF(TRIM(p.invoice_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.invoice_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.invoice_date)::timestamp::date
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.invoice_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END as inv_date,
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END as paid_date,
-            CASE
-              WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END as due_date
+            dt.inv_date,
+            dt.paid_date,
+            dt.due_date
           FROM public.nte_accounting_invoice_paid p
+          INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            ON TRIM(p.tenant_id::text) = s.tag
           LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
+          CROSS JOIN LATERAL (
+            SELECT
+              CASE
+                WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
+                ELSE NULL
+              END as paid_date,
+              CASE
+                WHEN NULLIF(TRIM(p.invoice_date), '') IS NULL THEN NULL::date
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.invoice_date), 'MM/DD/YYYY')
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.invoice_date)::timestamp::date
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+                WHEN TRIM(p.invoice_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.invoice_date) from '^[0-9]{8}'), 'YYYYMMDD')
+                ELSE NULL
+              END as inv_date,
+              CASE
+                WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{8}'), 'YYYYMMDD')
+                ELSE NULL
+              END as due_date
+          ) dt
           WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND (${startDate}::date IS NULL OR (
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END
-          ) BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND EXISTS (
-              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-              WHERE TRIM(p.tenant_id::text) = s.tag
-                AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-            )
+        AND (${startDate}::date IS NULL OR dt.paid_date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -166,44 +169,36 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
             TRIM(p.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END as paid_date,
-            CASE
-              WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              ELSE NULL
-            END as due_date
+            dt.paid_date,
+            dt.due_date
           FROM public.nte_accounting_invoice_paid p
+          INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            ON TRIM(p.tenant_id::text) = s.tag
           LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
+          CROSS JOIN LATERAL (
+            SELECT
+              CASE
+                WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
+                ELSE NULL
+              END as paid_date,
+              CASE
+                WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                ELSE NULL
+              END as due_date
+          ) dt
           WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND (${startDate}::date IS NULL OR (
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END
-          ) BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND EXISTS (
-              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-              WHERE TRIM(p.tenant_id::text) = s.tag
-                AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-            )
+        AND (${startDate}::date IS NULL OR dt.paid_date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -239,8 +234,14 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
         WITH parsed AS (
           SELECT
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(p.disc_taken), ',', ''), ' ', ''), '')::numeric, 0) as disc_taken,
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
+            dt.paid_date
+          FROM public.nte_accounting_invoice_paid p
+          INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            ON TRIM(p.tenant_id::text) = s.tag
+          LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
+          CROSS JOIN LATERAL (
+            SELECT CASE
+              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL::date
               WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
               WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
               WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
@@ -249,15 +250,11 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
               WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
               ELSE NULL
             END as paid_date
-          FROM public.nte_accounting_invoice_paid p
-          LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
+          ) dt
           WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND EXISTS (
-          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-          WHERE TRIM(p.tenant_id::text) = s.tag
-            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-        )
+        AND (${startDate}::date IS NULL OR dt.paid_date BETWEEN ${startDate}::date AND ${endDate}::date)
+        AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -278,6 +275,8 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
           COALESCE(NULLIF(TRIM(pay.category), ''), NULLIF(TRIM(pay.misc_desc), ''), NULLIF(TRIM(pay.adj_gl), ''), 'Unknown') as label,
           COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as value
         FROM public.nte_accounting_payments_ar pay
+        INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          ON TRIM(pay.tenant_id::text) = s.tag
         LEFT JOIN public.nte_invoice_h h ON h.tenant_id = pay.tenant_id AND h.invoice_num = pay.invoice_num
         CROSS JOIN LATERAL (
           SELECT CASE
@@ -293,11 +292,7 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
         ) dt
         WHERE 1=1
         AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND EXISTS (
-          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-          WHERE TRIM(pay.tenant_id::text) = s.tag
-            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-        )
+        AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
         AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.adj_amt), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           AND (${startDate}::date IS NULL OR dt.pay_date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${period}::text IS NULL OR (
@@ -323,44 +318,36 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
             TRIM(p.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
             COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as name,
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END as paid_date,
-            CASE
-              WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
-              WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              ELSE NULL
-            END as due_date
+            dt.paid_date,
+            dt.due_date
           FROM public.nte_accounting_invoice_paid p
+          INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            ON TRIM(p.tenant_id::text) = s.tag
           LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
+          CROSS JOIN LATERAL (
+            SELECT
+              CASE
+                WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
+                WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
+                ELSE NULL
+              END as paid_date,
+              CASE
+                WHEN NULLIF(TRIM(h.due_date::text), '') IS NULL THEN NULL::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(h.due_date::text), 'MM/DD/YYYY')
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h.due_date::text)::timestamp::date
+                WHEN TRIM(h.due_date::text) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(h.due_date::text) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
+                ELSE NULL
+              END as due_date
+          ) dt
           WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND (${startDate}::date IS NULL OR (
-            CASE
-              WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(p.paid_date)::timestamp::date
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}'), 'MM-DD-YYYY')
-              WHEN TRIM(p.paid_date) ~ '^[0-9]{8}' THEN to_date(substring(TRIM(p.paid_date) from '^[0-9]{8}'), 'YYYYMMDD')
-              ELSE NULL
-            END
-          ) BETWEEN ${startDate}::date AND ${endDate}::date)
-            AND EXISTS (
-              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-              WHERE TRIM(p.tenant_id::text) = s.tag
-                AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-            )
+        AND (${startDate}::date IS NULL OR dt.paid_date BETWEEN ${startDate}::date AND ${endDate}::date)
+            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -384,14 +371,12 @@ async function loadPaidSlice(scope: TenantScope, request: Request): Promise<ArPa
       sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as label
         FROM public.nte_accounting_invoice_paid p
+        INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          ON TRIM(p.tenant_id::text) = s.tag
         LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
       WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
-        AND EXISTS (
-          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-          WHERE TRIM(p.tenant_id::text) = s.tag
-            AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-        )
+        AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
       ORDER BY label
         LIMIT 400
       `,

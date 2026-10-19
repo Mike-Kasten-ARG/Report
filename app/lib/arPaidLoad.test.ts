@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import {
+  AR_PAID_CACHE_TTL_MS,
+  AR_PAID_TENANT_CONCURRENCY,
+  AR_PAID_TIMEOUT_MESSAGE,
+  arPaidHttpError,
+  arPaidSliceCacheKey,
+  isStatementTimeoutError,
+  loadPaidSliceCached,
+  mapWithConcurrency,
+  withTimeoutRetry,
+} from "./arPaidLoad";
+import { runtimeCacheClear } from "./runtimeCache";
+import { buildTenantScope } from "./tenant-scope";
+import { parseYearMonth } from "./parseYearMonth";
 
 function read(rel: string) {
   return readFileSync(rel, "utf8");
@@ -16,62 +30,188 @@ function sqlTemplatesFromSource(source: string) {
   return out;
 }
 
-const PERIOD_YEAR_OR_MONTH =
-  /CASE WHEN LENGTH\(\$\{period\}\) = 4 THEN TO_CHAR\(([^,]+), 'YYYY'\) ELSE TO_CHAR\(\1, 'YYYY-MM'\) END/;
+function scopeFor(tag: string, codes: string[] | null, demo = false) {
+  return buildTenantScope({
+    tenants: [{ id: tag + "-id", tag: tag, name: tag.toUpperCase() }],
+    salesmanByTenant: { [tag]: codes },
+    demo: demo,
+    mode: "single",
+  });
+}
 
-test("AR paid joins header by PK, keeps six parallel scans, and does not touch timeouts or NTE DDL", function () {
-  const src = read("app/api/ar/paid/route.ts");
-  const templates = sqlTemplatesFromSource(src);
-  assert.equal(templates.length, 6);
-  const paid = templates.filter(function (sql) {
-    return sql.indexOf("nte_accounting_invoice_paid") >= 0;
-  });
-  const gl = templates.filter(function (sql) {
-    return sql.indexOf("nte_accounting_payments_ar") >= 0;
-  });
-  const labels = templates.filter(function (sql) {
-    return sql.indexOf("SELECT DISTINCT") >= 0;
-  });
-  assert.equal(paid.length, 5);
-  assert.equal(gl.length, 1);
-  assert.equal(labels.length, 1);
-  for (let i = 0; i < paid.length; i++) {
-    assert.match(paid[i], /h\.tenant_id = p\.tenant_id/);
-    assert.match(paid[i], /h\.invoice_num = p\.invoice_num/);
-    assert.match(paid[i], /unnest\(/);
-    assert.match(paid[i], /TRIM\(p\.tenant_id::text\) = ANY\(\$\{tenantTags\}::text\[\]\)/);
-  }
-  assert.match(gl[0], /h\.tenant_id = pay\.tenant_id/);
-  assert.match(gl[0], /h\.invoice_num = pay\.invoice_num/);
-  assert.match(gl[0], /unnest\(/);
-  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')"), -1);
-  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(pay.invoice_num), '')"), -1);
-  assert.equal(/CREATE\s+(UNIQUE\s+)?INDEX/i.test(src), false);
-  assert.equal(/ALTER\s+TABLE\s+.*nte_/i.test(src), false);
-  assert.equal(src.indexOf("SET LOCAL statement_timeout"), -1);
-  assert.equal(src.indexOf("statement_timeout"), -1);
-  assert.match(src, /to_date\(TRIM\(p\.paid_date\), 'MM\/DD\/YYYY'\)/);
+const filters = {
+  startDate: "2024-01-01",
+  endDate: "2026-10-19",
+  salesman: null,
+  branch: null,
+  customer: null,
+  discounted: null,
+  paidOnTime: null,
+  gl: null,
+  period: null as string | null,
+};
+
+test("AR paid cache key includes tenant, salesman lock, filters, and demo; never collapses different scopes", function () {
+  const master = arPaidSliceCacheKey(scopeFor("ws", null), filters);
+  const salesman = arPaidSliceCacheKey(scopeFor("ws", ["CT"]), filters);
+  const otherTenant = arPaidSliceCacheKey(scopeFor("cpg", null), filters);
+  const demo = arPaidSliceCacheKey(scopeFor("ws", null, true), filters);
+  const period = arPaidSliceCacheKey(scopeFor("ws", null), Object.assign({}, filters, { period: "2026-01" }));
+  const salesmanFilter = arPaidSliceCacheKey(scopeFor("ws", null), Object.assign({}, filters, { salesman: "CT" }));
+  assert.notEqual(master, salesman);
+  assert.notEqual(master, otherTenant);
+  assert.notEqual(master, demo);
+  assert.notEqual(master, period);
+  assert.notEqual(master, salesmanFilter);
+  assert.equal(master, arPaidSliceCacheKey(scopeFor("ws", null), filters));
+  assert.match(master, /ar-paid/);
+  assert.match(master, /ws/);
+  assert.ok(AR_PAID_CACHE_TTL_MS >= 5 * 60 * 1000);
+  assert.ok(AR_PAID_CACHE_TTL_MS <= 15 * 60 * 1000);
 });
 
-test("AR paid KPI period/month filter is also applied to Adjustments by GL", function () {
+test("AR paid retries a statement timeout once, then returns a clear error", async function () {
+  runtimeCacheClear();
+  let loads = 0;
+  const recovered = await withTimeoutRetry(async function () {
+    loads += 1;
+    if (loads === 1) {
+      const err = new Error("canceling statement due to statement timeout");
+      (err as { code?: string }).code = "57014";
+      throw err;
+    }
+    return { ok: true };
+  });
+  assert.deepEqual(recovered, { ok: true });
+  assert.equal(loads, 2);
+
+  let hard = 0;
+  await assert.rejects(
+    function () {
+      return withTimeoutRetry(async function () {
+        hard += 1;
+        const err = new Error("canceling statement due to statement timeout");
+        (err as { code?: string }).code = "57014";
+        throw err;
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isStatementTimeoutError(err), true);
+      return true;
+    }
+  );
+  assert.equal(hard, 2);
+
+  let other = 0;
+  await assert.rejects(
+    function () {
+      return withTimeoutRetry(async function () {
+        other += 1;
+        throw new Error("relation missing");
+      });
+    },
+    /relation missing/
+  );
+  assert.equal(other, 1);
+
+  const timeoutHttp = arPaidHttpError({ code: "57014", message: "canceling statement due to statement timeout" });
+  assert.equal(timeoutHttp.status, 500);
+  assert.equal(timeoutHttp.error, AR_PAID_TIMEOUT_MESSAGE);
+  assert.doesNotMatch(timeoutHttp.error, /57014/);
+});
+
+test("AR paid combined fan-out runs at most two tenants at a time", async function () {
+  assert.equal(AR_PAID_TENANT_CONCURRENCY, 2);
+  let inflight = 0;
+  let max = 0;
+  const order: number[] = [];
+  const got = await mapWithConcurrency([1, 2, 3, 4], AR_PAID_TENANT_CONCURRENCY, async function (n) {
+    inflight += 1;
+    if (inflight > max) max = inflight;
+    order.push(n);
+    await new Promise(function (resolve) {
+      setTimeout(resolve, 15);
+    });
+    inflight -= 1;
+    return n * 10;
+  });
+  assert.deepEqual(got, [10, 20, 30, 40]);
+  assert.ok(max <= 2, "max inflight " + max);
+  assert.equal(order.length, 4);
+});
+
+test("sidebar Last 3 years still maps to the YoY window, not a per-screen year", function () {
+  const now = new Date("2026-10-19T16:00:00.000Z");
+  const parsed = parseYearMonth(new Request("http://local.test/api/ar/paid"), now);
+  assert.equal(parsed.startDate, "2024-01-01");
+  assert.equal(parsed.endDate, "2026-10-19");
+  assert.equal(parsed.year, null);
+  const year2026 = parseYearMonth(new Request("http://local.test/api/ar/paid?year=2026"), now);
+  assert.equal(year2026.startDate, "2026-01-01");
+  const src = read("app/components/SidebarFilters.tsx");
+  assert.match(src, /Last 3 years/);
+  assert.match(src, /option value="all"/);
+});
+
+test("AR paid KPI period/month filter is also applied to Adjustments by GL, and paid_date is parsed once", function () {
   const src = read("app/api/ar/paid/route.ts");
   const templates = sqlTemplatesFromSource(src);
-  const kpi = templates[0];
-  const timeline = templates[1];
-  const discounts = templates[2];
-  const gl = templates[3];
-  const ranked = templates[4];
-  assert.match(kpi, /\$\{paidOnTime\}/);
-  assert.match(kpi, PERIOD_YEAR_OR_MONTH);
-  assert.match(gl, PERIOD_YEAR_OR_MONTH);
+  const gl = templates.filter(function (sql) {
+    return sql.indexOf("nte_accounting_payments_ar") >= 0;
+  })[0];
+  const kpi = templates.filter(function (sql) {
+    return sql.indexOf("as paid") >= 0 && sql.indexOf("nte_accounting_invoice_paid") >= 0;
+  })[0];
+  assert.ok(kpi);
+  assert.ok(gl);
+  assert.match(kpi, /CROSS JOIN LATERAL/);
+  assert.match(kpi, /dt\.paid_date BETWEEN/);
+  assert.match(kpi, /INNER JOIN unnest\(/);
+  assert.equal((kpi.match(/TRIM\(p\.paid_date\)/g) || []).length, (kpi.split("CROSS JOIN LATERAL")[1].match(/TRIM\(p\.paid_date\)/g) || []).length);
+  const paidAt = src.indexOf("nte_accounting_invoice_paid");
+  const unnestAt = src.indexOf("unnest(", paidAt);
+  assert.ok(unnestAt > paidAt);
+  assert.ok(unnestAt - paidAt <= 2500, "unnest too far from invoice_paid: " + (unnestAt - paidAt));
+  const payAt = src.indexOf("nte_accounting_payments_ar");
+  const payUnnestAt = src.indexOf("unnest(", payAt);
+  assert.ok(payUnnestAt > payAt);
+  assert.ok(payUnnestAt - payAt <= 2500, "unnest too far from payments_ar: " + (payUnnestAt - payAt));
+  assert.match(src, /mapWithConcurrency\(scope\.tenantTags, AR_PAID_TENANT_CONCURRENCY/);
+  assert.match(src, /loadPaidSliceCached/);
   assert.match(gl, /TO_CHAR\(dt\.pay_date, 'YYYY'\)/);
   assert.match(gl, /TO_CHAR\(dt\.pay_date, 'YYYY-MM'\)/);
-  assert.equal(timeline.indexOf("${period}"), -1);
-  assert.equal(timeline.indexOf("${paidOnTime}"), -1);
-  assert.equal(discounts.indexOf("${period}"), -1);
-  assert.equal(discounts.indexOf("${paidOnTime}"), -1);
-  assert.equal(ranked.indexOf("${period}"), -1);
-  assert.equal(ranked.indexOf("${paidOnTime}"), -1);
-  assert.match(kpi, /TO_CHAR\(paid_date, 'YYYY'\)/);
-  assert.match(kpi, /TO_CHAR\(paid_date, 'YYYY-MM'\)/);
+  assert.match(gl, /LENGTH\(\$\{period\}\)/);
+  assert.equal(src.indexOf("SET LOCAL statement_timeout"), -1);
+  assert.equal(/ALTER\s+TABLE\s+.*nte_/i.test(src), false);
+  assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')"), -1);
+});
+
+test("loadPaidSliceCached does not share hits across salesman locks", async function () {
+  runtimeCacheClear();
+  const prev = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  let loads = 0;
+  async function load(tag: string) {
+    loads += 1;
+    return { tag: tag, n: loads } as never;
+  }
+  try {
+    const a = await loadPaidSliceCached(scopeFor("ws", ["CT"]), filters, function () {
+      return load("a");
+    });
+    const b = await loadPaidSliceCached(scopeFor("ws", ["CT"]), filters, function () {
+      return load("b");
+    });
+    const c = await loadPaidSliceCached(scopeFor("ws", ["H"]), filters, function () {
+      return load("c");
+    });
+    assert.equal(a.tag, "a");
+    assert.equal(b.tag, "a");
+    assert.equal(c.tag, "c");
+    assert.equal(loads, 2);
+  } finally {
+    if (prev == null) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = prev;
+    runtimeCacheClear();
+  }
 });
