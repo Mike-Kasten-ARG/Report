@@ -67,12 +67,6 @@ function isMissingDeletedAt(e: unknown) {
   return msg.indexOf("deleted_at") >= 0 && (msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined column") >= 0);
 }
 
-function asCount(rows: unknown): number {
-  const row = Array.isArray(rows) && rows[0] ? (rows[0] as { n?: unknown; count?: unknown }) : null;
-  const n = Number(row && (row.n != null ? row.n : row && row.count));
-  return Number.isFinite(n) ? n : 0;
-}
-
 export function parseTenantDeleteConfirm(body: Record<string, unknown> | null | undefined): string {
   const raw = body || {};
   return str(raw.confirmId != null ? raw.confirmId : raw.confirm != null ? raw.confirm : raw.confirmTag);
@@ -92,25 +86,9 @@ export function confirmMatchesTenant(
   return false;
 }
 
-async function countOrZero(run: () => Promise<unknown>): Promise<number> {
-  try {
-    return asCount(await run());
-  } catch (e: unknown) {
-    if (isMissingRelation(e) || isPermissionError(e)) return 0;
-    if (isMissingDeletedAt(e)) throw new Error(TENANTS_DELETED_AT_SETUP_ERROR);
-    throw e;
-  }
-}
-
-async function canWriteTable(run: () => Promise<unknown>): Promise<boolean> {
-  try {
-    await run();
-    return true;
-  } catch (e: unknown) {
-    if (isMissingRelation(e) || isPermissionError(e)) return false;
-    if (isMissingDeletedAt(e)) throw new Error(TENANTS_DELETED_AT_SETUP_ERROR);
-    throw e;
-  }
+function countFromRow(row: Record<string, unknown> | null | undefined, key: keyof TenantDeleteCounts): number {
+  const n = Number(row && row[key]);
+  return Number.isFinite(n) ? n : 0;
 }
 
 export async function deleteManagedTenant(opts: {
@@ -130,124 +108,15 @@ export async function deleteManagedTenant(opts: {
   if (!confirmMatchesTenant(confirmId, existing)) throw new Error(TENANT_CONFIRM_MISMATCH);
 
   const sql = getSql();
-  if (existing.active) {
-    try {
-      const countRows = await sql`
-        SELECT COUNT(*)::int as n
-        FROM public.tenants
-        WHERE active IS TRUE
-          AND deleted_at IS NULL
-          AND COALESCE(NULLIF(TRIM(company_tag), ''), '') <> ''
-      `;
-      const n = Number((countRows && countRows[0] && (countRows[0] as { n?: unknown }).n) || 0);
-      if (n <= 1) throw new Error(TENANT_DELETE_LAST_ACTIVE);
-    } catch (e: unknown) {
-      if (e instanceof Error && e.message === TENANT_DELETE_LAST_ACTIVE) throw e;
-      if (isMissingDeletedAt(e)) throw new Error(TENANTS_DELETED_AT_SETUP_ERROR);
-      throw e;
-    }
-  }
-
-  const counts: TenantDeleteCounts = {
-    memberships: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.memberships WHERE tenant_id = ${id}::uuid`;
-    }),
-    user_salesman_scope: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.user_salesman_scope WHERE tenant_id = ${id}::uuid`;
-    }),
-    crm_user_salesman: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.crm_user_salesman WHERE tenant_id = ${id}::uuid`;
-    }),
-    membership_tab_permissions: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.membership_tab_permissions WHERE tenant_id = ${id}::uuid`;
-    }),
-    user_group_default_report: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.user_group_default_report WHERE tenant_id = ${id}::uuid`;
-    }),
-    tenant_product_access: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.tenant_product_access WHERE tenant_id = ${id}::uuid`;
-    }),
-    crm_user_access: await countOrZero(function () {
-      return sql`SELECT COUNT(*)::int as n FROM public.crm_user_access WHERE tenant_id = ${id}::uuid`;
-    }),
-  };
-
-  const hasMemberships = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.memberships LIMIT 0`;
-  });
-  const hasSalesmanScope = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.user_salesman_scope LIMIT 0`;
-  });
-  const hasCrmSalesman = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.crm_user_salesman LIMIT 0`;
-  });
-  const hasTabPerms = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.membership_tab_permissions LIMIT 0`;
-  });
-  const hasGroupDefaults = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.user_group_default_report LIMIT 0`;
-  });
-  const hasProductAccess = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.tenant_product_access LIMIT 0`;
-  });
-  const hasCrmAccess = await canWriteTable(function () {
-    return sql`SELECT 1 FROM public.crm_user_access LIMIT 0`;
-  });
-
-  const queries: unknown[] = [];
-  if (hasMemberships) queries.push(sql`DELETE FROM public.memberships WHERE tenant_id = ${id}::uuid`);
-  if (hasSalesmanScope) queries.push(sql`DELETE FROM public.user_salesman_scope WHERE tenant_id = ${id}::uuid`);
-  if (hasCrmSalesman) queries.push(sql`DELETE FROM public.crm_user_salesman WHERE tenant_id = ${id}::uuid`);
-  if (hasTabPerms) queries.push(sql`DELETE FROM public.membership_tab_permissions WHERE tenant_id = ${id}::uuid`);
-  if (hasGroupDefaults) queries.push(sql`DELETE FROM public.user_group_default_report WHERE tenant_id = ${id}::uuid`);
-  if (hasProductAccess) queries.push(sql`DELETE FROM public.tenant_product_access WHERE tenant_id = ${id}::uuid`);
-  if (hasCrmAccess) queries.push(sql`DELETE FROM public.crm_user_access WHERE tenant_id = ${id}::uuid`);
-
-  queries.push(sql`
-    UPDATE public.tenants
-    SET active = FALSE, deleted_at = now()
-    WHERE id = ${id}::uuid
-      AND deleted_at IS NULL
-    RETURNING *
-  `);
-
   const actorUsername = str(opts.actorUsername);
   const actorUserId = str(opts.actorUserId) || null;
-  queries.push(sql`
-    INSERT INTO public.audit_events (
-      tenant_id,
-      actor_user_id,
-      actor_username,
-      action,
-      entity_type,
-      entity_id,
-      summary,
-      before_json,
-      after_json
-    ) VALUES (
-      ${existing.id}::uuid,
-      ${actorUserId}::uuid,
-      ${actorUsername},
-      ${AUDIT_ACTIONS.TENANT_DELETED},
-      ${"tenant"},
-      ${existing.id},
-      ${"Deleted tenant " + existing.displayLabel + " (" + existing.company_tag + ")"},
-      ${JSON.stringify({
-        name: existing.name,
-        companyTag: existing.company_tag,
-        active: existing.active,
-        deletedAt: null,
-      })}::jsonb,
-      ${JSON.stringify({
-        tenantId: existing.id,
-        name: existing.name,
-        companyTag: existing.company_tag,
-        slug: existing.slug,
-        active: false,
-        counts: counts,
-      })}::jsonb
-    )
-  `);
+  const summary = "Deleted tenant " + existing.displayLabel + " (" + existing.company_tag + ")";
+  const beforeJson = JSON.stringify({
+    name: existing.name,
+    companyTag: existing.company_tag,
+    active: existing.active,
+    deletedAt: null,
+  });
 
   if (typeof (sql as { transaction?: unknown }).transaction !== "function") {
     throw new Error("sql.transaction is required");
@@ -255,25 +124,172 @@ export async function deleteManagedTenant(opts: {
 
   let results: unknown;
   try {
-    results = await (sql as { transaction: (q: unknown[]) => Promise<unknown> }).transaction(queries);
+    results = await (sql as { transaction: (q: unknown[]) => Promise<unknown> }).transaction([
+      sql`
+        WITH target AS (
+          SELECT id, name, slug, company_tag, active
+          FROM public.tenants
+          WHERE id = ${id}::uuid
+            AND deleted_at IS NULL
+          FOR UPDATE
+        ),
+        active_rows AS (
+          SELECT id
+          FROM public.tenants
+          WHERE active IS TRUE
+            AND deleted_at IS NULL
+            AND COALESCE(NULLIF(TRIM(company_tag), ''), '') <> ''
+          FOR UPDATE
+        ),
+        active_n AS (
+          SELECT COUNT(*)::int AS n
+          FROM active_rows
+        ),
+        blocked AS (
+          SELECT 1 AS x
+          FROM target
+          CROSS JOIN active_n
+          WHERE target.active IS TRUE
+            AND active_n.n <= 1
+        ),
+        proceed AS (
+          SELECT target.id, target.name, target.slug, target.company_tag, target.active
+          FROM target
+          WHERE NOT EXISTS (SELECT 1 FROM blocked)
+        ),
+        del_memberships AS (
+          DELETE FROM public.memberships
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_user_salesman_scope AS (
+          DELETE FROM public.user_salesman_scope
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_crm_user_salesman AS (
+          DELETE FROM public.crm_user_salesman
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_membership_tab_permissions AS (
+          DELETE FROM public.membership_tab_permissions
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_user_group_default_report AS (
+          DELETE FROM public.user_group_default_report
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_tenant_product_access AS (
+          DELETE FROM public.tenant_product_access
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        del_crm_user_access AS (
+          DELETE FROM public.crm_user_access
+          WHERE tenant_id IN (SELECT id FROM proceed)
+          RETURNING 1
+        ),
+        upd AS (
+          UPDATE public.tenants t
+          SET active = FALSE, deleted_at = now()
+          FROM proceed
+          WHERE t.id = proceed.id
+          RETURNING t.id, t.name, t.slug, t.company_tag, t.active
+        ),
+        aud AS (
+          INSERT INTO public.audit_events (
+            tenant_id,
+            actor_user_id,
+            actor_username,
+            action,
+            entity_type,
+            entity_id,
+            summary,
+            before_json,
+            after_json
+          )
+          SELECT
+            upd.id,
+            ${actorUserId}::uuid,
+            ${actorUsername},
+            ${AUDIT_ACTIONS.TENANT_DELETED},
+            ${"tenant"},
+            upd.id::text,
+            ${summary},
+            ${beforeJson}::jsonb,
+            jsonb_build_object(
+              'tenantId', upd.id,
+              'name', upd.name,
+              'companyTag', upd.company_tag,
+              'slug', upd.slug,
+              'active', false,
+              'counts', jsonb_build_object(
+                'memberships', (SELECT COUNT(*)::int FROM del_memberships),
+                'user_salesman_scope', (SELECT COUNT(*)::int FROM del_user_salesman_scope),
+                'crm_user_salesman', (SELECT COUNT(*)::int FROM del_crm_user_salesman),
+                'membership_tab_permissions', (SELECT COUNT(*)::int FROM del_membership_tab_permissions),
+                'user_group_default_report', (SELECT COUNT(*)::int FROM del_user_group_default_report),
+                'tenant_product_access', (SELECT COUNT(*)::int FROM del_tenant_product_access),
+                'crm_user_access', (SELECT COUNT(*)::int FROM del_crm_user_access)
+              )
+            )
+          FROM upd
+          RETURNING 1
+        )
+        SELECT
+          CASE
+            WHEN EXISTS (SELECT 1 FROM blocked) THEN 'last_active'
+            WHEN NOT EXISTS (SELECT 1 FROM target) THEN 'not_found'
+            ELSE 'ok'
+          END AS status,
+          COALESCE((SELECT COUNT(*)::int FROM del_memberships), 0) AS memberships,
+          COALESCE((SELECT COUNT(*)::int FROM del_user_salesman_scope), 0) AS user_salesman_scope,
+          COALESCE((SELECT COUNT(*)::int FROM del_crm_user_salesman), 0) AS crm_user_salesman,
+          COALESCE((SELECT COUNT(*)::int FROM del_membership_tab_permissions), 0) AS membership_tab_permissions,
+          COALESCE((SELECT COUNT(*)::int FROM del_user_group_default_report), 0) AS user_group_default_report,
+          COALESCE((SELECT COUNT(*)::int FROM del_tenant_product_access), 0) AS tenant_product_access,
+          COALESCE((SELECT COUNT(*)::int FROM del_crm_user_access), 0) AS crm_user_access,
+          (SELECT COUNT(*)::int FROM aud) AS audit_n,
+          (SELECT id FROM upd) AS id,
+          (SELECT name FROM upd) AS name,
+          (SELECT slug FROM upd) AS slug,
+          (SELECT company_tag FROM upd) AS company_tag,
+          (SELECT active FROM upd) AS active
+      `,
+    ]);
   } catch (e: unknown) {
     if (isMissingDeletedAt(e)) throw new Error(TENANTS_DELETED_AT_SETUP_ERROR);
     if (isPermissionError(e)) throw new Error(tenantsWriteSetupError(e));
+    if (isMissingRelation(e)) throw e;
     throw e;
   }
 
   const rows = Array.isArray(results) ? results : [];
-  const updateIndex = queries.length - 2;
-  const updatedRows = rows[updateIndex] as Record<string, unknown>[] | undefined;
-  const updated = updatedRows && updatedRows[0] ? updatedRows[0] : null;
-  if (!updated) throw new Error(TENANT_ALREADY_DELETED);
+  const first = Array.isArray(rows[0]) ? rows[0][0] : rows[0];
+  const row = first && typeof first === "object" ? (first as Record<string, unknown>) : null;
+  const status = str(row && row.status);
+  if (status === "last_active") throw new Error(TENANT_DELETE_LAST_ACTIVE);
+  if (status !== "ok" || !row || !row.id) throw new Error(TENANT_ALREADY_DELETED);
+
+  const counts: TenantDeleteCounts = {
+    memberships: countFromRow(row, "memberships"),
+    user_salesman_scope: countFromRow(row, "user_salesman_scope"),
+    crm_user_salesman: countFromRow(row, "crm_user_salesman"),
+    membership_tab_permissions: countFromRow(row, "membership_tab_permissions"),
+    user_group_default_report: countFromRow(row, "user_group_default_report"),
+    tenant_product_access: countFromRow(row, "tenant_product_access"),
+    crm_user_access: countFromRow(row, "crm_user_access"),
+  };
 
   const tenant = toManagedTenant({
-    id: str(updated.id) || existing.id,
-    name: str(updated.name) || existing.name,
-    slug: str(updated.slug) || existing.slug,
-    company_tag: str(updated.company_tag) || existing.company_tag,
-    active: updated.active == null ? false : boolish(updated.active),
+    id: str(row.id) || existing.id,
+    name: str(row.name) || existing.name,
+    slug: str(row.slug) || existing.slug,
+    company_tag: str(row.company_tag) || existing.company_tag,
+    active: row.active == null ? false : boolish(row.active),
   });
 
   return { tenant: tenant, counts: counts };

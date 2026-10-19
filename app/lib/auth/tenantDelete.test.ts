@@ -92,98 +92,74 @@ function handleSql(text: string, values: unknown[]) {
       });
   }
 
-  if (/COUNT\(\*\)/i.test(text) && /FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text)) {
-    let n = 0;
-    Object.keys(tenants).forEach(function (id) {
-      if (tenants[id].active && !tenants[id].deleted_at && tenants[id].company_tag) n += 1;
-    });
-    return [{ n: n }];
-  }
-
-  if (/COUNT\(\*\)/i.test(text) && /memberships/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: memberships.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /user_salesman_scope/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: salesmanScope.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /crm_user_salesman/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: crmSalesman.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /membership_tab_permissions/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: tabPerms.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /user_group_default_report/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: groupDefaults.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /tenant_product_access/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: productAccess.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-  if (/COUNT\(\*\)/i.test(text) && /crm_user_access/i.test(text)) {
-    const id = String(values[0] || "");
-    return [{ n: crmAccess.filter(function (row) { return row.tenant_id === id; }).length }];
-  }
-
-  if (/LIMIT 0/i.test(text)) return [];
-
-  if (/DELETE FROM public\.memberships/i.test(text)) {
-    const id = String(values[0] || "");
-    memberships = memberships.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.user_salesman_scope/i.test(text)) {
-    const id = String(values[0] || "");
-    salesmanScope = salesmanScope.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.crm_user_salesman/i.test(text)) {
-    const id = String(values[0] || "");
-    crmSalesman = crmSalesman.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.membership_tab_permissions/i.test(text)) {
-    const id = String(values[0] || "");
-    tabPerms = tabPerms.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.user_group_default_report/i.test(text)) {
-    const id = String(values[0] || "");
-    groupDefaults = groupDefaults.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.tenant_product_access/i.test(text)) {
-    const id = String(values[0] || "");
-    productAccess = productAccess.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-  if (/DELETE FROM public\.crm_user_access/i.test(text)) {
-    const id = String(values[0] || "");
-    crmAccess = crmAccess.filter(function (row) { return row.tenant_id !== id; });
-    return [];
-  }
-
-  if (/UPDATE public\.tenants/i.test(text) && /deleted_at = now\(\)/i.test(text)) {
+  if (/WITH\s+target AS/i.test(text) && /deleted_at IS NULL/i.test(text) && /INSERT INTO public\.audit_events/i.test(text)) {
     const id = String(values[0] || "");
     const tenant = tenants[id];
-    if (!tenant || tenant.deleted_at) return [];
+    const emptyCounts = {
+      memberships: 0,
+      user_salesman_scope: 0,
+      crm_user_salesman: 0,
+      membership_tab_permissions: 0,
+      user_group_default_report: 0,
+      tenant_product_access: 0,
+      crm_user_access: 0,
+      audit_n: 0,
+    };
+    if (!tenant || tenant.deleted_at) {
+      return [Object.assign({ status: "not_found" }, emptyCounts)];
+    }
+    let activeN = 0;
+    Object.keys(tenants).forEach(function (tid) {
+      if (tenants[tid].active && !tenants[tid].deleted_at && tenants[tid].company_tag) activeN += 1;
+    });
+    if (tenant.active && activeN <= 1) {
+      return [Object.assign({ status: "last_active" }, emptyCounts)];
+    }
+    const counts = {
+      memberships: memberships.filter(function (row) { return row.tenant_id === id; }).length,
+      user_salesman_scope: salesmanScope.filter(function (row) { return row.tenant_id === id; }).length,
+      crm_user_salesman: crmSalesman.filter(function (row) { return row.tenant_id === id; }).length,
+      membership_tab_permissions: tabPerms.filter(function (row) { return row.tenant_id === id; }).length,
+      user_group_default_report: groupDefaults.filter(function (row) { return row.tenant_id === id; }).length,
+      tenant_product_access: productAccess.filter(function (row) { return row.tenant_id === id; }).length,
+      crm_user_access: crmAccess.filter(function (row) { return row.tenant_id === id; }).length,
+    };
+    memberships = memberships.filter(function (row) { return row.tenant_id !== id; });
+    salesmanScope = salesmanScope.filter(function (row) { return row.tenant_id !== id; });
+    crmSalesman = crmSalesman.filter(function (row) { return row.tenant_id !== id; });
+    tabPerms = tabPerms.filter(function (row) { return row.tenant_id !== id; });
+    groupDefaults = groupDefaults.filter(function (row) { return row.tenant_id !== id; });
+    productAccess = productAccess.filter(function (row) { return row.tenant_id !== id; });
+    crmAccess = crmAccess.filter(function (row) { return row.tenant_id !== id; });
     tenant.active = false;
     tenant.deleted_at = "2026-10-19T13:00:00Z";
-    return [tenant];
-  }
-
-  if (/INSERT INTO public\.audit_events/i.test(text)) {
     auditRows.push({
       action: values[3],
-      after: values[8],
+      after: JSON.stringify({
+        tenantId: tenant.id,
+        name: tenant.name,
+        companyTag: tenant.company_tag,
+        slug: tenant.slug,
+        active: false,
+        counts: counts,
+      }),
       actor: values[2],
-      tenantId: values[0],
+      tenantId: tenant.id,
     });
-    return [];
+    return [
+      Object.assign(
+        {
+          status: "ok",
+          audit_n: 1,
+          id: tenant.id,
+          name: tenant.name,
+          slug: tenant.slug,
+          company_tag: tenant.company_tag,
+          active: tenant.active,
+        },
+        counts
+      ),
+    ];
   }
 
   return [];
@@ -230,6 +206,7 @@ test("confirm id must match tenant id or company tag", function () {
   assert.equal(confirmMatchesTenant("ss", tenant), true);
   assert.equal(confirmMatchesTenant(SS_ID, tenant), true);
   assert.equal(confirmMatchesTenant("SS", tenant), true);
+  assert.equal(confirmMatchesTenant("supply-solutions", { id: SS_ID, company_tag: "ss", slug: "supply-solutions" }), true);
   assert.equal(confirmMatchesTenant("cpg", tenant), false);
   assert.equal(confirmMatchesTenant("", tenant), false);
   assert.equal(parseTenantDeleteConfirm({ confirmId: " ss " }), "ss");
@@ -287,10 +264,13 @@ test("soft-delete marks inactive + deleted_at, removes memberships/scope/entitle
   assert.equal(after.counts.user_salesman_scope, 1);
   assert.equal(after.counts.tenant_product_access, 1);
 
-  const txnCalls = sqlCalls.filter(function () {
-    return true;
+  const txnCalls = sqlCalls.filter(function (call) {
+    return /WITH\s+target AS/i.test(call.text);
   });
-  assert.ok(txnCalls.some(function (call) { return /sql\.transaction|deleted_at = now\(\)/i.test(call.text); }));
+  assert.equal(txnCalls.length, 1);
+  assert.match(txnCalls[0].text, /deleted_at IS NULL/);
+  assert.match(txnCalls[0].text, /RETURNING 1/);
+  assert.match(txnCalls[0].text, /INSERT INTO public\.audit_events/);
 
   const listed = await listManagedTenants();
   assert.deepEqual(
@@ -300,9 +280,58 @@ test("soft-delete marks inactive + deleted_at, removes memberships/scope/entitle
   assert.equal(await getManagedTenant(SS_ID), null);
 });
 
+test("double submit returns 404 and does not write a second audit row", async function () {
+  resetStore();
+  const first = await deleteManagedTenant({
+    tenantId: SS_ID,
+    confirmId: SS_ID,
+    actorUserId: ACTOR_ID,
+    actorUsername: "master",
+  });
+  assert.equal(first.tenant.active, false);
+  assert.equal(auditRows.length, 1);
+  await assert.rejects(
+    function () {
+      return deleteManagedTenant({
+        tenantId: SS_ID,
+        confirmId: "ss",
+        actorUserId: ACTOR_ID,
+        actorUsername: "master",
+      });
+    },
+    { message: "Tenant not found" }
+  );
+  assert.equal(auditRows.length, 1);
+  assert.ok(tenants[SS_ID].deleted_at);
+});
+
+test("last active tenant cannot be deleted and writes no audit row", async function () {
+  resetStore();
+  Object.keys(tenants).forEach(function (id) {
+    if (id !== SS_ID) {
+      tenants[id].active = false;
+    }
+  });
+  await assert.rejects(
+    function () {
+      return deleteManagedTenant({
+        tenantId: SS_ID,
+        confirmId: "ss",
+        actorUserId: ACTOR_ID,
+        actorUsername: "master",
+      });
+    },
+    { message: "Cannot delete the last active tenant" }
+  );
+  assert.equal(tenants[SS_ID].deleted_at, null);
+  assert.equal(tenants[SS_ID].active, true);
+  assert.equal(auditRows.length, 0);
+  assert.equal(memberships.filter(function (row) { return row.tenant_id === SS_ID; }).length, 1);
+});
+
 test("owner migration file has the approved deleted_at DDL and is not runtime ALTER", function () {
   const sql = readFileSync(join(process.cwd(), "app/lib/tenants/schema.sql"), "utf8");
-  assert.match(sql, /ALTER TABLE public\.tenants ADD COLUMN deleted_at timestamptz NULL;/);
+  assert.match(sql, /ALTER TABLE public\.tenants ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL;/);
   assert.match(
     sql,
     /CREATE INDEX IF NOT EXISTS tenants_deleted_at_idx\s+ON public\.tenants \(deleted_at\)\s+WHERE deleted_at IS NOT NULL;/

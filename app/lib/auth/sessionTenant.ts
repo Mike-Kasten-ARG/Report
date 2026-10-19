@@ -10,6 +10,7 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
+import { lookupActiveSessionTenant } from "./users";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
@@ -442,6 +443,10 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
   if (!tenantId || !tenantCompanyTag) {
     throw new TenantAuthError(403, "Select a tenant");
   }
+  const live = await lookupActiveSessionTenant(tenantId);
+  if (!live) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
   if (!user.isMaster) {
     const allowed = allowedIds(user.allowedTenantIds);
     let ok = false;
@@ -677,6 +682,9 @@ export async function requireApiSessionUser(request?: Request): Promise<
     };
   } catch (e) {
     if (e instanceof TenantAuthError) {
+      if (isMaster && e.message === "Select a tenant") {
+        return { ok: true, tenant: null, userId: userId, username: username, isMaster: true };
+      }
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
     }
     throw e;

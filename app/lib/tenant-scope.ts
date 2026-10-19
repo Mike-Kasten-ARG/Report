@@ -52,6 +52,7 @@ import {
 } from "./auth/salesmanFilter";
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
+import { lookupActiveSessionTenant } from "./auth/users";
 import {
   ALL_TENANTS_SELECTION,
   INVALID_SALESMAN,
@@ -917,6 +918,20 @@ function jwtFallbackTenants(session: TenantScopeSession): TenantRef[] {
   return [primary];
 }
 
+async function verifiedJwtFallbackTenants(session: TenantScopeSession): Promise<TenantRef[]> {
+  const fallback = jwtFallbackTenants(session);
+  if (!fallback.length) return [];
+  const live = await lookupActiveSessionTenant(session.tenantId);
+  if (!live) return [];
+  return [
+    {
+      id: live.id,
+      tag: str(live.company_tag) && live.company_tag !== live.id ? live.company_tag : fallback[0].tag,
+      name: str(live.name) && live.name !== live.id ? live.name : fallback[0].name,
+    },
+  ];
+}
+
 async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
   const uid = str(userId);
   if (!uid) return [];
@@ -947,7 +962,7 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
 
 async function loadAccessibleTenants(session: TenantScopeSession): Promise<TenantRef[]> {
   if (session.isMaster) {
-    const only = jwtFallbackTenants(session);
+    const only = await verifiedJwtFallbackTenants(session);
     if (!only.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }
@@ -968,7 +983,11 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   if (session.forbidJwtTenantFallback) {
     throw new TenantAuthError(403, "Forbidden");
   }
-  return jwtFallbackTenants(session);
+  const fallback = await verifiedJwtFallbackTenants(session);
+  if (!fallback.length) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  return fallback;
 }
 
 async function loadSalesmanByTenant(
@@ -1096,7 +1115,7 @@ export async function resolveTenantScope(
 
   const demo = sessionLooksDemo(scoped);
   if (demo || scoped.isMaster) {
-    const tenants = jwtFallbackTenants(scoped);
+    const tenants = await verifiedJwtFallbackTenants(scoped);
     if (!tenants.length) {
       throw new TenantAuthError(403, "Select a tenant");
     }

@@ -221,9 +221,19 @@ export async function listActiveTenants(): Promise<TenantRow[]> {
   return out;
 }
 
+let findActiveTenantByIdForTests: ((tenantId: string) => Promise<TenantRow | null>) | null = null;
+
+/** Test hook: live-session delete checks without hitting Postgres. */
+export function setFindActiveTenantByIdForTests(
+  fn: ((tenantId: string) => Promise<TenantRow | null>) | null
+) {
+  findActiveTenantByIdForTests = fn;
+}
+
 export async function findActiveTenantById(tenantId: string) {
   const id = str(tenantId);
   if (!id) return null;
+  if (findActiveTenantByIdForTests) return findActiveTenantByIdForTests(id);
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.tenants
@@ -233,6 +243,23 @@ export async function findActiveTenantById(tenantId: string) {
     LIMIT 1
   `;
   return mapTenant((rows && rows[0]) as Record<string, unknown>);
+}
+
+/**
+ * JWT / session tenant check. Unit tests without DATABASE_URL keep the token
+ * tenant unless setFindActiveTenantByIdForTests overrides it.
+ */
+export async function lookupActiveSessionTenant(tenantId: string): Promise<TenantRow | null> {
+  try {
+    return await findActiveTenantById(tenantId);
+  } catch (e: unknown) {
+    const id = str(tenantId);
+    if (!id) return null;
+    if (!process.env.DATABASE_URL) {
+      return { id: id, name: id, slug: null, company_tag: id, active: true };
+    }
+    throw e;
+  }
 }
 
 export async function userCanActivateTenant(opts: {

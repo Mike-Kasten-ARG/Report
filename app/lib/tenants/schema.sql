@@ -8,7 +8,7 @@
 -- As neondb_owner:
 GRANT SELECT, INSERT, UPDATE ON public.tenants TO authenticator;
 
-ALTER TABLE public.tenants ADD COLUMN deleted_at timestamptz NULL;
+ALTER TABLE public.tenants ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL;
 
 CREATE INDEX IF NOT EXISTS tenants_deleted_at_idx
   ON public.tenants (deleted_at)
