@@ -64,11 +64,38 @@ export function tenantChartLegendItems(
   return out;
 }
 
+/** Combined-row tenant tag. Empty in single mode (no tenant / tenantTag field). */
+export function rowTenantTag(
+  row: { tenantTag?: unknown; tenant?: unknown } | null | undefined
+): string {
+  return str(row && (row.tenantTag || row.tenant));
+}
+
+/** Stable group key so the same code in two tenants is not merged. */
+export function combinedChartKey(
+  row: { tenantTag?: unknown; tenant?: unknown } | null | undefined,
+  body: string
+): string {
+  const tag = rowTenantTag(row).toLowerCase();
+  const text = str(body);
+  return tag ? tag + "|" + text : text;
+}
+
+/** Stamp tenant= on a drill query only when the row carries a tag (combined). */
+export function withRowTenant<T>(
+  query: T,
+  row: { tenantTag?: unknown; tenant?: unknown } | null | undefined
+): T & { tenant?: string } {
+  const tag = rowTenantTag(row);
+  if (!tag) return query as T & { tenant?: string };
+  return Object.assign({}, query, { tenant: tag.toLowerCase() });
+}
+
 export function combinedChartLabel(
   row: { tenantTag?: unknown; tenant?: unknown } | null | undefined,
   base: string
 ): string {
-  const tag = str(row && row.tenantTag);
+  const tag = rowTenantTag(row);
   const body = str(base);
   if (!tag) return body;
   return tag.toUpperCase() + " · " + body;
@@ -76,12 +103,13 @@ export function combinedChartLabel(
 
 export function combinedCustomerChartLabel(row: {
   tenantTag?: unknown;
+  tenant?: unknown;
   cust?: unknown;
   name?: unknown;
 } | null | undefined): string {
   const cust = str(row && row.cust);
   const name = str(row && row.name);
-  const tag = str(row && row.tenantTag);
+  const tag = rowTenantTag(row);
   if (!tag) return name || cust || "Unknown";
   const base = cust && name && name !== cust && name.indexOf(cust) !== 0 ? cust + " " + name : name || cust || "Unknown";
   return combinedChartLabel(row, base);
@@ -96,10 +124,20 @@ export function combinedProductChartLabel(row: {
 
 export function combinedSalesmanChartLabel(row: {
   tenantTag?: unknown;
+  tenant?: unknown;
   salesman?: unknown;
   label?: unknown;
   name?: unknown;
 } | null | undefined): string {
   const base = str(row && (row.salesman != null ? row.salesman : row.label != null ? row.label : row.name)) || "Unknown";
   return combinedChartLabel(row, base);
+}
+
+export function combinedVendorChartLabel(row: {
+  tenantTag?: unknown;
+  tenant?: unknown;
+  vendor?: unknown;
+  name?: unknown;
+} | null | undefined): string {
+  return combinedChartLabel(row, str(row && (row.vendor != null ? row.vendor : row.name)) || "Unknown");
 }

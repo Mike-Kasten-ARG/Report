@@ -21,6 +21,7 @@ import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } fr
 import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
 import { useArQuery } from "../../lib/useArQuery";
 import ExportButtons from "../../components/ExportButtons";
+import { combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -77,7 +78,8 @@ export default function ArOpenInvoicesPage() {
   const kpis = data?.kpis || {};
   const overdue = (data?.overdue || []).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.name || row.cust || ""),
+    label: clip(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust || row.name, name: row.name }), 22),
   }));
 
   return (
@@ -165,7 +167,7 @@ export default function ArOpenInvoicesPage() {
                       onClick={(item: any) => {
                         const row = item?.payload || item;
                         const customer = String(row?.name || "").trim();
-                        if (customer) go({ dash: "ar-open", metric: "arOverdueAmt", overdue: "1", customer });
+                        if (customer) go(withRowTenant({ dash: "ar-open", metric: "arOverdueAmt", overdue: "1", customer }, row));
                       }}
                     />
                   </BarChart>

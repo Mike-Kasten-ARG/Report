@@ -19,6 +19,7 @@ import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useApQuery } from "../../lib/useApQuery";
+import { combinedChartKey, combinedVendorChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -80,7 +81,8 @@ export default function ApPaymentsPage() {
   const kpis = data?.kpis || {};
   const vendors = (data?.vendors || []).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.name || row.vendor || ""),
+    label: clip(combinedVendorChartLabel({ tenantTag: row.tenantTag || row.tenant, vendor: row.vendor, name: row.name }), 22),
   }));
   const discounts = data?.discounts || [];
   const timeline = data?.timeline || [];
@@ -145,7 +147,7 @@ export default function ApPaymentsPage() {
                       onClick={(item: any) => {
                         const row = item?.payload || item;
                         const vendor = String(row?.name || "").trim();
-                        if (vendor) go({ dash: "ap-paid", metric: "apPaidAmt", vendor });
+                        if (vendor) go(withRowTenant({ dash: "ap-paid", metric: "apPaidAmt", vendor }, row));
                       }}
                     />
                   </BarChart>

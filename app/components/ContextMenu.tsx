@@ -82,7 +82,7 @@ export function useDrillMenu() {
         branch: inventory ? undefined : query.branch ?? branch,
         productLine: query.productLine ?? (productLine || undefined),
         priceGroup: query.priceGroup ?? (priceGroup || undefined),
-        tenant: query.tenant ?? (tenantId || undefined),
+        tenant: query.tenant ?? query.tenantTag ?? (tenantId || undefined),
         from: query.from ?? currentUrl,
       });
     },

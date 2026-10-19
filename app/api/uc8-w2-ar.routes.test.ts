@@ -176,7 +176,7 @@ function rowsForSql(sqlText: string, values: unknown[]) {
         revenue: AR_FACTS[use[i]] ? AR_FACTS[use[i]].balance : 0,
         gp: 0,
         last_invoice: "2026-09-01",
-        invoice_num: use[i].toUpperCase() + "-1",
+        invoice_num: "386",
         total_rows: use.length,
         total_balance: kpiForTags(use).balance,
         balance: AR_FACTS[use[i]] ? AR_FACTS[use[i]].balance : 0,
@@ -358,6 +358,24 @@ test("combined aging buckets equal the sum of each tenant and keep shared cust# 
     return String(row.tenantTag || "");
   }).sort();
   assert.deepEqual(tags, ["bf", "cpg"]);
+});
+
+test("invoice drill tenant=bf keeps the shared invoice# on BF only", async function () {
+  useSession(combinedUser());
+  const res = await invoke(
+    "drilldown",
+    routeRequest("/api/drilldown", "dash=invoice&metric=customers&invoice=386&tenant=bf")
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const rows = Array.isArray(res.body.rows) ? res.body.rows : [];
+  assert.ok(rows.length >= 1, "expected BF rows");
+  for (let i = 0; i < rows.length; i++) {
+    assert.equal(String(rows[i].tenant || rows[i].tenantTag || ""), "bf");
+  }
+  const tags = rows.map(function (row: { tenant?: string }) {
+    return String(row.tenant || "");
+  });
+  assert.equal(tags.indexOf("cpg") < 0, true);
 });
 
 test("invoice drill in combined mode exposes a tenant column and two rows for the same cust#", async function () {
