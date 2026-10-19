@@ -19,7 +19,9 @@ import {
   TenantAuthError,
   applyInternalBriefActorOrDeny,
   isInternalBriefRequest,
+  readInternalBriefActor,
   salesmanByTenantCodesFromScope,
+  type InternalBriefActor,
   type SessionTenant,
 } from "./auth/sessionTenant";
 import {
@@ -1115,6 +1117,48 @@ export async function tenantScopeHasProductAccess(
   return scope.tenants.length > 0;
 }
 
+function internalOwnerActorUserId(actor: InternalBriefActor | null): string {
+  if (!actor || actor.kind !== "user") return "";
+  if (actor.isMaster || actor.forceDemo) return "";
+  return str(actor.userId);
+}
+
+function internalRequestedTenant(req: Request, companyTag: string): string {
+  const requested = requestedTenantFromRequest(req);
+  if (requested) return requested;
+  if (companyTag && companyTag.toLowerCase() !== ALL_TENANTS_SELECTION) return companyTag;
+  return ALL_TENANTS_SELECTION;
+}
+
+/**
+ * Owner-actor internal briefs: salesmanByTenant comes from user_salesman_scope
+ * per membership (same as the session path), not from a single actor snapshot.
+ * A mixed tenant_admin + salesman user stays restricted on the salesman tenant
+ * even when the header was encoded for the admin tenant.
+ */
+async function resolveInternalOwnerTenantScope(
+  req: Request,
+  actor: InternalBriefActor,
+  companyTag: string
+): Promise<TenantScope> {
+  const userId = internalOwnerActorUserId(actor);
+  const wanted = internalRequestedTenant(req, companyTag);
+  const session: TenantScopeSession = {
+    userId: userId,
+    username: "",
+    isMaster: false,
+    forceDemo: false,
+    tenantId: wanted !== ALL_TENANTS_SELECTION ? wanted : "",
+    tenantCompanyTag: companyTag && companyTag.toLowerCase() !== ALL_TENANTS_SELECTION ? companyTag : "",
+    tenantName: "",
+    allowedTenantIds: [],
+    tenantSelection: wanted === ALL_TENANTS_SELECTION ? ALL_TENANTS_SELECTION : wanted,
+    userType: actor.userType ? String(actor.userType) : "tenant_admin",
+    slsmanCodes: Array.isArray(actor.slsmanCodes) ? actor.slsmanCodes : [],
+  };
+  return applyRequestSalesmanSelection(await resolveTenantScope(session, wanted), req);
+}
+
 export async function requireApiTenantScope(
   req: Request
 ): Promise<{ ok: true; scope: TenantScope; tenant: SessionTenant | null } | { ok: false; response: NextResponse }> {
@@ -1131,13 +1175,28 @@ export async function requireApiTenantScope(
     }
   }
   if (isInternalBriefRequest(req)) {
-    const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
-    if (!companyTag) {
-      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
-    }
     const applied = applyInternalBriefActorOrDeny(req);
     if (!applied.ok) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    const actor = readInternalBriefActor(req);
+    const companyTag = str(req.headers.get(INTERNAL_BRIEF_COMPANY_TAG_HEADER));
+    if (internalOwnerActorUserId(actor)) {
+      try {
+        const scope = await resolveInternalOwnerTenantScope(req, actor as InternalBriefActor, companyTag);
+        return { ok: true, scope: scope, tenant: null };
+      } catch (e) {
+        if (e instanceof TenantAuthError) {
+          return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+        }
+        if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
+          return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+        }
+        throw e;
+      }
+    }
+    if (!companyTag) {
+      return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
     const ref: TenantRef = { id: companyTag, tag: companyTag, name: companyTag };
     const scope = buildTenantScope({

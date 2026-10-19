@@ -69,6 +69,8 @@ export function headersWithoutInternalBriefSecret(headers: Headers): Headers {
  */
 export type InternalBriefActor = {
   kind: "company" | "user";
+  /** Owner user id. Combined internal requests resolve per-tenant rows from this. */
+  userId?: string;
   isMaster?: boolean;
   forceDemo?: boolean;
   userType?: string | null;
@@ -160,13 +162,16 @@ function actorBindUser(actor: InternalBriefActor): {
 export function encodeInternalBriefSalesmanScope(actor: InternalBriefActor | null | undefined): string | null {
   if (!actor || (actor.kind !== "company" && actor.kind !== "user")) return null;
   if (actor.kind === "company") return JSON.stringify({ kind: "company" });
-  return JSON.stringify({
+  const userId = String(actor.userId || "").trim();
+  const payload: Record<string, unknown> = {
     kind: "user",
     isMaster: !!actor.isMaster,
     forceDemo: !!actor.forceDemo,
     userType: String(actor.userType || "tenant_admin"),
     slsmanCodes: uniqueSlsmanCodes(actor.slsmanCodes),
-  });
+  };
+  if (userId) payload.userId = userId;
+  return JSON.stringify(payload);
 }
 
 export function parseInternalBriefSalesmanScopeHeader(value: string | null): InternalBriefActor | null {
@@ -179,13 +184,16 @@ export function parseInternalBriefSalesmanScopeHeader(value: string | null): Int
     if (kind === "company") return { kind: "company" };
     if (kind !== "user") return null;
     if (parsed.slsmanCodes != null && !Array.isArray(parsed.slsmanCodes)) return null;
-    return {
+    const userId = String(parsed.userId || "").trim();
+    const actor: InternalBriefActor = {
       kind: "user",
       isMaster: !!parsed.isMaster,
       forceDemo: !!parsed.forceDemo,
       userType: String(parsed.userType || "tenant_admin"),
       slsmanCodes: uniqueSlsmanCodes(parsed.slsmanCodes),
     };
+    if (userId) actor.userId = userId;
+    return actor;
   } catch {
     return null;
   }
@@ -247,6 +255,7 @@ export async function internalBriefActorForOwner(opts: {
       ok: true,
       actor: {
         kind: "user",
+        userId: userId,
         isMaster: !!user.is_master,
         forceDemo: !!user.force_demo,
         userType: resolved.userType,
