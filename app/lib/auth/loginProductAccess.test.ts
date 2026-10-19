@@ -301,3 +301,19 @@ test("All does not merge salesman codes across tenants", function () {
   });
   assert.equal(Object.prototype.hasOwnProperty.call(claims, "slsmanCodes"), false);
 });
+
+test("login memberships stay active with deleted_at IS NULL; primary uses the same tag comparator", function () {
+  const users = read("app/lib/auth/users.ts");
+  assert.match(users, /listMembershipTenants/);
+  assert.match(users, /t\.active IS TRUE/);
+  assert.match(users, /t\.deleted_at IS NULL/);
+  assert.match(users, /ORDER BY t\.name/);
+  const constants = read("app/lib/tenantScopeConstants.ts");
+  assert.match(constants, /function compareTenantTagThenId/);
+  assert.match(constants, /\.toLowerCase\(\)/);
+  const login = read("app/lib/auth/loginProductAccess.ts");
+  assert.match(login, /compareTenantTagThenId/);
+  const scope = read("app/lib/tenant-scope.ts");
+  assert.match(scope, /export function sortTenantRefs/);
+  assert.match(scope, /compareTenantTagThenId/);
+});

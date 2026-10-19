@@ -1708,3 +1708,82 @@ test("combined salesman codes stay keyed per tenant and are never merged", async
   assert.equal(JSON.stringify(scope.salesmanByTenant.cpg).indexOf("18"), -1);
   assert.equal(JSON.stringify(scope.salesmanByTenant.bf).indexOf("44"), -1);
 });
+
+test("restricted rep stays locked to own codes per tenant under All; single-tenant restricted user is unchanged", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [
+        { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] },
+        { userId: USER_ID, tenantId: BF_ID, userType: "salesman", slsmanCodes: ["18"] },
+      ];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "salesman",
+        slsmanCodes: ["18"],
+        tenantSelection: "all",
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+      }),
+    };
+  });
+  const all = await requireApiTenantScope(req("/api/filters"));
+  assert.equal(all.ok, true);
+  if (!all.ok) return;
+  assert.equal(all.scope.mode, "combined");
+  assert.deepEqual(all.scope.salesmanByTenant.bf, ["18"]);
+  assert.deepEqual(all.scope.salesmanByTenant.cpg, ["44"]);
+  assert.equal(JSON.stringify(all.scope.salesmanByTenant.bf).indexOf("44"), -1);
+  assert.equal(JSON.stringify(all.scope.salesmanByTenant.cpg).indexOf("18"), -1);
+  const packed = salesmanByTenantUnnest(all.scope);
+  const bfIdx = packed.tags.indexOf("bf");
+  const cpgIdx = packed.tags.indexOf("cpg");
+  assert.equal(packed.codesCsv[bfIdx], "18");
+  assert.equal(packed.codesCsv[cpgIdx], "44");
+
+  const cpgOnly = await requireApiTenantScope(req("/api/filters", "tenant=cpg"));
+  assert.equal(cpgOnly.ok, true);
+  if (!cpgOnly.ok) return;
+  assert.equal(cpgOnly.scope.mode, "single");
+  assert.deepEqual(cpgOnly.scope.salesmanByTenant.cpg, ["44"]);
+  assert.ok(!Object.prototype.hasOwnProperty.call(cpgOnly.scope.salesmanByTenant, "bf"));
+
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG];
+    },
+    salesmanScopes: async function () {
+      return [{ userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] }];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "salesman",
+        slsmanCodes: ["44"],
+        tenantSelection: CPG_ID,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        allowedTenantIds: [CPG_ID],
+        productsByTenant: { [CPG_ID]: ["bi"] },
+      }),
+    };
+  });
+  const single = await requireApiTenantScope(req("/api/filters"));
+  assert.equal(single.ok, true);
+  if (!single.ok) return;
+  assert.equal(single.scope.mode, "single");
+  assert.deepEqual(single.scope.tenantTags, ["cpg"]);
+  assert.deepEqual(single.scope.salesmanByTenant.cpg, ["44"]);
+});
