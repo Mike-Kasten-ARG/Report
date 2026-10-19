@@ -13,6 +13,7 @@ import {
   tenantTokensFromUnknown,
   requireSingleTenantScope,
   resolveTenantScope,
+  assertRequestTenantParams,
   salesmanPredicateSql,
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
@@ -528,6 +529,47 @@ test("Master leftover ?tenant= is not membership-gated and stays on the session 
   if (api.ok) {
     assert.equal(api.scope.mode, "single");
     assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+  }
+});
+
+test("forceDemo ?tenant= of another membership stays on the JWT tenant", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  const demo = session({
+    forceDemo: true,
+    username: "Demo",
+    tenantId: CPG_ID,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: CPG_ID,
+    allowedTenantIds: [CPG_ID, BF_ID],
+  });
+  await assertRequestTenantParams(demo, req("/api/kpis", "tenant=bf"));
+  const switched = await resolveTenantScope(demo, "bf");
+  assert.equal(switched.mode, "single");
+  assert.deepEqual(switched.tenantTags, ["cpg"]);
+  assert.equal(switched.primary.id, CPG_ID);
+  const viaUuid = await resolveTenantScope(demo, BF_ID);
+  assert.deepEqual(viaUuid.tenantTags, ["cpg"]);
+
+  setSessionAuthForTests(async function () {
+    return { user: demo };
+  });
+  const api = await requireApiTenantScope(req("/api/kpis", "tenant=bf"));
+  assert.equal(api.ok, true);
+  if (api.ok) {
+    assert.equal(api.scope.mode, "single");
+    assert.deepEqual(api.scope.tenantTags, ["cpg"]);
+    assert.equal(api.scope.primary.id, CPG_ID);
   }
 });
 
