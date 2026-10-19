@@ -15,6 +15,7 @@ import {
   normalizeSalesmanOptions,
   parseSalesmanCsv,
   parseSalesmanSearchParam,
+  pruneSalesmanSelection,
   salesmanAllOptionLabel,
   serializeSalesmanParam,
   writeSalesmanSearchParam,
@@ -159,6 +160,18 @@ test("salesman trigger label uses option label only (never label + raw code)", f
   assert.equal(displaySalesmanSelection([], options, "All mine"), "All mine");
 });
 
+test("pruneSalesmanSelection drops foreign tenant pairs once options load", function () {
+  const cpgOptions = [
+    { value: "02", label: "Ed Coots" },
+    { value: "44", label: "Ellen Mayes" },
+  ];
+  assert.deepEqual(pruneSalesmanSelection(["cpg:44", "bf:18", "44"], cpgOptions), ["44"]);
+  assert.deepEqual(pruneSalesmanSelection(["bf:14", "bf:18"], cpgOptions), []);
+  assert.deepEqual(pruneSalesmanSelection(["02", "44"], cpgOptions), ["02", "44"]);
+  assert.deepEqual(pruneSalesmanSelection(["cpg:44"], []), []);
+  assert.deepEqual(pruneSalesmanSelection([], cpgOptions), []);
+});
+
 test("sidebar salesman filter uses the shared SalesmanFilter component", function () {
   const here = dirname(fileURLToPath(import.meta.url));
   const sidebar = readFileSync(join(here, "../components/SidebarFilters.tsx"), "utf8");
@@ -166,4 +179,18 @@ test("sidebar salesman filter uses the shared SalesmanFilter component", functio
   assert.doesNotMatch(sidebar, /title=\"Salesman\"/);
   const controls = readFileSync(join(here, "../components/OpenOrderControls.tsx"), "utf8");
   assert.doesNotMatch(controls, /title=\"Salesman\"/);
+});
+
+test("sidebar invalidates salesman options as soon as the tenant changes", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const sidebar = readFileSync(join(here, "../components/Sidebar.tsx"), "utf8");
+  const filter = readFileSync(join(here, "../components/SalesmanFilter.tsx"), "utf8");
+  assert.match(sidebar, /filterListsTenant !== selectedFilterTenantId/);
+  assert.match(sidebar, /setSalesmen\(\[\]\)/);
+  assert.match(sidebar, /filtersFetchSeq/);
+  assert.match(sidebar, /seq !== filtersFetchSeq\.current/);
+  assert.match(sidebar, /cache: "no-store"/);
+  assert.match(sidebar, /pruneSalesmanSelection/);
+  assert.match(sidebar, /salesmenCatalogTenant/);
+  assert.doesNotMatch(filter, /shown\.push\(\{ value: selected/);
 });
