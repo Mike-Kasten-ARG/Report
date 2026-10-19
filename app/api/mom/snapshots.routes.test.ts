@@ -5,10 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { after, afterEach, mock, test } from "node:test";
-import { setSessionAuthForTests } from "../lib/auth/sessionTenant";
-import { freezeArKpis } from "../lib/mom/freeze";
-import type { MomSnapshotRow } from "../lib/mom/types";
-import { PICK_ONE_TENANT, setTenantScopeReadersForTests } from "../lib/tenant-scope";
+import { setSessionAuthForTests } from "../../lib/auth/sessionTenant";
+import { freezeArKpis } from "../../lib/mom/freeze";
+import type { MomSnapshotRow } from "../../lib/mom/types";
+import { PICK_ONE_TENANT, setTenantScopeReadersForTests } from "../../lib/tenant-scope";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -46,7 +46,7 @@ function snap(tenantId: string, monthKey: string, balance: number, overdueAmt: n
   };
 }
 
-mock.module(new URL("../lib/mom/store.ts", import.meta.url).href, {
+mock.module(new URL("../../lib/mom/store.ts", import.meta.url).href, {
   namedExports: {
     listMomSnapshots: async function (tenantId: string) {
       listCalls.push(tenantId);
