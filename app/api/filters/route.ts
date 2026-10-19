@@ -32,6 +32,13 @@ function emptyFilters() {
   };
 }
 
+const FILTERS_FAILED = "Failed to load filters";
+
+function filtersFailedResponse(err: unknown) {
+  console.error("[filters]", err);
+  return NextResponse.json({ error: FILTERS_FAILED }, { status: 500 });
+}
+
 async function masterWithoutTenant() {
   const session = await getAuthSession();
   const user = session && session.user;
@@ -118,15 +125,12 @@ export async function GET(request: Request) {
       if (scope.demo) {
         return NextResponse.json(emptyFilters());
       }
-      return NextResponse.json(
-        { error: overlayErr instanceof Error && overlayErr.message ? overlayErr.message : "Forbidden" },
-        { status: 500 }
-      );
+      return filtersFailedResponse(overlayErr);
     }
   } catch (e: any) {
     if (e instanceof TenantAuthError) {
       return NextResponse.json({ error: e.message }, { status: e.status });
     }
-    return NextResponse.json({ error: e && e.message ? e.message : "Forbidden" }, { status: 500 });
+    return filtersFailedResponse(e);
   }
 }
