@@ -1,3 +1,7 @@
+import { isPlExcludeNiGroup } from "./glStatement";
+
+export { PL_EXCLUDE_NI_GROUP_CODES as CF_EXCLUDE_NI_GROUP_CODES } from "./glStatement";
+
 /**
  * Cash-flow O/I/F map — configurable GL account / group → activity.
  *
@@ -435,6 +439,7 @@ export function lookupCashFlowGroupMap(
   groupMap?: CashFlowGroupMap | null,
   glNum?: string | null
 ): CfMapRole | null {
+  if (isPlExcludeNiGroup(groupCode)) return "equity_skip";
   const hit = resolveCashFlowMapEntry(groupCode, groupMap, glNum);
   return hit ? hit.role : null;
 }

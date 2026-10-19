@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { buildCashFlowStatement } from "./glCashFlow";
 import {
   buildStatement,
   defaultBsLayout,
@@ -480,11 +481,14 @@ test("CPG FY2026 P09 Product sales, GP, and YTD NI hit the re-smoke targets", fu
   ];
   const loaded = periodsFromGlBalanceRows(rows, 2026, 2);
   const pl = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
+  const cf = buildCashFlowStatement(loaded.periods, 2026, 9);
   assert.equal(lineMoney(pl, "sales-product", "current"), 1434672.7);
   assert.equal(lineMoney(pl, "net-sales", "current"), 1455095.16);
   assert.equal(lineMoney(pl, "gross-profit", "current"), 412243.02);
   assert.equal(pl.recon.status, "incomplete");
   assert.equal(pl.recon.label, "n/a");
+  assert.ok(cf);
+  assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
 });
 
 test("aa FY2026 P09 Product sales is Sep current; NI YTD is the earlier 868,324.99 target", function () {
@@ -548,11 +552,15 @@ test("aa FY2026 P09 Product sales is Sep current; NI YTD is the earlier 868,324.
   ];
   const loaded = periodsFromGlBalanceRows(rows, 2026, 2);
   const pl = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
+  const cf = buildCashFlowStatement(loaded.periods, 2026, 9);
   assert.equal(lineMoney(pl, "sales-product", "current"), 1094923.67);
   assert.equal(lineMoney(pl, "sales-product", "ytd"), 8961301.75);
   assert.equal(lineMoney(pl, "net-income", "current"), 147390.23);
   assert.equal(lineMoney(pl, "net-income", "ytd"), 868324.99);
   assert.equal(pl.recon.label, "n/a");
+  assert.ok(cf);
+  assert.equal(round2(cf.netIncome), 868324.99);
+  assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
   const bs = buildStatement({ kind: "bs", periods: loaded.periods, year: 2026, month: 9 });
   assert.equal(lineMoney(bs, "current-year-ni", "ytd"), 868324.99);
   assert.equal(round2(lineMoney(bs, "total-assets", "ytd")), 3898017.81);

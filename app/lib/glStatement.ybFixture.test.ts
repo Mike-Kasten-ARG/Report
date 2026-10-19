@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseGlMoney, periodsFromGlBalanceRows, type GlBalanceSourceRow } from "./glLib";
+import { buildCashFlowStatement } from "./glCashFlow";
 import { buildStatement } from "./glStatement";
 
 function round2(n: number) {
@@ -57,4 +58,17 @@ test("yb FY2026 P09 real Inform rows: NI YTD 1,971,839.21 and BS A = L&E", funct
   assert.equal(lineMoney(bs, "total-assets", "current"), 12936718.62);
   assert.equal(lineMoney(bs, "total-l-and-e", "current"), 12936718.62);
   assert.equal(round2(lineMoney(bs, "total-assets", "ytd") - lineMoney(bs, "total-l-and-e", "ytd")), 0);
+});
+
+test("yb FY2026 P09 cash-flow NI equals P&L NI on rows76-yb.json", function () {
+  const raw = JSON.parse(
+    readFileSync(join(process.cwd(), "app/lib/glFixtures/rows76-yb.json"), "utf8")
+  ) as Array<Record<string, unknown>>;
+  const loaded = periodsFromGlBalanceRows(raw.map(sourceFrom76), 2026, 2);
+  const pl = buildStatement({ kind: "pl", periods: loaded.periods, year: 2026, month: 9 });
+  const cf = buildCashFlowStatement(loaded.periods, 2026, 9);
+  assert.ok(cf);
+  assert.equal(round2(pl.recon.netIncome), 1971839.21);
+  assert.equal(round2(cf.netIncome), 1971839.21);
+  assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
 });

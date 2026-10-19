@@ -17,6 +17,7 @@ import {
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
+import { isPlExcludeNiGroup } from "./glStatement";
 import {
   classifyGlBooksVariance,
   glBooksStatusLabel,
@@ -898,6 +899,7 @@ function statementForWindow(
     for (let g = 0; g < acctKeys.length; g++) {
       const acc = snap.accounts[acctKeys[g]];
       if (acc.statement === "BS") continue;
+      if (isPlExcludeNiGroup(acc.groupCode)) continue;
       const contrib = acc.side === "credit" ? acc.amount : -acc.amount;
       rememberUnmapped(acc, contrib);
       if (acc.role === "income" || acc.role === "depreciation") netIncome += contrib;

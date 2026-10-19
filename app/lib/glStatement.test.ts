@@ -23,6 +23,7 @@ import {
 import { buildStatementPdf } from "./glStatementPdf";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
 import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
+import { buildCashFlowStatement } from "./glCashFlow";
 
 function period(partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }): GlPeriod {
   return {
@@ -332,6 +333,9 @@ test("OTHCOGS reconciling items are excluded from net income (prod NI, no double
   });
   assert.deepEqual(niLine && niLine.sumIds, ["gross-profit", "neg-opex", "other-pl"]);
   assert.equal(open.recon.netIncome, 60);
+  const cf = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(cf);
+  assert.equal(cf.netIncome, 60);
   const excluded = open.lines.find(function (row) {
     return row.id === "exclude-ni";
   });

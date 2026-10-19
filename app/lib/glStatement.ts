@@ -358,6 +358,18 @@ function total(id: string, label: string, sectionId: string, sumIds: string[]): 
   return { id: id, label: label, kind: "total", sectionId: sectionId, indent: 0, sumIds: sumIds };
 }
 
+/** P&L Reconciling items — same array the default layout uses. Cash flow NI must import this. */
+export const PL_EXCLUDE_NI_GROUP_CODES: string[] = ["OTHCOGS"];
+
+export function isPlExcludeNiGroup(groupCode: string): boolean {
+  const g = normGroup(groupCode);
+  if (!g) return false;
+  for (let i = 0; i < PL_EXCLUDE_NI_GROUP_CODES.length; i++) {
+    if (normGroup(PL_EXCLUDE_NI_GROUP_CODES[i]) === g) return true;
+  }
+  return false;
+}
+
 export function defaultPlLayout(): StatementLayout {
   return {
     kind: "pl",
@@ -421,7 +433,7 @@ export function defaultPlLayout(): StatementLayout {
         id: "exclude-ni",
         label: "Reconciling items",
         sectionId: "other",
-        groupCodes: ["OTHCOGS"],
+        groupCodes: PL_EXCLUDE_NI_GROUP_CODES,
       }),
       total("net-income", "Net income", "net", ["gross-profit", "neg-opex", "other-pl"]),
     ],
