@@ -135,7 +135,7 @@ export default function SeasonalNoShowPage() {
     return {
       name: row.name,
       label: clip(row.name, 24),
-      dollars: Number(row.priorSales) || 0,
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -148,7 +148,7 @@ export default function SeasonalNoShowPage() {
     return {
       name: name,
       label: clip(combinedChartLabel(row, row.product), 24),
-      dollars: Number(row.priorSales) || 0,
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -224,7 +224,7 @@ export default function SeasonalNoShowPage() {
             { key: "salesman", label: "Salesman" },
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
             { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
           ]}
           data={customers}
@@ -247,7 +247,7 @@ export default function SeasonalNoShowPage() {
             { key: "product", label: "Product" },
             { key: "description", label: "Description" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
           ]}
           data={products}
           drilldown={(row) => ({

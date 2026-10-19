@@ -1,7 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isPattern, isPredicted, predictedSales, seasonWindow } from "./seasonalNoShow";
+import {
+  isPattern,
+  isPredicted,
+  missedDollars,
+  predictedSales,
+  seasonWindow,
+  tallySeasonal,
+} from "./seasonalNoShow";
 
 const NOW = new Date("2026-10-18T16:00:00Z");
 
@@ -66,6 +73,82 @@ test("one earlier season is not a pattern", function () {
   assert.equal(predictedSales(4000, 2), 2000);
 });
 
+test("$ missed is one season, not prior-year-1 + prior-year-2", function () {
+  const year1 = 2400;
+  const year2 = 1600;
+  const priorBothYears = year1 + year2;
+  const oneSeason = predictedSales(priorBothYears, 2);
+  assert.equal(oneSeason, 2000);
+  assert.notEqual(oneSeason, priorBothYears);
+
+  const miss = { seasons: 2, priorSales: priorBothYears, thisSales: 0 };
+  const returned = { seasons: 2, priorSales: priorBothYears, thisSales: 100 };
+  const notPattern = { seasons: 1, priorSales: year1, thisSales: 0 };
+
+  assert.equal(missedDollars(miss), oneSeason);
+  assert.notEqual(missedDollars(miss), priorBothYears);
+  assert.equal(missedDollars(returned), 0);
+  assert.equal(missedDollars(notPattern), 0);
+
+  const customerKpi = tallySeasonal([miss, returned, notPattern]);
+  assert.equal(customerKpi.predicted, 1);
+  assert.equal(customerKpi.predictedDollars, oneSeason);
+  assert.notEqual(customerKpi.predictedDollars, priorBothYears);
+
+  const productMiss = { seasons: 2, priorSales: 900 + 1100, thisSales: 0 };
+  const productKpi = tallySeasonal([productMiss, { seasons: 2, priorSales: 500, thisSales: 50 }]);
+  assert.equal(productKpi.predicted, 1);
+  assert.equal(productKpi.predictedDollars, predictedSales(2000, 2));
+  assert.equal(productKpi.predictedDollars, 1000);
+  assert.notEqual(productKpi.predictedDollars, 2000);
+
+  const customers = [
+    { customer: "A", seasons: 2, priorSales: 3000 + 1000, thisSales: 0 },
+    { customer: "B", seasons: 2, priorSales: 800 + 200, thisSales: 0 },
+  ];
+  const products = [
+    { product: "SKU-1", seasons: 2, priorSales: 1500 + 500, thisSales: 0 },
+    { product: "SKU-2", seasons: 2, priorSales: 400 + 600, thisSales: 0 },
+  ];
+  assert.equal(missedDollars(customers[0]), 2000);
+  assert.equal(missedDollars(customers[1]), 500);
+  assert.equal(tallySeasonal(customers).predictedDollars, 2500);
+  assert.notEqual(tallySeasonal(customers).predictedDollars, 5000);
+  assert.equal(missedDollars(products[0]), 1000);
+  assert.equal(missedDollars(products[1]), 500);
+  assert.equal(tallySeasonal(products).predictedDollars, 1500);
+  assert.notEqual(tallySeasonal(products).predictedDollars, 3000);
+});
+
+test("combined $ missed equals the sum of each tenant", function () {
+  const cpgCustomers = [
+    { tenant: "CPG", seasons: 2, priorSales: 4000 + 2000, thisSales: 0 },
+    { tenant: "CPG", seasons: 2, priorSales: 800 + 200, thisSales: 0 },
+  ];
+  const bfCustomers = [{ tenant: "BF", seasons: 2, priorSales: 1500 + 500, thisSales: 0 }];
+  const cpgProducts = [{ tenant: "CPG", seasons: 2, priorSales: 900 + 1100, thisSales: 0 }];
+  const bfProducts = [
+    { tenant: "BF", seasons: 2, priorSales: 300 + 100, thisSales: 0 },
+    { tenant: "BF", seasons: 2, priorSales: 700 + 100, thisSales: 25 },
+  ];
+
+  const cpgCustomerMissed = tallySeasonal(cpgCustomers).predictedDollars;
+  const bfCustomerMissed = tallySeasonal(bfCustomers).predictedDollars;
+  const combinedCustomerMissed = tallySeasonal(cpgCustomers.concat(bfCustomers)).predictedDollars;
+  assert.equal(cpgCustomerMissed, 3500);
+  assert.equal(bfCustomerMissed, 1000);
+  assert.equal(combinedCustomerMissed, cpgCustomerMissed + bfCustomerMissed);
+  assert.notEqual(combinedCustomerMissed, 4000 + 2000 + 800 + 200 + 1500 + 500);
+
+  const cpgProductMissed = tallySeasonal(cpgProducts).predictedDollars;
+  const bfProductMissed = tallySeasonal(bfProducts).predictedDollars;
+  const combinedProductMissed = tallySeasonal(cpgProducts.concat(bfProducts)).predictedDollars;
+  assert.equal(cpgProductMissed, 1000);
+  assert.equal(bfProductMissed, 200);
+  assert.equal(combinedProductMissed, cpgProductMissed + bfProductMissed);
+  assert.notEqual(combinedProductMissed, 900 + 1100 + 300 + 100);
+});
+
 test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by tenant", function () {
   const lib = readFileSync("app/lib/seasonalNoShow.ts", "utf8");
   const route = readFileSync("app/api/invoice/seasonal-no-show/route.ts", "utf8");
@@ -94,4 +177,12 @@ test("Seasonal No-Show uses TenantScope + salesman pairs; combined groups by ten
   assert.match(page, /TenantChartLegend/);
   assert.match(page, /formatSeasonalSalesmanLabel/);
   assert.match(lib, /salesman_code/);
+  assert.match(lib, /tallySeasonal/);
+  assert.match(lib, /missedDollars/);
+  assert.match(lib, /predictedDollars \+= missedDollars/);
+  assert.doesNotMatch(lib, /predictedDollars \+= Number\(rows\[i\]\.priorSales\)/);
+  assert.match(page, /dollars: Number\(row\.predictedSales\) \|\| 0/);
+  assert.match(page, /key: "predictedSales", label: "Missed \$"/);
+  assert.doesNotMatch(page, /dollars: Number\(row\.priorSales\)/);
+  assert.doesNotMatch(page, /key: "priorSales", label: "Missed \$"/);
 });

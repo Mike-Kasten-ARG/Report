@@ -246,7 +246,13 @@ function emptyResult(window: SeasonWindow): SeasonalNoShowResult {
   return { window: window, summary: emptySummary(), customers: [], products: [] };
 }
 
-function tally(rows: PatternRow[]) {
+/** One season's expected amount: average of the pattern seasons, not their sum. */
+export function missedDollars(row: PatternRow) {
+  if (!isPredicted(row)) return 0;
+  return predictedSales(row.priorSales, row.seasons);
+}
+
+export function tallySeasonal(rows: PatternRow[]) {
   let patterns = 0;
   let predicted = 0;
   let predictedDollars = 0;
@@ -259,7 +265,7 @@ function tally(rows: PatternRow[]) {
       continue;
     }
     predicted += 1;
-    predictedDollars += Number(rows[i].priorSales) || 0;
+    predictedDollars += missedDollars(rows[i]);
   }
   return {
     patterns: patterns,
@@ -460,8 +466,8 @@ export async function loadSeasonalNoShow(opts: {
       thisSales: Number(row.this_sales) || 0,
     };
   });
-  const customerTally = tally(customerAll);
-  const productTally = tally(productAll);
+  const customerTally = tallySeasonal(customerAll);
+  const productTally = tallySeasonal(productAll);
 
   return {
     window: window,
