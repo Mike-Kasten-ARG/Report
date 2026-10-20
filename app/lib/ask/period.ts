@@ -20,6 +20,7 @@ export type AskPeriodKey =
   | "yesterday"
   | "this_week"
   | "last_week"
+  | "last_n_days"
   | "mtd"
   | "qtd"
   | "ytd"
@@ -175,7 +176,47 @@ const NAMED_REP_STOP: Record<string, true> = {
   of: true,
   and: true,
   or: true,
+  compare: true,
+  my: true,
+  me: true,
+  show: true,
+  including: true,
+  vs: true,
+  versus: true,
+  everyone: true,
+  company: true,
 };
+
+const ASK_TENANT_TAGS = ["cpg", "bf", "sup", "yb", "ss"];
+
+/** Tenant tag the question names that is outside this session's TenantScope. */
+export function deniedAskTenantFromQuestion(question: string, tenantTags?: string[] | null): string | null {
+  const q = String(question || "");
+  if (!q || !Array.isArray(tenantTags)) return null;
+  const allowed: Record<string, true> = {};
+  const tags = tenantTags;
+  for (let i = 0; i < tags.length; i++) {
+    const tag = String(tags[i] || "")
+      .trim()
+      .toLowerCase();
+    if (tag) allowed[tag] = true;
+  }
+  for (let i = 0; i < ASK_TENANT_TAGS.length; i++) {
+    const tag = ASK_TENANT_TAGS[i];
+    if (allowed[tag]) continue;
+    const re = new RegExp("\\b" + tag + "\\b", "i");
+    if (re.test(q)) return tag.toUpperCase();
+  }
+  return null;
+}
+
+export function askDeniedTenantMessage(tag: string) {
+  const name = String(tag || "")
+    .trim()
+    .toUpperCase();
+  if (!name) return "You don't have access to that tenant";
+  return "You don't have access to " + name;
+}
 
 function looksLikePersonName(raw: string) {
   const tokens = String(raw || "")
@@ -198,6 +239,9 @@ export function namedRepFromQuestion(question: string): string | null {
   const patterns = [
     /\bsales for\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
     /\bhow much did\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+)\s+sell\b/i,
+    /\bwhat did\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+)\s+sell\b/i,
+    /\bincluding\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
+    /\b(?:to|vs|versus)\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
     /^([a-z][a-z.\x27-]+\s+[a-z][a-z.\x27-]+)\s+sales\b/i,
   ];
   for (let i = 0; i < patterns.length; i++) {
@@ -225,12 +269,14 @@ export function isAskSalesBookQuestion(question: string) {
   if (/\bslaes\b/.test(q)) return true;
   if (/\bhow much did we sell\b|\bhow much have we sold\b|\bdid we sell\b/.test(q)) return true;
   if (/\bhow much did\b/.test(q) && /\bsell\b/.test(q)) return true;
+  if (/\bwhat did\b/.test(q) && /\bsell\b/.test(q)) return true;
   if (/\brevenue\b/.test(q) && !/\bgl\b/.test(q)) return true;
   if (/\binvoiced\b/.test(q)) return true;
   if (/\b(salesmen|salesman|reps?)\b/.test(q) && /\b(highest|top|total|book|by)\b/.test(q)) return true;
+  if (namedRepFromQuestion(question)) return true;
   if (!/\bsales\b/.test(q)) return false;
   if (
-    /\b(today|todays|yesterday|yday|this week|last week|this month|last month|this year|last year|mtd|ytd|qtd|this quarter|q[1-4]|total|by salesman|by salesmen|by rep|by reps)\b/.test(
+    /\b(today|todays|yesterday|yday|this week|last week|this month|last month|this year|last year|mtd|ytd|qtd|this quarter|q[1-4]|total|by salesman|by salesmen|by rep|by reps|last\s+\d+\s*d(?:ays?)?|past\s+\d+\s*d(?:ays?)?)\b/.test(
       q
     )
   ) {
@@ -243,6 +289,7 @@ export function isAskSalesBookQuestion(question: string) {
   ) {
     return true;
   }
+  if (/\b(?:last|past)\s+\d+\s*d(?:ays?)?\b/.test(q)) return true;
   if (/\b\d{4}-\d{2}-\d{2}\b/.test(q) || /\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/.test(q)) return true;
   if (/^(?:how are )?sales(?: looking)?(?: please)?$/.test(q)) return true;
   return false;
@@ -462,6 +509,17 @@ export function resolveAskPeriod(
     const lastMon = addIsoDays(thisMon, -7);
     const lastSun = addIsoDays(thisMon, -1);
     return labeled("last_week", "Last week", lastMon, lastSun, sortDesc);
+  }
+  const lastNDays = q.match(
+    /\b(?:(?:over|in|for|during)\s+(?:the\s+)?)?(?:last|past)\s+(\d+)\s*d(?:ays?)?\b/i
+  );
+  if (lastNDays) {
+    const n = parseInt(lastNDays[1], 10);
+    if (Number.isInteger(n) && n >= 1 && n <= 366) {
+      const today = nyCalendarIso(now);
+      const start = addIsoDays(today, -(n - 1));
+      return labeled("last_n_days", "Last " + n + " days", start, today, sortDesc);
+    }
   }
   if (/\b(?:mtd|month[- ]to[- ]date|this month)\b/i.test(q)) {
     const w = executiveWindows(null, null, now);

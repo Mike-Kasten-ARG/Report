@@ -145,6 +145,61 @@ async function loadOneTenantSales(
   };
 }
 
+async function loadOneTenantRepNames(
+  sql: NeonSql,
+  scope: TenantScope
+): Promise<InvoiceOverviewSalesRow[]> {
+  const run = scopedSql(sql as any);
+  const result = await run`
+      SELECT
+        TRIM(h.tenant_id::text) as tenant_tag,
+        COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+        STRING_AGG(DISTINCT NULLIF(TRIM(h.slsman), ''), ',' ORDER BY NULLIF(TRIM(h.slsman), '')) as slsman_codes
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND ${nteScopeFrag("h", scope)}
+      GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
+    `;
+  const rows: InvoiceOverviewSalesRow[] = [];
+  const list = Array.isArray(result) ? result : [];
+  for (let i = 0; i < list.length; i++) {
+    const src = list[i] || {};
+    const tag = src.tenant_tag != null ? String(src.tenant_tag) : scope.primary.tag;
+    const attached = attachOverviewTenant(scope, tag, {
+      salesman: strName(src.salesman),
+      slsmanCodes: parseSlsmanCodesField(src.slsman_codes),
+      total: 0,
+      count: 0,
+      avg: 0,
+    });
+    rows.push(toOverviewSalesRow(attached));
+  }
+  return rows;
+}
+
+function strName(value: unknown) {
+  const text = String(value == null ? "" : value).trim();
+  return text || "Unknown";
+}
+
+/** Distinct salesman names in-scope (no date window) so a $0 period still resolves. */
+export async function loadInvoiceOverviewRepNames(opts: {
+  sql: NeonSql;
+  scope: TenantScope;
+}): Promise<InvoiceOverviewSalesRow[]> {
+  const scope = opts.scope;
+  if (scope.mode === "combined" && scope.tenants.length > 1) {
+    const rows: InvoiceOverviewSalesRow[] = [];
+    for (let i = 0; i < scope.tenants.length; i++) {
+      const slice = sliceScopeToSingleTenant(scope, scope.tenants[i].tag);
+      const part = await loadOneTenantRepNames(opts.sql, slice);
+      for (let r = 0; r < part.length; r++) rows.push(part[r]);
+    }
+    return rows;
+  }
+  return loadOneTenantRepNames(opts.sql, scope);
+}
+
 export async function loadInvoiceOverviewSales(opts: {
   sql: NeonSql;
   scope: TenantScope;

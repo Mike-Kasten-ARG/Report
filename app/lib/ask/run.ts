@@ -46,10 +46,13 @@ import {
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 import {
+  askDeniedTenantMessage,
   askPeriodLocked,
+  deniedAskTenantFromQuestion,
   isAskByBranchQuestion,
   isAskSalesBookQuestion,
   isAskTopCustomersQuestion,
+  namedRepFromQuestion,
   resolveAskPeriod,
 } from "./period";
 import {
@@ -57,6 +60,7 @@ import {
   applyAskSalesFinalAnswer,
   shapeAskSalesBook,
   type AskSalesBook,
+  type AskSalesRow,
 } from "./salesAnswer";
 import { defaultAskYear } from "../years";
 
@@ -356,6 +360,17 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       chart: null,
     };
   }
+  const deniedTenant = deniedAskTenantFromQuestion(question, input.tenantScope && input.tenantScope.tenantTags);
+  if (deniedTenant) {
+    return {
+      ok: true,
+      answer: askDeniedTenantMessage(deniedTenant),
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
   const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
   const crmScope = crmSurface
     ? await resolveSessionCrmScope({
@@ -369,6 +384,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const month = strOrAll(input.month);
   const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
   const salesBookQuestion = isAskSalesBookQuestion(question);
+  const namedRepQuestion = !!namedRepFromQuestion(question);
   const topCustomersQuestion = isAskTopCustomersQuestion(question);
   const periodLine =
     "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
@@ -426,7 +442,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     periodKey: period.key,
     periodLabel: period.label,
     sortDesc: period.sortDesc,
-    periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion),
+    periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion || namedRepQuestion),
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -490,6 +506,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const toolsCalled: string[] = [];
   const toolPayloads: unknown[] = [];
   let salesBook: AskSalesBook | null = null;
+  let salesRoster: AskSalesRow[] | null = null;
   let customerData: unknown = null;
   let usedFallback = false;
 
@@ -567,6 +584,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
         toolPayloads.push(result.data != null ? result.data : result);
         if (name === "get_sales" && result.ok && result.data) {
+          if (Array.isArray(result.data.roster)) salesRoster = result.data.roster;
           salesBook = shapeAskSalesBook(result.data, {
             scope: ctx.tenantScope,
             sortDesc: period.sortDesc,
@@ -589,7 +607,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     break;
   }
 
-  if (salesBookQuestion && !salesBook) {
+  if ((salesBookQuestion || namedRepQuestion) && !salesBook) {
     const rawSales = await runAskTool("get_sales", ctx, {});
     if (isAskToolAuthDenied(rawSales)) {
       const status = rawSales.status === 403 ? 403 : 401;
@@ -611,6 +629,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     nextSteps = mergeAskNextSteps(nextSteps, salesResult.nextSteps);
     toolPayloads.push(salesResult.data != null ? salesResult.data : salesResult);
     if (salesResult.ok && salesResult.data) {
+      if (Array.isArray(salesResult.data.roster)) salesRoster = salesResult.data.roster;
       salesBook = shapeAskSalesBook(salesResult.data, {
         scope: ctx.tenantScope,
         sortDesc: period.sortDesc,
@@ -653,6 +672,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   answer = applyAskSalesFinalAnswer(question, answer, dataForAnswer, toolPayloads, ctx.tenantScope, {
     leak: selectedHistory.leak,
     history: selectedHistory.raw,
+    roster: salesRoster,
   });
 
   let outAnswer = polishAskAnswer(answer);

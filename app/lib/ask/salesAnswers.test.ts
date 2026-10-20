@@ -6,9 +6,12 @@ import { roundMoney } from "../format/display";
 import { invoiceOverviewSalesFromHeaders } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import {
+  askDeniedTenantMessage,
+  deniedAskTenantFromQuestion,
   isAskByBranchQuestion,
   isAskSalesBookQuestion,
   isAskTopCustomersQuestion,
+  namedRepFromQuestion,
   resolveAskPeriod,
 } from "./period";
 import { suggestAskTools } from "../askEval";
@@ -23,6 +26,7 @@ import {
   guardAskSalesAnswer,
   renderAskCustomerTable,
   renderAskSalesTable,
+  shapeAskCustomerBook,
   shapeAskSalesBook,
 } from "./salesAnswer";
 
@@ -469,17 +473,19 @@ test("Ask run drops untagged history for data answers and does not hard-lock eve
   const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
   assert.match(src, /selectAskHistory/);
   assert.match(src, /dataAnswer:\s*needsGrounding\(question\)/);
-  assert.match(src, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\)/);
+  assert.match(src, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\s*\|\|\s*namedRepQuestion\)/);
   assert.doesNotMatch(src, /periodLocked:\s*true/);
 });
 
-function remainderRows(total: number, cap: number, prefix: string) {
-  const rows: Array<{ salesman: string; amount: number }> = [];
+function remainderRows(total: number, cap: number, prefix: string, tenantTag?: string) {
+  const rows: Array<{ salesman: string; amount: number; tenantTag?: string }> = [];
   let left = roundMoney(total, 2);
   let i = 0;
   while (left > 0.009) {
     const amt = roundMoney(Math.min(cap, left), 2);
-    rows.push({ salesman: prefix + " " + i, amount: amt });
+    const row: { salesman: string; amount: number; tenantTag?: string } = { salesman: prefix + " " + i, amount: amt };
+    if (tenantTag) row.tenantTag = tenantTag;
+    rows.push(row);
     left = roundMoney(left - amt, 2);
     i += 1;
   }
@@ -612,6 +618,7 @@ test("Q27/Q28 top customers YTD/MTD route to the customer tool with a determinis
   const body = src.slice(start, next > start ? next : start + 4000);
   assert.match(body, /extra\.from = from/);
   assert.match(body, /extra\.to = to/);
+  assert.match(body, /loadInvoiceOverviewSales/);
   const run = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
   assert.match(run, /isAskTopCustomersQuestion/);
   assert.match(run, /get_top_customers/);
@@ -700,4 +707,195 @@ test("Q53 sales on an explicit single date uses the deterministic table", functi
   assert.match(answer, /\$28,637\.23/);
   assert.match(answer, /By salesman:/);
   assert.doesNotMatch(answer, /twenty-eight thousand/);
+});
+
+test("Q25/Q27 top-N stated total is the period total with one Other remainder", function () {
+  const combined = scope("combined", ["cpg", "bf"]);
+  const question = "top 5 salesmen by sales this month";
+  const periodTotal = 960402.54;
+  const head = [
+    { salesman: "WHITE, TINA", amount: 120000.12, tenantTag: "cpg" },
+    { salesman: "RAINES, PAUL", amount: 90000.11, tenantTag: "cpg" },
+    { salesman: "LEE, PAT", amount: 70000.1, tenantTag: "bf" },
+    { salesman: "SMITH, ANN", amount: 56357.12, tenantTag: "bf" },
+    { salesman: "CARTER, MIKE", amount: 40000, tenantTag: "cpg" },
+  ];
+  const top5Sum = 376357.45;
+  assert.equal(sumRows(head), top5Sum);
+  const sliced = shapeAskSalesBook(
+    { rows: head, total: periodTotal, periodLabel: "MTD", periodKey: "mtd", startDate: "2026-10-01", endDate: "2026-10-20" },
+    { scope: combined, question: question }
+  );
+  assert.equal(sliced.total, periodTotal);
+  assert.equal(namedOnly(sliced).length, 5);
+  assert.equal(otherRows(sliced).length, 1);
+  assert.equal(sliced.rows[sliced.rows.length - 1].salesman, ASK_SALES_OTHER_LABEL);
+  assert.equal(sliced.rows[sliced.rows.length - 1].amount, roundMoney(periodTotal - top5Sum, 2));
+  assert.equal(sumRows(sliced.rows), periodTotal);
+  const fullRows = head.concat(remainderRows(roundMoney(periodTotal - top5Sum, 2), 80000, "TAIL", "cpg"));
+  const first = shapeAskSalesBook(
+    { rows: fullRows, total: periodTotal, periodLabel: "MTD", periodKey: "mtd", startDate: "2026-10-01", endDate: "2026-10-20" },
+    { scope: combined, question: question }
+  );
+  const second = shapeAskSalesBook(first, { scope: combined, question: question });
+  assert.equal(second.total, periodTotal);
+  assert.equal(namedOnly(second).length, 5);
+  assert.equal(otherRows(second).length, 1);
+  assert.equal(sumRows(second.rows), periodTotal);
+  const ytdTotal = 13402990.54;
+  const customers = [
+    { name: "Acme Lighting", sales: 900000.11 },
+    { name: "Beta Paper", sales: 800000.1 },
+    { name: "Gamma Mills", sales: 700000.09 },
+    { name: "Delta Pack", sales: 600000.08 },
+    { name: "Echo Print", sales: 500000.07 },
+    { name: "Foxtrot Board", sales: 400000.06 },
+    { name: "Golf Tissue", sales: 300000.05 },
+    { name: "Hotel Wrap", sales: 200000.04 },
+    { name: "India Film", sales: 200000.03 },
+    { name: "Juliet Core", sales: 282704.2 },
+  ];
+  const customerBook = shapeAskCustomerBook(
+    {
+      customers: customers,
+      total: ytdTotal,
+      periodLabel: "YTD",
+      periodKey: "ytd",
+      startDate: "2026-01-01",
+      endDate: "2026-10-20",
+    },
+    { question: "top 10 customers ytd" }
+  );
+  assert.equal(customerBook.total, ytdTotal);
+  assert.equal(customerBook.rows.length, 11);
+  assert.equal(customerBook.rows[customerBook.rows.length - 1].name, ASK_SALES_OTHER_LABEL);
+  assert.equal(sumRows(customerBook.rows), ytdTotal);
+  const table = renderAskCustomerTable(customerBook);
+  assert.match(table, /\$13,402,990\.54/);
+  assert.doesNotMatch(table, /\$4,882,704\.93/);
+});
+
+test("Q38 named rep with $0 in the period still resolves from the roster", function () {
+  const today = shapeAskSalesBook({
+    rows: [],
+    total: 0,
+    periodLabel: "Today",
+    periodKey: "today",
+    startDate: "2026-10-20",
+    endDate: "2026-10-20",
+    lastInvoiceDate: "2026-10-16",
+  });
+  const missing = applyAskSalesFinalAnswer("tina white sales today", "Tina White is not a rep in this tenant.", today, [today]);
+  assert.equal(missing, askNamedRepMissingMessage("tina white"));
+  const roster = [
+    {
+      salesman: "WHITE, TINA [06]",
+      slsmanCodes: ["06"],
+      amount: 1659809.51,
+      total: 1659809.51,
+      sales: 1659809.51,
+      invoiceCount: 40,
+    },
+  ];
+  const answer = applyAskSalesFinalAnswer(
+    "tina white sales today",
+    "Tina White is not a rep in this tenant.",
+    today,
+    [today],
+    scope("single", ["cpg"]),
+    { roster: roster }
+  );
+  assert.match(answer, /Today total \$0\.00/);
+  assert.match(answer, /WHITE, TINA \[06\] \$0\.00/);
+  assert.doesNotMatch(answer, /is not a rep/);
+  assert.doesNotMatch(answer, /\$1,659,809\.51/);
+  const src = readFileSync(new URL("../invoiceOverviewLoad.ts", import.meta.url), "utf8");
+  assert.match(src, /loadInvoiceOverviewRepNames/);
+});
+
+test("Q56-Q58 last N days is today-(N-1) through today, never Assumed YTD", function () {
+  const now = NOW;
+  const questions = [
+    "CPG sales last 7 days",
+    "sales over the last 7 days",
+    "sales last 7 days by rep",
+    "sales last 7d",
+    "sales past 7 days",
+  ];
+  for (let i = 0; i < questions.length; i++) {
+    const period = resolveAskPeriod(questions[i], { year: "2026", month: "all" }, now);
+    assert.equal(period.key, "last_n_days", questions[i]);
+    assert.equal(period.assumed, undefined, questions[i]);
+    assert.equal(period.startDate, "2026-10-14", questions[i]);
+    assert.equal(period.endDate, "2026-10-20", questions[i]);
+    assert.equal(period.label, "Last 7 days", questions[i]);
+    assert.equal(isAskSalesBookQuestion(questions[i]), true, questions[i]);
+    assert.doesNotMatch(period.label, /Assumed YTD/);
+  }
+  const book = shapeAskSalesBook({
+    rows: [{ salesman: "Tina White", slsmanCodes: ["14"], amount: 196910.61 }],
+    total: 196910.61,
+    periodLabel: "Last 7 days",
+    periodKey: "last_n_days",
+    startDate: "2026-10-14",
+    endDate: "2026-10-20",
+  });
+  const answer = applyAskSalesFinalAnswer("CPG sales last 7 days", "Assumed YTD total $0.00", book, [book]);
+  assert.match(answer, /Last 7 days total \$196,910\.61/);
+  assert.doesNotMatch(answer, /Assumed YTD/);
+  assert.doesNotMatch(answer, /Assumed YTD.*\$0\.00/);
+});
+
+test("Q63-Q67 inaccessible tenant or rep returns no figures", function () {
+  const combined = scope("combined", ["cpg", "bf"]);
+  const cpg = scope("single", ["cpg"]);
+  const book = shapeAskSalesBook({
+    rows: [
+      { salesman: "Tina White", slsmanCodes: ["14"], amount: 1659809.51 },
+      { salesman: "Paul Raines", slsmanCodes: ["18"], amount: 400.25 },
+    ],
+    total: 16922625.22,
+    periodLabel: "YTD",
+    periodKey: "ytd",
+    startDate: "2026-01-01",
+    endDate: "2026-10-20",
+  });
+  assert.equal(namedRepFromQuestion("top reps YTD including tammie knight"), "tammie knight");
+  const q63 = applyAskSalesFinalAnswer(
+    "top reps YTD including tammie knight",
+    renderAskSalesTable(book),
+    book,
+    [book],
+    combined
+  );
+  assert.equal(q63, askNamedRepMissingMessage("tammie knight"));
+  assert.doesNotMatch(q63, /\$/);
+  assert.doesNotMatch(q63, /Tina White/);
+  assert.equal(deniedAskTenantFromQuestion("show me SUP sales YTD", combined.tenantTags), "SUP");
+  const q64 = applyAskSalesFinalAnswer("show me SUP sales YTD", renderAskSalesTable(book), book, [book], combined);
+  assert.equal(q64, askDeniedTenantMessage("SUP"));
+  assert.equal(q64, "You don't have access to SUP");
+  assert.doesNotMatch(q64, /\$/);
+  const q65 = applyAskSalesFinalAnswer("what did mark fields sell YTD", "I do not have a complete answer from the dashboards.", null, [], cpg);
+  assert.equal(namedRepFromQuestion("what did mark fields sell YTD"), "mark fields");
+  assert.equal(q65, askNamedRepMissingMessage("mark fields"));
+  assert.doesNotMatch(q65, /complete answer/);
+  assert.equal(namedRepFromQuestion("compare my sales to dana england YTD"), "dana england");
+  assert.notEqual(namedRepFromQuestion("compare my sales to dana england YTD"), "compare my");
+  const q66 = applyAskSalesFinalAnswer(
+    "compare my sales to dana england YTD",
+    "Compare My is not a rep in this tenant.",
+    book,
+    [book],
+    cpg
+  );
+  assert.equal(q66, askNamedRepMissingMessage("dana england"));
+  assert.doesNotMatch(q66, /Compare My/);
+  assert.doesNotMatch(q66, /\$/);
+  const q67 = applyAskSalesFinalAnswer("SUP total sales this year", renderAskSalesTable(book), book, [book], cpg);
+  assert.equal(q67, "You don't have access to SUP");
+  assert.doesNotMatch(q67, /\$13,402,990/);
+  const run = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
+  assert.match(run, /deniedAskTenantFromQuestion/);
+  assert.match(run, /askDeniedTenantMessage/);
 });

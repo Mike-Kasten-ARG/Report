@@ -69,10 +69,10 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
-import { askTopN, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
-import { askSalesHrefRange, shapeAskSalesBook } from "./ask/salesAnswer";
+import { askTopN, namedRepFromQuestion, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
+import { askSalesHrefRange, matchAskSalesmanRow, shapeAskSalesBook } from "./ask/salesAnswer";
 import { getSql } from "./db";
-import { loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
+import { loadInvoiceOverviewRepNames, loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
 import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
@@ -527,7 +527,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_sales",
     description:
-      "Sales $ by salesman (net of credits) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
+      "Sales $ by salesman (net of credits) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, last N days / past N days (today-(N-1) through today), MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -583,9 +583,27 @@ const ASK_TOOLS: AskToolDef[] = [
           question: scoped.question,
         }
       );
+      const named = namedRepFromQuestion(String(scoped.question || ""));
+      let roster: unknown = null;
+      if (named && !matchAskSalesmanRow(book.rows, named)) {
+        const rosterKey = runtimeCacheKey([
+          "ask-sales-roster",
+          scoped.tenantScope.cacheKey,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        roster = await runtimeCacheGetOrLoad(rosterKey, function () {
+          return loadInvoiceOverviewRepNames({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          });
+        });
+      }
       return {
         ok: true,
-        data: book,
+        data: roster ? Object.assign({}, book, { roster: roster }) : book,
         sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
         nextSteps: [
           step("Open Invoice Overview", overviewHref),
@@ -597,7 +615,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_top_customers",
     description:
-      "Top customers by sales $ for a server-resolved America/New_York range: today, MTD, YTD, last month, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, and per-customer rows. Always scoped to the session TenantScope.",
+      "Top customers by sales $ for a server-resolved America/New_York range: today, last N days, MTD, YTD, last month, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, the full period total, and per-customer rows. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -618,6 +636,35 @@ const ASK_TOOLS: AskToolDef[] = [
       const customers = Array.isArray(d.customers) ? d.customers : [];
       let total = 0;
       for (let i = 0; i < customers.length; i++) total += Number(customers[i] && customers[i].sales) || 0;
+      if (from && to && scoped.tenantScope) {
+        const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+        const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+        const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+        const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+        const cacheKey = runtimeCacheKey([
+          "ask-sales-book",
+          scoped.tenantScope.cacheKey,
+          from,
+          to,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+          return loadInvoiceOverviewSales({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+            startDate: from,
+            endDate: to,
+            salesman: salesman,
+            branch: branch,
+            productLine: productLine,
+            priceGroup: priceGroup,
+          });
+        });
+        if (loaded && Number.isFinite(Number(loaded.total))) total = Number(loaded.total) || 0;
+      }
       return {
         ok: true,
         data: {

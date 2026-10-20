@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { suggestAskTools } from "../askEval";
 import {
   askPeriodLocked,
+  deniedAskTenantFromQuestion,
   isAskByBranchQuestion,
   isAskSalesBookQuestion,
   isAskTopCustomersQuestion,
@@ -211,6 +212,15 @@ test("sales book routing is total/by-rep only; why-down, top customers, and budg
   assert.equal(namedRepFromQuestion("sales for paul raines this month"), "paul raines");
   assert.equal(namedRepFromQuestion("how much did mark fields sell last month"), "mark fields");
   assert.equal(namedRepFromQuestion("sales for March 2026"), null);
+  assert.equal(namedRepFromQuestion("tina white sales today"), "tina white");
+  assert.equal(namedRepFromQuestion("what did mark fields sell YTD"), "mark fields");
+  assert.equal(namedRepFromQuestion("top reps YTD including tammie knight"), "tammie knight");
+  assert.equal(namedRepFromQuestion("compare my sales to dana england YTD"), "dana england");
+  assert.equal(namedRepFromQuestion("show me tina white's sales this month"), null);
+  assert.equal(deniedAskTenantFromQuestion("show me SUP sales YTD", ["cpg", "bf"]), "SUP");
+  assert.equal(deniedAskTenantFromQuestion("SUP total sales this year", ["cpg"]), "SUP");
+  assert.equal(deniedAskTenantFromQuestion("CPG sales last 7 days", ["cpg"]), null);
+  assert.equal(deniedAskTenantFromQuestion("SUP top reps YTD", ["sup", "cpg"]), null);
 });
 
 test("US dates and YTD through today resolve; unrecognized stays labeled Assumed YTD", function () {
@@ -241,4 +251,11 @@ test("periodLocked is only for explicit sales-book periods", function () {
   assert.equal(askPeriodLocked(resolveAskPeriod("how are sales looking", {}, now), true), false);
   assert.equal(askPeriodLocked(resolveAskPeriod("GP% in 2025", {}, now), false), false);
   assert.equal(askPeriodLocked(resolveAskPeriod("sales today", {}, now), false), false);
+  const last7 = resolveAskPeriod("sales last 7 days", {}, now);
+  assert.equal(last7.key, "last_n_days");
+  assert.equal(last7.startDate, "2026-10-14");
+  assert.equal(last7.endDate, "2026-10-20");
+  assert.equal(askPeriodLocked(last7, true), true);
+  assert.equal(isAskSalesBookQuestion("sales last 7d"), true);
+  assert.equal(isAskSalesBookQuestion("what did mark fields sell YTD"), true);
 });
