@@ -25,10 +25,13 @@ function mergeOverviewSales(parts: InvoiceOverviewSales[], parent: TenantScope, 
   const rows: InvoiceOverviewSalesRow[] = [];
   let total = 0;
   let invoiceCount = 0;
+  let lastInvoiceDate: string | null = null;
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     total = roundMoney(total + part.total, 2);
     invoiceCount += part.invoiceCount;
+    const last = part.lastInvoiceDate || null;
+    if (last && (!lastInvoiceDate || last > lastInvoiceDate)) lastInvoiceDate = last;
     for (let r = 0; r < part.rows.length; r++) {
       const row = part.rows[r];
       const tag = row.tenantTag || part.tenantTag || "";
@@ -45,6 +48,7 @@ function mergeOverviewSales(parts: InvoiceOverviewSales[], parent: TenantScope, 
     total: total,
     invoiceCount: invoiceCount,
     rows: rows,
+    lastInvoiceDate: lastInvoiceDate,
   };
 }
 
@@ -119,6 +123,16 @@ async function loadOneTenantSales(
     total = roundMoney(total + rows[i].amount, 2);
     invoiceCount += rows[i].invoiceCount;
   }
+  const lastRows = await run`
+      SELECT MAX(h.inv_date::date) as last_invoice
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND ${nteScopeFrag("h", scope)}
+        AND h.mdse_amt IS NOT NULL
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    `;
+  const lastRaw = lastRows && lastRows[0] && lastRows[0].last_invoice != null ? String(lastRows[0].last_invoice).slice(0, 10) : "";
   return {
     startDate: startDate,
     endDate: endDate,
@@ -126,6 +140,7 @@ async function loadOneTenantSales(
     invoiceCount: invoiceCount,
     rows: rows,
     tenantTag: scope.primary.tag,
+    lastInvoiceDate: lastRaw || null,
   };
 }
 

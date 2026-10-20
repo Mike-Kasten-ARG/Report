@@ -4,7 +4,6 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
-import { GET as getSales } from "../api/sales/route";
 import { GET as getTopCustomers } from "../api/top-customers/route";
 import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
@@ -74,6 +73,7 @@ import { askTopN, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
 import { askSalesHrefRange, shapeAskSalesBook } from "./ask/salesAnswer";
 import { getSql } from "./db";
 import { loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
+import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
@@ -202,6 +202,7 @@ export function askSalesmanParam(ctx: AskContext): string | undefined {
 }
 
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
+  // periodLocked is sales-book + explicit period only. Other tools (GP% in 2025) keep year/month overrides.
   const locked = !!ctx.periodLocked;
   return {
     request: ctx.request,
@@ -526,54 +527,43 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_sales",
     description:
-      "Sales $ by salesman for a server-resolved date range (today, yesterday, MTD, QTD, YTD, last month, or explicit from/to in America/New_York). Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, and per-rep rows that sum to the total (Unassigned/Other if needed). Rows are sorted by amount descending. Restricted reps see only their own book.",
+      "Sales $ by salesman (net of credits; SP skip invoices excluded) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
+      if (!scoped.tenantScope) {
+        return { ok: false, status: 400, error: PICK_ONE_TENANT };
+      }
       const fallbackRange = rangeFromYearMonth(scoped.year, scoped.month === "all" ? "" : scoped.month);
       const from = String(scoped.from || "").trim() || fallbackRange.startDate;
       const to = String(scoped.to || "").trim() || fallbackRange.endDate;
       const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
       const overviewHref = href(scoped, "/invoice-dash/overview", range);
-      if (!scoped.tenantScope) {
-        const extra = range;
-        const result = await callGet(getSales, scoped, "/api/sales", extra);
-        if (!result.ok) return result;
-        const rows = Array.isArray(result.data) ? result.data : [];
-        const book = shapeAskSalesBook(
-          {
-            rows: rows,
-            periodKey: scoped.periodKey,
-            periodLabel: scoped.periodLabel,
-            startDate: scoped.from,
-            endDate: scoped.to,
-          },
-          {
-            scope: scoped.tenantScope,
-            sortDesc: scoped.sortDesc !== false,
-            topN: askTopN(String(scoped.question || "")),
-            question: scoped.question,
-          }
-        );
-        return {
-          ok: true,
-          data: book,
-          sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
-          nextSteps: [
-            step("Open Invoice Overview", overviewHref),
-            step("Top customers", href(scoped, "/invoice-dash/top-customers", range)),
-          ],
-        };
-      }
-      const loaded = await loadInvoiceOverviewSales({
-        sql: getSql() as any,
-        scope: scoped.tenantScope,
-        startDate: from,
-        endDate: to,
-        salesman: scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null,
-        branch: scoped.branch && scoped.branch !== "all" ? scoped.branch : null,
-        productLine: scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null,
-        priceGroup: scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null,
+      const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+      const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+      const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+      const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+      const cacheKey = runtimeCacheKey([
+        "ask-sales-book",
+        scoped.tenantScope.cacheKey,
+        from,
+        to,
+        salesman,
+        branch,
+        productLine,
+        priceGroup,
+      ]);
+      const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+        return loadInvoiceOverviewSales({
+          sql: getSql() as any,
+          scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          startDate: from,
+          endDate: to,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+        });
       });
       const book = shapeAskSalesBook(
         {
@@ -584,6 +574,7 @@ const ASK_TOOLS: AskToolDef[] = [
           periodLabel: scoped.periodLabel,
           startDate: loaded.startDate || scoped.from,
           endDate: loaded.endDate || scoped.to,
+          lastInvoiceDate: loaded.lastInvoiceDate,
         },
         {
           scope: scoped.tenantScope,

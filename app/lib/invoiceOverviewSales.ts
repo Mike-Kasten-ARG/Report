@@ -4,8 +4,10 @@
  * parity tests use this so totals and per-rep rows share one filter set.
  */
 
+import { tenantUiLabel } from "./auth/tenantFilter";
 import { codeInList, uniqueSlsmanCodes } from "./auth/salesmanFilter";
 import { roundMoney } from "./format/display";
+import { isNonSalesInvoiceProd } from "./invoiceDetailSalesFilter";
 import type { TenantScope } from "./tenant-scope";
 
 export type InvoiceOverviewSalesRow = {
@@ -28,6 +30,7 @@ export type InvoiceOverviewSales = {
   invoiceCount: number;
   rows: InvoiceOverviewSalesRow[];
   tenantTag?: string;
+  lastInvoiceDate?: string | null;
 };
 
 export type InvoiceOverviewHeader = {
@@ -39,6 +42,8 @@ export type InvoiceOverviewHeader = {
   mdse_amt?: unknown;
   inv_date?: unknown;
   branch?: unknown;
+  prod?: unknown;
+  PROD?: unknown;
 };
 
 function str(value: unknown) {
@@ -62,15 +67,25 @@ function displayName(slsman: unknown, full?: unknown) {
 function tenantName(scope: TenantScope, tag: string) {
   const wanted = str(tag);
   for (let i = 0; i < scope.tenants.length; i++) {
-    if (scope.tenants[i].tag === wanted) return scope.tenants[i].name || wanted;
+    if (scope.tenants[i].tag === wanted) {
+      return tenantUiLabel({
+        name: scope.tenants[i].name,
+        companyTag: scope.tenants[i].tag || wanted,
+      });
+    }
   }
-  return wanted;
+  return tenantUiLabel({ companyTag: wanted, name: wanted });
 }
 
 export function attachOverviewTenant<T extends Record<string, unknown>>(scope: TenantScope, tag: string, row: T): T {
-  if (scope.mode !== "combined") return row;
   const tenantTag = str(tag);
+  if (!tenantTag) return row;
+  if (scope.mode !== "combined") return Object.assign({}, row, { tenantTag: tenantTag });
   return Object.assign({}, row, { tenantTag: tenantTag, tenant: tenantName(scope, tenantTag) });
+}
+
+export function overviewTenantInScope(scope: TenantScope, tag: string) {
+  return tenantInScope(scope, tag);
 }
 
 function headerAmount(row: InvoiceOverviewHeader) {
@@ -158,18 +173,22 @@ export function invoiceOverviewSalesFromHeaders(
     string,
     { salesman: string; slsmanCodes: string[]; seen: Record<string, boolean>; total: number; count: number; tag: string }
   > = {};
+  let lastInvoiceDate: string | null = null;
   for (let i = 0; i < list.length; i++) {
     const row = list[i] || {};
     const tag = headerTag(row);
     if (tag && !tenantInScope(opts.scope, tag)) continue;
     if (!tag && opts.scope.mode === "combined") continue;
-    const day = isoDay(row.inv_date);
-    if (start && day && day < start) continue;
-    if (end && day && day > end) continue;
-    if (branch && str(row.branch) && str(row.branch) !== branch) continue;
+    if (isNonSalesInvoiceProd(row.prod != null ? row.prod : row.PROD)) continue;
     const slsman = str(row.slsman);
     const lockTag = tag || (opts.scope.primary && opts.scope.primary.tag) || "";
     if (!headerInSalesmanLock(opts.scope, lockTag, slsman)) continue;
+    const day = isoDay(row.inv_date);
+    if (!day) continue;
+    if (!lastInvoiceDate || day > lastInvoiceDate) lastInvoiceDate = day;
+    if (start && day < start) continue;
+    if (end && day > end) continue;
+    if (branch && str(row.branch) && str(row.branch) !== branch) continue;
     const salesman = displayName(slsman, row.slmn_name_full);
     const key = (opts.scope.mode === "combined" ? lockTag + "\0" : "") + salesman.toLowerCase();
     if (!buckets[key]) {
@@ -194,6 +213,7 @@ export function invoiceOverviewSalesFromHeaders(
       total: bucket.total,
       count: bucket.count,
       avg: avg,
+      tenantTag: bucket.tag || undefined,
     });
     rows.push(toOverviewSalesRow(attachOverviewTenant(opts.scope, bucket.tag, shaped)));
   }
@@ -213,5 +233,6 @@ export function invoiceOverviewSalesFromHeaders(
     total: total,
     invoiceCount: invoiceCount,
     rows: rows,
+    lastInvoiceDate: lastInvoiceDate,
   };
 }

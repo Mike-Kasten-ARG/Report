@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { suggestAskTools } from "../askEval";
 import {
+  askPeriodLocked,
   isAskSalesBookQuestion,
+  mondayOnOrBefore,
   rangeFromYearMonth,
   resolveAskPeriod,
   wantsHighestSales,
@@ -104,4 +107,119 @@ test("highest/top flags sort; sales book questions skip scorecard and dual MTD+Y
     isAskSalesBookQuestion("What are our combined YTD and MTD sales for September 2026 across all my tenants?"),
     false
   );
+});
+
+test("this week is Monday through today; last week is the prior Mon–Sun", function () {
+  const tue = new Date("2026-10-20T16:00:00Z");
+  assert.equal(mondayOnOrBefore("2026-10-20"), "2026-10-19");
+  const week = resolveAskPeriod("sales this week", {}, tue);
+  assert.equal(week.key, "this_week");
+  assert.equal(week.startDate, "2026-10-19");
+  assert.equal(week.endDate, "2026-10-20");
+  const last = resolveAskPeriod("sales last week", {}, tue);
+  assert.equal(last.key, "last_week");
+  assert.equal(last.startDate, "2026-10-12");
+  assert.equal(last.endDate, "2026-10-18");
+  const sun = resolveAskPeriod("this week sales", {}, new Date("2026-10-18T16:00:00Z"));
+  assert.equal(sun.startDate, "2026-10-12");
+  assert.equal(sun.endDate, "2026-10-18");
+});
+
+test("yday, last year, named months, and Q3 resolve in America/New_York", function () {
+  const now = new Date("2026-10-20T16:00:00Z");
+  const yday = resolveAskPeriod("sales yday", {}, now);
+  assert.equal(yday.key, "yesterday");
+  assert.equal(yday.startDate, "2026-10-19");
+  const lastYear = resolveAskPeriod("sales last year", {}, now);
+  assert.equal(lastYear.key, "last_year");
+  assert.equal(lastYear.startDate, "2025-01-01");
+  assert.equal(lastYear.endDate, "2025-12-31");
+  const sep = resolveAskPeriod("sales September", {}, now);
+  assert.equal(sep.key, "month");
+  assert.equal(sep.startDate, "2026-09-01");
+  assert.equal(sep.endDate, "2026-09-30");
+  const sepYear = resolveAskPeriod("sales Sep 2026", {}, now);
+  assert.equal(sepYear.startDate, "2026-09-01");
+  assert.equal(sepYear.endDate, "2026-09-30");
+  const q3 = resolveAskPeriod("sales Q3", {}, now);
+  assert.equal(q3.key, "quarter");
+  assert.equal(q3.startDate, "2026-07-01");
+  assert.equal(q3.endDate, "2026-09-30");
+});
+
+test("unknown phrasing does not silently fall back to unlabeled YTD", function () {
+  const now = new Date("2026-10-20T16:00:00Z");
+  const assumed = resolveAskPeriod("how are sales looking", { year: "2026", month: "all" }, now);
+  assert.equal(assumed.assumed, true);
+  assert.match(assumed.label, /Assumed YTD/);
+  assert.match(assumed.label, /2026-01-01/);
+  assert.match(assumed.label, /2026-10-20/);
+  const sidebar = resolveAskPeriod("sales please", { year: "2026", month: "9" }, now);
+  assert.equal(sidebar.assumed, true);
+  assert.match(sidebar.label, /Assumed/);
+  assert.equal(sidebar.startDate, "2026-09-01");
+  const today = resolveAskPeriod("sales today", { year: "2026", month: "all" }, now);
+  assert.equal(today.assumed, undefined);
+  assert.equal(today.label, "Today");
+});
+
+test("get_sales is picked for sell, revenue, invoiced, and slaes typos", function () {
+  const questions = [
+    "how much did we sell",
+    "revenue today",
+    "what was invoiced this month",
+    "slaes today",
+  ];
+  for (let i = 0; i < questions.length; i++) {
+    assert.equal(isAskSalesBookQuestion(questions[i]), true, questions[i]);
+    const tools = suggestAskTools(questions[i]);
+    assert.equal(tools.indexOf("get_sales") >= 0, true, questions[i] + " tools " + tools.join(","));
+  }
+  assert.equal(isAskSalesBookQuestion("What is YTD GP% on invoices?"), false);
+  assert.equal(suggestAskTools("What is YTD GP% on invoices?").indexOf("get_sales") < 0, true);
+});
+
+test("sales book routing is total/by-rep only; why-down, top customers, and budget keep their tools", function () {
+  assert.equal(isAskSalesBookQuestion("Why are sales down"), false);
+  assert.deepEqual(suggestAskTools("Why are sales down"), ["get_kpi_why_down"]);
+  assert.equal(isAskSalesBookQuestion("top customers by sales"), false);
+  const top = suggestAskTools("top customers by sales");
+  assert.equal(top.indexOf("get_top_customers") >= 0, true, top.join(","));
+  assert.equal(top.indexOf("get_sales") < 0, true, top.join(","));
+  assert.equal(isAskSalesBookQuestion("sales vs budget"), false);
+  const budget = suggestAskTools("sales vs budget");
+  assert.equal(budget.indexOf("get_gl_overview") >= 0, true, budget.join(","));
+  assert.equal(budget.indexOf("get_sales") < 0, true, budget.join(","));
+  assert.equal(isAskSalesBookQuestion("sales by salesman"), true);
+  assert.equal(isAskSalesBookQuestion("YTD sales"), true);
+});
+
+test("US dates and YTD through today resolve; unrecognized stays labeled Assumed YTD", function () {
+  const now = new Date("2026-10-20T16:00:00Z");
+  const us = resolveAskPeriod("sales 10/16/2026", {}, now);
+  assert.equal(us.key, "custom");
+  assert.equal(us.startDate, "2026-10-16");
+  assert.equal(us.endDate, "2026-10-16");
+  const usRange = resolveAskPeriod("sales from 10/01/2026 to 10/15/2026", {}, now);
+  assert.equal(usRange.startDate, "2026-10-01");
+  assert.equal(usRange.endDate, "2026-10-15");
+  const ytdThrough = resolveAskPeriod("YTD through today", {}, now);
+  assert.equal(ytdThrough.key, "ytd");
+  assert.equal(ytdThrough.label, "YTD");
+  assert.equal(ytdThrough.startDate, "2026-01-01");
+  assert.equal(ytdThrough.endDate, "2026-10-20");
+  const q1 = resolveAskPeriod("sales Q1", {}, now);
+  assert.equal(q1.startDate, "2026-01-01");
+  assert.equal(q1.endDate, "2026-03-31");
+  const q4 = resolveAskPeriod("sales Q4 2025", {}, now);
+  assert.equal(q4.startDate, "2025-10-01");
+  assert.equal(q4.endDate, "2025-12-31");
+});
+
+test("periodLocked is only for explicit sales-book periods", function () {
+  const now = new Date("2026-10-20T16:00:00Z");
+  assert.equal(askPeriodLocked(resolveAskPeriod("sales today", {}, now), true), true);
+  assert.equal(askPeriodLocked(resolveAskPeriod("how are sales looking", {}, now), true), false);
+  assert.equal(askPeriodLocked(resolveAskPeriod("GP% in 2025", {}, now), false), false);
+  assert.equal(askPeriodLocked(resolveAskPeriod("sales today", {}, now), false), false);
 });

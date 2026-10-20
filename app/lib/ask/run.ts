@@ -1,4 +1,5 @@
 import { needsGrounding, suggestAskTools } from "../askEval";
+import { selectAskHistory } from "./history";
 import {
   type AskContext,
   type AskNextStep,
@@ -44,7 +45,7 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
-import { isAskSalesBookQuestion, resolveAskPeriod } from "./period";
+import { askPeriodLocked, isAskSalesBookQuestion, resolveAskPeriod } from "./period";
 import {
   guardAskSalesAnswer,
   renderAskSalesTable,
@@ -53,7 +54,7 @@ import {
 } from "./salesAnswer";
 import { defaultAskYear } from "../years";
 
-export type AskChatMsg = { role: "user" | "assistant"; content: string };
+export type { AskChatMsg } from "./history";
 
 export type AskQuestionInput = {
   request: Request;
@@ -321,19 +322,6 @@ function rawSalesmanTokens(ctx: AskContext): string[] {
   return out;
 }
 
-function historyFromBody(value: unknown): AskChatMsg[] {
-  if (!Array.isArray(value)) return [];
-  const out: AskChatMsg[] = [];
-  const slice = value.slice(-8);
-  for (let i = 0; i < slice.length; i++) {
-    const row = slice[i] as { role?: unknown; content?: unknown };
-    const role = row && row.role === "assistant" ? "assistant" : row && row.role === "user" ? "user" : null;
-    if (!role) continue;
-    out.push({ role: role, content: String(row.content || "") });
-  }
-  return out;
-}
-
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
@@ -364,6 +352,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
   const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
+  const salesBookQuestion = isAskSalesBookQuestion(question);
   const periodLine =
     "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
     period.label +
@@ -388,7 +377,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const product = String(input.product || "").trim();
   const predictMode = !!input.predict;
   const surface = String(input.surface || "").trim();
-  const history = historyFromBody(input.history);
+  const selectedHistory = selectAskHistory(input.history, {
+    dataAnswer: needsGrounding(question),
+    scope: input.tenantScope,
+    salesman: salesman,
+  });
+  const history = selectedHistory.forModel;
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
@@ -415,7 +409,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     periodKey: period.key,
     periodLabel: period.label,
     sortDesc: period.sortDesc,
-    periodLocked: true,
+    periodLocked: askPeriodLocked(period, salesBookQuestion),
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -480,7 +474,6 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const toolPayloads: unknown[] = [];
   let salesBook: AskSalesBook | null = null;
   let usedFallback = false;
-  const salesBookQuestion = isAskSalesBookQuestion(question);
 
   for (let i = 0; i < 8; i++) {
     const res = await fetch(url, {
@@ -612,7 +605,11 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (salesBookQuestion && salesBook) {
     answer = renderAskSalesTable(salesBook);
   } else {
-    answer = guardAskSalesAnswer(answer, salesBook, toolPayloads).answer;
+    answer = guardAskSalesAnswer(answer, salesBook, toolPayloads, {
+      question: question,
+      leak: selectedHistory.leak,
+      history: selectedHistory.raw,
+    }).answer;
   }
 
   let outAnswer = polishAskAnswer(answer);

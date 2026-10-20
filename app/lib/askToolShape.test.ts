@@ -113,5 +113,11 @@ test("get_sales loads one salesman aggregation and shapes a tied book", function
   const body = src.slice(start, next > start ? next : start + 2800);
   assert.match(body, /loadInvoiceOverviewSales/);
   assert.match(body, /shapeAskSalesBook/);
+  assert.match(body, /runtimeCacheKey/);
+  assert.match(body, /cacheKey/);
+  assert.match(body, /PICK_ONE_TENANT/);
   assert.doesNotMatch(body, /fallbackTotal/);
+  assert.doesNotMatch(body, /callGet\(getSales/);
+  assert.doesNotMatch(body, /\/api\/sales/);
+  assert.doesNotMatch(body, /LIMIT 20/);
 });
