@@ -55,7 +55,7 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(mike, /tenantId: m\.tenantId/);
   const run = readFileSync(join(ROOT, "app/lib/ask/run.ts"), "utf8");
   assert.match(run, /selectAskHistory/);
-  assert.match(run, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\)/);
+  assert.match(run, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\s*\|\|\s*namedRepQuestion\)/);
   assert.doesNotMatch(run, /periodLocked:\s*true/);
   assert.match(run, /dataAnswer:\s*needsGrounding\(question\)/);
   assert.match(tools, /askSalesmanParam/);
