@@ -110,6 +110,107 @@ export function askTopN(question: string): number | null {
   return n > 50 ? 50 : n;
 }
 
+export function isAskTopCustomersQuestion(question: string) {
+  return /\btop(?:\s+\d+)?\s+customers?\b/i.test(String(question || ""));
+}
+
+export function isAskByBranchQuestion(question: string) {
+  const q = String(question || "")
+    .trim()
+    .toLowerCase();
+  if (!q) return false;
+  if (!/\b(?:sales|revenue|invoiced)\b/.test(q)) return false;
+  return /\bby\s+branch(?:es)?\b/.test(q);
+}
+
+const MONTH_NAME_TOKEN =
+  /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i;
+
+const NAMED_REP_STOP: Record<string, true> = {
+  sales: true,
+  sale: true,
+  sell: true,
+  sold: true,
+  how: true,
+  much: true,
+  did: true,
+  we: true,
+  have: true,
+  the: true,
+  for: true,
+  this: true,
+  last: true,
+  month: true,
+  year: true,
+  week: true,
+  today: true,
+  yesterday: true,
+  yday: true,
+  ytd: true,
+  mtd: true,
+  qtd: true,
+  by: true,
+  rep: true,
+  reps: true,
+  salesman: true,
+  salesmen: true,
+  top: true,
+  highest: true,
+  total: true,
+  book: true,
+  what: true,
+  were: true,
+  was: true,
+  on: true,
+  from: true,
+  to: true,
+  through: true,
+  please: true,
+  looking: true,
+  are: true,
+  our: true,
+  a: true,
+  an: true,
+  in: true,
+  of: true,
+  and: true,
+  or: true,
+};
+
+function looksLikePersonName(raw: string) {
+  const tokens = String(raw || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length < 2) return false;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i].replace(/[.,]+$/g, "");
+    if (!tok || MONTH_NAME_TOKEN.test(tok) || NAMED_REP_STOP[tok.toLowerCase()]) return false;
+    if (!/^[a-z][a-z.'-]*$/i.test(tok)) return false;
+  }
+  return true;
+}
+
+/** Two-word (or more) salesman name the user asked about, or null. */
+export function namedRepFromQuestion(question: string): string | null {
+  const q = String(question || "").trim();
+  if (!q) return null;
+  const patterns = [
+    /\bsales for\s+([a-z][a-z.'-]+(?:\s+[a-z][a-z.'-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
+    /\bhow much did\s+([a-z][a-z.'-]+(?:\s+[a-z][a-z.'-]+)+)\s+sell\b/i,
+    /^([a-z][a-z.'-]+\s+[a-z][a-z.'-]+)\s+sales\b/i,
+  ];
+  for (let i = 0; i < patterns.length; i++) {
+    const m = q.match(patterns[i]);
+    if (!m) continue;
+    const name = String(m[1] || "")
+      .trim()
+      .replace(/\s+/g, " ");
+    if (looksLikePersonName(name)) return name;
+  }
+  return null;
+}
+
 export function isAskSalesBookQuestion(question: string) {
   const q = String(question || "")
     .trim()
@@ -117,11 +218,13 @@ export function isAskSalesBookQuestion(question: string) {
   if (!q) return false;
   if (/\bscorecard\b|\b360\b|gp%|gross profit %/.test(q)) return false;
   if (/\bwhy\b/.test(q) && /\b(down|drop|slip|fall)\b/.test(q)) return false;
-  if (/\btop customers?\b/.test(q)) return false;
+  if (isAskTopCustomersQuestion(q)) return false;
+  if (isAskByBranchQuestion(q)) return false;
   if (/\b(?:vs|versus|against)\s+budget\b|\bsales\s+vs\s+budget\b/.test(q)) return false;
   if (/\bytd\b/.test(q) && /\bmtd\b/.test(q)) return false;
   if (/\bslaes\b/.test(q)) return true;
   if (/\bhow much did we sell\b|\bhow much have we sold\b|\bdid we sell\b/.test(q)) return true;
+  if (/\bhow much did\b/.test(q) && /\bsell\b/.test(q)) return true;
   if (/\brevenue\b/.test(q) && !/\bgl\b/.test(q)) return true;
   if (/\binvoiced\b/.test(q)) return true;
   if (/\b(salesmen|salesman|reps?)\b/.test(q) && /\b(highest|top|total|book|by)\b/.test(q)) return true;
@@ -140,6 +243,7 @@ export function isAskSalesBookQuestion(question: string) {
   ) {
     return true;
   }
+  if (/\b\d{4}-\d{2}-\d{2}\b/.test(q) || /\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/.test(q)) return true;
   if (/^(?:how are )?sales(?: looking)?(?: please)?$/.test(q)) return true;
   return false;
 }

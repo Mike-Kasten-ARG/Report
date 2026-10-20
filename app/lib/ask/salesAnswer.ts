@@ -9,9 +9,19 @@ import { overviewTenantInScope } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
-import { askTopN, isAskSalesBookQuestion, type AskPeriod } from "./period";
+import {
+  askTopN,
+  isAskByBranchQuestion,
+  isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
+  namedRepFromQuestion,
+  type AskPeriod,
+} from "./period";
 
 export const ASK_SALES_OTHER_LABEL = "Unassigned/Other";
+
+export const ASK_SALES_BY_BRANCH_UNSUPPORTED =
+  "Sales by branch is not supported. Ask for totals or sales by salesman instead.";
 
 export type AskSalesRow = {
   salesman: string;
@@ -37,6 +47,24 @@ export type AskSalesBook = {
   sort: "amount_desc";
   restricted: boolean;
   lastInvoiceDate?: string | null;
+};
+
+export type AskCustomerRow = {
+  name: string;
+  amount: number;
+  total: number;
+  sales: number;
+};
+
+export type AskCustomerBook = {
+  period: string;
+  periodKey: string;
+  startDate: string;
+  endDate: string;
+  timezone: string;
+  total: number;
+  rows: AskCustomerRow[];
+  sort: "amount_desc";
 };
 
 export type AskSalesRowInput = {
@@ -77,6 +105,94 @@ function rowCodes(row: AskSalesRowInput) {
 
 function rowName(row: AskSalesRowInput) {
   return str(row.salesman) || str(row.name) || "Unknown";
+}
+
+function isOtherSalesmanLabel(name: string) {
+  return str(name).toLowerCase() === ASK_SALES_OTHER_LABEL.toLowerCase();
+}
+
+function makeOtherRow(amount: number, invoiceCount: number): AskSalesRow {
+  const amt = money(amount);
+  const count = Number(invoiceCount) || 0;
+  return {
+    salesman: ASK_SALES_OTHER_LABEL,
+    slsmanCodes: [],
+    amount: amt,
+    total: amt,
+    sales: amt,
+    invoiceCount: count,
+    count: count,
+  };
+}
+
+function titleCaseName(name: string) {
+  return str(name)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(function (tok) {
+      return tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
+export function askNamedRepMissingMessage(name: string) {
+  return titleCaseName(name) + " is not a rep in this tenant.";
+}
+
+export function matchAskSalesmanRow(rows: AskSalesRow[] | null | undefined, query: string) {
+  const wanted = str(query)
+    .toLowerCase()
+    .replace(/,/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!wanted.length) return null;
+  const list = Array.isArray(rows) ? rows : [];
+  let found: AskSalesRow | null = null;
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row || isOtherSalesmanLabel(row.salesman)) continue;
+    const tokens = str(row.salesman)
+      .toLowerCase()
+      .replace(/,/g, " ")
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!tokens.length) continue;
+    let ok = true;
+    for (let t = 0; t < tokens.length; t++) {
+      if (wanted.indexOf(tokens[t]) < 0) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok && wanted.length >= 2) {
+      ok = true;
+      for (let t = 0; t < wanted.length; t++) {
+        if (tokens.indexOf(wanted[t]) < 0) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (!ok) continue;
+    if (!found || row.amount > found.amount) found = row;
+  }
+  return found;
+}
+
+function bookForNamedRep(book: AskSalesBook, row: AskSalesRow): AskSalesBook {
+  return {
+    period: book.period,
+    periodKey: book.periodKey,
+    startDate: book.startDate,
+    endDate: book.endDate,
+    timezone: book.timezone,
+    total: row.amount,
+    invoiceCount: row.invoiceCount,
+    rows: [row],
+    sort: "amount_desc",
+    restricted: book.restricted,
+    lastInvoiceDate: book.lastInvoiceDate,
+  };
 }
 
 export function isAskSalesFullyRestricted(scope?: TenantScope | null) {
@@ -195,45 +311,44 @@ export function shapeAskSalesBook(
   }
   const incomingTotal = input.total != null && Number.isFinite(Number(input.total)) ? money(input.total) : sum;
   const topN = opts && opts.topN != null ? opts.topN : askTopN(String((opts && opts.question) || ""));
-  let outRows = rows;
-  if (topN && rows.length > topN) {
-    const head = rows.slice(0, topN);
-    const rest = rows.slice(topN);
-    let otherAmt = 0;
-    let otherCount = 0;
+  // Peel existing Unassigned/Other before top-N. get_sales already shapes the
+  // book, then run.ts shaped it again: Other was treated as a named rep,
+  // sorted first (remainder is often the largest line), took a top-N slot,
+  // and the dropped named rep (e.g. CARTER, MIKE) was re-bucketed as a
+  // second Other — unsorted,  N+1 rows, wrong label.
+  const named: AskSalesRow[] = [];
+  let otherAmt = 0;
+  let otherCount = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (isOtherSalesmanLabel(rows[i].salesman)) {
+      otherAmt = roundMoney(otherAmt + rows[i].amount, 2);
+      otherCount += Number(rows[i].invoiceCount) || 0;
+      continue;
+    }
+    named.push(rows[i]);
+  }
+  named.sort(function (a, b) {
+    if (b.amount !== a.amount) return b.amount - a.amount;
+    const name = String(a.salesman).localeCompare(String(b.salesman));
+    if (name) return name;
+    return String(a.tenantTag || "").localeCompare(String(b.tenantTag || ""));
+  });
+  let namedSum = 0;
+  for (let i = 0; i < named.length; i++) namedSum = roundMoney(namedSum + named[i].amount, 2);
+  const leftover = roundMoney(incomingTotal - roundMoney(namedSum + otherAmt, 2), 2);
+  if (!scope && !restricted && leftover !== 0) otherAmt = roundMoney(otherAmt + leftover, 2);
+  let outRows = named;
+  if (topN && named.length > topN) {
+    const head = named.slice(0, topN);
+    const rest = named.slice(topN);
     for (let i = 0; i < rest.length; i++) {
       otherAmt = roundMoney(otherAmt + rest[i].amount, 2);
       otherCount += Number(rest[i].invoiceCount) || 0;
     }
-    const leftover = roundMoney(incomingTotal - sum, 2);
-    if (!scope && !restricted && leftover !== 0) otherAmt = roundMoney(otherAmt + leftover, 2);
-    if (otherAmt !== 0 || otherCount) {
-      head.push({
-        salesman: ASK_SALES_OTHER_LABEL,
-        slsmanCodes: [],
-        amount: otherAmt,
-        total: otherAmt,
-        sales: otherAmt,
-        invoiceCount: otherCount,
-        count: otherCount,
-      });
-    }
     outRows = head;
-  } else if (!scope && !restricted) {
-    const leftover = roundMoney(incomingTotal - sum, 2);
-    if (leftover !== 0) {
-      outRows = rows.concat([
-        {
-          salesman: ASK_SALES_OTHER_LABEL,
-          slsmanCodes: [],
-          amount: leftover,
-          total: leftover,
-          sales: leftover,
-          invoiceCount: 0,
-          count: 0,
-        },
-      ]);
-    }
+  }
+  if (otherAmt !== 0 || otherCount) {
+    outRows = outRows.concat([makeOtherRow(otherAmt, otherCount)]);
   }
 
   let total = 0;
@@ -303,6 +418,100 @@ export function renderAskSalesTable(book: AskSalesBook) {
     for (let i = 0; i < book.rows.length; i++) {
       const row = book.rows[i];
       lines.push("- " + rowLabel(row) + " " + formatMoneyExact(row.amount, "signed", "$0.00"));
+    }
+  }
+  return lines.join("\n");
+}
+
+function customerRowName(row: Record<string, unknown>) {
+  return str(row.name) || str(row.customer) || str(row.customerName) || str(row.cust) || "Unknown";
+}
+
+function customerRowAmount(row: Record<string, unknown>) {
+  if (row.sales != null && Number.isFinite(Number(row.sales))) return money(row.sales);
+  if (row.amount != null && Number.isFinite(Number(row.amount))) return money(row.amount);
+  if (row.total != null && Number.isFinite(Number(row.total))) return money(row.total);
+  return 0;
+}
+
+export function shapeAskCustomerBook(
+  input: {
+    customers?: unknown[] | null;
+    rows?: unknown[] | null;
+    total?: unknown;
+    period?: AskPeriod | string | null;
+    periodKey?: string;
+    periodLabel?: string;
+    startDate?: string;
+    endDate?: string;
+  },
+  opts?: { question?: string; topN?: number | null }
+): AskCustomerBook {
+  const period = input.period;
+  const periodObj = period && typeof period === "object" ? period : null;
+  const startDate = str(periodObj && periodObj.startDate) || str(input.startDate);
+  const endDate = str(periodObj && periodObj.endDate) || str(input.endDate);
+  const periodKey = (periodObj && periodObj.key) || str(input.periodKey) || "custom";
+  const periodLabel =
+    (periodObj && periodObj.label) ||
+    str(input.periodLabel) ||
+    (typeof period === "string" ? str(period) : "") ||
+    periodKey.toUpperCase();
+  const raw = Array.isArray(input.customers)
+    ? input.customers
+    : Array.isArray(input.rows)
+      ? input.rows
+      : [];
+  const rows: AskCustomerRow[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const src = (raw[i] && typeof raw[i] === "object" ? raw[i] : {}) as Record<string, unknown>;
+    const amount = customerRowAmount(src);
+    rows.push({
+      name: customerRowName(src),
+      amount: amount,
+      total: amount,
+      sales: amount,
+    });
+  }
+  rows.sort(function (a, b) {
+    if (b.amount !== a.amount) return b.amount - a.amount;
+    return String(a.name).localeCompare(String(b.name));
+  });
+  const topN = opts && opts.topN != null ? opts.topN : askTopN(String((opts && opts.question) || ""));
+  const outRows = topN && rows.length > topN ? rows.slice(0, topN) : rows;
+  let total = 0;
+  for (let i = 0; i < outRows.length; i++) total = roundMoney(total + outRows[i].amount, 2);
+  const incoming = input.total != null && Number.isFinite(Number(input.total)) ? money(input.total) : total;
+  return {
+    period: periodLabel,
+    periodKey: periodKey,
+    startDate: startDate,
+    endDate: endDate,
+    timezone: "America/New_York",
+    total: outRows.length === rows.length ? incoming : total,
+    rows: outRows,
+    sort: "amount_desc",
+  };
+}
+
+export function renderAskCustomerTable(book: AskCustomerBook) {
+  const range =
+    book.startDate && book.endDate && book.startDate === book.endDate
+      ? formatDateISO(book.startDate, book.startDate)
+      : formatDateISO(book.startDate, book.startDate) + "–" + formatDateISO(book.endDate, book.endDate);
+  const lines = [
+    book.period +
+      " total " +
+      formatMoneyExact(book.total, "signed", "$0.00") +
+      " (" +
+      range +
+      ", America/New_York).",
+  ];
+  if (book.rows.length) {
+    lines.push("By customer:");
+    for (let i = 0; i < book.rows.length; i++) {
+      const row = book.rows[i];
+      lines.push("- " + row.name + " " + formatMoneyExact(row.amount, "signed", "$0.00"));
     }
   }
   return lines.join("\n");
@@ -660,10 +869,25 @@ export function applyAskSalesFinalAnswer(
   scope?: TenantScope,
   extra?: { history?: unknown; leak?: AskHistoryLeak | null }
 ) {
+  if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
+  if (isAskTopCustomersQuestion(question)) {
+    const customerBook =
+      salesData && typeof salesData === "object"
+        ? shapeAskCustomerBook(salesData as { customers?: unknown[] | null }, { question: question })
+        : null;
+    if (customerBook && customerBook.rows.length) return renderAskCustomerTable(customerBook);
+    return "I do not have a complete answer from the dashboards.";
+  }
   const book =
     salesData && typeof salesData === "object"
       ? shapeAskSalesBook(salesData as { rows?: unknown[] | null }, { scope: scope, question: question })
       : null;
+  const named = namedRepFromQuestion(question);
+  if (named) {
+    const match = book ? matchAskSalesmanRow(book.rows, named) : null;
+    if (!match) return askNamedRepMissingMessage(named);
+    return renderAskSalesTable(bookForNamedRep(book as AskSalesBook, match));
+  }
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
   return guardAskSalesAnswer(modelAnswer, book, payloads || [], {
     question: question,

@@ -45,10 +45,16 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
-import { askPeriodLocked, isAskSalesBookQuestion, resolveAskPeriod } from "./period";
 import {
-  guardAskSalesAnswer,
-  renderAskSalesTable,
+  askPeriodLocked,
+  isAskByBranchQuestion,
+  isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
+  resolveAskPeriod,
+} from "./period";
+import {
+  ASK_SALES_BY_BRANCH_UNSUPPORTED,
+  applyAskSalesFinalAnswer,
   shapeAskSalesBook,
   type AskSalesBook,
 } from "./salesAnswer";
@@ -340,6 +346,16 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (!question) {
     return { ok: false, status: 400, error: "Ask a question first." };
   }
+  if (isAskByBranchQuestion(question)) {
+    return {
+      ok: true,
+      answer: ASK_SALES_BY_BRANCH_UNSUPPORTED,
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
   const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
   const crmScope = crmSurface
     ? await resolveSessionCrmScope({
@@ -353,6 +369,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const month = strOrAll(input.month);
   const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
   const salesBookQuestion = isAskSalesBookQuestion(question);
+  const topCustomersQuestion = isAskTopCustomersQuestion(question);
   const periodLine =
     "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
     period.label +
@@ -409,7 +426,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     periodKey: period.key,
     periodLabel: period.label,
     sortDesc: period.sortDesc,
-    periodLocked: askPeriodLocked(period, salesBookQuestion),
+    periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion),
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -473,6 +490,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const toolsCalled: string[] = [];
   const toolPayloads: unknown[] = [];
   let salesBook: AskSalesBook | null = null;
+  let customerData: unknown = null;
   let usedFallback = false;
 
   for (let i = 0; i < 8; i++) {
@@ -555,6 +573,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
             question: question,
           });
         }
+        if (name === "get_top_customers" && result.ok && result.data) {
+          customerData = result.data;
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -598,19 +619,41 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     }
   }
 
+  if (topCustomersQuestion && !customerData) {
+    const rawCustomers = await runAskTool("get_top_customers", ctx, {});
+    if (isAskToolAuthDenied(rawCustomers)) {
+      const status = rawCustomers.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawCustomers.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let customerResult = overlayDemo
+      ? applyDemoOverlay(rawCustomers, undefined, undefined, ctx.companyTag || null)
+      : rawCustomers;
+    if (overlayDemo) {
+      customerResult = Object.assign({}, customerResult, {
+        sources: overlayAskLinkList(customerResult.sources),
+        nextSteps: overlayAskLinkList(customerResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_top_customers") < 0) toolsCalled.push("get_top_customers");
+    sources = mergeAskSources(sources, customerResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, customerResult.nextSteps);
+    toolPayloads.push(customerResult.data != null ? customerResult.data : customerResult);
+    if (customerResult.ok && customerResult.data) customerData = customerResult.data;
+  }
+
   if (!answer) {
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
-  if (salesBookQuestion && salesBook) {
-    answer = renderAskSalesTable(salesBook);
-  } else {
-    answer = guardAskSalesAnswer(answer, salesBook, toolPayloads, {
-      question: question,
-      leak: selectedHistory.leak,
-      history: selectedHistory.raw,
-    }).answer;
-  }
+  const dataForAnswer = topCustomersQuestion ? customerData : salesBook;
+  answer = applyAskSalesFinalAnswer(question, answer, dataForAnswer, toolPayloads, ctx.tenantScope, {
+    leak: selectedHistory.leak,
+    history: selectedHistory.raw,
+  });
 
   let outAnswer = polishAskAnswer(answer);
   let outSources = sanitizeAskLinkList(sources.slice(0, 6));

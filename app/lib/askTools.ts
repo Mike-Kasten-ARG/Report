@@ -596,11 +596,23 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_top_customers",
-    description: "Top customers by sales $, GP$, or growth for the sidebar window.",
+    description:
+      "Top customers by sales $ for a server-resolved America/New_York range: today, MTD, YTD, last month, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, and per-customer rows. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getTopCustomers, scoped, "/api/top-customers");
+      const from = String(scoped.from || "").trim();
+      const to = String(scoped.to || "").trim();
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const askedN = askTopN(String(scoped.question || ""));
+      const limit = askedN ? Math.min(askedN, 25) : 12;
+      const extra: Record<string, string | undefined> = {};
+      if (askedN) extra.limit = String(limit);
+      if (from && to) {
+        extra.from = from;
+        extra.to = to;
+      }
+      const result = await callGet(getTopCustomers, scoped, "/api/top-customers", extra);
       if (!result.ok) return result;
       const d = result.data || {};
       const customers = Array.isArray(d.customers) ? d.customers : [];
@@ -610,12 +622,16 @@ const ASK_TOOLS: AskToolDef[] = [
         ok: true,
         data: {
           total: total,
-          customers: firstN(customers, 12),
+          customers: firstN(customers, limit),
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: from || undefined,
+          endDate: to || undefined,
         },
-        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers"), "customer sales $")],
+        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers", range), "customer sales $")],
         nextSteps: [
-          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers")),
-          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers", range)),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview", range)),
         ],
       };
     },

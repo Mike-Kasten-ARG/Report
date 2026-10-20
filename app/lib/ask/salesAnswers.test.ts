@@ -5,14 +5,23 @@ import { dashHref } from "../dashHref";
 import { roundMoney } from "../format/display";
 import { invoiceOverviewSalesFromHeaders } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
-import { resolveAskPeriod } from "./period";
 import {
+  isAskByBranchQuestion,
+  isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
+  resolveAskPeriod,
+} from "./period";
+import { suggestAskTools } from "../askEval";
+import {
+  ASK_SALES_BY_BRANCH_UNSUPPORTED,
   ASK_SALES_OTHER_LABEL,
   answerUsesOnlyToolGrounding,
   answerUsesOnlyToolMoney,
   applyAskSalesFinalAnswer,
+  askNamedRepMissingMessage,
   askSalesHrefRange,
   guardAskSalesAnswer,
+  renderAskCustomerTable,
   renderAskSalesTable,
   shapeAskSalesBook,
 } from "./salesAnswer";
@@ -203,7 +212,7 @@ test("Ask sales answers use temperature 0 and a server-side period", function ()
   const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
   assert.match(src, /temperature:\s*0/);
   assert.match(src, /resolveAskPeriod/);
-  assert.match(src, /renderAskSalesTable/);
+  assert.match(src, /applyAskSalesFinalAnswer/);
 });
 
 test("parity: ask today/MTD/YTD sales equal the Invoice Dashboard overview loader", function () {
@@ -460,6 +469,235 @@ test("Ask run drops untagged history for data answers and does not hard-lock eve
   const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
   assert.match(src, /selectAskHistory/);
   assert.match(src, /dataAnswer:\s*needsGrounding\(question\)/);
-  assert.match(src, /askPeriodLocked\(period,\s*salesBookQuestion\)/);
+  assert.match(src, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\)/);
   assert.doesNotMatch(src, /periodLocked:\s*true/);
+});
+
+function remainderRows(total: number, cap: number, prefix: string) {
+  const rows: Array<{ salesman: string; amount: number }> = [];
+  let left = roundMoney(total, 2);
+  let i = 0;
+  while (left > 0.009) {
+    const amt = roundMoney(Math.min(cap, left), 2);
+    rows.push({ salesman: prefix + " " + i, amount: amt });
+    left = roundMoney(left - amt, 2);
+    i += 1;
+  }
+  return rows;
+}
+
+function namedOnly(book: { rows: Array<{ salesman: string; amount: number }> }) {
+  return book.rows.filter(function (row) {
+    return row.salesman !== ASK_SALES_OTHER_LABEL;
+  });
+}
+
+function otherRows(book: { rows: Array<{ salesman: string; amount: number }> }) {
+  return book.rows.filter(function (row) {
+    return row.salesman === ASK_SALES_OTHER_LABEL;
+  });
+}
+
+test("Q23 top 5 salesmen YTD: double shape keeps exactly 5 named, one Other last, CARTER labeled", function () {
+  const carter = 971526.35;
+  const otherAmt = 7269724.58;
+  const rows = [
+    { salesman: "WHITE, TINA", amount: 5000000 },
+    { salesman: "RAINES, PAUL", amount: 4000000 },
+    { salesman: "LEE, PAT", amount: 3000000 },
+    { salesman: "SMITH, ANN", amount: 2000000 },
+    { salesman: "CARTER, MIKE", amount: carter },
+  ].concat(remainderRows(otherAmt, 400000, "TAIL"));
+  const question = "top 5 salesmen by sales YTD";
+  const first = shapeAskSalesBook({ rows: rows, periodLabel: "YTD", periodKey: "ytd", startDate: "2026-01-01", endDate: "2026-10-20" }, { question: question });
+  const second = shapeAskSalesBook(first, { question: question });
+  const names = namedOnly(second).map(function (row) {
+    return row.salesman;
+  });
+  assert.equal(names.length, 5);
+  assert.deepEqual(names, ["WHITE, TINA", "RAINES, PAUL", "LEE, PAT", "SMITH, ANN", "CARTER, MIKE"]);
+  assert.equal(otherRows(second).length, 1);
+  assert.equal(second.rows[second.rows.length - 1].salesman, ASK_SALES_OTHER_LABEL);
+  assert.equal(second.rows[0].salesman, "WHITE, TINA");
+  assert.equal(second.rows[second.rows.length - 1].amount, otherAmt);
+  for (let i = 1; i < namedOnly(second).length; i++) {
+    assert.ok(namedOnly(second)[i - 1].amount >= namedOnly(second)[i].amount);
+  }
+  assert.equal(second.total, sumRows(second.rows));
+});
+
+test("Q24 top 10 salesmen YTD: double shape sorts desc, exactly 10 named, one Other", function () {
+  const rows = [
+    { salesman: "R01", amount: 1000 },
+    { salesman: "R02", amount: 2000 },
+    { salesman: "R03", amount: 3000 },
+    { salesman: "R04", amount: 4000 },
+    { salesman: "R05", amount: 5000 },
+    { salesman: "R06", amount: 6000 },
+    { salesman: "R07", amount: 7000 },
+    { salesman: "R08", amount: 8000 },
+    { salesman: "R09", amount: 9000 },
+    { salesman: "R10", amount: 10000 },
+    { salesman: "R11", amount: 500 },
+    { salesman: "R12", amount: 3463189.16 },
+  ];
+  const question = "top 10 salesmen by sales YTD";
+  const first = shapeAskSalesBook({ rows: rows, periodLabel: "YTD", periodKey: "ytd", startDate: "2026-01-01", endDate: "2026-10-20" }, { question: question });
+  const second = shapeAskSalesBook(first, { question: question });
+  const names = namedOnly(second).map(function (row) {
+    return row.salesman;
+  });
+  assert.equal(names.length, 10);
+  assert.equal(names[0], "R12");
+  assert.equal(second.rows[0].salesman, "R12");
+  assert.equal(otherRows(second).length, 1);
+  assert.equal(second.rows[second.rows.length - 1].salesman, ASK_SALES_OTHER_LABEL);
+  assert.equal(names.indexOf("R11") < 0, true);
+  for (let i = 1; i < namedOnly(second).length; i++) {
+    assert.ok(namedOnly(second)[i - 1].amount >= namedOnly(second)[i].amount);
+  }
+  assert.equal(second.total, sumRows(second.rows));
+});
+
+test("Q27/Q28 top customers YTD/MTD route to the customer tool with a deterministic period table", function () {
+  assert.equal(isAskTopCustomersQuestion("top 10 customers ytd"), true);
+  assert.equal(isAskTopCustomersQuestion("top 10 customers mtd"), true);
+  assert.equal(isAskSalesBookQuestion("top 10 customers ytd"), false);
+  const ytd = resolveAskPeriod("top 10 customers ytd", {}, NOW);
+  const mtd = resolveAskPeriod("top 10 customers mtd", {}, NOW);
+  assert.equal(ytd.key, "ytd");
+  assert.equal(ytd.startDate, "2026-01-01");
+  assert.equal(mtd.key, "mtd");
+  assert.equal(mtd.startDate, "2026-10-01");
+  const ytdTools = suggestAskTools("top 10 customers ytd");
+  const mtdTools = suggestAskTools("top 10 customers mtd");
+  assert.equal(ytdTools.indexOf("get_top_customers") >= 0, true, ytdTools.join(","));
+  assert.equal(mtdTools.indexOf("get_top_customers") >= 0, true, mtdTools.join(","));
+  assert.equal(ytdTools.indexOf("get_sales") < 0, true);
+  assert.equal(mtdTools.indexOf("get_sales") < 0, true);
+  const data = {
+    periodLabel: "YTD",
+    periodKey: "ytd",
+    startDate: ytd.startDate,
+    endDate: ytd.endDate,
+    customers: [
+      { name: "Acme Lighting", sales: 400.25 },
+      { name: "Beta Paper", sales: 120.5 },
+      { name: "Gamma Mills", sales: 90 },
+    ],
+  };
+  const invented = "I do not have a complete answer from the dashboards.";
+  const answer = applyAskSalesFinalAnswer("top 10 customers ytd", invented, data, [data]);
+  const table = renderAskCustomerTable({
+    period: "YTD",
+    periodKey: "ytd",
+    startDate: ytd.startDate,
+    endDate: ytd.endDate,
+    timezone: "America/New_York",
+    total: 610.75,
+    rows: [
+      { name: "Acme Lighting", amount: 400.25, total: 400.25, sales: 400.25 },
+      { name: "Beta Paper", amount: 120.5, total: 120.5, sales: 120.5 },
+      { name: "Gamma Mills", amount: 90, total: 90, sales: 90 },
+    ],
+    sort: "amount_desc",
+  });
+  assert.equal(answer, table);
+  assert.match(answer, /By customer:/);
+  assert.doesNotMatch(answer, /By salesman:/);
+  assert.doesNotMatch(answer, /I do not have a complete answer/);
+  const src = readFileSync(new URL("../askTools.ts", import.meta.url), "utf8");
+  const start = src.indexOf('name: "get_top_customers"');
+  const next = src.indexOf('name: "get_top_products"', start);
+  const body = src.slice(start, next > start ? next : start + 4000);
+  assert.match(body, /extra\.from = from/);
+  assert.match(body, /extra\.to = to/);
+  const run = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
+  assert.match(run, /isAskTopCustomersQuestion/);
+  assert.match(run, /get_top_customers/);
+});
+
+test("Q31/Q34 sales by branch never returns the by-salesman list", function () {
+  assert.equal(isAskByBranchQuestion("sales by branch ytd"), true);
+  assert.equal(isAskByBranchQuestion("sales by branch mtd"), true);
+  assert.equal(isAskSalesBookQuestion("sales by branch ytd"), false);
+  const book = shapeAskSalesBook({
+    rows: [
+      { salesman: "Tina White", slsmanCodes: ["14"], amount: 1000 },
+      { salesman: "Paul Raines", slsmanCodes: ["18"], amount: 400 },
+    ],
+    periodLabel: "YTD",
+    periodKey: "ytd",
+    startDate: "2026-01-01",
+    endDate: "2026-10-20",
+  });
+  const ytd = applyAskSalesFinalAnswer("sales by branch ytd", renderAskSalesTable(book), book, [book]);
+  const mtd = applyAskSalesFinalAnswer("sales by branch mtd", renderAskSalesTable(book), book, [book]);
+  assert.equal(ytd, ASK_SALES_BY_BRANCH_UNSUPPORTED);
+  assert.equal(mtd, ASK_SALES_BY_BRANCH_UNSUPPORTED);
+  assert.doesNotMatch(ytd, /By salesman:/);
+  assert.doesNotMatch(mtd, /Tina White/);
+  const run = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
+  assert.match(run, /isAskByBranchQuestion/);
+  assert.match(run, /ASK_SALES_BY_BRANCH_UNSUPPORTED/);
+});
+
+test("Q35-Q37 named rep returns that row only, or not-in-tenant with no other figures", function () {
+  const book = shapeAskSalesBook({
+    rows: [
+      { salesman: "Tina White", slsmanCodes: ["14"], amount: 1000.01 },
+      { salesman: "Paul Raines", slsmanCodes: ["18"], amount: 400.25 },
+      { salesman: "Ann Smith", slsmanCodes: ["22"], amount: 50 },
+    ],
+    periodLabel: "YTD",
+    periodKey: "ytd",
+    startDate: "2026-01-01",
+    endDate: "2026-10-20",
+  });
+  const tina = applyAskSalesFinalAnswer("sales for tina white YTD", renderAskSalesTable(book), book, [book]);
+  assert.match(tina, /Tina White \$1,000\.01/);
+  assert.match(tina, /total \$1,000\.01/);
+  assert.doesNotMatch(tina, /Paul Raines/);
+  assert.doesNotMatch(tina, /Ann Smith/);
+  const paul = applyAskSalesFinalAnswer("sales for paul raines this month", renderAskSalesTable(book), book, [book]);
+  assert.match(paul, /Paul Raines \$400\.25/);
+  assert.match(paul, /total \$400\.25/);
+  assert.doesNotMatch(paul, /Tina White/);
+  const missing = applyAskSalesFinalAnswer(
+    "how much did mark fields sell last month",
+    renderAskSalesTable(book),
+    book,
+    [book]
+  );
+  assert.equal(missing, askNamedRepMissingMessage("mark fields"));
+  assert.equal(missing, "Mark Fields is not a rep in this tenant.");
+  assert.doesNotMatch(missing, /\$/);
+  assert.doesNotMatch(missing, /Tina White/);
+  assert.doesNotMatch(missing, /Paul Raines/);
+});
+
+test("Q53 sales on an explicit single date uses the deterministic table", function () {
+  assert.equal(isAskSalesBookQuestion("what were sales on 2026-10-16"), true);
+  const period = resolveAskPeriod("what were sales on 2026-10-16", {}, NOW);
+  assert.equal(period.startDate, "2026-10-16");
+  assert.equal(period.endDate, "2026-10-16");
+  const book = shapeAskSalesBook({
+    rows: [
+      { salesman: "Tina White", slsmanCodes: ["14"], amount: 20000.23 },
+      { salesman: "Paul Raines", slsmanCodes: ["18"], amount: 8637 },
+    ],
+    total: 28637.23,
+    periodLabel: period.label,
+    periodKey: period.key,
+    startDate: period.startDate,
+    endDate: period.endDate,
+  });
+  assert.equal(book.total, 28637.23);
+  const table = renderAskSalesTable(book);
+  const invented = "Sales on 2026-10-16 were about twenty-eight thousand dollars.";
+  const answer = applyAskSalesFinalAnswer("what were sales on 2026-10-16", invented, book, [book]);
+  assert.equal(answer, table);
+  assert.match(answer, /\$28,637\.23/);
+  assert.match(answer, /By salesman:/);
+  assert.doesNotMatch(answer, /twenty-eight thousand/);
 });

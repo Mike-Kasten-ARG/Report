@@ -1,4 +1,4 @@
-import { isAskSalesBookQuestion } from "./ask/period";
+import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
 
 export type AskEvalCase = {
   id: string;
@@ -247,7 +247,7 @@ export function suggestAskTools(question: string): string[] {
   if (/freight eater|freight cost|under-?recover|freight (eating|gp)|gp (by |from )?freight/.test(q)) {
     addTool(hits, "get_invoice_freight");
   }
-  if (/\btop customers?\b/.test(q)) addTool(hits, "get_top_customers");
+  if (isAskTopCustomersQuestion(q)) addTool(hits, "get_top_customers");
   if (/\b(?:vs|versus|against)\s+budget\b|\bsales\s+vs\s+budget\b/.test(q)) {
     addTool(hits, "get_gl_overview");
   }

@@ -3,8 +3,11 @@ import { test } from "node:test";
 import { suggestAskTools } from "../askEval";
 import {
   askPeriodLocked,
+  isAskByBranchQuestion,
   isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
   mondayOnOrBefore,
+  namedRepFromQuestion,
   rangeFromYearMonth,
   resolveAskPeriod,
   wantsHighestSales,
@@ -192,6 +195,22 @@ test("sales book routing is total/by-rep only; why-down, top customers, and budg
   assert.equal(budget.indexOf("get_sales") < 0, true, budget.join(","));
   assert.equal(isAskSalesBookQuestion("sales by salesman"), true);
   assert.equal(isAskSalesBookQuestion("YTD sales"), true);
+  assert.equal(isAskTopCustomersQuestion("top 10 customers ytd"), true);
+  assert.equal(isAskTopCustomersQuestion("top 10 customers mtd"), true);
+  assert.equal(isAskSalesBookQuestion("top 10 customers ytd"), false);
+  assert.equal(isAskSalesBookQuestion("top 10 customers mtd"), false);
+  const topYtd = suggestAskTools("top 10 customers ytd");
+  assert.equal(topYtd.indexOf("get_top_customers") >= 0, true, topYtd.join(","));
+  assert.equal(topYtd.indexOf("get_sales") < 0, true, topYtd.join(","));
+  assert.equal(isAskByBranchQuestion("sales by branch ytd"), true);
+  assert.equal(isAskSalesBookQuestion("sales by branch ytd"), false);
+  assert.equal(isAskSalesBookQuestion("sales by branch mtd"), false);
+  assert.equal(suggestAskTools("sales by branch ytd").indexOf("get_sales") < 0, true);
+  assert.equal(isAskSalesBookQuestion("what were sales on 2026-10-16"), true);
+  assert.equal(namedRepFromQuestion("sales for tina white YTD"), "tina white");
+  assert.equal(namedRepFromQuestion("sales for paul raines this month"), "paul raines");
+  assert.equal(namedRepFromQuestion("how much did mark fields sell last month"), "mark fields");
+  assert.equal(namedRepFromQuestion("sales for March 2026"), null);
 });
 
 test("US dates and YTD through today resolve; unrecognized stays labeled Assumed YTD", function () {
