@@ -186,7 +186,7 @@ function looksLikePersonName(raw: string) {
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i].replace(/[.,]+$/g, "");
     if (!tok || MONTH_NAME_TOKEN.test(tok) || NAMED_REP_STOP[tok.toLowerCase()]) return false;
-    if (!/^[a-z][a-z.'-]*$/i.test(tok)) return false;
+    if (!/^[a-z][a-z.\x27-]*$/i.test(tok)) return false;
   }
   return true;
 }
@@ -196,9 +196,9 @@ export function namedRepFromQuestion(question: string): string | null {
   const q = String(question || "").trim();
   if (!q) return null;
   const patterns = [
-    /\bsales for\s+([a-z][a-z.'-]+(?:\s+[a-z][a-z.'-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
-    /\bhow much did\s+([a-z][a-z.'-]+(?:\s+[a-z][a-z.'-]+)+)\s+sell\b/i,
-    /^([a-z][a-z.'-]+\s+[a-z][a-z.'-]+)\s+sales\b/i,
+    /\bsales for\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+?)(?=\s+(?:ytd|mtd|qtd|today|yesterday|yday|this|last|on\b|from\b|in\b)|$)/i,
+    /\bhow much did\s+([a-z][a-z.\x27-]+(?:\s+[a-z][a-z.\x27-]+)+)\s+sell\b/i,
+    /^([a-z][a-z.\x27-]+\s+[a-z][a-z.\x27-]+)\s+sales\b/i,
   ];
   for (let i = 0; i < patterns.length; i++) {
     const m = q.match(patterns[i]);
