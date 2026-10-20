@@ -8,6 +8,7 @@ import { formatDateISO, formatMoneyExact, roundMoney } from "../format/display";
 import { overviewTenantInScope } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
+import { calendarIsoDay } from "../years";
 import { askTopN, isAskSalesBookQuestion, type AskPeriod } from "./period";
 
 export const ASK_SALES_OTHER_LABEL = "Unassigned/Other";
@@ -132,7 +133,7 @@ export function shapeAskSalesBook(
     periodLabel?: string;
     startDate?: string;
     endDate?: string;
-    lastInvoiceDate?: string | null;
+    lastInvoiceDate?: unknown;
   },
   opts?: {
     scope?: TenantScope | null;
@@ -242,7 +243,7 @@ export function shapeAskSalesBook(
     tiedCount += Number(outRows[i].invoiceCount) || 0;
   }
 
-  const lastInvoiceDate = str(input.lastInvoiceDate) || null;
+  const lastInvoiceDate = calendarIsoDay(input.lastInvoiceDate);
   return {
     period: periodLabel,
     periodKey: periodKey,

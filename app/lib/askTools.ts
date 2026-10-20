@@ -527,7 +527,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_sales",
     description:
-      "Sales $ by salesman (net of credits; SP skip invoices excluded) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
+      "Sales $ by salesman (net of credits) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);

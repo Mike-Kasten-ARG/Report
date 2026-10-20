@@ -13,6 +13,7 @@ import {
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "./scope-sql";
 import { sliceScopeToSingleTenant, salesmanUiFromTenantScope, type TenantScope } from "./tenant-scope";
 import { roundMoney } from "./format/display";
+import { calendarIsoDay } from "./years";
 
 export {
   invoiceOverviewSalesFromHeaders,
@@ -132,7 +133,7 @@ async function loadOneTenantSales(
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `;
-  const lastRaw = lastRows && lastRows[0] && lastRows[0].last_invoice != null ? String(lastRows[0].last_invoice).slice(0, 10) : "";
+  const lastRaw = lastRows && lastRows[0] ? calendarIsoDay(lastRows[0].last_invoice) : null;
   return {
     startDate: startDate,
     endDate: endDate,
@@ -140,7 +141,7 @@ async function loadOneTenantSales(
     invoiceCount: invoiceCount,
     rows: rows,
     tenantTag: scope.primary.tag,
-    lastInvoiceDate: lastRaw || null,
+    lastInvoiceDate: lastRaw,
   };
 }
 

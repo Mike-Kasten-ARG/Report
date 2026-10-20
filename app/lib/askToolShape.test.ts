@@ -120,4 +120,5 @@ test("get_sales loads one salesman aggregation and shapes a tied book", function
   assert.doesNotMatch(body, /callGet\(getSales/);
   assert.doesNotMatch(body, /\/api\/sales/);
   assert.doesNotMatch(body, /LIMIT 20/);
+  assert.doesNotMatch(body, /SP skip invoices excluded/);
 });

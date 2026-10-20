@@ -289,6 +289,26 @@ test("st_cpg CPG-only never sees SUP Mark Fields for today/MTD/YTD", function ()
   }
 });
 
+test("a Date last invoice for 2026-10-16 prints YYYY-MM-DD in the $0-today answer", function () {
+  const book = shapeAskSalesBook({
+    rows: [],
+    total: 0,
+    periodLabel: "Today",
+    periodKey: "today",
+    startDate: "2026-10-20",
+    endDate: "2026-10-20",
+    lastInvoiceDate: new Date("2026-10-16"),
+  });
+  assert.equal(book.lastInvoiceDate, "2026-10-16");
+  const table = renderAskSalesTable(book);
+  assert.match(table, /\$0\.00/);
+  assert.match(table, /Last invoice in this book: 2026-10-16/);
+  assert.doesNotMatch(table, /Fri Oct/);
+  const loadSrc = readFileSync(new URL("../invoiceOverviewLoad.ts", import.meta.url), "utf8");
+  assert.match(loadSrc, /calendarIsoDay\(lastRows\[0\]\.last_invoice\)/);
+  assert.doesNotMatch(loadSrc, /String\(lastRows\[0\]\.last_invoice\)\.slice\(0,\s*10\)/);
+});
+
 test("today with no invoices is $0.00 and states the last invoice date", function () {
   const cpg = scope("single", ["cpg"]);
   const today = resolveAskPeriod("sales today", {}, NOW);
