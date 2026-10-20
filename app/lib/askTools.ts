@@ -70,6 +70,10 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
+import { askTopN, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
+import { askSalesHrefRange, shapeAskSalesBook } from "./ask/salesAnswer";
+import { getSql } from "./db";
+import { loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
 import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
@@ -112,6 +116,12 @@ export type AskContext = {
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
   hasGlAccess?: boolean;
+  from?: string;
+  to?: string;
+  periodKey?: AskPeriodKey | string;
+  periodLabel?: string;
+  sortDesc?: boolean;
+  periodLocked?: boolean;
 };
 
 export type AskToolDef = {
@@ -192,13 +202,14 @@ export function askSalesmanParam(ctx: AskContext): string | undefined {
 }
 
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
+  const locked = !!ctx.periodLocked;
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
     tenantScope: ctx.tenantScope,
     tenantId: ctx.tenantId,
-    year: overrideFilter(ctx.year, args.year),
-    month: overrideFilter(ctx.month, args.month),
+    year: locked ? ctx.year : overrideFilter(ctx.year, args.year),
+    month: locked ? ctx.month : overrideFilter(ctx.month, args.month),
     salesman: scopedSalesmanFilterValue(
       overrideFilter(ctx.salesman, args.salesman),
       ctx.tenantScope ? querySalesmanScope(ctx.tenantScope) : ctx.salesmanScope
@@ -215,6 +226,13 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     question: ctx.question,
     whyDownContext: ctx.whyDownContext,
     salesmanScope: ctx.salesmanScope,
+    hasGlAccess: ctx.hasGlAccess,
+    from: ctx.from,
+    to: ctx.to,
+    periodKey: ctx.periodKey,
+    periodLabel: ctx.periodLabel,
+    sortDesc: ctx.sortDesc,
+    periodLocked: ctx.periodLocked,
   };
 }
 
@@ -272,9 +290,16 @@ function askSearchParams(
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
-  const year = defaultAskYear(ctx.year);
-  if (year) params.set("year", year);
-  if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  if (extraFrom && extraTo) {
+    params.set("from", String(extraFrom).trim());
+    params.set("to", String(extraTo).trim());
+  } else {
+    const year = defaultAskYear(ctx.year);
+    if (year) params.set("year", year);
+    if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  }
   const salesman = opts && opts.omitSalesman ? "" : askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
@@ -304,11 +329,14 @@ function askRequest(ctx: AskContext, path: string, extra?: Record<string, string
 }
 
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  const useRange = !!(extraFrom && extraTo);
   return dashHref(
     path,
     {
-      year: defaultAskYear(ctx.year),
-      month: ctx.month,
+      year: useRange ? "" : defaultAskYear(ctx.year),
+      month: useRange ? "" : ctx.month,
       salesman: askSalesmanParam(ctx),
       branch: ctx.branch,
       productLine: ctx.productLine,
@@ -497,35 +525,80 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_sales",
-    description: "Sales $ / invoice count / average by salesman for the sidebar window.",
+    description:
+      "Sales $ by salesman for a server-resolved date range (today, yesterday, MTD, QTD, YTD, last month, or explicit from/to in America/New_York). Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, and per-rep rows that sum to the total (Unassigned/Other if needed). Rows are sorted by amount descending. Restricted reps see only their own book.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getSales, scoped, "/api/sales");
-      if (!result.ok) return result;
-      const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
-      const rows = Array.isArray(result.data) ? result.data : [];
-      const kpiData = kpis.ok && kpis.data ? kpis.data : null;
-      if (!kpis.ok || !kpiData || kpiData.totalRevenue == null) {
+      const fallbackRange = rangeFromYearMonth(scoped.year, scoped.month === "all" ? "" : scoped.month);
+      const from = String(scoped.from || "").trim() || fallbackRange.startDate;
+      const to = String(scoped.to || "").trim() || fallbackRange.endDate;
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const overviewHref = href(scoped, "/invoice-dash/overview", range);
+      if (!scoped.tenantScope) {
+        const extra = range;
+        const result = await callGet(getSales, scoped, "/api/sales", extra);
+        if (!result.ok) return result;
+        const rows = Array.isArray(result.data) ? result.data : [];
+        const book = shapeAskSalesBook(
+          {
+            rows: rows,
+            periodKey: scoped.periodKey,
+            periodLabel: scoped.periodLabel,
+            startDate: scoped.from,
+            endDate: scoped.to,
+          },
+          {
+            scope: scoped.tenantScope,
+            sortDesc: scoped.sortDesc !== false,
+            topN: askTopN(String(scoped.question || "")),
+            question: scoped.question,
+          }
+        );
         return {
-          ok: false,
-          error: (kpis && kpis.error) || "Sales total unavailable",
-          data: { rows: rows, partial: true },
+          ok: true,
+          data: book,
+          sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
+          nextSteps: [
+            step("Open Invoice Overview", overviewHref),
+            step("Top customers", href(scoped, "/invoice-dash/top-customers", range)),
+          ],
         };
       }
-      const total = Number(kpiData.totalRevenue) || 0;
-      const count = kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : 0;
+      const loaded = await loadInvoiceOverviewSales({
+        sql: getSql() as any,
+        scope: scoped.tenantScope,
+        startDate: from,
+        endDate: to,
+        salesman: scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null,
+        branch: scoped.branch && scoped.branch !== "all" ? scoped.branch : null,
+        productLine: scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null,
+        priceGroup: scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null,
+      });
+      const book = shapeAskSalesBook(
+        {
+          rows: loaded.rows,
+          total: loaded.total,
+          invoiceCount: loaded.invoiceCount,
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: loaded.startDate || scoped.from,
+          endDate: loaded.endDate || scoped.to,
+        },
+        {
+          scope: scoped.tenantScope,
+          sortDesc: scoped.sortDesc !== false,
+          topN: askTopN(String(scoped.question || "")),
+          question: scoped.question,
+        }
+      );
       return {
         ok: true,
-        data: {
-          total: total,
-          invoiceCount: count,
-          rows: rows,
-        },
-        sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
+        data: book,
+        sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
         nextSteps: [
-          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
-          step("Top customers", href(scoped, "/invoice-dash/top-customers")),
+          step("Open Invoice Overview", overviewHref),
+          step("Top customers", href(scoped, "/invoice-dash/top-customers", range)),
         ],
       };
     },

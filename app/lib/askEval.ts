@@ -1,3 +1,5 @@
+import { isAskSalesBookQuestion } from "./ask/period";
+
 export type AskEvalCase = {
   id: string;
   question: string;
@@ -246,6 +248,7 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_invoice_freight");
   }
   if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
+  if (isAskSalesBookQuestion(question)) addTool(hits, "get_sales");
 
   if (/this customer|customer 360|this account/.test(q)) {
     addTool(hits, "get_customer_360");

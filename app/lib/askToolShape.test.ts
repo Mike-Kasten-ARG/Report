@@ -106,12 +106,12 @@ test("sales scorecard GP% is GP / sales from metric sums", function () {
   assert.equal(shaped.rows[0].gpPct, 24.5);
 });
 
-test("get_sales does not silently sum LIMIT 20 rows when kpis is unavailable", function () {
+test("get_sales loads one salesman aggregation and shapes a tied book", function () {
   const src = readFileSync(new URL("./askTools.ts", import.meta.url), "utf8");
   const start = src.indexOf('name: "get_sales"');
   const next = src.indexOf("name: \"get_top_customers\"", start);
-  const body = src.slice(start, next > start ? next : start + 1800);
-  assert.match(body, /Sales total unavailable/);
-  assert.match(body, /partial: true/);
+  const body = src.slice(start, next > start ? next : start + 2800);
+  assert.match(body, /loadInvoiceOverviewSales/);
+  assert.match(body, /shapeAskSalesBook/);
   assert.doesNotMatch(body, /fallbackTotal/);
 });

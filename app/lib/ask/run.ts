@@ -44,6 +44,13 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
+import { isAskSalesBookQuestion, resolveAskPeriod } from "./period";
+import {
+  guardAskSalesAnswer,
+  renderAskSalesTable,
+  shapeAskSalesBook,
+  type AskSalesBook,
+} from "./salesAnswer";
 import { defaultAskYear } from "../years";
 
 export type AskChatMsg = { role: "user" | "assistant"; content: string };
@@ -100,6 +107,8 @@ function parseArgs(raw: string) {
   }
 }
 
+export { applyAskSalesFinalAnswer } from "./salesAnswer";
+
 export function openaiAskConfig(request: Request) {
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
   const directKey = process.env.OPENAI_API_KEY || process.env.OPENAI_KEY || "";
@@ -127,7 +136,8 @@ function systemPrompt(
   priceGroup?: string,
   product?: string,
   surface?: string,
-  demoMode?: boolean
+  demoMode?: boolean,
+  periodLine?: string
 ) {
   if (isCrmAskSurface(surface)) {
     return crmAskSystemPrompt({ account: customer, predict: predictMode });
@@ -189,8 +199,8 @@ function systemPrompt(
   return `You are Mike, the Ask Mike BI analyst for the signed-in tenant.
 
 Rules:
-- Every number must come from a tool result. Never invent, estimate, round-up from memory, or reuse figures from chat history unless a tool just returned them.
-- Cite the metric name and the window from the tool JSON (MTD, YTD, LYTD, LMTD, or as-of date).
+- Every number must come from a tool result. Never invent, estimate, re-add, round, or reuse figures from chat history unless a tool just returned them. Copy currency strings verbatim.
+- Cite the metric name and the window from the tool JSON (today, yesterday, MTD, QTD, YTD, last month, or the startDate/endDate pair). Do not pass year/month to override a resolved period.
 - Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
 - When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
@@ -206,6 +216,7 @@ Rules:
 - Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${shownSalesman || "all"}, branch=${branch || "all"}, productLine=${shownProductLine || "all"}, priceGroup=${shownPriceGroup || "all"}.
+${periodLine || ""}
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
@@ -352,6 +363,15 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
+  const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
+  const periodLine =
+    "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
+    period.label +
+    " " +
+    period.startDate +
+    " to " +
+    period.endDate +
+    ".";
   const salesmanScope = input.salesmanScope;
   const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();
   const salesman =
@@ -390,6 +410,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
     salesmanScope: salesmanScope,
     hasGlAccess: input.hasGlAccess,
+    from: period.startDate,
+    to: period.endDate,
+    periodKey: period.key,
+    periodLabel: period.label,
+    sortDesc: period.sortDesc,
+    periodLocked: true,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -409,7 +435,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         priceGroup,
         product,
         surface,
-        overlayDemo
+        overlayDemo,
+        periodLine
       ),
     },
     ...history.map(function (m) {
@@ -450,7 +477,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
   const toolsCalled: string[] = [];
+  const toolPayloads: unknown[] = [];
+  let salesBook: AskSalesBook | null = null;
   let usedFallback = false;
+  const salesBookQuestion = isAskSalesBookQuestion(question);
 
   for (let i = 0; i < 8; i++) {
     const res = await fetch(url, {
@@ -461,7 +491,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       },
       body: JSON.stringify({
         model: model,
-        temperature: 0.1,
+        temperature: 0,
+        seed: 0,
         messages: messages,
         tools: tools,
       }),
@@ -523,6 +554,14 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         }
         sources = mergeAskSources(sources, result.sources);
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
+        toolPayloads.push(result.data != null ? result.data : result);
+        if (name === "get_sales" && result.ok && result.data) {
+          salesBook = shapeAskSalesBook(result.data, {
+            scope: ctx.tenantScope,
+            sortDesc: period.sortDesc,
+            question: question,
+          });
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -536,9 +575,44 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     break;
   }
 
+  if (salesBookQuestion && !salesBook) {
+    const rawSales = await runAskTool("get_sales", ctx, {});
+    if (isAskToolAuthDenied(rawSales)) {
+      const status = rawSales.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawSales.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let salesResult = overlayDemo ? applyDemoOverlay(rawSales, undefined, undefined, ctx.companyTag || null) : rawSales;
+    if (overlayDemo) {
+      salesResult = Object.assign({}, salesResult, {
+        sources: overlayAskLinkList(salesResult.sources),
+        nextSteps: overlayAskLinkList(salesResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_sales") < 0) toolsCalled.push("get_sales");
+    sources = mergeAskSources(sources, salesResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, salesResult.nextSteps);
+    toolPayloads.push(salesResult.data != null ? salesResult.data : salesResult);
+    if (salesResult.ok && salesResult.data) {
+      salesBook = shapeAskSalesBook(salesResult.data, {
+        scope: ctx.tenantScope,
+        sortDesc: period.sortDesc,
+        question: question,
+      });
+    }
+  }
+
   if (!answer) {
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
+  }
+  if (salesBookQuestion && salesBook) {
+    answer = renderAskSalesTable(salesBook);
+  } else {
+    answer = guardAskSalesAnswer(answer, salesBook, toolPayloads).answer;
   }
 
   let outAnswer = polishAskAnswer(answer);
