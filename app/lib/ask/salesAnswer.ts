@@ -113,7 +113,7 @@ function rowAllowed(row: AskSalesRow, scope?: TenantScope | null) {
 
 export function shapeAskSalesBook(
   input: {
-    rows?: AskSalesRowInput[] | null;
+    rows?: unknown[] | null;
     total?: unknown;
     invoiceCount?: unknown;
     period?: AskPeriod | string | null;
@@ -144,7 +144,7 @@ export function shapeAskSalesBook(
   const raw = Array.isArray(input.rows) ? input.rows : [];
   const rows: AskSalesRow[] = [];
   for (let i = 0; i < raw.length; i++) {
-    const src = raw[i] || {};
+    const src = (raw[i] && typeof raw[i] === "object" ? raw[i] : {}) as AskSalesRowInput;
     const amount = rowAmount(src);
     const invoiceCount = Number(src.invoiceCount != null ? src.invoiceCount : src.count) || 0;
     const next: AskSalesRow = {
@@ -402,7 +402,7 @@ export function applyAskSalesFinalAnswer(
 ) {
   const book =
     salesData && typeof salesData === "object"
-      ? shapeAskSalesBook(salesData as { rows?: unknown[] }, { scope: scope, question: question })
+      ? shapeAskSalesBook(salesData as { rows?: unknown[] | null }, { scope: scope, question: question })
       : null;
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
   return guardAskSalesAnswer(modelAnswer, book, payloads || []).answer;

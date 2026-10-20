@@ -237,4 +237,9 @@ test("parity: ask today/MTD/YTD sales equal the Invoice Dashboard overview loade
   assert.match(href, /from=2026-10-20/);
   assert.match(href, /to=2026-10-20/);
   assert.doesNotMatch(href, /year=2026/);
+  const hook = readFileSync(new URL("../useInvoiceQuery.ts", import.meta.url), "utf8");
+  assert.match(hook, /searchParams.get\("from"\)/);
+  assert.match(hook, /searchParams.get\("to"\)/);
+  assert.match(hook, /params.set\("from", from\)/);
+  assert.match(hook, /params.set\("to", to\)/);
 });
