@@ -617,8 +617,8 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           </aside>
         ) : null}
 
-        <div className="min-w-0 overflow-x-hidden rounded-lg bg-[#2a241c] border border-m-border px-3 py-6 min-h-[70vh]">
-          <ReportCanvas pages={pages} scale={1} loading={resolving} />
+        <div className="w-full min-w-0 max-w-full overflow-hidden rounded-lg bg-[#2a241c] border border-m-border px-3 py-4 min-h-[70vh]">
+          <ReportCanvas pages={pages} fit loading={resolving} />
         </div>
 
         {canEdit ? (

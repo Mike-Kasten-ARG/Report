@@ -76,10 +76,7 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/executive-overview",
     pathPrefixes: ["/executive-overview"],
     apiPrefixes: ["/api/executive-overview"],
-    subtabs: [
-      { name: "Morning Brief", path: "/executive-overview" },
-      { name: "Custom Brief", path: "/executive-overview/custom" },
-    ],
+    subtabs: [{ name: "Custom Brief", path: "/executive-overview/custom" }],
   },
   {
     id: "invoice-dash",
@@ -340,6 +337,24 @@ export const GRANTABLE_TAB_IDS: string[] = GRANTABLE_TABS.map(function (tab) {
 const GRANTABLE_ID_SET: Record<string, boolean> = {};
 for (let i = 0; i < GRANTABLE_TAB_IDS.length; i++) {
   GRANTABLE_ID_SET[GRANTABLE_TAB_IDS[i]] = true;
+}
+
+/** Drop a child that repeats the parent name or the parent destination. */
+export function uniqueNavSubtabs(section: {
+  name: string;
+  href?: string;
+  path?: string;
+  subtabs: NavSubtab[];
+}): NavSubtab[] {
+  const parentPath = section.href || section.path || "";
+  const out: NavSubtab[] = [];
+  for (let i = 0; i < section.subtabs.length; i++) {
+    const tab = section.subtabs[i];
+    if (tab.name === section.name) continue;
+    if (parentPath && tab.path === parentPath) continue;
+    out.push(tab);
+  }
+  return out;
 }
 
 export function isGrantableTabId(value: string): boolean {

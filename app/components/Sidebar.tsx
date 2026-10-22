@@ -55,6 +55,7 @@ import {
   NAV_SECTIONS,
   tabAccessFromUser,
   tabIdForPagePath,
+  uniqueNavSubtabs,
 } from "../lib/nav/tabs";
 import {
   GROUP_DEFAULT_REPORT_API_PATH,
@@ -553,12 +554,17 @@ export default function Sidebar() {
             {groupOpen || !showLabels
               ? bucket.sections.map(function (dash) {
                   const sectionOpen = searching || expanded === dash.name;
-                  const subtabs = searching
+                  const matched = searching
                     ? matchingNavSubtabs(
                         { name: navSectionSearchName(dash), subtabs: dash.subtabs },
                         navQuery
                       )
                     : dash.subtabs;
+                  const subtabs = uniqueNavSubtabs({
+                    name: dash.name,
+                    href: dash.href,
+                    subtabs: matched,
+                  });
                   return (
                   <div key={dash.id} className="mb-0.5">
                     {dash.path && !dash.subtabs.length ? (

@@ -30,6 +30,7 @@ export default function EntityChooser({
   const { enabled: demoMode } = useDemoMode();
   const [q, setQ] = useState("");
   const [hi, setHi] = useState(0);
+  const [browsing, setBrowsing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const needle = q.trim().toLowerCase();
 
@@ -72,72 +73,95 @@ export default function EntityChooser({
     setHi(0);
   }, [needle]);
 
+  useEffect(() => {
+    if (value) {
+      setBrowsing(false);
+      setQ("");
+    }
+  }, [value]);
+
   function pick(id: string) {
     onChange(id);
     setQ("");
+    setBrowsing(false);
     if (inputRef.current) inputRef.current.blur();
   }
+
+  const collapsed = !!selected && !browsing;
 
   return (
     <div className="w-full max-w-xl">
       <label className="block text-[11px] uppercase tracking-wider text-m-text-muted mb-1.5 font-medium">{label}</label>
-      <input
-        ref={inputRef}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            if (!shown.length) return;
-            setHi(active < shown.length - 1 ? active + 1 : 0);
-            return;
-          }
-          if (e.key === "ArrowUp") {
-            e.preventDefault();
-            if (!shown.length) return;
-            setHi(active > 0 ? active - 1 : shown.length - 1);
-            return;
-          }
-          if (e.key === "Enter") {
-            e.preventDefault();
-            if (active >= 0 && shown[active]) pick(shown[active].id);
-          }
-        }}
-        placeholder={placeholder}
-        className="ui-input"
-        aria-label={placeholder}
-      />
-      {selected ? (
-        <p className="text-xs text-m-text-muted mt-1">
-          Selected {selected.name}
-          {selected.sub ? <span className="text-m-text-muted"> · {selected.sub}</span> : null}
-        </p>
+      {collapsed && selected ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-m-border bg-m-card px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-white">{selected.name}</p>
+            {selected.sub ? <p className="truncate text-xs text-m-text-muted">{selected.sub}</p> : null}
+          </div>
+          <button
+            type="button"
+            className="shrink-0 min-h-9 rounded-lg border border-m-border px-2.5 text-xs font-medium text-white hover:border-m-accent/70"
+            onClick={function () {
+              setBrowsing(true);
+            }}
+          >
+            Change
+          </button>
+        </div>
       ) : (
-        <p className="text-xs text-m-text-muted mt-1">{noneLabel}</p>
+        <>
+          <input
+            ref={inputRef}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                if (!shown.length) return;
+                setHi(active < shown.length - 1 ? active + 1 : 0);
+                return;
+              }
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                if (!shown.length) return;
+                setHi(active > 0 ? active - 1 : shown.length - 1);
+                return;
+              }
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (active >= 0 && shown[active]) pick(shown[active].id);
+              }
+            }}
+            placeholder={placeholder}
+            className="ui-input"
+            aria-label={placeholder}
+          />
+          <p className="text-xs text-m-text-muted mt-1">{selected ? "Choose a different " + label.toLowerCase() : noneLabel}</p>
+          <ul className="mt-2 max-h-48 overflow-auto rounded-xl border border-m-border bg-m-card">
+            {shown.map(function (row, idx) {
+              const isSel = row.id === value;
+              const highlighted = idx === active;
+              return (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setHi(idx)}
+                    onClick={() => pick(row.id)}
+                    className={
+                      "w-full min-h-11 text-left px-3 py-2.5 text-sm flex items-center justify-between gap-2 " +
+                      (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
+                    }
+                  >
+                    <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{row.name}</span>
+                    {row.sub ? <span className="text-xs text-m-text-muted shrink-0">{row.sub}</span> : null}
+                  </button>
+                </li>
+              );
+            })}
+            {!shown.length ? <li className="px-3 py-2 text-xs text-m-text-muted">{emptyLabel}</li> : null}
+          </ul>
+        </>
       )}
-      <ul className="mt-2 max-h-48 overflow-auto rounded-xl border border-m-border bg-m-card">
-        {shown.map(function (row, idx) {
-          const isSel = row.id === value;
-          const highlighted = idx === active;
-          return (
-            <li key={row.id}>
-              <button
-                type="button"
-                onMouseEnter={() => setHi(idx)}
-                onClick={() => pick(row.id)}
-                className={
-                  "w-full min-h-11 text-left px-3 py-2.5 text-sm flex items-center justify-between gap-2 " +
-                  (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
-                }
-              >
-                <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{row.name}</span>
-                {row.sub ? <span className="text-xs text-m-text-muted shrink-0">{row.sub}</span> : null}
-              </button>
-            </li>
-          );
-        })}
-        {!shown.length ? <li className="px-3 py-2 text-xs text-m-text-muted">{emptyLabel}</li> : null}
-      </ul>
     </div>
   );
 }
