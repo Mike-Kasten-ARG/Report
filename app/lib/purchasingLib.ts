@@ -317,6 +317,7 @@ export async function loadPurchasingOverview(q, opts?) {
   const recWhse = rIdent(schema, "whse");
   const recVendor = rIdent(schema, "vendor");
   const recVendorNum = rIdent(schema, "vendorNum");
+  let receivedYtdSql = "SELECT NULL::numeric as received_ytd";
   const receivedYtdParams: any[] = [];
   let receivedPrevSql = "SELECT NULL::numeric as received_prev";
   const receivedPrevParams: any[] = [];
