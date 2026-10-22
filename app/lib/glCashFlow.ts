@@ -456,40 +456,6 @@ export function looksLikeInformCashAccount(
   );
 }
 
-function normalizeInformDesc(glDesc?: string | null) {
-  return String(glDesc || "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * Inform parks dep/amort expense on GAE/OE and accum contra on FIXASTS/OTHASTS.
- * Group map then hides the add-back and dumps the write-down into investing.
- */
-export function looksLikeInformDepreciation(glDesc?: string | null): boolean {
-  const desc = normalizeInformDesc(glDesc);
-  if (!desc) return false;
-  if (/income|discount/.test(desc)) return false;
-  return (
-    /accumulat(?:ed)?\s+(?:deprec|amort)/.test(desc) ||
-    /\bless accumulat/.test(desc) ||
-    /\bdepreciation expense\b/.test(desc) ||
-    /\bamortization expense\b/.test(desc)
-  );
-}
-
-/**
- * Inform parks cash dividends on SE (same group as RE). Skipping the whole
- * group hides the YTD payout — CPG 35800000 is $200,000 in FY26 P9 and P12.
- */
-export function looksLikeInformDividendOrDraw(glDesc?: string | null): boolean {
-  const desc = normalizeInformDesc(glDesc);
-  if (!desc) return false;
-  if (/income|rev/.test(desc)) return false;
-  return /\bdividends?\b/.test(desc) || /\bdistributions?\b/.test(desc) || /\bowner draws?\b/.test(desc);
-}
-
 export function cashFlowRole(
   groupCode: string,
   statement: string,
@@ -505,18 +471,6 @@ export function cashFlowRole(
     (!mapped || mapped === "op_asset" || mapped === "other")
   ) {
     return "cash";
-  }
-  if (
-    looksLikeInformDepreciation(glDesc) &&
-    (!mapped || mapped === "income" || mapped === "invest" || mapped === "op_asset" || mapped === "other")
-  ) {
-    return "depreciation";
-  }
-  if (
-    looksLikeInformDividendOrDraw(glDesc) &&
-    (!mapped || mapped === "equity_skip" || mapped === "finance" || mapped === "other")
-  ) {
-    return "finance";
   }
   if (mapped) return mapped;
 
@@ -586,7 +540,7 @@ export function cashFlowRole(
   return "other";
 }
 
-function lineMeta(role: CfRole, kind: string, code: string, glDesc?: string | null): {
+function lineMeta(role: CfRole, kind: string, code: string): {
   id: string;
   section: CfSection["id"];
   label: string;
@@ -702,14 +656,8 @@ function lineMeta(role: CfRole, kind: string, code: string, glDesc?: string | nu
     if (kind === "np") {
       return { id: "np", section: "financing", label: "Notes & debt", hint: "Borrowing provides cash; paydown uses cash", kind: "financing" };
     }
-    if (kind === "distrib" || looksLikeInformDividendOrDraw(glDesc) || looksLikeInformDividendOrDraw(code)) {
-      return {
-        id: "distrib",
-        section: "financing",
-        label: "Owner distributions / dividends",
-        hint: "Cash taken out of the company",
-        kind: "financing",
-      };
+    if (kind === "distrib") {
+      return { id: "distrib", section: "financing", label: "Owner distributions", hint: "Cash taken out of the company", kind: "financing" };
     }
     if (kind === "owndrw") {
       return { id: "owndrw", section: "financing", label: "Owner draws", hint: "Owner withdrawals", kind: "financing" };
@@ -1037,7 +985,6 @@ function statementForWindow(
   const skippedClosing: CfTrust["skippedClosing"] = [];
   const unmappedGroups: CfTrust["unmappedGroups"] = [];
   let classifiedGroupCount = 0;
-  let skippedBsDep = false;
 
   for (let i = 0; i < allKeys.length; i++) {
     const key = allKeys[i];
@@ -1045,14 +992,10 @@ function statementForWindow(
     const beginA = beginAccounts[key];
     const sample = endA || beginA;
     if (!sample || sample.statement === "IS") continue;
-    const ytdEquityContra = looksLikeInformDividendOrDraw(sample.glDesc);
-    const beginBal = ytdEquityContra ? 0 : beginA ? beginA.endBal : 0;
+    const beginBal = beginA ? beginA.endBal : 0;
     const endBal = endA ? endA.endBal : 0;
     const delta = endBal - beginBal;
-    // Inform stores dividend declarations as a debit on credit-normal SE.
-    // presentAmount flips that to a negative presented balance; forcing debit
-    // side then flipped it again into a fake inflow on contributed equity.
-    const impact = ytdEquityContra ? -Math.abs(endBal) : cashImpact(sample.side, delta);
+    const impact = cashImpact(sample.side, delta);
     if (!impact && !beginBal && !endBal) continue;
     rememberUnmapped(sample, impact);
 
@@ -1066,10 +1009,7 @@ function statementForWindow(
     }
 
     if (sample.role === "depreciation") {
-      if (depSource === "pl") {
-        skippedBsDep = true;
-        continue;
-      }
+      if (depSource === "pl") continue;
       depreciation += impact;
       depSource = "bs";
       const line = ensure(lineMeta("depreciation", classifyGroup(sample.groupCode), sample.groupCode));
@@ -1082,7 +1022,7 @@ function statementForWindow(
       continue;
     }
 
-    const meta = lineMeta(sample.role, classifyGroup(sample.groupCode), sample.groupCode, sample.glDesc);
+    const meta = lineMeta(sample.role, classifyGroup(sample.groupCode), sample.groupCode);
     const line = ensure(meta);
     line.amount += impact;
     line.begin += beginBal;
@@ -1104,7 +1044,7 @@ function statementForWindow(
     }
   }
 
-  if (depSource === "pl" && lines.ppe && !skippedBsDep && Math.abs(depreciation) >= 0.5) {
+  if (depSource === "pl" && lines.ppe && Math.abs(depreciation) >= 0.5) {
     lines.ppe.amount -= depreciation;
     addGroupDetail(lines.ppe, "_noncash_dep", "Depreciation reversed from net PPE", -depreciation);
   }
