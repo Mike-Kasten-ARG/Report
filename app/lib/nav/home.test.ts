@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canShowAskMike, homeGroups, homeTiles } from "./home";
+import { canShowAskMike, homeTiles, homeWhatIfTile, homeWorkspaceTiles } from "./home";
 import {
   GRANTABLE_TABS,
   MASTER_SETTINGS_TAB_ID,
@@ -96,24 +96,31 @@ test("master launchpad tiles match sidebar order and include User Master", funct
   );
 });
 
-test("homepage puts What If in its own group with Invoice inside", function () {
-  const groups = homeGroups(homeTiles({ isMaster: true, allowedTabs: [] }));
-  const names = groups.map(function (group) {
-    return group.name;
-  });
-  assert.equal(names.indexOf("What If"), names.indexOf("Sales") + 1);
-  assert.equal(names.indexOf("Finance"), names.indexOf("What If") + 1);
-  const whatIf = groups.filter(function (group) {
-    return group.id === "what-if";
-  })[0];
+test("homepage keeps one tile grid and adds a What If block", function () {
+  const tiles = homeTiles({ isMaster: true, allowedTabs: [] });
+  const whatIf = homeWhatIfTile(tiles);
   assert.ok(whatIf);
-  assert.deepEqual(
-    whatIf.tiles.map(function (tile) {
-      return tile.name;
+  assert.equal(whatIf && whatIf.name, "Invoice");
+  assert.equal(whatIf && whatIf.href, "/what-if");
+  const workspaces = homeWorkspaceTiles(tiles);
+  assert.equal(
+    workspaces.some(function (tile) {
+      return tile.id === "what-if";
     }),
-    ["Invoice"]
+    false
   );
-  assert.equal(whatIf.tiles[0].href, "/what-if");
+  assert.deepEqual(
+    workspaces.map(function (tile) {
+      return tile.id;
+    }),
+    tiles
+      .filter(function (tile) {
+        return tile.id !== "what-if";
+      })
+      .map(function (tile) {
+        return tile.id;
+      })
+  );
 });
 
 test("Home tile for mikes-360 reads Mike's 360 without changing the grantable tab label", function () {
