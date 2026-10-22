@@ -426,3 +426,10 @@ test("converted salesman-bearing routes apply the pair lock, never nteTenantFrag
   assert.match(filters, /buildSalesmanFilterOptions/);
   assert.deepEqual(failures, [], failures.join("\n"));
 });
+
+test("tenant-scope product gate does not read session.allowedProducts", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/tenant-scope.ts"), "utf8");
+  assert.doesNotMatch(src, /canAccessProduct\s*\(/);
+  assert.doesNotMatch(src, /session\.allowedProducts/);
+  assert.doesNotMatch(src, /allowedProducts:\s*tenant/);
+});

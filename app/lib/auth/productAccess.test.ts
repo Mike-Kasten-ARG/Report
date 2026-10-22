@@ -5,12 +5,14 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
   BI_ONLY_SEED_COMPANY_TAGS,
+  CRM_COMBINED_UNION,
   DEFAULT_TENANT_PRODUCT_FLAGS,
   MASTER_PRODUCT_FLAGS,
   PRODUCT_ACCESS_IDS,
   canAccessProduct,
   defaultProductIds,
   effectiveAllowedProducts,
+  effectiveProductsForSelection,
   flagsToProductIds,
   isBiOnlySeedTag,
   masterProductIds,
@@ -156,6 +158,64 @@ test("gatedProductIdForPath covers product pages/APIs and skips shared chrome", 
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/crm"), true);
   assert.equal(sessionCanAccessProductPath({ isMaster: true, allowedProducts: ["bi"] }, "/collections"), true);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi"] }, "/login"), true);
+});
+
+test("effectiveProductsForSelection is per-selection and does not widen CRM", function () {
+  const A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const productsByTenant = { [A]: ["crm", "collections"], [B]: ["bi"] };
+  assert.equal(CRM_COMBINED_UNION, false);
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: productsByTenant, selection: "all", activeTenantId: A }),
+    ["bi", "crm", "collections"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: productsByTenant, selection: "all", activeTenantId: B }),
+    ["bi", "collections"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: productsByTenant, selection: A, activeTenantId: A }),
+    ["crm", "collections"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: productsByTenant, selection: B, activeTenantId: B }),
+    ["bi"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: { [A]: [], [B]: [] }, selection: "all", activeTenantId: A }),
+    []
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: { [A]: ["crm"] }, selection: "all", activeTenantId: A }),
+    ["crm"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: {}, selection: "all", activeTenantId: A }),
+    []
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ productsByTenant: { [A]: ["crm", "collections"] }, selection: "missing" }),
+    []
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ isMaster: true, productsByTenant: { [A]: ["bi"] }, selection: "all" }),
+    ["bi", "crm", "collections"]
+  );
+  assert.deepEqual(
+    effectiveProductsForSelection({ forceDemo: true, productsByTenant: { [A]: ["bi"] }, selection: A }),
+    ["bi", "crm", "collections"]
+  );
+
+  const firstOff = effectiveProductsForSelection({
+    productsByTenant: { [A]: [], [B]: ["bi"] },
+    selection: "all",
+    activeTenantId: A,
+  });
+  assert.deepEqual(firstOff, ["bi"]);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: firstOff }, "/"), true);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: firstOff }, "/api/ar/open"), true);
+  assert.equal(firstAllowedProductHref({ isMaster: false, allowedProducts: [] }), "/no-access");
+  assert.equal(canAccessProduct({ isMaster: false, allowedProducts: [] }, "bi"), false);
 });
 
 test("owner SQL is probe-before-CREATE, no nte_* ALTER, and seeds YB/MG", function () {
