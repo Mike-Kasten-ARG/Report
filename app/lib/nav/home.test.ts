@@ -10,6 +10,7 @@ import {
   canAccessTab,
   expandedSectionName,
   tabIdForPagePath,
+  uniqueNavSubtabs,
 } from "./tabs";
 
 const EXPECTED_NAV_NAMES = [
@@ -103,6 +104,12 @@ test("Home tile for mikes-360 reads Mike's 360 without changing the grantable ta
   assert.equal(section.name, "Customer 360");
   assert.equal(section.href, "/mikes-360/customer");
   assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
+  assert.deepEqual(
+    uniqueNavSubtabs(section).map(function (tab) {
+      return tab.name;
+    }),
+    ["Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
+  );
 
   const grant = GRANTABLE_TABS.filter(function (tab) {
     return tab.id === MIKES_360_TAB_ID;
@@ -177,9 +184,9 @@ test("Morning Brief includes a Custom Brief subtab without a new grantable tab",
     morning.subtabs.map(function (tab) {
       return tab.name;
     }),
-    ["Morning Brief", "Custom Brief"]
+    ["Custom Brief"]
   );
-  assert.equal(morning.subtabs[1].path, "/executive-overview/custom");
+  assert.equal(morning.subtabs[0].path, "/executive-overview/custom");
   assert.equal(tabIdForPagePath("/executive-overview/custom"), "executive-overview");
   assert.equal(expandedSectionName("/executive-overview/custom"), "Morning Brief");
 });

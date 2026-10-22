@@ -31,8 +31,9 @@ export async function GET(request: Request) {
   try {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const pageOnly = new URL(request.url).searchParams.get("scope") === "page";
     const data: any = await loadDrilldown(request, {
-      allRows: true,
+      allRows: !pageOnly,
       scope: scoped.scope,
       salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
     });

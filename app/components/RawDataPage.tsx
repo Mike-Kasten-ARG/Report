@@ -23,6 +23,10 @@ function formatTotal(format: string | undefined, value: any) {
   return formatDrilldownTotal(format, value);
 }
 
+function withExport(href: string, format: string) {
+  return href + (href.indexOf("?") >= 0 ? "&" : "?") + "format=" + format;
+}
+
 function safeBack(from: string, defaultBack: string) {
   if (
     from.startsWith("/invoice-dash") ||
@@ -75,7 +79,14 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   const totalRows = data?.totalRows || 0;
   const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
   const exportHref = `/api/drilldown/export${qs ? `?${qs}` : ""}`;
+  const pageExportHref = exportHref + (exportHref.indexOf("?") >= 0 ? "&" : "?") + "scope=page";
+  const pageRows = (data?.rows || []).length;
   const capped = totalRows > EXPORT_ROW_MAX;
+  const allDetail =
+    "All " +
+    Number(totalRows).toLocaleString("en-US") +
+    " matching records" +
+    (capped ? ", capped at " + EXPORT_ROW_MAX.toLocaleString("en-US") + " rows" : "");
 
   const goPage = (next: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -123,32 +134,46 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
       <Link href={backHref} className="text-sm text-m-text-muted hover:text-white">
         ← Back
       </Link>
-      <h1 className="text-2xl font-bold text-white mt-3 mb-1">{data?.title || "Raw Data"}</h1>
-      <p className={`text-sm text-m-text-muted ${data?.note ? "mb-2" : "mb-6"}`}>{data?.subtitle}</p>
-      {data?.note ? <p className="text-xs text-m-text-muted mb-6">{data.note}</p> : null}
-
-      <div className="bg-m-card rounded-lg p-5 border border-m-border mb-6">
-        <h2 className="text-sm font-semibold text-white mb-1">Export</h2>
-        <p className="text-xs text-m-text-muted mb-3">
-          Download every row matching these filters
-          {capped ? `, capped at ${EXPORT_ROW_MAX.toLocaleString("en-US")} rows` : ", not just this page"}.
-          Large downloads can take a minute.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={exportHref + (exportHref.indexOf("?") >= 0 ? "&" : "?") + "format=csv"}
-            className="inline-flex items-center px-3 py-2 bg-m-accent text-m-on-accent rounded text-sm hover:opacity-90"
-          >
-            Export CSV
-          </a>
-          <a
-            href={exportHref}
-            className="inline-flex items-center px-3 py-2 rounded border border-m-border text-sm text-white hover:border-m-accent"
-          >
-            Export Excel
-          </a>
+      <div className="flex flex-wrap items-end justify-between gap-3 mt-3 mb-1">
+        <h1 className="text-2xl font-bold text-white">{data?.title || "Raw Data"}</h1>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Export">
+          {[
+            {
+              label: "CSV · This page",
+              detail: "The " + pageRows.toLocaleString("en-US") + " rows on this page",
+              href: withExport(pageExportHref, "csv"),
+            },
+            {
+              label: "Excel · This page",
+              detail: "The " + pageRows.toLocaleString("en-US") + " rows on this page",
+              href: pageExportHref,
+            },
+            {
+              label: "CSV · All matching records",
+              detail: allDetail,
+              href: withExport(exportHref, "csv"),
+            },
+            {
+              label: "Excel · All matching records",
+              detail: allDetail,
+              href: exportHref,
+            },
+          ].map(function (option) {
+            return (
+              <a
+                key={option.label}
+                href={option.href}
+                title={option.detail}
+                className="inline-flex min-h-9 items-center rounded-lg border border-m-border px-2.5 py-1 text-xs font-medium text-white hover:border-m-accent/70"
+              >
+                {option.label}
+              </a>
+            );
+          })}
         </div>
       </div>
+      <p className={`text-sm text-m-text-muted ${data?.note ? "mb-2" : "mb-6"}`}>{data?.subtitle}</p>
+      {data?.note ? <p className="text-xs text-m-text-muted mb-6">{data.note}</p> : null}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
@@ -209,6 +234,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           columns={columns}
           data={data?.rows || []}
           pageSize={Math.max((data?.rows || []).length, 1)}
+          totalScope="page"
           drilldown={data?.grain === "lines" || data?.grain === "cells" ? undefined : rowDrilldown}
         />
         {totalPages > 1 && (

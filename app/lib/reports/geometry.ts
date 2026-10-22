@@ -50,3 +50,15 @@ export function cssPageStyle(box: PageBox) {
 export function ptToCss(pt: number) {
   return pt * CSS_PX_PER_PT;
 }
+
+/** Fit a page into the canvas. Never upscales past maxScale. */
+export function fitReportScale(containerWidth: number, pageWidth: number, maxScale = 1) {
+  if (!(pageWidth > 0) || !(containerWidth > 0)) return Math.min(1, maxScale);
+  return Math.min(maxScale, containerWidth / pageWidth);
+}
+
+/** Zoom is a multiple of fit-to-width, so 1 shows the whole page and higher values inspect it. */
+export function previewReportScale(containerWidth: number, pageWidth: number, zoom = 1) {
+  const z = zoom > 0 ? zoom : 1;
+  return fitReportScale(containerWidth, pageWidth, 1) * z;
+}

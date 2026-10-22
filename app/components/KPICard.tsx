@@ -23,6 +23,8 @@ interface KPICardProps {
   /** Strongest ink for the 2-second exec number. */
   tone?: "primary" | "secondary";
   icon?: IconName;
+  /** Short empty-state copy that must wrap inside a narrow card. */
+  status?: boolean;
 }
 
 export default function KPICard({
@@ -38,6 +40,7 @@ export default function KPICard({
   valueClassName,
   tone = "secondary",
   icon,
+  status = false,
 }: KPICardProps) {
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
@@ -47,7 +50,7 @@ export default function KPICard({
   const card = (
     <>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-commentary">{title}</p>
+        <p className="min-w-0 text-[11px] font-medium uppercase tracking-wider text-commentary whitespace-normal">{title}</p>
         {icon ? (
           <span className="icon-well icon-well-nav shrink-0">
             <Icon name={icon} size={16} />
@@ -55,7 +58,12 @@ export default function KPICard({
         ) : null}
       </div>
       <p
-        className={`font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`}
+        className={
+          status
+            ? "max-w-full text-[13px] font-semibold leading-snug text-white"
+            : `font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`
+        }
+        style={status ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
         title={hoverExact || value}
       >
         {value}
@@ -86,7 +94,7 @@ export default function KPICard({
   );
 
   const className =
-    "group block bg-m-card rounded-xl p-4 sm:p-5 border border-m-border hover:border-m-accent/50 transition-colors";
+    "group block min-w-0 h-full bg-m-card rounded-xl p-4 sm:p-5 border border-m-border hover:border-m-accent/50 transition-colors";
 
   if (handlers) {
     return (

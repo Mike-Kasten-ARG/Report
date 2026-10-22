@@ -42,6 +42,8 @@ interface DataTableProps {
   toolbar?: boolean;
   savedViews?: boolean;
   filename?: string;
+  /** Page rows from a larger drilldown, rather than the full filtered set. */
+  totalScope?: "page";
 }
 
 function defaultCell(key: string, value: unknown): string {
@@ -71,6 +73,7 @@ export default function DataTable({
   toolbar = true,
   savedViews = true,
   filename,
+  totalScope,
 }: DataTableProps) {
   const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -414,7 +417,9 @@ export default function DataTable({
                   return (
                     <td key={col.key} className="px-4 py-2 text-xs text-m-text-muted font-medium">
                       {idx === 0 && !canTotal
-                        ? "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
+                        ? totalScope === "page"
+                          ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
+                          : "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
                         : sum == null
                           ? ""
                           : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: sum }))}
