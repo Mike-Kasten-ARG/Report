@@ -235,6 +235,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           data={data?.rows || []}
           pageSize={Math.max((data?.rows || []).length, 1)}
           totalScope="page"
+          showExports={false}
           drilldown={data?.grain === "lines" || data?.grain === "cells" ? undefined : rowDrilldown}
         />
         {totalPages > 1 && (

@@ -44,6 +44,8 @@ interface DataTableProps {
   filename?: string;
   /** Page rows from a larger drilldown, rather than the full filtered set. */
   totalScope?: "page";
+  /** Client-side Export view / Export all. Drilldowns use the page toolbar instead. */
+  showExports?: boolean;
 }
 
 function defaultCell(key: string, value: unknown): string {
@@ -74,6 +76,7 @@ export default function DataTable({
   savedViews = true,
   filename,
   totalScope,
+  showExports = true,
 }: DataTableProps) {
   const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -290,12 +293,16 @@ export default function DataTable({
               </div>
             ) : null}
           </div>
-          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("view"); }}>
-            Export view
-          </button>
-          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
-            Export all
-          </button>
+          {showExports ? (
+            <>
+              <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("view"); }}>
+                Export view
+              </button>
+              <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
+                Export all
+              </button>
+            </>
+          ) : null}
           <DataStaleBadge />
           {savedViews ? (
             <div className="flex items-center gap-1 ml-auto">
