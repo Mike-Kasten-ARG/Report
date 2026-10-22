@@ -592,7 +592,7 @@ export default function AskMike({
                 {predictDisclaimer ||
                   (crmSurface
                     ? "Rule-based CRM predictions from the tenant pipeline, quotes, accounts, contacts, and prospects."
-                    : "Rule-based forecasts from the tenant dashboards.")}
+                    : "Forecasts are estimates from recent history, not booked results.")}
               </p>
               {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
               {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
