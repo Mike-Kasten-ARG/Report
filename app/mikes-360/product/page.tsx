@@ -122,7 +122,7 @@ export default function Product360Page() {
     <div>
       <Mikes360Header
         title="Product 360"
-        blurb="One SKU, assembled from the tenant dashes you already have — invoices, margin, inventory, shorts, GMROI, returns, and open orders. Numbers are not invented."
+        blurb="One SKU, assembled from the tenant dashes you already have — invoices, margin, inventory, shorts, GMROI, returns, and open orders."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
