@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
+import { requireApiTenantScope, requireExplicitTenantForWrite, requireSingleTenantScope } from "../../../lib/tenant-scope";
 import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { collectionTaskCustomerKey } from "../../../lib/collections/tasks";
 import { promiseTaskId } from "../../../lib/collections/promiseModel";
@@ -45,6 +45,8 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
+  const picked = requireExplicitTenantForWrite(scoped.tenant, request);
+  if (!picked.ok) return picked.response;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single.response;
   const tenant = scoped.tenant
@@ -141,6 +143,8 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
+  const picked = requireExplicitTenantForWrite(scoped.tenant, request);
+  if (!picked.ok) return picked.response;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single.response;
   const tenant = scoped.tenant

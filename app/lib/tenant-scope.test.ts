@@ -31,6 +31,7 @@ import {
   requireApiTenantScope,
   tenantTokensFromUnknown,
   requireSingleTenantScope,
+  requireExplicitTenantForWrite,
   resolveTenantScope,
   assertRequestTenantParams,
   salesmanPredicateSql,
@@ -82,6 +83,7 @@ function session(partial?: Partial<Parameters<typeof resolveTenantScope>[0]>) {
     allowedTenantIds: [CPG_ID, BF_ID],
     allowedTabs: null,
     allowedProducts: null,
+    productsByTenant: { [CPG_ID]: ["bi"], [BF_ID]: ["bi"] },
     userType: "tenant_admin",
     slsmanCodes: [],
     salesmanScope: { mode: "unrestricted" as const, userType: "tenant_admin" as const, assignedCodes: [] },
@@ -1026,8 +1028,8 @@ test("combined product access filters to entitled tenants instead of all-or-noth
   });
   assert.equal(
     await tenantScopeHasProductAccess(jwtCrm, singleCpg, "crm"),
-    true,
-    "single tenant matching JWT uses session.allowedProducts"
+    false,
+    "single tenant uses productsByTenant or DB, not the JWT union"
   );
 
   setSessionAuthForTests(async function () {
@@ -1628,4 +1630,242 @@ test("dashboards render exactly one product-exclusion note; sidebar does not", f
   for (let i = 0; i < apis.length; i++) {
     assert.match(readFileSync(apis[i], "utf8"), /withProductExclusions/);
   }
+});
+
+test("single-tenant product check uses that tenant's flags, not the JWT union", async function () {
+  const jwtUnion = session({
+    tenantId: CPG_ID,
+    tenantSelection: CPG_ID,
+    allowedProducts: ["bi", "crm", "collections"],
+    productsByTenant: { [CPG_ID]: ["bi"], [BF_ID]: ["bi", "crm", "collections"] },
+  });
+  const singleCpg = buildTenantScope({ tenants: [CPG] });
+  assert.equal(await tenantScopeHasProductAccess(jwtUnion, singleCpg, "crm"), false);
+  assert.equal(await tenantScopeHasProductAccess(jwtUnion, singleCpg, "bi"), true);
+
+  const singleBf = buildTenantScope({ tenants: [BF] });
+  const jwtBfOff = session({
+    tenantId: CPG_ID,
+    tenantSelection: BF_ID,
+    allowedProducts: ["bi", "crm"],
+    productsByTenant: { [CPG_ID]: ["bi", "crm"], [BF_ID]: [] },
+  });
+  assert.equal(await tenantScopeHasProductAccess(jwtBfOff, singleBf, "bi"), false);
+});
+
+test("legacy requireApiTenant ?tenant=B uses B product flags", async function () {
+  const { requireApiTenant } = await import("./auth/sessionTenant");
+  productAccessReaders([CPG, BF], function (tenantId) {
+    if (tenantId === BF_ID) return [];
+    return ["bi"];
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        tenantSelection: "all",
+        allowedProducts: ["bi"],
+        productsByTenant: { [CPG_ID]: ["bi"], [BF_ID]: [] },
+        allowedTenantIds: [CPG_ID, BF_ID],
+      }),
+    };
+  });
+  const bfOff = await requireApiTenant(req("/api/kpis", "tenant=bf"));
+  assert.equal(bfOff.ok, false);
+  if (!bfOff.ok) assert.equal(bfOff.response.status, 403);
+
+  const cpgOn = await requireApiTenant(req("/api/kpis", "tenant=cpg"));
+  assert.equal(cpgOn.ok, true);
+});
+
+test("All-mode API product check uses the union of product flags, not the primary tenant only", async function () {
+  const { sessionTenantAllowsProduct } = await import("./auth/sessionTenant");
+  const primaryOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: "all",
+    allowedProducts: ["bi", "collections"],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: ["bi", "collections"] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "bi"), true);
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "collections"), true);
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "crm"), false);
+
+  const allOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: "all",
+    allowedProducts: [],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: [] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(allOff, "bi"), false);
+
+  const singlePrimaryOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: BF_ID,
+    allowedProducts: ["bi"],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: ["bi"] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(singlePrimaryOff, "bi"), false);
+});
+
+test("Collections writes in All require Pick one tenant even if narrowing leaves one tenant", async function () {
+  const combined = session({ tenantSelection: "all" });
+  const blocked = requireExplicitTenantForWrite(combined, req("/api/collections/promises"));
+  assert.equal(blocked.ok, false);
+  if (!blocked.ok) {
+    assert.equal(blocked.response.status, 400);
+    const body = await blocked.response.json();
+    assert.equal(body.error, PICK_ONE_TENANT);
+  }
+  const explicit = requireExplicitTenantForWrite(combined, req("/api/collections/promises", "tenant=cpg"));
+  assert.equal(explicit.ok, true);
+  const picked = requireExplicitTenantForWrite(session({ tenantSelection: CPG_ID }), req("/api/collections/promises"));
+  assert.equal(picked.ok, true);
+
+  const letterAuth = readFileSync("app/lib/collections/letterAuth.ts", "utf8");
+  assert.match(letterAuth, /requireExplicitTenantForWrite/);
+  const tasks = readFileSync("app/api/collections/tasks/route.ts", "utf8");
+  assert.match(tasks, /requireExplicitTenantForWrite/);
+});
+
+test("requireExplicitTenantForWrite ?tenant= is allowed only for a member tenant after requireApiTenantScope", async function () {
+  productAccessReaders([CPG, BF], function () {
+    return ["bi", "collections"];
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        tenantSelection: "all",
+        allowedProducts: ["bi", "collections"],
+        productsByTenant: { [CPG_ID]: ["bi", "collections"], [BF_ID]: ["bi", "collections"] },
+        allowedTenantIds: [CPG_ID, BF_ID],
+      }),
+    };
+  });
+
+  const memberReq = req("/api/collections/tasks", "tenant=cpg");
+  const memberScope = await requireApiTenantScope(memberReq);
+  assert.equal(memberScope.ok, true);
+  const memberWrite = requireExplicitTenantForWrite(memberScope.ok ? memberScope.tenant : null, memberReq);
+  assert.equal(memberWrite.ok, true);
+
+  const foreignReq = req("/api/collections/tasks", "tenant=yb");
+  const foreignScope = await requireApiTenantScope(foreignReq);
+  assert.equal(foreignScope.ok, false);
+  if (!foreignScope.ok) {
+    assert.equal(foreignScope.response.status, 403);
+    const foreignBody = await foreignScope.response.json();
+    assert.equal(foreignBody.error, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  const foreignWriteAlone = requireExplicitTenantForWrite(session({ tenantSelection: "all" }), foreignReq);
+  assert.equal(foreignWriteAlone.ok, true, "helper alone accepts any ?tenant=; scope must run first");
+
+  const allReq = req("/api/collections/tasks");
+  const allScope = await requireApiTenantScope(allReq);
+  assert.equal(allScope.ok, true);
+  const allWrite = requireExplicitTenantForWrite(allScope.ok ? allScope.tenant : null, allReq);
+  assert.equal(allWrite.ok, false);
+  if (!allWrite.ok) {
+    assert.equal(allWrite.response.status, 400);
+    const allBody = await allWrite.response.json();
+    assert.equal(allBody.error, PICK_ONE_TENANT);
+  }
+});
+
+test("combined salesman codes stay keyed per tenant and are never merged", async function () {
+  const scope = buildTenantScope({
+    tenants: [CPG, BF],
+    salesmanByTenant: { cpg: ["44"], bf: ["18"] },
+    mode: "combined",
+  });
+  assert.deepEqual(scope.salesmanByTenant.cpg, ["44"]);
+  assert.deepEqual(scope.salesmanByTenant.bf, ["18"]);
+  assert.equal(JSON.stringify(scope.salesmanByTenant.cpg).indexOf("18"), -1);
+  assert.equal(JSON.stringify(scope.salesmanByTenant.bf).indexOf("44"), -1);
+});
+
+test("restricted rep stays locked to own codes per tenant under All; single-tenant restricted user is unchanged", async function () {
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG, BF];
+    },
+    salesmanScopes: async function () {
+      return [
+        { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] },
+        { userId: USER_ID, tenantId: BF_ID, userType: "salesman", slsmanCodes: ["18"] },
+      ];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "salesman",
+        slsmanCodes: ["18"],
+        tenantSelection: "all",
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+      }),
+    };
+  });
+  const all = await requireApiTenantScope(req("/api/filters"));
+  assert.equal(all.ok, true);
+  if (!all.ok) return;
+  assert.equal(all.scope.mode, "combined");
+  assert.deepEqual(all.scope.salesmanByTenant.bf, ["18"]);
+  assert.deepEqual(all.scope.salesmanByTenant.cpg, ["44"]);
+  assert.equal(JSON.stringify(all.scope.salesmanByTenant.bf).indexOf("44"), -1);
+  assert.equal(JSON.stringify(all.scope.salesmanByTenant.cpg).indexOf("18"), -1);
+  const packed = salesmanByTenantUnnest(all.scope);
+  const bfIdx = packed.tags.indexOf("bf");
+  const cpgIdx = packed.tags.indexOf("cpg");
+  assert.equal(packed.codesCsv[bfIdx], "18");
+  assert.equal(packed.codesCsv[cpgIdx], "44");
+
+  const cpgOnly = await requireApiTenantScope(req("/api/filters", "tenant=cpg"));
+  assert.equal(cpgOnly.ok, true);
+  if (!cpgOnly.ok) return;
+  assert.equal(cpgOnly.scope.mode, "single");
+  assert.deepEqual(cpgOnly.scope.salesmanByTenant.cpg, ["44"]);
+  assert.ok(!Object.prototype.hasOwnProperty.call(cpgOnly.scope.salesmanByTenant, "bf"));
+
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [CPG];
+    },
+    salesmanScopes: async function () {
+      return [{ userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] }];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        userType: "salesman",
+        slsmanCodes: ["44"],
+        tenantSelection: CPG_ID,
+        tenantId: CPG_ID,
+        tenantCompanyTag: "cpg",
+        allowedTenantIds: [CPG_ID],
+        productsByTenant: { [CPG_ID]: ["bi"] },
+      }),
+    };
+  });
+  const single = await requireApiTenantScope(req("/api/filters"));
+  assert.equal(single.ok, true);
+  if (!single.ok) return;
+  assert.equal(single.scope.mode, "single");
+  assert.deepEqual(single.scope.tenantTags, ["cpg"]);
+  assert.deepEqual(single.scope.salesmanByTenant.cpg, ["44"]);
 });
