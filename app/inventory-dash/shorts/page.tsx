@@ -190,7 +190,21 @@ export default function InventoryShortsPage() {
           <DonutChart
             rows={data?.vendorShort || []}
             format="money"
-            drilldownFor={(row) => ({ dash: "inventory", metric: "shortValue", vendor: row.label, atRisk: "1" })}
+            drilldownFor={(row) => {
+              const named = (data?.vendorShort || [])
+                .filter(function (slice) { return slice.label && slice.label !== "Other"; })
+                .map(function (slice) { return slice.label; });
+              if (row.label === "Other") {
+                return {
+                  dash: "inventory",
+                  metric: "shortValue",
+                  vendor: "Other",
+                  atRisk: "1",
+                  exceptVendors: named.join("|"),
+                };
+              }
+              return { dash: "inventory", metric: "shortValue", vendor: row.label, atRisk: "1" };
+            }}
           />
         </ChartContainer>
         <ChartContainer title="Incoming vs gap (worst SKUs)">

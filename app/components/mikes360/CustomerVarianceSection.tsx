@@ -9,6 +9,7 @@ import { Mikes360Retry } from "./shell";
 import {
   filterVarianceRows,
   sortVarianceRows,
+  type CustomerVarianceCoverage,
   type CustomerVarianceDirection,
   type CustomerVariancePayload,
   type CustomerVarianceRow,
@@ -38,6 +39,63 @@ function signedMoney(n: number) {
 function signedPct(pct: number | null) {
   if (pct == null || !Number.isFinite(pct)) return "—";
   return (pct > 0 ? "+" : "") + pct.toFixed(1) + "%";
+}
+
+function coverageNote(coverage: CustomerVarianceCoverage | null | undefined) {
+  if (!coverage) return "";
+  const parts = ["Account total is invoice-header merchandise for these dates."];
+  const filtered = coverage.productLine || coverage.priceGroup;
+  if (filtered) {
+    const scope = [coverage.productLine ? "product line " + coverage.productLine : "", coverage.priceGroup ? "price group " + coverage.priceGroup : ""]
+      .filter(Boolean)
+      .join(" · ");
+    parts.push("Product-line rollup is limited to " + scope + ".");
+  }
+  if (Math.abs(coverage.excludedYtd) >= 0.5 || Math.abs(coverage.excludedLytd) >= 0.5 || coverage.excludedInvoices !== 0) {
+    const gap = filtered
+      ? "That rollup is " +
+        compactMoney(coverage.lineYtd) +
+        " across " +
+        coverage.lineInvoices +
+        " invoices. Invoice headers for the account stay " +
+        compactMoney(coverage.headerYtd) +
+        " across " +
+        coverage.headerInvoices +
+        " invoices."
+      : "Product lines sum to " +
+        compactMoney(coverage.lineYtd) +
+        " across " +
+        coverage.lineInvoices +
+        " invoices. " +
+        compactMoney(coverage.excludedYtd) +
+        " this period and " +
+        compactMoney(coverage.excludedLytd) +
+        " last period sit on " +
+        coverage.excludedInvoices +
+        " invoices with no matching lines.";
+    parts.push(gap);
+  }
+  if (coverage.skuListShort) {
+    parts.push(
+      "The SKU list sums to " +
+        compactMoney(coverage.skuListYtd) +
+        ", short of the product-line total " +
+        compactMoney(coverage.lineYtd) +
+        "."
+    );
+  }
+  if (coverage.skuShown < coverage.skuRows) {
+    parts.push(
+      "SKU table shows " +
+        coverage.skuShown +
+        " of " +
+        coverage.skuRows +
+        ". Omitted SKUs are " +
+        compactMoney(coverage.omittedYtd) +
+        " and stay in the product-line total."
+    );
+  }
+  return parts.join(" ");
 }
 
 function toneClass(direction: CustomerVarianceDirection) {
@@ -366,7 +424,7 @@ export default function CustomerVarianceSection({
           <p className="text-[11px] text-m-text-muted">
             {total.products} SKUs · {total.productLines} lines
             {total.invoices ? " · " + total.invoices + " YTD invoices" : ""}
-            {" · Line amount"}
+            {" · Invoice headers"}
           </p>
         ) : null}
       </div>
@@ -407,6 +465,10 @@ export default function CustomerVarianceSection({
               </p>
             </div>
           </div>
+
+          {data.coverage ? (
+            <p className="text-[11px] text-m-text-muted mb-4">{coverageNote(data.coverage)}</p>
+          ) : null}
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             <div>

@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import AskMikeSummary from "../../components/AskMikeSummary";
+import { reconcileProductStockWarning } from "../../lib/mikes360/productBrief";
 import ChartContainer from "../../components/ChartContainer";
 import EntityChooser from "../../components/EntityChooser";
 import KPICard from "../../components/KPICard";
@@ -104,6 +105,19 @@ export default function Product360Page() {
   const returns = data && data.returns && data.returns.data;
   const customers = data && data.customers && data.customers.data;
   const invKpis = (inventory && inventory.kpis) || {};
+  const stockOnHand =
+    inventory && inventory.kpis && inventory.kpis.totalOnHand != null ? Number(inventory.kpis.totalOnHand) : null;
+  const brief = useMemo(
+    function () {
+      return reconcileProductStockWarning(data && data.mikeBrief, {
+        onHand: stockOnHand,
+        ytd: Number(sales && sales.ytd) || 0,
+        inventoryHref: hrefs.inventory || "",
+        product: identity ? identity.product || identity.name : "",
+      });
+    },
+    [data, stockOnHand, sales, hrefs, identity]
+  );
   const compare = [
     { name: "Sales", thisSpan: (sales && sales.ytd) || 0, priorSpan: (sales && sales.lytd) || 0 },
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
@@ -166,7 +180,7 @@ export default function Product360Page() {
             scoreHref={hrefs.inventory || "/inventory-dash/overview"}
             scoreTitle="Open Inventory Dash"
             prompt={"How healthy is " + (identity.name || identity.product) + ", and what should I do next?"}
-            brief={data && data.mikeBrief}
+            brief={brief}
             sources={(data && data.sources) || []}
             mikeSource={data && data.mikeSource}
             canAskMike={canAskMike}

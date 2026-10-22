@@ -82,6 +82,15 @@ function vendorSql(schema) {
   return "'Unknown'";
 }
 
+/** Match a vendor number or a vendor name. 360 passes the invoice vendor key; Purchasing displays the name. */
+function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIndex: number) {
+  const parts: string[] = [];
+  if (nameExpr) parts.push("LOWER(" + sqlText(nameExpr, "") + ") = LOWER($" + paramIndex + ")");
+  if (numExpr) parts.push("LOWER(" + sqlText(numExpr, "") + ") = LOWER($" + paramIndex + ")");
+  if (!parts.length) return "FALSE";
+  return "(" + parts.join(" OR ") + ")";
+}
+
 function tenantAnd(alias, q) {
   if (!q || !q.companyTag) return "";
   // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
@@ -104,9 +113,8 @@ function headerFilters(schema, q, startParam: number) {
     params.push(q.branch);
     n += 1;
   }
-  const vendorExpr = vendorSql(schema);
   if (q.vendor && (schema.h.vendor || schema.h.vendorNum)) {
-    parts.push("LOWER(" + vendorExpr + ") = LOWER($" + n + ")");
+    parts.push(vendorMatchSql(hIdent(schema, "vendor"), hIdent(schema, "vendorNum"), n));
     params.push(q.vendor);
     n += 1;
   }
@@ -308,8 +316,7 @@ export async function loadPurchasingOverview(q, opts?) {
   const recBranch = rIdent(schema, "branch");
   const recWhse = rIdent(schema, "whse");
   const recVendor = rIdent(schema, "vendor");
-
-  let receivedYtdSql = "SELECT NULL::numeric as received_ytd";
+  const recVendorNum = rIdent(schema, "vendorNum");
   const receivedYtdParams: any[] = [];
   let receivedPrevSql = "SELECT NULL::numeric as received_prev";
   const receivedPrevParams: any[] = [];
@@ -331,8 +338,8 @@ export async function loadPurchasingOverview(q, opts?) {
       recFilt.push("LOWER(" + sqlWhse(recWhse) + ") = LOWER($" + (receivedYtdParams.length + 1) + ")");
       receivedYtdParams.push(q.warehouse);
     }
-    if (q.vendor && recVendor) {
-      recFilt.push("LOWER(" + sqlText(recVendor, "Unknown") + ") = LOWER($" + (receivedYtdParams.length + 1) + ")");
+    if (q.vendor && (recVendor || recVendorNum)) {
+      recFilt.push(vendorMatchSql(recVendor, recVendorNum, receivedYtdParams.length + 1));
       receivedYtdParams.push(q.vendor);
     }
     if (q.companyTag) {
@@ -347,7 +354,7 @@ export async function loadPurchasingOverview(q, opts?) {
     recPrevFilt[0] = sqlDate(recDate) + " BETWEEN $1::date AND $2::date";
     if (q.branch && recBranch) receivedPrevParams.push(q.branch);
     if (q.warehouse && recWhse) receivedPrevParams.push(q.warehouse);
-    if (q.vendor && recVendor) receivedPrevParams.push(q.vendor);
+    if (q.vendor && (recVendor || recVendorNum)) receivedPrevParams.push(q.vendor);
     if (q.companyTag) receivedPrevParams.push(q.companyTag);
     receivedPrevSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
@@ -833,6 +840,7 @@ async function loadReceiptRows(schema, opts) {
   const qty = rIdent(schema, "qty");
   const extAmt = receiptAmountSql(schema);
   const vendor = rIdent(schema, "vendor");
+  const vendorNum = rIdent(schema, "vendorNum");
   const branch = rIdent(schema, "branch");
   const whse = rIdent(schema, "whse");
   const ap = rIdent(schema, "apInvoice");
@@ -865,8 +873,8 @@ async function loadReceiptRows(schema, opts) {
       params.push(qq.warehouse);
       n += 1;
     }
-    if (qq.vendor && vendor) {
-      parts.push("LOWER(" + sqlText(vendor, "Unknown") + ") = LOWER($" + n + ")");
+    if (qq.vendor && (vendor || vendorNum)) {
+      parts.push(vendorMatchSql(vendor, vendorNum, n));
       params.push(qq.vendor);
       n += 1;
     }
@@ -971,13 +979,14 @@ export async function loadReceipts(q) {
     const params: any[] = [start, end];
     const branch = rIdent(schema, "branch");
     const vendor = rIdent(schema, "vendor");
+    const vendorNum = rIdent(schema, "vendorNum");
     const whse = rIdent(schema, "whse");
     if (q.branch && branch) {
       parts.push("COALESCE(NULLIF(TRIM((" + branch + ")::text), ''), 'Unknown') = $" + (params.length + 1));
       params.push(q.branch);
     }
-    if (q.vendor && vendor) {
-      parts.push("LOWER(" + sqlText(vendor, "Unknown") + ") = LOWER($" + (params.length + 1) + ")");
+    if (q.vendor && (vendor || vendorNum)) {
+      parts.push(vendorMatchSql(vendor, vendorNum, params.length + 1));
       params.push(q.vendor);
     }
     if (q.warehouse && whse) {

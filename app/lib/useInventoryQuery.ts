@@ -3,13 +3,13 @@
 import { useSearchParams } from "next/navigation";
 import { querySuffix } from "./auth/tenantFilter";
 import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
-import { listLabel } from "./inventoryQuery";
+import { listLabel, mergeProductParams } from "./inventoryQuery";
 import { useSelectedTenantId } from "./useTenantScope";
 
 export function useInventoryQuery() {
   const searchParams = useSearchParams();
   const tenantId = useSelectedTenantId();
-  const products = parseCsvList(searchParams, "product");
+  const products = mergeProductParams(parseCsvList(searchParams, "product"), searchParams.get("prod"));
   const ranks = parseCsvList(searchParams, "rank");
   const warehouses = parseCsvList(searchParams, "warehouse");
   const lines = mergeCsvLists(searchParams, ["productLine", "line"]);

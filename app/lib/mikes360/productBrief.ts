@@ -44,7 +44,7 @@ export type Product360Snap = {
   units: number;
   customers: number;
   inventoryValue: number;
-  onHand: number;
+  onHand: number | null;
   gmroi: number | null;
   turns: number | null;
   shortValue: number;
@@ -155,12 +155,12 @@ export function buildProduct360Risks(snap: Product360Snap): Product360Risk[] {
       why: "Need is peak weekly demand × 4 cover weeks. Short stock is lost billed sales if demand holds.",
       href: hrefs.shorts,
     });
-  } else if (snap.onHand <= 0 && snap.ytd > 0) {
+  } else if (snap.onHand != null && snap.onHand <= 0 && snap.ytd > 0) {
     pushRisk(rows, {
       id: "zero-oh",
       weight: 72,
       title: "Zero on hand",
-      metric: "OH 0 · " + compact(snap.ytd) + " still billed YTD",
+      metric: "OH " + countLabel(snap.onHand) + " · " + compact(snap.ytd) + " still billed YTD",
       why: "The SKU is selling with no extract on-hand — check POs, transfers, and shorts.",
       href: hrefs.inventory,
     });
@@ -360,6 +360,92 @@ export function product360Prompt(snap: Product360Snap, brief: Product360Brief) {
       2
     )
   );
+}
+
+export function reconcileProductStockWarning(
+  brief: Product360Brief | null | undefined,
+  opts: { onHand: number | null; ytd?: number; inventoryHref?: string; product?: string }
+): Product360Brief | null {
+  if (!brief) return null;
+  const known = opts.onHand != null && Number.isFinite(Number(opts.onHand));
+  const qty = known ? Number(opts.onHand) : null;
+  const ytd = Number(opts.ytd) || 0;
+  const stockout = qty != null && qty <= 0 && ytd > 0;
+  const hadStockout = brief.risks.some(function (row) {
+    return row.id === "zero-oh";
+  });
+  const mentionsStockout = /zero on hand|\bOH 0\b/i.test(
+    brief.headline + " " + (brief.drivers || []).join(" ") + " " + (brief.text || "")
+  );
+  if (!stockout && !hadStockout && !mentionsStockout) return brief;
+  const risks = brief.risks.filter(function (row) {
+    return row.id !== "zero-oh";
+  });
+  if (stockout) {
+    pushRisk(risks, {
+      id: "zero-oh",
+      weight: 72,
+      title: "Zero on hand",
+      metric: "OH " + countLabel(qty || 0) + " · " + compact(ytd) + " still billed YTD",
+      why: "The SKU is selling with no extract on-hand — check POs, transfers, and shorts.",
+      href: opts.inventoryHref || "",
+    });
+  }
+  const rank = { critical: 3, high: 2, watch: 1 } as const;
+  risks.sort(function (a, b) {
+    if (rank[b.severity] !== rank[a.severity]) return rank[b.severity] - rank[a.severity];
+    return a.id < b.id ? -1 : 1;
+  });
+  const snap: Product360Snap = {
+    name: opts.product || "",
+    product: opts.product || "",
+    productLine: "",
+    priceGroup: "",
+    vendor: "",
+    letter: "",
+    ytd: ytd,
+    lytd: 0,
+    growthPct: null,
+    gp: 0,
+    gpLy: 0,
+    gpPct: null,
+    invoices: 0,
+    units: 0,
+    customers: 0,
+    inventoryValue: 0,
+    onHand: qty,
+    gmroi: null,
+    turns: null,
+    shortValue: 0,
+    shortQty: 0,
+    returnSales: 0,
+    returnPct: null,
+    openOrderSales: 0,
+    openOrders: 0,
+    hrefs: {
+      invoices: "",
+      topProducts: "",
+      margin: "",
+      inventory: opts.inventoryHref || "",
+      gmroi: "",
+      shorts: "",
+      returns: "",
+      orders: "",
+    },
+  };
+  const health = healthLabel(snap, risks);
+  const drivers = buildDrivers(snap, risks);
+  const actions = buildActions(snap, risks);
+  const headline = defaultHeadline(snap, risks, health);
+  return {
+    health: health,
+    headline: headline,
+    drivers: drivers,
+    risks: risks.slice(0, 5),
+    actions: actions,
+    followUps: brief.followUps,
+    text: formatMorningBriefText({ health: health, headline: headline, drivers: drivers, actions: actions }),
+  };
 }
 
 export function polishProduct360Brief(brief: Product360Brief, rawHeadline: string): Product360Brief {

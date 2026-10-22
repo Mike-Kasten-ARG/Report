@@ -170,7 +170,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     };
   }
 
-  const scorecardExtra = { vendor: vendor, single: "1" };
+  const scorecardExtra = { vendor: vendor };
   const vendorKey = vendor;
   const purchasingExtra = { vendor: vendorKey };
   const apExtra = { vendor: vendorKey };
@@ -224,7 +224,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const ytd = num(selected && selected.ytd);
   const lytd = num(selected && selected.lytd);
-  const gp = num(selected && selected.gp);
+  const gp = num(selected && selected.ytdGp);
   const growthPct =
     selected && selected.growthPct != null && Number.isFinite(Number(selected.growthPct))
       ? Number(selected.growthPct)

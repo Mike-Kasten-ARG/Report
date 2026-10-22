@@ -52,6 +52,27 @@ export type CustomerVarianceTotal = {
   productLines: number;
 };
 
+/** Header merchandise versus the product-line rollup for the same dates. */
+export type CustomerVarianceCoverage = {
+  headerYtd: number;
+  headerLytd: number;
+  headerInvoices: number;
+  lineYtd: number;
+  lineLytd: number;
+  lineInvoices: number;
+  excludedYtd: number;
+  excludedLytd: number;
+  excludedInvoices: number;
+  productLine: string;
+  priceGroup: string;
+  skuRows: number;
+  skuShown: number;
+  omittedYtd: number;
+  omittedLytd: number;
+  skuListYtd: number;
+  skuListShort: boolean;
+};
+
 export type CustomerVariancePayload = {
   customer: string;
   customerName: string;
@@ -60,6 +81,7 @@ export type CustomerVariancePayload = {
   customerTotal: CustomerVarianceTotal;
   products: CustomerVarianceRow[];
   productLines: CustomerVarianceRow[];
+  coverage: CustomerVarianceCoverage;
 };
 
 export type RawCustomerVarianceProduct = {
@@ -239,6 +261,12 @@ export function buildCustomerVariancePayload(opts: {
   period: CustomerVariancePeriod;
   products: RawCustomerVarianceProduct[];
   productLimit?: number;
+  /** Invoice-header merchandise for the same dates. This is the account total. */
+  account?: { ytd?: unknown; lytd?: unknown; invoices?: unknown };
+  /** Full product-line sum, independent of a capped SKU list. */
+  lineTotals?: { ytd?: unknown; lytd?: unknown; invoices?: unknown };
+  productLine?: string;
+  priceGroup?: string;
 }): CustomerVariancePayload {
   const customer = asText(opts.customer);
   const shaped: CustomerVarianceRow[] = [];
@@ -267,24 +295,60 @@ export function buildCustomerVariancePayload(opts: {
   const productLines = rollupVarianceProductLines(products);
   const limit = opts.productLimit != null ? opts.productLimit : 400;
   const shown = products.length > limit ? products.slice(0, limit) : products;
-  const delta = varianceDelta(ytd, lytd);
+  let shownYtd = 0;
+  let shownLytd = 0;
+  for (let i = 0; i < shown.length; i++) {
+    shownYtd += shown[i].ytd;
+    shownLytd += shown[i].lytd;
+  }
+  const lineYtd = opts.lineTotals ? asNumber(opts.lineTotals.ytd) : ytd;
+  const lineLytd = opts.lineTotals ? asNumber(opts.lineTotals.lytd) : lytd;
+  const lineInvoices = opts.lineTotals
+    ? Math.max(0, Math.round(asNumber(opts.lineTotals.invoices)))
+    : Math.max(0, Math.round(asNumber(opts.invoices)));
+  const headerYtd = opts.account ? asNumber(opts.account.ytd) : lineYtd;
+  const headerLytd = opts.account ? asNumber(opts.account.lytd) : lineLytd;
+  const headerInvoices = opts.account
+    ? Math.max(0, Math.round(asNumber(opts.account.invoices)))
+    : lineInvoices;
+  const accountDelta = varianceDelta(headerYtd, headerLytd);
+  const coverage: CustomerVarianceCoverage = {
+    headerYtd: headerYtd,
+    headerLytd: headerLytd,
+    headerInvoices: headerInvoices,
+    lineYtd: lineYtd,
+    lineLytd: lineLytd,
+    lineInvoices: lineInvoices,
+    excludedYtd: headerYtd - lineYtd,
+    excludedLytd: headerLytd - lineLytd,
+    excludedInvoices: headerInvoices - lineInvoices,
+    productLine: asText(opts.productLine),
+    priceGroup: asText(opts.priceGroup),
+    skuRows: products.length,
+    skuShown: shown.length,
+    omittedYtd: ytd - shownYtd,
+    omittedLytd: lytd - shownLytd,
+    skuListYtd: ytd,
+    skuListShort: Math.abs(ytd - lineYtd) >= 0.5 || Math.abs(lytd - lineLytd) >= 0.5,
+  };
   return {
     customer: customer,
     customerName: asText(opts.customerName) || customer,
     source: "invoice-line-ext",
     period: opts.period,
     customerTotal: {
-      ytd: ytd,
-      lytd: lytd,
-      delta: delta,
-      pct: variancePct(ytd, lytd),
-      direction: varianceDirection(delta),
-      invoices: Math.max(0, Math.round(asNumber(opts.invoices))),
+      ytd: headerYtd,
+      lytd: headerLytd,
+      delta: accountDelta,
+      pct: variancePct(headerYtd, headerLytd),
+      direction: varianceDirection(accountDelta),
+      invoices: headerInvoices,
       products: products.length,
       productLines: productLines.length,
     },
     products: shown,
     productLines: productLines,
+    coverage: coverage,
   };
 }
 

@@ -119,6 +119,41 @@ test("softness summary keeps the worst-down product line next to the total", fun
   assert.equal(fromLines.topDownLine && fromLines.topDownLine.label, "WIRE");
 });
 
+test("account total stays on invoice headers when the SKU list is capped", function () {
+  const products = [];
+  for (let i = 0; i < 5; i++) {
+    products.push({
+      product: "SKU-" + i,
+      description: "Item " + i,
+      productLine: i < 2 ? "DOWN" : "UP",
+      ytd: i < 2 ? 10 : 1000,
+      lytd: i < 2 ? 500 : 100,
+    });
+  }
+  const payload = buildCustomerVariancePayload({
+    customer: "0000238",
+    customerName: "NET POWER",
+    invoices: 4,
+    period: customerVariancePeriod(2026, null, new Date("2026-10-21T16:00:00Z")),
+    products: products,
+    productLimit: 2,
+    account: { ytd: 1194624.67, lytd: 2188322, invoices: 1013 },
+    lineTotals: { ytd: 2020, lytd: 1200, invoices: 1009 },
+    productLine: "",
+    priceGroup: "",
+  });
+  assert.equal(payload.customerTotal.ytd, 1194624.67);
+  assert.equal(payload.customerTotal.invoices, 1013);
+  assert.equal(payload.customerTotal.pct, -45.4);
+  assert.equal(payload.products.length, 2);
+  assert.equal(payload.coverage.lineYtd, 2020);
+  assert.equal(payload.coverage.lineInvoices, 1009);
+  assert.equal(payload.coverage.excludedInvoices, 4);
+  assert.ok(payload.coverage.omittedYtd !== 0);
+  assert.equal(payload.coverage.skuShown, 2);
+  assert.equal(payload.coverage.skuRows, 5);
+});
+
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {
   assert.equal(customer360VarianceApiHref("1001"), "/api/mikes-360/customers/1001/variance");
   assert.equal(customer360VarianceApiHref("Acme / East"), "/api/mikes-360/customers/Acme%20%2F%20East/variance");

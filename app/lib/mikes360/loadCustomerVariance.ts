@@ -104,10 +104,10 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
         COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '') as description,
         COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as product_line,
-        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as sales
       FROM headers h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON NULLIF(TRIM(d."INVOICE#"), '') = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
@@ -139,8 +139,57 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         - COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0)
       ) ASC
     `,
+    sql`
+      SELECT
+        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as header_ytd,
+        COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as header_lytd,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN NULLIF(TRIM(h.invoice_num), '') END)::numeric as header_invoices,
+        COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.invoice_num), '') END)::numeric as header_lytd_invoices
+      FROM public.nte_invoice_h h
+      WHERE 1=1
+        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND h.inv_date IS NOT NULL
+        AND (
+          h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
+          OR h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+        )
+        AND LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customer})
+        AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+        AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    `,
+    sql`
+      WITH headers AS (
+        SELECT
+          h.inv_date::date as inv_date,
+          NULLIF(TRIM(h.invoice_num), '') as invoice_num
+        FROM public.nte_invoice_h h
+        WHERE 1=1
+          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND h.inv_date IS NOT NULL
+          AND (
+            h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
+            OR h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+          )
+          AND LOWER(COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${customer})
+          AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      )
+      SELECT
+        COALESCE(SUM(CASE WHEN h.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as line_ytd,
+        COALESCE(SUM(CASE WHEN h.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as line_lytd,
+        COUNT(DISTINCT CASE WHEN h.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN h.invoice_num END)::numeric as line_invoices
+      FROM headers h
+      INNER JOIN public.nte_invoice_d d
+        ON NULLIF(TRIM(d."INVOICE#"), '') = h.invoice_num
+        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      WHERE 1=1
+        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+        AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+    `,
   ]);
   const rows = Array.isArray(results) ? results[1] : [];
+  const headerRow = Array.isArray(results) && Array.isArray(results[2]) ? results[2][0] || {} : {};
+  const lineRow = Array.isArray(results) && Array.isArray(results[3]) ? results[3][0] || {} : {};
 
   const products = Array.isArray(rows) ? rows : [];
   let invoices = 0;
@@ -167,6 +216,18 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
     invoices: invoices,
     period: period,
     products: mapped,
+    account: {
+      ytd: headerRow.header_ytd,
+      lytd: headerRow.header_lytd,
+      invoices: headerRow.header_invoices,
+    },
+    lineTotals: {
+      ytd: lineRow.line_ytd,
+      lytd: lineRow.line_lytd,
+      invoices: lineRow.line_invoices,
+    },
+    productLine: productLine || "",
+    priceGroup: priceGroup || "",
   });
 }
 

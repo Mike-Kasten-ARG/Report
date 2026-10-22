@@ -95,7 +95,11 @@ export function applyPurchasingOrderedScope(rows, scope) {
     const d = isoDay(row.poDate || row.po_date);
     if (!d || d < start || d > end) continue;
     if (branch && text(row.branch, "Unknown") !== branch) continue;
-    if (vendor && text(row.vendor, "Unknown").toLowerCase() !== vendor) continue;
+    if (vendor) {
+      const name = text(row.vendor, "").toLowerCase();
+      const num = text(row.vendorNum || row.vendor_num, "").toLowerCase();
+      if (name !== vendor && num !== vendor) continue;
+    }
     if (buyer && text(row.buyer).toLowerCase() !== buyer) continue;
     if (warehouse && text(row.whse || row.warehouse, "Unknown").toLowerCase() !== warehouse) continue;
     if (companyTag && String(row.companyTag || row.tenant_id || "").trim() !== String(companyTag).trim()) continue;

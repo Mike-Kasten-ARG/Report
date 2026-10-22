@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildProduct360Brief, productLetterFromSales } from "./productBrief";
+import { buildProduct360Brief, productLetterFromSales, reconcileProductStockWarning } from "./productBrief";
 
 const hrefs = {
   invoices: "/invoice-dash/drilldown?product=WIRE-1",
@@ -56,4 +56,80 @@ test("product 360 brief stays grounded for a strained SKU", function () {
   assert.ok(brief.risks.length);
   assert.equal(/sync gap|extract freshness|missing warehouse/.test(blob), false);
   assert.ok(brief.followUps.map(function (row) { return row.question; }).join(" ").indexOf("WIRE-1") >= 0);
+});
+
+test("unknown on-hand is not a stockout, and a positive card quantity clears OH 0", function () {
+  const selling = buildProduct360Brief({
+    name: "BX122",
+    product: "BX122",
+    productLine: "Wire",
+    priceGroup: "A",
+    vendor: "Vendor",
+    letter: "B",
+    ytd: 40000,
+    lytd: 10000,
+    growthPct: 10,
+    gp: 8000,
+    gpLy: 2000,
+    gpPct: 20,
+    invoices: 12,
+    units: 100,
+    customers: 4,
+    inventoryValue: 0,
+    onHand: null,
+    gmroi: null,
+    turns: null,
+    shortValue: 0,
+    shortQty: 0,
+    returnSales: 0,
+    returnPct: null,
+    openOrderSales: 0,
+    openOrders: 0,
+    hrefs: hrefs,
+  });
+  assert.equal(selling.risks.some(function (row) { return row.id === "zero-oh"; }), false);
+  const falseBrief = buildProduct360Brief({
+    name: "BX122",
+    product: "BX122",
+    productLine: "Wire",
+    priceGroup: "A",
+    vendor: "Vendor",
+    letter: "B",
+    ytd: 40000,
+    lytd: 10000,
+    growthPct: 10,
+    gp: 8000,
+    gpLy: 2000,
+    gpPct: 20,
+    invoices: 12,
+    units: 100,
+    customers: 4,
+    inventoryValue: 0,
+    onHand: 0,
+    gmroi: null,
+    turns: null,
+    shortValue: 0,
+    shortQty: 0,
+    returnSales: 0,
+    returnPct: null,
+    openOrderSales: 0,
+    openOrders: 0,
+    hrefs: hrefs,
+  });
+  assert.ok(falseBrief.risks.some(function (row) { return row.id === "zero-oh"; }));
+  const cleared = reconcileProductStockWarning(falseBrief, {
+    onHand: 100500,
+    ytd: 40000,
+    inventoryHref: hrefs.inventory,
+    product: "BX122",
+  });
+  const blob = JSON.stringify(cleared).toLowerCase();
+  assert.equal(/zero on hand|oh 0/.test(blob), false);
+  const stillOut = reconcileProductStockWarning(falseBrief, {
+    onHand: 0,
+    ytd: 40000,
+    inventoryHref: hrefs.inventory,
+    product: "BX122",
+  });
+  assert.ok(stillOut && stillOut.risks.some(function (row) { return row.id === "zero-oh" && row.metric.indexOf("OH 0") === 0; }));
 });

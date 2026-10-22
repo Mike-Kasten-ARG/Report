@@ -474,7 +474,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     units: num(t.units),
     customers: num(t.customers),
     inventoryValue: num(overviewKpis.totalValue),
-    onHand: num(overviewKpis.totalOnHand),
+    onHand:
+      overviewKpis.totalOnHand != null && overviewKpis.totalOnHand !== ""
+        ? num(overviewKpis.totalOnHand)
+        : null,
     gmroi: gmroiKpis.gmroi != null && Number.isFinite(Number(gmroiKpis.gmroi)) ? Number(gmroiKpis.gmroi) : null,
     turns: gmroiKpis.turns != null && Number.isFinite(Number(gmroiKpis.turns)) ? Number(gmroiKpis.turns) : null,
     shortValue: num(lackingKpis.shortValue),

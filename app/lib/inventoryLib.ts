@@ -10,6 +10,7 @@ import {
   DEMAND_TYPE_NOTE,
   demandTypeOf,
   groupTopN,
+  aggregateLabeledValues,
   matchesList,
   type InventoryQuery,
 } from "./inventoryQuery";
@@ -862,19 +863,9 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
     }
   }
 
-  const vendorMap: Record<string, number> = {};
-  const vendorLabels: string[] = [];
+  const vendorRows: { label: string; value: number }[] = [];
   for (let i = 0; i < atRisk.length; i++) {
-    const vendor = atRisk[i].vendor || "Unknown";
-    if (!vendorMap[vendor]) {
-      vendorMap[vendor] = 0;
-      vendorLabels.push(vendor);
-    }
-    vendorMap[vendor] += atRisk[i].shortValue;
-  }
-  const vendorSlices: { label: string; value: number }[] = [];
-  for (let i = 0; i < vendorLabels.length; i++) {
-    if (vendorMap[vendorLabels[i]] > 0) vendorSlices.push({ label: vendorLabels[i], value: vendorMap[vendorLabels[i]] });
+    vendorRows.push({ label: atRisk[i].vendor || "Unknown", value: atRisk[i].shortValue });
   }
 
   const incoming = rolled
@@ -945,7 +936,7 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
       shortQty: row.shortQty,
     })),
     incoming: incoming,
-    vendorShort: groupTopN(vendorSlices, DONUT_SLICE_MAX),
+    vendorShort: groupTopN(aggregateLabeledValues(vendorRows), DONUT_SLICE_MAX),
     catalogs: catalogsFrom(bundle),
   };
 }

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { COVER_WEEKS, DONUT_SLICE_MAX, coverBucketOf, filterCells, loadInventoryBundle, productRollup } from "./inventoryLib";
-import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
+import { DEMAND_RULE, DEMAND_TYPE_NOTE, GMROI_RULE, groupTopN, namedDonutLabels, parseInventoryQuery, type InventoryQuery } from "./inventoryQuery";
 import { skuInventoryRatios } from "./inventoryRatios";
 import { compareNullableNumber, normalizeWeekIso } from "./inventoryPresent";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
@@ -270,6 +270,10 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
 
   const linesOther = q.lines.length === 1 && q.lines[0] === "Other";
   const vendorsOther = q.vendors.length === 1 && q.vendors[0] === "Other";
+  const exceptVendors = (searchParams.get("exceptVendors") || "")
+    .split("|")
+    .map(function (label) { return label.trim(); })
+    .filter(Boolean);
   if (linesOther) q.lines = [];
   if (vendorsOther) q.vendors = [];
 
@@ -290,8 +294,8 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     const keep = topLabels(rolled, "productLine", "value");
     rolled = rolled.filter((row) => keep.indexOf(row.productLine) < 0);
   }
-  if (vendorsOther) {
-    const keep = topLabels(rolled, "vendor", grain === "shorts" ? "shortValue" : "value");
+  if (vendorsOther && grain !== "shorts") {
+    const keep = topLabels(rolled, "vendor", "value");
     rolled = rolled.filter((row) => keep.indexOf(row.vendor) < 0);
   }
 
@@ -300,6 +304,14 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   }
   if (atRiskFlag) {
     rolled = rolled.filter((row) => row.atRisk);
+  }
+  if (vendorsOther && grain === "shorts") {
+    const named = exceptVendors.length
+      ? exceptVendors
+      : namedDonutLabels(rolled.map(function (row) {
+          return { label: row.vendor || "Unknown", value: row.shortValue };
+        }));
+    rolled = rolled.filter((row) => named.indexOf(row.vendor || "Unknown") < 0);
   }
   if (zeroOhFlag) {
     rolled = rolled.filter((row) => row.oh <= 0 && row.avgWeekly > 0);
