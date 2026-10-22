@@ -41,6 +41,7 @@ import {
   productIdsForTenantClaim,
   sessionAllowsDemoProducts,
   sessionAllowsMaster,
+  type ProductAccessId,
 } from "./auth/productAccess";
 import { loadAllowedProductIds, setLoadAllowedProductIdsForTests } from "./auth/productAccessStore";
 import {
@@ -142,6 +143,20 @@ type ScopeReadableProbe = () => Promise<boolean>;
 type ProductAccessLoader = (tenantId: string) => Promise<string[]>;
 type SalesmanCatalogLoader = (scope: TenantScope) => Promise<SalesmanCatalogRow[]>;
 
+function asProductAccessIdLoader(
+  loader: ProductAccessLoader
+): (tenantId: string) => Promise<ProductAccessId[]> {
+  return async function (tenantId: string) {
+    const ids = await loader(tenantId);
+    const out: ProductAccessId[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (isProductAccessId(id)) out.push(id);
+    }
+    return out;
+  };
+}
+
 let membershipLoaderForTests: MembershipLoader | null = null;
 let salesmanLoaderForTests: SalesmanScopeLoader | null = null;
 let scopeReadableForTests: ScopeReadableProbe | null = null;
@@ -167,7 +182,7 @@ export function setTenantScopeReadersForTests(
     setLoadAllowedProductIdsForTests(null);
   } else if (readers.productAccess) {
     productAccessLoaderForTests = readers.productAccess;
-    setLoadAllowedProductIdsForTests(readers.productAccess);
+    setLoadAllowedProductIdsForTests(asProductAccessIdLoader(readers.productAccess));
   } else {
     productAccessLoaderForTests = async function () {
       return defaultProductIds();
