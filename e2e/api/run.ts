@@ -11,7 +11,7 @@ import {
   describeE2eEnvPresence,
   assertLiveConfigIfRequested,
 } from "../env";
-import { runLiveSumContract, writeSumMarkdown } from "./live";
+import { runLiveSumPasses, writeSumMarkdown, type LiveEndpointResult } from "./live";
 
 async function main() {
   assertLiveConfigIfRequested();
@@ -22,18 +22,25 @@ async function main() {
   }
   const batch = readBatch();
   const envName = readE2eEnv();
-  const ran = await runLiveSumContract();
+  const ran = await runLiveSumPasses();
   if (ran.skipped) {
     console.log("combined-sum skip: " + ran.skipped);
     process.exit(0);
   }
-  const dest = writeSumMarkdown(ran.results, batch, envName);
-  for (let i = 0; i < ran.results.length; i++) {
-    const r = ran.results[i];
-    const tag = r.stopped ? "STOP" : r.ok ? "PASS" : "FAIL";
-    console.log(tag + " " + r.path);
-    if (!r.ok) console.log(r.detail);
+  const flat: LiveEndpointResult[] = [];
+  for (let p = 0; p < ran.passes.length; p++) {
+    const pass = ran.passes[p];
+    console.log("pass " + pass.user + (pass.skipped ? " skip: " + pass.skipped : ""));
+    if (pass.skipped) continue;
+    for (let i = 0; i < pass.results.length; i++) {
+      const r = pass.results[i];
+      flat.push(r);
+      const tag = r.stopped ? "STOP" : r.ok ? "PASS" : "FAIL";
+      console.log(tag + " " + pass.user + " " + r.path);
+      if (!r.ok) console.log(r.detail);
+    }
   }
+  const dest = writeSumMarkdown(flat, batch, envName);
   if (ran.stopped) console.log(ran.stopped);
   console.log("wrote " + dest);
   process.exit(ran.ok ? 0 : 1);

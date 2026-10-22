@@ -120,43 +120,50 @@ export const B14_SCREENS: ScreenDef[] = [
   },
   {
     path: "/invoice-dash/trends",
-    behavior: "pick-one",
-    batch: "B8",
-    expect: "notice-expected",
-    notes: "Handful of pick-one screens for B14; notice-expected in combined-scope views only",
+    behavior: "combined",
+    batch: "done",
+    expect: "combine",
+    tenantLabels: true,
+    notes: "#422 converted; combined-scope views must load, not EXPECTED-NOTICE",
   },
   {
     path: "/inventory-dash/value",
-    behavior: "pick-one",
-    batch: "B6",
-    expect: "notice-expected",
-    notes: "Hand-rolled red box today; B4 shared notice + B6 convert",
+    behavior: "combined",
+    batch: "done",
+    expect: "combine",
+    notes: "#422 converted; combined-scope views must load, not EXPECTED-NOTICE",
   },
   {
     path: "/open-order-dash/orders",
-    behavior: "pick-one",
-    batch: "B5",
-    expect: "notice-expected",
+    behavior: "combined",
+    batch: "done",
+    expect: "combine",
+    tenantLabels: true,
+    notes: "#419 combined open-order list (tenant labels on ranked rows)",
   },
   {
     path: "/mikes-360/customer",
     behavior: "pick-one",
     batch: "B9",
     expect: "notice-expected",
-    notes: "Already has Mikes360PickOneTenant",
+    notes: "Still shows Mikes360PickOneTenant when no single tenant is selected",
   },
   {
     path: "/executive-scorecards/customer",
-    behavior: "pick-one",
-    batch: "B8",
-    expect: "notice-expected",
+    behavior: "combined",
+    batch: "done",
+    expect: "combine",
+    notes: "#422 converted; combined-scope views must load, not EXPECTED-NOTICE",
   },
 ];
 
-export const PICK_ONE_SEED_PATHS = [
+/** Screens that still require one tenant after #419 / #422. */
+export const PICK_ONE_SEED_PATHS = ["/mikes-360/customer"];
+
+/** #422 (and #419 open-orders) converted these off the pick-one list. */
+export const CONVERTED_COMBINED_PATHS = [
   "/invoice-dash/trends",
   "/inventory-dash/value",
   "/open-order-dash/orders",
-  "/mikes-360/customer",
   "/executive-scorecards/customer",
 ];

@@ -179,7 +179,7 @@ export function readViewports(): number[] {
 }
 
 export function readViews(): E2eViewId[] {
-  const raw = env("E2E_VIEWS") || "combined,single-cpg,rep";
+  const raw = env("E2E_VIEWS") || "combined,single-cpg,st-cpg,rep";
   const allowed: Record<string, E2eViewId> = {
     combined: "combined",
     "single-cpg": "single-cpg",

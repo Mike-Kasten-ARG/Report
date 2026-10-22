@@ -1,6 +1,13 @@
 import { apiGet, apiLogin, type ApiSession } from "../auth/api";
-import { hasLiveE2eEnv, liveE2eSkipReason, readScreenshotDir, readTenants, type E2eUserKey } from "../env";
-import { SUM_ENDPOINTS } from "./endpoints";
+import {
+  hasCredentials,
+  hasLiveE2eEnv,
+  liveE2eSkipReason,
+  readScreenshotDir,
+  readTenants,
+  type E2eUserKey,
+} from "../env";
+import { SUM_ENDPOINTS, sumEndpointsForUser } from "./endpoints";
 import { LIVE_CALL_GAP_MS, classifyLiveStatus, fetchWithRetry, sleep } from "./retry";
 import {
   assertCombinedEqualsSum,
@@ -164,7 +171,10 @@ export async function runLiveSumContract(opts?: {
   }
   const user = opts && opts.user ? opts.user : "mt_cpg_bf";
   const tenants = opts && opts.tenants ? opts.tenants : readTenants();
-  const endpoints = opts && opts.endpoints ? opts.endpoints : SUM_ENDPOINTS;
+  const endpoints = opts && opts.endpoints ? opts.endpoints : sumEndpointsForUser(user, SUM_ENDPOINTS);
+  if (!hasCredentials(user)) {
+    return { skipped: "no credentials env for " + user, results: [], ok: true };
+  }
   const session = await apiLogin(user);
   const results: LiveEndpointResult[] = [];
   let ok = true;
@@ -182,6 +192,53 @@ export async function runLiveSumContract(opts?: {
     if (!one.ok) ok = false;
   }
   return { skipped: null, results: results, ok: ok, stopped: stopped };
+}
+
+export const LIVE_SUM_USERS: E2eUserKey[] = ["mt_cpg_bf", "sales_code"];
+
+export type LiveSumPass = {
+  user: E2eUserKey;
+  skipped: string | null;
+  results: LiveEndpointResult[];
+  ok: boolean;
+  stopped?: string;
+};
+
+/** mt_cpg_bf full contract, then a sales_code (rep-locked) pass without GL. */
+export async function runLiveSumPasses(opts?: {
+  tenants?: string[];
+  gapMs?: number;
+}): Promise<{ skipped: string | null; passes: LiveSumPass[]; ok: boolean; stopped?: string }> {
+  if (!hasLiveE2eEnv()) {
+    return { skipped: liveE2eSkipReason(), passes: [], ok: true };
+  }
+  const passes: LiveSumPass[] = [];
+  let ok = true;
+  let stopped: string | undefined;
+  for (let i = 0; i < LIVE_SUM_USERS.length; i++) {
+    const user = LIVE_SUM_USERS[i];
+    const ran = await runLiveSumContract({
+      user: user,
+      tenants: opts && opts.tenants,
+      gapMs: opts && opts.gapMs,
+    });
+    const pass: LiveSumPass = {
+      user: user,
+      skipped: ran.skipped,
+      results: ran.results,
+      ok: ran.ok,
+      stopped: ran.stopped,
+    };
+    passes.push(pass);
+    if (ran.skipped) continue;
+    if (ran.stopped) {
+      ok = false;
+      stopped = user + ": " + ran.stopped;
+      break;
+    }
+    if (!ran.ok) ok = false;
+  }
+  return { skipped: null, passes: passes, ok: ok, stopped: stopped };
 }
 
 export function writeSumMarkdown(results: LiveEndpointResult[], batch: string, envName: string): string {

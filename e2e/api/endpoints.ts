@@ -1,5 +1,6 @@
+import type { E2eUserKey } from "../env";
 import type { EndpointContract } from "./sum";
-import { ABS_PER_TENANT_SKIP } from "./sum";
+import { ABS_PER_TENANT_SKIP, NOT_SUMMABLE_TOP12 } from "./sum";
 
 /**
  * Converted combined routes with additive KPI fields.
@@ -70,7 +71,12 @@ export const SUM_ENDPOINTS: EndpointContract[] = [
       { path: "kpis.payments", op: "sum" },
       { path: "kpis.paid", op: "sum" },
       { path: "kpis.discount", op: "sum" },
-      { path: "paidTotal", op: "sum" },
+      {
+        path: "paidTotal",
+        op: "sum",
+        skipSum: true,
+        skipReason: NOT_SUMMABLE_TOP12 + " — /api/ap/paid paidTotal is the top-12 vendor slice, not the tenant total",
+      },
     ],
   },
   {
@@ -94,4 +100,21 @@ export const SUM_ENDPOINTS: EndpointContract[] = [
 export function addSumEndpoints(entries: EndpointContract[]): void {
   const list = Array.isArray(entries) ? entries : [];
   for (let i = 0; i < list.length; i++) SUM_ENDPOINTS.push(list[i]);
+}
+
+export function isGlSumPath(path: string): boolean {
+  const p = String(path || "");
+  return p === "/api/gl" || p.indexOf("/api/gl/") === 0;
+}
+
+/** Rep-locked users cannot read GL; drop those contracts for sales_code. */
+export function sumEndpointsForUser(user: E2eUserKey, endpoints?: EndpointContract[]): EndpointContract[] {
+  const list = endpoints || SUM_ENDPOINTS;
+  if (user !== "sales_code") return list.slice();
+  const out: EndpointContract[] = [];
+  for (let i = 0; i < list.length; i++) {
+    if (isGlSumPath(list[i].path)) continue;
+    out.push(list[i]);
+  }
+  return out;
 }

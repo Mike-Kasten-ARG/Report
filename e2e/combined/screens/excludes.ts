@@ -44,7 +44,9 @@ export const CATALOG_EXCLUDES: CatalogExclude[] = [
   { path: "/inventory-dash/mom", reason: "later batch B6" },
   { path: "/inventory-dash/overview", reason: "later batch B6" },
   { path: "/inventory-dash/shorts", reason: "later batch B6" },
+  // /inventory-dash/value is in the B14 seed (combined after #422)
   { path: "/open-order-dash", reason: "later batch B5" },
+  { path: "/open-order-dash/backorders", reason: "later batch B5 (listed after #429; orders is in the B14 seed)" },
   { path: "/open-order-dash/customer-breakdown", reason: "later batch B5" },
   { path: "/open-order-dash/drilldown", reason: "later batch B5" },
   { path: "/open-order-dash/executive-scoreboards", reason: "later batch B5" },

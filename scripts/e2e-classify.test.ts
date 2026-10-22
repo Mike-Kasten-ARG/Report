@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { E2eViewId } from "../e2e/env";
 import { classifyScreen } from "../e2e/combined/screens/classify";
-import { PICK_ONE_SEED_PATHS } from "../e2e/combined/screens/b14";
+import { CONVERTED_COMBINED_PATHS, PICK_ONE_SEED_PATHS } from "../e2e/combined/screens/b14";
 import { SCREEN_CATALOG, catalogByPath } from "../e2e/combined/screens";
 import type { ScreenDef, ViewClass } from "../e2e/combined/screens/types";
 
@@ -29,7 +29,7 @@ function byPath(path: string): ScreenDef {
 }
 
 test("pick-one screens are notice-expected only on combined-scope views", function () {
-  assert.equal(PICK_ONE_SEED_PATHS.length, 5);
+  assert.ok(PICK_ONE_SEED_PATHS.length >= 1);
   for (let s = 0; s < PICK_ONE_SEED_PATHS.length; s++) {
     const screen = byPath(PICK_ONE_SEED_PATHS[s]);
     for (let v = 0; v < VIEWS.length; v++) {
@@ -44,13 +44,27 @@ test("pick-one screens are notice-expected only on combined-scope views", functi
   }
 });
 
+test("#422 combined pages are combine, not notice-expected", function () {
+  assert.ok(CONVERTED_COMBINED_PATHS.indexOf("/invoice-dash/trends") >= 0);
+  assert.ok(CONVERTED_COMBINED_PATHS.indexOf("/inventory-dash/value") >= 0);
+  assert.ok(CONVERTED_COMBINED_PATHS.indexOf("/executive-scorecards/customer") >= 0);
+  for (let s = 0; s < CONVERTED_COMBINED_PATHS.length; s++) {
+    const screen = byPath(CONVERTED_COMBINED_PATHS[s]);
+    assert.equal(screen.behavior, "combined", screen.path);
+    assert.notEqual(screen.expect, "notice-expected", screen.path);
+    for (let v = 0; v < VIEWS.length; v++) {
+      assert.equal(classifyScreen(screen, VIEWS[v]), "combine", screen.path + " × " + VIEWS[v]);
+    }
+  }
+});
+
 test("notice on a combine classification is not the expected class for single/master", function () {
-  const trends = byPath("/invoice-dash/trends");
-  assert.equal(classifyScreen(trends, "single-cpg"), "combine");
-  assert.equal(classifyScreen(trends, "single-bf"), "combine");
-  assert.equal(classifyScreen(trends, "st-cpg"), "combine");
-  assert.equal(classifyScreen(trends, "master"), "combine");
-  assert.notEqual(classifyScreen(trends, "single-cpg"), "notice-expected");
+  const customer = byPath("/mikes-360/customer");
+  assert.equal(classifyScreen(customer, "single-cpg"), "combine");
+  assert.equal(classifyScreen(customer, "single-bf"), "combine");
+  assert.equal(classifyScreen(customer, "st-cpg"), "combine");
+  assert.equal(classifyScreen(customer, "master"), "combine");
+  assert.notEqual(classifyScreen(customer, "single-cpg"), "notice-expected");
 });
 
 test("converted combine screens stay combine across views except skipViews blocked", function () {

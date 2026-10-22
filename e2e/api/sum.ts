@@ -70,6 +70,7 @@ const MONEY_EPS = 0.02;
 const RATIO_EPS = 0.05;
 
 export const ABS_PER_TENANT_SKIP = "abs-per-tenant, skip sum";
+export const NOT_SUMMABLE_TOP12 = "top-12 vendor sum, not summable across tenants";
 
 export function getPath(value: unknown, path: string): unknown {
   if (!path) return value;

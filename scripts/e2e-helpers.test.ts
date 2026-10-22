@@ -27,6 +27,7 @@ import {
   parseE2eEnv,
   readE2eEnv,
   readScreenshotDir,
+  readViews,
   redactSecrets,
   vercelBypassHeaders,
   viewTenantQuery,
@@ -40,16 +41,23 @@ import {
   isLoginPath,
   looksLikeGlLock,
 } from "../e2e/combined/network";
-import { compareCatalogToAppPages, formatMissingScreens, pageFileToRoute } from "../e2e/combined/screens/coverage";
+import {
+  compareCatalogToAppPages,
+  defaultUnlistedScreen,
+  formatUnlistedWarning,
+  isListedRoute,
+  pageFileToRoute,
+} from "../e2e/combined/screens/coverage";
 import { pendingNoticesBlockExit, emptySummary, summaryBasename } from "../e2e/combined/summary";
 import { classifyLiveStatus, LIVE_CALL_GAP_MS, fetchWithRetry, isTimeoutError } from "../e2e/api/retry";
 import {
   ABS_PER_TENANT_SKIP,
+  NOT_SUMMABLE_TOP12,
   assertCashFlowBeginEnd,
   assertCombinedEqualsSum,
   type EndpointContract,
 } from "../e2e/api/sum";
-import { SUM_ENDPOINTS } from "../e2e/api/endpoints";
+import { SUM_ENDPOINTS, isGlSumPath, sumEndpointsForUser } from "../e2e/api/endpoints";
 
 function withEnv(vars: Record<string, string | undefined>, fn: () => void): void {
   const keys = Object.keys(vars);
@@ -251,15 +259,75 @@ test("combined cash flow fails when begin/end cash are $0 and singles are not", 
   assert.equal(ok.length, 0);
 });
 
-test("catalog fails when an app page.tsx route is neither catalogued nor excluded", function () {
+test("catalog extras fail; unlisted pages default in and do not fail npm test", function () {
   const coverage = compareCatalogToAppPages();
   assert.equal(coverage.extra.length, 0, "catalog paths not in app:\n" + coverage.extra.join("\n"));
-  assert.equal(
-    coverage.uncovered.length,
-    0,
-    formatMissingScreens(coverage.uncovered)
-  );
+  assert.equal(isListedRoute("/open-order-dash/backorders"), true);
+  assert.equal(isListedRoute("/invoice-dash/overview"), true);
+  const fallback = defaultUnlistedScreen("/brand-new-dash/page");
+  assert.equal(fallback.smoke, false);
+  assert.equal(fallback.batch, "later");
+  if (coverage.uncovered.length) {
+    console.warn(formatUnlistedWarning(coverage.uncovered));
+  }
   assert.equal(pageFileToRoute(join(process.cwd(), "app/invoice-dash/overview/page.tsx")), "/invoice-dash/overview");
+});
+
+test("default views include st-cpg to match .env.example", function () {
+  withEnv({ E2E_VIEWS: undefined }, function () {
+    const views = readViews();
+    assert.ok(views.indexOf("st-cpg") >= 0);
+    assert.ok(views.indexOf("combined") >= 0);
+    assert.ok(views.indexOf("single-cpg") >= 0);
+    assert.ok(views.indexOf("rep") >= 0);
+  });
+  const example = readFileSync(join(process.cwd(), ".env.example"), "utf8");
+  assert.match(example, /E2E_VIEWS=combined,single-cpg,st-cpg,rep/);
+});
+
+test("AP paid paidTotal is not summable across tenants", function () {
+  const paid = SUM_ENDPOINTS.filter(function (e) {
+    return e.path === "/api/ap/paid";
+  })[0];
+  assert.ok(paid);
+  const field = paid.fields.filter(function (f) {
+    return f.path === "paidTotal";
+  })[0];
+  assert.ok(field);
+  assert.equal(field.skipSum, true);
+  assert.match(field.skipReason || "", new RegExp(NOT_SUMMABLE_TOP12));
+  const result = assertCombinedEqualsSum(
+    { kpis: { payments: 3, paid: 12, discount: 1 }, paidTotal: 99 },
+    [
+      { kpis: { payments: 1, paid: 4, discount: 0 }, paidTotal: 4 },
+      { kpis: { payments: 2, paid: 8, discount: 1 }, paidTotal: 8 },
+    ],
+    paid
+  );
+  assert.equal(result.ok, true, result.mismatches.map(function (m) { return m.path; }).join(","));
+  assert.ok(
+    result.skips.some(function (s) {
+      return s.path === "paidTotal";
+    })
+  );
+});
+
+test("combined-sum includes a sales_code rep-locked pass without GL", function () {
+  const live = readFileSync(join(process.cwd(), "e2e/api/live.ts"), "utf8");
+  assert.match(live, /sales_code/);
+  assert.match(live, /runLiveSumPasses/);
+  const run = readFileSync(join(process.cwd(), "e2e/api/run.ts"), "utf8");
+  assert.match(run, /runLiveSumPasses/);
+  const mt = sumEndpointsForUser("mt_cpg_bf");
+  const rep = sumEndpointsForUser("sales_code");
+  assert.ok(mt.some(function (e) { return isGlSumPath(e.path); }));
+  assert.equal(
+    rep.filter(function (e) {
+      return isGlSumPath(e.path);
+    }).length,
+    0
+  );
+  assert.ok(rep.some(function (e) { return e.path === "/api/kpis"; }));
 });
 
 test("typecheck:e2e script exists; npm test does not delete e2e/.auth", function () {

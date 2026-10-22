@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { hasLiveE2eEnv, liveE2eSkipReason } from "../e2e/env";
 import { SUM_ENDPOINTS } from "../e2e/api/endpoints";
-import { runLiveSumContract } from "../e2e/api/live";
+import { runLiveSumPasses } from "../e2e/api/live";
 import { assertCombinedEqualsSum, expectedForRule, type EndpointContract } from "../e2e/api/sum";
 import { screenSlug, uniqueSlugs } from "../e2e/combined/screens";
 import { B14_SCREENS } from "../e2e/combined/screens/b14";
@@ -134,14 +134,17 @@ test("sum endpoint seed covers converted KPI/AR/AP reads", function () {
 });
 
 test("live combined=sum-of-singles", { skip: !hasLiveE2eEnv() }, async function () {
-  const ran = await runLiveSumContract();
+  const ran = await runLiveSumPasses();
   if (ran.skipped) return;
-  const failed = ran.results.filter(function (r) {
-    return !r.ok;
-  });
-  assert.equal(failed.length, 0, failed.map(function (r) {
-    return r.detail;
-  }).join("\n"));
+  const failed = [];
+  for (let p = 0; p < ran.passes.length; p++) {
+    const pass = ran.passes[p];
+    if (pass.skipped) continue;
+    for (let i = 0; i < pass.results.length; i++) {
+      if (!pass.results[i].ok) failed.push(pass.user + " " + pass.results[i].detail);
+    }
+  }
+  assert.equal(failed.length, 0, failed.join("\n"));
 });
 
 test("live skip reason is non-empty when env is absent", function () {

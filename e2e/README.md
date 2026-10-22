@@ -54,7 +54,7 @@ view (`st_cpg`), not `mt_cpg_bf` with `?tenant=cpg`.
 | `E2E_BATCH` | Batch id, default `B14` |
 | `E2E_SCREENSHOT_DIR` | Default `e2e/artifacts/cc`. Must be under `e2e/artifacts` (gitignored) or `/workspace/askmike-review` |
 | `E2E_VIEWPORTS` | Comma widths; default `1440,400` (desktop ≥500, mobile &lt;500) |
-| `E2E_VIEWS` | Default `combined,single-cpg,rep` (add `st-cpg` for the single-tenant user) |
+| `E2E_VIEWS` | Default `combined,single-cpg,st-cpg,rep` (matches `.env.example`) |
 | `E2E_TENANTS` | Tags for the sum harness, default `cpg,bf` |
 | `E2E_SKIP` | `1` forces a clean skip |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Same-origin bypass header only (never a global header, never stored in `.auth`) |

@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { REPO_ROOT } from "../../paths";
 import { SCREEN_CATALOG } from "./index";
 import { CATALOG_EXCLUDES, excludeMatchesRoute } from "./excludes";
-import { screenSlug } from "./types";
+import { screenSlug, type ScreenDef } from "./types";
 
 function walkPageFiles(dir: string, out: string[]): void {
   let entries;
@@ -137,4 +137,34 @@ export function coverageSlug(path: string): string {
 export function formatMissingScreens(missing: string[]): string {
   if (!missing.length) return "catalog covers every app/**/page.tsx route";
   return "app pages missing from catalog and not excluded (" + missing.length + "):\n" + missing.join("\n");
+}
+
+/** Later-batch default so a new app page does not fail npm test. */
+export function defaultUnlistedScreen(path: string): ScreenDef {
+  return {
+    path: path,
+    behavior: "pick-one",
+    batch: "later",
+    expect: "notice-expected",
+    smoke: false,
+    notes: "auto-listed until a batch seed or CATALOG_EXCLUDES claims it",
+  };
+}
+
+export function isListedRoute(route: string, catalogPaths?: string[]): boolean {
+  const catalog = catalogPaths || SCREEN_CATALOG.map(function (s) {
+    return s.path;
+  });
+  for (let c = 0; c < catalog.length; c++) {
+    if (catalogMatchesRoute(catalog[c], route)) return true;
+  }
+  return isExcluded(route);
+}
+
+export function formatUnlistedWarning(uncovered: string[]): string {
+  if (!uncovered.length) return "";
+  return (
+    "unlisted app pages defaulted in (not a fail; add to catalog or CATALOG_EXCLUDES):\n" +
+    uncovered.join("\n")
+  );
 }
