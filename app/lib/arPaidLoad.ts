@@ -7,6 +7,7 @@ export const AR_PAID_CACHE_TTL_MS = 10 * 60 * 1000;
 export const AR_PAID_TENANT_CONCURRENCY = 2;
 export const AR_PAID_TIMEOUT_MESSAGE =
   "AR Paid took too long for this date range. Try again, or pick a shorter year in the sidebar.";
+export const AR_PAID_RETRY_AFTER_SECONDS = 2;
 
 export type ArPaidQueryKey = {
   startDate?: string | null;
@@ -168,7 +169,7 @@ export async function loadPaidSliceCached(
 
 export function arPaidHttpError(err: unknown) {
   if (isStatementTimeoutError(err)) {
-    return { error: AR_PAID_TIMEOUT_MESSAGE, status: 500 };
+    return { error: AR_PAID_TIMEOUT_MESSAGE, status: 503, retryAfter: String(AR_PAID_RETRY_AFTER_SECONDS) };
   }
   const message = err && typeof err === "object" && "message" in err ? String((err as { message?: unknown }).message || "") : "";
   return { error: message || "AR Paid failed to load.", status: 500 };

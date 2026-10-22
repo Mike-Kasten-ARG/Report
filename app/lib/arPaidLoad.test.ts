@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   AR_PAID_CACHE_TTL_MS,
+  AR_PAID_RETRY_AFTER_SECONDS,
   AR_PAID_TENANT_CONCURRENCY,
   AR_PAID_TIMEOUT_MESSAGE,
   applyArPaidServerTiming,
@@ -117,9 +118,14 @@ test("AR paid retries a statement timeout once, then returns a clear error", asy
   assert.equal(other, 1);
 
   const timeoutHttp = arPaidHttpError({ code: "57014", message: "canceling statement due to statement timeout" });
-  assert.equal(timeoutHttp.status, 500);
+  assert.equal(timeoutHttp.status, 503);
+  assert.equal(timeoutHttp.retryAfter, String(AR_PAID_RETRY_AFTER_SECONDS));
   assert.equal(timeoutHttp.error, AR_PAID_TIMEOUT_MESSAGE);
   assert.doesNotMatch(timeoutHttp.error, /57014/);
+
+  const otherHttp = arPaidHttpError(new Error("relation missing"));
+  assert.equal(otherHttp.status, 500);
+  assert.equal(otherHttp.retryAfter, undefined);
 });
 
 test("AR paid Server-Timing header covers retry and no-retry without tenant names", async function () {
@@ -137,6 +143,20 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
   const retryRes = applyArPaidServerTiming(new Response("{}"), 0, 2, 9982);
   assert.equal(retryRes.headers.get("Server-Timing"), 'arpaid;dur=9982, arpaid-retry;desc="2"');
   assert.doesNotMatch(String(retryRes.headers.get("Server-Timing")), /ws|cpg|bf/);
+
+  const exhausted = arPaidHttpError({ code: "57014", message: "canceling statement due to statement timeout" });
+  const exhaustedRes = applyArPaidServerTiming(
+    new Response(JSON.stringify({ error: exhausted.error }), {
+      status: exhausted.status,
+      headers: { "Retry-After": String(exhausted.retryAfter) },
+    }),
+    0,
+    1,
+    7500
+  );
+  assert.equal(exhaustedRes.status, 503);
+  assert.equal(exhaustedRes.headers.get("Retry-After"), String(AR_PAID_RETRY_AFTER_SECONDS));
+  assert.equal(exhaustedRes.headers.get("Server-Timing"), 'arpaid;dur=7500, arpaid-retry;desc="1"');
 
   const logs: string[] = [];
   const orig = console.info;
@@ -184,6 +204,7 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
 
     const src = read("app/api/ar/paid/route.ts");
     assert.match(src, /applyArPaidServerTiming/);
+    assert.match(src, /Retry-After/);
     assert.match(src, /Server-Timing|arPaidServerTiming|applyArPaidServerTiming/);
     assert.equal(src.indexOf("options=statement_timeout"), -1);
   } finally {
@@ -238,6 +259,11 @@ test("AR paid KPI period/month filter is also applied to Adjustments by GL, and 
   assert.match(kpi, /CROSS JOIN LATERAL/);
   assert.match(kpi, /dt\.paid_date BETWEEN/);
   assert.match(kpi, /INNER JOIN unnest\(/);
+  const customers = templates.filter(function (sql) {
+    return sql.indexOf("nte_accounting_invoice_paid") >= 0 && sql.indexOf("as label") >= 0 && sql.indexOf("LIMIT 400") >= 0;
+  })[0];
+  assert.ok(customers);
+  assert.match(customers, /dt\.paid_date BETWEEN/);
   assert.equal((kpi.match(/TRIM\(p\.paid_date\)/g) || []).length, (kpi.split("CROSS JOIN LATERAL")[1].match(/TRIM\(p\.paid_date\)/g) || []).length);
   const paidAt = src.indexOf("nte_accounting_invoice_paid");
   const unnestAt = src.indexOf("unnest(", paidAt);
