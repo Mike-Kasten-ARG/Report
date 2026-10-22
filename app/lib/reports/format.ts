@@ -58,6 +58,29 @@ export function asRows(value: unknown): Record<string, unknown>[] {
   return out;
 }
 
+const SCORE_METRIC_LABELS: Record<string, string> = {
+  sales: "Sales $",
+  gp: "GP $",
+  gpPct: "GP%",
+  customers: "Customers",
+  avgInvoice: "Avg invoice",
+  growth: "Growth",
+  invoices: "Invoices",
+  fill: "Fill rate",
+  returns: "Returns",
+  onTime: "On-time pay",
+  conversion: "Quote conversion",
+};
+
+/** Business name for a scorecard metric. Raw ids such as gpPct stay off the report. */
+export function scoreMetricLabel(id: string, row?: { name?: unknown; short?: unknown }) {
+  const short = row && row.short != null ? String(row.short).trim() : "";
+  const name = row && row.name != null ? String(row.name).trim() : "";
+  if (short && short !== id) return short;
+  if (name && name !== id) return name;
+  return SCORE_METRIC_LABELS[id] || id;
+}
+
 const SCORECARD_MONEY_IDS: Record<string, true> = { sales: true, gp: true, avgInvoice: true };
 const SCORECARD_COUNT_IDS: Record<string, true> = { customers: true, invoices: true };
 

@@ -155,6 +155,7 @@ export default function Product360Page() {
           noneLabel="Choose a product to open the 360"
           options={chooserOptions}
           value={(identity && identity.product) || product}
+          selectedName={identity && (identity.name || identity.product)}
           onChange={setProduct}
         />
       </div>
@@ -220,7 +221,7 @@ export default function Product360Page() {
                 subtitle={sales && sales.invoices ? sales.invoices + " invoices" : "Invoice line amount"}
               />
             </KpiLink>
-            <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
+            <KpiLink href={hrefs.lytdInvoices || hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
                 title="LYTD sales"
                 value={money(sales && sales.lytd)}

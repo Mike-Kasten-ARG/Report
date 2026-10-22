@@ -86,8 +86,10 @@ export default function OpsBackordersPage() {
   const openRows = (data?.openOrders || []).filter((row: any) => matchesSearch(row, needle));
   const shownQty = openRows.reduce((sum: number, row: any) => sum + Number(row.qtyBo || 0), 0);
   const shownAmt = openRows.reduce((sum: number, row: any) => sum + Number(row.openAmt || 0), 0);
-  const matching = Number(totals.matchingLines || 0);
-  const loaded = Number(totals.lines || 0);
+  const matching = Number(totals.matchingLines || totals.lines || 0);
+  const loaded = Number(
+    totals.previewLines != null ? totals.previewLines : (data?.openOrders || []).length
+  );
   const truncated = matching > loaded;
 
   return (
@@ -167,7 +169,15 @@ export default function OpsBackordersPage() {
           <p className="text-xs text-m-text-muted max-w-3xl">
             Live sales-order lines still short, oldest first.
             {truncated
-              ? " Showing " + loaded.toLocaleString("en-US") + " of " + matching.toLocaleString("en-US") + " lines."
+              ? " Showing " +
+                loaded.toLocaleString("en-US") +
+                " of " +
+                matching.toLocaleString("en-US") +
+                " lines (oldest first). All " +
+                matching.toLocaleString("en-US") +
+                " lines total " +
+                compactMoney(Number(totals.openAmt || 0)) +
+                "."
               : " " +
                 Number(totals.orders || 0).toLocaleString("en-US") +
                 " orders · " +
@@ -176,7 +186,7 @@ export default function OpsBackordersPage() {
                 compactMoney(Number(totals.openAmt || 0)) +
                 "."}
             {" Avg age "}
-            {Number(totals.orderAge || 0).toFixed(0)} days.
+            {Number(totals.orderAge || 0).toFixed(0)} days across every matching line.
             {needle
               ? " Filtered to " +
                 openRows.length.toLocaleString("en-US") +

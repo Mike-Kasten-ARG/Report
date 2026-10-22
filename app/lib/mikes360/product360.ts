@@ -1,4 +1,5 @@
 import { dashHref } from "../dashHref";
+import { product360SalesDrillHref } from "./productDrillHref";
 import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
@@ -440,9 +441,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
 
   const hrefs = {
-    invoices: dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: product }),
-    topProducts: dashHref("/invoice-dash/top-products", filters, {}),
-    margin: dashHref("/invoice-dash/margin", filters, {}),
+    invoices: product360SalesDrillHref(filters, product, ytdStart, ytdEnd),
+    lytdInvoices: product360SalesDrillHref(filters, product, lytdStart, lytdEnd),
+    topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
+    margin: dashHref("/invoice-dash/margin", filters, { from: ytdStart, to: ytdEnd }),
     inventory: dashHref("/inventory-dash/overview", filters, { prod: product }),
     gmroi: dashHref("/inventory-dash/gmroi", filters, { prod: product }),
     shorts: dashHref("/inventory-dash/shorts", filters, { prod: product }),

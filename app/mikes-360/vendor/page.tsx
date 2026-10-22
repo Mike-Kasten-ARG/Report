@@ -196,7 +196,12 @@ export default function Vendor360Page() {
       </div>
 
       <div className="mb-6">
-        <VendorChooser vendors={(data && data.vendors) || []} value={(identity && identity.vendor) || vendor} onChange={setVendor} />
+        <VendorChooser
+          vendors={(data && data.vendors) || []}
+          value={(identity && identity.vendor) || vendor}
+          selectedName={identity && identity.name}
+          onChange={setVendor}
+        />
       </div>
 
       <DataTimestamp

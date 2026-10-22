@@ -98,6 +98,7 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
   if ("lmtd" in payload) out.lmtd = payload.lmtd;
   if ("lytd" in payload) out.lytd = payload.lytd;
   if ("lytdGp" in payload) out.lytdGp = payload.lytdGp;
+  if ("salesScoreTotals" in payload && payload.salesScoreTotals) out.salesScoreTotals = payload.salesScoreTotals;
   if ("momDelta" in payload) out.momDelta = payload.momDelta;
   if ("monthScore" in payload) out.monthScore = payload.monthScore;
   if ("priorMonthScore" in payload) out.priorMonthScore = payload.priorMonthScore;

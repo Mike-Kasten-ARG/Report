@@ -1780,10 +1780,25 @@ const ASK_TOOLS: AskToolDef[] = [
           companyTag: scoped.companyTag,
         });
         const data = await loadBackorders(q);
+        const totals = data.totals || {};
+        const previewLines = Array.isArray(data.openOrders) ? data.openOrders.length : 0;
+        const matchingLines = Number(totals.matchingLines || totals.lines || 0);
+        const limited = matchingLines > previewLines;
         return {
           ok: true,
           data: {
-            totals: data.totals,
+            totals: totals,
+            scope: limited
+              ? "Totals cover every matching open backorder line (" +
+                matchingLines +
+                " lines, $ " +
+                totals.openAmt +
+                ", average age " +
+                totals.orderAge +
+                " days). openOrders is only the oldest " +
+                previewLines +
+                " lines. Do not sum that list or treat its average age as the book."
+              : "Totals cover every matching open backorder line.",
             byWarehouse: firstN(data.byWarehouse, 8),
             byProd: firstN(data.byProd, 8),
             openOrders: firstN(data.openOrders, 6),

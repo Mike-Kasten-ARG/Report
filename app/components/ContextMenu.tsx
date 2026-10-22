@@ -4,6 +4,7 @@
 import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { buildDrilldownHref, type DrilldownDash, type DrilldownQuery } from "../lib/drilldown";
+import { mergeProductParams, parseCsvList } from "../lib/inventoryQuery";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDash {
@@ -57,7 +58,10 @@ export function useDrillMenu() {
         customer: searchParams.get("customer") || undefined,
         vendor: searchParams.get("vendor") || undefined,
         buyer: searchParams.get("buyer") || undefined,
-        product: searchParams.get("product") || undefined,
+        product: (function () {
+          const products = mergeProductParams(parseCsvList(searchParams, "product"), searchParams.get("prod"));
+          return products.length ? products.join(",") : undefined;
+        })(),
         rank: searchParams.get("rank") || undefined,
         line: searchParams.get("line") || undefined,
         demand: searchParams.get("demand") || undefined,

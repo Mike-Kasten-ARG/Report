@@ -134,6 +134,7 @@ export default function ProductLine360Page() {
           noneLabel="Choose a product line to open the 360"
           options={chooserOptions}
           value={productLine || (identity && (identity.id || identity.name)) || ""}
+          selectedName={(identity && identity.name) || productLine}
           onChange={setProductLine}
         />
       </div>
@@ -301,7 +302,7 @@ export default function ProductLine360Page() {
                 value={money(returns && returns.kpis && returns.kpis.returnSales)}
                 subtitle={
                   returns && returns.kpis && returns.kpis.pctOfSales != null
-                    ? Number(returns.kpis.pctOfSales).toFixed(1) + "% of gross sales"
+                    ? (Number(returns.kpis.pctOfSales) * 100).toFixed(1) + "% of gross sales"
                     : "Return line amount"
                 }
               />
@@ -407,7 +408,7 @@ export default function ProductLine360Page() {
                   { key: "rank", label: "Rank" },
                   { key: "shortQty", label: "Short qty" },
                   { key: "shortValue", label: "Short $", format: "money" },
-                  { key: "weeksCover", label: "Weeks cover" },
+                  { key: "weeksCover", label: "Weeks cover", format: "weeks" },
                 ]}
                 rows={(shorts && shorts.worst) || []}
                 filling={filling}

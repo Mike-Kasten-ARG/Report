@@ -27,7 +27,7 @@ import {
 } from "./salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "./years";
 import { markPartialBriefSections } from "./briefReadiness";
-import { briefDashHrefs, loadBriefPriorSalesWindows, loadExecutiveOverviewCore } from "./executiveOverviewCore";
+import { briefDashHrefs, loadBriefPriorSalesWindows, loadBriefSalesScoreTotals, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 import {
   applyCombinedUnconverted,
   combinedArUnavailable,
@@ -630,6 +630,20 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
           return { lmtd: null, lytd: null, lytdGp: null };
         })
       : Promise.resolve(null);
+  const salesScoreTotalsP =
+    mode === "slices"
+      ? loadBriefSalesScoreTotals({
+          companyTag: companyTag,
+          scope: tenantScope,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+          w: w,
+        }).catch(function () {
+          return null;
+        })
+      : Promise.resolve(null);
   const monthScoreP =
     mode === "slices"
       ? loadBriefMonthScoreWindows({
@@ -678,7 +692,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         ? loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }))
         : Promise.resolve(null);
 
-  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, monthScore, sliceArPosition] =
+  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, salesScoreTotals, monthScore, sliceArPosition] =
     await Promise.all([
     coreP,
     opsP,
@@ -688,6 +702,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     purchasingP,
     predictP,
     priorSalesP,
+    salesScoreTotalsP,
     monthScoreP,
     arPositionP,
   ]);
@@ -847,6 +862,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     momDelta: momDelta,
     monthScore: monthScoreValue,
     priorMonthScore: priorMonthScoreValue,
+    salesScoreTotals: salesScoreTotals,
     fillRate: fillRate,
     backorderRate: backorderRate,
     shortValue: shorts.shortValue,

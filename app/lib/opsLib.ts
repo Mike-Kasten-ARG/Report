@@ -12,6 +12,7 @@ import {
   isoDay,
   labels,
   num,
+  openBackorderBookTotals,
   opsInvoiceScanStart,
   text,
   type OpsQuery,
@@ -316,7 +317,17 @@ export async function loadBackorders(q: OpsQuery) {
               0
             )
         ) as open_amt,
-        COUNT(*) OVER() as total_rows
+        COUNT(*) OVER() as total_rows,
+        SUM(
+          COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)
+          * COALESCE(
+              NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric,
+              NULLIF(REPLACE(REPLACE(TRIM(d."PRICE"), ',', ''), ' ', ''), '')::numeric,
+              0
+            )
+        ) OVER() as total_open_amt,
+        SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)) OVER() as total_qty,
+        AVG(GREATEST(0, CURRENT_DATE - h.ord_date)) OVER() as total_avg_age
       FROM public.nte_so_d d
       INNER JOIN (
         SELECT
@@ -398,14 +409,8 @@ export async function loadBackorders(q: OpsQuery) {
     qtyBo: number;
     openAmt: number;
   }[] = [];
-  const orderSeen: Record<string, boolean> = {};
-  let uniqueOrders = 0;
-  let totalAge = 0;
-  let totalOpen = 0;
-  let totalQty = 0;
-  let totalMatching = 0;
   for (let i = 0; i < openRows.length; i++) {
-    const row = {
+    openOrders.push({
       orderNum: text(openRows[i].order_num, "Unknown"),
       customer: text(openRows[i].customer, "Unknown"),
       prod: text(openRows[i].prod, "Unknown"),
@@ -416,17 +421,9 @@ export async function loadBackorders(q: OpsQuery) {
       orderAge: num(openRows[i].order_age),
       qtyBo: num(openRows[i].qty_bo),
       openAmt: num(openRows[i].open_amt),
-    };
-    openOrders.push(row);
-    if (!orderSeen[row.orderNum]) {
-      orderSeen[row.orderNum] = true;
-      uniqueOrders += 1;
-    }
-    totalAge += row.orderAge;
-    totalOpen += row.openAmt;
-    totalQty += row.qtyBo;
-    if (i === 0) totalMatching = num(openRows[i].total_rows);
+    });
   }
+  const book = openBackorderBookTotals(openRows[0] || null, openOrders);
 
   const catalogsOut = catalogs;
   catalogsOut.writers = mergeLabels(catalogs.writers, labels(soWriterRows, "label"));
@@ -446,12 +443,13 @@ export async function loadBackorders(q: OpsQuery) {
     boByMonth: boByMonth,
     openOrders: openOrders,
     totals: {
-      orders: uniqueOrders,
-      lines: openOrders.length,
-      matchingLines: totalMatching,
-      orderAge: openOrders.length ? totalAge / openOrders.length : 0,
-      openAmt: totalOpen,
-      qtyBo: totalQty,
+      orders: book.orders,
+      lines: book.lines,
+      previewLines: book.previewLines,
+      matchingLines: book.matchingLines,
+      orderAge: book.orderAge,
+      openAmt: book.openAmt,
+      qtyBo: book.qtyBo,
     },
   };
 }

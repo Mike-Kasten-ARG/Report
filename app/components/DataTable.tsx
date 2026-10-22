@@ -66,6 +66,49 @@ function cellText(col: Column, row: Record<string, unknown>): string {
   return defaultCell(col.key, raw);
 }
 
+type ColumnRole = "name" | "money" | "date" | "text";
+
+function columnRole(col: Column): ColumnRole {
+  const key = col.key.toLowerCase();
+  const label = String(col.label || "").toLowerCase().trim();
+  if (/date|due/.test(key) || label.indexOf("date") >= 0) return "date";
+  if (
+    /(amt|amount|revenue|mdse|price|cost|freight|balance|money)/.test(key) ||
+    /^(sales|gp|value|total|damage)$/.test(key) ||
+    /(leak|damage|amount|amt|sales|gp|value|total)$/.test(key) ||
+    /pct$/.test(key) ||
+    /\$|%$/.test(label)
+  ) {
+    return "money";
+  }
+  if (
+    /^(custnm|custname|customer|name|vendor|vendorname|description|shipto|shipname|salesman)$/.test(key) ||
+    label === "customer" ||
+    label === "name" ||
+    label === "vendor"
+  ) {
+    return "name";
+  }
+  return "text";
+}
+
+function columnWidth(role: ColumnRole): string {
+  if (role === "name") return "24%";
+  if (role === "money") return "11%";
+  if (role === "date") return "10%";
+  return "8%";
+}
+
+function columnClass(role: ColumnRole, extra?: string): string {
+  const align =
+    role === "money"
+      ? "text-right tabular-nums whitespace-nowrap"
+      : role === "name"
+        ? "truncate whitespace-nowrap"
+        : "truncate whitespace-nowrap";
+  return "px-2 py-1.5 align-middle " + align + (extra ? " " + extra : "");
+}
+
 export default function DataTable({
   columns,
   data,
@@ -358,10 +401,16 @@ export default function DataTable({
       ) : null}
 
       <div className="overflow-auto table-scroll max-h-[32rem]">
-        <table className="w-full text-sm min-w-[36rem]">
+        <table className="w-full table-fixed text-sm">
+          <colgroup>
+            {visibleCols.map(function (col) {
+              return <col key={col.key} style={{ width: columnWidth(columnRole(col)) }} />;
+            })}
+          </colgroup>
           <thead>
             <tr className="border-b border-m-border">
               {visibleCols.map(function (col) {
+                const role = columnRole(col);
                 return (
                   <th
                     key={col.key}
@@ -369,7 +418,11 @@ export default function DataTable({
                       setSortKey(col.key);
                       setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc");
                     }}
-                    className="sticky top-0 z-20 bg-m-card px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap"
+                    className={
+                      "sticky top-0 z-20 bg-m-card font-medium cursor-pointer hover:text-white " +
+                      columnClass(role, "text-m-text-muted")
+                    }
+                    title={displayLabel(col.label, col.key)}
                   >
                     {displayLabel(col.label, col.key)} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
                   </th>
@@ -405,9 +458,11 @@ export default function DataTable({
                   }
                 >
                   {visibleCols.map(function (col) {
+                    const role = columnRole(col);
+                    const text = cellText(col, row);
                     return (
-                      <td key={col.key} className={"px-4 py-3 text-white/90" + (col.className ? " " + col.className : "")}>
-                        {cellText(col, row)}
+                      <td key={col.key} className={columnClass(role, "text-white/90" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
+                        {text}
                       </td>
                     );
                   })}
@@ -421,8 +476,9 @@ export default function DataTable({
                 {visibleCols.map(function (col, idx) {
                   const canTotal = totalable[col.key];
                   const sum = canTotal ? sumColumn(filtered, col.key) : null;
+                  const role = columnRole(col);
                   return (
-                    <td key={col.key} className="px-4 py-2 text-xs text-m-text-muted font-medium">
+                    <td key={col.key} className={columnClass(role, "text-xs text-m-text-muted font-medium")}>
                       {idx === 0 && !canTotal
                         ? totalScope === "page"
                           ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"

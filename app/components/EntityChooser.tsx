@@ -17,6 +17,7 @@ export default function EntityChooser({
   noneLabel,
   options,
   value,
+  selectedName,
   onChange,
 }: {
   label: string;
@@ -25,6 +26,7 @@ export default function EntityChooser({
   noneLabel: string;
   options: EntityOption[];
   value: string;
+  selectedName?: string;
   onChange: (id: string) => void;
 }) {
   const { enabled: demoMode } = useDemoMode();
@@ -68,6 +70,8 @@ export default function EntityChooser({
   );
 
   const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
+  const selectedTitle = selected ? selected.name : selectedName || value;
+  const collapsed = !!value && !browsing && !!(selected || selectedName);
 
   useEffect(() => {
     setHi(0);
@@ -80,6 +84,10 @@ export default function EntityChooser({
     }
   }, [value]);
 
+  useEffect(() => {
+    if (browsing && inputRef.current) inputRef.current.focus();
+  }, [browsing]);
+
   function pick(id: string) {
     onChange(id);
     setQ("");
@@ -87,16 +95,14 @@ export default function EntityChooser({
     if (inputRef.current) inputRef.current.blur();
   }
 
-  const collapsed = !!selected && !browsing;
-
   return (
     <div className="w-full max-w-xl">
       <label className="block text-[11px] uppercase tracking-wider text-m-text-muted mb-1.5 font-medium">{label}</label>
-      {collapsed && selected ? (
+      {collapsed ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-m-border bg-m-card px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-white">{selected.name}</p>
-            {selected.sub ? <p className="truncate text-xs text-m-text-muted">{selected.sub}</p> : null}
+            <p className="truncate text-sm font-medium text-white">{selectedTitle}</p>
+            {selected && selected.sub ? <p className="truncate text-xs text-m-text-muted">{selected.sub}</p> : null}
           </div>
           <button
             type="button"
@@ -136,7 +142,7 @@ export default function EntityChooser({
             className="ui-input"
             aria-label={placeholder}
           />
-          <p className="text-xs text-m-text-muted mt-1">{selected ? "Choose a different " + label.toLowerCase() : noneLabel}</p>
+          <p className="text-xs text-m-text-muted mt-1">{selected || selectedName ? "Choose a different " + label.toLowerCase() : noneLabel}</p>
           <ul className="mt-2 max-h-48 overflow-auto rounded-xl border border-m-border bg-m-card">
             {shown.map(function (row, idx) {
               const isSel = row.id === value;

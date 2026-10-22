@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOfLabel, formatScorecardMetric, todayStamp } from "./format";
+import { asOfLabel, formatScorecardMetric, scoreMetricLabel, todayStamp } from "./format";
 
 test("sales scorecard report keeps GP% points and customer counts", function () {
   assert.equal(formatScorecardMetric("gpPct", 19.5, -0.5), "19.5%  -0.5 pts");
   assert.equal(formatScorecardMetric("customers", 584, 2.4), "584  +2.4%");
   assert.equal(formatScorecardMetric("invoices", 1006, null), "1,006");
   assert.equal(formatScorecardMetric("sales", 1187248.53, -45.6), "$1.19M  -45.6%");
+});
+
+test("score details use business labels", function () {
+  assert.equal(scoreMetricLabel("gpPct"), "GP%");
+  assert.equal(scoreMetricLabel("avgInvoice"), "Avg invoice");
+  assert.equal(scoreMetricLabel("onTime"), "On-time pay");
+  assert.equal(scoreMetricLabel("conversion"), "Quote conversion");
+  assert.equal(scoreMetricLabel("fill", { short: "Fill" }), "Fill");
 });
 
 test("report stamps use the New York calendar day", function () {

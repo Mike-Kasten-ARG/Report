@@ -1,5 +1,5 @@
 import { displayLabel } from "../displayCell";
-import { asOfLabel, asRows, formatScorecardMetric, formatValue, getPath, todayStamp } from "./format";
+import { asOfLabel, asRows, formatScorecardMetric, formatValue, getPath, scoreMetricLabel, todayStamp } from "./format";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
   ReportBlock,
@@ -521,7 +521,7 @@ function metricEntries(metrics: unknown): { label: string; value: string }[] {
   for (let i = 0; i < keys.length && out.length < 6; i++) {
     const row = obj[keys[i]];
     if (!row || typeof row !== "object") continue;
-    const label = String(row.name || row.short || keys[i]);
+    const label = scoreMetricLabel(keys[i], row);
     const value = formatScorecardMetric(keys[i], row.current, row.yoyPct);
     out.push({ label: label, value: value });
   }

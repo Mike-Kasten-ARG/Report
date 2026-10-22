@@ -29,6 +29,13 @@ export function fmtDate(value: any) {
   return formatDate(value);
 }
 
+function weeks(value: unknown) {
+  if (value == null || value === "") return displayText(value, { keepUnknown: true });
+  const n = Number(value);
+  if (!Number.isFinite(n)) return displayText(value, { keepUnknown: true });
+  return n.toFixed(1);
+}
+
 export function KpiLink({ href, children }: { href: string; children: any }) {
   return (
     <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
@@ -93,7 +100,9 @@ export function MiniTable({
                         ? fmtDate(raw)
                         : col.format === "pct"
                           ? formatPct(raw, { alreadyPercent: true, digits: 1 })
-                          : displayText(raw, { keepUnknown: true });
+                          : col.format === "weeks"
+                            ? weeks(raw)
+                            : displayText(raw, { keepUnknown: true });
                   return (
                     <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
                       {col.href && raw ? (

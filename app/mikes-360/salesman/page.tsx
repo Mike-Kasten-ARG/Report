@@ -132,6 +132,7 @@ export default function Salesman360Page() {
           noneLabel="Choose a salesman to open the 360"
           options={chooserOptions}
           value={salesman}
+          selectedName={(identity && identity.name) || salesmanLabel}
           onChange={setSalesman}
         />
       </div>

@@ -118,6 +118,59 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 }
 
 /**
+ * Same five YTD/LYTD inputs the Sales Scorecard grades: header sales, GP,
+ * invoice count, and distinct customers. Morning Brief must not drop the
+ * last two and rescale the other weights.
+ */
+export async function loadBriefSalesScoreTotals(opts: BriefSalesFilterOpts) {
+  const sql = scopedSql(getSql() as any);
+  const tenantScope = requireTenantScope(opts.scope);
+  const salesman = opts.salesman;
+  const branch = opts.branch;
+  const productLine = opts.productLine;
+  const priceGroup = opts.priceGroup;
+  const w = opts.w;
+  const rows = await sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales_ly,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp_ly,
+      COUNT(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN 1 END)::numeric as invoices,
+      COUNT(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN 1 END)::numeric as invoices_ly,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND ${nteScopeFrag("h", tenantScope)}
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+        SELECT 1 FROM public.nte_invoice_d ddim
+        WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+        AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
+          AND ${nteTenantFrag("ddim", tenantScope)}
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      ))
+  `;
+  const row = rows[0] || {};
+  return {
+    sales: num(row.sales),
+    salesLy: num(row.sales_ly),
+    gp: num(row.gp),
+    gpLy: num(row.gp_ly),
+    invoices: num(row.invoices),
+    invoicesLy: num(row.invoices_ly),
+    customers: num(row.customers),
+    customersLy: num(row.customers_ly),
+  };
+}
+
+/**
  * First-paint Morning Brief payload: this-year sales windows + AR/AP/inventory totals.
  * Open AR overdue uses loadOpenArPosition (same due-date rule as AR Open).
  * No COUNT DISTINCT, no invoice_h⋈AR unless salesman is set,

@@ -136,6 +136,49 @@ export function groupTopN(rows: { label: string; value: number }[], n: number) {
   return top;
 }
 
+/**
+ * Open-backorder headline totals. The line list is capped (oldest first);
+ * dollars, qty, line count, and average age come from the full matching book
+ * when the SQL window aggregates are present.
+ */
+export function openBackorderBookTotals(
+  first: {
+    total_rows?: unknown;
+    total_open_amt?: unknown;
+    total_qty?: unknown;
+    total_avg_age?: unknown;
+  } | null,
+  preview: { orderNum: string; orderAge: number; openAmt: number; qtyBo: number }[]
+) {
+  const previewLines = preview.length;
+  const matching = first && first.total_rows != null && first.total_rows !== "" ? num(first.total_rows) : previewLines;
+  const book = !!(first && first.total_rows != null && first.total_rows !== "");
+  const seen: Record<string, boolean> = {};
+  let orders = 0;
+  let previewAge = 0;
+  let previewAmt = 0;
+  let previewQty = 0;
+  for (let i = 0; i < preview.length; i++) {
+    const row = preview[i];
+    if (!seen[row.orderNum]) {
+      seen[row.orderNum] = true;
+      orders += 1;
+    }
+    previewAge += row.orderAge;
+    previewAmt += row.openAmt;
+    previewQty += row.qtyBo;
+  }
+  return {
+    orders: orders,
+    lines: matching,
+    previewLines: previewLines,
+    matchingLines: matching,
+    orderAge: book ? num(first && first.total_avg_age) : previewLines ? previewAge / previewLines : 0,
+    openAmt: book ? num(first && first.total_open_amt) : previewAmt,
+    qtyBo: book ? num(first && first.total_qty) : previewQty,
+  };
+}
+
 export function trendLabel(current: number | null, previous: number | null, vsLabel: string) {
   if (current == null || previous == null || !(previous > 0)) {
     return { text: undefined as string | undefined, up: undefined as boolean | undefined };

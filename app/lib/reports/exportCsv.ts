@@ -1,6 +1,6 @@
 import { displayLabel } from "../displayCell";
 import { csvEscape } from "../export/tableExport";
-import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
+import { asOfLabel, asRows, formatValue, getPath, scoreMetricLabel, todayStamp } from "./format";
 import type { ReportBlock, ReportDoc, ReportFilters, ResolvedMap } from "./types";
 
 function resolvedData(block: ReportBlock, resolved: ResolvedMap) {
@@ -105,7 +105,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
         const row = obj[keys[i]];
         if (!row || typeof row !== "object") continue;
         rows.push([
-          String(row.name || row.short || keys[i]),
+          scoreMetricLabel(keys[i], row),
           String(row.current == null ? "" : row.current),
         ]);
       }

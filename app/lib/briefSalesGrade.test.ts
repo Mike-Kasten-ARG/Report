@@ -7,7 +7,7 @@ import {
   salesGradeFromBriefWindows,
 } from "./briefSalesGrade";
 import { mergeBrief } from "./useBriefLoad";
-import { salesLetterGrade } from "./salesScorecard";
+import { DEFAULT_SALES_SCORE_WEIGHTS, salesLetterGrade, salesScoreFromTotals } from "./salesScorecard";
 
 test("salesLetterGrade treats a missing score as unscored, not F", function () {
   assert.deepEqual(salesLetterGrade(null), { letter: "—", label: "Unscored vs last year" });
@@ -187,4 +187,27 @@ test("applyMergedBriefSalesGrade flags a real slip vs last year with the scored 
   assert.equal(merged.gradePartial, true);
   assert.match(String(merged.gradeScopeNote), /Sales and GP only/);
   assert.match(String(merged.gradeScopeNote), /customers and average invoice/);
+});
+
+test("brief score uses the same five inputs as the sales scorecard", function () {
+  const totals = {
+    sales: 1_000_000,
+    salesLy: 900_000,
+    gp: 200_000,
+    gpLy: 210_000,
+    invoices: 400,
+    invoicesLy: 380,
+    customers: 120,
+    customersLy: 110,
+  };
+  const card = salesScoreFromTotals(totals, DEFAULT_SALES_SCORE_WEIGHTS);
+  const brief = salesGradeFromBriefWindows({
+    ytd: 1,
+    lytd: 1,
+    ytdGp: 1,
+    lytdGp: 1,
+    salesScoreTotals: totals,
+  });
+  assert.equal(brief.score, card.score);
+  assert.equal(brief.usableWeight, 100);
 });
