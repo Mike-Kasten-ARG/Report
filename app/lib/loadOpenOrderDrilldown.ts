@@ -1,3 +1,4 @@
+import { isBackorderLineMode } from "./backorderReport";
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery } from "./openOrderQuery";
@@ -80,6 +81,7 @@ export async function loadOpenOrderDrilldown(
   const state = q.state;
   const statusFilter = dash === "quotes" ? quoteStatus : q.status;
   const ageFilter = q.age;
+  const backorderLines = isBackorderLineMode(searchParams.get("bo")) ? "1" : "";
 
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
@@ -108,6 +110,7 @@ export async function loadOpenOrderDrilldown(
   if (expireDays) filters.push(expireDays === "expired" ? "Expired quotes" : `Expiring in ${expireDays} days`);
   if (period) filters.push(`Period: ${period}`);
   if (orderNum) filters.push(dash === "quotes" ? `Quote: ${orderNum}` : `Order: ${orderNum}`);
+  if (backorderLines) filters.push("Backorder lines");
 
   if (dash === "orders") {
     if (grain === "lines") {
@@ -227,45 +230,76 @@ export async function loadOpenOrderDrilldown(
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTYORD"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_ord,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_open,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as qty_bo,
-          COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-            0
-          ) as net_price,
+          CASE
+            WHEN ${backorderLines}::text = '1' THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric, 0)
+            ELSE COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+              0
+            )
+          END as net_price,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
           COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), '') as line_whse,
-          (
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
-            * COALESCE(
-                NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-                NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-                0
-              )
-          ) as open_mdse,
+          CASE
+            WHEN ${backorderLines}::text = '1' THEN (
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)
+              * COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric, 0)
+            )
+            ELSE (
+              COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+              * COALESCE(
+                  NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                  NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                  0
+                )
+            )
+          END as open_mdse,
           COUNT(*) OVER() as total_rows,
           COALESCE(SUM(
-            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
-            * COALESCE(
-                NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-                NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
-                0
+            CASE
+              WHEN ${backorderLines}::text = '1' THEN (
+                COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)
+                * COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric, 0)
               )
+              ELSE (
+                COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+                * COALESCE(
+                    NULLIF(REGEXP_REPLACE(TRIM(d."NET.PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                    NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
+                    0
+                  )
+              )
+            END
           ) OVER(), 0) as total_sales,
           COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)) OVER(), 0) as total_gp
         FROM public.nte_so_d d
         INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND (
+            ${backorderLines}::text = ''
+            OR (
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+              AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+            )
+          )
         ORDER BY f.ord_date DESC NULLS LAST, f.order_num DESC, d."PROD"
         LIMIT ${pageSize} OFFSET ${offset}
       `;
 
       const first = rows[0] || {};
+      const boMode = backorderLines === "1";
       return {
-        title: orderNum ? `Order ${orderNum} lines` : "Open order lines",
-        subtitle: filters.length ? filters.join(" · ") : "Open order line items",
+        title: orderNum
+          ? boMode
+            ? `Order ${orderNum} backorder lines`
+            : `Order ${orderNum} lines`
+          : boMode
+            ? "Backorder lines"
+            : "Open order lines",
+        subtitle: filters.length ? filters.join(" · ") : boMode ? "Live backorder line items" : "Open order line items",
         grain,
         dash,
-        amountLabel: "Open Merchandise $",
+        amountLabel: boMode ? "BO $" : "Open Merchandise $",
         gpLabel: "GP $",
         totals: {
           rows: num(first.total_rows),
@@ -281,7 +315,7 @@ export async function loadOpenOrderDrilldown(
           { key: "qtyOpen", label: "Qty Open", format: "number" },
           { key: "qtyBo", label: "Qty BO", format: "number" },
           { key: "netPrice", label: "Net Price", format: "money" },
-          { key: "openMdse", label: "Open Merchandise $", format: "money" },
+          { key: "openMdse", label: boMode ? "BO $" : "Open Merchandise $", format: "money" },
           { key: "gp", label: "GP $", format: "money" },
           { key: "status", label: "Status" },
           { key: "lineWhse", label: "Line Whse" },

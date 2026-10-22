@@ -18,7 +18,7 @@ export const OPERATIONS_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Overview (Fill & Rates) — Fill Rate and Backorder Rate for the MTD/YTD label, Avg Order Age. Fill = qty shipped ÷ qty ordered, clamped 0–100%.",
-            "Backorders — Order Flow & Back Orders. Qty by warehouse and product, backorder rate by month, open backorder lines (oldest first; may truncate).",
+            "Backorders — Order Flow & Back Orders. Qty by warehouse and product, backorder rate by month, open backorder lines (oldest first; may truncate). This is invoiced-rate grain via /api/ops/backorders — not the live SO-line Backorder Report on Open Order Dash. Numbers will differ; this view stays as is.",
             "Writers — Writer Productivity: orders and lines by writer over time.",
             "Cycle Times — Order to ship typical days. Buckets: Same day, 1–3 days, 4–7 days, 8–30 days, Over 30. Outliers and monthly line counts.",
             "Warehouse — Warehouse Readiness: Fill from stock, Exception SKUs, On hand, Committed / On PO, warehouse heat, exception table (export).",

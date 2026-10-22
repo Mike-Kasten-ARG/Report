@@ -30,6 +30,7 @@ interface Column {
   label: string;
   format?: (value: any) => string;
   total?: boolean;
+  className?: string;
 }
 
 interface DataTableProps {
@@ -395,7 +396,7 @@ export default function DataTable({
                 >
                   {visibleCols.map(function (col) {
                     return (
-                      <td key={col.key} className="px-4 py-3 text-white/90">
+                      <td key={col.key} className={"px-4 py-3 text-white/90" + (col.className ? " " + col.className : "")}>
                         {cellText(col, row)}
                       </td>
                     );

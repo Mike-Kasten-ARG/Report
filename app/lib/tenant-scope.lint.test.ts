@@ -50,6 +50,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/kpis/route.ts",
   "app/api/monthly-revenue/route.ts",
   "app/api/open-orders/route.ts",
+  "app/api/open-orders/backorders/route.ts",
   "app/api/quotes/customers/route.ts",
   "app/api/quotes/route.ts",
   "app/api/sales/route.ts",
