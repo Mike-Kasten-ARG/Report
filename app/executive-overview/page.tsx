@@ -449,7 +449,7 @@ export default function ExecutiveOverviewPage() {
           <div className="p-5">
           <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
           <p className="text-xs text-commentary mb-3">
-            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Rule-based forecasts from the same nightly books. Not midday KPI alerts."}
+            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Forecasts are estimates from recent history, not booked results."}
           </p>
           <ul className="divide-y divide-m-border">
             {data.predictionGroups.map(function (group: any) {

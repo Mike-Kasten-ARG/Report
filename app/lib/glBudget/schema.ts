@@ -19,32 +19,32 @@ function isMissingColumn(e: any) {
   );
 }
 
+// Owner setup stays in app/lib/glBudget/owner-setup.sql. Users see BUDGET_SETUP_USER.
+// TODO(backend): create public.gl_budget and public.gl_budget_line as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.
+// TODO(backend): create public.gl_budget_import_map as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.
+const BUDGET_SETUP_USER = "Budgets aren't available yet. An administrator needs to finish setup.";
+
+function userBudgetSetup(detail: string) {
+  if (detail && detail !== BUDGET_SETUP_USER) console.error("gl budget setup", detail);
+  return BUDGET_SETUP_USER;
+}
+
 export function glBudgetDbSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.gl_budget and public.gl_budget_line as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+  if (msg === BUDGET_SETUP_USER) return msg;
+  return userBudgetSetup(msg);
 }
 
 export function glBudgetPrefsSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): add version_kind and scope_* columns on public.gl_budget as the database owner " +
-    "(see app/lib/glBudget/owner-setup.sql). Request paths probe and do not ALTER. " +
-    msg
-  );
+  if (msg === BUDGET_SETUP_USER) return msg;
+  return userBudgetSetup(msg);
 }
 
 export function glBudgetImportMapSetupError(e: any) {
   const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.gl_budget_import_map as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+  if (msg === BUDGET_SETUP_USER) return msg;
+  return userBudgetSetup(msg);
 }
 
 let prefsReadyCache: boolean | null = null;
@@ -80,7 +80,11 @@ export async function glBudgetPrefsColumnsReady(): Promise<boolean> {
 
 export function isGlBudgetSetupError(e: any) {
   const msg = String((e && e.message) || "");
-  return msg.indexOf("TODO(backend)") === 0 || msg.toLowerCase().indexOf("permission denied") >= 0;
+  return (
+    msg.indexOf("TODO(backend)") === 0 ||
+    msg === BUDGET_SETUP_USER ||
+    msg.toLowerCase().indexOf("permission denied") >= 0
+  );
 }
 
 export async function ensureGlBudgetSchema() {

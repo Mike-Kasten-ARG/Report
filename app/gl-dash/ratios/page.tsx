@@ -165,7 +165,7 @@ export default function GlRatiosPage() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-m-border text-m-text-muted text-left">
-                  <th className="px-2 py-2">GROUP</th>
+                  <th className="px-2 py-2">Account group</th>
                   <th className="px-2 py-2 text-right">Cash</th>
                   <th className="px-2 py-2 text-right">Current assets</th>
                   <th className="px-2 py-2 text-right">CA − inventory</th>

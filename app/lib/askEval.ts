@@ -1,3 +1,5 @@
+import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
+
 export type AskEvalCase = {
   id: string;
   question: string;
@@ -245,7 +247,15 @@ export function suggestAskTools(question: string): string[] {
   if (/freight eater|freight cost|under-?recover|freight (eating|gp)|gp (by |from )?freight/.test(q)) {
     addTool(hits, "get_invoice_freight");
   }
-  if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
+  if (isAskTopCustomersQuestion(q)) addTool(hits, "get_top_customers");
+  if (/\b(?:vs|versus|against)\s+budget\b|\bsales\s+vs\s+budget\b/.test(q)) {
+    addTool(hits, "get_gl_overview");
+  }
+  const salesBook = isAskSalesBookQuestion(question);
+  if (/ytd gp|gp%|gross profit/.test(q) || (/invoice/.test(q) && !salesBook && !/\binvoiced\b/.test(q))) {
+    addTool(hits, "get_invoice_kpis");
+  }
+  if (salesBook) addTool(hits, "get_sales");
 
   if (/this customer|customer 360|this account/.test(q)) {
     addTool(hits, "get_customer_360");

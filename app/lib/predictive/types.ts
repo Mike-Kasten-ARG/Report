@@ -114,7 +114,7 @@ export const PREDICTORS: PredictorDef[] = [
 ];
 
 export const PREDICT_DISCLAIMER =
-  "These are rule-based forecasts from tenant dashboards — predictions, not hard facts.";
+  "Forecasts are estimates from recent history, not booked results.";
 
 export const CRM_PREDICTORS: PredictorDef[] = [
   { id: "crm_pipeline_slip", typeLabel: "Pipeline slip / aging opps", category: "crm", tabId: "crm" },
