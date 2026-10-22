@@ -1,4 +1,5 @@
 import type { IconName } from "../icons";
+import { groupNavSections } from "./groups";
 import {
   ASK_MIKE_TAB_ID,
   MIKES_360_TAB_ID,
@@ -13,6 +14,12 @@ export type HomeTile = {
   icon: IconName;
   href: string;
   blurb: string;
+};
+
+export type HomeGroup = {
+  id: string;
+  name: string;
+  tiles: HomeTile[];
 };
 
 const HOME_BLURBS: Record<string, string> = {
@@ -43,7 +50,6 @@ function blurbFor(id: string): string {
 /** Home-only heading overrides. NAV_SECTIONS.name still feeds grants and expandedSectionName(). */
 const HOME_TILE_NAMES: Record<string, string> = {
   [MIKES_360_TAB_ID]: "Mike's 360",
-  "what-if": "What If",
 };
 
 /**
@@ -65,6 +71,17 @@ export function homeTiles(opts: TabAccess): HomeTile[] {
     });
   }
   return tiles;
+}
+
+/** Same groups as the sidebar. What If is its own block, with Invoice inside. */
+export function homeGroups(tiles: HomeTile[]): HomeGroup[] {
+  return groupNavSections(tiles).map(function (bucket) {
+    return {
+      id: bucket.group.id,
+      name: bucket.group.name,
+      tiles: bucket.sections,
+    };
+  });
 }
 
 export function canShowAskMike(opts: TabAccess): boolean {

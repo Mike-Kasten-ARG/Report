@@ -6,7 +6,7 @@ import { SUITE_NAME } from "../lib/brand";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLeadIn } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
-import type { HomeTile } from "../lib/nav/home";
+import { homeGroups, type HomeTile } from "../lib/nav/home";
 import { COPY } from "../lib/copy/format";
 import BrandMark from "./BrandMark";
 import Icon, { IconWell } from "./icons/Icon";
@@ -88,25 +88,39 @@ export default function HomeLaunchpad({
       {tiles.length === 0 ? (
         <p className="text-sm text-commentary">{COPY.emptyHome}</p>
       ) : (
-        <nav aria-label="Workspaces" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-          {tiles.map(function (tile) {
+        <div className="space-y-8">
+          {homeGroups(tiles).map(function (group) {
             return (
-              <Link
-                key={tile.id}
-                href={tile.href}
-                className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-border bg-m-card p-5 transition-colors hover:border-m-accent/70 hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:min-h-[10.5rem] sm:p-6"
-              >
-                <IconWell name={tile.icon} size={24} className="mb-4" />
-                <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
-                <span className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{tile.blurb}</span>
-                <span className="mt-auto inline-flex items-center gap-0.5 pt-4 text-sm font-medium text-drill">
-                  {COPY.view}
-                  <Icon name="chevron-right" size={16} className="transition-transform group-hover:translate-x-0.5" />
-                </span>
-              </Link>
+              <section key={group.id} aria-labelledby={"home-group-" + group.id}>
+                <h2
+                  id={"home-group-" + group.id}
+                  className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-m-text-muted"
+                >
+                  {group.name}
+                </h2>
+                <nav aria-label={group.name} className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+                  {group.tiles.map(function (tile) {
+                    return (
+                      <Link
+                        key={tile.id}
+                        href={tile.href}
+                        className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-border bg-m-card p-5 transition-colors hover:border-m-accent/70 hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:min-h-[10.5rem] sm:p-6"
+                      >
+                        <IconWell name={tile.icon} size={24} className="mb-4" />
+                        <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
+                        <span className="mt-1.5 text-sm leading-relaxed text-m-text-muted">{tile.blurb}</span>
+                        <span className="mt-auto inline-flex items-center gap-0.5 pt-4 text-sm font-medium text-drill">
+                          {COPY.view}
+                          <Icon name="chevron-right" size={16} className="transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </nav>
+              </section>
             );
           })}
-        </nav>
+        </div>
       )}
     </div>
   );

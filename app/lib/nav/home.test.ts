@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canShowAskMike, homeTiles } from "./home";
+import { canShowAskMike, homeGroups, homeTiles } from "./home";
 import {
   GRANTABLE_TABS,
   MASTER_SETTINGS_TAB_ID,
@@ -34,9 +34,7 @@ const EXPECTED_NAV_NAMES = [
 ];
 
 const EXPECTED_HOME_TILE_NAMES = EXPECTED_NAV_NAMES.map(function (name) {
-  if (name === "Customer 360") return "Mike's 360";
-  if (name === "Invoice") return "What If";
-  return name;
+  return name === "Customer 360" ? "Mike's 360" : name;
 });
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
@@ -96,6 +94,26 @@ test("master launchpad tiles match sidebar order and include User Master", funct
       "/admin",
     ]
   );
+});
+
+test("homepage puts What If in its own group with Invoice inside", function () {
+  const groups = homeGroups(homeTiles({ isMaster: true, allowedTabs: [] }));
+  const names = groups.map(function (group) {
+    return group.name;
+  });
+  assert.equal(names.indexOf("What If"), names.indexOf("Sales") + 1);
+  assert.equal(names.indexOf("Finance"), names.indexOf("What If") + 1);
+  const whatIf = groups.filter(function (group) {
+    return group.id === "what-if";
+  })[0];
+  assert.ok(whatIf);
+  assert.deepEqual(
+    whatIf.tiles.map(function (tile) {
+      return tile.name;
+    }),
+    ["Invoice"]
+  );
+  assert.equal(whatIf.tiles[0].href, "/what-if");
 });
 
 test("Home tile for mikes-360 reads Mike's 360 without changing the grantable tab label", function () {
