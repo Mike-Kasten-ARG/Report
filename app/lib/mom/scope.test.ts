@@ -1,11 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dashboardPayload } from "./payload";
+import { buildTenantScope } from "../tenant-scope";
 import {
   MOM_LOCKED_REASON,
   applyLockedMomDashboard,
+  applyMomReadScope,
   applyRepScopedArDashboard,
   lockMomKpis,
+  momScopeIsSalesmanRestricted,
+  momScopeTenantIsForced,
   momSectionCanRepScope,
 } from "./scope";
 import type { MomFrozenKpis, MomSnapshotRow } from "./types";
@@ -120,4 +124,87 @@ test("rep-scoped AR current month uses live customers and totals; history locks"
   assert.equal(body.indexOf(COMPANY_CUSTOMER), -1);
   assert.equal(body.indexOf("999999"), -1);
   assert.ok(body.indexOf(OWN_CUSTOMER) >= 0);
+});
+
+test("combined tenant scope is restricted when any tenant is salesman-forced", function () {
+  const mixed = buildTenantScope({
+    tenants: [
+      { id: "11111111-1111-1111-1111-111111111111", tag: "cpg", name: "CPG" },
+      { id: "22222222-2222-2222-2222-222222222222", tag: "bf", name: "BF" },
+    ],
+    salesmanByTenant: { cpg: ["44"], bf: null },
+    mode: "combined",
+  });
+  assert.equal(momScopeTenantIsForced(mixed, "cpg"), true);
+  assert.equal(momScopeTenantIsForced(mixed, "bf"), false);
+  assert.equal(momScopeIsSalesmanRestricted(mixed), true);
+
+  const open = buildTenantScope({
+    tenants: mixed.tenants,
+    salesmanByTenant: { cpg: null, bf: null },
+    mode: "combined",
+  });
+  assert.equal(momScopeIsSalesmanRestricted(open), false);
+});
+
+test("combined MoM locks when any tenant in the read set is restricted", async function () {
+  const now = new Date("2026-04-15T16:00:00.000Z");
+  const payload = Object.assign(
+    dashboardPayload({
+      section: "ar",
+      snapshots: [snap("2026-04"), snap("2026-03")],
+      selectedMonth: "2026-04",
+      now: now,
+    }),
+    { combined: true as const, missingSnapshotTenants: [] as string[] }
+  );
+  const locked = await applyMomReadScope({
+    request: new Request("http://local.test/api/mom/snapshots?section=ar"),
+    tenant: null,
+    section: "ar",
+    payload: payload,
+    tenantScope: buildTenantScope({
+      tenants: [
+        { id: "11111111-1111-1111-1111-111111111111", tag: "cpg", name: "CPG" },
+        { id: "22222222-2222-2222-2222-222222222222", tag: "bf", name: "BF" },
+      ],
+      salesmanByTenant: { cpg: ["44"], bf: null },
+      mode: "combined",
+    }),
+  });
+  assert.equal(locked.access, "locked");
+  assert.equal(locked.combined, true);
+  assert.equal(locked.canBackfill, false);
+  assert.equal(locked.selected && locked.selected.kpis.cards[0].value, null);
+  assert.equal(JSON.stringify(locked).indexOf(COMPANY_CUSTOMER), -1);
+});
+
+test("unrestricted combined MoM keeps company totals", async function () {
+  const now = new Date("2026-04-15T16:00:00.000Z");
+  const payload = Object.assign(
+    dashboardPayload({
+      section: "ar",
+      snapshots: [snap("2026-04"), snap("2026-03")],
+      selectedMonth: "2026-04",
+      now: now,
+    }),
+    { combined: true as const }
+  );
+  const open = await applyMomReadScope({
+    request: new Request("http://local.test/api/mom/snapshots?section=ar"),
+    tenant: null,
+    section: "ar",
+    payload: payload,
+    tenantScope: buildTenantScope({
+      tenants: [
+        { id: "11111111-1111-1111-1111-111111111111", tag: "cpg", name: "CPG" },
+        { id: "22222222-2222-2222-2222-222222222222", tag: "bf", name: "BF" },
+      ],
+      salesmanByTenant: { cpg: null, bf: null },
+      mode: "combined",
+    }),
+  });
+  assert.equal(open.access, undefined);
+  assert.equal(open.combined, true);
+  assert.equal(open.selected && open.selected.kpis.cards[0].value, 999999);
 });

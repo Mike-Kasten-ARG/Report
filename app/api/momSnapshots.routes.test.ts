@@ -704,6 +704,108 @@ test("restricted salesman on MoM DB-error path is locked with no snapshot data",
   assert.equal(body.selected, null);
 });
 
+function useRestrictedRepCombined() {
+  useRestrictedRep();
+  if (sessionBox.current && sessionBox.current.user) {
+    sessionBox.current.user.tenantSelection = "all";
+  }
+}
+
+function useRestrictedCpgOnly() {
+  salesmanRows = [{ userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["44"] }];
+  sessionBox.current = {
+    user: baseUser({
+      username: "sales_code",
+      userType: "salesman",
+      slsmanCodes: ["44"],
+    }),
+  };
+  setSessionAuthForTests(async function () {
+    return sessionBox.current;
+  });
+  installReaders();
+  resetRequestSalesmanScopeForTests();
+  sqlCalls.length = 0;
+  emptySnapshots = false;
+  momDbPermissionError = false;
+}
+
+test("restricted salesman combined AR MoM GET is locked with no company totals", async function () {
+  useRestrictedRepCombined();
+  const current = currentMonthKey();
+  const res = await invoke(handlers.get, routeRequest("/api/mom/snapshots", "section=ar&month=" + current));
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1, "combined other-rep customer leaked");
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1, "combined company AR total leaked");
+  assert.equal(body.access, "locked");
+  assert.equal(body.lockReason, MOM_LOCKED_REASON);
+  assert.equal(body.canBackfill, false);
+  assert.equal(body.combined, true);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  for (let i = 0; i < cards.length; i++) {
+    assert.equal(cards[i].value, null, cards[i].key);
+    assert.equal(cards[i].locked, true);
+  }
+});
+
+test("restricted salesman combined AR preview GET is locked", async function () {
+  useRestrictedRepCombined();
+  const current = currentMonthKey();
+  const res = await invoke(
+    handlers.preview,
+    routeRequest("/api/mom/snapshots/preview", "section=ar&month=" + current)
+  );
+  assert.equal(res.status, 403);
+  assert.equal((res.body as any).locked, true);
+  assert.equal((res.body as any).error, MOM_LOCKED_REASON);
+  assert.equal(leakBody(res.body).indexOf("<svg"), -1);
+});
+
+test("restricted JWT CPG reading tenant=bf applies BF's salesman lock", async function () {
+  useRestrictedRep();
+  const current = currentMonthKey();
+  const res = await invoke(
+    handlers.get,
+    routeRequest("/api/mom/snapshots", "section=ar&month=" + current + "&tenant=bf")
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  const dump = leakBody(body);
+  assert.equal(dump.indexOf(FOREIGN_CUSTOMER), -1, "other-rep customer leaked when JWT CPG reads BF");
+  assert.equal(dump.indexOf(String(COMPANY_AR_BALANCE)), -1, "company AR total leaked when JWT CPG reads BF");
+  assert.ok(dump.indexOf(OWN_CUSTOMER) >= 0, "expected own customer when JWT CPG reads restricted BF");
+  assert.equal(body.access, "rep_scoped");
+  assert.equal(body.canBackfill, false);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  const open = cards.filter(function (row: { key?: string }) {
+    return row.key === "openBalance";
+  })[0];
+  assert.equal(open && open.value, OWN_AR_BALANCE);
+});
+
+test("restricted on CPG only: JWT CPG reading tenant=bf stays company BF snapshot", async function () {
+  useRestrictedCpgOnly();
+  const current = currentMonthKey();
+  const res = await invoke(
+    handlers.get,
+    routeRequest("/api/mom/snapshots", "section=ar&month=" + current + "&tenant=bf")
+  );
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const body = res.body as any;
+  assert.equal(body.access, undefined);
+  assert.equal(body.lockReason, undefined);
+  const dump = leakBody(body);
+  assert.ok(dump.indexOf(FOREIGN_CUSTOMER) >= 0);
+  assert.ok(dump.indexOf(String(COMPANY_AR_BALANCE)) >= 0);
+  const cards = (body.selected && body.selected.kpis && body.selected.kpis.cards) || [];
+  const open = cards.filter(function (row: { key?: string }) {
+    return row.key === "openBalance";
+  })[0];
+  assert.equal(open && open.value, COMPANY_AR_BALANCE);
+});
+
 test("restricted AR preview GET uses tenant display label, not raw DB name", async function () {
   useRestrictedRep();
   if (sessionBox.current && sessionBox.current.user) {

@@ -27,6 +27,7 @@ import { latestActualsFiscalPeriod } from "./glAsOf";
 import {
   fiscalYearNum,
   isGlCatchAllGroup,
+  monthLabel,
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
@@ -134,7 +135,16 @@ export type StatementBudgetMeta = {
   state: StatementBudgetState;
   message: string;
   allocated: boolean;
+  /** Combined only: tenant tags with no matching FY budget. */
+  missingBudgetTenants?: string[];
+  missingBudgetBanner?: string | null;
+  /** Combined + explicit budget: actuals are the owner tenant only (M6). */
+  ownerOnly?: boolean;
+  ownerTag?: string | null;
 };
+
+/** Combined only: default catalog, or union of saved layouts by group code. */
+export type StatementLayoutSource = "default" | "union" | "saved";
 
 export type StatementAccountRow = {
   glNum: string;
@@ -179,6 +189,7 @@ export type BuiltStatement = {
   asOf: StatementAsOf;
   layoutName: string;
   savedLayout: boolean;
+  layoutSource?: StatementLayoutSource;
   budget: StatementBudgetMeta;
   sections: StatementLayoutSection[];
   lines: StatementLineRow[];
@@ -543,6 +554,17 @@ function uniqueYears(periods: GlPeriod[]) {
   return years;
 }
 
+function toDateAsOfLabel(year: number, period: number, periods: GlPeriod[]) {
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    if (periodYear(row) !== year || row.period !== period || !row.endDate) continue;
+    const named = monthLabel(row.endDate);
+    if (named) return named + " (to date)";
+  }
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return (months[period - 1] || "P" + String(period).padStart(2, "0")) + " " + year + " (to date)";
+}
+
 export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
   const years = uniqueYears(periods);
   let latestY = 0;
@@ -557,9 +579,7 @@ export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, m
     explicit: explicit,
     availableYears: years.length ? years : asYear ? [asYear] : [],
     availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-    label: explicit
-      ? "FY " + asYear + " " + periodBit
-      : "FY " + asYear + " " + periodBit + " · last period with activity",
+    label: explicit ? "FY " + asYear + " " + periodBit : toDateAsOfLabel(asYear, asPeriod, periods),
   };
 }
 

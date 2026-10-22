@@ -86,6 +86,8 @@ export {
   getGlBudget,
   listGlBudgetLines,
   listGlBudgets,
+  setListGlBudgetLinesForTests,
+  setListGlBudgetsForTests,
   loadBudgetImportMap,
   loadBudgetScopeCatalog,
   loadGlCatalog,
