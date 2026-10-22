@@ -6,7 +6,7 @@ import { SUITE_NAME } from "../lib/brand";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLeadIn } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
-import { homeWhatIfTile, homeWorkspaceTiles, type HomeTile } from "../lib/nav/home";
+import type { HomeTile } from "../lib/nav/home";
 import { COPY } from "../lib/copy/format";
 import BrandMark from "./BrandMark";
 import Icon, { IconWell } from "./icons/Icon";
@@ -51,8 +51,6 @@ export default function HomeLaunchpad({
     demoMode,
     tenantLabelFromSession(data && data.user) || tenantName
   );
-  const whatIf = homeWhatIfTile(tiles);
-  const workspaces = homeWorkspaceTiles(tiles);
 
   return (
     <div className="relative mx-auto w-full max-w-6xl">
@@ -107,25 +105,11 @@ export default function HomeLaunchpad({
       {tiles.length === 0 ? (
         <p className="text-sm text-commentary">{COPY.emptyHome}</p>
       ) : (
-        <>
-          {whatIf ? (
-            <section className="mb-8" aria-labelledby="home-what-if">
-              <h2 id="home-what-if" className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-m-text-muted">
-                What If
-              </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-                <TileCard tile={whatIf} />
-              </div>
-            </section>
-          ) : null}
-          {workspaces.length ? (
-            <nav aria-label="Workspaces" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-              {workspaces.map(function (tile) {
-                return <TileCard key={tile.id} tile={tile} />;
-              })}
-            </nav>
-          ) : null}
-        </>
+        <nav aria-label="Workspaces" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+          {tiles.map(function (tile) {
+            return <TileCard key={tile.id} tile={tile} />;
+          })}
+        </nav>
       )}
     </div>
   );

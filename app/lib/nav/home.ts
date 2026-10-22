@@ -43,6 +43,7 @@ function blurbFor(id: string): string {
 /** Home-only heading overrides. NAV_SECTIONS.name still feeds grants and expandedSectionName(). */
 const HOME_TILE_NAMES: Record<string, string> = {
   [MIKES_360_TAB_ID]: "Mike's 360",
+  "what-if": "What If",
 };
 
 /**
@@ -64,22 +65,6 @@ export function homeTiles(opts: TabAccess): HomeTile[] {
     });
   }
   return tiles;
-}
-
-/** The What If block is separate. The rest of the homepage stays one tile grid. */
-export function homeWhatIfTile(tiles: HomeTile[]): HomeTile | null {
-  for (let i = 0; i < tiles.length; i++) {
-    if (tiles[i].id === "what-if") return tiles[i];
-  }
-  return null;
-}
-
-export function homeWorkspaceTiles(tiles: HomeTile[]): HomeTile[] {
-  const out: HomeTile[] = [];
-  for (let i = 0; i < tiles.length; i++) {
-    if (tiles[i].id !== "what-if") out.push(tiles[i]);
-  }
-  return out;
 }
 
 export function canShowAskMike(opts: TabAccess): boolean {
