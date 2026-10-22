@@ -60,11 +60,8 @@ export function opsKpiWindow(year: number | null, month: number | null) {
     const w = ytdLytdWindow(year, null);
     return { ...w, kpiLabel: "YTD" };
   }
-  const asOf = ytdLytdWindow(null, null);
-  const parts = asOf.ytdEnd.split("-");
-  const currentMonth = parseInt(parts[1], 10);
-  const w = ytdLytdWindow(null, currentMonth);
-  return { ...w, kpiLabel: "MTD" };
+  const w = ytdLytdWindow(null, null);
+  return { ...w, kpiLabel: "YTD" };
 }
 
 export function parseOpsQuery(request: Request, scope?: SalesmanScope | null): OpsQuery {

@@ -1,6 +1,7 @@
 import { displayCell } from "../displayCell";
 import { formatMonth } from "../format/display";
 import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
+import { nyCalendarIso, nyCalendarParts } from "../years";
 import type { ValueFormat } from "./types";
 
 export function money(value: unknown) {
@@ -57,13 +58,41 @@ export function asRows(value: unknown): Record<string, unknown>[] {
   return out;
 }
 
-export function asOfLabel(filters: { year: string; month: string }) {
-  const now = new Date();
-  const year = filters.year && filters.year !== "all" ? filters.year : String(now.getUTCFullYear());
-  const month = filters.month && filters.month !== "all" ? filters.month : String(now.getUTCMonth() + 1);
+const SCORECARD_MONEY_IDS: Record<string, true> = { sales: true, gp: true, avgInvoice: true };
+const SCORECARD_COUNT_IDS: Record<string, true> = { customers: true, invoices: true };
+
+/** Sales-scorecard line for the executive report. GP% change is percentage points. */
+export function formatScorecardMetric(id: string, current: unknown, yoyPct: unknown) {
+  const currentText = formatScorecardCurrent(id, current);
+  const yoyText = formatScorecardYoy(id, yoyPct);
+  return yoyText ? currentText + "  " + yoyText : currentText;
+}
+
+function formatScorecardCurrent(id: string, current: unknown) {
+  const n = Number(current);
+  if (!Number.isFinite(n)) return "—";
+  if (id === "gpPct") return n.toFixed(1) + "%";
+  if (SCORECARD_COUNT_IDS[id]) return Math.round(n).toLocaleString("en-US");
+  if (SCORECARD_MONEY_IDS[id]) return formatValue(n, "money");
+  return formatValue(n, "number");
+}
+
+function formatScorecardYoy(id: string, yoyPct: unknown) {
+  if (yoyPct == null || yoyPct === "") return "";
+  const n = Number(yoyPct);
+  if (!Number.isFinite(n)) return "";
+  const sign = n > 0 ? "+" : "";
+  if (id === "gpPct") return sign + n.toFixed(1) + " pts";
+  return sign + n.toFixed(1) + "%";
+}
+
+export function asOfLabel(filters: { year: string; month: string }, now = new Date()) {
+  const parts = nyCalendarParts(now);
+  const year = filters.year && filters.year !== "all" ? filters.year : String(parts.year);
+  const month = filters.month && filters.month !== "all" ? filters.month : String(parts.month);
   return formatMonth({ year: Number(year), month: Number(month) });
 }
 
-export function todayStamp() {
-  return new Date().toISOString().slice(0, 10);
+export function todayStamp(now = new Date()) {
+  return nyCalendarIso(now);
 }

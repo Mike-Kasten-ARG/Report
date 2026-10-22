@@ -73,6 +73,9 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   // nte_invoice_h_tenant_inv_date_idx / nte_invoice_h_tenant_invoice_num_idx),
   // then join nte_invoice_d (nte_invoice_d_tenant_invoice_idx). SELECT only.
   // SET LOCAL in the same neon transaction so statement_timeout actually applies.
+  // Return every SKU. The panel total is the sum of these rows, so a LIMIT
+  // would publish only the biggest declines as if they were the whole customer.
+  // SP stays in: header merchandise includes it, and this total has to match.
   const results = await sql.transaction([
     sql`SET LOCAL statement_timeout = '55s'`,
     sql`
@@ -107,7 +110,6 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         ON d."INVOICE#" = h.invoice_num
         AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
       WHERE 1=1
-      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
         AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
     ),
@@ -136,7 +138,6 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0)
         - COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0)
       ) ASC
-    LIMIT 1500
     `,
   ]);
   const rows = Array.isArray(results) ? results[1] : [];
