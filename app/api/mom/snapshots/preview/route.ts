@@ -1,21 +1,13 @@
 import { NextResponse } from "next/server";
+import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { canAccessTab } from "../../../../lib/nav/tabs";
 import { ALL_TENANTS_LABEL } from "../../../../lib/tenantScopeConstants";
+import { MOM_LOCKED_REASON, momPreviewForRestrictedRead } from "../../../../lib/mom/scope";
 import { buildMomPreviewSvg } from "../../../../lib/mom/preview";
 import { getMomPreviewSvg, listMomSnapshots } from "../../../../lib/mom/store";
 import { isMomSection, tabIdForMomSection } from "../../../../lib/mom/types";
 import { mergeMomSnapshotsForDashboard } from "../../../../lib/momMerge";
-import { requireApiTenantScope, requireSingleTenantScope, type TenantScope } from "../../../../lib/tenant-scope";
-
-function momScopeIsSalesmanRestricted(scope: TenantScope): boolean {
-  const tags = scope.tenantTags || [];
-  for (let i = 0; i < tags.length; i++) {
-    const tag = tags[i];
-    if (!Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)) continue;
-    if (scope.salesmanByTenant[tag] != null) return true;
-  }
-  return false;
-}
+import { requireApiTenantScope, requireSingleTenantScope } from "../../../../lib/tenant-scope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,12 +28,27 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const scope = scoped.scope;
+    const read = scope.tenants[0];
+    const gated = await momPreviewForRestrictedRead({
+      request: request,
+      tenant: tenant,
+      section: section,
+      monthKey: month,
+      tenantName: tenant
+        ? tenantUiLabel({
+            tenantName: tenant.tenantName,
+            tenantCompanyTag: (read && read.tag) || tenant.tenantCompanyTag,
+          })
+        : ALL_TENANTS_LABEL,
+      readTenantId: read && read.id,
+      readCompanyTag: read && read.tag,
+      tenantScope: scope,
+    });
+    if (gated.kind === "locked") {
+      return NextResponse.json({ error: MOM_LOCKED_REASON, locked: true }, { status: 403 });
+    }
     if (scope.mode === "combined" && scope.tenants.length > 1) {
       if (section === "inventory") {
-        const single = requireSingleTenantScope(scope);
-        if (!single.ok) return single.response;
-      }
-      if (momScopeIsSalesmanRestricted(scope)) {
         const single = requireSingleTenantScope(scope);
         if (!single.ok) return single.response;
       }
@@ -63,13 +70,16 @@ export async function GET(request: Request) {
       if (!selected) {
         return NextResponse.json({ error: "No preview" }, { status: 404 });
       }
-      const svg = buildMomPreviewSvg({
-        section: section,
-        monthKey: month,
-        tenantName: ALL_TENANTS_LABEL,
-        kpis: selected.kpis,
-        captureKind: selected.captureKind,
-      });
+      const svg =
+        gated.kind === "svg"
+          ? gated.svg
+          : buildMomPreviewSvg({
+              section: section,
+              monthKey: month,
+              tenantName: ALL_TENANTS_LABEL,
+              kpis: selected.kpis,
+              captureKind: selected.captureKind,
+            });
       return new NextResponse(svg, {
         status: 200,
         headers: {
@@ -78,8 +88,10 @@ export async function GET(request: Request) {
         },
       });
     }
-    const tenantId = scope.tenants[0] && scope.tenants[0].id;
-    const svg = await getMomPreviewSvg(tenantId, section, month);
+    const svg =
+      gated.kind === "svg"
+        ? gated.svg
+        : await getMomPreviewSvg(read && read.id, section, month);
     if (!svg) {
       return NextResponse.json({ error: "No preview" }, { status: 404 });
     }

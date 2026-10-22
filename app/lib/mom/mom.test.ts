@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { currentMonthKey, monthKeyFromParts, monthLabel, parseMonthKey, shouldAutoCapture } from "./clock";
 import { formatDelta, formatMomValue, momDelta } from "./format";
 import { freezeSectionKpis } from "./freeze";
@@ -7,6 +9,12 @@ import { buildMomPreviewSvg } from "./preview";
 import { dashboardPayload } from "./payload";
 import { tabIdForMomSection } from "./types";
 import type { MomSnapshotRow } from "./types";
+
+const ROOT = process.cwd();
+
+function readSrc(rel: string) {
+  return readFileSync(join(ROOT, rel), "utf8");
+}
 
 test("month key parse and labels", function () {
   assert.equal(monthKeyFromParts(2026, 4), "2026-04");
@@ -106,4 +114,30 @@ test("MoM delta formatting", function () {
   assert.deepEqual(momDelta(110, 100), { abs: 10, pct: 10 });
   assert.equal(formatMomValue(12500, "money"), "$13K");
   assert.ok(String(formatDelta(110, 100, "count")).indexOf("+10") === 0);
+});
+
+test("MoM GET snapshots apply the same salesman lock as AR Open", function () {
+  const route = readSrc("app/api/mom/snapshots/route.ts");
+  const get = route.slice(0, route.indexOf("export async function POST"));
+  const post = route.slice(route.indexOf("export async function POST"));
+  const scope = readSrc("app/lib/mom/scope.ts");
+  assert.match(get, /applyMomReadScope/);
+  assert.match(get, /readTenantId/);
+  assert.match(scope, /querySalesmanScope/);
+  assert.match(scope, /salesmanScopeForMomRead/);
+  assert.match(scope, /readTenantId \|\| tenant\.tenantId/);
+  assert.match(scope, /momScopeIsSalesmanRestricted/);
+  assert.match(post, /salesmanScopeIsForced/);
+  assert.match(post, /salesmanScopeForMomRead\(tenant, read\.id\)/);
+  assert.match(post, /pickOneTenantResponseBody/);
+  assert.match(post, /MOM_CAPTURE_FORBIDDEN/);
+  assert.match(post, /status: 403/);
+  assert.match(post, /dashboardPayload\(/);
+});
+
+test("MoM preview GET does not return stored company SVG to restricted reps", function () {
+  const preview = readSrc("app/api/mom/snapshots/preview/route.ts");
+  assert.match(preview, /momPreviewForRestrictedRead/);
+  assert.match(preview, /MOM_LOCKED_REASON|Not available for your access level/);
+  assert.match(preview, /tenantUiLabel/);
 });

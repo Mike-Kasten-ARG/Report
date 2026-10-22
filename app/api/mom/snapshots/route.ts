@@ -1,25 +1,22 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
+import type { SessionTenant } from "../../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../../lib/nav/tabs";
 import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
 import { dashboardPayload } from "../../../lib/mom/payload";
 import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
+import {
+  MOM_CAPTURE_FORBIDDEN,
+  applyMomReadScope,
+  salesmanScopeForMomRead,
+  salesmanScopeIsForced,
+} from "../../../lib/mom/scope";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
 import { PICK_ONE_TENANT_STATUS, pickOneTenantResponseBody } from "../../../lib/tenantScopeConstants";
-import { requireApiTenantScope, requireSingleTenantScope, type TenantScope } from "../../../lib/tenant-scope";
-
-function momScopeIsSalesmanRestricted(scope: TenantScope): boolean {
-  const tags = scope.tenantTags || [];
-  for (let i = 0; i < tags.length; i++) {
-    const tag = tags[i];
-    if (!Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)) continue;
-    if (scope.salesmanByTenant[tag] != null) return true;
-  }
-  return false;
-}
+import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -44,10 +41,21 @@ function forbidTab(tenant: { isMaster?: boolean; allowedTabs?: string[] | null }
   return null;
 }
 
+function readTenantFromScope(scope: { tenants: Array<{ id: string; tag: string; name?: string }> }) {
+  const row = scope.tenants[0];
+  return {
+    id: row && row.id,
+    tag: row && row.tag,
+    name: row && row.name,
+  };
+}
+
 export async function GET(request: Request) {
+  let tenant: SessionTenant | null = null;
   try {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    tenant = scoped.tenant;
     const section = parseSection(request);
     if (!section) {
       return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
@@ -63,27 +71,38 @@ export async function GET(request: Request) {
         const single = requireSingleTenantScope(scope);
         if (!single.ok) return single.response;
       }
-      if (momScopeIsSalesmanRestricted(scope)) {
-        const single = requireSingleTenantScope(scope);
-        if (!single.ok) return single.response;
-      }
       const parts = await Promise.all(
-        scope.tenants.map(function (tenant) {
-          return listMomSnapshots(tenant.id, section).then(function (snapshots) {
-            return { tag: tenant.tag, tenantId: tenant.id, snapshots: snapshots };
+        scope.tenants.map(function (row) {
+          return listMomSnapshots(row.id, section).then(function (snapshots) {
+            return { tag: row.tag, tenantId: row.id, snapshots: snapshots };
           });
         })
       );
       const merged = mergeMomSnapshotsForDashboard(parts, section);
       const missing = merged.missingByMonth[month] || merged.missingByMonth[currentMonthKey()] || [];
-      return NextResponse.json(presentMomDashboard(section, merged.snapshots, month, true, missing));
+      const payload = await applyMomReadScope({
+        request: request,
+        tenant: tenant,
+        section: section,
+        payload: presentMomDashboard(section, merged.snapshots, month, true, missing),
+        tenantScope: scope,
+      });
+      return NextResponse.json(payload);
     }
-    const tenantId = scope.tenants[0] && scope.tenants[0].id;
-    const snapshots = await listMomSnapshots(tenantId, section);
-    const payload = dashboardPayload({
+    const read = readTenantFromScope(scope);
+    const snapshots = await listMomSnapshots(read.id, section);
+    const payload = await applyMomReadScope({
+      request: request,
+      tenant: tenant,
       section: section,
-      snapshots: snapshots,
-      selectedMonth: month,
+      payload: dashboardPayload({
+        section: section,
+        snapshots: snapshots,
+        selectedMonth: month,
+      }),
+      readTenantId: read.id,
+      readCompanyTag: read.tag,
+      tenantScope: scope,
     });
     return NextResponse.json(payload);
   } catch (e: any) {
@@ -94,12 +113,22 @@ export async function GET(request: Request) {
       if (!section) {
         return NextResponse.json({ error: "section must be ar, ap, or inventory" }, { status: 400 });
       }
+      const empty = dashboardPayload({
+        section: section,
+        snapshots: [],
+        selectedMonth: month,
+      });
       return NextResponse.json({
-        ...dashboardPayload({
-          section: section,
-          snapshots: [],
-          selectedMonth: month,
-        }),
+        ...(tenant
+          ? await applyMomReadScope({
+              request: request,
+              tenant: tenant,
+              section: section,
+              payload: empty,
+              readTenantId: tenant.tenantId,
+              readCompanyTag: tenant.tenantCompanyTag,
+            })
+          : empty),
         dbError: momDbSetupError(e),
       });
     }
@@ -129,12 +158,17 @@ export async function POST(request: Request) {
     const tabId = tabIdForMomSection(section);
     const forbidden = forbidTab(tenant, tabId);
     if (forbidden) return forbidden;
+    const read = readTenantFromScope(scoped.scope);
+    const salesmanScope = await salesmanScopeForMomRead(tenant, read.id);
+    if (salesmanScopeIsForced(salesmanScope)) {
+      return NextResponse.json({ error: MOM_CAPTURE_FORBIDDEN, locked: true }, { status: 403 });
+    }
     const monthKey = currentMonthKey();
     const result = await captureTenantSection({
       request: request,
-      tenantId: scoped.scope.tenants[0].id,
-      companyTag: scoped.scope.tenants[0].tag || tenant.tenantCompanyTag,
-      tenantName: scoped.scope.tenants[0].name || tenant.tenantName,
+      tenantId: read.id,
+      companyTag: read.tag || tenant.tenantCompanyTag,
+      tenantName: read.name || tenant.tenantName,
       section: section,
       monthKey: monthKey,
       captureKind: "backfill",
@@ -164,7 +198,7 @@ export async function POST(request: Request) {
         captureKind: "backfill",
       },
     });
-    const snapshots = await listMomSnapshots(scoped.scope.tenants[0].id, section);
+    const snapshots = await listMomSnapshots(read.id, section);
     return NextResponse.json({
       ok: true,
       status: result.status,

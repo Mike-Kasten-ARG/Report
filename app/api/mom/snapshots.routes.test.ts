@@ -184,7 +184,7 @@ test("combined MoM POST stays Pick one tenant", async function () {
   assert.equal(body.error, PICK_ONE_TENANT);
 });
 
-test("restricted salesman combined MoM stays Pick one tenant", async function () {
+test("restricted salesman combined MoM GET is locked, not Pick one tenant", async function () {
   installReaders([
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
   ]);
@@ -197,10 +197,18 @@ test("restricted salesman combined MoM stays Pick one tenant", async function ()
   );
   const route = await import("./snapshots/route");
   const res = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04"));
-  assert.equal(res.status, 400);
+  assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.error, PICK_ONE_TENANT);
-  assert.equal(listCalls.length, 0);
+  assert.equal(body.error, undefined);
+  assert.equal(body.access, "locked");
+  assert.equal(body.lockReason, "Not available for your access level");
+  assert.equal(body.canBackfill, false);
+  assert.equal(body.combined, true);
+  assert.equal(card(body, "openBalance"), null);
+  assert.equal(card(body, "overdueAmt"), null);
+  const dump = JSON.stringify(body);
+  assert.equal(dump.indexOf("CPG Co"), -1);
+  assert.equal(dump.indexOf("BF Co"), -1);
 });
 
 test("combined inventory MoM stays Pick one tenant", async function () {
@@ -214,7 +222,7 @@ test("combined inventory MoM stays Pick one tenant", async function () {
   assert.equal(listCalls.length, 0);
 });
 
-test("restricted salesman combined MoM preview stays Pick one tenant", async function () {
+test("restricted salesman combined MoM preview is locked, not Pick one tenant", async function () {
   installReaders([
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
   ]);
@@ -227,7 +235,40 @@ test("restricted salesman combined MoM preview stays Pick one tenant", async fun
   );
   const route = await import("./snapshots/preview/route");
   const res = await route.GET(req("/api/mom/snapshots/preview", "section=ar&month=2026-04"));
-  assert.equal(res.status, 400);
+  assert.equal(res.status, 403);
   const body = await res.json();
-  assert.equal(body.error, PICK_ONE_TENANT);
+  assert.equal(body.locked, true);
+  assert.equal(body.error, "Not available for your access level");
+  assert.notEqual(body.error, PICK_ONE_TENANT);
+});
+
+test("JWT CPG restricted reading tenant=bf uses BF's unrestricted lock, not the CPG JWT", async function () {
+  installReaders([
+    { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
+  ]);
+  useSession(
+    session({
+      userType: "salesman",
+      slsmanCodes: ["CT"],
+      tenantSelection: CPG_ID,
+      salesmanScope: { mode: "restricted" as const, userType: "salesman" as const, assignedCodes: ["CT"] },
+    })
+  );
+  const route = await import("./snapshots/route");
+  const bfRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=bf"));
+  assert.equal(bfRes.status, 200);
+  const bf = await bfRes.json();
+  assert.equal(bf.access, undefined);
+  assert.equal(bf.lockReason, undefined);
+  assert.equal(card(bf, "openBalance"), 50);
+  assert.equal(bf.selected.tenantId, BF_ID);
+
+  const cpgRes = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=cpg"));
+  assert.equal(cpgRes.status, 200);
+  const cpg = await cpgRes.json();
+  assert.ok(cpg.access === "locked" || cpg.access === "rep_scoped");
+  assert.equal(cpg.canBackfill, false);
+  if (cpg.access === "locked") {
+    assert.equal(card(cpg, "openBalance"), null);
+  }
 });

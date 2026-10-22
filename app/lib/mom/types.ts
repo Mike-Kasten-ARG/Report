@@ -12,6 +12,8 @@ export type MomKpiCard = {
   value: number | null;
   format: MomValueFormat;
   group: string;
+  locked?: boolean;
+  lockReason?: string;
 };
 
 export type MomHighlight = {
@@ -45,6 +47,8 @@ export type MomTrendPoint = {
   monthKey: string;
   label: string;
   value: number | null;
+  locked?: boolean;
+  lockReason?: string;
 };
 
 export type MomTrendSeries = {
