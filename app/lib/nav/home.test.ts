@@ -33,11 +33,18 @@ const EXPECTED_NAV_NAMES = [
   "Master Settings",
 ];
 
-const EXPECTED_HOME_TILE_NAMES = EXPECTED_NAV_NAMES.map(function (name) {
-  if (name === "Customer 360") return "Mike's 360";
-  if (name === "Invoice") return "What If";
-  return name;
-});
+const EXPECTED_HOME_TILE_NAMES = (function () {
+  const names = EXPECTED_NAV_NAMES.map(function (name) {
+    if (name === "Customer 360") return "Mike's 360";
+    if (name === "Invoice") return "What If";
+    return name;
+  });
+  const from = names.indexOf("What If");
+  const after = names.indexOf("Purchasing Dashboard");
+  names.splice(from, 1);
+  names.splice(after, 0, "What If");
+  return names;
+})();
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   return homeTiles(access).map(function (tile) {
@@ -71,6 +78,10 @@ test("master launchpad tiles match sidebar order and include User Master", funct
   }).map(function (section) {
     return section.id;
   });
+  const whatIf = expected.indexOf("what-if");
+  const purchasing = expected.indexOf("purchasing-dash");
+  expected.splice(whatIf, 1);
+  expected.splice(whatIf < purchasing ? purchasing : purchasing + 1, 0, "what-if");
   assert.deepEqual(found, expected);
   assert.deepEqual(
     homeTiles({ isMaster: true, allowedTabs: [] }).map(function (tile) {
@@ -106,8 +117,8 @@ test("homepage What If tile sits in the same grid as the other workspaces", func
   assert.ok(whatIf);
   assert.equal(whatIf.name, "What If");
   assert.equal(whatIf.href, "/what-if");
-  assert.equal(tiles[tiles.indexOf(whatIf) - 1].id, "invoice-dash");
-  assert.equal(tiles[tiles.indexOf(whatIf) + 1].id, "returns-dash");
+  assert.equal(tiles[tiles.indexOf(whatIf) - 1].id, "purchasing-dash");
+  assert.equal(tiles[tiles.indexOf(whatIf) + 1].id, "executive-scorecards");
 });
 
 test("Home tile for mikes-360 reads Mike's 360 without changing the grantable tab label", function () {
