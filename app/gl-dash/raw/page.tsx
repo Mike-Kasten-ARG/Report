@@ -114,7 +114,7 @@ export default function GlRawPage() {
           <thead className="sticky top-0 z-20">
             <tr className="bg-m-dark">
               <th rowSpan={2} className="sticky left-0 z-30 bg-m-dark px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
-                GROUP
+                Account group
               </th>
               {months.map((m: any) => (
                 <th key={m.key} colSpan={4} className="px-2 py-2 text-center text-white border-b border-l border-m-border">

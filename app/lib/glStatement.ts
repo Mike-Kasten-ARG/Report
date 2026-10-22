@@ -992,7 +992,7 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
     return {
       status: "incomplete",
       label: "n/a",
-      note: "No Income Summary rows remain after IS catch-all dedupe. P&L check is n/a.",
+      note: "Income summary isn't on this statement, so this check doesn't apply.",
       netIncome: ni,
       incomeSummary: 0,
       difference: 0,

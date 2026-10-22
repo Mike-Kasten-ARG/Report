@@ -1,4 +1,5 @@
 import { needsGrounding, suggestAskTools } from "../askEval";
+import { selectAskHistory } from "./history";
 import {
   type AskContext,
   type AskNextStep,
@@ -44,9 +45,26 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
+import {
+  askDeniedTenantMessage,
+  askPeriodLocked,
+  deniedAskTenantFromQuestion,
+  isAskByBranchQuestion,
+  isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
+  namedRepFromQuestion,
+  resolveAskPeriod,
+} from "./period";
+import {
+  ASK_SALES_BY_BRANCH_UNSUPPORTED,
+  applyAskSalesFinalAnswer,
+  shapeAskSalesBook,
+  type AskSalesBook,
+  type AskSalesRow,
+} from "./salesAnswer";
 import { defaultAskYear } from "../years";
 
-export type AskChatMsg = { role: "user" | "assistant"; content: string };
+export type { AskChatMsg } from "./history";
 
 export type AskQuestionInput = {
   request: Request;
@@ -100,6 +118,8 @@ function parseArgs(raw: string) {
   }
 }
 
+export { applyAskSalesFinalAnswer } from "./salesAnswer";
+
 export function openaiAskConfig(request: Request) {
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
   const directKey = process.env.OPENAI_API_KEY || process.env.OPENAI_KEY || "";
@@ -127,7 +147,8 @@ function systemPrompt(
   priceGroup?: string,
   product?: string,
   surface?: string,
-  demoMode?: boolean
+  demoMode?: boolean,
+  periodLine?: string
 ) {
   if (isCrmAskSurface(surface)) {
     return crmAskSystemPrompt({ account: customer, predict: predictMode });
@@ -189,8 +210,8 @@ function systemPrompt(
   return `You are Mike, the Ask Mike BI analyst for the signed-in tenant.
 
 Rules:
-- Every number must come from a tool result. Never invent, estimate, round-up from memory, or reuse figures from chat history unless a tool just returned them.
-- Cite the metric name and the window from the tool JSON (MTD, YTD, LYTD, LMTD, or as-of date).
+- Every number must come from a tool result. Never invent, estimate, re-add, round, or reuse figures from chat history unless a tool just returned them. Copy currency strings verbatim.
+- Cite the metric name and the window from the tool JSON (today, yesterday, MTD, QTD, YTD, last month, or the startDate/endDate pair). Do not pass year/month to override a resolved period.
 - Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
 - When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
@@ -206,6 +227,7 @@ Rules:
 - Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${shownSalesman || "all"}, branch=${branch || "all"}, productLine=${shownProductLine || "all"}, priceGroup=${shownPriceGroup || "all"}.
+${periodLine || ""}
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
@@ -310,19 +332,6 @@ function rawSalesmanTokens(ctx: AskContext): string[] {
   return out;
 }
 
-function historyFromBody(value: unknown): AskChatMsg[] {
-  if (!Array.isArray(value)) return [];
-  const out: AskChatMsg[] = [];
-  const slice = value.slice(-8);
-  for (let i = 0; i < slice.length; i++) {
-    const row = slice[i] as { role?: unknown; content?: unknown };
-    const role = row && row.role === "assistant" ? "assistant" : row && row.role === "user" ? "user" : null;
-    if (!role) continue;
-    out.push({ role: role, content: String(row.content || "") });
-  }
-  return out;
-}
-
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
@@ -341,6 +350,27 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (!question) {
     return { ok: false, status: 400, error: "Ask a question first." };
   }
+  if (isAskByBranchQuestion(question)) {
+    return {
+      ok: true,
+      answer: ASK_SALES_BY_BRANCH_UNSUPPORTED,
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
+  const deniedTenant = deniedAskTenantFromQuestion(question, input.tenantScope && input.tenantScope.tenantTags);
+  if (deniedTenant) {
+    return {
+      ok: true,
+      answer: askDeniedTenantMessage(deniedTenant),
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
   const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
   const crmScope = crmSurface
     ? await resolveSessionCrmScope({
@@ -352,6 +382,18 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
+  const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
+  const salesBookQuestion = isAskSalesBookQuestion(question);
+  const namedRepQuestion = !!namedRepFromQuestion(question);
+  const topCustomersQuestion = isAskTopCustomersQuestion(question);
+  const periodLine =
+    "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
+    period.label +
+    " " +
+    period.startDate +
+    " to " +
+    period.endDate +
+    ".";
   const salesmanScope = input.salesmanScope;
   const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();
   const salesman =
@@ -368,7 +410,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const product = String(input.product || "").trim();
   const predictMode = !!input.predict;
   const surface = String(input.surface || "").trim();
-  const history = historyFromBody(input.history);
+  const selectedHistory = selectAskHistory(input.history, {
+    dataAnswer: needsGrounding(question),
+    scope: input.tenantScope,
+    salesman: salesman,
+  });
+  const history = selectedHistory.forModel;
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
@@ -390,6 +437,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
     salesmanScope: salesmanScope,
     hasGlAccess: input.hasGlAccess,
+    from: period.startDate,
+    to: period.endDate,
+    periodKey: period.key,
+    periodLabel: period.label,
+    sortDesc: period.sortDesc,
+    periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion || namedRepQuestion),
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -409,7 +462,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         priceGroup,
         product,
         surface,
-        overlayDemo
+        overlayDemo,
+        periodLine
       ),
     },
     ...history.map(function (m) {
@@ -450,6 +504,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
   const toolsCalled: string[] = [];
+  const toolPayloads: unknown[] = [];
+  let salesBook: AskSalesBook | null = null;
+  let salesRoster: AskSalesRow[] | null = null;
+  let customerData: unknown = null;
   let usedFallback = false;
 
   for (let i = 0; i < 8; i++) {
@@ -461,7 +519,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       },
       body: JSON.stringify({
         model: model,
-        temperature: 0.1,
+        temperature: 0,
+        seed: 0,
         messages: messages,
         tools: tools,
       }),
@@ -523,6 +582,18 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         }
         sources = mergeAskSources(sources, result.sources);
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
+        toolPayloads.push(result.data != null ? result.data : result);
+        if (name === "get_sales" && result.ok && result.data) {
+          if (Array.isArray(result.data.roster)) salesRoster = result.data.roster;
+          salesBook = shapeAskSalesBook(result.data, {
+            scope: ctx.tenantScope,
+            sortDesc: period.sortDesc,
+            question: question,
+          });
+        }
+        if (name === "get_top_customers" && result.ok && result.data) {
+          customerData = result.data;
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -536,10 +607,73 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     break;
   }
 
+  if ((salesBookQuestion || namedRepQuestion) && !salesBook) {
+    const rawSales = await runAskTool("get_sales", ctx, {});
+    if (isAskToolAuthDenied(rawSales)) {
+      const status = rawSales.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawSales.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let salesResult = overlayDemo ? applyDemoOverlay(rawSales, undefined, undefined, ctx.companyTag || null) : rawSales;
+    if (overlayDemo) {
+      salesResult = Object.assign({}, salesResult, {
+        sources: overlayAskLinkList(salesResult.sources),
+        nextSteps: overlayAskLinkList(salesResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_sales") < 0) toolsCalled.push("get_sales");
+    sources = mergeAskSources(sources, salesResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, salesResult.nextSteps);
+    toolPayloads.push(salesResult.data != null ? salesResult.data : salesResult);
+    if (salesResult.ok && salesResult.data) {
+      if (Array.isArray(salesResult.data.roster)) salesRoster = salesResult.data.roster;
+      salesBook = shapeAskSalesBook(salesResult.data, {
+        scope: ctx.tenantScope,
+        sortDesc: period.sortDesc,
+        question: question,
+      });
+    }
+  }
+
+  if (topCustomersQuestion && !customerData) {
+    const rawCustomers = await runAskTool("get_top_customers", ctx, {});
+    if (isAskToolAuthDenied(rawCustomers)) {
+      const status = rawCustomers.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawCustomers.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let customerResult = overlayDemo
+      ? applyDemoOverlay(rawCustomers, undefined, undefined, ctx.companyTag || null)
+      : rawCustomers;
+    if (overlayDemo) {
+      customerResult = Object.assign({}, customerResult, {
+        sources: overlayAskLinkList(customerResult.sources),
+        nextSteps: overlayAskLinkList(customerResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_top_customers") < 0) toolsCalled.push("get_top_customers");
+    sources = mergeAskSources(sources, customerResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, customerResult.nextSteps);
+    toolPayloads.push(customerResult.data != null ? customerResult.data : customerResult);
+    if (customerResult.ok && customerResult.data) customerData = customerResult.data;
+  }
+
   if (!answer) {
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
+  const dataForAnswer = topCustomersQuestion ? customerData : salesBook;
+  answer = applyAskSalesFinalAnswer(question, answer, dataForAnswer, toolPayloads, ctx.tenantScope, {
+    leak: selectedHistory.leak,
+    history: selectedHistory.raw,
+    roster: salesRoster,
+  });
 
   let outAnswer = polishAskAnswer(answer);
   let outSources = sanitizeAskLinkList(sources.slice(0, 6));

@@ -4,7 +4,6 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
-import { GET as getSales } from "../api/sales/route";
 import { GET as getTopCustomers } from "../api/top-customers/route";
 import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
@@ -70,6 +69,11 @@ import {
   parseWhyDownCompare,
 } from "./bi/whyDown";
 import { overlayAskSalesmanHref } from "./ask/display";
+import { askTopN, namedRepFromQuestion, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
+import { askSalesHrefRange, matchAskSalesmanRow, shapeAskSalesBook } from "./ask/salesAnswer";
+import { getSql } from "./db";
+import { loadInvoiceOverviewRepNames, loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
+import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
@@ -112,6 +116,12 @@ export type AskContext = {
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
   hasGlAccess?: boolean;
+  from?: string;
+  to?: string;
+  periodKey?: AskPeriodKey | string;
+  periodLabel?: string;
+  sortDesc?: boolean;
+  periodLocked?: boolean;
 };
 
 export type AskToolDef = {
@@ -192,13 +202,15 @@ export function askSalesmanParam(ctx: AskContext): string | undefined {
 }
 
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
+  // periodLocked is sales-book + explicit period only. Other tools (GP% in 2025) keep year/month overrides.
+  const locked = !!ctx.periodLocked;
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
     tenantScope: ctx.tenantScope,
     tenantId: ctx.tenantId,
-    year: overrideFilter(ctx.year, args.year),
-    month: overrideFilter(ctx.month, args.month),
+    year: locked ? ctx.year : overrideFilter(ctx.year, args.year),
+    month: locked ? ctx.month : overrideFilter(ctx.month, args.month),
     salesman: scopedSalesmanFilterValue(
       overrideFilter(ctx.salesman, args.salesman),
       ctx.tenantScope ? querySalesmanScope(ctx.tenantScope) : ctx.salesmanScope
@@ -215,6 +227,13 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     question: ctx.question,
     whyDownContext: ctx.whyDownContext,
     salesmanScope: ctx.salesmanScope,
+    hasGlAccess: ctx.hasGlAccess,
+    from: ctx.from,
+    to: ctx.to,
+    periodKey: ctx.periodKey,
+    periodLabel: ctx.periodLabel,
+    sortDesc: ctx.sortDesc,
+    periodLocked: ctx.periodLocked,
   };
 }
 
@@ -272,9 +291,16 @@ function askSearchParams(
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
-  const year = defaultAskYear(ctx.year);
-  if (year) params.set("year", year);
-  if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  if (extraFrom && extraTo) {
+    params.set("from", String(extraFrom).trim());
+    params.set("to", String(extraTo).trim());
+  } else {
+    const year = defaultAskYear(ctx.year);
+    if (year) params.set("year", year);
+    if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  }
   const salesman = opts && opts.omitSalesman ? "" : askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
@@ -304,11 +330,14 @@ function askRequest(ctx: AskContext, path: string, extra?: Record<string, string
 }
 
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  const useRange = !!(extraFrom && extraTo);
   return dashHref(
     path,
     {
-      year: defaultAskYear(ctx.year),
-      month: ctx.month,
+      year: useRange ? "" : defaultAskYear(ctx.year),
+      month: useRange ? "" : ctx.month,
       salesman: askSalesmanParam(ctx),
       branch: ctx.branch,
       productLine: ctx.productLine,
@@ -497,61 +526,159 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_sales",
-    description: "Sales $ / invoice count / average by salesman for the sidebar window.",
+    description:
+      "Sales $ by salesman (net of credits) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, last N days / past N days (today-(N-1) through today), MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getSales, scoped, "/api/sales");
-      if (!result.ok) return result;
-      const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
-      const rows = Array.isArray(result.data) ? result.data : [];
-      const kpiData = kpis.ok && kpis.data ? kpis.data : null;
-      if (!kpis.ok || !kpiData || kpiData.totalRevenue == null) {
-        return {
-          ok: false,
-          error: (kpis && kpis.error) || "Sales total unavailable",
-          data: { rows: rows, partial: true },
-        };
+      if (!scoped.tenantScope) {
+        return { ok: false, status: 400, error: PICK_ONE_TENANT };
       }
-      const total = Number(kpiData.totalRevenue) || 0;
-      const count = kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : 0;
+      const fallbackRange = rangeFromYearMonth(scoped.year, scoped.month === "all" ? "" : scoped.month);
+      const from = String(scoped.from || "").trim() || fallbackRange.startDate;
+      const to = String(scoped.to || "").trim() || fallbackRange.endDate;
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const overviewHref = href(scoped, "/invoice-dash/overview", range);
+      const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+      const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+      const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+      const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+      const cacheKey = runtimeCacheKey([
+        "ask-sales-book",
+        scoped.tenantScope.cacheKey,
+        from,
+        to,
+        salesman,
+        branch,
+        productLine,
+        priceGroup,
+      ]);
+      const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+        return loadInvoiceOverviewSales({
+          sql: getSql() as any,
+          scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          startDate: from,
+          endDate: to,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+        });
+      });
+      const book = shapeAskSalesBook(
+        {
+          rows: loaded.rows,
+          total: loaded.total,
+          invoiceCount: loaded.invoiceCount,
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: loaded.startDate || scoped.from,
+          endDate: loaded.endDate || scoped.to,
+          lastInvoiceDate: loaded.lastInvoiceDate,
+        },
+        {
+          scope: scoped.tenantScope,
+          sortDesc: scoped.sortDesc !== false,
+          topN: askTopN(String(scoped.question || "")),
+          question: scoped.question,
+        }
+      );
+      const named = namedRepFromQuestion(String(scoped.question || ""));
+      let roster: unknown = null;
+      if (named && !matchAskSalesmanRow(book.rows, named)) {
+        const rosterKey = runtimeCacheKey([
+          "ask-sales-roster",
+          scoped.tenantScope.cacheKey,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        roster = await runtimeCacheGetOrLoad(rosterKey, function () {
+          return loadInvoiceOverviewRepNames({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          });
+        });
+      }
       return {
         ok: true,
-        data: {
-          total: total,
-          invoiceCount: count,
-          rows: rows,
-        },
-        sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
+        data: roster ? Object.assign({}, book, { roster: roster }) : book,
+        sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
         nextSteps: [
-          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
-          step("Top customers", href(scoped, "/invoice-dash/top-customers")),
+          step("Open Invoice Overview", overviewHref),
+          step("Top customers", href(scoped, "/invoice-dash/top-customers", range)),
         ],
       };
     },
   },
   {
     name: "get_top_customers",
-    description: "Top customers by sales $, GP$, or growth for the sidebar window.",
+    description:
+      "Top customers by sales $ for a server-resolved America/New_York range: today, last N days, MTD, YTD, last month, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, the full period total, and per-customer rows. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getTopCustomers, scoped, "/api/top-customers");
+      const from = String(scoped.from || "").trim();
+      const to = String(scoped.to || "").trim();
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const askedN = askTopN(String(scoped.question || ""));
+      const limit = askedN ? Math.min(askedN, 25) : 12;
+      const extra: Record<string, string | undefined> = {};
+      if (askedN) extra.limit = String(limit);
+      if (from && to) {
+        extra.from = from;
+        extra.to = to;
+      }
+      const result = await callGet(getTopCustomers, scoped, "/api/top-customers", extra);
       if (!result.ok) return result;
       const d = result.data || {};
       const customers = Array.isArray(d.customers) ? d.customers : [];
       let total = 0;
       for (let i = 0; i < customers.length; i++) total += Number(customers[i] && customers[i].sales) || 0;
+      if (from && to && scoped.tenantScope) {
+        const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+        const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+        const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+        const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+        const cacheKey = runtimeCacheKey([
+          "ask-sales-book",
+          scoped.tenantScope.cacheKey,
+          from,
+          to,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+          return loadInvoiceOverviewSales({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+            startDate: from,
+            endDate: to,
+            salesman: salesman,
+            branch: branch,
+            productLine: productLine,
+            priceGroup: priceGroup,
+          });
+        });
+        if (loaded && Number.isFinite(Number(loaded.total))) total = Number(loaded.total) || 0;
+      }
       return {
         ok: true,
         data: {
           total: total,
-          customers: firstN(customers, 12),
+          customers: firstN(customers, limit),
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: from || undefined,
+          endDate: to || undefined,
         },
-        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers"), "customer sales $")],
+        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers", range), "customer sales $")],
         nextSteps: [
-          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers")),
-          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers", range)),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview", range)),
         ],
       };
     },

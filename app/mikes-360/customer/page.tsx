@@ -127,7 +127,7 @@ export default function Customer360Page() {
       <div>
         <Mikes360Header
           title="Customer 360"
-          blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard. Numbers are not invented."
+          blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard."
           filterLine={
             (query.year ? query.year : "Last 3 years") +
             (query.month ? " · month " + query.month : "") +
@@ -144,7 +144,7 @@ export default function Customer360Page() {
     <div>
       <Mikes360Header
         title="Customer 360"
-        blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard. Numbers are not invented."
+        blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
