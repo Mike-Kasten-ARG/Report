@@ -247,6 +247,18 @@ function createFixtureSql(calls: SqlCall[]) {
     const codes = codesByTag(values);
     const kpi = kitchenFromCodes(codes, tags);
     const tag = tags.length === 1 ? tags[0] : "bf";
+    if (/GROUP BY/i.test(text) && / as total/i.test(text)) {
+      return Promise.resolve([
+        {
+          tenant_tag: tag,
+          salesman: tag === "bf" ? "BF Eighteen" : "CPG Fourteen",
+          slsman_codes: tag === "bf" ? "18" : "14",
+          total: kpi.totalRevenue,
+          count: kpi.invoiceCount,
+          avg: kpi.invoiceCount ? kpi.totalRevenue / kpi.invoiceCount : 0,
+        },
+      ]);
+    }
     if (/slmn_name_full|tenant_tag/i.test(text) && /slsman/i.test(text)) {
       return Promise.resolve(FILTER_ROWS.slice());
     }

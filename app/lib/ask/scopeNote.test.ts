@@ -7,7 +7,7 @@ import { whyDownContextFromFilters } from "../bi/whyDown";
 import { askMikeDemoEnabled, formatAskMikeScopeNote } from "./scopeNote";
 
 test("Ask Mike Demo scope note skips all-filters and overlays Why salesman", function () {
-  const broken = "Tenant data · year all · month all · salesman all · branch all";
+  const broken = "Your books · year all · month all · salesman all · branch all";
   const house = formatAskMikeScopeNote({
     demoMode: true,
     year: "all",
@@ -26,7 +26,7 @@ test("Ask Mike Demo scope note skips all-filters and overlays Why salesman", fun
     salesman: "all",
     branch: "all",
   });
-  assert.equal(liveHouse, "Tenant data");
+  assert.equal(liveHouse, "Your books");
   assert.equal(liveHouse.indexOf("salesman all"), -1);
 
   const why = whyDownContextFromFilters(

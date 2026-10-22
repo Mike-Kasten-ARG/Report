@@ -122,7 +122,7 @@ export default function ProductLine360Page() {
     <div>
       <Mikes360Header
         title="Product Line 360"
-        blurb="One product line, assembled from the tenant dashes you already have — invoices, top SKUs, margin, inventory value, GMROI, shorts, and returns. Numbers are not invented."
+        blurb="Invoices, top SKUs, margin, inventory, and returns for this product line."
         filterLine={filterLine}
       />
 

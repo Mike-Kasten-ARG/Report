@@ -373,7 +373,7 @@ export default function GlBudgetDetailPage() {
             suffix={groupFilter !== "all" ? "?group=" + encodeURIComponent(groupFilter) : ""}
           />
           <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
-            GROUP
+            Account group
             <select
               value={groupFilter}
               onChange={function (e) {

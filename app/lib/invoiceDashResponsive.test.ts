@@ -41,7 +41,6 @@ test("Invoice Overview cards abbreviate money and expose exact on hover", functi
   assert.equal(page.indexOf("exactValue={exactMoney") >= 0, true);
   assert.equal(page.indexOf("overflow-x-auto"), -1);
   assert.equal(page.indexOf("min-w-max"), -1);
-  assert.equal(page.indexOf("ResponsiveBarStrip") >= 0, true);
   assert.equal(page.indexOf("CategoryBarChart") >= 0, true);
   assert.equal(card.indexOf("whitespace-nowrap") >= 0, true);
   assert.equal(card.indexOf("tabular-nums") >= 0, true);

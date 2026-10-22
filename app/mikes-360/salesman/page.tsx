@@ -114,7 +114,7 @@ export default function Salesman360Page() {
     <div>
       <Mikes360Header
         title="Salesman 360"
-        blurb="One salesman, assembled from the tenant dashes you already have — invoices, sales scorecard, customer scorecard, open orders, quotes, and margin. Numbers are not invented."
+        blurb="Invoices, scorecards, open orders, quotes, and margin for this salesperson."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +

@@ -32,14 +32,17 @@ test("open-order list pages and Customer 360 show Pick one tenant instead of API
   const orders = read("app/open-order-dash/orders/page.tsx");
   const quotes = read("app/open-order-dash/quotes/page.tsx");
   const breakdown = read("app/open-order-dash/customer-breakdown/page.tsx");
+  const backorders = read("app/open-order-dash/backorders/page.tsx");
   const customer = read("app/mikes-360/customer/page.tsx");
   const ui = read("app/components/UiStates.tsx");
   assert.match(orders, /UiError/);
   assert.match(quotes, /UiError/);
   assert.match(breakdown, /UiError/);
+  assert.match(backorders, /UiError/);
   assert.doesNotMatch(orders, /API Error/);
   assert.doesNotMatch(quotes, /API Error/);
   assert.doesNotMatch(breakdown, /API Error/);
+  assert.doesNotMatch(backorders, /API Error/);
   assert.match(ui, /PickOneOrFallback/);
   assert.match(read("app/components/PickOneTenantNotice.tsx"), /PickOneOrFallback/);
   assert.match(customer, /Mikes360PickOneTenant/);
