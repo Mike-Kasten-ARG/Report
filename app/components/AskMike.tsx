@@ -21,7 +21,7 @@ import { readRawClientDemoValue } from "../lib/demo/persist";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { useSession } from "next-auth/react";
-import { COPY, formatForecastConfidence, formatForecastKind } from "../lib/copy/format";
+import { COPY } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
@@ -62,7 +62,19 @@ type Msg = {
   nextSteps?: NextStep[];
   error?: boolean;
   retryQuestion?: string;
+  tenantId?: string;
+  salesman?: string;
 };
+
+const ASK_WELCOME =
+  "I'm Mike. Ask about invoices, margin, scorecards, purchasing, returns, inventory, operations, orders, AR/AP, or GL. I only quote numbers the dashboards already compute.";
+
+function askWelcomeMsg(welcome?: string): Msg {
+  return {
+    role: "assistant",
+    content: welcome || ASK_WELCOME,
+  };
+}
 
 function readPrepSoftNote(value: unknown): string {
   if (!value || typeof value !== "object") return "";
@@ -151,6 +163,11 @@ export default function AskMike({
   const [predictDisclaimer, setPredictDisclaimer] = useState("");
   const prepContextRef = useRef<unknown>(null);
   const whyDownContextRef = useRef<unknown>(null);
+  const askScopeRef = useRef<{ tenantId: string; salesman: string; ready: boolean }>({
+    tenantId: "",
+    salesman: "",
+    ready: false,
+  });
   const [prepSoftNote, setPrepSoftNote] = useState("");
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedDraftTick, setSavedDraftTick] = useState(0);
@@ -165,14 +182,7 @@ export default function AskMike({
   const crmSurface = surface === "crm";
   const scopedDesk = collectionsSurface || crmSurface;
   const hidePredict = collectionsSurface;
-  const [messages, setMessages] = useState<Msg[]>([
-    {
-      role: "assistant",
-      content:
-        welcome ||
-        "I'm Mike. Ask about invoices, margin, scorecards, purchasing, returns, inventory, operations, orders, AR/AP, or GL. I only quote numbers the dashboards already compute.",
-    },
-  ]);
+  const [messages, setMessages] = useState<Msg[]>([askWelcomeMsg(welcome)]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
   const predictOn = !hidePredict && mode === "predict";
@@ -186,6 +196,22 @@ export default function AskMike({
     setPredictGroups(null);
     setPredictError(null);
   }, [year, month, salesman, branch, productLine, priceGroup, tenantId]);
+
+  useEffect(() => {
+    const prev = askScopeRef.current;
+    if (!prev.ready) {
+      askScopeRef.current = { tenantId: tenantId || "", salesman: salesman || "", ready: true };
+      return;
+    }
+    const nextTenant = tenantId || "";
+    const nextSalesman = salesman || "";
+    const tenantChanged = prev.tenantId !== nextTenant;
+    const salesmanChanged = prev.salesman !== nextSalesman;
+    askScopeRef.current = { tenantId: nextTenant, salesman: nextSalesman, ready: true };
+    if (!tenantChanged && !salesmanChanged) return;
+    if (tenantChanged && !prev.tenantId && nextTenant && !salesmanChanged) return;
+    setMessages([askWelcomeMsg(welcome)]);
+  }, [tenantId, salesman, welcome]);
 
   useEffect(() => {
     if (!open) return;
@@ -276,7 +302,15 @@ export default function AskMike({
     if (!text || loading) return;
     const usePredict = opts && typeof opts.predict === "boolean" ? opts.predict : predictOn;
     setInput("");
-    const next = [...messages, { role: "user" as const, content: text }];
+    const next = [
+      ...messages,
+      {
+        role: "user" as const,
+        content: text,
+        tenantId: tenantId || "",
+        salesman: salesman || "",
+      },
+    ];
     setMessages(next);
     setLoading(true);
     if (crmSurface && customer && isPrepAccountQuestion(text) && !isPrepMeetingQuestion(text) && !prepContextRef.current) {
@@ -294,7 +328,12 @@ export default function AskMike({
         .filter((m) => m.content && m.role)
         .slice(0, -1)
         .slice(-8)
-        .map((m) => ({ role: m.role, content: m.content }));
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+          tenantId: m.tenantId || tenantId || "",
+          salesman: m.salesman || salesman || "",
+        }));
       const askParams = new URLSearchParams();
       if (tenantId) askParams.set("tenant", tenantId);
       if (salesman && salesman !== "all") askParams.set("salesman", salesman);
@@ -334,6 +373,8 @@ export default function AskMike({
             content: errorCopy(res.status, String(data.error || "")),
             error: true,
             retryQuestion: text,
+            tenantId: tenantId || "",
+            salesman: salesman || "",
           },
         ]);
         return;
@@ -351,6 +392,8 @@ export default function AskMike({
           sources: demoOn ? overlayAskLinkList(sources) : sources,
           nextSteps: demoOn ? overlayAskLinkList(nextSteps) : nextSteps,
           error: !answer,
+          tenantId: tenantId || "",
+          salesman: salesman || "",
         },
       ]);
     } catch (e: any) {
@@ -361,6 +404,8 @@ export default function AskMike({
           content: e.message || "Ask Mike could not reach the server. Check your connection and retry.",
           error: true,
           retryQuestion: text,
+          tenantId: tenantId || "",
+          salesman: salesman || "",
         },
       ]);
     } finally {
@@ -547,7 +592,7 @@ export default function AskMike({
                 {predictDisclaimer ||
                   (crmSurface
                     ? "Rule-based CRM predictions from the tenant pipeline, quotes, accounts, contacts, and prospects."
-                    : "Rule-based forecasts from the tenant dashboards.")}
+                    : "Forecasts are estimates from recent history, not booked results.")}
               </p>
               {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
               {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
@@ -567,32 +612,19 @@ export default function AskMike({
                           group.items.slice(0, 3).map(function (item) {
                             return (
                               <div key={item.id} className="mt-2 rounded border border-m-border bg-m-dark px-2 py-2">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">
-                                    {COPY.forecast}
-                                  </span>
-                                  <span className="text-[10px] uppercase tracking-wide text-m-text-muted">
-                                    {formatForecastKind(item.method || item.type)}
-                                  </span>
-                                  <span className="text-[10px] text-m-text-muted">
-                                    {formatForecastConfidence(item.confidence)}
-                                  </span>
-                                  {item.insufficientData ? (
-                                    <span className="text-[10px] text-yellow-200">Insufficient data</span>
-                                  ) : null}
-                                </div>
+                                <p className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">{COPY.forecast}</p>
                                 <p className="text-xs text-white mt-1">{item.forecast}</p>
-                                <PredictionCredibility item={item} />
                                 {item.href ? (
                                   <a
                                     href={sanitizeAskHref(item.href)}
-                                    className="inline-block mt-1 text-[11px] text-m-accent hover:text-white"
+                                    className="inline-block mt-1 text-xs text-m-accent hover:text-white"
                                   >
                                     {item.action}
                                   </a>
                                 ) : (
-                                  <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
+                                  <p className="text-xs text-white mt-1">{item.action}</p>
                                 )}
+                                <PredictionCredibility item={item} />
                               </div>
                             );
                           })
@@ -605,7 +637,7 @@ export default function AskMike({
           ) : null}
           {onlyWelcome && !loading && !predictOn ? (
             <div>
-              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
+              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a question</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {chips.map((starter) => {
                   const isPrep = crmSurface && isPrepAccountQuestion(starter.question);
@@ -650,7 +682,7 @@ export default function AskMike({
                 ? "Prepping this account…"
                 : crmSurface
                 ? "Mike is querying CRM…"
-                : "Mike is querying the tenant dashboards…"}
+                : "Reading your books…"}
             </div>
           )}
           <div ref={bottomRef} />

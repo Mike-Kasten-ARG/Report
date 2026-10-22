@@ -40,6 +40,25 @@ export const SALESMAN_NOT_IN_SCOPE = "Salesman not in your scope";
 export const INVALID_SALESMAN = "Invalid salesman";
 export const ALL_TENANTS_SELECTION = "all";
 export const ALL_TENANTS_LABEL = "All my tenants";
+
+/**
+ * Deterministic tenant order: lowercase company_tag ASC, then id.
+ * Shared by login primary pick and TenantScope.sortTenantRefs.
+ */
+export function compareTenantTagThenId(
+  a: { tag?: string | null; id?: string | null },
+  b: { tag?: string | null; id?: string | null }
+): number {
+  const aTag = String(a.tag == null ? "" : a.tag).toLowerCase();
+  const bTag = String(b.tag == null ? "" : b.tag).toLowerCase();
+  if (aTag < bTag) return -1;
+  if (aTag > bTag) return 1;
+  const aId = String(a.id == null ? "" : a.id);
+  const bId = String(b.id == null ? "" : b.id);
+  if (aId < bId) return -1;
+  if (aId > bId) return 1;
+  return 0;
+}
 export const TENANT_QUERY_PARAM = "tenant";
 export const TENANT_REQUEST_PARAM_KEYS = ["tenant", "tenantId", "companyTag", "_tenant"] as const;
 export const SELECT_TENANT_API_PATH = "/api/auth/select-tenant";

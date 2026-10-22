@@ -49,6 +49,15 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(mike, /fetch\("\/api\/ask" \+ askQs/);
   assert.match(mike, /askParams\.set\("tenant"/);
   assert.match(mike, /askParams\.set\("salesman"/);
+  assert.match(mike, /setMessages\(\[askWelcomeMsg/);
+  assert.match(mike, /askScopeRef/);
+  assert.match(mike, /tenantChanged/);
+  assert.match(mike, /tenantId: m\.tenantId/);
+  const run = readFileSync(join(ROOT, "app/lib/ask/run.ts"), "utf8");
+  assert.match(run, /selectAskHistory/);
+  assert.match(run, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\s*\|\|\s*namedRepQuestion\)/);
+  assert.doesNotMatch(run, /periodLocked:\s*true/);
+  assert.match(run, /dataAnswer:\s*needsGrounding\(question\)/);
   assert.match(tools, /askSalesmanParam/);
   assert.match(tools, /salesmanUiFromTenantScope/);
   assert.match(tools, /querySalesmanScope/);

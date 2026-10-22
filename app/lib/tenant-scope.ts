@@ -35,14 +35,15 @@ import { DEMO_COOKIE, parseDemoFlag } from "./demo/persist";
 import { isForcedDemoUser } from "./demo/forceFlag";
 import { gatedProductIdForPath } from "./products";
 import {
-  canAccessProduct,
   defaultProductIds,
   isProductAccessId,
   PRODUCT_ACCESS_LABELS,
+  productIdsForTenantClaim,
   sessionAllowsDemoProducts,
   sessionAllowsMaster,
+  type ProductAccessId,
 } from "./auth/productAccess";
-import { loadAllowedProductIds } from "./auth/productAccessStore";
+import { loadAllowedProductIds, setLoadAllowedProductIdsForTests } from "./auth/productAccessStore";
 import {
   UNRESTRICTED_SALESMAN_SCOPE,
   codeInList,
@@ -55,6 +56,7 @@ import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import {
   ALL_TENANTS_SELECTION,
+  compareTenantTagThenId,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -66,6 +68,7 @@ import {
 
 export {
   ALL_TENANTS_SELECTION,
+  compareTenantTagThenId,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -140,6 +143,20 @@ type ScopeReadableProbe = () => Promise<boolean>;
 type ProductAccessLoader = (tenantId: string) => Promise<string[]>;
 type SalesmanCatalogLoader = (scope: TenantScope) => Promise<SalesmanCatalogRow[]>;
 
+function asProductAccessIdLoader(
+  loader: ProductAccessLoader
+): (tenantId: string) => Promise<ProductAccessId[]> {
+  return async function (tenantId: string) {
+    const ids = await loader(tenantId);
+    const out: ProductAccessId[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      if (isProductAccessId(id)) out.push(id);
+    }
+    return out;
+  };
+}
+
 let membershipLoaderForTests: MembershipLoader | null = null;
 let salesmanLoaderForTests: SalesmanScopeLoader | null = null;
 let scopeReadableForTests: ScopeReadableProbe | null = null;
@@ -162,12 +179,17 @@ export function setTenantScopeReadersForTests(
   salesmanCatalogLoaderForTests = readers && readers.salesmanCatalog ? readers.salesmanCatalog : null;
   if (!readers) {
     productAccessLoaderForTests = null;
+    setLoadAllowedProductIdsForTests(null);
   } else if (readers.productAccess) {
     productAccessLoaderForTests = readers.productAccess;
+    setLoadAllowedProductIdsForTests(asProductAccessIdLoader(readers.productAccess));
   } else {
     productAccessLoaderForTests = async function () {
       return defaultProductIds();
     };
+    setLoadAllowedProductIdsForTests(async function () {
+      return defaultProductIds();
+    });
   }
 }
 
@@ -175,12 +197,10 @@ function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
 
-function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
+export function sortTenantRefs(tenants: TenantRef[]): TenantRef[] {
   const out = tenants.slice();
   out.sort(function (a, b) {
-    const tagCmp = a.tag.localeCompare(b.tag);
-    if (tagCmp !== 0) return tagCmp;
-    return a.id.localeCompare(b.id);
+    return compareTenantTagThenId(a, b);
   });
   return out;
 }
@@ -263,6 +283,17 @@ export function requireSingleTenantScope(
     return { ok: false, response: pickOneTenantResponse() };
   }
   return { ok: true };
+}
+
+/** Combined session writes must pick a tenant. URL ?tenant= is an explicit pick for this request. */
+export function requireExplicitTenantForWrite(
+  tenant: { tenantSelection?: string | null } | null | undefined,
+  request?: Request | null
+): { ok: true } | { ok: false; response: NextResponse } {
+  const selection = String((tenant && tenant.tenantSelection) || "").trim().toLowerCase();
+  if (selection !== ALL_TENANTS_SELECTION) return { ok: true };
+  if (requestedTenantFromRequest(request)) return { ok: true };
+  return { ok: false, response: pickOneTenantResponse() };
 }
 
 function throwEmptyScope(): never {
@@ -1271,7 +1302,7 @@ type ProductGateSession = {
   isMaster?: boolean;
   forceDemo?: boolean;
   username?: string;
-  allowedProducts?: string[] | null;
+  productsByTenant?: Record<string, string[]>;
   tenantId?: string;
 };
 
@@ -1295,14 +1326,11 @@ export async function narrowScopeByProductAccess(
   if (sessionAllowsMaster(session) || sessionAllowsDemoProducts(session)) {
     return { scope: scope, excluded: [] };
   }
-  const sessionTenantId = str(session.tenantId);
-  if (
-    scope.mode !== "combined" &&
-    scope.tenantIds.length === 1 &&
-    sessionTenantId &&
-    sessionTenantId === scope.tenantIds[0]
-  ) {
-    return canAccessProduct(session, productId) ? { scope: scope, excluded: [] } : null;
+  if (scope.mode !== "combined" && scope.tenantIds.length === 1) {
+    const tenantId = scope.tenantIds[0];
+    const fromClaim = productIdsForTenantClaim(session.productsByTenant, tenantId);
+    const ids = fromClaim != null ? fromClaim : await productIdsForTenant(tenantId);
+    return tenantIdsHasProduct(ids, productId) ? { scope: scope, excluded: [] } : null;
   }
 
   const productLabel = productLabelForId(productId);
@@ -1345,7 +1373,7 @@ export async function narrowScopeByProductAccess(
 
 /**
  * Combined mode: at least one selected tenant must entitle `productId`.
- * Single tenant that matches the JWT tenant uses session.allowedProducts (no DB).
+ * Single tenant uses productsByTenant[tenantId] when present, else the DB.
  * Master / Demo stay unrestricted.
  */
 export async function tenantScopeHasProductAccess(
@@ -1384,7 +1412,7 @@ function productGateSessionFromTenant(tenant: SessionTenant | null | undefined):
     isMaster: !!(tenant && tenant.isMaster),
     forceDemo: !!(tenant && tenant.forceDemo),
     username: tenant && tenant.username ? String(tenant.username) : "",
-    allowedProducts: tenant ? tenant.allowedProducts : null,
+    productsByTenant: tenant && tenant.productsByTenant ? tenant.productsByTenant : undefined,
     tenantId: tenant && tenant.tenantId ? String(tenant.tenantId) : "",
   };
 }

@@ -35,6 +35,8 @@ type DashboardResponse = {
   prior: MomSnapshotRow | null;
   trend: MomTrendSeries[];
   canBackfill: boolean;
+  access?: "rep_scoped" | "locked";
+  lockReason?: string;
   error?: string;
 };
 
@@ -141,9 +143,10 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     return <DashPageSkeleton title="Month-over-month" kpis={4} charts={1} />;
   }
 
-  const previewHref = selected
-    ? "/api/mom/snapshots/preview?section=" + encodeURIComponent(section) + "&month=" + encodeURIComponent(selected.monthKey)
-    : "";
+  const previewHref =
+    selected && selected.hasPreview
+      ? "/api/mom/snapshots/preview?section=" + encodeURIComponent(section) + "&month=" + encodeURIComponent(selected.monthKey)
+      : "";
 
   return (
     <div>
@@ -174,7 +177,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               })}
             </select>
           </label>
-          {data && data.canBackfill ? (
+          {data && data.canBackfill && !data.access ? (
             <button
               type="button"
               onClick={backfill}
@@ -198,6 +201,15 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               </div>
             }
           />
+        </div>
+      ) : null}
+
+      {data && data.access === "locked" ? (
+        <div className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+          <p className="text-white font-medium">Locked</p>
+          <p className="text-sm text-m-text-muted mt-1">
+            {data.lockReason || "Not available for your access level"}
+          </p>
         </div>
       ) : null}
 
@@ -237,6 +249,16 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
                 <h2 className="text-sm font-medium text-m-text-muted mb-3">{group.name}</h2>
                 <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {group.cards.map(function (card) {
+                    if (card.locked) {
+                      return (
+                        <KPICard
+                          key={card.key}
+                          title={card.label}
+                          value="Locked"
+                          subtitle={card.lockReason || "Not available for your access level"}
+                        />
+                      );
+                    }
                     const prev = priorValue(prior || null, card.key);
                     const delta = formatDelta(card.value, prev, card.format);
                     const up = prev != null && card.value != null ? card.value >= prev : undefined;
@@ -279,9 +301,23 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
       <h2 className="text-sm font-medium text-m-text-muted mb-3">Trend</h2>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {(data && data.trend ? data.trend : []).map(function (series) {
-          const points = (series.points || []).map(function (row) {
-            return { label: row.label, value: row.value };
+          const lockedSeries = (series.points || []).every(function (row) {
+            return !!row.locked;
           });
+          if (lockedSeries && series.points && series.points.length) {
+            return (
+              <ChartContainer key={series.key} title={series.label}>
+                <p className="text-sm text-m-text-muted">Not available for your access level</p>
+              </ChartContainer>
+            );
+          }
+          const points = (series.points || [])
+            .filter(function (row) {
+              return !row.locked;
+            })
+            .map(function (row) {
+              return { label: row.label, value: row.value };
+            });
           return (
             <ChartContainer key={series.key} title={series.label}>
               {!points.length ? (

@@ -111,6 +111,7 @@ export default function Customer360Picker({
   const [favorites, setFavorites] = useState<CustomerPickerRow[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const needle = customerSearchNeedle(q);
 
   useEffect(
@@ -215,6 +216,7 @@ export default function Customer360Picker({
     setRecent(readCustomerPickerList(customerPickerKey(CUSTOMER_360_RECENT_KEY, tenantId)));
     onChange(row.cust);
     setQ("");
+    setBrowsing(false);
   }
 
   function star(row: CustomerPickerRow) {
@@ -242,11 +244,43 @@ export default function Customer360Picker({
     return found;
   }, null as CustomerPickerRow | null);
 
+  const selectedLabel = selected ? customer360RowLabel(selected.cust, selected.name) : "#" + value;
+
+  if (value && !needle && !browsing) {
+    return (
+      <div className="w-full max-w-xl" data-testid="customer-360-picker">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-m-border bg-m-card px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Customer</p>
+            <p className="truncate text-sm text-white">{selectedLabel}</p>
+          </div>
+          <button type="button" className="ui-btn-secondary shrink-0" onClick={function () { setBrowsing(true); }}>
+            Change
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-xl" data-testid="customer-360-picker">
-      <label htmlFor="customer-360-search" className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-m-text-muted">
-        Find a customer
-      </label>
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <label htmlFor="customer-360-search" className="block text-[11px] font-medium uppercase tracking-wider text-m-text-muted">
+          Find a customer
+        </label>
+        {value ? (
+          <button
+            type="button"
+            className="text-xs text-drill"
+            onClick={function () {
+              setBrowsing(false);
+              setQ("");
+            }}
+          >
+            Close
+          </button>
+        ) : null}
+      </div>
       <input
         id="customer-360-search"
         data-testid="customer-360-search"
@@ -261,7 +295,7 @@ export default function Customer360Picker({
       />
       {value ? (
         <p className="mt-1 text-xs text-m-text-muted">
-          Selected {selected ? customer360RowLabel(selected.cust, selected.name) : "#" + value}
+          Selected {selectedLabel}
         </p>
       ) : (
         <p className="mt-1 text-xs text-m-text-muted">Search first — or pick a recent, favorite, or top account.</p>

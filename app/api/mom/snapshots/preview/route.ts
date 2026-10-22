@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { canAccessTab } from "../../../../lib/nav/tabs";
+import { MOM_LOCKED_REASON, momPreviewForRestrictedRead } from "../../../../lib/mom/scope";
 import { getMomPreviewSvg } from "../../../../lib/mom/store";
 import { isMomSection, tabIdForMomSection } from "../../../../lib/mom/types";
 
@@ -22,7 +24,20 @@ export async function GET(request: Request) {
     if (!canAccessTab({ isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs }, tabId)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
-    const svg = await getMomPreviewSvg(tenant.tenantId, section, month);
+    const gated = await momPreviewForRestrictedRead({
+      request: request,
+      tenant: tenant,
+      section: section,
+      monthKey: month,
+      tenantName: tenantUiLabel({
+        tenantName: tenant.tenantName,
+        tenantCompanyTag: tenant.tenantCompanyTag,
+      }),
+    });
+    if (gated.kind === "locked") {
+      return NextResponse.json({ error: MOM_LOCKED_REASON, locked: true }, { status: 403 });
+    }
+    const svg = gated.kind === "svg" ? gated.svg : await getMomPreviewSvg(tenant.tenantId, section, month);
     if (!svg) {
       return NextResponse.json({ error: "No preview" }, { status: 404 });
     }

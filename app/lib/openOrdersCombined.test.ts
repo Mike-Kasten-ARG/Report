@@ -9,11 +9,12 @@ function read(rel: string) {
 }
 
 const OPEN = "app/api/open-orders/route.ts";
+const BACKORDERS = "app/api/open-orders/backorders/route.ts";
 const QUOTES = "app/api/quotes/route.ts";
 const CUSTOMERS = "app/api/quotes/customers/route.ts";
 
 test("open-order list APIs use requireApiTenantScope and ANY(tenantTags)", function () {
-  const files = [OPEN, QUOTES, CUSTOMERS];
+  const files = [OPEN, BACKORDERS, QUOTES, CUSTOMERS];
   for (let i = 0; i < files.length; i++) {
     const src = read(files[i]);
     assert.match(src, /requireApiTenantScope/, files[i]);
@@ -80,7 +81,7 @@ test("open-orders dotted-date WHEN is MM.DD.YYYY (not an extra group)", function
 });
 
 test("open-order list APIs tenant-qualify combined filters and do not leak catch messages", function () {
-  const files = [OPEN, QUOTES, CUSTOMERS];
+  const files = [OPEN, BACKORDERS, QUOTES, CUSTOMERS];
   for (let i = 0; i < files.length; i++) {
     const src = read(files[i]);
     assert.match(src, /writerTenant/, files[i]);
@@ -104,16 +105,23 @@ test("open-order combined labels and drills keep raw identity and stamp tenant",
   const orders = read("app/open-order-dash/orders/page.tsx");
   const quotes = read("app/open-order-dash/quotes/page.tsx");
   const breakdown = read("app/open-order-dash/customer-breakdown/page.tsx");
+  const backorders = read("app/open-order-dash/backorders/page.tsx");
   assert.match(orders, /combinedChartLabel\(row, row\.branch \|\| row\.label\)/);
   assert.match(orders, /withRowTenant\(\{ dash: "orders", metric: "openOrders", branch: row\.branch \|\| row\.label \}, row\)/);
   assert.match(quotes, /withRowTenant\(\{ dash: "quotes", metric: "quoteCount", branch: row\.branch \|\| row\.label \}, row\)/);
   assert.match(breakdown, /withRowTenant\(\{ dash: "quotes", metric: "quoted", customer \}, row\)/);
+  assert.match(backorders, /withRowTenant\(/);
+  assert.match(backorders, /dash: "orders"/);
+  assert.match(backorders, /metric: "lines"/);
+  assert.match(backorders, /bo: "1"/);
   assert.equal((orders.match(/<ProductExclusionNote\b/g) || []).length, 1);
   assert.equal((quotes.match(/<ProductExclusionNote\b/g) || []).length, 1);
   assert.equal((breakdown.match(/<ProductExclusionNote\b/g) || []).length, 1);
+  assert.equal((backorders.match(/<ProductExclusionNote\b/g) || []).length, 1);
   assert.match(orders, /data\?\.excludedTenants/);
   assert.match(quotes, /data\?\.excludedTenants/);
   assert.match(breakdown, /data\?\.excludedTenants/);
+  assert.match(backorders, /data\?\.excludedTenants/);
   const href = buildDrilldownHref(
     withRowTenant({ dash: "orders", metric: "openOrders", branch: "DAL" }, { tenant: "cpg" })
   );

@@ -50,6 +50,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/kpis/route.ts",
   "app/api/monthly-revenue/route.ts",
   "app/api/open-orders/route.ts",
+  "app/api/open-orders/backorders/route.ts",
   "app/api/quotes/customers/route.ts",
   "app/api/quotes/route.ts",
   "app/api/sales/route.ts",
@@ -424,4 +425,11 @@ test("converted salesman-bearing routes apply the pair lock, never nteTenantFrag
   assert.match(filters, /nteScopeFrag\(\s*"h"/);
   assert.match(filters, /buildSalesmanFilterOptions/);
   assert.deepEqual(failures, [], failures.join("\n"));
+});
+
+test("tenant-scope product gate does not read session.allowedProducts", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/tenant-scope.ts"), "utf8");
+  assert.doesNotMatch(src, /canAccessProduct\s*\(/);
+  assert.doesNotMatch(src, /session\.allowedProducts/);
+  assert.doesNotMatch(src, /allowedProducts:\s*tenant/);
 });

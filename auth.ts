@@ -16,16 +16,18 @@ import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { DEMO_COOKIE, DEMO_COOKIE_MAX_AGE, parseDemoFlag } from "./app/lib/demo/persist";
 import { isForcedDemoUser } from "./app/lib/demo/forceFlag";
 import { demoCookieStoreValue, resolveSessionDemoMode } from "./app/lib/demo/sessionFlag";
-import { effectiveAllowedTabs } from "./app/lib/nav/tabs";
-import { masterProductIds } from "./app/lib/auth/productAccess";
-import { loadAllowedProductIds } from "./app/lib/auth/productAccessStore";
 import { loadUserSalesmanScopes, resolveSessionSalesmanScope } from "./app/lib/auth/userSalesmanScope";
 import { safeHasGlAccessForSession } from "./app/lib/glAccess";
-import { applyCrmUserAccessToProducts } from "./app/lib/auth/crmUserAccess";
-import { loadCrmUserAccessEnabled } from "./app/lib/auth/crmUserAccessStore";
 import { expireSignedOutMarkerInStore, jwtMayWriteDemoCookie } from "./app/lib/auth/signOutCookies";
 import { sanitizeJwtTenantSelection } from "./app/lib/auth/tenantSelection";
 import { ALL_TENANTS_SELECTION } from "./app/lib/tenantScopeConstants";
+import {
+  buildLoginProductClaims,
+  primaryMembership,
+  productsForMemberships,
+  refreshLoginProductClaims,
+  type LoginProductClaims,
+} from "./app/lib/auth/loginProductAccess";
 import { cookies } from "next/headers";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
@@ -139,42 +141,21 @@ function allowedIdsFromMemberships(memberships: { tenantId: string }[]) {
   return ids;
 }
 
-async function productsForActiveTenant(opts: {
-  isMaster: boolean;
-  forceDemo?: boolean;
-  tenantId: string | null;
-  userId?: string | null;
-  username?: string | null;
-}) {
-  if (opts.isMaster || opts.forceDemo) return masterProductIds();
-  const ids = await loadAllowedProductIds(opts.tenantId);
-  const userId = String(opts.userId || "").trim();
-  const tenantId = String(opts.tenantId || "").trim();
-  if (!userId || !tenantId) return ids;
-  const enabled = await loadCrmUserAccessEnabled(userId, tenantId);
-  return applyCrmUserAccessToProducts(ids, {
-    isMaster: opts.isMaster,
-    forceDemo: opts.forceDemo,
-    username: opts.username,
-    crmUserEnabled: enabled,
-  });
-}
-
-function tabsForActiveTenant(opts: {
-  isMaster: boolean;
-  tenantId: string | null;
-  memberships: MembershipTenant[];
-}) {
-  if (opts.isMaster) return effectiveAllowedTabs({ isMaster: true, stored: null });
-  const tenantId = String(opts.tenantId || "").trim();
-  if (tenantId) {
-    for (let i = 0; i < opts.memberships.length; i++) {
-      if (opts.memberships[i].tenantId === tenantId) {
-        return effectiveAllowedTabs({ isMaster: false, stored: opts.memberships[i].allowedTabs });
-      }
-    }
-  }
-  return effectiveAllowedTabs({ isMaster: false, stored: null });
+function applyLoginProductClaims(
+  target: Record<string, unknown>,
+  claims: LoginProductClaims,
+  productsAt: number
+) {
+  target.tenantId = claims.tenantId;
+  target.tenantCompanyTag = claims.tenantCompanyTag;
+  target.tenantName = claims.tenantName;
+  target.tenantSelection = claims.tenantSelection;
+  target.allowedTenantIds = claims.allowedTenantIds;
+  target.productsByTenant = claims.productsByTenant;
+  target.allowedProducts = claims.allowedProducts;
+  target.tabsByTenant = claims.tabsByTenant;
+  target.allowedTabs = claims.allowedTabs;
+  target.productsAt = productsAt;
 }
 
 function credValue(credentials: unknown, key: string) {
@@ -204,22 +185,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (!user.is_master && memberships.length === 0) {
             throw new Error("NO_MEMBERSHIPS");
           }
-          let tenantId: string | null = null;
-          let tenantCompanyTag: string | null = null;
-          let tenantName: string | null = null;
-          let tenantSelection: string | null = null;
-          if (!user.is_master && memberships.length === 1) {
-            tenantId = memberships[0].tenantId;
-            tenantCompanyTag = memberships[0].tenantCompanyTag;
-            tenantName = memberships[0].tenantName;
-            tenantSelection = tenantId;
-          } else if (!user.is_master && memberships.length > 1) {
-            tenantId = memberships[0].tenantId;
-            tenantCompanyTag = memberships[0].tenantCompanyTag;
-            tenantName = memberships[0].tenantName;
-            tenantSelection = ALL_TENANTS_SELECTION;
-          }
           const forceDemo = isForcedDemoUser({ forceDemo: user.force_demo, username: user.username });
+          const productsByTenant = await productsForMemberships({
+            isMaster: user.is_master,
+            forceDemo: forceDemo,
+            memberships: memberships,
+            userId: user.id,
+            username: user.username,
+          });
+          const selection =
+            !user.is_master && memberships.length > 1 ? ALL_TENANTS_SELECTION : (primaryMembership(memberships)?.tenantId || null);
+          const claims = buildLoginProductClaims({
+            isMaster: user.is_master,
+            forceDemo: forceDemo,
+            username: user.username,
+            memberships: memberships,
+            productsByTenant: productsByTenant,
+            selection: selection,
+            activeTenantId: primaryMembership(memberships)?.tenantId || null,
+          });
           const pickable = user.is_master
             ? await pickableTenantsForUser({ userId: user.id, isMaster: true })
             : membershipRows(memberships);
@@ -228,7 +212,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             username: user.username,
             isMaster: user.is_master,
             forceDemo: forceDemo,
-            tenantId: tenantId,
+            tenantId: claims.tenantId,
             memberships: memberships,
           });
           const hasGlAccess = await glAccessForSession({
@@ -245,23 +229,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             isMaster: user.is_master,
             forceDemo: forceDemo,
             demoMode: forceDemo || (!!user.is_master && demoModeFromCookie()),
-            tenantId: tenantId,
-            tenantSelection: tenantSelection,
-            tenantCompanyTag: tenantCompanyTag,
-            tenantName: tenantName,
-            allowedTenantIds: allowedIdsFromMemberships(memberships),
-            allowedTabs: tabsForActiveTenant({
-              isMaster: user.is_master,
-              tenantId: tenantId,
-              memberships: memberships,
-            }),
-            allowedProducts: await productsForActiveTenant({
-              isMaster: user.is_master,
-              forceDemo: forceDemo,
-              tenantId: tenantId,
-              userId: user.id,
-              username: user.username,
-            }),
+            tenantId: claims.tenantId,
+            tenantSelection: claims.tenantSelection,
+            tenantCompanyTag: claims.tenantCompanyTag,
+            tenantName: claims.tenantName,
+            allowedTenantIds: claims.allowedTenantIds,
+            allowedTabs: claims.allowedTabs,
+            tabsByTenant: claims.tabsByTenant,
+            allowedProducts: claims.allowedProducts,
+            productsByTenant: claims.productsByTenant,
+            productsAt: Date.now(),
             userType: salesmanScope.userType,
             slsmanCodes: salesmanScope.slsmanCodes,
             hasGlAccess: hasGlAccess,
@@ -308,6 +285,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedTenantIds = user.allowedTenantIds || [];
         token.allowedTabs = user.allowedTabs || [];
         token.allowedProducts = user.allowedProducts || [];
+        token.productsByTenant = user.productsByTenant || {};
+        token.tabsByTenant = user.tabsByTenant || {};
+        token.productsAt = typeof user.productsAt === "number" ? user.productsAt : Date.now();
         token.userType = user.userType || "tenant_admin";
         token.slsmanCodes = Array.isArray(user.slsmanCodes) ? user.slsmanCodes : [];
         token.hasGlAccess = user.hasGlAccess !== false;
@@ -355,8 +335,51 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             { isMaster: isMaster, forceDemo: forceDemo }
           );
         }
+        const selectionNow = String(token.tenantSelection || "").trim();
+        const nextId = "tenantId" in rec ? String(rec.tenantId || "").trim() : "";
+        const switchingToAll =
+          selectionNow.toLowerCase() === ALL_TENANTS_SELECTION &&
+          (!("tenantId" in rec) || !nextId) &&
+          ("tenantId" in rec || "tenantSelection" in rec);
+        if (switchingToAll) {
+          const productsByTenant = await productsForMemberships({
+            isMaster: isMaster,
+            forceDemo: forceDemo,
+            memberships: memberships,
+            userId: userId,
+            username: String(token.username || ""),
+          });
+          const claims = buildLoginProductClaims({
+            isMaster: isMaster,
+            forceDemo: forceDemo,
+            username: String(token.username || ""),
+            memberships: memberships,
+            productsByTenant: productsByTenant,
+            selection: ALL_TENANTS_SELECTION,
+            activeTenantId: primaryMembership(memberships)?.tenantId || null,
+          });
+          applyLoginProductClaims(token as Record<string, unknown>, claims, Date.now());
+          const salesmanScope = await salesmanScopeForSession({
+            userId: userId,
+            username: String(token.username || ""),
+            isMaster: isMaster,
+            forceDemo: forceDemo,
+            tenantId: claims.tenantId,
+            memberships: memberships,
+          });
+          token.userType = salesmanScope.userType;
+          token.slsmanCodes = salesmanScope.slsmanCodes;
+          token.hasGlAccess = await glAccessForSession({
+            userId: userId,
+            isMaster: isMaster,
+            forceDemo: forceDemo,
+            memberships: memberships,
+          });
+          const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
+          token.tenants = jwtTenantsFromRows(pickable);
+          return token;
+        }
         if (!("tenantId" in rec)) return token;
-        const nextId = String(rec.tenantId || "").trim();
         if (!nextId) return token;
         const tenant = await userCanActivateTenant({
           userId: userId,
@@ -367,24 +390,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.tenantSelection = previousSelection;
           return token;
         }
+        const productsByTenant = await productsForMemberships({
+          isMaster: isMaster,
+          forceDemo: forceDemo,
+          memberships: memberships,
+          userId: userId,
+          username: String(token.username || ""),
+        });
+        const claims = buildLoginProductClaims({
+          isMaster: isMaster,
+          forceDemo: forceDemo,
+          username: String(token.username || ""),
+          memberships: memberships,
+          productsByTenant: productsByTenant,
+          selection: tenant.id,
+          activeTenantId: tenant.id,
+        });
+        applyLoginProductClaims(token as Record<string, unknown>, claims, Date.now());
         token.tenantId = tenant.id;
         token.tenantCompanyTag = tenant.company_tag;
         token.tenantName = tenant.name;
         if (!("tenantSelection" in rec) || String(token.tenantSelection || "") !== ALL_TENANTS_SELECTION) {
           token.tenantSelection = tenant.id;
         }
-        token.allowedTabs = tabsForActiveTenant({
-          isMaster: isMaster,
-          tenantId: tenant.id,
-          memberships: memberships,
-        });
-        token.allowedProducts = await productsForActiveTenant({
-          isMaster: isMaster,
-          forceDemo: forceDemo,
-          tenantId: tenant.id,
-          userId: userId,
-          username: String(token.username || ""),
-        });
         const salesmanScope = await salesmanScopeForSession({
           userId: userId,
           username: String(token.username || ""),
@@ -403,6 +431,51 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         const pickable = await pickableTenantsForUser({ userId: userId, isMaster: isMaster });
         token.tenants = jwtTenantsFromRows(pickable);
+        return token;
+      }
+      if (!user && trigger !== "update") {
+        try {
+          const refreshed = await refreshLoginProductClaims({
+            userId: String(token.userId || ""),
+            isMaster: !!token.isMaster,
+            forceDemo: !!token.forceDemo,
+            username: String(token.username || ""),
+            tenantId: token.tenantId ? String(token.tenantId) : null,
+            tenantSelection: token.tenantSelection ? String(token.tenantSelection) : null,
+            tenantCompanyTag: token.tenantCompanyTag ? String(token.tenantCompanyTag) : null,
+            tenantName: token.tenantName ? String(token.tenantName) : null,
+            productsAt: token.productsAt,
+          });
+          if (refreshed) {
+            applyLoginProductClaims(token as Record<string, unknown>, refreshed.claims, Date.now());
+            const salesmanScope = await salesmanScopeForSession({
+              userId: String(token.userId || ""),
+              username: String(token.username || ""),
+              isMaster: !!token.isMaster,
+              forceDemo: !!token.forceDemo,
+              tenantId: refreshed.claims.tenantId,
+              memberships: refreshed.memberships,
+            });
+            token.userType = salesmanScope.userType;
+            token.slsmanCodes = salesmanScope.slsmanCodes;
+            token.hasGlAccess = await glAccessForSession({
+              userId: String(token.userId || ""),
+              isMaster: !!token.isMaster,
+              forceDemo: !!token.forceDemo,
+              memberships: refreshed.memberships,
+            });
+            const pickable = !!token.isMaster
+              ? await pickableTenantsForUser({
+                  userId: String(token.userId || ""),
+                  isMaster: true,
+                })
+              : membershipRows(refreshed.memberships);
+            token.tenants = jwtTenantsFromRows(pickable);
+          }
+        } catch (err: unknown) {
+          const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : String(err || "");
+          console.error("[auth] product claim refresh failed", msg);
+        }
       }
       return token;
     },
