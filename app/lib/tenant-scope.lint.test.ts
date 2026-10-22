@@ -98,6 +98,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/lib/financial-reporting/load.ts",
   "app/lib/glCashFlow.ts",
   "app/lib/glCashFlowMap.ts",
+  "app/lib/glCashFlowCombined.ts",
   "app/api/gl/alignment/route.ts",
   "app/api/gl/overview/route.ts",
   "app/api/gl/ratios/route.ts",
@@ -114,6 +115,11 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/gl/budgets/[id]/route.ts",
   "app/api/gl/budgets/import/route.ts",
   "app/api/gl/budgets/template/route.ts",
+  "app/api/mom/snapshots/route.ts",
+  "app/api/mom/snapshots/preview/route.ts",
+  "app/lib/momMerge.ts",
+  "app/lib/glStatementLayoutCombined.ts",
+  "app/lib/glStatementBudgetCombined.ts",
   "app/components/GlAlignBanner.tsx",
   "app/gl-dash/layout.tsx",
 ];
@@ -425,4 +431,11 @@ test("converted salesman-bearing routes apply the pair lock, never nteTenantFrag
   assert.match(filters, /nteScopeFrag\(\s*"h"/);
   assert.match(filters, /buildSalesmanFilterOptions/);
   assert.deepEqual(failures, [], failures.join("\n"));
+});
+
+test("tenant-scope product gate does not read session.allowedProducts", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/tenant-scope.ts"), "utf8");
+  assert.doesNotMatch(src, /canAccessProduct\s*\(/);
+  assert.doesNotMatch(src, /session\.allowedProducts/);
+  assert.doesNotMatch(src, /allowedProducts:\s*tenant/);
 });

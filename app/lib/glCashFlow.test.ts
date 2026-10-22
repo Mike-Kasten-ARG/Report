@@ -8,6 +8,7 @@ import {
   cashFlowRole,
   isIncomeSummary,
   isPrepaid,
+  looksLikeInformCashAccount,
 } from "./glCashFlow";
 import {
   classifyGroup,
@@ -552,4 +553,100 @@ test("zero-activity unmapped accounts are not listed", function () {
   const stmt = buildCashFlowStatement(periods, 2026, 12);
   assert.ok(stmt);
   assert.equal(stmt.trust && stmt.trust.unmappedAccounts.length, 0);
+});
+
+test("CURASTS cash GLs (Inform CPG/BF) are beginning/ending cash, not $0", function () {
+  assert.equal(looksLikeInformCashAccount("CURASTS", "CASH in Bank - German American 6144", "10400000"), true);
+  assert.equal(looksLikeInformCashAccount("CURASTS", "German American Sweep 8002", "10100000"), true);
+  assert.equal(looksLikeInformCashAccount("CURASTS", "MARKET SMART ACCT - German American 5212", "11000000"), true);
+  assert.equal(looksLikeInformCashAccount("CURASTS", "PETTY CASH", "10300000"), true);
+  assert.equal(looksLikeInformCashAccount("CURASTS", "ACCOUNTS RECEIVABLE-TRADE", "12000000"), false);
+  assert.equal(looksLikeInformCashAccount("CURASTS", "INVENTORY", "13000000"), false);
+  assert.equal(looksLikeInformCashAccount("REV", "CASH DISCOUNTS", "48000000"), false);
+  assert.equal(cashFlowRole("CURASTS", "BS", null, "10400000", "CASH in Bank - German American 6144"), "cash");
+
+  const periods = [
+    period({
+      glNum: "10400000",
+      groupCode: "CURASTS",
+      statement: "BS",
+      fiscalYear: "25",
+      period: 12,
+      endDate: "2025-12-31",
+      endBal: 62738.06,
+      glDesc: "CASH in Bank - German American 6144",
+    }),
+    period({
+      glNum: "10400000",
+      groupCode: "CURASTS",
+      statement: "BS",
+      fiscalYear: "26",
+      period: 12,
+      endDate: "2026-12-31",
+      endBal: 612675.53,
+      glDesc: "CASH in Bank - German American 6144",
+    }),
+    period({
+      glNum: "4000",
+      groupCode: "REV",
+      statement: "IS",
+      fiscalYear: "26",
+      period: 12,
+      endDate: "2026-12-31",
+      amount: 100,
+    }),
+  ];
+  const stmt = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(stmt);
+  assert.equal(stmt.beginCash, 62738.06);
+  assert.equal(stmt.endCash, 612675.53);
+  assert.equal(round2(stmt.beginCash + stmt.netChange), stmt.endCash);
+  assert.ok(stmt.beginCash !== 0);
+  assert.ok(stmt.endCash !== 0);
+});
+
+test("cash-flow Ops/Inv/Fin and NI respect the as-of month when monthly BS and IS change", function () {
+  const periods = [
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", period: 12, endDate: "2025-12-31", endBal: 100, glDesc: "CASH IN BANK" }),
+    period({ glNum: "12000000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", period: 12, endDate: "2025-12-31", endBal: 50, glDesc: "ACCOUNTS RECEIVABLE-TRADE" }),
+    period({ glNum: "4000", groupCode: "REV", statement: "IS", fiscalYear: "26", period: 9, endDate: "2026-09-30", amount: 20 }),
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", period: 9, endDate: "2026-09-30", endBal: 120, glDesc: "CASH IN BANK" }),
+    period({ glNum: "12000000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", period: 9, endDate: "2026-09-30", endBal: 80, glDesc: "ACCOUNTS RECEIVABLE-TRADE" }),
+    period({ glNum: "4000", groupCode: "REV", statement: "IS", fiscalYear: "26", period: 12, endDate: "2026-12-31", amount: 20 }),
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", period: 12, endDate: "2026-12-31", endBal: 140, glDesc: "CASH IN BANK" }),
+    period({ glNum: "12000000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", period: 12, endDate: "2026-12-31", endBal: 90, glDesc: "ACCOUNTS RECEIVABLE-TRADE" }),
+  ];
+  const sept = buildCashFlowStatement(periods, 2026, 9);
+  const year = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(sept && year);
+  assert.equal(sept.asOf, "2026-09");
+  assert.equal(year.asOf, "2026-12");
+  assert.equal(sept.endCash, 120);
+  assert.equal(year.endCash, 140);
+  assert.equal(sept.netIncome, 20);
+  assert.equal(year.netIncome, 40);
+  assert.notEqual(sept.operating, year.operating);
+  assert.equal(sept.beginCash, 100);
+  assert.equal(year.beginCash, 100);
+  assert.equal(round2(sept.beginCash + sept.netChange), sept.endCash);
+  assert.equal(round2(year.beginCash + year.netChange), year.endCash);
+});
+
+test("no-month cash flow labels the as-of as to date", function () {
+  const periods = [
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 100 }),
+    period({ glNum: "4000", groupCode: "REV", statement: "IS", fiscalYear: "26", period: 9, endDate: "2026-09-30", amount: 8 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", period: 9, endDate: "2026-09-30", endBal: 108 }),
+    period({ glNum: "4000", groupCode: "REV", statement: "IS", fiscalYear: "26", period: 10, endDate: "2026-10-31", amount: 5 }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", fiscalYear: "26", period: 10, endDate: "2026-10-31", endBal: 113 }),
+  ];
+  const toDate = buildCashFlowStatement(periods, 2026, null);
+  assert.ok(toDate);
+  assert.equal(toDate.asOfLabel, "Oct 2026 (to date)");
+  assert.match(toDate.comparisons.legend, /YTD through Oct 2026 \(to date\)/);
+  const sept = buildCashFlowStatement(periods, 2026, 9);
+  assert.ok(sept);
+  assert.equal(sept.asOfLabel, "Sep 2026");
+  assert.match(sept.comparisons.legend, /YTD through Sep 2026/);
+  assert.equal(/\(to date\)/.test(sept.asOfLabel), false);
 });

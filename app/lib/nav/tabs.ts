@@ -400,6 +400,31 @@ export function effectiveAllowedTabs(opts: { isMaster: boolean; stored: string[]
   return displayAllowedTabs(opts.stored);
 }
 
+/** Union of per-membership tab grants. null stored = all grantable tabs. Order follows GRANTABLE_TAB_IDS. */
+export function unionAllowedTabs(storedList: Array<string[] | null | undefined>): string[] {
+  const lists: string[][] = [];
+  for (let i = 0; i < storedList.length; i++) {
+    const stored = storedList[i];
+    if (stored == null) return GRANTABLE_TAB_IDS.slice();
+    lists.push(displayAllowedTabs(stored));
+  }
+  const seen: Record<string, boolean> = {};
+  const out: string[] = [];
+  for (let j = 0; j < GRANTABLE_TAB_IDS.length; j++) {
+    const id = GRANTABLE_TAB_IDS[j];
+    for (let k = 0; k < lists.length; k++) {
+      const tabs = lists[k];
+      for (let t = 0; t < tabs.length; t++) {
+        if (tabs[t] === id && !seen[id]) {
+          seen[id] = true;
+          out.push(id);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export type TabAccess = {
   isMaster: boolean;
   /** Missing/undefined (pre-deploy JWT) = all grantable tabs. */

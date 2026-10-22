@@ -12,12 +12,16 @@ export type MomKpiCard = {
   value: number | null;
   format: MomValueFormat;
   group: string;
+  locked?: boolean;
+  lockReason?: string;
 };
 
 export type MomHighlight = {
   name: string;
   value: number;
   format: MomValueFormat;
+  /** Combined only: source tenant tag (CPG / BF). */
+  tenant?: string;
 };
 
 export type MomFrozenKpis = {
@@ -43,6 +47,8 @@ export type MomTrendPoint = {
   monthKey: string;
   label: string;
   value: number | null;
+  locked?: boolean;
+  lockReason?: string;
 };
 
 export type MomTrendSeries = {

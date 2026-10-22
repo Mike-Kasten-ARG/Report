@@ -19,6 +19,12 @@ declare module "next-auth" {
       allowedTenantIds: string[];
       allowedTabs?: string[];
       allowedProducts?: string[];
+      /** Per-membership product flags (CRM per-user grant already applied). */
+      productsByTenant?: Record<string, string[]>;
+      /** Per-membership tab grants. null stored = all grantable tabs. */
+      tabsByTenant?: Record<string, string[] | null>;
+      /** Epoch ms when products/tabs/memberships were last loaded. */
+      productsAt?: number;
       /** UC3 Lane A: tenant_admin | salesman for the active tenant. */
       userType?: string;
       /** Inform codes from nte_invoice_h.slsman when userType is salesman. */
@@ -43,6 +49,9 @@ declare module "next-auth" {
     allowedTenantIds: string[];
     allowedTabs?: string[];
     allowedProducts?: string[];
+    productsByTenant?: Record<string, string[]>;
+    tabsByTenant?: Record<string, string[] | null>;
+    productsAt?: number;
     userType?: string;
     slsmanCodes?: string[];
     hasGlAccess?: boolean;
@@ -65,6 +74,9 @@ declare module "next-auth/jwt" {
     allowedTenantIds: string[];
     allowedTabs?: string[];
     allowedProducts?: string[];
+    productsByTenant?: Record<string, string[]>;
+    tabsByTenant?: Record<string, string[] | null>;
+    productsAt?: number;
     userType?: string;
     slsmanCodes?: string[];
     hasGlAccess?: boolean;

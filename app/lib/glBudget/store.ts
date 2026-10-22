@@ -110,8 +110,22 @@ function mapLine(row: Record<string, unknown>): GlBudgetLine {
   };
 }
 
+let listGlBudgetsForTests: ((tenantIds: string[]) => Promise<GlBudgetHeader[]>) | null = null;
+let listGlBudgetLinesForTests: ((tenantId: string, budgetId: string) => Promise<GlBudgetLine[]>) | null = null;
+
+export function setListGlBudgetsForTests(reader: ((tenantIds: string[]) => Promise<GlBudgetHeader[]>) | null) {
+  listGlBudgetsForTests = reader;
+}
+
+export function setListGlBudgetLinesForTests(
+  reader: ((tenantId: string, budgetId: string) => Promise<GlBudgetLine[]>) | null
+) {
+  listGlBudgetLinesForTests = reader;
+}
+
 export async function listGlBudgets(tenantId: string | string[]): Promise<GlBudgetHeader[]> {
   const ids = requireGlTenantIds({ tenantIds: Array.isArray(tenantId) ? tenantId : [tenantId] });
+  if (listGlBudgetsForTests) return listGlBudgetsForTests(ids);
   await ensureGlBudgetSchema();
   const sql = getSql();
   const prefsReady = await glBudgetPrefsColumnsReady();
@@ -189,6 +203,7 @@ export async function getGlBudget(tenantId: string | string[], budgetId: string)
 }
 
 export async function listGlBudgetLines(tenantId: string, budgetId: string): Promise<GlBudgetLine[]> {
+  if (listGlBudgetLinesForTests) return listGlBudgetLinesForTests(tenantId, budgetId);
   await ensureGlBudgetSchema();
   const sql = getSql();
   const rows = await sql`

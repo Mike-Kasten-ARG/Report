@@ -854,7 +854,17 @@ export function sumGlPeriodsByAccount(periods: GlPeriod[]): GlPeriod[] {
   const order: string[] = [];
   for (let i = 0; i < periods.length; i++) {
     const row = periods[i];
-    const key = [row.glNum, row.fiscalYear, String(row.period), row.endDate || "", row.branch || ""].join("|");
+    // Include groupCode: CPG/BF reuse GL numbers (60280000 COS vs LABEXP,
+    // 63000000 OPE vs FREIGHT). Collapsing by account alone dumped BF
+    // payroll into COGS and CPG freight-out into combined GP.
+    const key = [
+      row.glNum,
+      row.groupCode || "",
+      row.fiscalYear,
+      String(row.period),
+      row.endDate || "",
+      row.branch || "",
+    ].join("|");
     const hit = map[key];
     if (!hit) {
       map[key] = {

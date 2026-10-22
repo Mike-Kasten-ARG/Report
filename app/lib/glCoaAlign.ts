@@ -152,10 +152,20 @@ export async function loadCoaAccounts(scope: GlLoadScope | TenantScope, year: nu
   return out;
 }
 
+let loadCoaAlignmentForTests: ((scope: TenantScope | GlLoadScope, year: number | null) => Promise<CoaAlignment>) | null =
+  null;
+
+export function setLoadCoaAlignmentForTests(
+  reader: ((scope: TenantScope | GlLoadScope, year: number | null) => Promise<CoaAlignment>) | null
+) {
+  loadCoaAlignmentForTests = reader;
+}
+
 export async function loadCoaAlignment(
   scope: TenantScope | GlLoadScope,
   year: number | null
 ): Promise<CoaAlignment> {
+  if (loadCoaAlignmentForTests) return loadCoaAlignmentForTests(scope, year);
   const tags = requireGlTenantTags(scope);
   const fy = fiscalYearCacheToken(year);
   const cacheKey = "cacheKey" in scope ? scope.cacheKey : "";

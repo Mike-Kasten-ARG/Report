@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "fs";
-import type { GlPeriod } from "./glLib";
+import { periodsForCombinedView, type GlPeriod } from "./glLib";
 import {
   annotateMappingRows,
   PL_ACTUAL_BUDGET_COLUMNS,
@@ -391,6 +391,7 @@ test("current month defaults to the last period with P&L activity, not an empty 
   const auto = resolveStatementAsOf(periods, 2026, null);
   assert.equal(auto.period, 8);
   assert.equal(auto.explicit, false);
+  assert.equal(auto.label, "Aug 2026 (to date)");
   const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: null });
   const sales = built.lines.find(function (row) {
     return row.id === "sales-product";
@@ -447,6 +448,38 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(periodAdapter.indexOf("parseReportingPeriodQuery") >= 0, true);
   assert.equal(periodAdapter.indexOf("catalogReportingPeriods") >= 0, true);
   assert.equal(periodAdapter.indexOf("resolveReportingPeriod") >= 0, true);
+});
+
+test("combined P&L gross profit equals the sum of tenant GPs when the same GL is COS vs LABEXP / OPE vs FREIGHT", function () {
+  function gpYtd(periods: GlPeriod[]) {
+    const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+    const gp = built.lines.find(function (row) {
+      return row.id === "gross-profit";
+    });
+    return gp ? gp.money.ytd : 0;
+  }
+  const cpg: GlPeriod[] = [
+    period({ glNum: "40000000", groupCode: "REV", statement: "IS", amount: 100000, endBal: 100000 }),
+    period({ glNum: "51000000", groupCode: "COS", statement: "IS", amount: 40000, endBal: 40000 }),
+    period({ glNum: "60280000", groupCode: "COS", statement: "IS", amount: 31241.18, endBal: 31241.18 }),
+    period({ glNum: "63000000", groupCode: "OPE", statement: "IS", amount: 30996.41, endBal: 30996.41 }),
+  ];
+  const bf: GlPeriod[] = [
+    period({ glNum: "40000000", groupCode: "REV", statement: "IS", amount: 50000, endBal: 50000 }),
+    period({ glNum: "51000000", groupCode: "COS", statement: "IS", amount: 20000, endBal: 20000 }),
+    period({ glNum: "60280000", groupCode: "LABEXP", statement: "IS", amount: 11200, endBal: 11200 }),
+    period({ glNum: "63000000", groupCode: "FREIGHT", statement: "IS", amount: 0, endBal: 0 }),
+  ];
+  const cpgGp = gpYtd(cpg);
+  const bfGp = gpYtd(bf);
+  const combinedGp = gpYtd(periodsForCombinedView(cpg.concat(bf), "combined"));
+  const round2 = function (n: number) {
+    return Math.round(n * 100) / 100;
+  };
+  assert.equal(round2(combinedGp), round2(cpgGp + bfGp));
+  // Old account-only merge dumped BF 11,200 LABEXP + CPG 30,996.41 OPE into COS/FREIGHT.
+  assert.equal(round2(cpgGp + bfGp - combinedGp), 0);
+  assert.equal(round2(11200 + 30996.41), 42196.41);
 });
 
 test("P&L check is n/a when Income Summary rows are gone after IS-row dedupe", function () {

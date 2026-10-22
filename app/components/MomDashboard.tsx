@@ -17,6 +17,8 @@ import { formatDelta, formatMomValue } from "../lib/mom/format";
 import { monthLabel } from "../lib/mom/clock";
 import { formatDate } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
+import { combinedChartLabel } from "../lib/combinedChartLabel";
+import { querySuffix } from "../lib/auth/tenantFilter";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -35,6 +37,10 @@ type DashboardResponse = {
   prior: MomSnapshotRow | null;
   trend: MomTrendSeries[];
   canBackfill: boolean;
+  combined?: boolean;
+  missingSnapshotTenants?: string[];
+  access?: "rep_scoped" | "locked";
+  lockReason?: string;
   error?: string;
 };
 
@@ -67,7 +73,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     params.set("section", section);
     const useMonth = nextMonth != null ? nextMonth : month;
     if (useMonth) params.set("month", useMonth);
-    fetch("/api/mom/snapshots?" + params.toString())
+    fetch("/api/mom/snapshots" + querySuffix(params, tenantId || undefined))
       .then(function (r) {
         return r.json();
       })
@@ -100,7 +106,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     setWorking(true);
     setError(null);
     try {
-      const res = await fetch("/api/mom/snapshots?section=" + encodeURIComponent(section), {
+      const res = await fetch("/api/mom/snapshots" + querySuffix(new URLSearchParams({ section: section }), tenantId || undefined), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ section: section }),
@@ -141,9 +147,14 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
     return <DashPageSkeleton title="Month-over-month" kpis={4} charts={1} />;
   }
 
-  const previewHref = selected
-    ? "/api/mom/snapshots/preview?section=" + encodeURIComponent(section) + "&month=" + encodeURIComponent(selected.monthKey)
-    : "";
+  const previewHref =
+    selected && selected.hasPreview
+      ? "/api/mom/snapshots/preview" +
+        querySuffix(
+          new URLSearchParams({ section: section, month: selected.monthKey }),
+          tenantId || undefined
+        )
+      : "";
 
   return (
     <div>
@@ -174,7 +185,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               })}
             </select>
           </label>
-          {data && data.canBackfill ? (
+          {data && data.canBackfill && !data.access ? (
             <button
               type="button"
               onClick={backfill}
@@ -198,6 +209,29 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               </div>
             }
           />
+        </div>
+      ) : null}
+      {data && data.missingSnapshotTenants && data.missingSnapshotTenants.length ? (
+        <div
+          data-testid="mom-missing-tenants"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          Some tenants have no snapshot for this month:{" "}
+          {data.missingSnapshotTenants
+            .map(function (tag) {
+              return String(tag || "").toUpperCase();
+            })
+            .join(", ")}
+        </div>
+      ) : null}
+
+      {data && data.access === "locked" ? (
+        <div className="bg-m-card border border-m-border rounded-lg p-4 mb-6">
+          <p className="text-white font-medium">Locked</p>
+          <p className="text-sm text-m-text-muted mt-1">
+            {data.lockReason || "Not available for your access level"}
+          </p>
         </div>
       ) : null}
 
@@ -237,6 +271,16 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
                 <h2 className="text-sm font-medium text-m-text-muted mb-3">{group.name}</h2>
                 <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {group.cards.map(function (card) {
+                    if (card.locked) {
+                      return (
+                        <KPICard
+                          key={card.key}
+                          title={card.label}
+                          value="Locked"
+                          subtitle={card.lockReason || "Not available for your access level"}
+                        />
+                      );
+                    }
                     const prev = priorValue(prior || null, card.key);
                     const delta = formatDelta(card.value, prev, card.format);
                     const up = prev != null && card.value != null ? card.value >= prev : undefined;
@@ -264,8 +308,8 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
                 {selected.kpis.highlights.map(function (row) {
                   return (
-                    <div key={row.name} className="bg-m-card rounded-lg p-4 border border-m-border">
-                      <p className="text-sm text-m-text-muted truncate">{row.name}</p>
+                    <div key={(row.tenant || "") + ":" + row.name} className="bg-m-card rounded-lg p-4 border border-m-border">
+                      <p className="text-sm text-m-text-muted truncate">{combinedChartLabel(row, row.name)}</p>
                       <p className="text-lg font-semibold text-white mt-1">{formatMomValue(row.value, row.format)}</p>
                     </div>
                   );
@@ -279,9 +323,23 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
       <h2 className="text-sm font-medium text-m-text-muted mb-3">Trend</h2>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {(data && data.trend ? data.trend : []).map(function (series) {
-          const points = (series.points || []).map(function (row) {
-            return { label: row.label, value: row.value };
+          const lockedSeries = (series.points || []).every(function (row) {
+            return !!row.locked;
           });
+          if (lockedSeries && series.points && series.points.length) {
+            return (
+              <ChartContainer key={series.key} title={series.label}>
+                <p className="text-sm text-m-text-muted">Not available for your access level</p>
+              </ChartContainer>
+            );
+          }
+          const points = (series.points || [])
+            .filter(function (row) {
+              return !row.locked;
+            })
+            .map(function (row) {
+              return { label: row.label, value: row.value };
+            });
           return (
             <ChartContainer key={series.key} title={series.label}>
               {!points.length ? (
