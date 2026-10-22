@@ -18,6 +18,7 @@ export type NavGroupId =
   | "overview"
   | "mikes-360"
   | "sales"
+  | "what-if"
   | "finance"
   | "inventory-ops"
   | "build"
@@ -34,6 +35,7 @@ export const NAV_GROUP_NAMES = [
   "Overview",
   "Mike's 360",
   "Sales",
+  "What If",
   "Finance",
   "Inventory & Operations",
   "Build",
@@ -55,7 +57,12 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "sales",
     name: "Sales",
-    sectionIds: ["invoice-dash", "what-if", "returns-dash", "open-order-dash"],
+    sectionIds: ["invoice-dash", "returns-dash", "open-order-dash"],
+  },
+  {
+    id: "what-if",
+    name: "What If",
+    sectionIds: ["what-if"],
   },
   {
     id: "finance",

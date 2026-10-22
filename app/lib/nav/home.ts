@@ -43,6 +43,7 @@ function blurbFor(id: string): string {
 /** Home-only heading overrides. NAV_SECTIONS.name still feeds grants and expandedSectionName(). */
 const HOME_TILE_NAMES: Record<string, string> = {
   [MIKES_360_TAB_ID]: "Mike's 360",
+  "what-if": "What If",
 };
 
 /**

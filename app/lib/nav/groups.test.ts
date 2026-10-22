@@ -45,14 +45,14 @@ function groupByName(access: TabAccess, name: string) {
   return null;
 }
 
-test("BI sidebar groups are the eight Ask Mike buckets", function () {
+test("BI sidebar groups are the nine Ask Mike buckets", function () {
   assert.deepEqual(
     NAV_GROUPS.map(function (group) {
       return group.name;
     }),
     NAV_GROUP_NAMES.slice()
   );
-  assert.equal(NAV_GROUPS.length, 8);
+  assert.equal(NAV_GROUPS.length, 9);
   assert.equal(everyNavSectionIsGrouped(), true);
 });
 

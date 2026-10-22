@@ -16,7 +16,7 @@ import {
 const EXPECTED_NAV_NAMES = [
   "Morning Brief",
   "Invoice Dashboard",
-  "What If?",
+  "Invoice",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -34,7 +34,9 @@ const EXPECTED_NAV_NAMES = [
 ];
 
 const EXPECTED_HOME_TILE_NAMES = EXPECTED_NAV_NAMES.map(function (name) {
-  return name === "Customer 360" ? "Mike's 360" : name;
+  if (name === "Customer 360") return "Mike's 360";
+  if (name === "Invoice") return "What If";
+  return name;
 });
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {

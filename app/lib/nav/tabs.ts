@@ -15,6 +15,8 @@ export type NavSubtab = { name: string; path: string };
 export type NavSection = {
   id: string;
   name: string;
+  /** User Master label when the sidebar row is a child of a group. */
+  grantName?: string;
   icon: IconName;
   path?: string;
   href: string;
@@ -115,7 +117,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "what-if",
-    name: "What If?",
+    name: "Invoice",
+    grantName: "What If",
     icon: "sparkles",
     href: "/what-if",
     pathPrefixes: ["/what-if"],
@@ -363,7 +366,7 @@ const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
 });
 
 export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
-  return { id: section.id, name: section.name };
+  return { id: section.id, name: section.grantName || section.name };
 }).concat([ASK_MIKE_TAB]);
 
 export const GRANTABLE_TAB_IDS: string[] = GRANTABLE_TABS.map(function (tab) {
