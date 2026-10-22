@@ -110,16 +110,17 @@ export function applyArPaidServerTiming<T extends { headers: { set: (name: strin
 
 export async function withTimeoutRetry<T>(
   load: () => Promise<T>,
-  opts?: { tenantTag?: string; onRetry?: (info: ArPaidRetryInfo) => void }
+  opts?: { tenantTag?: string; onRetry?: (info: ArPaidRetryInfo) => void; now?: () => number }
 ): Promise<T> {
-  const started = Date.now();
+  const now = opts && opts.now ? opts.now : Date.now;
+  const started = now();
   try {
     return await load();
   } catch (err) {
     if (!isStatementTimeoutError(err)) throw err;
     const info: ArPaidRetryInfo = {
       tenantTag: String((opts && opts.tenantTag) || ""),
-      elapsedMs: Date.now() - started,
+      elapsedMs: now() - started,
       sqlstate: statementTimeoutSqlstate(err),
     };
     logArPaidTimeoutRetry(info);

@@ -395,17 +395,9 @@ async function loadPaidSlice(scope: TenantScope, q: ReturnType<typeof parseArQue
         INNER JOIN unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
           ON TRIM(p.tenant_id::text) = s.tag
         LEFT JOIN public.nte_invoice_h h ON h.tenant_id = p.tenant_id AND h.invoice_num = p.invoice_num
-        CROSS JOIN LATERAL (
-          SELECT CASE
-            WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL::date
-            WHEN TRIM(p.paid_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(TRIM(p.paid_date), 'MM/DD/YYYY')
-            ELSE NULL
-          END as paid_date
-        ) dt
       WHERE 1=1
         AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (NOT s.r OR LOWER(TRIM(h.slsman)) = ANY(string_to_array(LOWER(s.c), ',')))
-        AND (${startDate}::date IS NULL OR dt.paid_date BETWEEN ${startDate}::date AND ${endDate}::date)
       ORDER BY label
         LIMIT 400
       `,

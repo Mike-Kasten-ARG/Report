@@ -165,14 +165,13 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
   };
   let loads = 0;
   const events: Array<{ tenantTag: string; elapsedMs: number; sqlstate: string }> = [];
+  let clock = 1_000;
   try {
     await withTimeoutRetry(
       async function () {
         loads += 1;
         if (loads === 1) {
-          await new Promise(function (resolve) {
-            setTimeout(resolve, 20);
-          });
+          clock = 1_025;
           const err = new Error("canceling statement due to statement timeout");
           (err as { code?: string }).code = "57014";
           throw err;
@@ -181,6 +180,9 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
       },
       {
         tenantTag: "ws",
+        now: function () {
+          return clock;
+        },
         onRetry: function (info) {
           events.push(info);
         },
@@ -190,7 +192,7 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
     assert.equal(events.length, 1);
     assert.equal(events[0].tenantTag, "ws");
     assert.equal(events[0].sqlstate, "57014");
-    assert.ok(events[0].elapsedMs >= 20);
+    assert.equal(events[0].elapsedMs, 25);
     assert.equal(logs.length, 1);
     assert.match(logs[0], /tenant=ws/);
     assert.match(logs[0], /elapsed_ms=\d+/);
@@ -263,7 +265,11 @@ test("AR paid KPI period/month filter is also applied to Adjustments by GL, and 
     return sql.indexOf("nte_accounting_invoice_paid") >= 0 && sql.indexOf("as label") >= 0 && sql.indexOf("LIMIT 400") >= 0;
   })[0];
   assert.ok(customers);
-  assert.match(customers, /dt\.paid_date BETWEEN/);
+  assert.doesNotMatch(customers, /paid_date BETWEEN/);
+  assert.doesNotMatch(customers, /CROSS JOIN LATERAL/);
+  assert.doesNotMatch(customers, /startDate/);
+  assert.doesNotMatch(customers, /endDate/);
+  assert.match(customers, /INNER JOIN unnest\(/);
   assert.equal((kpi.match(/TRIM\(p\.paid_date\)/g) || []).length, (kpi.split("CROSS JOIN LATERAL")[1].match(/TRIM\(p\.paid_date\)/g) || []).length);
   const paidAt = src.indexOf("nte_accounting_invoice_paid");
   const unnestAt = src.indexOf("unnest(", paidAt);
