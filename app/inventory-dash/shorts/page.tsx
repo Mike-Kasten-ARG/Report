@@ -192,8 +192,8 @@ export default function InventoryShortsPage() {
             format="money"
             drilldownFor={(row) => {
               const named = (data?.vendorShort || [])
-                .filter(function (slice) { return slice.label && slice.label !== "Other"; })
-                .map(function (slice) { return slice.label; });
+                .map(function (slice: { label: string }) { return slice.label; })
+                .filter(function (label: string) { return label && label !== "Other"; });
               if (row.label === "Other") {
                 return {
                   dash: "inventory",
