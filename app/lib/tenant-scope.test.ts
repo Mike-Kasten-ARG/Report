@@ -1677,6 +1677,44 @@ test("legacy requireApiTenant ?tenant=B uses B product flags", async function ()
   assert.equal(cpgOn.ok, true);
 });
 
+test("All-mode API product check uses the union of product flags, not the primary tenant only", async function () {
+  const { sessionTenantAllowsProduct } = await import("./auth/sessionTenant");
+  const primaryOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: "all",
+    allowedProducts: ["bi", "collections"],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: ["bi", "collections"] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "bi"), true);
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "collections"), true);
+  assert.equal(await sessionTenantAllowsProduct(primaryOff, "crm"), false);
+
+  const allOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: "all",
+    allowedProducts: [],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: [] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(allOff, "bi"), false);
+
+  const singlePrimaryOff = session({
+    tenantId: BF_ID,
+    tenantCompanyTag: "bf",
+    tenantName: "BF",
+    tenantSelection: BF_ID,
+    allowedProducts: ["bi"],
+    productsByTenant: { [BF_ID]: [], [CPG_ID]: ["bi"] },
+    allowedTenantIds: [BF_ID, CPG_ID],
+  });
+  assert.equal(await sessionTenantAllowsProduct(singlePrimaryOff, "bi"), false);
+});
+
 test("Collections writes in All require Pick one tenant even if narrowing leaves one tenant", async function () {
   const combined = session({ tenantSelection: "all" });
   const blocked = requireExplicitTenantForWrite(combined, req("/api/collections/promises"));
@@ -1695,6 +1733,50 @@ test("Collections writes in All require Pick one tenant even if narrowing leaves
   assert.match(letterAuth, /requireExplicitTenantForWrite/);
   const tasks = readFileSync("app/api/collections/tasks/route.ts", "utf8");
   assert.match(tasks, /requireExplicitTenantForWrite/);
+});
+
+test("requireExplicitTenantForWrite ?tenant= is allowed only for a member tenant after requireApiTenantScope", async function () {
+  productAccessReaders([CPG, BF], function () {
+    return ["bi", "collections"];
+  });
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        tenantSelection: "all",
+        allowedProducts: ["bi", "collections"],
+        productsByTenant: { [CPG_ID]: ["bi", "collections"], [BF_ID]: ["bi", "collections"] },
+        allowedTenantIds: [CPG_ID, BF_ID],
+      }),
+    };
+  });
+
+  const memberReq = req("/api/collections/tasks", "tenant=cpg");
+  const memberScope = await requireApiTenantScope(memberReq);
+  assert.equal(memberScope.ok, true);
+  const memberWrite = requireExplicitTenantForWrite(memberScope.ok ? memberScope.tenant : null, memberReq);
+  assert.equal(memberWrite.ok, true);
+
+  const foreignReq = req("/api/collections/tasks", "tenant=yb");
+  const foreignScope = await requireApiTenantScope(foreignReq);
+  assert.equal(foreignScope.ok, false);
+  if (!foreignScope.ok) {
+    assert.equal(foreignScope.response.status, 403);
+    const foreignBody = await foreignScope.response.json();
+    assert.equal(foreignBody.error, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  const foreignWriteAlone = requireExplicitTenantForWrite(session({ tenantSelection: "all" }), foreignReq);
+  assert.equal(foreignWriteAlone.ok, true, "helper alone accepts any ?tenant=; scope must run first");
+
+  const allReq = req("/api/collections/tasks");
+  const allScope = await requireApiTenantScope(allReq);
+  assert.equal(allScope.ok, true);
+  const allWrite = requireExplicitTenantForWrite(allScope.ok ? allScope.tenant : null, allReq);
+  assert.equal(allWrite.ok, false);
+  if (!allWrite.ok) {
+    assert.equal(allWrite.response.status, 400);
+    const allBody = await allWrite.response.json();
+    assert.equal(allBody.error, PICK_ONE_TENANT);
+  }
 });
 
 test("combined salesman codes stay keyed per tenant and are never merged", async function () {

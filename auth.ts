@@ -24,7 +24,6 @@ import { ALL_TENANTS_SELECTION } from "./app/lib/tenantScopeConstants";
 import {
   buildLoginProductClaims,
   primaryMembership,
-  productsClaimIsFresh,
   productsForMemberships,
   refreshLoginProductClaims,
   type LoginProductClaims,
@@ -443,6 +442,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             username: String(token.username || ""),
             tenantId: token.tenantId ? String(token.tenantId) : null,
             tenantSelection: token.tenantSelection ? String(token.tenantSelection) : null,
+            tenantCompanyTag: token.tenantCompanyTag ? String(token.tenantCompanyTag) : null,
+            tenantName: token.tenantName ? String(token.tenantName) : null,
             productsAt: token.productsAt,
           });
           if (refreshed) {
@@ -463,8 +464,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               forceDemo: !!token.forceDemo,
               memberships: refreshed.memberships,
             });
-          } else if (!productsClaimIsFresh(token.productsAt)) {
-            token.productsAt = Date.now();
+            const pickable = !!token.isMaster
+              ? await pickableTenantsForUser({
+                  userId: String(token.userId || ""),
+                  isMaster: true,
+                })
+              : membershipRows(refreshed.memberships);
+            token.tenants = jwtTenantsFromRows(pickable);
           }
         } catch (err: unknown) {
           const msg = err && typeof err === "object" && "message" in err ? String((err as { message?: string }).message) : String(err || "");

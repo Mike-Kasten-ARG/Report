@@ -189,6 +189,8 @@ export function buildLoginProductClaims(opts: {
   productsByTenant: Record<string, ProductAccessId[]>;
   selection: string | null;
   activeTenantId?: string | null;
+  activeTenantCompanyTag?: string | null;
+  activeTenantName?: string | null;
 }): LoginProductClaims {
   const memberships = opts.memberships || [];
   const primary = primaryMembership(memberships);
@@ -212,6 +214,10 @@ export function buildLoginProductClaims(opts: {
   }
   if (opts.isMaster && isAll) {
     tenantId = String(opts.activeTenantId || "").trim() || null;
+  }
+  if (opts.isMaster && tenantId && !tenantCompanyTag) {
+    tenantCompanyTag = String(opts.activeTenantCompanyTag || "").trim() || null;
+    tenantName = String(opts.activeTenantName || "").trim() || null;
   }
   const productsByTenant = sanitizeProductsByTenant(opts.productsByTenant);
   const tabsByTenant = tabsByMembership({ isMaster: opts.isMaster, memberships: memberships });
@@ -291,6 +297,18 @@ export type ProductClaimRefresh = {
 
 const refreshInflight = new Map<string, Promise<ProductClaimRefresh | null>>();
 
+function refreshInflightKey(opts: {
+  userId: string;
+  tenantId?: string | null;
+  tenantSelection?: string | null;
+}) {
+  return [
+    String(opts.userId || "").trim(),
+    String(opts.tenantSelection || "").trim(),
+    String(opts.tenantId || "").trim(),
+  ].join("\0");
+}
+
 export function productsClaimIsFresh(productsAt: unknown, now = nowMs()): boolean {
   const at = Number(productsAt || 0);
   if (!Number.isFinite(at) || at <= 0) return false;
@@ -304,12 +322,19 @@ export async function refreshLoginProductClaims(opts: {
   username?: string | null;
   tenantId?: string | null;
   tenantSelection?: string | null;
+  tenantCompanyTag?: string | null;
+  tenantName?: string | null;
   productsAt?: unknown;
 }): Promise<ProductClaimRefresh | null> {
   if (productsClaimIsFresh(opts.productsAt)) return null;
   const userId = String(opts.userId || "").trim();
   if (!userId) return null;
-  const existing = refreshInflight.get(userId);
+  const inflightKey = refreshInflightKey({
+    userId: userId,
+    tenantId: opts.tenantId,
+    tenantSelection: opts.tenantSelection,
+  });
+  const existing = refreshInflight.get(inflightKey);
   if (existing) return existing;
   const pending = (async function () {
     try {
@@ -326,13 +351,15 @@ export async function refreshLoginProductClaims(opts: {
       const selectionRaw = String(opts.tenantSelection || "").trim();
       const isAll = !selectionRaw || selectionRaw.toLowerCase() === ALL_TENANTS_SELECTION;
       let activeId = String(opts.tenantId || "").trim() || null;
-      if (!isAll && !membershipStillHas(memberships, activeId)) {
-        const primary = primaryMembership(memberships);
-        activeId = primary ? primary.tenantId : null;
-      }
-      if (isAll) {
-        const primary = primaryMembership(memberships);
-        activeId = primary ? primary.tenantId : null;
+      if (!opts.isMaster) {
+        if (!isAll && !membershipStillHas(memberships, activeId)) {
+          const primary = primaryMembership(memberships);
+          activeId = primary ? primary.tenantId : null;
+        }
+        if (isAll) {
+          const primary = primaryMembership(memberships);
+          activeId = primary ? primary.tenantId : null;
+        }
       }
       const claims = buildLoginProductClaims({
         isMaster: opts.isMaster,
@@ -340,8 +367,10 @@ export async function refreshLoginProductClaims(opts: {
         username: opts.username,
         memberships: memberships,
         productsByTenant: productsByTenant,
-        selection: isAll ? ALL_TENANTS_SELECTION : activeId,
+        selection: isAll ? ALL_TENANTS_SELECTION : opts.isMaster ? selectionRaw || activeId : activeId,
         activeTenantId: activeId,
+        activeTenantCompanyTag: opts.tenantCompanyTag,
+        activeTenantName: opts.tenantName,
       });
       return { claims: claims, memberships: memberships };
     } catch (err: unknown) {
@@ -350,11 +379,11 @@ export async function refreshLoginProductClaims(opts: {
       return null;
     }
   })();
-  refreshInflight.set(userId, pending);
+  refreshInflight.set(inflightKey, pending);
   try {
     return await pending;
   } finally {
-    refreshInflight.delete(userId);
+    refreshInflight.delete(inflightKey);
   }
 }
 

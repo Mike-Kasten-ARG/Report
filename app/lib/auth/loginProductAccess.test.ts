@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareTenantTagThenId } from "../tenantScopeConstants";
 import { sanitizeJwtTenantSelection } from "./tenantSelection";
-import { setProductsTtlMsForTests } from "./productAccess";
+import { masterProductIds, setProductsTtlMsForTests } from "./productAccess";
 import {
   buildLoginProductClaims,
   loginProductLoadCountForTests,
@@ -231,6 +231,110 @@ test("TTL refresh is time-gated: no DB read within 5 min, one after; revoked pro
   assert.equal(failed, null);
 });
 
+test("master refresh keeps picked tenant id/tag/name and All tenant id", async function () {
+  setProductsTtlMsForTests(0);
+  setLoginProductAccessReadersForTests({
+    now: function () {
+      return Date.now();
+    },
+    memberships: async function () {
+      return [];
+    },
+    productsByTenant: async function () {
+      return {};
+    },
+    crmGrants: async function () {
+      return {};
+    },
+  });
+  const picked = await refreshLoginProductClaims({
+    userId: "master-1",
+    isMaster: true,
+    tenantId: CPG,
+    tenantSelection: CPG,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    productsAt: 1,
+  });
+  assert.ok(picked);
+  assert.equal(picked && picked.claims.tenantId, CPG);
+  assert.equal(picked && picked.claims.tenantCompanyTag, "cpg");
+  assert.equal(picked && picked.claims.tenantName, "CPG");
+  assert.equal(picked && picked.claims.tenantSelection, CPG);
+  assert.deepEqual(picked && picked.claims.allowedProducts, masterProductIds());
+
+  const all = await refreshLoginProductClaims({
+    userId: "master-1",
+    isMaster: true,
+    tenantId: CPG,
+    tenantSelection: "all",
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    productsAt: 1,
+  });
+  assert.ok(all);
+  assert.equal(all && all.claims.tenantId, CPG);
+  assert.equal(all && all.claims.tenantCompanyTag, "cpg");
+  assert.equal(all && all.claims.tenantName, "CPG");
+  assert.equal(all && all.claims.tenantSelection, "all");
+  assert.deepEqual(all && all.claims.allowedProducts, masterProductIds());
+});
+
+test("in-flight refresh is keyed by user plus tenant selection, not user id alone", async function () {
+  setProductsTtlMsForTests(0);
+  let started = 0;
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>(function (resolve) {
+    release = resolve;
+  });
+  setLoginProductAccessReadersForTests({
+    now: function () {
+      return Date.now();
+    },
+    memberships: async function () {
+      started += 1;
+      await gate;
+      return bfCpg;
+    },
+    productsByTenant: async function () {
+      return { [BF]: ["bi"], [CPG]: ["bi", "crm"] };
+    },
+    crmGrants: async function () {
+      return {};
+    },
+  });
+  const pAll = refreshLoginProductClaims({
+    userId: "user-1",
+    isMaster: false,
+    tenantId: BF,
+    tenantSelection: "all",
+    productsAt: 1,
+  });
+  const pCpg = refreshLoginProductClaims({
+    userId: "user-1",
+    isMaster: false,
+    tenantId: CPG,
+    tenantSelection: CPG,
+    productsAt: 1,
+  });
+  const deadline = Date.now() + 1000;
+  while (started < 2 && Date.now() < deadline) {
+    await new Promise(function (resolve) {
+      setTimeout(resolve, 1);
+    });
+  }
+  assert.equal(started, 2, "different tenant/session keys must not share one in-flight refresh");
+  if (release) release();
+  const [all, cpg] = await Promise.all([pAll, pCpg]);
+  assert.ok(all);
+  assert.ok(cpg);
+  assert.equal(all && all.claims.tenantSelection, "all");
+  assert.equal(all && all.claims.tenantId, BF);
+  assert.equal(cpg && cpg.claims.tenantSelection, CPG);
+  assert.equal(cpg && cpg.claims.tenantId, CPG);
+  assert.deepEqual(cpg && cpg.claims.allowedProducts, ["bi", "crm"]);
+});
+
 test("refresh drops memberships an admin removed", async function () {
   setProductsTtlMsForTests(0);
   setLoginProductAccessReadersForTests({
@@ -286,6 +390,14 @@ test("forged productsByTenant on jwt update is ignored; forged tenantSelection s
   assert.doesNotMatch(auth, /session\.productsByTenant/);
   assert.equal(sanitizeJwtTenantSelection(FOREIGN, [CPG, BF], CPG), CPG);
   assert.equal(sanitizeJwtTenantSelection("none", [CPG, BF], "all"), "all");
+});
+
+test("failed product refresh does not bump productsAt; refresh rebuilds the picker list", function () {
+  const auth = read("auth.ts");
+  assert.match(auth, /tenantCompanyTag: token\.tenantCompanyTag/);
+  assert.match(auth, /token\.tenants = jwtTenantsFromRows\(pickable\)/);
+  assert.match(auth, /membershipRows\(refreshed\.memberships\)/);
+  assert.doesNotMatch(auth, /else if \(!productsClaimIsFresh\(token\.productsAt\)\)/);
 });
 
 test("All does not merge salesman codes across tenants", function () {

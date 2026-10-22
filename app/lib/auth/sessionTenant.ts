@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   canAccessProduct,
+  effectiveProductsForSelection,
   productIdsForTenantClaim,
   sessionAllowsDemoProducts,
   sessionAllowsMaster,
@@ -16,7 +17,7 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
-import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import { ALL_TENANTS_SELECTION, PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 import {
   installLiveSessionTenantForTests,
   runWithActiveTenantRequestCache,
@@ -560,7 +561,7 @@ export type ApiTenantOk = {
   salesmanScope: SalesmanScope;
 };
 
-async function sessionTenantAllowsProduct(tenant: SessionTenant, productId: string): Promise<boolean> {
+export async function sessionTenantAllowsProduct(tenant: SessionTenant, productId: string): Promise<boolean> {
   if (
     sessionAllowsMaster({ isMaster: tenant.isMaster }) ||
     sessionAllowsDemoProducts({
@@ -570,6 +571,35 @@ async function sessionTenantAllowsProduct(tenant: SessionTenant, productId: stri
     })
   ) {
     return true;
+  }
+  const selection = String(tenant.tenantSelection || "").trim();
+  const isAll = !selection || selection.toLowerCase() === ALL_TENANTS_SELECTION;
+  if (isAll) {
+    const map = tenant.productsByTenant;
+    const hasMap = !!(map && Object.keys(map).length);
+    if (hasMap) {
+      const union = effectiveProductsForSelection({
+        productsByTenant: map,
+        selection: ALL_TENANTS_SELECTION,
+        activeTenantId: tenant.tenantId,
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        username: tenant.username,
+      });
+      for (let i = 0; i < union.length; i++) {
+        if (union[i] === productId) return true;
+      }
+      return false;
+    }
+    return canAccessProduct(
+      {
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        username: tenant.username,
+        allowedProducts: tenant.allowedProducts,
+      },
+      productId
+    );
   }
   const fromClaim = productIdsForTenantClaim(tenant.productsByTenant, tenant.tenantId);
   const ids = fromClaim != null ? fromClaim : await loadAllowedProductIds(tenant.tenantId);
