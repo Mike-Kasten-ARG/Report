@@ -82,7 +82,7 @@ export function formatAskMikeScopeNote(input: {
 
   const why = isWhyDownContext(input.whyDownContext) ? input.whyDownContext : null;
   const bits: string[] = [];
-  bits.push(input.demoMode ? DEMO_COMPANY_NAME : "Tenant data");
+  bits.push(input.demoMode ? DEMO_COMPANY_NAME : "Your books");
 
   const year = String(input.year || "").trim();
   const month = String(input.month || "").trim();

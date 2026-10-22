@@ -141,7 +141,7 @@ export function Mikes360Trust({
         calculatedAt={fromCache ? null : fetchedAt}
         cachedAt={fromCache ? cachedAt : null}
         refreshing={!!(fromCache && (loading || filling))}
-        extra="These totals come from the dashboards already in this tenant."
+        extra="These totals come from the dashboards you already use."
       />
       <LoadStatus
         loading={!!loading}

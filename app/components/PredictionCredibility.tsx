@@ -27,16 +27,15 @@ export function PredictionCredibility({ item }: { item: PredictionCredibilityIte
   return (
     <div className="ui-forecast mt-2 space-y-1">
       {item.insufficientData ? (
-        <p className="text-[11px] font-semibold text-yellow-200">Insufficient data — not a confidence forecast</p>
-      ) : (
-        <p className="text-[11px] text-m-text-muted">
-          {methodLabel(item.method)}
-          {item.confidence ? " · " + formatForecastConfidence(item.confidence) : ""}
-        </p>
-      )}
+        <p className="text-[11px] font-semibold text-yellow-200">Not enough history to flag this</p>
+      ) : null}
       <details className="mt-1">
-        <summary className="cursor-pointer text-[11px] text-m-text-muted">How this is estimated</summary>
+        <summary className="cursor-pointer text-[11px] text-m-text-muted">Why this was flagged</summary>
         <div className="mt-1 space-y-1">
+          <p className="text-[11px] text-m-text-muted">
+            {methodLabel(item.method)}
+            {item.confidence ? " · " + formatForecastConfidence(item.confidence) : ""}
+          </p>
           <p className="text-[11px] text-m-text-muted">
             {item.confidenceExplain || item.confidenceReason || COPY.ruleBasedConfidenceExplain}
           </p>

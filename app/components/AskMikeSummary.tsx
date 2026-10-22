@@ -93,7 +93,7 @@ export default function AskMikeSummary({
       </div>
 
       <p className="text-white text-base leading-relaxed mt-4">
-        {(brief && (brief.headline || brief.text)) || "Mike is still reading this account from the tenant dashes."}
+        {(brief && (brief.headline || brief.text)) || "Still reading this account."}
       </p>
 
       {drivers.length ? (

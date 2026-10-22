@@ -36,6 +36,7 @@ export default function CategoryBarChart({
   minHeight = 280,
   rowHeight = 36,
   axisMax = 168,
+  fitLabels = false,
   showLegend = false,
   empty = "No rows for this filter.",
   loading = false,
@@ -51,11 +52,22 @@ export default function CategoryBarChart({
   minHeight?: number;
   rowHeight?: number;
   axisMax?: number;
+  fitLabels?: boolean;
   showLegend?: boolean;
   empty?: string;
   loading?: boolean;
 }) {
-  const { ref, yAxisWidth, maxChars } = useChartDensity({ max: axisMax });
+  let longest = 8;
+  if (fitLabels) {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] || {};
+      const full = fullLabelKey && row[fullLabelKey] != null ? row[fullLabelKey] : row[labelKey];
+      const len = String(full == null ? "" : full).length;
+      if (len > longest) longest = len;
+    }
+  }
+  const fittedMin = fitLabels ? Math.min(axisMax, Math.max(140, Math.round(longest * 6.8 + 16))) : undefined;
+  const { ref, yAxisWidth, maxChars } = useChartDensity({ max: axisMax, min: fittedMin });
   if (!rows.length) return <p className="text-sm text-m-text-muted px-1">{empty}</p>;
 
   const data = rows.map(function (row) {

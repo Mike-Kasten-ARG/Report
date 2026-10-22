@@ -5,7 +5,9 @@ import { CardError } from "../../components/chrome";
 import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
+import { useChartDensity } from "../../components/charts/useContainerWidth";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
@@ -35,7 +37,10 @@ function SalesmanTooltip({ active, payload }: any) {
   );
 }
 
+const MONTH_TICK = { fill: "#9e8fb8", fontSize: 11 };
+
 export default function InvoiceOverview() {
+  const monthDensity = useChartDensity();
   const { year, month, suffix, hrefSuffix } = useInvoiceQuery();
   const { go } = useDrillMenu();
   const [kpis, setKpis] = useState<any>(null);
@@ -103,7 +108,7 @@ export default function InvoiceOverview() {
       </div>
     );
 
-  const monthlyRows = (kpis?.monthlyRevenue || []).slice(-18).map(function (m: any, i: number) {
+  const monthlyRows = (kpis?.monthlyRevenue || []).map(function (m: any, i: number) {
     const revenue = Number(m.revenue) || 0;
     const label = formatMonth(m.month);
     return {
@@ -161,17 +166,33 @@ export default function InvoiceOverview() {
       </div>
       <div className="mb-8">
       <ChartContainer title="Monthly revenue">
-        <p className="text-[10px] text-m-text-muted px-2 mb-2">Last 18 months. Select a bar to open invoices.</p>
-        <CategoryBarChart
-          rows={monthlyRows}
-          bars={[{ dataKey: "revenue", name: "Revenue", fill: "#22c55e" }]}
-          axisMax={120}
-          tickFormatter={compactMoney}
-          onSelect={function (row) {
-            if (row && row.period) go({ metric: "invoices", period: row.period });
-          }}
-          empty="No monthly invoice data for this filter."
-        />
+        <p className="text-[10px] text-m-text-muted px-2 mb-2">Select a bar to open invoices.</p>
+        {!monthlyRows.length ? (
+          <p className="text-sm text-m-text-muted px-1">No monthly invoice data for this filter.</p>
+        ) : (
+          <div ref={monthDensity.ref} className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlyRows}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                onClick={function (e: any) {
+                  const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
+                  if (row && row.period) go({ metric: "invoices", period: row.period });
+                }}
+              >
+                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="label"
+                  tick={MONTH_TICK}
+                  interval={monthDensity.tickInterval(monthlyRows.length, 84)}
+                />
+                <YAxis tick={MONTH_TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} width={64} />
+                <Tooltip formatter={function (v: any) { return exactMoney(Number(v || 0)); }} />
+                <Bar dataKey="revenue" name="Revenue" fill="#22c55e" radius={[4, 4, 0, 0]} cursor="pointer" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </ChartContainer>
       </div>
       <ChartContainer title="Sales by Salesperson">
@@ -179,7 +200,8 @@ export default function InvoiceOverview() {
         <CategoryBarChart
           rows={salesmanRows}
           bars={[{ dataKey: "total", name: "Sales", fill: "#c2185b" }]}
-          axisMax={320}
+          axisMax={420}
+          fitLabels
           tickFormatter={compactMoney}
           tooltip={<SalesmanTooltip />}
           fillForRow={function (row) {
