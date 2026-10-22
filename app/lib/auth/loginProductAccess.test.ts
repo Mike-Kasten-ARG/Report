@@ -280,6 +280,48 @@ test("master refresh keeps picked tenant id/tag/name and All tenant id", async f
   assert.deepEqual(all && all.claims.allowedProducts, masterProductIds());
 });
 
+test("master refresh keeps an empty selection empty instead of becoming all", async function () {
+  setProductsTtlMsForTests(0);
+  setLoginProductAccessReadersForTests({
+    now: function () {
+      return Date.now();
+    },
+    memberships: async function () {
+      return [];
+    },
+    productsByTenant: async function () {
+      return {};
+    },
+    crmGrants: async function () {
+      return {};
+    },
+  });
+  const empty = await refreshLoginProductClaims({
+    userId: "master-1",
+    isMaster: true,
+    tenantId: null,
+    tenantSelection: null,
+    tenantCompanyTag: null,
+    tenantName: null,
+    productsAt: 1,
+  });
+  assert.ok(empty);
+  assert.equal(empty && empty.claims.tenantSelection, null);
+  assert.equal(empty && empty.claims.tenantId, null);
+  assert.notEqual(empty && empty.claims.tenantSelection, "all");
+
+  const emptyString = await refreshLoginProductClaims({
+    userId: "master-1",
+    isMaster: true,
+    tenantId: "",
+    tenantSelection: "",
+    productsAt: 1,
+  });
+  assert.ok(emptyString);
+  assert.equal(emptyString && emptyString.claims.tenantSelection, null);
+  assert.equal(emptyString && emptyString.claims.tenantId, null);
+});
+
 test("in-flight refresh is keyed by user plus tenant selection, not user id alone", async function () {
   setProductsTtlMsForTests(0);
   let started = 0;

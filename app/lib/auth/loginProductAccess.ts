@@ -349,7 +349,8 @@ export async function refreshLoginProductClaims(opts: {
         username: opts.username,
       });
       const selectionRaw = String(opts.tenantSelection || "").trim();
-      const isAll = !selectionRaw || selectionRaw.toLowerCase() === ALL_TENANTS_SELECTION;
+      const isExplicitAll = selectionRaw.toLowerCase() === ALL_TENANTS_SELECTION;
+      const isAll = opts.isMaster ? isExplicitAll : !selectionRaw || isExplicitAll;
       let activeId = String(opts.tenantId || "").trim() || null;
       if (!opts.isMaster) {
         if (!isAll && !membershipStillHas(memberships, activeId)) {
@@ -367,7 +368,13 @@ export async function refreshLoginProductClaims(opts: {
         username: opts.username,
         memberships: memberships,
         productsByTenant: productsByTenant,
-        selection: isAll ? ALL_TENANTS_SELECTION : opts.isMaster ? selectionRaw || activeId : activeId,
+        selection: opts.isMaster
+          ? isExplicitAll
+            ? ALL_TENANTS_SELECTION
+            : selectionRaw || null
+          : isAll
+            ? ALL_TENANTS_SELECTION
+            : activeId,
         activeTenantId: activeId,
         activeTenantCompanyTag: opts.tenantCompanyTag,
         activeTenantName: opts.tenantName,
