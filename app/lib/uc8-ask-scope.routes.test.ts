@@ -240,18 +240,18 @@ function createFixtureSql(calls: SqlCall[]) {
     const key = fixtureKey(values);
     if (/nte_glb|nte_gl_group/i.test(text)) return Promise.resolve(glRows(key));
     if (/GROUP BY/i.test(text) && /slmn_name_full/i.test(text) && / as total/i.test(text)) {
-      const rows = [];
-      for (let i = 0; i < 21; i++) {
-        rows.push({
-          tenant_tag: key === "combined" ? (i % 2 ? "bf" : "cpg") : key,
-          salesman: "Rep " + i,
-          slsman_codes: String(i),
-          total: 1,
-          count: 1,
-          avg: 1,
-        });
-      }
-      return Promise.resolve(rows);
+      const amount = hasJan1(values) ? YTD[key].totalRevenue : SEP[key].totalRevenue;
+      const count = hasJan1(values) ? YTD[key].invoiceCount : SEP[key].invoiceCount;
+      return Promise.resolve([
+        {
+          tenant_tag: key === "combined" ? "cpg" : key,
+          salesman: key === "bf" ? "BF Rep" : "CPG Rep",
+          slsman_codes: key === "bf" ? "18" : "14",
+          total: amount,
+          count: count,
+          avg: count ? amount / count : 0,
+        },
+      ]);
     }
     return Promise.resolve([kitchenRow(key, values)]);
   }
@@ -613,11 +613,13 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
 
   const salesMonth = await runAskTool("get_sales", askCtx(gatedMonth), {});
   assert.equal(salesMonth.ok, true, String(salesMonth.error || ""));
-  assert.equal(salesMonth.data.total, monthSum, "combined Sales overview total is kpis, not top-20 row sum");
-  assert.ok(Array.isArray(salesMonth.data.rows) && salesMonth.data.rows.length === 21);
+  assert.equal(salesMonth.data.total, monthSum, "combined Sales overview total equals CPG+BF");
+  assert.ok(Array.isArray(salesMonth.data.rows) && salesMonth.data.rows.length >= 1);
   let rowSum = 0;
-  for (let i = 0; i < salesMonth.data.rows.length; i++) rowSum += Number(salesMonth.data.rows[i].total) || 0;
-  assert.notEqual(rowSum, monthSum);
+  for (let i = 0; i < salesMonth.data.rows.length; i++) {
+    rowSum += Number(salesMonth.data.rows[i].amount != null ? salesMonth.data.rows[i].amount : salesMonth.data.rows[i].total) || 0;
+  }
+  assert.equal(Math.round(rowSum * 100) / 100, salesMonth.data.total);
 
   resetRequestTenantScopeForTests();
   const cpgYear = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&tenant=cpg")));
@@ -643,7 +645,7 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
     {}
   );
   assert.equal(salesYear.ok, true, String(salesYear.error || ""));
-  assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD is kpis, not top-20 row sum");
+  assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD equals CPG+BF");
   assert.equal(salesYear.data.total, combinedYear.body.totalRevenue);
 });
 

@@ -182,7 +182,7 @@ export default function Vendor360Page() {
           <h1 className="text-2xl font-bold text-white mt-1">Vendor 360</h1>
           <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
             One supplier, assembled from the tenant dashes you already have — open POs, receipts, late inbound, AP, and
-            the vendor scorecard. Numbers are not invented.
+            the vendor scorecard.
           </p>
           <p className="text-xs text-m-text-muted mt-1">
             {(query.year ? query.year : "Last 3 years") +
@@ -205,7 +205,7 @@ export default function Vendor360Page() {
         calculatedAt={fetchedAt}
         cachedAt={fromCache ? cachedAt : null}
         refreshing={!!(fromCache && (loading || filling))}
-        extra="360 numbers come from the same tenant dashes — not invented."
+        extra="These totals come from the dashboards already in this tenant."
       />
       <LoadStatus
         loading={loading && !data}
