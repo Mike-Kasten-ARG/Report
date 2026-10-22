@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOTS = ["app", "lib", "scripts"];
 const SKIP = new Set(["node_modules", ".next"]);
+/** Shared pin — e2e live scripts must reuse this, not add another pin. */
+export const TSX_PIN = "tsx@4.19.2";
 
 function collect(dir, out) {
   let entries;
@@ -53,7 +55,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const inject = join(root, "scripts/inject-live-session-tenant-for-tests.ts");
   const result = spawnSync(
     "npx",
-    ["--yes", "tsx@4.19.2", "--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra),
+    ["--yes", TSX_PIN, "--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra),
     { stdio: "inherit", cwd: root }
   );
   process.exit(result.status == null ? 1 : result.status);
