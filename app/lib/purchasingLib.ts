@@ -83,23 +83,37 @@ function vendorSql(schema) {
 }
 
 /**
- * Match a vendor number, the PO/receipt name, or the invoice name behind a vendor key.
- * Vendor 360 passes PRIMARY.VENDOR ("EATON"); purchasing shows MAIN.VNAME ("EATON CORPORATION").
- * Same tenant only — the invoice name must equal the PO/receipt name.
+ * Match a vendor number, the PO/receipt name, or a whole word of that name.
+ * Invoice vendor 00103 is "EATON CORPORATION" on the PO. A drill-through of "EATON"
+ * must still find those orders. The word has to be at least 4 characters so short
+ * tokens do not sweep every name. Tenant scope stays on the outer query.
  */
 function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIndex: number, rowAlias: string) {
   const parts: string[] = [];
-  if (nameExpr) parts.push("LOWER(" + sqlText(nameExpr, "") + ") = LOWER($" + paramIndex + ")");
-  if (numExpr) parts.push("LOWER(" + sqlText(numExpr, "") + ") = LOWER($" + paramIndex + ")");
+  const param = "LOWER($" + paramIndex + ")";
+  if (nameExpr) parts.push("LOWER(" + sqlText(nameExpr, "") + ") = " + param);
+  if (numExpr) parts.push("LOWER(" + sqlText(numExpr, "") + ") = " + param);
+  if (nameExpr) {
+    const word = "REPLACE(REPLACE(LOWER($" + paramIndex + "), '%', ''), '_', '')";
+    parts.push(
+      "(char_length(TRIM($" +
+        paramIndex +
+        ")) >= 4 AND (' ' || LOWER(" +
+        sqlText(nameExpr, "") +
+        ") || ' ') LIKE ('% ' || " +
+        word +
+        " || ' %'))"
+    );
+  }
   if (nameExpr && rowAlias) {
     parts.push(
       "EXISTS (SELECT 1 FROM public.nte_invoice_d iv WHERE TRIM(iv.tenant_id::text) = TRIM(" +
         rowAlias +
-        ".tenant_id::text) AND (LOWER(TRIM(iv.\"PRIMARY.VENDOR\")) = LOWER($" +
-        paramIndex +
-        ") OR LOWER(TRIM(iv.\"MAIN.VNAME\")) = LOWER($" +
-        paramIndex +
-        ")) AND LOWER(TRIM(iv.\"MAIN.VNAME\")) = LOWER(" +
+        ".tenant_id::text) AND (LOWER(TRIM(iv.\"PRIMARY.VENDOR\")) = " +
+        param +
+        " OR LOWER(TRIM(iv.\"MAIN.VNAME\")) = " +
+        param +
+        ") AND LOWER(TRIM(iv.\"MAIN.VNAME\")) = LOWER(" +
         sqlText(nameExpr, "") +
         "))"
     );
