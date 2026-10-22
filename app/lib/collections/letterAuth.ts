@@ -6,6 +6,7 @@ import {
 } from "../auth/sessionTenant";
 import {
   requireApiTenantScope,
+  requireExplicitTenantForWrite,
   requireSingleTenantScope,
   type TenantScope,
 } from "../tenant-scope";
@@ -57,6 +58,8 @@ export async function requireCollectionsTenant(request: Request): Promise<
 > {
   const scoped = await requireCollectionsTenantScope(request);
   if (!scoped.ok) return scoped;
+  const picked = requireExplicitTenantForWrite(scoped.tenant, request);
+  if (!picked.ok) return picked;
   const single = requireSingleTenantScope(scoped.scope);
   if (!single.ok) return single;
   const tenant = scoped.tenant
