@@ -118,6 +118,7 @@ export default function Sidebar() {
   const selectedCustomer = searchParams.get("customer") || "";
   const selectedVendor = searchParams.get("vendor") || "";
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
+  const whatIf = searchParams.get("whatIf") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
   const urlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
   const currentTenantId = urlTenant && urlTenant.toLowerCase() !== "all"
@@ -239,10 +240,13 @@ export default function Sidebar() {
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
+      if (whatIf && (path === "/what-if" || path.indexOf("/what-if/") === 0 || path.indexOf("/invoice-dash") === 0)) {
+        params.set("whatIf", whatIf);
+      }
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, prunedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId]
+    [selectedYear, selectedMonth, prunedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId, whatIf]
   );
 
   useEffect(() => {

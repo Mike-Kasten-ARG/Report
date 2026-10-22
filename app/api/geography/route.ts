@@ -3,6 +3,8 @@ import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson } from "../../lib/demo/session";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { restateSalesRows } from "../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +48,14 @@ export async function GET(request: Request) {
       ORDER BY total DESC NULLS LAST
       LIMIT 50
     `;
-    return demoJson(result);
+    const scales = await loadWhatIfScales(request);
+    const rows = result.map((r: any) => ({
+      state: r.state,
+      total: Number(r.total || 0),
+      count: Number(r.count || 0),
+      avg: Number(r.avg || 0),
+    }));
+    return demoJson(scales ? restateSalesRows(rows, scales.window) : rows);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useInvoiceQuery } from "../lib/useInvoiceQuery";
+import { moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
+
+type Impact = {
+  error?: string;
+  label?: string;
+  sentence?: string;
+  window?: { sales: number; actualSales: number; gp: number; actualGp: number; gpPct: number; actualGpPct: number };
+};
+
+export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
+  const pathname = usePathname() || "";
+  const searchParams = useSearchParams();
+  const { suffix } = useInvoiceQuery();
+  const code = searchParams.get("whatIf") || "";
+  const scenario = parseWhatIfParam(code);
+  const [impact, setImpact] = useState<Impact | null>(null);
+
+  useEffect(() => {
+    if (!parseWhatIfParam(code)) {
+      setImpact(null);
+      return;
+    }
+    let cancelled = false;
+    setImpact(null);
+    fetch("/api/what-if/summary" + suffix)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setImpact(data || { error: "Could not load the what-if." });
+      })
+      .catch(() => {
+        if (!cancelled) setImpact({ error: "Could not load the what-if." });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [suffix, code]);
+
+  if (!scenario) {
+    if (!prompt) return null;
+    return (
+      <div className="mb-6 rounded-lg border border-m-border bg-m-card px-4 py-3">
+        <p className="text-sm text-m-text">These are the real invoice numbers.</p>
+        <Link href={askHref(searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
+          Ask a what-if to rebuild them
+        </Link>
+      </div>
+    );
+  }
+
+  const actualHref = realInvoiceHref(pathname, searchParams);
+  const book = impact && impact.window;
+
+  return (
+    <section className="mb-6 rounded-lg border border-m-accent/40 bg-m-card px-4 py-4" aria-label="What if">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-wide text-m-accent">What if</p>
+          <h2 className="text-lg font-semibold text-white">{impact && impact.label ? impact.label : "Working out the what-if"}</h2>
+        </div>
+        <Link href={actualHref} className="text-sm text-m-text-muted hover:text-white">
+          Show the real numbers
+        </Link>
+      </div>
+      {impact && impact.error ? (
+        <p className="mt-2 text-sm text-red-300" role="alert">
+          {impact.error}
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-m-text" aria-live="polite">
+          {impact && impact.sentence ? impact.sentence : "Restating the invoice dashboards…"}
+        </p>
+      )}
+      {book ? (
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Figure label="Merchandise sales" value={moneyWords(book.sales)} was={moneyWords(book.actualSales)} />
+          <Figure label="Gross profit $" value={moneyWords(book.gp)} was={moneyWords(book.actualGp)} />
+          <Figure label="Gross profit %" value={trimPct(book.gpPct)} was={trimPct(book.actualGpPct)} />
+        </div>
+      ) : null}
+      <p className="mt-3 text-xs text-m-text-muted">
+        Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars.
+      </p>
+    </section>
+  );
+}
+
+function Figure({ label, value, was }: { label: string; value: string; was: string }) {
+  return (
+    <div className="rounded-lg border border-m-border px-3 py-2">
+      <p className="text-xs text-m-text-muted">{label}</p>
+      <p className="text-lg font-semibold text-white">{value}</p>
+      <p className="text-xs text-m-text-muted">was {was}</p>
+    </div>
+  );
+}
+
+function trimPct(n: number) {
+  return String(Math.round(n * 100) / 100) + "%";
+}
+
+function askHref(searchParams: { toString(): string }) {
+  const params = new URLSearchParams(searchParams.toString());
+  params.delete("whatIf");
+  const qs = params.toString();
+  return qs ? "/what-if?" + qs : "/what-if";
+}
+
+function realInvoiceHref(pathname: string, searchParams: { toString(): string }) {
+  const path = pathname.startsWith("/what-if/invoice")
+    ? "/invoice-dash" + pathname.slice("/what-if/invoice".length)
+    : pathname;
+  const params = new URLSearchParams(searchParams.toString());
+  params.delete("whatIf");
+  const qs = params.toString();
+  return qs ? path + "?" + qs : path;
+}

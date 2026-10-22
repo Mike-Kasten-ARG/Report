@@ -4,6 +4,8 @@ import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../.
 import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateFreight } from "../../../lib/whatIf/restate";
 import {
   FREIGHT_CUSTOMER_LIMIT,
   FREIGHT_EATER_LIMIT,
@@ -239,7 +241,7 @@ export async function GET(request: Request) {
       }
     );
 
-    return demoJson({
+    const payload = {
       compare: windows.compare,
       windows: windows,
       house: house,
@@ -255,7 +257,9 @@ export async function GET(request: Request) {
         return attachTenantFields(scope, String(src.tenant_tag || ""), row);
       }),
       shipVia: shapeFreightShipVias(Array.isArray(shipViaRows) ? shipViaRows : []),
-    });
+    };
+    const scales = await loadWhatIfScales(request);
+    return demoJson(scales ? restateFreight(payload, scales) : payload);
   } catch (error: any) {
     return NextResponse.json({ error: error && error.message ? error.message : "Freight failed" }, { status: 500 });
   }

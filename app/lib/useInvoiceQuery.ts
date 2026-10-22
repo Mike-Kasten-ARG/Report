@@ -28,6 +28,8 @@ export function useInvoiceQuery() {
   if (branch) params.set("branch", branch);
   if (dims.productLine) params.set("productLine", dims.productLine);
   if (dims.priceGroup) params.set("priceGroup", dims.priceGroup);
+  const whatIf = searchParams.get("whatIf") || "";
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     year,
     month,

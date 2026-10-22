@@ -51,7 +51,7 @@ export function useDrillMenu() {
       const nextDash = query.dash ?? dash;
       const inventory = nextDash === "inventory";
       const purchasing = nextDash === "purchasing";
-      return buildDrilldownHref({
+      const href = buildDrilldownHref({
         warehouse: searchParams.get("warehouse") || undefined,
         writer: searchParams.get("writer") || undefined,
         customer: searchParams.get("customer") || undefined,
@@ -83,8 +83,13 @@ export function useDrillMenu() {
         productLine: query.productLine ?? (productLine || undefined),
         priceGroup: query.priceGroup ?? (priceGroup || undefined),
         tenant: query.tenant ?? query.tenantTag ?? (tenantId || undefined),
+        whatIf: searchParams.get("whatIf") || undefined,
         from: query.from ?? currentUrl,
       });
+      if (pathname.indexOf("/what-if") === 0 && href.indexOf("/invoice-dash/drilldown") === 0) {
+        return "/what-if/invoice/drilldown" + href.slice("/invoice-dash/drilldown".length);
+      }
+      return href;
     },
     [branch, dash, month, pathname, productLine, priceGroup, salesman, searchParams, tenantId, year]
   );

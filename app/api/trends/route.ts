@@ -4,6 +4,8 @@ import { parseInvoiceYearMonth, parseSlsmanCodesField } from "../../lib/invoiceS
 import { yoyYearWindow, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
+import { scaleMoney } from "../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 
 export const dynamic = "force-dynamic";
 
@@ -200,9 +202,22 @@ export async function GET(request: Request) {
       `,
     ]);
 
+    const scales = await loadWhatIfScales(request);
     const byMonth: Record<string, { revenue: number; invoices: number }> = {};
     monthly.forEach((row: any) => {
-      byMonth[String(row.month)] = { revenue: num(row.revenue), invoices: num(row.invoices) };
+      const key = String(row.month);
+      let revenue = num(row.revenue);
+      if (scales) {
+        const year = parseInt(key.slice(0, 4), 10);
+        const factor =
+          year === compareYear
+            ? scales.ytd.salesFactor
+            : year === priorYear
+              ? scales.lytd.salesFactor
+              : scales.window.salesFactor;
+        revenue = scaleMoney(revenue, factor);
+      }
+      byMonth[key] = { revenue: revenue, invoices: num(row.invoices) };
     });
 
     let lastCompareMonth = 0;
@@ -279,8 +294,12 @@ export async function GET(request: Request) {
     });
 
     const mapMover = (row: any, nameKey: string) => {
-      const current = num(row.current_amt);
-      const previous = num(row.previous_amt);
+      let current = num(row.current_amt);
+      let previous = num(row.previous_amt);
+      if (scales) {
+        current = scaleMoney(current, scales.ytd.salesFactor);
+        previous = scaleMoney(previous, scales.lytd.salesFactor);
+      }
       return {
         name: String(row[nameKey] || "Unknown"),
         current,
@@ -306,14 +325,22 @@ export async function GET(request: Request) {
     const cooling = salesmanMovers.filter((row: any) => row.delta < 0).slice(-6).reverse();
 
     const customerMovers = customerRows
-      .map((row: any) => ({
-        cust: String(row.cust_num || "Unknown"),
-        name: String(row.cust_nm || row.cust_num || "Unknown"),
-        current: num(row.current_amt),
-        previous: num(row.previous_amt),
-        delta: num(row.current_amt) - num(row.previous_amt),
-        pct: pctChange(num(row.current_amt), num(row.previous_amt)),
-      }))
+      .map((row: any) => {
+        let current = num(row.current_amt);
+        let previous = num(row.previous_amt);
+        if (scales) {
+          current = scaleMoney(current, scales.ytd.salesFactor);
+          previous = scaleMoney(previous, scales.lytd.salesFactor);
+        }
+        return {
+          cust: String(row.cust_num || "Unknown"),
+          name: String(row.cust_nm || row.cust_num || "Unknown"),
+          current: current,
+          previous: previous,
+          delta: current - previous,
+          pct: pctChange(current, previous),
+        };
+      })
       .sort((a: any, b: any) => Math.abs(b.delta) - Math.abs(a.delta));
     const customerSwings = customerMovers.slice(0, 10).sort((a: any, b: any) => b.delta - a.delta);
 
@@ -325,7 +352,18 @@ export async function GET(request: Request) {
       if (!mixMap[y]) mixMap[y] = { year: y, under500: 0, from500: 0, from2k: 0, from10k: 0 };
       const bucket = String(row.bucket);
       if (bucket === "under500" || bucket === "from500" || bucket === "from2k" || bucket === "from10k") {
-        mixMap[y][bucket] = num(row.revenue);
+        let amount = num(row.revenue);
+        if (scales) {
+          const yearNum = parseInt(y, 10);
+          const factor =
+            yearNum === compareYear
+              ? scales.ytd.salesFactor
+              : yearNum === priorYear
+                ? scales.lytd.salesFactor
+                : scales.window.salesFactor;
+          amount = scaleMoney(amount, factor);
+        }
+        mixMap[y][bucket] = amount;
       }
     });
     mixYears.sort();

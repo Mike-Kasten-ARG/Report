@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { scaleMoney } from "../../lib/whatIf/apply";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
@@ -41,10 +43,11 @@ export async function GET(request: Request) {
       ORDER BY total DESC NULLS LAST
       LIMIT 20
     `;
+    const scales = await loadWhatIfScales(request);
     return NextResponse.json(
       result.map((r: any) => ({
         ship_via: r.ship_via || "Unknown",
-        total: Number(r.total || 0),
+        total: scales ? scaleMoney(Number(r.total || 0), scales.window.salesFactor) : Number(r.total || 0),
         count: Number(r.count || 0),
       }))
     );

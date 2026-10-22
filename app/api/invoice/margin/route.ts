@@ -5,6 +5,9 @@ import { demoJson } from "../../../lib/demo/session";
 import { executiveWindows, ytdLytdWindow } from "../../../lib/years";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
+import { scaleGp, scaleMoney } from "../../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import type { WhatIfScales } from "../../../lib/whatIf/loadScales";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,31 +44,47 @@ function ptsLabel(current: number, previous: number, vsLabel: string, priorSales
   };
 }
 
-function mapCustomer(row: any) {
-  const sales = num(row.sales);
-  const margin = num(row.gp);
-  const marginLy = num(row.gp_ly);
+function mapCustomer(row: any, scales?: WhatIfScales | null) {
+  let sales = num(row.sales);
+  let margin = num(row.gp);
+  let marginLy = num(row.gp_ly);
+  let marginPct = num(row.gp_pct) || moneyPct(margin, sales);
+  if (scales) {
+    const actualSales = sales;
+    sales = scaleMoney(actualSales, scales.ytd.salesFactor);
+    margin = scaleGp(actualSales, margin, scales.ytd);
+    marginLy = scaleGp(0, marginLy, scales.lytd);
+    marginPct = moneyPct(margin, sales);
+  }
   return {
     cust: String(row.cust || "").trim(),
     name: String(row.name || "").trim() || String(row.cust || "").trim() || "Unknown",
     sales: sales,
     margin: margin,
-    marginPct: num(row.gp_pct) || moneyPct(margin, sales),
+    marginPct: marginPct,
     marginLy: marginLy,
     drop: Math.round((margin - marginLy) * 100) / 100,
   };
 }
 
-function mapProduct(row: any) {
-  const sales = num(row.sales);
-  const margin = num(row.gp);
-  const marginLy = num(row.gp_ly);
+function mapProduct(row: any, scales?: WhatIfScales | null) {
+  let sales = num(row.sales);
+  let margin = num(row.gp);
+  let marginLy = num(row.gp_ly);
+  let marginPct = num(row.gp_pct) || moneyPct(margin, sales);
+  if (scales) {
+    const actualSales = sales;
+    sales = scaleMoney(actualSales, scales.ytd.salesFactor);
+    margin = scaleGp(actualSales, margin, scales.ytd);
+    marginLy = scaleGp(0, marginLy, scales.lytd);
+    marginPct = moneyPct(margin, sales);
+  }
   return {
     product: String(row.product || "").trim() || "Unknown",
     description: String(row.description || "").trim(),
     sales: sales,
     margin: margin,
-    marginPct: num(row.gp_pct) || moneyPct(margin, sales),
+    marginPct: marginPct,
     marginLy: marginLy,
     drop: Math.round((margin - marginLy) * 100) / 100,
   };
@@ -444,12 +463,24 @@ export async function GET(request: Request) {
     ]);
 
     const row = totals[0] || {};
-    const salesYtd = num(row.sales_ytd);
-    const salesLytd = num(row.sales_lytd);
-    const marginYtd = num(row.margin_ytd);
-    const marginLytd = num(row.margin_lytd);
-    const salesMtd = num(row.sales_mtd);
-    const marginMtd = num(row.margin_mtd);
+    const scales = await loadWhatIfScales(request);
+    let salesYtd = num(row.sales_ytd);
+    let salesLytd = num(row.sales_lytd);
+    let marginYtd = num(row.margin_ytd);
+    let marginLytd = num(row.margin_lytd);
+    let salesMtd = num(row.sales_mtd);
+    let marginMtd = num(row.margin_mtd);
+    if (scales) {
+      const actualYtd = salesYtd;
+      const actualLytd = salesLytd;
+      const actualMtd = salesMtd;
+      salesYtd = scaleMoney(actualYtd, scales.ytd.salesFactor);
+      marginYtd = scaleGp(actualYtd, marginYtd, scales.ytd);
+      salesLytd = scaleMoney(actualLytd, scales.lytd.salesFactor);
+      marginLytd = scaleGp(actualLytd, marginLytd, scales.lytd);
+      salesMtd = scaleMoney(actualMtd, scales.mtd.salesFactor);
+      marginMtd = scaleGp(actualMtd, marginMtd, scales.mtd);
+    }
     const marginPctYtd = moneyPct(marginYtd, salesYtd);
     const marginPctLytd = moneyPct(marginLytd, salesLytd);
     const marginPctMtd = moneyPct(marginMtd, salesMtd);
@@ -457,8 +488,13 @@ export async function GET(request: Request) {
     const pctTrend = ptsLabel(marginPctYtd, marginPctLytd, vsLabel, salesLytd);
 
     const monthly = monthlyRows.map((m: any) => {
-      const sales = num(m.sales);
-      const margin = num(m.margin);
+      let sales = num(m.sales);
+      let margin = num(m.margin);
+      if (scales) {
+        const actualSales = sales;
+        sales = scaleMoney(actualSales, scales.ytd.salesFactor);
+        margin = scaleGp(actualSales, margin, scales.ytd);
+      }
       return {
         month: String(m.month || ""),
         sales: sales,
@@ -468,16 +504,16 @@ export async function GET(request: Request) {
     });
 
     const topCustomers = topCustomerRows.map(function (row: any) {
-      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row));
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row, scales));
     });
     const bottomCustomers = bottomCustomerRows.map(function (row: any) {
-      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row));
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapCustomer(row, scales));
     });
     const topProducts = topProductRows.map(function (row: any) {
-      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row));
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row, scales));
     });
     const bottomProducts = bottomProductRows.map(function (row: any) {
-      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row));
+      return attachTenantFields(scope, String(row.tenant_tag || ""), mapProduct(row, scales));
     });
 
     const needsAttention: {
@@ -492,7 +528,7 @@ export async function GET(request: Request) {
       drop: number;
     }[] = [];
     for (let i = 0; i < customerDropRows.length; i++) {
-      const mapped = mapCustomer(customerDropRows[i]);
+      const mapped = mapCustomer(customerDropRows[i], scales);
       needsAttention.push({
         kind: "customer",
         key: mapped.cust,
@@ -506,7 +542,7 @@ export async function GET(request: Request) {
       });
     }
     for (let i = 0; i < productDropRows.length; i++) {
-      const mapped = mapProduct(productDropRows[i]);
+      const mapped = mapProduct(productDropRows[i], scales);
       needsAttention.push({
         kind: "product",
         key: mapped.product,

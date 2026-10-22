@@ -3,6 +3,8 @@ import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
 import { loadSeasonalNoShow } from "../../../lib/seasonalNoShow";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateSeasonal } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -28,7 +30,8 @@ export async function GET(request: Request) {
       productLine: parsed.productLine,
       priceGroup: parsed.priceGroup,
     });
-    return demoJson(result);
+    const scales = await loadWhatIfScales(request);
+    return demoJson(scales ? restateSeasonal(result, scales) : result);
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Seasonal no-show failed" }, { status: 500 });
   }

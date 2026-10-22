@@ -4,6 +4,7 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
+import { GET as getWhatIfSummary } from "../api/what-if/summary/route";
 import { GET as getTopCustomers } from "../api/top-customers/route";
 import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
@@ -38,6 +39,7 @@ import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
+import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
@@ -478,6 +480,22 @@ function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
     if (!found) out.push(next);
   }
   return out.slice(0, 3);
+}
+
+function whatIfAllowed(ctx: AskContext) {
+  if (ctx.isMaster) return true;
+  if (!Array.isArray(ctx.allowedTabs)) return true;
+  return ctx.allowedTabs.indexOf("what-if") >= 0;
+}
+
+function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, question: string) {
+  const fromQuestion = parseWhatIfQuestion(String((args && args.question) || question || ""));
+  if (fromQuestion) return fromQuestion;
+  const kind = String((args && args.kind) || "");
+  const amount = Number(args && args.amount);
+  const hold = args && args.hold === "sales" ? "sales" : "cost";
+  if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
+  return parseWhatIfParam(kind + ":" + amount);
 }
 
 const ASK_TOOLS: AskToolDef[] = [
@@ -1120,6 +1138,50 @@ const ASK_TOOLS: AskToolDef[] = [
       } catch (e: any) {
         return failed(e && e.message ? String(e.message) : "Product Line 360 failed");
       }
+    },
+  },
+  {
+    name: "run_what_if",
+    description:
+      "Restate invoice merchandise sales and gross profit for a plain-English what-if, such as GP 5 points higher. Quote data.sentence. Do not invent the impact.",
+    parameters: schema({
+      question: { type: "string", description: "The user's what-if, in their words" },
+      kind: { type: "string", description: "gp-points, gp-target, sales-pct, price-pct, cost-pct, or volume-pct" },
+      amount: { type: "number", description: "Points, target GP%, or percent change" },
+      hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
+    }),
+    run: async function (ctx, args) {
+      const scenario = scenarioFromToolArgs(args as Record<string, unknown>, String(ctx.question || ""));
+      if (!scenario) {
+        return { ok: false, error: "Say what should change, such as gross profit 5 points higher." };
+      }
+      const code = encodeWhatIf(scenario);
+      const result = await callGet(getWhatIfSummary, ctx, "/api/what-if/summary", { whatIf: code });
+      if (!result.ok) return result;
+      const data = result.data || {};
+      const root = whatIfAllowed(ctx) ? "/what-if/invoice" : "/invoice-dash";
+      const overview = href(ctx, root + "/overview", { whatIf: code });
+      const margin = href(ctx, root + "/margin", { whatIf: code });
+      const trends = href(ctx, root + "/trends", { whatIf: code });
+      return {
+        ok: true,
+        data: {
+          sentence: data.sentence,
+          label: data.label,
+          assumption: data.assumption,
+          window: data.window,
+          ytd: data.ytd,
+        },
+        sources: [
+          source("Invoice overview", overview, "merchandise sales"),
+          source("Margin report", margin, "gross profit"),
+        ],
+        nextSteps: [
+          step("Open the what-if dashboard", overview),
+          step("Margin report", margin),
+          step("Trends", trends),
+        ],
+      };
     },
   },
   {

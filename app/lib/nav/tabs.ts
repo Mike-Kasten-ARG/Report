@@ -114,6 +114,42 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    id: "what-if",
+    name: "What If?",
+    icon: "sparkles",
+    href: "/what-if",
+    pathPrefixes: ["/what-if"],
+    apiPrefixes: [
+      "/api/what-if",
+      "/api/kpis",
+      "/api/sales",
+      "/api/monthly-revenue",
+      "/api/top-customers",
+      "/api/top-products",
+      "/api/geography",
+      "/api/trends",
+      "/api/invoice",
+      "/api/shipvia",
+      "/api/products",
+      "/api/orders",
+      "/api/vendors",
+    ],
+    subtabs: [
+      { name: "Overview", path: "/what-if/invoice/overview" },
+      { name: "Detail", path: "/what-if/invoice/detail" },
+      { name: "Margin Report", path: "/what-if/invoice/margin" },
+      { name: "Trends", path: "/what-if/invoice/trends" },
+      { name: "Seasonal No-Show", path: "/what-if/invoice/seasonal-no-show" },
+      { name: "Variance", path: "/what-if/invoice/variance" },
+      { name: "Top Products/Customers", path: "/what-if/invoice/top-products" },
+      { name: "Bottom Products/Customers", path: "/what-if/invoice/bottom-products" },
+      { name: "State Breakdown", path: "/what-if/invoice/state-breakdown" },
+      { name: "Ship Via", path: "/what-if/invoice/ship-via" },
+      { name: "Freight", path: "/what-if/invoice/freight" },
+      { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
+    ],
+  },
+  {
     id: "returns-dash",
     name: "Returns Dashboard",
     icon: "undo-2",
@@ -530,7 +566,10 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
   }
   if (pathMatchesPrefix(path, "/api/drilldown")) {
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
-    return [drilldownDashTabId(dash)];
+    const ids = [drilldownDashTabId(dash)];
+    const whatIf = searchParams && searchParams.get ? searchParams.get("whatIf") : null;
+    if (whatIf && ids.indexOf("invoice-dash") >= 0 && ids.indexOf("what-if") < 0) ids.push("what-if");
+    return ids;
   }
   const hits: string[] = [];
   const seen: Record<string, boolean> = {};

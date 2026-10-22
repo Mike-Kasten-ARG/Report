@@ -3,6 +3,8 @@ import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-s
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
 import { demoJson, sessionDemoEnabled } from "../../../lib/demo/session";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateVarianceRows } from "../../../lib/whatIf/restate";
 import { parseInvoiceYearMonth } from "../../../lib/invoiceSalesmanResolve";
 import {
   invoiceDashWindows,
@@ -152,15 +154,17 @@ export async function GET(request: Request) {
 
     const list = Array.isArray(raw) ? raw : [];
     const truncated = list.length > limit;
+    const rows = shapeVarianceRows(truncated ? list.slice(0, limit) : list).map(function (row, i) {
+      const src = (truncated ? list.slice(0, limit) : list)[i] || {};
+      return attachTenantFields(scope, String(src.tenant_tag || ""), row);
+    });
+    const scales = await loadWhatIfScales(request);
     return demoJson({
       partial: "core",
       compare: windows.compare,
       by: by,
       windows: windows,
-      rows: shapeVarianceRows(truncated ? list.slice(0, limit) : list).map(function (row, i) {
-        const src = (truncated ? list.slice(0, limit) : list)[i] || {};
-        return attachTenantFields(scope, String(src.tenant_tag || ""), row);
-      }),
+      rows: scales ? restateVarianceRows(rows, scales) : rows,
       truncated: truncated,
     });
   } catch (error: any) {

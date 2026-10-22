@@ -36,6 +36,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "YTD GP%",
   },
   {
+    id: "what-if-gp",
+    question: "What if my GP was 5 points higher, how would it impact sales?",
+    domain: "What If",
+    expectedTools: ["run_what_if"],
+    chip: "What if GP +5",
+  },
+  {
     id: "invoice-freight",
     question: "Where is freight eating GP this month?",
     domain: "Invoice",
@@ -178,6 +185,11 @@ function addTool(hits: string[], name: string) {
 export function suggestAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
+
+  if (/\bwhat[ -]?if\b/.test(q)) {
+    addTool(hits, "run_what_if");
+    return hits;
+  }
 
   if (
     /\bwhy is this down\b|\bwhy is it down\b|\bwhy is this (?:kpi |metric |number |score |grade )?down\b|\bwhy (?:is|are) .{0,80}\bdown\b|\bwhy is the sales grade slipping\b|\bwhy did .{0,60}(?:slip|drop|fall)\b/i.test(

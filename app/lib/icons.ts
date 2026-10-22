@@ -63,6 +63,7 @@ export const BI_NAV_ICONS: Record<string, IconName> = {
   home: "home",
   "executive-overview": "coffee",
   "invoice-dash": "file-text",
+  "what-if": "sparkles",
   "returns-dash": "undo-2",
   "gl-dash": "bar-chart-3",
   "ar-ap-dash": "banknote",

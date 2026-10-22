@@ -4,6 +4,8 @@ import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../.
 import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateMarginLeak } from "../../../lib/whatIf/restate";
 import {
   MARGIN_LEAK_CUSTOMER_LIMIT,
   MARGIN_LEAK_FORMULAS,
@@ -260,7 +262,7 @@ export async function GET(request: Request) {
       }
     );
 
-    return demoJson({
+    const payload = {
       compare: windows.compare,
       windows: windows,
       formulas: MARGIN_LEAK_FORMULAS,
@@ -279,7 +281,9 @@ export async function GET(request: Request) {
         const src = (Array.isArray(customerRows) ? customerRows : [])[i] || {};
         return attachTenantFields(scope, String(src.tenant_tag || ""), row);
       }),
-    });
+    };
+    const scales = await loadWhatIfScales(request);
+    return demoJson(scales ? restateMarginLeak(payload, scales) : payload);
   } catch (error: any) {
     return NextResponse.json(
       { error: error && error.message ? error.message : "Margin leak failed" },

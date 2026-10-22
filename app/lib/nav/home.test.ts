@@ -16,6 +16,7 @@ import {
 const EXPECTED_NAV_NAMES = [
   "Morning Brief",
   "Invoice Dashboard",
+  "What If?",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -42,20 +43,20 @@ function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   });
 }
 
-test("sidebar catalog is Mike's 16-section order (Open Orders once, after AR/AP)", function () {
+test("sidebar catalog is Mike's 17-section order (Open Orders once, after AR/AP)", function () {
   assert.deepEqual(
     NAV_SECTIONS.map(function (section) {
       return section.name;
     }),
     EXPECTED_NAV_NAMES
   );
-  assert.equal(NAV_SECTIONS.length, 16);
+  assert.equal(NAV_SECTIONS.length, 17);
   const openOrderHits = NAV_SECTIONS.filter(function (section) {
     return section.id === "open-order-dash";
   });
   assert.equal(openOrderHits.length, 1);
-  assert.equal(NAV_SECTIONS[4].name, "AR/AP Dashboard");
-  assert.equal(NAV_SECTIONS[5].name, "Open Order Dashboard");
+  assert.equal(NAV_SECTIONS[5].name, "AR/AP Dashboard");
+  assert.equal(NAV_SECTIONS[6].name, "Open Order Dashboard");
   NAV_SECTIONS.forEach(function (section) {
     assert.equal(/\bDash\b/.test(section.name), false, section.name);
   });
