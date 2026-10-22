@@ -20,6 +20,7 @@ import {
   firstText,
   num,
   polish360Headline,
+  resolve360SalesmanScope,
   resolveSalesman360Selection,
   scopedRequest,
   sliceOf,
