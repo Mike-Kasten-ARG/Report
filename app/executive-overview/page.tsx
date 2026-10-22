@@ -27,8 +27,6 @@ import {
   COPY,
   formatAlertSeverity,
   formatAsOf,
-  formatForecastConfidence,
-  formatForecastKind,
   formatLastCalculated,
   formatUiDate,
   formatUiDateRange,
@@ -449,27 +447,16 @@ export default function ExecutiveOverviewPage() {
           <div className="p-5">
           <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
           <p className="text-xs text-commentary mb-3">
-            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Rule-based forecasts from the same nightly books. Not midday KPI alerts."}
+            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Forecasts are estimates from recent history, not booked results."}
           </p>
           <ul className="divide-y divide-m-border">
             {data.predictionGroups.map(function (group: any) {
               const item = group.items && group.items[0];
-              const kind = formatForecastKind(item?.method || data?.mikeSource || "rules");
               return (
                 <li key={group.type} className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center rounded-full border border-forecast/50 px-2 py-0.5 text-[10px] uppercase tracking-wide font-semibold text-forecast">
-                      {COPY.forecast}
-                    </span>
-                    <span className="inline-flex items-center rounded-full border border-m-border px-2 py-0.5 text-[10px] uppercase tracking-wide font-semibold text-commentary">
-                      {kind}
-                    </span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-forecast">{COPY.forecast}</span>
                     <p className="text-white text-sm font-medium">{group.typeLabel}</p>
-                    {item && !item.insufficientData ? (
-                      <span className="text-[11px] text-commentary">
-                        {formatForecastConfidence(item.confidence)}
-                      </span>
-                    ) : null}
                   </div>
                   {group.skipped ? (
                     <>
@@ -483,15 +470,15 @@ export default function ExecutiveOverviewPage() {
                   ) : (
                     <>
                       <p className="text-sm text-white/85 mt-1">{item.forecast}</p>
-                      <PredictionCredibility item={item} />
                       {item.href ? (
-                        <Link href={item.href} className="text-[11px] text-drill mt-1 inline-flex items-center gap-0.5">
+                        <Link href={item.href} className="text-sm text-drill mt-2 inline-flex items-center gap-0.5">
                           {item.action}
                           <Icon name="chevron-right" size={16} />
                         </Link>
                       ) : (
-                        <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
+                        <p className="text-sm text-white mt-2">{item.action}</p>
                       )}
+                      <PredictionCredibility item={item} />
                       <BriefDrillChrome
                         drill={briefCardDrill("prediction", filters, {
                           prediction: {

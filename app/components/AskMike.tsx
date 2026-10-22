@@ -21,7 +21,7 @@ import { readRawClientDemoValue } from "../lib/demo/persist";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { useSession } from "next-auth/react";
-import { COPY, formatForecastConfidence, formatForecastKind } from "../lib/copy/format";
+import { COPY } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
@@ -592,7 +592,7 @@ export default function AskMike({
                 {predictDisclaimer ||
                   (crmSurface
                     ? "Rule-based CRM predictions from the tenant pipeline, quotes, accounts, contacts, and prospects."
-                    : "Rule-based forecasts from the tenant dashboards.")}
+                    : "Forecasts are estimates from recent history, not booked results.")}
               </p>
               {predictLoading ? <p className="text-xs text-m-text-muted mt-2">Loading labeled forecasts…</p> : null}
               {predictError ? <p className="text-xs text-red-300 mt-2">{predictError}</p> : null}
@@ -612,32 +612,19 @@ export default function AskMike({
                           group.items.slice(0, 3).map(function (item) {
                             return (
                               <div key={item.id} className="mt-2 rounded border border-m-border bg-m-dark px-2 py-2">
-                                <div className="flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">
-                                    {COPY.forecast}
-                                  </span>
-                                  <span className="text-[10px] uppercase tracking-wide text-m-text-muted">
-                                    {formatForecastKind(item.method || item.type)}
-                                  </span>
-                                  <span className="text-[10px] text-m-text-muted">
-                                    {formatForecastConfidence(item.confidence)}
-                                  </span>
-                                  {item.insufficientData ? (
-                                    <span className="text-[10px] text-yellow-200">Insufficient data</span>
-                                  ) : null}
-                                </div>
+                                <p className="text-[10px] uppercase tracking-wide text-m-accent font-semibold">{COPY.forecast}</p>
                                 <p className="text-xs text-white mt-1">{item.forecast}</p>
-                                <PredictionCredibility item={item} />
                                 {item.href ? (
                                   <a
                                     href={sanitizeAskHref(item.href)}
-                                    className="inline-block mt-1 text-[11px] text-m-accent hover:text-white"
+                                    className="inline-block mt-1 text-xs text-m-accent hover:text-white"
                                   >
                                     {item.action}
                                   </a>
                                 ) : (
-                                  <p className="text-[11px] text-m-text-muted mt-1">{item.action}</p>
+                                  <p className="text-xs text-white mt-1">{item.action}</p>
                                 )}
+                                <PredictionCredibility item={item} />
                               </div>
                             );
                           })
@@ -650,7 +637,7 @@ export default function AskMike({
           ) : null}
           {onlyWelcome && !loading && !predictOn ? (
             <div>
-              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a grounded question</p>
+              <p className="text-[10px] uppercase tracking-wide text-m-text-muted mb-2">Try a question</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {chips.map((starter) => {
                   const isPrep = crmSurface && isPrepAccountQuestion(starter.question);
@@ -695,7 +682,7 @@ export default function AskMike({
                 ? "Prepping this account…"
                 : crmSurface
                 ? "Mike is querying CRM…"
-                : "Mike is querying the tenant dashboards…"}
+                : "Reading your books…"}
             </div>
           )}
           <div ref={bottomRef} />

@@ -182,11 +182,10 @@ export default function GlBudgetsPage() {
       {!prefsReady ? (
         <div className="card-shell card-shell-commentary mb-6">
           <div className="p-4 sm:p-5">
-            <p className="card-shell-kicker">Owner SQL</p>
+            <p className="card-shell-kicker">Setup</p>
             <p className="text-sm text-commentary mt-2">
-              Version and scope columns are not on this database yet. Run{" "}
-              <span className="text-white">app/lib/glBudget/owner-setup.sql</span> as the table owner. Create still
-              works for name, year, and status.
+              Budget versions aren&apos;t available yet. An administrator needs to finish setup. You can still create a
+              budget with a name, year, and status.
             </p>
           </div>
         </div>

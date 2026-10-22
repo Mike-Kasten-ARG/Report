@@ -88,6 +88,7 @@ test("open-order combined charts prefix labels and stamp row tenant on drills", 
     "app/open-order-dash/orders/page.tsx",
     "app/open-order-dash/quotes/page.tsx",
     "app/open-order-dash/customer-breakdown/page.tsx",
+    "app/open-order-dash/backorders/page.tsx",
   ];
   for (let i = 0; i < files.length; i++) {
     const src = readFileSync(files[i], "utf8");
@@ -104,6 +105,11 @@ test("open-order combined charts prefix labels and stamp row tenant on drills", 
   assert.match(breakdown, /clipCombinedLabel/);
   assert.match(breakdown, /customer = String\(row\?\.cust \|\| ""\)\.trim\(\)/);
   assert.doesNotMatch(breakdown, /row\?\.name \|\| ""/);
+  const backorders = readFileSync("app/open-order-dash/backorders/page.tsx", "utf8");
+  assert.match(backorders, /formatSeasonalSalesmanLabel/);
+  assert.match(backorders, /combinedChartLabel/);
+  assert.match(backorders, /withRowTenant/);
+  assert.match(backorders, /formatWriterLabel/);
   const combinedHref = buildDrilldownHref(
     withRowTenant({ dash: "orders", metric: "openOrders", branch: "DAL" }, { tenant: "bf" })
   );

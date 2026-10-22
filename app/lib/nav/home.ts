@@ -27,7 +27,7 @@ const HOME_BLURBS: Record<string, string> = {
   "inventory-dash": "On-hand value, shorts, and inventory month-over-month.",
   "operations-dash": "Backorders, writers, cycle times, and warehouse.",
   "purchasing-dash": "Open POs, receipts, vendors, and late inbound.",
-  "open-order-dash": "Open orders, quotes, and customer backlog.",
+  "open-order-dash": "Open orders, live backorders, quotes, and customer backlog.",
   "executive-scorecards": "Customer, vendor, and sales scorecards.",
   "executive-scorecard-sliders": "Tune scorecard sliders and weights.",
   briefing: "Morning Brief delivery and Briefing Settings.",
