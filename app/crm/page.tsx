@@ -4,13 +4,8 @@ import CrmHomepage from "../components/crm/CrmHomepage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { demoEnabledFromUser, overlayTenantLabel } from "../lib/demo/overlay";
 import { demoPayload } from "../lib/demo/session";
-import {
-  crmHomepageActions,
-  crmHomepageKpiCards,
-  crmHomepageTiles,
-  crmHomepageWedge,
-  emptyCrmHomepageKpis,
-} from "../lib/crm/homepage";
+import { buildCrmSalesHome, type CrmSalesHome } from "../lib/crm/home";
+import { crmHomepageWedge } from "../lib/crm/homepage";
 import { canViewCrmManagerExceptions } from "../lib/auth/crmRoles";
 import { resolveCrmPageContext } from "../lib/crm/accountsAuth";
 import { loadCrmInactivityExceptionsSafe } from "../lib/crm/inactivityExceptions";
@@ -36,16 +31,23 @@ export default async function CrmIndexPage() {
   const username = user && user.username ? String(user.username) : "";
   const tenantName = overlayTenantLabel(demoEnabledFromUser(user), tenantLabelFromSession(user));
 
-  let kpis = emptyCrmHomepageKpis();
   let warnings: string[] = [];
   let showManagerExceptions = false;
   let exceptions = null;
   let exceptionsError = "";
+  let model: CrmSalesHome | null = null;
   if (canAccess) {
     const [loaded, ctx] = await Promise.all([loadCrmHomepage(), resolveCrmPageContext()]);
-    kpis = loaded.kpis;
     warnings = loaded.warnings;
     showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
+    model = buildCrmSalesHome({
+      username: username,
+      tenantName: tenantName,
+      opportunities: loaded.opportunities,
+      notes: loaded.notes,
+      prospects: loaded.prospects,
+      prospectsTruncated: loaded.prospectsTruncated,
+    });
     if (showManagerExceptions) {
       const extras = await loadCrmInactivityExceptionsSafe(ctx.tenantId);
       exceptions = await demoPayload(extras.data);
@@ -58,9 +60,7 @@ export default async function CrmIndexPage() {
       username={username}
       tenantName={tenantName}
       canAccess={canAccess}
-      kpiCards={crmHomepageKpiCards(kpis)}
-      tiles={crmHomepageTiles(kpis, { showCoaching: showManagerExceptions })}
-      actions={crmHomepageActions({ showCoaching: showManagerExceptions })}
+      model={model}
       wedge={crmHomepageWedge()}
       warnings={warnings}
       showManagerExceptions={showManagerExceptions}
