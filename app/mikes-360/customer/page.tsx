@@ -2,7 +2,7 @@
 // @ts-nocheck
 
 import Link from "next/link";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -62,6 +62,7 @@ export default function Customer360Page() {
     ASK_MIKE_TAB_ID
   );
   const customer = searchParams.get("customer") || "";
+  const [changingCustomer, setChangingCustomer] = useState(false);
 
   const setCustomer = useCallback(
     function (cust: string) {
@@ -72,6 +73,14 @@ export default function Customer360Page() {
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
     [pathname, router, searchParams]
+  );
+
+  const chooseCustomer = useCallback(
+    function (cust: string) {
+      setChangingCustomer(false);
+      setCustomer(cust);
+    },
+    [setCustomer]
   );
 
   const suffix = useMemo(
@@ -127,7 +136,7 @@ export default function Customer360Page() {
       <div>
         <Mikes360Header
           title="Customer 360"
-          blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard."
+          blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
           filterLine={
             (query.year ? query.year : "Last 3 years") +
             (query.month ? " · month " + query.month : "") +
@@ -144,7 +153,7 @@ export default function Customer360Page() {
     <div>
       <Mikes360Header
         title="Customer 360"
-        blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard."
+        blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
@@ -154,17 +163,28 @@ export default function Customer360Page() {
         action={identity && scorecardView.status === "scored" ? <ScorecardDigIn model={digIn} /> : null}
       />
 
-      <div className="mb-6">
-        <Customer360Picker
-          value={customer || (identity && identity.cust) || ""}
-          tenantId={query.tenantId || ""}
-          year={query.year || "all"}
-          month={query.month || "all"}
-          salesman={query.salesman || "all"}
-          branch={query.branch || "all"}
-          onChange={setCustomer}
-        />
-      </div>
+      {customer && !changingCustomer ? (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-xl font-semibold text-white">
+            {identity && identity.name ? identity.name : "Customer #" + customer}
+          </h2>
+          <button type="button" className="ui-btn-secondary shrink-0" onClick={function () { setChangingCustomer(true); }}>
+            Change customer
+          </button>
+        </div>
+      ) : (
+        <div className="mb-6">
+          <Customer360Picker
+            value={customer || (identity && identity.cust) || ""}
+            tenantId={query.tenantId || ""}
+            year={query.year || "all"}
+            month={query.month || "all"}
+            salesman={query.salesman || "all"}
+            branch={query.branch || "all"}
+            onChange={chooseCustomer}
+          />
+        </div>
+      )}
 
       <Mikes360Trust
         asOf={data && (data.asOf || (data.windows && data.windows.asOf))}
@@ -321,7 +341,7 @@ export default function Customer360Page() {
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
             <ChartContainer title="YTD vs LYTD">
-              <p className="text-[10px] text-m-text-muted mb-2">Sales from the customer scorecard (invoice mdse) — this span vs last year.</p>
+              <p className="text-[10px] text-m-text-muted mb-2">Sales this year versus the same span last year.</p>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
