@@ -173,6 +173,31 @@ test("combined statements sum by account number as-is; no account mapping", func
   assert.equal(cos.amount, 40);
 });
 
+test("combined statements do not collapse the same GL number across different groups", function () {
+  const summed = sumGlPeriodsByAccount([
+    period({ glNum: "60280000", groupCode: "COS", statement: "IS", amount: 31241.18, endBal: 31241.18 }),
+    period({ glNum: "60280000", groupCode: "LABEXP", statement: "IS", amount: 11200, endBal: 11200 }),
+    period({ glNum: "63000000", groupCode: "OPE", statement: "IS", amount: 30996.41, endBal: 30996.41 }),
+    period({ glNum: "63000000", groupCode: "FREIGHT", statement: "IS", amount: 0, endBal: 0 }),
+  ]);
+  const mileage = summed.filter(function (row) {
+    return row.glNum === "60280000";
+  });
+  const freight = summed.filter(function (row) {
+    return row.glNum === "63000000";
+  });
+  assert.equal(mileage.length, 2);
+  assert.equal(freight.length, 2);
+  const cos = mileage.find(function (row) {
+    return row.groupCode === "COS";
+  });
+  const lab = mileage.find(function (row) {
+    return row.groupCode === "LABEXP";
+  });
+  assert.equal(cos && cos.amount, 31241.18);
+  assert.equal(lab && lab.amount, 11200);
+});
+
 test("ratios recompute from combined bucket sums and never average tenant ratios", function () {
   const seen: BucketKindSeen = new Set();
   const combined = emptyBuckets();
@@ -355,10 +380,13 @@ test("combined budget actuals load only the owning tenant", function () {
   assert.match(detail, /attachActuals\(scoped\.load, budget/);
 });
 
-test("combined cash-flow does not apply the primary tenant saved layout", function () {
-  const src = read("app/api/gl/cash-flow/route.ts");
-  assert.match(src, /scoped\.load\.mode === "single" \? scoped\.load\.primaryId : ""/);
-  assert.match(src, /loadActiveStatementLayout/);
+test("combined statement load still unions layouts and budgets", function () {
+  const load = read("app/lib/glStatementLoad.ts");
+  assert.match(load, /resolveCombinedStatementLayout/);
+  assert.match(load, /loadCombinedStatementBudget/);
+  assert.match(load, /fanOutCashFlowStatements/);
+  const banner = read("app/components/GlAlignBanner.tsx");
+  assert.match(banner, /pathname === "\/gl-dash\/cash-flow"/);
 });
 
 test("combined cf layout GET is 200 with empty layouts, not 400", async function () {

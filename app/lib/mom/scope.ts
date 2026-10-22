@@ -1,6 +1,10 @@
 /**
- * Single-tenant MoM GET scoping. Frozen company snapshots have no salesman
- * dimension — restricted reps must never receive those totals or names.
+ * MoM GET scoping. Frozen company snapshots have no salesman dimension —
+ * restricted reps must never receive those totals or names.
+ *
+ * The lock is for the tenant actually being read (not the JWT active tenant).
+ * Combined / multi-tenant: if any tenant in the scope is salesman-restricted,
+ * lock the merged dashboard so company totals cannot leak through the sum.
  *
  * AR can be recomputed from the live AR Open / Paid salesman lock.
  * AP and Inventory have no customer/salesman dimension → lock the tiles.
@@ -11,6 +15,7 @@
 import type { SessionTenant } from "../auth/sessionTenant";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { tenantUiLabel } from "../auth/tenantFilter";
+import type { TenantScope } from "../tenant-scope";
 import { currentMonthKey } from "./clock";
 import { dashboardPayload } from "./payload";
 import { buildMomPreviewSvg } from "./preview";
@@ -28,6 +33,8 @@ export const MOM_CAPTURE_FORBIDDEN = "Snapshot capture isn't available for your 
 export type MomDashboardPayload = ReturnType<typeof dashboardPayload> & {
   access?: "rep_scoped" | "locked";
   lockReason?: string;
+  combined?: boolean;
+  missingSnapshotTenants?: string[];
 };
 
 export function salesmanScopeIsForced(scope: SalesmanScope | null | undefined): boolean {
@@ -39,10 +46,34 @@ export function momSectionCanRepScope(section: MomSection): boolean {
   return section === "ar";
 }
 
-export async function salesmanScopeForMomRead(tenant: SessionTenant): Promise<SalesmanScope> {
+export function momScopeTenantIsForced(scope: TenantScope | null | undefined, tag: string): boolean {
+  if (!scope || !tag || !Object.prototype.hasOwnProperty.call(scope.salesmanByTenant, tag)) return false;
+  return scope.salesmanByTenant[tag] != null;
+}
+
+export function momScopeIsSalesmanRestricted(scope: TenantScope | null | undefined): boolean {
+  if (!scope) return false;
+  const tags = scope.tenantTags || [];
+  for (let i = 0; i < tags.length; i++) {
+    if (momScopeTenantIsForced(scope, tags[i])) return true;
+  }
+  return false;
+}
+
+/** Resolve the lock for the tenant being read, never the JWT active tenant alone. */
+export async function salesmanScopeForMomRead(
+  tenant: SessionTenant,
+  readTenantId?: string | null
+): Promise<SalesmanScope> {
   const { querySalesmanScope, resolveTenantScope } = await import("../tenant-scope");
-  const tenantScope = await resolveTenantScope(tenant, tenant.tenantId);
+  const tenantScope = await resolveTenantScope(tenant, readTenantId || tenant.tenantId);
   return querySalesmanScope(tenantScope);
+}
+
+function withDashboardExtras(payload: MomDashboardPayload, next: MomDashboardPayload): MomDashboardPayload {
+  if (payload.combined) next.combined = true;
+  if (payload.missingSnapshotTenants) next.missingSnapshotTenants = payload.missingSnapshotTenants;
+  return next;
 }
 
 function lockCard(card: MomKpiCard): MomKpiCard {
@@ -101,7 +132,7 @@ function lockTrend(trend: MomTrendSeries[]): MomTrendSeries[] {
 }
 
 export function applyLockedMomDashboard(payload: MomDashboardPayload): MomDashboardPayload {
-  return {
+  return withDashboardExtras(payload, {
     section: payload.section,
     currentMonthKey: payload.currentMonthKey,
     selectedMonth: payload.selectedMonth,
@@ -112,7 +143,7 @@ export function applyLockedMomDashboard(payload: MomDashboardPayload): MomDashbo
     canBackfill: false,
     access: "locked",
     lockReason: MOM_LOCKED_REASON,
-  };
+  });
 }
 
 function cardValue(kpis: MomFrozenKpis, key: string): number | null {
@@ -170,7 +201,7 @@ export function applyRepScopedArDashboard(opts: {
     };
   });
 
-  return {
+  return withDashboardExtras(payload, {
     section: payload.section,
     currentMonthKey: payload.currentMonthKey,
     selectedMonth: payload.selectedMonth,
@@ -180,16 +211,31 @@ export function applyRepScopedArDashboard(opts: {
     trend: trend,
     canBackfill: false,
     access: "rep_scoped",
-  };
+  });
 }
 
 export async function applyMomReadScope(opts: {
   request: Request;
-  tenant: SessionTenant;
+  tenant: SessionTenant | null;
   section: MomSection;
   payload: MomDashboardPayload;
+  readTenantId?: string | null;
+  readCompanyTag?: string | null;
+  tenantScope?: TenantScope | null;
 }): Promise<MomDashboardPayload> {
-  const salesmanScope = await salesmanScopeForMomRead(opts.tenant);
+  if (opts.tenantScope && opts.tenantScope.mode === "combined" && opts.tenantScope.tenants.length > 1) {
+    if (momScopeIsSalesmanRestricted(opts.tenantScope)) {
+      return applyLockedMomDashboard(opts.payload);
+    }
+    return opts.payload;
+  }
+  if (!opts.tenant) {
+    if (opts.tenantScope && momScopeIsSalesmanRestricted(opts.tenantScope)) {
+      return applyLockedMomDashboard(opts.payload);
+    }
+    return opts.payload;
+  }
+  const salesmanScope = await salesmanScopeForMomRead(opts.tenant, opts.readTenantId);
   if (!salesmanScopeIsForced(salesmanScope)) return opts.payload;
   if (!momSectionCanRepScope(opts.section)) {
     return applyLockedMomDashboard(opts.payload);
@@ -198,7 +244,7 @@ export async function applyMomReadScope(opts: {
     const { loadSectionKpis } = await import("./capture");
     const liveKpis = await loadSectionKpis({
       request: opts.request,
-      companyTag: opts.tenant.tenantCompanyTag,
+      companyTag: opts.readCompanyTag || opts.tenant.tenantCompanyTag,
       section: "ar",
       mode: "session",
     });
@@ -210,21 +256,33 @@ export async function applyMomReadScope(opts: {
 
 export async function momPreviewForRestrictedRead(opts: {
   request: Request;
-  tenant: SessionTenant;
+  tenant: SessionTenant | null;
   section: MomSection;
   monthKey: string;
   tenantName?: string;
+  readTenantId?: string | null;
+  readCompanyTag?: string | null;
+  tenantScope?: TenantScope | null;
 }): Promise<{ kind: "svg"; svg: string } | { kind: "locked" } | { kind: "pass" }> {
-  const salesmanScope = await salesmanScopeForMomRead(opts.tenant);
+  if (opts.tenantScope && opts.tenantScope.mode === "combined" && opts.tenantScope.tenants.length > 1) {
+    return momScopeIsSalesmanRestricted(opts.tenantScope) ? { kind: "locked" } : { kind: "pass" };
+  }
+  if (!opts.tenant) {
+    return opts.tenantScope && momScopeIsSalesmanRestricted(opts.tenantScope)
+      ? { kind: "locked" }
+      : { kind: "pass" };
+  }
+  const salesmanScope = await salesmanScopeForMomRead(opts.tenant, opts.readTenantId);
   if (!salesmanScopeIsForced(salesmanScope)) return { kind: "pass" };
   if (!momSectionCanRepScope(opts.section) || opts.monthKey !== currentMonthKey()) {
     return { kind: "locked" };
   }
+  const companyTag = opts.readCompanyTag || opts.tenant.tenantCompanyTag;
   try {
     const { loadSectionKpis } = await import("./capture");
     const liveKpis = await loadSectionKpis({
       request: opts.request,
-      companyTag: opts.tenant.tenantCompanyTag,
+      companyTag: companyTag,
       section: "ar",
       mode: "session",
     });
@@ -235,7 +293,7 @@ export async function momPreviewForRestrictedRead(opts: {
         monthKey: opts.monthKey,
         tenantName: tenantUiLabel({
           tenantName: opts.tenantName,
-          tenantCompanyTag: opts.tenant.tenantCompanyTag,
+          tenantCompanyTag: companyTag,
         }),
         kpis: liveKpis,
         captureKind: "auto",

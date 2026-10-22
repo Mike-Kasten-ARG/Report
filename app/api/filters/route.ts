@@ -4,6 +4,7 @@ import { TenantAuthError, getAuthSession } from "../../lib/auth/sessionTenant";
 import { querySalesmanScope, requireApiTenantScope, salesmanUiFromTenantScope, buildSalesmanFilterOptions, withProductExclusions } from "../../lib/tenant-scope";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
+import { loadFiltersCached } from "../../lib/filtersLoad";
 
 export const dynamic = "force-dynamic";
 
@@ -85,61 +86,68 @@ export async function GET(request: Request) {
     // null dates so the SQL `::date IS NULL` short-circuit keeps chrome 200.
     const { startDate, endDate } = filterListWindow(request, parsed);
 
-    const [salesmen, branches, productLines, priceGroups] = await Promise.all([
-      sql`
-        SELECT DISTINCT
-          TRIM(h.tenant_id::text) as tenant_tag,
-          NULLIF(TRIM(h.slsman), '') as value,
-          COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
-        FROM public.nte_invoice_h h
-        WHERE 1=1
-        AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
-        AND ${nteScopeFrag("h", scope)}
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        ORDER BY 1, 2
-      `,
-      sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch
-        FROM public.nte_invoice_h h
-        WHERE 1=1
-        AND ${nteTenantFrag("h", scope)}
-        AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
-        ORDER BY branch
-      `,
-      sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
-        FROM public.nte_invoice_d d
-        WHERE 1=1
-        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteTenantFrag("d", scope)}
-        ORDER BY label
-        LIMIT 400
-      `,
-      sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
-        FROM public.nte_invoice_d d
-        WHERE 1=1
-        AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND ${nteTenantFrag("d", scope)}
-        ORDER BY label
-        LIMIT 400
-      `,
-    ]);
+    const payload = await loadFiltersCached(
+      scope,
+      { startDate: startDate, endDate: endDate },
+      async function () {
+        const [salesmen, branches, productLines, priceGroups] = await Promise.all([
+          sql`
+            SELECT DISTINCT
+              TRIM(h.tenant_id::text) as tenant_tag,
+              NULLIF(TRIM(h.slsman), '') as value,
+              COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as label
+            FROM public.nte_invoice_h h
+            WHERE 1=1
+            AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
+            AND ${nteScopeFrag("h", scope)}
+            AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            ORDER BY 1, 2
+          `,
+          sql`
+            SELECT DISTINCT COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch
+            FROM public.nte_invoice_h h
+            WHERE 1=1
+            AND ${nteTenantFrag("h", scope)}
+            AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
+            ORDER BY branch
+          `,
+          sql`
+            SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown') as label
+            FROM public.nte_invoice_d d
+            WHERE 1=1
+            AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+            AND ${nteTenantFrag("d", scope)}
+            ORDER BY label
+            LIMIT 400
+          `,
+          sql`
+            SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown') as label
+            FROM public.nte_invoice_d d
+            WHERE 1=1
+            AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+            AND ${nteTenantFrag("d", scope)}
+            ORDER BY label
+            LIMIT 400
+          `,
+        ]);
 
-    const salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
-    const ui = salesmanUiFromTenantScope(scope);
-    const payload = {
-      salesmen: salesmanOptions.map(function (opt) {
-        return opt.value;
-      }),
-      salesmanOptions: salesmanOptions,
-      salesmanUserType: ui.salesmanUserType,
-      salesmanReadOnly: ui.salesmanReadOnly,
-      salesmanAssignedCodes: ui.salesmanAssignedCodes,
-      branches: labels(branches, "branch"),
-      productLines: labels(productLines, "label"),
-      priceGroups: labels(priceGroups, "label"),
-    };
+        const salesmanOptions = buildSalesmanFilterOptions(scope, Array.isArray(salesmen) ? salesmen : []);
+        const ui = salesmanUiFromTenantScope(scope);
+        return {
+          salesmen: salesmanOptions.map(function (opt) {
+            return opt.value;
+          }),
+          salesmanOptions: salesmanOptions,
+          salesmanUserType: ui.salesmanUserType,
+          salesmanReadOnly: ui.salesmanReadOnly,
+          salesmanAssignedCodes: ui.salesmanAssignedCodes,
+          branches: labels(branches, "branch"),
+          productLines: labels(productLines, "label"),
+          priceGroups: labels(priceGroups, "label"),
+        };
+      },
+      scoped.productExclusions
+    );
     try {
       return await demoJson(withProductExclusions(payload, scoped.productExclusions));
     } catch (overlayErr: unknown) {

@@ -26,6 +26,7 @@ type BudgetRow = {
   status: string;
   versionKind: GlBudgetVersionKind;
   scope: GlBudgetScope;
+  tenantTag?: string;
   lineCount: number;
   totalAmount: number;
   updatedAt: string | null;
@@ -60,6 +61,7 @@ export default function GlBudgetsPage() {
   const [scope, setScope] = useState<GlBudgetScope>(defaultBudgetPrefs().scope);
   const [saving, setSaving] = useState(false);
   const [insufficientData, setInsufficientData] = useState(false);
+  const [missingBudgetBanner, setMissingBudgetBanner] = useState<string | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
 
   async function reload() {
@@ -69,6 +71,7 @@ export default function GlBudgetsPage() {
     if (!res.ok && !Array.isArray(data.budgets)) throw new Error(data.error || "Failed to load budgets");
     setBudgets(Array.isArray(data.budgets) ? data.budgets : []);
     setInsufficientData(!!data.insufficientData);
+    setMissingBudgetBanner(data.missingBudgetBanner ? String(data.missingBudgetBanner) : null);
     setPrefsReady(data.prefsReady !== false);
     if (data.customer && data.customer.displayLabel) setCustomer(String(data.customer.displayLabel));
     else setCustomer("");
@@ -172,6 +175,15 @@ export default function GlBudgetsPage() {
       {insufficientData ? (
         <div className="mb-4" data-testid="gl-budget-insufficient">
           <UiEmpty>insufficient data</UiEmpty>
+        </div>
+      ) : null}
+      {missingBudgetBanner ? (
+        <div
+          data-testid="gl-budget-missing-tenants"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {missingBudgetBanner}
         </div>
       ) : null}
       {notice ? (
@@ -283,8 +295,8 @@ export default function GlBudgetsPage() {
                       <td className="px-4 py-3 text-white">{budgetVersionLabel(row.versionKind)}</td>
                       <td className="px-4 py-3 text-m-text">
                         {budgetScopeLabel(row.scope || defaultBudgetPrefs().scope, {
-                          companyTag: catalog.companies[0] && catalog.companies[0].tag,
-                          name: companyLabel,
+                          companyTag: row.tenantTag || row.scope.company || (catalog.companies[0] && catalog.companies[0].tag),
+                          name: row.tenantTag ? row.tenantTag.toUpperCase() : companyLabel,
                         })}
                       </td>
                       <td className="px-4 py-3 text-m-text">{row.fiscalYear}</td>

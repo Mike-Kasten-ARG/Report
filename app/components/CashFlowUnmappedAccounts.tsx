@@ -1,5 +1,6 @@
 "use client";
 
+import { combinedChartLabel } from "../lib/combinedChartLabel";
 import { fmtAcct } from "../lib/glFormat";
 
 type UnmappedRow = {
@@ -11,6 +12,7 @@ type UnmappedRow = {
   heuristicRole?: string;
   heuristicSection?: string;
   note?: string;
+  tenant?: string;
 };
 
 function moneyColor(n: number) {
@@ -69,8 +71,10 @@ export default function CashFlowUnmappedAccounts({ rows }: { rows?: UnmappedRow[
               const gl = String(row.glNum || "").trim() || "—";
               const group = String(row.groupCode || "").trim() || "—";
               return (
-                <tr key={(row.glNum || "") + "|" + (row.groupCode || "") + "|" + i} className="border-t border-m-border/40">
-                  <td className="py-2 pr-3 text-white font-medium tabular-nums">{gl}</td>
+                <tr key={(row.tenant || "") + "|" + (row.glNum || "") + "|" + (row.groupCode || "") + "|" + i} className="border-t border-m-border/40">
+                  <td className="py-2 pr-3 text-white font-medium tabular-nums">
+                    {combinedChartLabel(row, gl)}
+                  </td>
                   <td className="py-2 pr-3 text-m-text-muted truncate max-w-[220px]" title={row.glDesc || ""}>
                     {row.glDesc && row.glDesc !== row.glNum ? row.glDesc : "—"}
                   </td>

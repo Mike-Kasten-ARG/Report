@@ -62,10 +62,21 @@ export function statementCalendarAsOf(period: ReportingPeriod | null, query: Rep
   };
 }
 
+let resolveStatementPeriodForTests:
+  | ((request: Request, load: GlLoadScope) => Promise<ResolvedStatementPeriod>)
+  | null = null;
+
+export function setResolveStatementPeriodForTests(
+  reader: ((request: Request, load: GlLoadScope) => Promise<ResolvedStatementPeriod>) | null
+) {
+  resolveStatementPeriodForTests = reader;
+}
+
 export async function resolveStatementPeriod(
   request: Request,
   load: GlLoadScope
 ): Promise<ResolvedStatementPeriod> {
+  if (resolveStatementPeriodForTests) return resolveStatementPeriodForTests(request, load);
   const query = parseStatementPeriodQuery(request);
   const loaded = await loadGlPeriodsForReporting(load, query.fiscalYear);
   const periods = periodsForCombinedView(loaded.periods, load.mode);

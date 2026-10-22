@@ -4,22 +4,37 @@
  */
 
 import { buildCashFlowStatement } from "../glCashFlow";
+import { fanOutCashFlowStatements, presentCombinedCashFlow } from "../glCashFlowCombined";
 import { loadGlPeriods, periodsForCombinedView, type GlPeriod } from "../glLib";
 import type { GlLoadScope } from "../glScope";
 import { buildStatement, emptyMapping, periodYear, type StatementMapping } from "../glStatement";
 import { applyCashFlowLayout, type StatementLayoutDefinition, type StatementLayoutKind } from "../glStatementLayout";
+import { resolveCombinedStatementLayout } from "../glStatementLayoutCombined";
 import { loadActiveStatementLayout } from "../glStatement/store";
 import { CASH_FLOW_REPORT_COLUMNS, FINANCIAL_REPORT_COLUMNS, cashFlowToReport, packageHeadlines, statementToReport } from "./columns";
 import { parseStatementScope, resolveStatementScope } from "../glStatementScope";
 import { catalogReportingPeriods, consolidatedReportScope, resolveReportingPeriod } from "./period";
 import type { FinancialReportingPackage, FinancialReportScope, ReportingPeriod, ReportingPeriodQuery } from "./types";
 
-async function loadMapping(tenantId: string | null | undefined, kind: StatementLayoutKind): Promise<{
+async function loadMapping(
+  load: GlLoadScope,
+  tenantId: string | null | undefined,
+  kind: StatementLayoutKind
+): Promise<{
   mapping: StatementMapping;
   layoutName: string;
   savedLayout: boolean;
   layout?: StatementLayoutDefinition;
 }> {
+  if (load.mode === "combined" && load.tenantIds.length > 1) {
+    const merged = await resolveCombinedStatementLayout({ tenantIds: load.tenantIds, kind: kind });
+    return {
+      mapping: merged.mapping,
+      layoutName: merged.layoutName,
+      savedLayout: merged.saved,
+      layout: merged.layout,
+    };
+  }
   if (!tenantId) return { mapping: emptyMapping(), layoutName: "", savedLayout: false };
   try {
     const saved = await loadActiveStatementLayout(tenantId, kind);
@@ -110,9 +125,9 @@ export async function loadFinancialReportingPackage(opts: {
     kind: scoped.scope.kind,
     branch: scoped.scope.branch || "",
   };
-  const plMap = await loadMapping(opts.tenantId, "pl");
-  const bsMap = await loadMapping(opts.tenantId, "bs");
-  const cfMap = await loadMapping(opts.tenantId, "cf");
+  const plMap = await loadMapping(opts.load, opts.tenantId, "pl");
+  const bsMap = await loadMapping(opts.load, opts.tenantId, "bs");
+  const cfMap = await loadMapping(opts.load, opts.tenantId, "cf");
 
   const plBuilt = buildStatement({
     kind: "pl",
@@ -137,9 +152,40 @@ export async function loadFinancialReportingPackage(opts: {
     scope: scoped.scope,
   });
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
-  let cfBuilt = buildCashFlowStatement(scoped.periods, period.calendarYear, period.calendarMonth);
-  if (cfBuilt && cfMap.layout) {
-    cfBuilt = applyCashFlowLayout(cfBuilt, cfMap.layout);
+  let cfBuilt = null;
+  if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1) {
+    const fan = await fanOutCashFlowStatements({
+      load: opts.load,
+      queryFiscalYear: opts.query.fiscalYear,
+      layout: cfMap.layout || null,
+      loadSlice: async function (slice) {
+        const loadedOne = await loadGlPeriodsForReporting(slice, opts.query.fiscalYear);
+        const catalog = catalogReportingPeriods(loadedOne.periods);
+        const onePeriod = resolveReportingPeriod(catalog, opts.query, { periods: loadedOne.periods });
+        const onePeriods = onePeriod
+          ? await periodsForResolved(slice, loadedOne, onePeriod)
+          : loadedOne.periods;
+        return {
+          periods: resolveStatementScope(parseStatementScope(scope.branch), onePeriods).periods,
+          year: onePeriod ? onePeriod.calendarYear : period.calendarYear,
+          month: onePeriod ? onePeriod.calendarMonth : period.calendarMonth,
+          fiscalYear: onePeriod ? onePeriod.fiscalYear : opts.query.fiscalYear,
+        };
+      },
+    });
+    cfBuilt = fan.parts.length
+      ? presentCombinedCashFlow(fan.parts, {
+          partialBanner: fan.partialBanner,
+          monthAlignBanner: fan.monthAlignBanner,
+          missingTenants: fan.missingTenants,
+          failedTenants: fan.failedTenants,
+        })
+      : null;
+  } else {
+    cfBuilt = buildCashFlowStatement(scoped.periods, period.calendarYear, period.calendarMonth);
+    if (cfBuilt && cfMap.layout) {
+      cfBuilt = applyCashFlowLayout(cfBuilt, cfMap.layout);
+    }
   }
 
   const pl = statementToReport(plBuilt, period);

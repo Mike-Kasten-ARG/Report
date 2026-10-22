@@ -122,9 +122,14 @@ test("MoM GET snapshots apply the same salesman lock as AR Open", function () {
   const post = route.slice(route.indexOf("export async function POST"));
   const scope = readSrc("app/lib/mom/scope.ts");
   assert.match(get, /applyMomReadScope/);
+  assert.match(get, /readTenantId/);
   assert.match(scope, /querySalesmanScope/);
   assert.match(scope, /salesmanScopeForMomRead/);
+  assert.match(scope, /readTenantId \|\| tenant\.tenantId/);
+  assert.match(scope, /momScopeIsSalesmanRestricted/);
   assert.match(post, /salesmanScopeIsForced/);
+  assert.match(post, /salesmanScopeForMomRead\(tenant, read\.id\)/);
+  assert.match(post, /pickOneTenantResponseBody/);
   assert.match(post, /MOM_CAPTURE_FORBIDDEN/);
   assert.match(post, /status: 403/);
   assert.match(post, /dashboardPayload\(/);
