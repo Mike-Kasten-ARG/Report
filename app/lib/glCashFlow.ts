@@ -456,6 +456,40 @@ export function looksLikeInformCashAccount(
   );
 }
 
+function normalizeInformDesc(glDesc?: string | null) {
+  return String(glDesc || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Inform parks dep/amort expense on GAE/OE and accum contra on FIXASTS/OTHASTS.
+ * Group map then hides the add-back and dumps the write-down into investing.
+ */
+export function looksLikeInformDepreciation(glDesc?: string | null): boolean {
+  const desc = normalizeInformDesc(glDesc);
+  if (!desc) return false;
+  if (/income|discount/.test(desc)) return false;
+  return (
+    /accumulat(?:ed)?\s+(?:deprec|amort)/.test(desc) ||
+    /\bless accumulat/.test(desc) ||
+    /\bdepreciation expense\b/.test(desc) ||
+    /\bamortization expense\b/.test(desc)
+  );
+}
+
+/**
+ * Inform parks cash dividends on SE (same group as RE). Skipping the whole
+ * group hides the YTD payout — CPG 35800000 is $200,000 in FY26 P9 and P12.
+ */
+export function looksLikeInformDividendOrDraw(glDesc?: string | null): boolean {
+  const desc = normalizeInformDesc(glDesc);
+  if (!desc) return false;
+  if (/income|rev/.test(desc)) return false;
+  return /\bdividends?\b/.test(desc) || /\bdistributions?\b/.test(desc) || /\bowner draws?\b/.test(desc);
+}
+
 export function cashFlowRole(
   groupCode: string,
   statement: string,
@@ -471,6 +505,18 @@ export function cashFlowRole(
     (!mapped || mapped === "op_asset" || mapped === "other")
   ) {
     return "cash";
+  }
+  if (
+    looksLikeInformDepreciation(glDesc) &&
+    (!mapped || mapped === "income" || mapped === "invest" || mapped === "op_asset" || mapped === "other")
+  ) {
+    return "depreciation";
+  }
+  if (
+    looksLikeInformDividendOrDraw(glDesc) &&
+    (!mapped || mapped === "equity_skip" || mapped === "finance" || mapped === "other")
+  ) {
+    return "finance";
   }
   if (mapped) return mapped;
 
@@ -773,7 +819,7 @@ function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
     if (!byKey[key]) byKey[key] = emptySnap(key);
     const snap = byKey[key];
     const role = cashFlowRole(row.groupCode, row.statement, groupMap, row.glNum, row.glDesc);
-    const side = naturalBalance(row.groupCode, row.statement);
+    const side = looksLikeInformDividendOrDraw(row.glDesc) ? "debit" : naturalBalance(row.groupCode, row.statement);
     const sheet = sheetForRole(role, row.groupCode, row.statement);
     if (role === "cash" && sheet === "BS") snap.cash += row.endBal;
     const akey = accountKey(row.glNum, row.groupCode);
@@ -985,6 +1031,7 @@ function statementForWindow(
   const skippedClosing: CfTrust["skippedClosing"] = [];
   const unmappedGroups: CfTrust["unmappedGroups"] = [];
   let classifiedGroupCount = 0;
+  let skippedBsDep = false;
 
   for (let i = 0; i < allKeys.length; i++) {
     const key = allKeys[i];
@@ -992,7 +1039,8 @@ function statementForWindow(
     const beginA = beginAccounts[key];
     const sample = endA || beginA;
     if (!sample || sample.statement === "IS") continue;
-    const beginBal = beginA ? beginA.endBal : 0;
+    const ytdEquityContra = looksLikeInformDividendOrDraw(sample.glDesc);
+    const beginBal = ytdEquityContra ? 0 : beginA ? beginA.endBal : 0;
     const endBal = endA ? endA.endBal : 0;
     const delta = endBal - beginBal;
     const impact = cashImpact(sample.side, delta);
@@ -1009,7 +1057,10 @@ function statementForWindow(
     }
 
     if (sample.role === "depreciation") {
-      if (depSource === "pl") continue;
+      if (depSource === "pl") {
+        skippedBsDep = true;
+        continue;
+      }
       depreciation += impact;
       depSource = "bs";
       const line = ensure(lineMeta("depreciation", classifyGroup(sample.groupCode), sample.groupCode));
@@ -1044,7 +1095,7 @@ function statementForWindow(
     }
   }
 
-  if (depSource === "pl" && lines.ppe && Math.abs(depreciation) >= 0.5) {
+  if (depSource === "pl" && lines.ppe && !skippedBsDep && Math.abs(depreciation) >= 0.5) {
     lines.ppe.amount -= depreciation;
     addGroupDetail(lines.ppe, "_noncash_dep", "Depreciation reversed from net PPE", -depreciation);
   }

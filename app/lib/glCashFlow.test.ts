@@ -9,6 +9,8 @@ import {
   isIncomeSummary,
   isPrepaid,
   looksLikeInformCashAccount,
+  looksLikeInformDepreciation,
+  looksLikeInformDividendOrDraw,
 } from "./glCashFlow";
 import {
   classifyGroup,
@@ -630,4 +632,67 @@ test("cash-flow Ops/Inv/Fin and NI respect the as-of month when monthly BS and I
   assert.equal(year.beginCash, 100);
   assert.equal(round2(sept.beginCash + sept.netChange), sept.endCash);
   assert.equal(round2(year.beginCash + year.netChange), year.endCash);
+});
+
+test("Inform OE/GAE depreciation expense is an operating add-back, not investing", function () {
+  assert.equal(looksLikeInformDepreciation("DEPRECIATION EXPENSE"), true);
+  assert.equal(looksLikeInformDepreciation("LESS ACCUMULATED DEPRECIATION"), true);
+  assert.equal(looksLikeInformDepreciation("LESS ACCUMULATED AMORTIZATION"), true);
+  assert.equal(looksLikeInformDepreciation("Amortization Expense"), true);
+  assert.equal(looksLikeInformDepreciation("ACCOUNTS RECEIVABLE-TRADE"), false);
+  assert.equal(cashFlowRole("OE", "IS", null, "62200000", "DEPRECIATION EXPENSE"), "depreciation");
+  assert.equal(cashFlowRole("FIXASTS", "BS", null, "22000000", "LESS ACCUMULATED DEPRECIATION"), "depreciation");
+  assert.equal(cashFlowRole("OTHASTS", "BS", null, "24900000", "LESS ACCUMULATED AMORTIZATION"), "depreciation");
+
+  const periods = [
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 1000, glDesc: "CASH IN BANK" }),
+    period({ glNum: "21600000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 49129, glDesc: "VEHICLES" }),
+    period({ glNum: "22000000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: -169996, glDesc: "LESS ACCUMULATED DEPRECIATION" }),
+    period({ glNum: "24900000", groupCode: "OTHASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: -663743, glDesc: "LESS ACCUMULATED AMORTIZATION" }),
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 1000, glDesc: "CASH IN BANK" }),
+    period({ glNum: "21600000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 49129, glDesc: "VEHICLES" }),
+    period({ glNum: "22000000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: -173005.9, glDesc: "LESS ACCUMULATED DEPRECIATION" }),
+    period({ glNum: "24900000", groupCode: "OTHASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: -681682, glDesc: "LESS ACCUMULATED AMORTIZATION" }),
+    period({ glNum: "62200000", groupCode: "OE", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 20948.9, glDesc: "DEPRECIATION EXPENSE" }),
+  ];
+  const stmt = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(stmt);
+  assert.equal(stmt.depreciation, 20948.9);
+  assert.equal(stmt.netIncome, -20948.9);
+  const dep = lineById(stmt, "dep");
+  assert.ok(dep);
+  assert.equal(dep.amount, 20948.9);
+  assert.equal(stmt.investing, 0);
+  assert.equal(stmt.operating, 0);
+  const roll = cashFlowCashRecon(stmt.beginCash, stmt.operating, stmt.investing, stmt.financing, stmt.endCash);
+  assert.equal(roll.ties, true);
+  assert.equal(stmt.ties, true);
+});
+
+test("Inform SE dividends are YTD financing, not a skipped $200k residual", function () {
+  assert.equal(looksLikeInformDividendOrDraw("DIVIDENDS"), true);
+  assert.equal(looksLikeInformDividendOrDraw("DIVIDEND INCOME"), false);
+  assert.equal(cashFlowRole("SE", "BS", null, "35800000", "DIVIDENDS"), "finance");
+  assert.equal(cashFlowRole("SE", "BS", null, "35600000", "RETAINED EARNINGS"), "equity_skip");
+
+  const periods = [
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 2620501.75, glDesc: "CASH in Bank" }),
+    period({ glNum: "35600000", groupCode: "SE", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: -4003138.42, glDesc: "RETAINED EARNINGS" }),
+    period({ glNum: "35800000", groupCode: "SE", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 150000, glDesc: "DIVIDENDS" }),
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-09-30", endBal: 2420501.75, glDesc: "CASH in Bank", period: 9 }),
+    period({ glNum: "35600000", groupCode: "SE", statement: "BS", fiscalYear: "26", endDate: "2026-09-30", endBal: -4685790.39, glDesc: "RETAINED EARNINGS", period: 9 }),
+    period({ glNum: "35800000", groupCode: "SE", statement: "BS", fiscalYear: "26", endDate: "2026-09-30", endBal: 200000, glDesc: "DIVIDENDS", period: 9 }),
+    period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 2420501.75, glDesc: "CASH in Bank" }),
+    period({ glNum: "35600000", groupCode: "SE", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: -4685790.39, glDesc: "RETAINED EARNINGS" }),
+    period({ glNum: "35800000", groupCode: "SE", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 200000, glDesc: "DIVIDENDS" }),
+  ];
+  const sept = buildCashFlowStatement(periods, 2026, 9);
+  const year = buildCashFlowStatement(periods, 2026, 12);
+  assert.ok(sept && year);
+  assert.equal(sept.financing, -200000);
+  assert.equal(year.financing, -200000);
+  const septRoll = cashFlowCashRecon(sept.beginCash, sept.operating, sept.investing, sept.financing, sept.endCash);
+  const yearRoll = cashFlowCashRecon(year.beginCash, year.operating, year.investing, year.financing, year.endCash);
+  assert.equal(septRoll.ties, true);
+  assert.equal(yearRoll.ties, true);
 });

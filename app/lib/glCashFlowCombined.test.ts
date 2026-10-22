@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCashFlowStatement } from "./glCashFlow";
+import { buildCashFlowStatement, cashFlowCashRecon } from "./glCashFlow";
 import {
   cashFlowMonthAlignBanner,
   cashFlowPartialBanner,
@@ -96,6 +96,52 @@ test("combined cash flow begin/end cash equals the sum of singles and is not $0"
   assert.ok(merged.endCash !== 0);
   assert.equal(merged.beginCash, 170);
   assert.equal(merged.endCash, 235);
+});
+
+test("combined CPG dividends + BF depreciation still tie begin + O/I/F = end", function () {
+  const cpg = buildCashFlowStatement(
+    [
+      period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 1000, glDesc: "CASH in Bank" }),
+      period({ glNum: "35800000", groupCode: "SE", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 150, glDesc: "DIVIDENDS" }),
+      period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 800, glDesc: "CASH in Bank" }),
+      period({ glNum: "35800000", groupCode: "SE", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 200, glDesc: "DIVIDENDS" }),
+    ],
+    2026,
+    12
+  )!;
+  const bf = buildCashFlowStatement(
+    [
+      period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: 500, glDesc: "CASH IN BANK" }),
+      period({ glNum: "22000000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "25", endDate: "2025-12-31", endBal: -100, glDesc: "LESS ACCUMULATED DEPRECIATION" }),
+      period({ glNum: "10400000", groupCode: "CURASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: 500, glDesc: "CASH IN BANK" }),
+      period({ glNum: "22000000", groupCode: "FIXASTS", statement: "BS", fiscalYear: "26", endDate: "2026-12-31", endBal: -120, glDesc: "LESS ACCUMULATED DEPRECIATION" }),
+      period({ glNum: "62200000", groupCode: "OE", statement: "IS", fiscalYear: "26", endDate: "2026-12-31", amount: 20, glDesc: "DEPRECIATION EXPENSE" }),
+    ],
+    2026,
+    12
+  )!;
+  assert.equal(cpg.financing, -200);
+  assert.equal(bf.depreciation, 20);
+  assert.equal(bf.investing, 0);
+  const cpgRoll = cashFlowCashRecon(cpg.beginCash, cpg.operating, cpg.investing, cpg.financing, cpg.endCash);
+  const bfRoll = cashFlowCashRecon(bf.beginCash, bf.operating, bf.investing, bf.financing, bf.endCash);
+  assert.equal(cpgRoll.ties, true);
+  assert.equal(bfRoll.ties, true);
+  const merged = mergeCashFlowStatements([
+    { tag: "cpg", statement: cpg },
+    { tag: "bf", statement: bf },
+  ]);
+  const combinedRoll = cashFlowCashRecon(
+    merged.beginCash,
+    merged.operating,
+    merged.investing,
+    merged.financing,
+    merged.endCash
+  );
+  assert.equal(combinedRoll.ties, true);
+  assert.equal(merged.beginCash, 1500);
+  assert.equal(merged.endCash, 1300);
+  assert.equal(merged.financing, -200);
 });
 
 test("combined cash flow does not attach the CoA align banner when fan-out data is valid", function () {
