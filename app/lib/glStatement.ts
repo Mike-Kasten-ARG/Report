@@ -27,6 +27,7 @@ import { latestActualsFiscalPeriod } from "./glAsOf";
 import {
   fiscalYearNum,
   isGlCatchAllGroup,
+  monthLabel,
   naturalBalance,
   type GlPeriod,
 } from "./glLib";
@@ -553,6 +554,17 @@ function uniqueYears(periods: GlPeriod[]) {
   return years;
 }
 
+function toDateAsOfLabel(year: number, period: number, periods: GlPeriod[]) {
+  for (let i = 0; i < periods.length; i++) {
+    const row = periods[i];
+    if (periodYear(row) !== year || row.period !== period || !row.endDate) continue;
+    const named = monthLabel(row.endDate);
+    if (named) return named + " (to date)";
+  }
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return (months[period - 1] || "P" + String(period).padStart(2, "0")) + " " + year + " (to date)";
+}
+
 export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
   const years = uniqueYears(periods);
   let latestY = 0;
@@ -567,9 +579,7 @@ export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, m
     explicit: explicit,
     availableYears: years.length ? years : asYear ? [asYear] : [],
     availablePeriods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-    label: explicit
-      ? "FY " + asYear + " " + periodBit
-      : "FY " + asYear + " " + periodBit + " · last period with activity",
+    label: explicit ? "FY " + asYear + " " + periodBit : toDateAsOfLabel(asYear, asPeriod, periods),
   };
 }
 

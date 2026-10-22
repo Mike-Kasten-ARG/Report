@@ -391,6 +391,7 @@ test("current month defaults to the last period with P&L activity, not an empty 
   const auto = resolveStatementAsOf(periods, 2026, null);
   assert.equal(auto.period, 8);
   assert.equal(auto.explicit, false);
+  assert.equal(auto.label, "Aug 2026 (to date)");
   const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: null });
   const sales = built.lines.find(function (row) {
     return row.id === "sales-product";

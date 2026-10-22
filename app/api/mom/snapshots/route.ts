@@ -8,6 +8,7 @@ import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
 import { listMomSnapshots } from "../../../lib/mom/store";
 import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from "../../../lib/mom/types";
 import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
+import { PICK_ONE_TENANT_STATUS, pickOneTenantResponseBody } from "../../../lib/tenantScopeConstants";
 import { requireApiTenantScope, requireSingleTenantScope, type TenantScope } from "../../../lib/tenant-scope";
 
 function momScopeIsSalesmanRestricted(scope: TenantScope): boolean {
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
     const single = requireSingleTenantScope(scoped.scope);
     if (!single.ok) return single.response;
     const tenant = scoped.tenant;
-    if (!tenant) return NextResponse.json({ error: "Pick one tenant" }, { status: 400 });
+    if (!tenant) return NextResponse.json(pickOneTenantResponseBody(), { status: PICK_ONE_TENANT_STATUS });
     let section = parseSection(request);
     if (!section) {
       const body = await request.json().catch(function () {
