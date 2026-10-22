@@ -586,7 +586,7 @@ export function cashFlowRole(
   return "other";
 }
 
-function lineMeta(role: CfRole, kind: string, code: string): {
+function lineMeta(role: CfRole, kind: string, code: string, glDesc?: string | null): {
   id: string;
   section: CfSection["id"];
   label: string;
@@ -702,8 +702,14 @@ function lineMeta(role: CfRole, kind: string, code: string): {
     if (kind === "np") {
       return { id: "np", section: "financing", label: "Notes & debt", hint: "Borrowing provides cash; paydown uses cash", kind: "financing" };
     }
-    if (kind === "distrib") {
-      return { id: "distrib", section: "financing", label: "Owner distributions", hint: "Cash taken out of the company", kind: "financing" };
+    if (kind === "distrib" || looksLikeInformDividendOrDraw(glDesc) || looksLikeInformDividendOrDraw(code)) {
+      return {
+        id: "distrib",
+        section: "financing",
+        label: "Owner distributions / dividends",
+        hint: "Cash taken out of the company",
+        kind: "financing",
+      };
     }
     if (kind === "owndrw") {
       return { id: "owndrw", section: "financing", label: "Owner draws", hint: "Owner withdrawals", kind: "financing" };
@@ -819,7 +825,7 @@ function buildSnaps(periods: GlPeriod[], groupMap?: CashFlowGroupMap | null) {
     if (!byKey[key]) byKey[key] = emptySnap(key);
     const snap = byKey[key];
     const role = cashFlowRole(row.groupCode, row.statement, groupMap, row.glNum, row.glDesc);
-    const side = looksLikeInformDividendOrDraw(row.glDesc) ? "debit" : naturalBalance(row.groupCode, row.statement);
+    const side = naturalBalance(row.groupCode, row.statement);
     const sheet = sheetForRole(role, row.groupCode, row.statement);
     if (role === "cash" && sheet === "BS") snap.cash += row.endBal;
     const akey = accountKey(row.glNum, row.groupCode);
@@ -1043,7 +1049,10 @@ function statementForWindow(
     const beginBal = ytdEquityContra ? 0 : beginA ? beginA.endBal : 0;
     const endBal = endA ? endA.endBal : 0;
     const delta = endBal - beginBal;
-    const impact = cashImpact(sample.side, delta);
+    // Inform stores dividend declarations as a debit on credit-normal SE.
+    // presentAmount flips that to a negative presented balance; forcing debit
+    // side then flipped it again into a fake inflow on contributed equity.
+    const impact = ytdEquityContra ? -Math.abs(endBal) : cashImpact(sample.side, delta);
     if (!impact && !beginBal && !endBal) continue;
     rememberUnmapped(sample, impact);
 
@@ -1073,7 +1082,7 @@ function statementForWindow(
       continue;
     }
 
-    const meta = lineMeta(sample.role, classifyGroup(sample.groupCode), sample.groupCode);
+    const meta = lineMeta(sample.role, classifyGroup(sample.groupCode), sample.groupCode, sample.glDesc);
     const line = ensure(meta);
     line.amount += impact;
     line.begin += beginBal;
@@ -1722,6 +1731,9 @@ export function buildCashFlowStatement(
 
   const current = statementForWindow(snaps, resolvedYear, throughKey, beginKey);
   if (!current) return null;
+  if (month == null && current.asOfLabel && !/\(to date\)/i.test(current.asOfLabel)) {
+    current.asOfLabel = current.asOfLabel + " (to date)";
+  }
 
   const throughMonth = monthOfKey(throughKey);
   const priorYear = resolvedYear - 1;

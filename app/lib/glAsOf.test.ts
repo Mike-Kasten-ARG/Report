@@ -267,6 +267,8 @@ test("as-of 2026-09 with today 2026-10 treats Oct–Dec as Budget / Future and k
   const cash = buildCashFlowStatement(rows, 2026, null);
   assert.ok(cash);
   assert.equal(cash.asOf, "2026-09");
+  assert.equal(cash.asOfLabel, "Sep 2026 (to date)");
+  assert.match(cash.comparisons.legend, /YTD through Sep 2026 \(to date\)/);
   assert.equal(
     (cash.monthly || []).some(function (row: { key: string }) {
       return row.key > "2026-09";
