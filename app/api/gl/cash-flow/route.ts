@@ -19,6 +19,10 @@ export async function GET(request: Request) {
     const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const combined = scoped.load.mode === "combined" && scoped.load.tenantIds.length > 1;
+    const query = parseStatementPeriodQuery(request);
+    const requestedMonth =
+      (query.fiscalPeriod != null && query.fiscalPeriod >= 1 && query.fiscalPeriod <= 12) ||
+      !!(query.calendarKey || query.periodKey);
     let layoutName = "Ask Mike Cash Flow";
     let savedLayout = false;
     let layoutSource: "default" | "union" | "saved" = "default";
@@ -48,7 +52,6 @@ export async function GET(request: Request) {
     }
 
     if (combined) {
-      const query = parseStatementPeriodQuery(request);
       const fan = await fanOutCashFlowStatements({
         load: scoped.load,
         queryFiscalYear: query.fiscalYear,
@@ -59,7 +62,7 @@ export async function GET(request: Request) {
           return {
             periods: one.periods,
             year: calendar.year || (one.catalog[0] && one.catalog[0].calendarYear) || null,
-            month: calendar.month,
+            month: requestedMonth ? calendar.month : null,
             fiscalYear: one.period ? one.period.fiscalYear : query.fiscalYear,
           };
         },
@@ -95,7 +98,7 @@ export async function GET(request: Request) {
     const resolved = await resolveStatementPeriodForScope(request, scoped.load);
     const calendar = statementCalendarAsOf(resolved.period, resolved.query);
     const year = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
-    const statement = year ? buildCashFlowStatement(resolved.periods, year, calendar.month) : null;
+    const statement = year ? buildCashFlowStatement(resolved.periods, year, requestedMonth ? calendar.month : null) : null;
     if (!statement) {
       return NextResponse.json({ error: "No GL periods available for a cash flow statement." }, { status: 404 });
     }

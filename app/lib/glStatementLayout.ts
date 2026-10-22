@@ -86,7 +86,7 @@ export function defaultCfLayout(): StatementLayoutDefinition {
       line("invest_other", "Other investing", "investing"),
       line("financing-h", "Cash from financing", "financing", "header"),
       line("np", "Notes & debt", "financing"),
-      line("distrib", "Owner distributions", "financing"),
+      line("distrib", "Owner distributions / dividends", "financing"),
       line("owndrw", "Owner draws", "financing"),
       line("opbaleq", "Opening / contributed equity", "financing"),
       line("stdebt", "Short-term debt", "financing"),

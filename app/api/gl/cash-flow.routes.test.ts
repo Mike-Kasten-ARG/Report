@@ -162,6 +162,31 @@ function priorYearOnlyBooks() {
   ];
 }
 
+test("cash-flow GET without a month returns a to-date as-of label", async function () {
+  installReaders([CPG]);
+  installPeriodHook();
+  setSessionAuthForTests(async function () {
+    return { user: session({ tenantSelection: "cpg", allowedTenantIds: [CPG_ID] }) };
+  });
+  const route = await import("./cash-flow/route");
+  const singleRes = await route.GET(req("/api/gl/cash-flow", "year=2026&tenant=cpg"));
+  assert.equal(singleRes.status, 200);
+  const single = await singleRes.json();
+  assert.match(String(single.asOfLabel || ""), /\(to date\)/);
+  assert.match(String((single.comparisons && single.comparisons.legend) || ""), /\(to date\)/);
+
+  installReaders([CPG, BF]);
+  setSessionAuthForTests(async function () {
+    return { user: session() };
+  });
+  const combinedRes = await route.GET(req("/api/gl/cash-flow", "year=2026"));
+  assert.equal(combinedRes.status, 200);
+  const combined = await combinedRes.json();
+  assert.equal(combined.combined, true);
+  assert.match(String(combined.asOfLabel || ""), /\(to date\)/);
+  assert.match(String((combined.comparisons && combined.comparisons.legend) || ""), /\(to date\)/);
+});
+
 test("combined cash-flow GET begin/end cash equals the sum of CPG and BF singles", async function () {
   installReaders();
   installPeriodHook();
