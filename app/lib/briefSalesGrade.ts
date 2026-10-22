@@ -42,7 +42,14 @@ export function salesGradeFromBriefWindows(
   const ytd = Number(input && input.ytd) || 0;
   const lytd = finiteNumberOrNull(input && input.lytd);
   if (lytd == null) {
-    return { score: null as number | null, letter: "—", label: "Unscored vs last year", usableWeight: 0 };
+    return {
+      score: null as number | null,
+      letter: "—",
+      label: "Unscored vs last year",
+      usableWeight: 0,
+      partial: false,
+      scopeNote: "",
+    };
   }
   const ytdGp = finiteNumberOrNull(input && input.ytdGp);
   const lytdGp = finiteNumberOrNull(input && input.lytdGp);
@@ -100,7 +107,14 @@ export function salesGradeFromBriefWindows(
       );
   const score = built.usableWeight > 0 ? built.score : null;
   const grade = salesLetterGrade(score);
-  return { score: score, letter: grade.letter, label: grade.label, usableWeight: built.usableWeight };
+  return {
+    score: score,
+    letter: grade.letter,
+    label: grade.label,
+    usableWeight: built.usableWeight,
+    partial: true,
+    scopeNote: "Sales and GP only. The Sales Scorecard also scores customers and average invoice.",
+  };
 }
 
 const SALES_EXCEPTION_IDS: Record<string, boolean> = {
@@ -131,6 +145,8 @@ export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeig
   merged.gradeLetter = graded.letter;
   merged.gradeScore = graded.score;
   merged.gradeLabel = graded.label;
+  merged.gradePartial = graded.partial === true;
+  merged.gradeScopeNote = graded.scopeNote || "";
   // Always derive from the merged windows. A leftover Number(null)===0 would
   // print "0.0% ahead of LYTD" while the KPI cards show +10%.
   merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);

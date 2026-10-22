@@ -1,13 +1,14 @@
 // @ts-nocheck
 import { GET as getSalesScorecard } from "../../api/sales-scorecard/route";
 import { GET as getKpis } from "../../api/kpis/route";
-import { GET as getTopCustomers } from "../../api/top-customers/route";
 import { GET as getInvoiceMargin } from "../../api/invoice/margin/route";
 import { GET as getOpenOrders } from "../../api/open-orders/route";
 import { GET as getQuotes } from "../../api/quotes/route";
 import { GET as getArOpen } from "../../api/ar/open/route";
 import { GET as getFilters } from "../../api/filters/route";
 import { dashHref } from "../dashHref";
+import { getSql, parseYearMonth } from "../db";
+import { ytdLytdWindow } from "../years";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { isDemoSalesmanDisplayName, resolveInformSalesman } from "../demo/overlay";
@@ -45,6 +46,61 @@ export type Salesman360LoadOpts = Mikes360Filters & {
   mode?: Mikes360LoadMode;
   scope?: SalesmanScope | null;
 };
+
+/** Header merchandise in the calendar YTD window, same grain as the salesman YTD KPI. */
+async function loadSalesmanYtdCustomers(opts: {
+  request: Request;
+  companyTag: string | null;
+  salesman: string;
+  branch: string;
+  salesmanScope?: SalesmanScope | null;
+}) {
+  const sql = getSql();
+  const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
+  const ytd = ytdLytdWindow(parsed.year, parsed.month);
+  const salesman = opts.salesman;
+  const branchRaw = String(opts.branch || parsed.branch || "").trim();
+  const branch = !branchRaw || branchRaw.toLowerCase() === "all" ? "" : branchRaw;
+  const companyTag = opts.companyTag;
+  const ytdStart = ytd.ytdStart;
+  const ytdEnd = ytd.ytdEnd;
+  const lytdStart = ytd.lytdStart;
+  const lytdEnd = ytd.lytdEnd;
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as lytd,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
+      AND LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)
+      AND (${branch}::text IS NULL OR ${branch} = '' OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    GROUP BY 1
+    HAVING COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) <> 0
+    ORDER BY sales DESC NULLS LAST
+    LIMIT 8
+  `;
+  const customers: { cust: string; name: string; sales: number; gp: number; gpPct: number | null; growthPct: number | null }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const sales = num(rows[i].sales);
+    const lytd = num(rows[i].lytd);
+    const gp = num(rows[i].gp);
+    customers.push({
+      cust: text(rows[i].cust),
+      name: text(rows[i].name) || text(rows[i].cust),
+      sales: sales,
+      gp: gp,
+      gpPct: sales > 0 ? Math.round((gp / sales) * 1000) / 10 : null,
+      growthPct: lytd > 0 ? Math.round(((sales - lytd) / lytd) * 1000) / 10 : null,
+    });
+  }
+  return customers;
+}
 
 function metricNum(metrics: any, id: string, key: string) {
   const row = metrics && metrics[id];
@@ -160,7 +216,23 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   const sliceCalls = function () {
     return Promise.all([
       callGet(getKpis, opts.request, "/api/kpis", filters),
-      callGet(getTopCustomers, opts.request, "/api/top-customers", filters, { limit: "10" }),
+      loadSalesmanYtdCustomers({
+        request: opts.request,
+        companyTag: opts.companyTag,
+        salesman: filters.salesman,
+        branch: filters.branch || "",
+        salesmanScope: opts.scope,
+      })
+        .then(function (customers) {
+          return { ok: true as const, error: "", data: { vsLabel: "YTD", customers: customers } };
+        })
+        .catch(function (e: any) {
+          return {
+            ok: false as const,
+            error: e && e.message ? String(e.message) : "YTD customers failed",
+            data: null,
+          };
+        }),
       callGet(getInvoiceMargin, opts.request, "/api/invoice/margin", filters),
       callGet(getOpenOrders, opts.request, "/api/open-orders", filters),
       callGet(getQuotes, opts.request, "/api/quotes", filters),

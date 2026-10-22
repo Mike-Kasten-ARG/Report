@@ -82,11 +82,28 @@ function vendorSql(schema) {
   return "'Unknown'";
 }
 
-/** Match a vendor number or a vendor name. 360 passes the invoice vendor key; Purchasing displays the name. */
-function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIndex: number) {
+/**
+ * Match a vendor number, the PO/receipt name, or the invoice name behind a vendor key.
+ * Vendor 360 passes PRIMARY.VENDOR ("EATON"); purchasing shows MAIN.VNAME ("EATON CORPORATION").
+ * Same tenant only — the invoice name must equal the PO/receipt name.
+ */
+function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIndex: number, rowAlias: string) {
   const parts: string[] = [];
   if (nameExpr) parts.push("LOWER(" + sqlText(nameExpr, "") + ") = LOWER($" + paramIndex + ")");
   if (numExpr) parts.push("LOWER(" + sqlText(numExpr, "") + ") = LOWER($" + paramIndex + ")");
+  if (nameExpr && rowAlias) {
+    parts.push(
+      "EXISTS (SELECT 1 FROM public.nte_invoice_d iv WHERE TRIM(iv.tenant_id::text) = TRIM(" +
+        rowAlias +
+        ".tenant_id::text) AND (LOWER(TRIM(iv.\"PRIMARY.VENDOR\")) = LOWER($" +
+        paramIndex +
+        ") OR LOWER(TRIM(iv.\"MAIN.VNAME\")) = LOWER($" +
+        paramIndex +
+        ")) AND LOWER(TRIM(iv.\"MAIN.VNAME\")) = LOWER(" +
+        sqlText(nameExpr, "") +
+        "))"
+    );
+  }
   if (!parts.length) return "FALSE";
   return "(" + parts.join(" OR ") + ")";
 }
@@ -114,7 +131,7 @@ function headerFilters(schema, q, startParam: number) {
     n += 1;
   }
   if (q.vendor && (schema.h.vendor || schema.h.vendorNum)) {
-    parts.push(vendorMatchSql(hIdent(schema, "vendor"), hIdent(schema, "vendorNum"), n));
+    parts.push(vendorMatchSql(hIdent(schema, "vendor"), hIdent(schema, "vendorNum"), n, "h"));
     params.push(q.vendor);
     n += 1;
   }
@@ -340,7 +357,7 @@ export async function loadPurchasingOverview(q, opts?) {
       receivedYtdParams.push(q.warehouse);
     }
     if (q.vendor && (recVendor || recVendorNum)) {
-      recFilt.push(vendorMatchSql(recVendor, recVendorNum, receivedYtdParams.length + 1));
+      recFilt.push(vendorMatchSql(recVendor, recVendorNum, receivedYtdParams.length + 1, "r"));
       receivedYtdParams.push(q.vendor);
     }
     if (q.companyTag) {
@@ -875,7 +892,7 @@ async function loadReceiptRows(schema, opts) {
       n += 1;
     }
     if (qq.vendor && (vendor || vendorNum)) {
-      parts.push(vendorMatchSql(vendor, vendorNum, n));
+      parts.push(vendorMatchSql(vendor, vendorNum, n, "r"));
       params.push(qq.vendor);
       n += 1;
     }
@@ -987,7 +1004,7 @@ export async function loadReceipts(q) {
       params.push(q.branch);
     }
     if (q.vendor && (vendor || vendorNum)) {
-      parts.push(vendorMatchSql(vendor, vendorNum, params.length + 1));
+      parts.push(vendorMatchSql(vendor, vendorNum, params.length + 1, "r"));
       params.push(q.vendor);
     }
     if (q.warehouse && whse) {

@@ -331,6 +331,9 @@ export default function ExecutiveOverviewPage() {
               Sales {gradeLetter}
               {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
             </Link>
+            {data?.gradeScopeNote ? (
+              <span className="max-w-[18rem] text-[11px] leading-snug text-m-text-muted">{data.gradeScopeNote}</span>
+            ) : null}
             <span className={momClass}>{momLabel(mom)}</span>
             <WhyDownChip
               context={whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {

@@ -9,6 +9,7 @@ import { overviewTenantInScope } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
+import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
 import {
   askDeniedTenantMessage,
   askTopN,
@@ -920,6 +921,7 @@ export function applyAskSalesFinalAnswer(
   extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null }
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
+  if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
   const denied = deniedAskTenantFromQuestion(question, scope && scope.tenantTags);
   if (denied) return askDeniedTenantMessage(denied);
   if (isAskTopCustomersQuestion(question)) {

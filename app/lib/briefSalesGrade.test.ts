@@ -184,4 +184,7 @@ test("applyMergedBriefSalesGrade flags a real slip vs last year with the scored 
   assert.equal(String(grade.metric).indexOf("/100 vs last year") >= 0, true);
   assert.ok(merged.gradeScore != null && merged.gradeScore < 50);
   assert.notEqual(merged.gradeLetter, "—");
+  assert.equal(merged.gradePartial, true);
+  assert.match(String(merged.gradeScopeNote), /Sales and GP only/);
+  assert.match(String(merged.gradeScopeNote), /customers and average invoice/);
 });

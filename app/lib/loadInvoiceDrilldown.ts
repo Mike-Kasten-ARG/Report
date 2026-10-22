@@ -277,7 +277,7 @@ export async function loadInvoiceDrilldown(
             AND (${period}::text IS NULL OR (
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
-          ORDER BY h.inv_date DESC NULLS LAST, d."INVOICE#" DESC
+          ORDER BY h.inv_date::date DESC NULLS LAST, d."INVOICE#" DESC
           LIMIT ${pageSize} OFFSET ${offset}
         `,
     ]);
@@ -403,7 +403,7 @@ export async function loadInvoiceDrilldown(
           AND (${period}::text IS NULL OR (
             CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
           ) = ${period})
-        ORDER BY h.inv_date DESC NULLS LAST, h.invoice_num DESC
+        ORDER BY h.inv_date::date DESC NULLS LAST, h.invoice_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `,
   ]);
