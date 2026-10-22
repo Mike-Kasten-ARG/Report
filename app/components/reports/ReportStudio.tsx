@@ -617,8 +617,8 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
           </aside>
         ) : null}
 
-        <div className="overflow-auto rounded-lg bg-[#2a241c] border border-m-border px-4 py-6 min-h-[70vh]">
-          <ReportCanvas pages={pages} scale={isPreview ? 0.92 : 0.72} loading={resolving} />
+        <div className="min-w-0 overflow-x-hidden rounded-lg bg-[#2a241c] border border-m-border px-3 py-6 min-h-[70vh]">
+          <ReportCanvas pages={pages} scale={1} loading={resolving} />
         </div>
 
         {canEdit ? (
@@ -749,16 +749,22 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
                 Click a block on the left to rename it, or ask Mike to propose a section.
               </p>
             )}
-            <div className="border-t border-m-border pt-3">
-              <ReportSchedulePanel reportId={id} canEdit={mine} />
-            </div>
+            <details className="border-t border-m-border pt-3">
+              <summary className="cursor-pointer text-sm font-medium text-white">Schedule delivery</summary>
+              <div className="mt-3">
+                <ReportSchedulePanel reportId={id} canEdit={mine} />
+              </div>
+            </details>
           </aside>
         ) : null}
       </div>
       {mine && !canEdit ? (
-        <div className="mt-4 max-w-xl bg-m-card border border-m-border rounded-lg p-3">
-          <ReportSchedulePanel reportId={id} canEdit={mine} />
-        </div>
+        <details className="mt-4 max-w-xl bg-m-card border border-m-border rounded-lg p-3">
+          <summary className="cursor-pointer text-sm font-medium text-white">Schedule delivery</summary>
+          <div className="mt-3">
+            <ReportSchedulePanel reportId={id} canEdit={mine} />
+          </div>
+        </details>
       ) : null}
     </div>
   );

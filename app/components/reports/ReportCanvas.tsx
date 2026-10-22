@@ -1,5 +1,6 @@
 "use client";
 
+import { useContainerWidth } from "../charts/useContainerWidth";
 import { CSS_PX_PER_PT } from "../../lib/reports/geometry";
 import { PAPER_THEME, type LaidItem, type LaidOutPage } from "../../lib/reports/layout";
 
@@ -96,6 +97,7 @@ export default function ReportCanvas({
   selected?: boolean;
   loading?: boolean;
 }) {
+  const measured = useContainerWidth();
   if (loading && !pages.length) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -115,17 +117,19 @@ export default function ReportCanvas({
     );
   }
   return (
-    <div className="flex flex-col items-center gap-8 py-2">
+    <div ref={measured.ref} className="flex w-full min-w-0 flex-col items-center gap-8 py-2">
       {pages.map(function (page, idx) {
         const w = css(page.width);
         const h = css(page.height);
+        const available = measured.width > 24 ? measured.width - 8 : w * scale;
+        const fit = w > 0 ? Math.min(scale, available / w) : scale;
         return (
           <div
             key={idx}
-            className="relative shadow-2xl"
+            className="relative shadow-2xl overflow-hidden"
             style={{
-              width: w * scale,
-              height: h * scale,
+              width: w * fit,
+              height: h * fit,
               outline: selected ? "2px solid rgb(var(--m-accent))" : undefined,
             }}
           >
@@ -133,7 +137,7 @@ export default function ReportCanvas({
               style={{
                 width: w,
                 height: h,
-                transform: "scale(" + scale + ")",
+                transform: "scale(" + fit + ")",
                 transformOrigin: "top left",
                 background: PAPER_THEME.paper,
                 position: "relative",

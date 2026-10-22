@@ -62,6 +62,8 @@ export type DrilldownQuery = {
   po?: string;
   tenant?: string;
   tenantTag?: string;
+  /** Opt-in Backorder Report line grain (QTY.BO > 0, no SP, $ = QTY.BO × NET.PRICE). */
+  bo?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;
