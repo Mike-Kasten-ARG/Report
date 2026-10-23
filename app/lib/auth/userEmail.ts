@@ -1,9 +1,12 @@
 /**
  * users.email helpers. The column already exists on public.users — no DDL.
  * Normalize: trim + lowercase, blank → null. Simple format check only.
+ * Writes are Master-only (Ask Mike Admin gate).
  */
 
 export const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const USER_EMAIL_MAX = 254;
+export const INVALID_EMAIL_FIELD_ERROR = "Couldn't save: invalid email";
 
 export class UserEmailError extends Error {
   status: number;
@@ -25,12 +28,12 @@ export function storedUserEmail(value: unknown): string | null {
   return text || null;
 }
 
-/** Trim + lowercase. Blank becomes null. Invalid format throws 400. */
+/** Trim + lowercase. Blank becomes null. Invalid format or length > 254 throws 400. */
 export function normalizeUserEmail(value: unknown): string | null {
   if (value == null) return null;
   const text = String(value).trim().toLowerCase();
   if (!text) return null;
-  if (!USER_EMAIL_RE.test(text)) {
+  if (text.length > USER_EMAIL_MAX || !USER_EMAIL_RE.test(text)) {
     throw new UserEmailError(400, "Invalid email");
   }
   return text;
@@ -51,39 +54,38 @@ export function maskUserEmail(value: unknown): string | null {
   return first + "***@" + domain;
 }
 
-export function actorCanSetUserEmail(opts: {
-  actorIsMaster: boolean;
-  actorTenantIds: string[];
-  targetTenantIds: string[];
-}): boolean {
-  if (opts.actorIsMaster) return true;
-  const actor = opts.actorTenantIds || [];
-  const target = opts.targetTenantIds || [];
-  for (let i = 0; i < actor.length; i++) {
-    const left = String(actor[i] || "").trim();
-    if (!left) continue;
-    for (let j = 0; j < target.length; j++) {
-      if (left === String(target[j] || "").trim()) return true;
-    }
-  }
-  return false;
+/** Map API "Invalid email" to the inline field copy. Other errors stay page-level. */
+export function adminUserEmailFieldError(apiError: unknown): string | null {
+  const message = String(apiError == null ? "" : apiError).trim().toLowerCase();
+  if (message === "invalid email") return INVALID_EMAIL_FIELD_ERROR;
+  return null;
 }
 
-/** Master may set any. Tenant admin only if the target user shares a tenant. */
-export function decideUserEmailWrite(opts: {
-  actorIsMaster: boolean;
-  actorTenantIds: string[];
-  targetTenantIds: string[];
-  email: unknown;
-}): string | null {
+export type UserEmailAuditSnapshot = {
+  changed: boolean;
+  cleared: boolean;
+  before: { hasEmail: boolean; maskedEmail: string | null };
+  after: { hasEmail: boolean; maskedEmail: string | null; cleared: boolean; changed: boolean };
+};
+
+/** Audit payload: actor/target live on the event; this is the changed/cleared flag only. */
+export function userEmailAuditPayload(beforeEmail: unknown, afterEmail: unknown): UserEmailAuditSnapshot {
+  const before = storedUserEmail(beforeEmail);
+  const after = storedUserEmail(afterEmail);
+  const changed = before !== after;
+  const cleared = changed && !after;
+  return {
+    changed: changed,
+    cleared: cleared,
+    before: { hasEmail: !!before, maskedEmail: maskUserEmail(before) },
+    after: { hasEmail: !!after, maskedEmail: maskUserEmail(after), cleared: cleared, changed: changed },
+  };
+}
+
+/** Master-only. Non-master writes are 403. */
+export function decideUserEmailWrite(opts: { actorIsMaster: boolean; email: unknown }): string | null {
   const email = normalizeUserEmail(opts.email);
-  if (
-    !actorCanSetUserEmail({
-      actorIsMaster: !!opts.actorIsMaster,
-      actorTenantIds: opts.actorTenantIds,
-      targetTenantIds: opts.targetTenantIds,
-    })
-  ) {
+  if (!opts.actorIsMaster) {
     throw new UserEmailError(403, "Forbidden");
   }
   return email;

@@ -166,6 +166,10 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.doesNotMatch(editor, /crmBooks/);
   assert.match(editor, /CRM User Master/);
   assert.match(editor, /admin-user-email/);
+  assert.match(editor, /Couldn't save: invalid email/);
+  assert.match(editor, /adminUserEmailFieldError/);
+  assert.match(listApi, /auditUserEmailChange/);
+  assert.match(detailApi, /auditUserEmailChange/);
   const list = read("app/components/admin/UserMasterList.tsx");
   assert.match(list, />Email</);
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);

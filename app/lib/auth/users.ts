@@ -463,39 +463,11 @@ export async function setUserEmail(userId: string, email: unknown) {
   return findUserById(user.id);
 }
 
-/**
- * Master may set any user's email. A tenant admin may set email only for a
- * user who shares a tenant membership; otherwise 403.
- */
-export async function resolveAdminUserEmailWrite(opts: {
-  actorUserId: string;
-  actorIsMaster: boolean;
-  email: unknown;
-  targetUserId?: string;
-  targetTenantIds?: string[];
-}) {
-  const email = normalizeUserEmail(opts.email);
-  if (opts.actorIsMaster) return email;
-  const targetIds = uniqueStringIds(opts.targetTenantIds || []);
-  if (opts.targetUserId && !opts.actorIsMaster) {
-    const memberships = await listMembershipTenants(opts.targetUserId);
-    for (let i = 0; i < memberships.length; i++) {
-      const tid = memberships[i].tenantId;
-      if (tid && targetIds.indexOf(tid) < 0) targetIds.push(tid);
-    }
-  }
-  let actorTenantIds: string[] = [];
-  if (!opts.actorIsMaster) {
-    const actorMemberships = await listMembershipTenants(opts.actorUserId);
-    for (let i = 0; i < actorMemberships.length; i++) {
-      actorTenantIds.push(actorMemberships[i].tenantId);
-    }
-  }
+/** Master-only email write. Non-master is 403. */
+export async function resolveAdminUserEmailWrite(opts: { actorIsMaster: boolean; email: unknown }) {
   return decideUserEmailWrite({
-    actorIsMaster: false,
-    actorTenantIds: actorTenantIds,
-    targetTenantIds: targetIds,
-    email: email,
+    actorIsMaster: !!opts.actorIsMaster,
+    email: opts.email,
   });
 }
 

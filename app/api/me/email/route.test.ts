@@ -14,12 +14,14 @@ let userRow: Record<string, unknown> | null = {
   active: true,
   email: FULL_EMAIL,
 };
+let findFails = false;
 
 function createSql() {
   const sql = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     const text = parts.join(" ");
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
+      if (findFails) throw new Error("secret db detail");
       return Promise.resolve(userRow ? [userRow] : []);
     }
     return Promise.resolve([]);
@@ -43,6 +45,7 @@ before(async function () {
 
 afterEach(function () {
   setSessionAuthForTests(null);
+  findFails = false;
   userRow = {
     id: USER_ID,
     username: "pat",
@@ -93,4 +96,16 @@ test("GET /api/me/email reports no email without leaking a value", async functio
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.deepEqual(data, { hasEmail: false, maskedEmail: null });
+});
+
+test("GET /api/me/email 500 returns a generic message", async function () {
+  findFails = true;
+  setSessionAuthForTests(async function () {
+    return { user: { userId: USER_ID, username: "pat", isMaster: false } };
+  });
+  const res = await GET();
+  assert.equal(res.status, 500);
+  const data = await res.json();
+  assert.deepEqual(data, { error: "Failed to load email" });
+  assert.equal(JSON.stringify(data).indexOf("secret"), -1);
 });

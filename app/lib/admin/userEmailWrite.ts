@@ -6,13 +6,10 @@ export function bodyHasEmail(body: Record<string, unknown> | null | undefined) {
   return !!(body && Object.prototype.hasOwnProperty.call(body, "email"));
 }
 
-export async function adminActorIsMaster(userId: string) {
+/** Session is Master. Ask Mike Admin email writes stay Master-only. */
+export async function adminActorIsMaster() {
   const session = await getAuthSession();
-  const user = session && session.user;
-  if (user && user.userId && String(user.userId) === String(userId)) {
-    return !!user.isMaster;
-  }
-  return !!(user && user.isMaster);
+  return !!(session && session.user && session.user.isMaster);
 }
 
 export function adminUserWriteErrorResponse(e: unknown, fallback: string) {
