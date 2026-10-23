@@ -782,8 +782,25 @@ test("non-UUID tenants still get an audit row and reschedule writes followup.res
   assert.match(other, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   assert.equal(other, otherAgain);
   assert.notEqual(other, yb);
+  assert.throws(function () {
+    buildCrmFollowUpWriteStatements({
+      tenantId: "acme",
+      write: {
+        mode: "reschedule",
+        activityId: "act-1",
+        opportunityId: "",
+        accountId: "1001",
+        note: "",
+        followUpAt: "2026-09-25",
+        nextAction: "Call again",
+      },
+      target: { activityId: "act-1", opportunityId: "", accountCustNum: "1001" },
+      activityCols: activityCols(),
+      asOf: "2026-09-18",
+    });
+  }, /require a tenant matcher/);
   const statements = buildCrmFollowUpWriteStatements({
-    tenantId: "acme",
+    tenantId: yb,
     write: {
       mode: "reschedule",
       activityId: "act-1",
@@ -799,7 +816,7 @@ test("non-UUID tenants still get an audit row and reschedule writes followup.res
   });
   const persist = crmFollowUpWritePersistStatement(statements);
   assert.ok(persist);
-  assert.equal(persist && persist.params.indexOf(other) >= 0, true);
+  assert.equal(persist && persist.params.indexOf(yb) >= 0, true);
   assert.equal(persist && persist.params.indexOf(CRM_FOLLOWUP_RESCHEDULED_EVENT) >= 0, true);
 });
 
