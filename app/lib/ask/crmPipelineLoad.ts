@@ -5,9 +5,12 @@
  */
 
 import type { CrmBookScope } from "../auth/crmRoles";
+import { canAccessProduct } from "../auth/productAccess";
 import type { SessionTenant } from "../auth/sessionTenant";
 import { tenantUiLabel } from "../auth/tenantFilter";
 import type { CrmTodayItem } from "../crm/activitiesMvpModel";
+import { resolveCrmTenantId } from "../crm/accountsModel";
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "../crm/accountsRoutes";
 import { mergeOpenOpportunityRows } from "../crm/opportunitiesDash";
 import type { loadOpenOpportunitiesDash } from "../crm/opportunitiesDashLoad";
 import {
@@ -66,6 +69,51 @@ export function setAskCrmPipelineLoadersForTests(loaders: AskCrmPipelineLoaders 
 
 const LOCKED_EMPTY_BOOK: CrmBookScope = { role: "salesperson", salesmanKeys: [], customerNums: [] };
 
+function sessionHasCrmProduct(input: AskCrmPipelineLoadInput) {
+  const session = input.sessionTenant;
+  if (!session && input.isMaster == null) return true;
+  return canAccessProduct(
+    {
+      isMaster: !!(session && session.isMaster) || !!input.isMaster,
+      forceDemo: !!(session && session.forceDemo),
+      username: session && session.username ? String(session.username) : "",
+      allowedProducts: session ? session.allowedProducts : null,
+    },
+    "crm"
+  );
+}
+
+function dashTenantId(input: AskCrmPipelineLoadInput, scope?: TenantScope | null) {
+  const session = input.sessionTenant;
+  if (session) {
+    return resolveCrmTenantId({
+      tenantId: session.tenantId,
+      tenantCompanyTag: session.tenantCompanyTag,
+    });
+  }
+  const primary = scope && scope.primary;
+  return resolveCrmTenantId({
+    tenantId: input.tenantId || (primary && primary.id),
+    tenantCompanyTag: input.companyTag || (primary && primary.tag),
+  });
+}
+
+function dashTenantLabel(input: AskCrmPipelineLoadInput, tenantId: string, scope?: TenantScope | null) {
+  const session = input.sessionTenant;
+  const primary = scope && scope.primary;
+  const tag =
+    (session && String(session.tenantCompanyTag || "").trim()) ||
+    String(input.companyTag || "").trim() ||
+    (primary && primary.tag) ||
+    (tenantId === CRM_YB_TENANT_ID ? CRM_YB_COMPANY_TAG : "");
+  const name =
+    (session && String(session.tenantName || "").trim()) ||
+    (primary && primary.name) ||
+    tag ||
+    tenantId;
+  return { id: tenantId, tag: tag, name: name };
+}
+
 export async function loadAskCrmPipeline(
   input: AskCrmPipelineLoadInput
 ): Promise<AskCrmPipelineLoadOk | AskCrmPipelineLoadErr> {
@@ -88,6 +136,10 @@ export async function loadAskCrmPipeline(
       return LOCKED_EMPTY_BOOK;
     };
   const narrow = loaders.narrowCrmScope || narrowScopeByProductAccess;
+
+  if (!sessionHasCrmProduct(input)) {
+    return { ok: false, error: "CRM is not available for this login.", exclusions: [] };
+  }
 
   let scope = input.tenantScope || null;
   let exclusions: ProductExclusion[] = [];
@@ -126,22 +178,21 @@ export async function loadAskCrmPipeline(
     exclusions = narrowed.excluded || [];
   }
 
-  const tenants = scope
-    ? scope.tenants
-    : input.tenantId
-      ? [
-          {
-            id: String(input.tenantId),
-            tag: String(input.companyTag || ""),
-            name: String(input.companyTag || input.tenantId || ""),
-          },
-        ]
-      : [];
-  if (!tenants.length) {
+  const combinedTenants = scope && scope.mode === "combined" && scope.tenants.length > 1 ? scope.tenants : null;
+  const combined = !!combinedTenants;
+  const tenants = combinedTenants
+    ? combinedTenants.map(function (tenant) {
+        return {
+          id: resolveCrmTenantId({ tenantId: tenant.id, tenantCompanyTag: tenant.tag }),
+          tag: tenant.tag,
+          name: tenant.name,
+        };
+      })
+    : [dashTenantLabel(input, dashTenantId(input, scope), scope)];
+  if (!tenants.length || !tenants[0].id) {
     return { ok: false, error: "Select a tenant", exclusions: productExclusionPayloads(exclusions) };
   }
 
-  const combined = tenants.length > 1;
   const slices: Array<{ tenantLabel?: string; opportunities: Awaited<ReturnType<typeof loadDash>>["opportunities"] }> =
     [];
   const followUps: CrmTodayItem[] = [];

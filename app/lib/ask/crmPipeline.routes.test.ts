@@ -266,6 +266,69 @@ test("All scope Ask Mike pipeline equals the sum of each tenant's dashboard API 
   assert.doesNotMatch(ask.answer, /I do not have a complete answer/);
 });
 
+test("sales / order / quote questions do not hijack the CRM pipeline short-circuit", async function () {
+  sessionKind = "admin";
+  const result = await runAskQuestion({
+    request: new Request("https://local.invalid/api/ask"),
+    companyTag: "cpg",
+    tenantScope: tenantScope("admin"),
+    sessionTenant: {
+      userId: "u1",
+      username: "admin",
+      isMaster: true,
+      tenantId: CPG_ID,
+      tenantCompanyTag: "cpg",
+      tenantName: "CPG",
+      tenantSelection: CPG_ID,
+      allowedTenantIds: [CPG_ID],
+      allowedTabs: null,
+      allowedProducts: ["bi", "crm"],
+      productsByTenant: { [CPG_ID]: ["bi", "crm"] },
+      userType: "tenant_admin",
+      slsmanCodes: [],
+      salesmanScope: { mode: "unrestricted", codes: [] },
+    },
+    question: "What are sales by rep?",
+    isMaster: true,
+    tenantId: CPG_ID,
+  });
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.status, 503);
+});
+
+test("Ask refuses CRM pipeline when the user does not have the CRM product", async function () {
+  sessionKind = "rep";
+  const result = await runAskQuestion({
+    request: new Request("https://local.invalid/api/ask"),
+    companyTag: "cpg",
+    tenantScope: tenantScope("rep"),
+    sessionTenant: {
+      userId: "u1",
+      username: "ct",
+      isMaster: false,
+      tenantId: CPG_ID,
+      tenantCompanyTag: "cpg",
+      tenantName: "CPG",
+      tenantSelection: CPG_ID,
+      allowedTenantIds: [CPG_ID],
+      allowedTabs: null,
+      allowedProducts: ["bi"],
+      productsByTenant: { [CPG_ID]: ["bi"] },
+      userType: "salesman",
+      slsmanCodes: ["CT"],
+      salesmanScope: { mode: "forced", codes: ["CT"] },
+    },
+    question: "What is my open pipeline?",
+    isMaster: false,
+    tenantId: CPG_ID,
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error);
+  assert.match(result.answer, /CRM is not available/);
+  assert.equal(result.answer.indexOf("CPG Pump"), -1);
+});
+
 test("pipeline breakdown and overdue-follow-up questions stay on CRM dash figures", async function () {
   sessionKind = "admin";
   const api = await dashApiJson();

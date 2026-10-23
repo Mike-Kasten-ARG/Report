@@ -41,6 +41,12 @@ export type AskCrmPipelineBook = {
 const COLLECTIONS_FOLLOW_UP =
   /collections|promise[- ]to[- ]pay|\bptp\b|aging bucket|past[- ]due|collection letter|collector ownership|chase today|calendar follow/;
 
+/** BI / ops / quotes — not the CRM Manager Dashboard book. */
+const NOT_CRM_PIPELINE_CONTEXT =
+  /\bsales\b|margin|\bgp\b|gross profit|\bar\b|\borders?\b|invoice|quotes?|upsell|up-?sell/;
+
+const CRM_PIPELINE_TERM = /\bpipeline\b|opportunit|\bdeals?\b|\bcrm\b/;
+
 function normQuestion(question: string) {
   return String(question || "")
     .trim()
@@ -55,12 +61,12 @@ export function crmPipelineIntent(question: string): CrmPipelineIntent | null {
   const q = normQuestion(question);
   if (!q) return null;
   if (isCollectionsFollowUpQuestion(q)) return null;
+  if (NOT_CRM_PIPELINE_CONTEXT.test(q)) return null;
+  if (!CRM_PIPELINE_TERM.test(q)) return null;
 
-  const followUp =
-    /overdue follow-?ups?|follow-?ups? overdue|which follow-?ups? are overdue/.test(q) &&
-    /pipeline|opportunit|\bopp\b|\bdeals?\b|\bcrm\b|owner|stage/.test(q);
+  const followUp = /overdue follow-?ups?|follow-?ups? overdue|which follow-?ups? are overdue/.test(q);
   const pipeline =
-    /open pipeline|weighted pipeline|open opportunit|open-?opps?|pipeline by|by (?:owner|stage|rep)|top (?:open )?(?:deals?|opportunit)|what(?:'s| is) (?:my |our |the )?(?:open )?pipeline/.test(
+    /open pipeline|weighted pipeline|open opportunit|open-?opps?|pipeline by|top (?:open )?(?:deals?|opportunit)|what(?:'s| is) (?:my |our |the )?(?:open )?pipeline/.test(
       q
     ) ||
     (/\bpipeline\b/.test(q) && /open|weighted|owner|stage|aging|follow-?up|deal/.test(q));

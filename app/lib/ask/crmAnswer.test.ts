@@ -9,6 +9,8 @@ import { buildOpenOpportunitiesDash } from "../crm/opportunitiesDash";
 import { mergeOpenOpportunityRows } from "../crm/opportunitiesDash";
 import { formatCrmMoney } from "../crm/opportunityModel";
 import type { CrmOpportunity } from "../crm/opportunityModel";
+import { CRM_YB_TENANT_ID } from "../crm/accountsRoutes";
+import type { SessionTenant } from "../auth/sessionTenant";
 import type { TenantScope } from "../tenant-scope";
 import { applyAskSalesFinalAnswer } from "./salesAnswer";
 import { crmPipelineIntent, isAskCrmPipelineQuestion, renderAskCrmPipeline } from "./crmAnswer";
@@ -121,6 +123,27 @@ function scope(mode: "single" | "combined", tags: string[]): TenantScope {
   };
 }
 
+function sessionUser(partial: Partial<SessionTenant> & Pick<SessionTenant, "allowedProducts">): SessionTenant {
+  const products = partial.allowedProducts;
+  return {
+    userId: "u1",
+    username: "ct",
+    isMaster: false,
+    tenantId: CPG.id,
+    tenantCompanyTag: "cpg",
+    tenantName: "CPG",
+    tenantSelection: CPG.id,
+    allowedTenantIds: [CPG.id],
+    allowedTabs: null,
+    productsByTenant: { [CPG.id]: products || ["bi"] },
+    userType: "salesman",
+    slsmanCodes: ["CT"],
+    salesmanScope: { mode: "forced", userType: "salesman", assignedCodes: ["CT"] },
+    ...partial,
+    allowedProducts: products,
+  };
+}
+
 function dashApiOutput(tenantId: string, book: CrmBookScope, now = NOW) {
   return buildOpenOpportunitiesDash(dealsFor(tenantId, book), now);
 }
@@ -167,6 +190,24 @@ test("pipeline intents route to CRM dash data instead of the sales fallback", fu
   }
   assert.equal(isAskCrmPipelineQuestion("What did we sell YTD?"), false);
   assert.equal(isAskCrmPipelineQuestion("What are collections overdue follow-ups on the calendar?"), false);
+  const notCrm = [
+    "What are sales by rep?",
+    "Show margin by rep this year",
+    "Gross profit by rep",
+    "Show invoices by owner",
+    "AR aging by rep",
+    "Open orders by rep",
+    "What's in the open order pipeline?",
+    "What is the pipeline of open quotes?",
+    "Who are the top opportunities to upsell?",
+  ];
+  for (let i = 0; i < notCrm.length; i++) {
+    const q = notCrm[i];
+    assert.equal(isAskCrmPipelineQuestion(q), false, q);
+    assert.equal(crmPipelineIntent(q), null, q);
+    const tools = suggestAskTools(q);
+    assert.equal(tools.indexOf("get_crm_open_opps_dash"), -1, q + " → " + tools.join(","));
+  }
   assert.equal(crmPipelineIntent("What is my open pipeline?"), "open");
   assert.equal(crmPipelineIntent("What is our weighted pipeline?"), "weighted");
   assert.equal(crmPipelineIntent("Break down the pipeline by owner"), "by_owner");
@@ -335,6 +376,96 @@ test("CRM-off tenants are excluded with a note and never leak deals", async func
   assertAnswerMatchesDash(answer, cpgDash, { exclusions: ["BF excluded: no CRM access"] });
 });
 
+test("Ask requires the same per-user CRM product as /dash", async function () {
+  const seen: string[] = [];
+  setAskCrmPipelineLoadersForTests({
+    loadDash: async function (opts) {
+      seen.push(opts.tenantId);
+      return {
+        dash: buildOpenOpportunitiesDash(dealsFor(opts.tenantId, ADMIN), NOW),
+        opportunities: dealsFor(opts.tenantId, ADMIN),
+        source: { env: "test" },
+      };
+    },
+    listFollowUps: async function () {
+      return {
+        asOf: "2026-10-20",
+        timezone: "America/New_York",
+        due: "overdue",
+        followUps: [],
+        overdue: [],
+        dueToday: [],
+        upcoming: [],
+      };
+    },
+    resolveBook: async function () {
+      return ADMIN;
+    },
+    narrowCrmScope: async function (_session, tenantScope) {
+      return { scope: tenantScope, excluded: [] };
+    },
+  });
+  const denied = await loadAskCrmPipeline({
+    tenantScope: scope("single", ["cpg"]),
+    sessionTenant: sessionUser({ allowedProducts: ["bi"] }),
+    now: NOW,
+  });
+  assert.equal(denied.ok, false);
+  if (denied.ok) return;
+  assert.match(denied.error, /CRM is not available/);
+  assert.equal(seen.length, 0);
+
+  const allowed = await loadAskCrmPipeline({
+    tenantScope: scope("single", ["cpg"]),
+    sessionTenant: sessionUser({ allowedProducts: ["bi", "crm"] }),
+    now: NOW,
+  });
+  assert.equal(allowed.ok, true);
+  assert.ok(seen.indexOf(CPG.id) >= 0);
+});
+
+test("Ask resolves the CRM tenant the same way /dash does (session + YB fallback)", async function () {
+  const seen: string[] = [];
+  setAskCrmPipelineLoadersForTests({
+    loadDash: async function (opts) {
+      seen.push(opts.tenantId);
+      return {
+        dash: buildOpenOpportunitiesDash([], NOW),
+        opportunities: [],
+        source: { env: "test" },
+      };
+    },
+    listFollowUps: async function () {
+      return {
+        asOf: "2026-10-20",
+        timezone: "America/New_York",
+        due: "overdue",
+        followUps: [],
+        overdue: [],
+        dueToday: [],
+        upcoming: [],
+      };
+    },
+    resolveBook: async function () {
+      return ADMIN;
+    },
+    narrowCrmScope: async function (_session, tenantScope) {
+      return { scope: tenantScope, excluded: [] };
+    },
+  });
+  const fallback = await loadAskCrmPipeline({
+    tenantScope: scope("single", ["cpg"]),
+    sessionTenant: sessionUser({
+      allowedProducts: ["bi", "crm"],
+      tenantId: "",
+      tenantCompanyTag: "",
+    }),
+    now: NOW,
+  });
+  assert.equal(fallback.ok, true);
+  assert.deepEqual(seen, [CRM_YB_TENANT_ID]);
+});
+
 test("overdue follow-ups and top deals quote dashboard aging + deal rows", function () {
   const dash = dashApiOutput(CPG.id, ADMIN);
   const overdue = dash.aging.filter(function (row) {
@@ -404,6 +535,10 @@ test("shared dash loader is what the dashboard API and CRM ask tool call", funct
   assert.match(run, /isAskCrmPipelineQuestion/);
   assert.match(run, /loadAskCrmPipeline/);
   assert.match(run, /renderAskCrmPipeline/);
+  assert.match(run, /resolveCrmTenantId/);
+  const load = readFileSync(join(root, "app/lib/ask/crmPipelineLoad.ts"), "utf8");
+  assert.match(load, /canAccessProduct/);
+  assert.match(load, /resolveCrmTenantId/);
   assert.match(evalSrc, /isAskCrmPipelineQuestion/);
   assert.match(evalSrc, /get_crm_open_opps_dash/);
 });

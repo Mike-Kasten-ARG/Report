@@ -16,6 +16,7 @@ import {
   suggestCollectionsAskTools,
 } from "../collections/askMike";
 import { resolveSessionCrmScope } from "../crm/accountsAuth";
+import { resolveCrmTenantId } from "../crm/accountsModel";
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
@@ -360,11 +361,17 @@ async function runAskCrmPipelineQuestion(
     };
   }
   let crmScope = null as Awaited<ReturnType<typeof resolveSessionCrmScope>> | null;
+  const crmTenantId = resolveCrmTenantId({
+    tenantId: input.sessionTenant ? input.sessionTenant.tenantId : input.tenantId,
+    tenantCompanyTag: input.sessionTenant ? input.sessionTenant.tenantCompanyTag : input.companyTag,
+  });
+  const crmCompanyTag =
+    (input.sessionTenant && input.sessionTenant.tenantCompanyTag) || input.companyTag || "";
   try {
     crmScope = await resolveSessionCrmScope({
       isMaster: !!input.isMaster,
-      tenantId: input.tenantId != null ? String(input.tenantId) : "",
-      companyTag: input.companyTag || "",
+      tenantId: crmTenantId,
+      companyTag: crmCompanyTag,
     });
   } catch {
     crmScope = null;
@@ -389,7 +396,10 @@ async function runAskCrmPipelineQuestion(
         try {
           return await resolveSessionCrmScope({
             isMaster: opts.isMaster,
-            tenantId: opts.tenantId,
+            tenantId: resolveCrmTenantId({
+              tenantId: opts.tenantId,
+              tenantCompanyTag: opts.companyTag,
+            }),
             companyTag: opts.companyTag,
           });
         } catch {
