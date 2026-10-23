@@ -227,7 +227,7 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   assert.match(lookup, /pickColumn\(contactCols, \["tenant_id", "tenant"\]\)/);
   assert.match(lookup, /TRIM\(c\.\$\{ident\(tenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /TRIM\(cust\.\$\{ident\(custTenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
-  assert.match(lookup, /console\.warn\("\[crm-capture\] nte_contacts tenant column missing; contact email lookup fail-closed"\)/);
+  assert.match(lookup, /console\.warn\("\[crm-capture\] contacts tenant column missing; contact email lookup fail-closed"\)/);
   assert.doesNotMatch(lookup, /crmTenantMatchers/);
   assert.doesNotMatch(lookup, /CRM_YB_/);
   assert.match(ingest, /lookupContactsByEmails\(uniqueCaptureEmails\(emails\), opts\.tenantId,\s*opts\.scope\)/);
@@ -322,7 +322,7 @@ test("lookupContactsByEmails warns and fail-closes when the tenant column is mis
       return /information_schema\.columns/i.test(call.text);
     }));
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /\[crm-capture\] nte_contacts tenant column missing; contact email lookup fail-closed/);
+    assert.match(warnings[0], /\[crm-capture\] contacts tenant column missing; contact email lookup fail-closed/);
     assert.doesNotMatch(warnings[0], /@|token|secret|password|bearer/i);
     assert.doesNotMatch(warnings[0], /aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/);
     assert.doesNotMatch(warnings[0], /buyer@acme\.test/);

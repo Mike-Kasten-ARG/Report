@@ -425,7 +425,7 @@ export async function lookupContactsByEmails(
     const tenantCol = pickColumn(contactCols, ["tenant_id", "tenant"]);
     if (!emailCol) return [];
     if (!tenantCol) {
-      console.warn("[crm-capture] nte_contacts tenant column missing; contact email lookup fail-closed");
+      console.warn("[crm-capture] contacts tenant column missing; contact email lookup fail-closed");
       return [];
     }
     const custIdCol = pickColumn(customerCols, ["id", "nte_customer_id", "customer_id"]);
@@ -433,7 +433,7 @@ export async function lookupContactsByEmails(
     const custInformCol = pickColumn(customerCols, ["cust_num", "inform_customer_id"]);
     const custAcctCol = pickColumn(customerCols, ["account_number", "acct_num"]);
     if (customerCol && !custTenantCol) {
-      console.warn("[crm-capture] nte_customer tenant column missing; contact account join fail-closed");
+      console.warn("[crm-capture] customer tenant column missing; contact account join fail-closed");
     }
     const joinCustomer = !!(customerCol && custIdCol && custTenantCol);
     if (!crmScopeSeesAll(scope) && !joinCustomer) return [];
