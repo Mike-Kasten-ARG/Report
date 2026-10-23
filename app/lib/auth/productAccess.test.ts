@@ -143,6 +143,7 @@ test("gatedProductIdForPath covers product pages/APIs and skips shared chrome", 
   assert.equal(gatedProductIdForPath("/collections"), "collections");
   assert.equal(gatedProductIdForPath("/api/collections/aging"), "collections");
   assert.equal(gatedProductIdForPath("/"), "bi");
+  assert.equal(gatedProductIdForPath("/bi"), "bi");
   assert.equal(gatedProductIdForPath("/invoice-dash/overview"), "bi");
   assert.equal(gatedProductIdForPath("/api/orders"), "bi");
   assert.equal(gatedProductIdForPath("/login"), null);
@@ -249,6 +250,7 @@ test("Tenants tab and middleware enforce product access, not UI-hide only", func
   assert.match(middleware, /canAccessProduct/);
   assert.doesNotMatch(middleware, /isMasterOnlyAppPath/);
   assert.match(switcher, /allowedProducts/);
+  assert.match(readFileSync(join(root, "app/bi/layout.tsx"), "utf8"), /requireProductPage\("bi"\)/);
   assert.match(readFileSync(join(root, "app/crm/layout.tsx"), "utf8"), /requireProductPage\("crm"\)/);
   assert.match(readFileSync(join(root, "app/collections/layout.tsx"), "utf8"), /requireProductPage\("collections"\)/);
 });

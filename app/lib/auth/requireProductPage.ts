@@ -4,17 +4,21 @@ import { firstAllowedProductHref } from "../products";
 import { assertLiveSessionUser } from "./liveSessionUser";
 import { assertLiveLoginTenantMembership, getAuthSession, TenantAuthError } from "./sessionTenant";
 import { EMPTY_TENANT_SCOPE, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeConstants";
+import { LOGIN_EXPIRED_PATH } from "./signOutCookies";
 
 /**
- * Live user + login-tenant membership. Inactive → /login.
- * Revoked / empty live set → tenant picker. Empty JWT tenant is allowed
- * (CRM #456 empty-tenant fallback).
+ * Live user + login-tenant membership. Inactive / deleted → /login/expired
+ * (Route Handler clears leftover JWT cookies). Revoked / empty live set →
+ * tenant picker. Empty JWT tenant stays on the page (CRM data paths fail-close via #456).
  */
 export async function requireLiveSessionOrRedirect() {
   const session = await getAuthSession();
-  const user = session && session.user;
+  if (!session) {
+    redirect(LOGIN_EXPIRED_PATH);
+  }
+  const user = session.user;
   if (!user || !(user.userId || user.username)) {
-    redirect("/login");
+    redirect(LOGIN_EXPIRED_PATH);
   }
   if (user.userId) {
     try {
@@ -28,7 +32,7 @@ export async function requireLiveSessionOrRedirect() {
       });
     } catch (e) {
       if (e instanceof TenantAuthError && e.status === 401) {
-        redirect("/login");
+        redirect(LOGIN_EXPIRED_PATH);
       }
       if (
         e instanceof TenantAuthError &&
@@ -42,10 +46,10 @@ export async function requireLiveSessionOrRedirect() {
   return session;
 }
 
-/** Page-level product gate. Master always passes. Everyone else follows tenant flags. */
+/** Page-level product gate. Inactive → /login/expired. Master always passes product flags. */
 export async function requireProductPage(productId: ProductAccessId) {
   const session = await requireLiveSessionOrRedirect();
-  const user = session && session.user;
+  const user = session.user;
   const access = {
     isMaster: !!(user && user.isMaster),
     forceDemo: !!(user && user.forceDemo),
