@@ -1,0 +1,25 @@
+-- Ask Mike Send-to-me log. Additive only. Never ALTER existing tables.
+-- Apply as the database owner (neondb_owner). There is no migration runner.
+-- The app role (authenticator) must not CREATE TABLE; GRANT SELECT, INSERT only.
+-- Stores a hash of the recipient, never the plaintext address. Does not store the transcript.
+
+CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
+  id uuid PRIMARY KEY,
+  user_id text NOT NULL,
+  tenant_id uuid,
+  surface text NOT NULL,
+  scope_key text,
+  turn_count integer NOT NULL DEFAULT 0,
+  to_email_hash text NOT NULL,
+  resend_id text,
+  status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT ask_mike_send_log_surface_ck CHECK (surface IN ('bi', 'crm', 'collections')),
+  CONSTRAINT ask_mike_send_log_status_ck CHECK (status IN ('sent', 'failed', 'rate_limited'))
+);
+
+CREATE INDEX IF NOT EXISTS ask_mike_send_log_user_created_idx
+  ON public.ask_mike_send_log (user_id, created_at DESC);
+
+-- Replace authenticator with the role in DATABASE_URL if different.
+GRANT SELECT, INSERT ON public.ask_mike_send_log TO authenticator;

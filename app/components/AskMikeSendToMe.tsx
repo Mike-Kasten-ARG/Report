@@ -1,0 +1,180 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+export type AskMikeSendHistoryTurn = {
+  role: "user" | "assistant";
+  content: string;
+  tenantId?: string;
+  salesman?: string;
+  scopeKey?: string;
+};
+
+export const ASK_MIKE_SEND_NO_EMAIL_HINT = "Add your email in your profile / ask your admin";
+
+function conversationHasAnswer(hasAnswer: boolean) {
+  return !!hasAnswer;
+}
+
+export default function AskMikeSendToMe({
+  surface,
+  tenantId,
+  salesman,
+  history,
+  hasAnswer,
+}: {
+  surface: "bi" | "crm" | "collections";
+  tenantId?: string;
+  salesman?: string;
+  history: AskMikeSendHistoryTurn[];
+  hasAnswer: boolean;
+}) {
+  const [hasEmail, setHasEmail] = useState(false);
+  const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/me/email")
+      .then(function (res) {
+        return res.json().then(function (data) {
+          return { ok: res.ok, data: data };
+        });
+      })
+      .then(function (out) {
+        if (cancelled) return;
+        if (!out.ok) {
+          setHasEmail(false);
+          setMaskedEmail(null);
+          return;
+        }
+        setHasEmail(!!out.data.hasEmail);
+        setMaskedEmail(out.data.maskedEmail ? String(out.data.maskedEmail) : null);
+      })
+      .catch(function () {
+        if (!cancelled) {
+          setHasEmail(false);
+          setMaskedEmail(null);
+        }
+      });
+    return function () {
+      cancelled = true;
+    };
+  }, []);
+
+  const ready = conversationHasAnswer(hasAnswer) && hasEmail;
+  const hint = !hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : !hasAnswer ? "Ask a question first" : "";
+
+  async function send() {
+    if (!ready || sending) return;
+    setSending(true);
+    setError("");
+    setToast("");
+    try {
+      const params = new URLSearchParams();
+      if (tenantId) params.set("tenant", tenantId);
+      if (salesman && salesman !== "all") params.set("salesman", salesman);
+      const qs = params.toString() ? "?" + params.toString() : "";
+      const res = await fetch("/api/ask/send-to-me" + qs, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          surface: surface,
+          history: history,
+        }),
+      });
+      let data: { error?: string; maskedEmail?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = {};
+      }
+      if (res.status === 409) {
+        setError(ASK_MIKE_SEND_NO_EMAIL_HINT);
+        return;
+      }
+      if (res.status === 429) {
+        setError("Too many emails. Try again later.");
+        return;
+      }
+      if (res.status === 403) {
+        setError("Ask Mike cannot email this conversation for this login.");
+        return;
+      }
+      if (!res.ok) {
+        setError(String(data.error || "Could not send this conversation."));
+        return;
+      }
+      setOpen(false);
+      setToast("Sent to your email");
+    } catch (e: any) {
+      setError(e && e.message ? String(e.message) : "Could not send this conversation.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        data-testid="ask-mike-send-to-me"
+        disabled={!ready || sending}
+        title={hint}
+        onClick={() => {
+          if (!ready || sending) return;
+          setError("");
+          setToast("");
+          setOpen(true);
+        }}
+        className="ui-btn shrink-0 text-m-text hover:text-white disabled:opacity-50"
+      >
+        Send to me
+      </button>
+      {toast ? (
+        <p className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap text-[11px] text-m-accent" data-testid="ask-mike-send-to-me-toast">
+          {toast}
+        </p>
+      ) : null}
+      {open ? (
+        <div
+          className="absolute right-0 top-full z-20 mt-2 w-72 rounded border border-m-border bg-m-card p-3 shadow-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Send conversation to your email"
+          data-testid="ask-mike-send-to-me-confirm"
+        >
+          <p className="text-xs text-m-text">
+            Email this conversation to {maskedEmail || "your email"}?
+          </p>
+          {error ? (
+            <p className="mt-2 text-[11px] text-[#ffb4c6]" data-testid="ask-mike-send-to-me-error">
+              {error}
+            </p>
+          ) : null}
+          <div className="mt-3 flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => setOpen(false)}
+              className="min-h-9 rounded border border-m-border px-3 text-[11px] text-m-text hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => void send()}
+              className="min-h-9 rounded bg-m-accent px-3 text-[11px] font-medium text-m-on-accent disabled:opacity-50"
+            >
+              {sending ? "Sending…" : "Send"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
