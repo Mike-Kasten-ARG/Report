@@ -193,6 +193,46 @@ export function crmOpportunityAccountHref(nteCustomerId?: string | null): string
   return crmAccountHref(id);
 }
 
+export const CRM_OPPORTUNITIES_ACCOUNT_PARAM = "nteCustomerId";
+export const CRM_OPPORTUNITIES_NEW_PARAM = "new";
+
+/** Pipeline create form prefilled with this account. */
+export function crmNewOpportunityHref(nteCustomerId?: string | null): string {
+  const params = new URLSearchParams();
+  params.set(CRM_OPPORTUNITIES_NEW_PARAM, "1");
+  const id = String(nteCustomerId == null ? "" : nteCustomerId).trim();
+  if (id) params.set(CRM_OPPORTUNITIES_ACCOUNT_PARAM, id);
+  return CRM_OPPORTUNITIES_HREF + "?" + params.toString();
+}
+
+export function newOpportunityFromParams(
+  searchParams: { new?: string | string[] } | null | undefined
+): boolean {
+  if (!searchParams) return false;
+  const raw = searchParams.new;
+  const value = String(Array.isArray(raw) ? raw[0] : raw || "")
+    .trim()
+    .toLowerCase();
+  return value === "1" || value === "true" || value === "yes" || value === "new";
+}
+
+export function accountIdFromOpportunityParams(
+  searchParams:
+    | { nteCustomerId?: string | string[]; nte_customer_id?: string | string[]; account?: string | string[] }
+    | null
+    | undefined
+): string {
+  if (!searchParams) return "";
+  const raw =
+    searchParams.nteCustomerId != null
+      ? searchParams.nteCustomerId
+      : searchParams.nte_customer_id != null
+        ? searchParams.nte_customer_id
+        : searchParams.account;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return String(value == null ? "" : value).trim();
+}
+
 export function searchQueryFromParams(searchParams: { q?: string | string[] } | null | undefined): string {
   if (!searchParams) return "";
   const raw = searchParams.q;

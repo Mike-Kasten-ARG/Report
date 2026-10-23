@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import OpportunityContactPicker from "../../components/crm/OpportunityContactPicker";
+import { contactIdAfterAccountChange } from "../../lib/crm/accountOpportunities";
 import {
   CRM_OPPORTUNITY_STAGES,
   requireStageChangeNextAction,
@@ -17,15 +19,28 @@ export default function OpportunityEditor({
   mode,
   opportunity,
   accounts,
+  initialNteCustomerId,
+  initialOpen,
+  initialContactName,
 }: {
   mode: "create" | "edit";
   opportunity?: CrmOpportunity | null;
   accounts: AccountOption[];
+  initialNteCustomerId?: string;
+  initialOpen?: boolean;
+  initialContactName?: string;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!initialOpen);
   const [name, setName] = useState(opportunity ? opportunity.name : "");
-  const [nteCustomerId, setNteCustomerId] = useState(opportunity ? opportunity.nteCustomerId : "");
+  const [nteCustomerId, setNteCustomerId] = useState(
+    opportunity ? opportunity.nteCustomerId : String(initialNteCustomerId || "").trim()
+  );
+  const [contactId, setContactId] = useState(opportunity ? opportunity.contactId : "");
+  const [contactLabel, setContactLabel] = useState(String(initialContactName || ""));
+  const [contactAccountId, setContactAccountId] = useState(
+    opportunity && opportunity.contactId ? opportunity.nteCustomerId : ""
+  );
   const [stage, setStage] = useState<CrmOpportunityStage>(opportunity ? opportunity.stage : "Lead");
   const [amount, setAmount] = useState(opportunity && opportunity.amount != null ? String(opportunity.amount) : "");
   const [closeDate, setCloseDate] = useState(opportunity ? opportunity.closeDate : "");
@@ -78,6 +93,7 @@ export default function OpportunityEditor({
     const payload = {
       name: name,
       nteCustomerId: nteCustomerId,
+      contactId: contactId,
       stage: stage,
       amount: amount === "" ? null : amount,
       closeDate: closeDate,
@@ -147,7 +163,26 @@ export default function OpportunityEditor({
         </label>
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Account</span>
-          <select className="ui-input" value={nteCustomerId} required onChange={function (e) { setNteCustomerId(e.target.value); }}>
+          <select
+            className="ui-input"
+            value={nteCustomerId}
+            required
+            onChange={function (e) {
+              const next = e.target.value;
+              const kept = contactIdAfterAccountChange({
+                previousAccountId: nteCustomerId,
+                nextAccountId: next,
+                contactId: contactId,
+                contactAccountId: contactAccountId,
+              });
+              setNteCustomerId(next);
+              if (!kept) {
+                setContactId("");
+                setContactLabel("");
+                setContactAccountId("");
+              }
+            }}
+          >
             <option value="">Select account</option>
             {accountChoices().map(function (account) {
               return (
@@ -158,6 +193,18 @@ export default function OpportunityEditor({
             })}
           </select>
         </label>
+        <div className="block sm:col-span-2">
+          <OpportunityContactPicker
+            nteCustomerId={nteCustomerId}
+            contactId={contactId}
+            contactLabel={contactLabel}
+            onChange={function (next) {
+              setContactId(next.contactId);
+              setContactLabel(next.contactLabel);
+              setContactAccountId(next.contactAccountId);
+            }}
+          />
+        </div>
         <label className="block">
           <span className="mb-1 block text-[11px] uppercase tracking-wide text-m-text-muted">Stage</span>
           <select className="ui-input" value={stage} onChange={function (e) { setStage(e.target.value as CrmOpportunityStage); }}>

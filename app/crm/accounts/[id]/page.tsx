@@ -20,9 +20,13 @@ import {
   crmAccountVarianceApiHref,
   crmContactsHref,
 } from "../../../lib/crm/accountsRoutes";
+import { selectAccountOpportunities } from "../../../lib/crm/accountOpportunities";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
 import { crmTelHref } from "../../../lib/crm/fieldSales";
+import { listCrmOpportunities } from "../../../lib/crm/opportunities";
+import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
 import CrmAccountsFrame from "../CrmAccountsFrame";
+import AccountOpportunitiesSection from "./AccountOpportunitiesSection";
 import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -56,10 +60,18 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   let error = "";
   let account = null;
   let tenantId = "";
+  let accountOpportunities: CrmOpportunity[] = [];
   try {
     const ctx = await resolveCrmPageContext();
     tenantId = ctx.tenantId;
-    account = await demoPayload(await getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }));
+    const [loadedAccount, listed] = await Promise.all([
+      getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }),
+      listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope }).catch(function () {
+        return { opportunities: [] as CrmOpportunity[] };
+      }),
+    ]);
+    account = await demoPayload(loadedAccount);
+    accountOpportunities = await demoPayload(listed.opportunities);
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load CRM account");
   }
@@ -67,6 +79,9 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   if (!error && !account) notFound();
 
   const collectionsCustomerId = account ? crmCollectionsCustomerId(account) : "";
+  const opportunityLists = account
+    ? selectAccountOpportunities(accountOpportunities, account.nteCustomerId)
+    : { open: [], recentClosed: [], rows: [] };
 
   return (
     <CrmAccountsFrame>
@@ -134,6 +149,12 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
               </p>
             </section>
           )}
+          <AccountOpportunitiesSection
+            nteCustomerId={account.nteCustomerId}
+            accountName={account.name}
+            open={opportunityLists.open}
+            recentClosed={opportunityLists.recentClosed}
+          />
         </>
       ) : null}
       {account ? (

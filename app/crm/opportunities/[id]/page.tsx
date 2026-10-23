@@ -11,6 +11,8 @@ import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
+import { opportunityContactLabel } from "../../../lib/crm/accountOpportunities";
+import { loadCrmContact } from "../../../lib/crm/contacts";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -55,20 +57,29 @@ export default async function CrmOpportunityDetailPage({
   let error = "";
   let data = null;
   let accounts: AccountOption[] = [];
+  let contactName = "";
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
     data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId, scope: ctx.scope });
-    try {
-      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
-      accounts = listed.map(function (account) {
-        return { nteCustomerId: account.nteCustomerId, name: account.name };
-      });
-    } catch {
-      accounts = [];
-    }
+    const contactId = data && data.opportunity ? data.opportunity.contactId : "";
+    const [listed, loadedContact] = await Promise.all([
+      listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
+        return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
+      }),
+      contactId
+        ? loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
+    accounts = listed.map(function (account) {
+      return { nteCustomerId: account.nteCustomerId, name: account.name };
+    });
     data = await demoPayload(data);
     accounts = await demoPayload(accounts);
+    const contact = loadedContact ? await demoPayload(loadedContact.contact) : null;
+    contactName = contact ? opportunityContactLabel(contact) : "";
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load CRM opportunity");
   }
@@ -134,8 +145,8 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Owner">{displayCrmOwner(opportunity.owner)}</Field>
             <Field label="Contact">
               {opportunity.contactId ? (
-                <Link href={crmContactDetailHref(opportunity.contactId)} className="text-m-accent hover:underline">
-                  Open contact
+                <Link href={crmContactDetailHref(opportunity.contactId)} className="font-medium text-m-accent hover:underline">
+                  {contactName || "Open contact"}
                 </Link>
               ) : (
                 "—"
@@ -147,7 +158,12 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Notes">{opportunity.notes || "—"}</Field>
           </dl>
           <div className="mt-6">
-            <OpportunityEditor mode="edit" opportunity={opportunity} accounts={accounts} />
+            <OpportunityEditor
+              mode="edit"
+              opportunity={opportunity}
+              accounts={accounts}
+              initialContactName={contactName}
+            />
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
             {opportunity.accountHref ? (
