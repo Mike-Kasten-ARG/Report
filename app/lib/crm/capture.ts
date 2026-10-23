@@ -448,10 +448,18 @@ export async function lookupContactsByEmails(
     const bookSql = joinCustomer
       ? captureCustomerBookWhere({ inform: custInformCol, account: custAcctCol }, scope, params)
       : "";
-    const customerIdSql = customerCol ? "c." + ident(customerCol) + "::text" : "NULL";
+    const customerIdSql = joinCustomer
+      ? `CASE WHEN cust.${ident(custIdCol)} IS NOT NULL THEN c.${ident(customerCol)}::text END`
+      : "NULL";
+    const contactKey = joinCustomer ? "TRIM(c." + ident(customerCol) + "::text)" : "";
+    const idEq = joinCustomer ? "TRIM(cust." + ident(custIdCol) + "::text) = " + contactKey : "";
+    const matchSql =
+      joinCustomer && custInformCol
+        ? "(" + idEq + " OR TRIM(cust." + ident(custInformCol) + "::text) = " + contactKey + ")"
+        : idEq;
     const joinSql = joinCustomer
       ? ` LEFT JOIN public.nte_customer cust
-            ON TRIM(cust.${ident(custIdCol)}::text) = TRIM(c.${ident(customerCol)}::text)
+            ON ${matchSql}
            AND TRIM(cust.${ident(custTenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])`
       : "";
     const bookClause = bookSql ? "\n         AND " + bookSql : "";
