@@ -1,3 +1,4 @@
+import { TenantAuthError } from "../auth/tenantAuthError";
 import { formatDate } from "../format/display";
 import {
   polishCompanyName,
@@ -7,7 +8,7 @@ import {
   polishPlace,
   polishStatus,
 } from "../format/quality";
-import { PICK_ONE_TENANT } from "../tenantScopeConstants";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -143,7 +144,7 @@ export function requireCrmTenantMatchers(tenantId: string): string[] {
 
 export function requireNteTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
   const matchers = nteTenantMatchers(tenantId, companyTag);
-  if (!matchers.length) throw new Error("Select a tenant");
+  if (!matchers.length) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
   return matchers;
 }
 
@@ -152,11 +153,15 @@ function sqlIdent(name: string): string {
   return '"' + name.replace(/"/g, '""') + '"';
 }
 
+function denyEmptyJoinScope(): never {
+  throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+}
+
 /**
- * Join-side tenant lock: the joined row must share the same tenant_id UUID
- * as the base table. Empty aliases or columns deny — no YB/BF fallback.
+ * CRM-to-CRM tenant lock (uuid = uuid). Renamed from tenantIn so it does
+ * not clash with quoteTruth.tenantIn. Empty aliases or columns deny.
  */
-export function tenantIn(
+export function joinTenantEq(
   joinAlias: string,
   joinCol: string | null | undefined,
   baseAlias: string,
@@ -166,7 +171,7 @@ export function tenantIn(
   const col = textField(joinCol);
   const base = textField(baseAlias);
   const baseColumn = textField(baseCol);
-  if (!alias || !col || !base || !baseColumn) throw new Error("Select a tenant");
+  if (!alias || !col || !base || !baseColumn) denyEmptyJoinScope();
   return (
     "TRIM(" +
     alias +
@@ -178,6 +183,24 @@ export function tenantIn(
     sqlIdent(baseColumn) +
     "::text)"
   );
+}
+
+/**
+ * NTE-side tenant lock: TRIM(alias.col::text) = ANY($n::text[]).
+ * Bind via requireNteTenantMatchers so a yb-keyed nte_customer row matches
+ * a UUID-keyed crm_* row. Empty matchers or columns deny.
+ */
+export function nteJoinAny(
+  joinAlias: string,
+  joinCol: string | null | undefined,
+  matchers: string[],
+  params: unknown[]
+): string {
+  const alias = textField(joinAlias);
+  const col = textField(joinCol);
+  if (!alias || !col || !matchers.length) denyEmptyJoinScope();
+  params.push(matchers.slice());
+  return "TRIM(" + alias + "." + sqlIdent(col) + "::text) = ANY($" + params.length + "::text[])";
 }
 
 export function accountMatchesQuery(account: Pick<CrmAccount, "name" | "accountNumber">, q?: string | null): boolean {

@@ -43,7 +43,7 @@ const INFO_SCHEMA = /information_schema/i;
 const TENANT_ANY_BIND = /\$\{[^}]+\}|\$[0-9]+|ARRAY\s*\[/;
 /** Helpers that always emit a tenant_id predicate. Loose fragments are not proof. */
 const TENANT_HELPER =
-  /\b(?:tenantAnd|nteTenantFrag|nteScopeFrag|nteTenantInSql|headerFilters|purchasingTenantTags|tenantIn|resolveScopedTenantTags|requireTenantScope|scopedSql|tenantPred)\s*\(/;
+  /\b(?:tenantAnd|nteTenantFrag|nteScopeFrag|nteTenantInSql|headerFilters|purchasingTenantTags|tenantIn|nteJoinAny|joinTenantEq|requireNteTenantMatchers|resolveScopedTenantTags|requireTenantScope|scopedSql|tenantPred)\s*\(/;
 const FILT_SQL = /\b(?:[A-Za-z_][\w]*Filt|filt)\.sql\b/;
 const INDIRECT_WHERE =
   /\$\{where\b|\+\s*where\s*\+|\b[A-Za-z_][\w]*\.join\(\s*["'] AND ["']\s*\)/;

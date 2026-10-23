@@ -54,7 +54,7 @@ export default async function CrmOpportunitiesDashPage({
     const ctx = await resolveCrmPageContext();
     bookScope = ctx.scope;
     const [listed, quotePanel] = await Promise.all([
-      listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
+      listCrmOpportunities({ tenantId: ctx.tenantId, companyTag: ctx.companyTag, scope: ctx.scope }),
       loadDashQuoteOrderPanel({
         tenantId: ctx.tenantId,
         companyTag: ctx.companyTag,

@@ -19,10 +19,10 @@ import {
   TENANT_NOT_IN_MEMBERSHIPS,
   TENANT_REQUEST_PARAM_KEYS,
 } from "../tenantScopeConstants";
-
-export { PICK_ONE_COMPANY };
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
+
+export { PICK_ONE_COMPANY };
 
 export function denyCrmTenantResponse(error?: unknown): NextResponse {
   if (error instanceof TenantAuthError) {

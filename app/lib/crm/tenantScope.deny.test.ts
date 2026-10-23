@@ -4,10 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   crmTenantMatchers,
+  joinTenantEq,
+  nteJoinAny,
   nteTenantMatchers,
   resolveCrmPredictTenants,
   resolveCrmTenantId,
-  tenantIn,
+  requireNteTenantMatchers,
 } from "./accountsModel";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 import {
@@ -547,20 +549,36 @@ test("every /crm server page denies All mode before CRM SQL", function () {
 
 test("join tenantIn locks UUID tenant_id and fail-closes empty cols", function () {
   assert.equal(
-    tenantIn("c", "tenant_id", "o", "tenant_id"),
+    joinTenantEq("c", "tenant_id", "o", "tenant_id"),
     'TRIM(c."tenant_id"::text) = TRIM(o."tenant_id"::text)'
   );
-  assert.throws(function () {
-    tenantIn("c", "", "o", "tenant_id");
-  }, /Select a tenant/);
-  assert.throws(function () {
-    tenantIn("c", "tenant_id", "o", null);
-  }, /Select a tenant/);
+  assert.throws(
+    function () {
+      joinTenantEq("c", "", "o", "tenant_id");
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  assert.throws(
+    function () {
+      joinTenantEq("c", "tenant_id", "o", null);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  const nteParams: unknown[] = [];
+  assert.equal(
+    nteJoinAny("c", "tenant_id", requireNteTenantMatchers(CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG), nteParams),
+    'TRIM(c."tenant_id"::text) = ANY($1::text[])'
+  );
+  assert.deepEqual(nteParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
   const src = read("app/lib/crm/opportunities.ts");
-  assert.match(src, /function opportunityJoin[\s\S]*tenantIn\("c", cust\.tenantId, "o", cols\.tenantId\)/);
-  assert.match(src, /function quoteJoin[\s\S]*tenantIn\("o", opp\.tenantId, "q", cols\.tenantId\)/);
-  assert.match(src, /function quoteJoin[\s\S]*tenantIn\("c", cust\.tenantId, "q", cols\.tenantId\)/);
+  assert.match(src, /function opportunityJoin[\s\S]*nteJoinAny\("c", cust\.tenantId, matchers, params\)/);
+  assert.match(src, /function quoteJoin[\s\S]*joinTenantEq\("o", opp\.tenantId, "q", cols\.tenantId\)/);
+  assert.match(src, /function quoteJoin[\s\S]*nteJoinAny\("c", cust\.tenantId, matchers, params\)/);
   const wrap = read("app/lib/crm/contactsSource.ts");
-  assert.match(wrap, /tenantIn\("c", join\.tenantId, "t", contactTenant\)/);
+  assert.match(wrap, /c ON " \+\s*nteJoinAny\("c", join\.tenantId, matchers, tenant\.params\)/);
   assert.doesNotMatch(src, /CRM_YB_COMPANY_TAG|company_tag/);
 });

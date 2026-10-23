@@ -30,6 +30,9 @@ import {
   wrapWithAccountName,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { contactAccountHref, crmAccountHref, crmContactDetailHref, crmContactsApiHref, crmContactsByAccountHref } from "./routes";
 
 test("pickContactsMasterTable prefers public.nte_contacts over master/crm names", function () {
@@ -226,25 +229,66 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   const inner = 'SELECT * FROM "public"."nte_contacts" WHERE TRUE LIMIT $1';
   const join = { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: "tenant_id" };
   const map = { nteCustomerId: "nte_customer_id", tenantId: "tenant_id" };
-  const wrapped = wrapWithAccountName(inner, map, join);
+  const tenant = { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: [] as unknown[] };
+  const wrapped = wrapWithAccountName(inner, map, join, "subquery", undefined, tenant);
   assert.match(wrapped, /account_name/);
   assert.match(wrapped, /LEFT JOIN "public"\."nte_customer"/);
   assert.match(wrapped, /nte_customer_id/);
-  assert.match(wrapped, /tenantIn\(|TRIM\(c\."tenant_id"::text\) = TRIM\(t\."tenant_id"::text\)/);
+  assert.match(wrapped, /TRIM\(c\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.match(wrapped, /TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.deepEqual(tenant.params, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
   assert.equal(wrapWithAccountName(inner, map, null), inner);
-  const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", map, join, "cte");
+  const cteParams: unknown[] = [];
+  const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", map, join, "cte", undefined, {
+    tenantId: CRM_YB_TENANT_ID,
+    companyTag: CRM_YB_COMPANY_TAG,
+    params: cteParams,
+  });
   assert.match(cte, /^WITH t AS \(/);
-  const geo = wrapWithAccountName(inner, map, join, "subquery", [
-    { column: "ship_to_city", alias: "account_ship_to_city" },
-  ]);
+  const geoParams: unknown[] = [];
+  const geo = wrapWithAccountName(
+    inner,
+    map,
+    join,
+    "subquery",
+    [{ column: "ship_to_city", alias: "account_ship_to_city" }],
+    { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: geoParams }
+  );
   assert.match(geo, /account_ship_to_city/);
   assert.match(geo, /ship_to_city/);
-  assert.throws(function () {
-    wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join);
-  }, /Select a tenant/);
-  assert.throws(function () {
-    wrapWithAccountName(inner, map, { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: null });
-  }, /Select a tenant/);
+  assert.throws(
+    function () {
+      wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  assert.throws(
+    function () {
+      wrapWithAccountName(
+        inner,
+        map,
+        { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: null },
+        "subquery",
+        undefined,
+        { tenantId: CRM_YB_TENANT_ID, params: [] }
+      );
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  const aliasParams: unknown[] = [];
+  const aliased = wrapWithAccountName(
+    inner,
+    { nteCustomerId: "nte_customer_id", tenantId: "company_tag" },
+    join,
+    "subquery",
+    undefined,
+    { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: aliasParams }
+  );
+  assert.match(aliased, /TRIM\(t\."company_tag"::text\) = ANY\(\$1::text\[\]\)/);
 });
 
 test("contact primary line puts account name beside contact name", function () {

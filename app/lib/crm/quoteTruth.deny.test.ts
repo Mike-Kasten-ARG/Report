@@ -16,6 +16,6 @@ test("listWarehouseQuotes({ tenantId: '' }) runs zero CRM queries", async functi
   crmSqlCalls.length = 0;
   await assert.rejects(function () {
     return listWarehouseQuotes({ tenantId: "" });
-  }, /Select a tenant/);
+  }, /Pick one tenant/);
   assert.deepEqual(crmSqlCalls, []);
 });

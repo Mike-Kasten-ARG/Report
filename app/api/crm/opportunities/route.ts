@@ -46,6 +46,7 @@ export async function GET(request: Request) {
     const staleDays = parseStaleDays(searchParams.get("staleDays"), DEFAULT_STALE_DAYS);
     const data = await listCrmOpportunities({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: q,
       accountKeys: accountKeys,
       stage: stage,

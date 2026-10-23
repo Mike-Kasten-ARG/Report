@@ -12,7 +12,12 @@ export async function GET(request: Request) {
   try {
     const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
-    const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500, scope: gated.scope });
+    const data = await listCrmOpportunities({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      limit: 500,
+      scope: gated.scope,
+    });
     const dash = buildOpenOpportunitiesDash(data.opportunities);
     return demoJson(
       {

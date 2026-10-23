@@ -31,6 +31,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     const data = await getCrmOpportunity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       opportunityId: opportunityId,
       scope: gated.scope,
     });
@@ -74,6 +75,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     const existing = await getCrmOpportunity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       opportunityId: opportunityId,
       scope: gated.scope,
     });

@@ -3,7 +3,9 @@
  * Prefer that table via CRM_DATABASE_URL. Do not hard-depend on crm_contacts.
  */
 
-import { tenantIn } from "./accountsModel";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import { nteJoinAny, requireNteTenantMatchers } from "./accountsModel";
 import { parseLiteFlag } from "./chromeLoad";
 import { parseContactType } from "./contactHygiene";
 import { parseGeoSearchParams, type AccountGeoSelect, type GeoPoint } from "./geo";
@@ -232,13 +234,25 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): {
   return { id: id, name: named, tenantId: tenantId };
 }
 
+const CONTACT_TENANT_NORMS: Record<string, true> = {
+  tenantid: true,
+  tenant: true,
+  companytag: true,
+};
+
 function contactJoinTenantColumn(
   map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">
 ): string | null {
   const col = String((map && map.tenantId) || "").trim();
   if (!col) return null;
-  return normalizeIdent(col) === "tenantid" ? col : null;
+  return CONTACT_TENANT_NORMS[normalizeIdent(col)] ? col : null;
 }
+
+export type WrapAccountNameTenant = {
+  tenantId: string;
+  companyTag?: string | null;
+  params: unknown[];
+};
 
 /** Join customer account name without aliasing contact WHERE/ORDER columns. */
 export function wrapWithAccountName(
@@ -246,9 +260,12 @@ export function wrapWithAccountName(
   map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">,
   join: CustomerAccountJoin | null,
   mode: "subquery" | "cte" = "subquery",
-  extras?: AccountGeoSelect[]
+  extras?: AccountGeoSelect[],
+  tenant?: WrapAccountNameTenant
 ): string {
   if (!join || !map.nteCustomerId) return innerSql;
+  if (!tenant) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  const matchers = requireNteTenantMatchers(tenant.tenantId, tenant.companyTag);
   const contactTenant = contactJoinTenantColumn(map);
   let extraSql = "";
   if (extras && extras.length) {
@@ -258,11 +275,16 @@ export function wrapWithAccountName(
     }
   }
   const select = "SELECT t.*, c." + quoteIdent(join.name) + "::text AS account_name" + extraSql + " FROM ";
-  const joinSql =
+  let joinSql =
     " LEFT JOIN " +
     quoteRelation(join.schema, join.table) +
     " c ON " +
-    tenantIn("c", join.tenantId, "t", contactTenant) +
+    nteJoinAny("c", join.tenantId, matchers, tenant.params);
+  if (contactTenant) {
+    joinSql +=
+      " AND TRIM(t." + quoteIdent(contactTenant) + "::text) = ANY($" + tenant.params.length + "::text[])";
+  }
+  joinSql +=
     " AND TRIM(c." +
     quoteIdent(join.id) +
     "::text) = TRIM(t." +

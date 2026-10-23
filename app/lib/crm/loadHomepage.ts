@@ -42,7 +42,7 @@ export async function loadCrmHomepage(opts?: {
   const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
   const warnings: string[] = [];
   const settled = await Promise.allSettled([
-    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
+    listCrmOpportunities({ tenantId: tenantId, companyTag: companyTag, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
     summarizeWarehouseQuotes({
       tenantId: tenantId,
