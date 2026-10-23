@@ -4,7 +4,6 @@ import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from 
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
 import { getAuthSession, getSessionTenant, requireProductSession, TenantAuthError } from "../auth/sessionTenant";
-import { shouldBlockLegacyCombined } from "../tenant-scope";
 import {
   ALL_TENANTS_SELECTION,
   PICK_ONE_TENANT,
@@ -164,6 +163,29 @@ function jwtTenantSelection(value: unknown): string | null {
   return token || null;
 }
 
+function shouldBlockLegacyCombined(
+  session: {
+    isMaster: boolean;
+    forceDemo: boolean;
+    demoMode: boolean;
+    username: string;
+    tenantSelection: string | null;
+    allowedTenantIds: string[];
+  },
+  request?: Request
+): boolean {
+  if (session.isMaster) return false;
+  if (isForcedDemoUser({ forceDemo: session.forceDemo, username: session.username })) return false;
+  if (session.demoMode) return false;
+  const selector = crmRequestTenantSelector(request);
+  if (selector.present && selector.raw && selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    return false;
+  }
+  const jwtSel = String(session.tenantSelection || "").trim();
+  if (jwtSel && jwtSel.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
+  return session.allowedTenantIds.length > 1;
+}
+
 export async function requireCrmAccountsApi(request?: Request): Promise<
   | {
       ok: true;
@@ -188,14 +210,10 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
   if (
     shouldBlockLegacyCombined(
       {
-        userId: gated.userId,
         username: gated.username,
         isMaster: gated.isMaster,
         forceDemo: !!(authUser && authUser.forceDemo),
         demoMode: !!(authUser && authUser.demoMode),
-        tenantId: String((authUser && authUser.tenantId) || ""),
-        tenantCompanyTag: String((authUser && authUser.tenantCompanyTag) || ""),
-        tenantName: String((authUser && authUser.tenantName) || ""),
         allowedTenantIds: allowedTenantIds,
         tenantSelection: jwtTenantSelection(authUser && authUser.tenantSelection),
       },
