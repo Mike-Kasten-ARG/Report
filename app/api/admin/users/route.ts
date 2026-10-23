@@ -196,7 +196,8 @@ export async function PATCH(request: Request) {
       });
     }
     const existing = await findUserById(userId);
-    const beforeMemberships = existing ? await listMembershipTenants(existing.id) : [];
+    if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const beforeMemberships = await listMembershipTenants(existing.id);
     if (nextEmail !== undefined) {
       const beforeEmail = existing ? existing.email : null;
       await setUserEmail(userId, nextEmail);

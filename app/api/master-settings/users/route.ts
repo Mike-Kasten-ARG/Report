@@ -175,7 +175,8 @@ export async function PATCH(request: Request) {
       });
     }
     const existing = await findUserById(userId);
-    const memberships = existing ? await listMembershipTenants(existing.id) : [];
+    if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const memberships = await listMembershipTenants(existing.id);
     const tenantId = memberships.length ? memberships[0].tenantId : null;
     if (nextEmail !== undefined) {
       const beforeEmail = existing ? existing.email : null;

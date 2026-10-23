@@ -222,8 +222,8 @@ export async function auditUserActiveChange(input: {
 }
 
 /**
- * Tenant memberships (tenant + role). No-ops when the set is unchanged —
- * the editor always PATCHes the current memberships list.
+ * Tenant memberships (tenant, role, allowedTabs, userType, slsmanCodes).
+ * No-ops when the set is unchanged — the editor always PATCHes the current list.
  */
 export async function auditUserMembershipChange(input: {
   request?: Request;
@@ -232,8 +232,22 @@ export async function auditUserMembershipChange(input: {
   actorUsername?: string | null;
   targetUserId: string;
   targetUsername?: string | null;
-  beforeMemberships: Array<{ tenantId?: unknown; tenantName?: unknown; role?: unknown }>;
-  afterMemberships: Array<{ tenantId?: unknown; tenantName?: unknown; role?: unknown }>;
+  beforeMemberships: Array<{
+    tenantId?: unknown;
+    tenantName?: unknown;
+    role?: unknown;
+    allowedTabs?: unknown;
+    userType?: unknown;
+    slsmanCodes?: unknown;
+  }>;
+  afterMemberships: Array<{
+    tenantId?: unknown;
+    tenantName?: unknown;
+    role?: unknown;
+    allowedTabs?: unknown;
+    userType?: unknown;
+    slsmanCodes?: unknown;
+  }>;
 }) {
   const before = membershipAuditSnap(input.beforeMemberships);
   const after = membershipAuditSnap(input.afterMemberships);

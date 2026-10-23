@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
+import { overlayMembershipAuditFields } from "../../../../lib/admin/userSaveAudit";
 import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../../lib/admin/userEmailWrite";
 import {
   attachUserSalesmanScopes,
@@ -186,6 +187,16 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           slsmanCodes: row.slsmanCodes,
         });
       }
+      const beforeScoped = await attachUserSalesmanScopes([
+        {
+          id: existing.id,
+          username: existing.username,
+          active: existing.active,
+          isMaster: existing.is_master,
+          email: existing.email,
+          memberships: beforeMemberships,
+        },
+      ]);
       await validateMembershipSalesmanScopes(userId, items);
       await replaceMembershipsDetailed(
         userId,
@@ -194,7 +205,21 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         })
       );
       await saveMembershipSalesmanScopes(userId, items);
-      const afterMemberships = await listMembershipTenants(userId);
+      const afterStored = await listMembershipTenants(userId);
+      const afterScoped = await attachUserSalesmanScopes([
+        {
+          id: existing.id,
+          username: existing.username,
+          active: existing.active,
+          isMaster: existing.is_master,
+          email: existing.email,
+          memberships: afterStored,
+        },
+      ]);
+      const afterMemberships = overlayMembershipAuditFields(
+        afterScoped[0] ? afterScoped[0].memberships : afterStored,
+        items
+      );
       await auditUserMembershipChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : items[0] ? items[0].tenantId : null,
@@ -202,7 +227,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         actorUsername: scoped.username,
         targetUserId: userId,
         targetUsername: existing.username,
-        beforeMemberships: beforeMemberships,
+        beforeMemberships: beforeScoped[0] ? beforeScoped[0].memberships : beforeMemberships,
         afterMemberships: afterMemberships,
       });
     } else if (Array.isArray(body.tenantIds)) {

@@ -283,3 +283,41 @@ test("membership revoke writes exactly one membership audit row", async function
   assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
   assert.equal(masterAudits().length, 0);
 });
+
+test("tabs-only membership change writes exactly one membership audit row", async function () {
+  await patchUser({ memberships: [{ tenantId: TENANT_A, role: "admin", allowedTabs: ["sales"] }] });
+  assert.equal(membershipAudits().length, 1);
+  assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
+
+test("scope-only membership change writes exactly one membership audit row", async function () {
+  await patchUser({
+    memberships: [{ tenantId: TENANT_A, role: "admin", userType: "salesman", slsmanCodes: ["07"] }],
+  });
+  assert.equal(membershipAudits().length, 1);
+  assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
+
+test("unchanged save carrying tabs and scope writes zero membership audit rows", async function () {
+  await patchUser({
+    email: "pat@example.com",
+    isMaster: false,
+    active: true,
+    memberships: [
+      {
+        tenantId: TENANT_A,
+        role: "admin",
+        allowedTabs: null,
+        userType: "tenant_admin",
+        slsmanCodes: [],
+      },
+    ],
+  });
+  assert.equal(membershipAudits().length, 0);
+  assert.equal(masterAudits().length, 0);
+  assert.equal(activeAudits().length, 0);
+});
