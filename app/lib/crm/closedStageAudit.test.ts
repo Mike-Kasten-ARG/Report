@@ -82,7 +82,8 @@ test("no path emits opportunity.won twice; PATCH and next-action skip updateCrmO
   const body = nextFn >= 0 ? stageFn.slice(0, nextFn) : stageFn;
   const emits = body.match(/emitOpportunityClosedStageAudit/g) || [];
   assert.equal(emits.length, 1);
-  const postEmits = post.match(/emitOpportunityClosedStageAudit/g) || [];
+  const postFn = post.slice(post.indexOf("export async function POST"));
+  const postEmits = postFn.match(/emitOpportunityClosedStageAudit/g) || [];
   assert.equal(postEmits.length, 1);
 });
 
