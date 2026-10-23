@@ -10,7 +10,7 @@ import {
   serializeTenants,
 } from "../../../lib/admin/userMasterLoad";
 import { parseStringIds } from "../../../lib/admin/userMaster";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../lib/audit";
 import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../lib/admin/userEmailWrite";
 import {
   createUser,
@@ -76,10 +76,8 @@ export async function POST(request: Request) {
     const role = body.role != null ? String(body.role || "") : undefined;
     const email = bodyHasEmail(body)
       ? await resolveAdminUserEmailWrite({
-          actorUserId: scoped.userId,
-          actorIsMaster: await adminActorIsMaster(scoped.userId),
+          actorIsMaster: await adminActorIsMaster(),
           email: body.email,
-          targetTenantIds: tenantIds,
         })
       : undefined;
     const user = await createUser({
@@ -147,6 +145,18 @@ export async function POST(request: Request) {
         allowedTabs: allowedTabs == null ? null : allowedTabs,
       },
     });
+    if (email !== undefined) {
+      await auditUserEmailChange({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        targetUserId: user.id,
+        targetUsername: user.username,
+        beforeEmail: null,
+        afterEmail: user.email,
+      });
+    }
     return NextResponse.json({
       ok: true,
       user: {
@@ -174,16 +184,25 @@ export async function PATCH(request: Request) {
     let nextEmail: string | null | undefined;
     if (bodyHasEmail(body)) {
       nextEmail = await resolveAdminUserEmailWrite({
-        actorUserId: scoped.userId,
-        actorIsMaster: await adminActorIsMaster(scoped.userId),
+        actorIsMaster: await adminActorIsMaster(),
         email: body.email,
-        targetUserId: userId,
       });
     }
     const existing = await findUserById(userId);
     const beforeMemberships = existing ? await listMembershipTenants(existing.id) : [];
     if (nextEmail !== undefined) {
+      const beforeEmail = existing ? existing.email : null;
       await setUserEmail(userId, nextEmail);
+      await auditUserEmailChange({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        targetUserId: userId,
+        targetUsername: existing ? existing.username : userId,
+        beforeEmail: beforeEmail,
+        afterEmail: nextEmail,
+      });
     }
     if (typeof body.active === "boolean") {
       await setUserActive(userId, body.active);

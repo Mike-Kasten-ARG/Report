@@ -11,7 +11,7 @@ import {
   serializeTenants,
 } from "../../../../lib/admin/userMasterLoad";
 import { loadAvailableSalesmanCodes } from "../../../../lib/auth/userSalesmanScope";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../../lib/audit";
+import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../../lib/audit";
 import {
   findUserById,
   listActiveTenants,
@@ -85,10 +85,8 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     let nextEmail: string | null | undefined;
     if (bodyHasEmail(body)) {
       nextEmail = await resolveAdminUserEmailWrite({
-        actorUserId: scoped.userId,
-        actorIsMaster: await adminActorIsMaster(scoped.userId),
+        actorIsMaster: await adminActorIsMaster(),
         email: body.email,
-        targetUserId: userId,
       });
     }
     const existing = await findUserById(userId);
@@ -96,7 +94,18 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     const beforeMemberships = await listMembershipTenants(existing.id);
 
     if (nextEmail !== undefined) {
+      const beforeEmail = existing.email;
       await setUserEmail(userId, nextEmail);
+      await auditUserEmailChange({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeEmail: beforeEmail,
+        afterEmail: nextEmail,
+      });
     }
 
     if (typeof body.isMaster === "boolean") {

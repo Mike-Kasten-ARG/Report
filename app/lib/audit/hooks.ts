@@ -1,3 +1,4 @@
+import { userEmailAuditPayload } from "../auth/userEmail";
 import { AUDIT_ACTIONS } from "./actions";
 import { writeAuditEvent, type WriteAuditEventInput } from "./write";
 
@@ -115,5 +116,36 @@ export async function auditTabPermissionsSave(input: HookInput) {
     request: input.request,
     ip: input.ip,
     userAgent: input.userAgent,
+  });
+}
+
+/**
+ * users.email change. Never stores the full address — only a mask plus
+ * changed/cleared. No-ops when the value did not change.
+ */
+export async function auditUserEmailChange(input: {
+  request?: Request;
+  tenantId?: string | null;
+  actorUserId?: string | null;
+  actorUsername?: string | null;
+  targetUserId: string;
+  targetUsername?: string | null;
+  beforeEmail: unknown;
+  afterEmail: unknown;
+}) {
+  const snap = userEmailAuditPayload(input.beforeEmail, input.afterEmail);
+  if (!snap.changed) return;
+  const who = String(input.targetUsername || input.targetUserId || "user").trim() || "user";
+  return writeAuditEvent({
+    request: input.request,
+    tenantId: input.tenantId,
+    actorUserId: input.actorUserId,
+    actorUsername: input.actorUsername,
+    action: AUDIT_ACTIONS.USER_EMAIL_CHANGE,
+    entityType: "user",
+    entityId: input.targetUserId,
+    summary: snap.cleared ? "Cleared email for " + who : "Updated email for " + who,
+    before: snap.before,
+    after: snap.after,
   });
 }
