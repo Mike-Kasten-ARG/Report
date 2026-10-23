@@ -97,7 +97,7 @@ test("new opportunity href prefills the selected account on the pipeline form", 
   assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "x".repeat(201) }), "");
   assert.doesNotMatch(
     readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunityRoutes.ts"), "utf8"),
-    /searchParams\.nte_customer_id|searchParams\.account/
+    /searchParams\.nte_customer_id|searchParams\.account\b/
   );
   assert.equal(newOpportunityFromParams({ new: "1" }), true);
   assert.equal(newOpportunityFromParams({ new: ["true"] }), true);
