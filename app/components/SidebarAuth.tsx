@@ -33,7 +33,7 @@ export default function SidebarAuth({
   );
 
   return (
-    <div className="p-4 border-t border-m-border shrink-0 space-y-2.5">
+    <div className="min-w-0 overflow-x-hidden p-4 border-t border-m-border shrink-0 space-y-2.5">
       {!collapsed ? (
         <>
           <p className="text-sm font-medium text-m-text truncate" title={user.username}>

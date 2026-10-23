@@ -13,7 +13,7 @@ function SwitchTrack({ on }: { on: boolean }) {
     >
       <span
         className={
-          "inline-block h-5 w-5 rounded-full bg-m-on-accent shadow-sm transition-transform " +
+          "inline-block h-5 w-5 rounded-full shadow-sm transition-transform " +
           (on ? "translate-x-[1.35rem] bg-white" : "translate-x-0.5 bg-m-text")
         }
       />
@@ -45,7 +45,7 @@ export default function ThemeToggle({
         compact
           ? "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-m-text hover:bg-m-card " +
             className
-          : "ui-btn w-full justify-between gap-3 " + className
+          : "ui-btn w-full min-w-0 justify-between gap-3 overflow-hidden " + className
       }
     >
       {compact ? (
@@ -55,7 +55,7 @@ export default function ThemeToggle({
         </>
       ) : (
         <>
-          <span>Light theme</span>
+          <span className="min-w-0 truncate">Light theme</span>
           <span className="inline-flex items-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-m-text-muted">
               {light ? "On" : "Off"}

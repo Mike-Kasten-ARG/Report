@@ -117,7 +117,7 @@ export function GmroiSkuBars({
   tone: "high" | "low";
   onBar: (label: string) => void;
 }) {
-  const { tokens, appearance } = useTheme();
+  const { tokens, appearance, themeId } = useTheme();
   const chart = useChartTheme();
   const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const domain = gmroiDomain(rows);
@@ -130,7 +130,7 @@ export function GmroiSkuBars({
 
   return (
     <div style={{ height: height }}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
         <BarChart
           data={rows}
           layout="vertical"
@@ -186,7 +186,7 @@ export function GmroiRankGroupChart({
   rows: GmroiRankRow[];
   onRank: (rank: string, demand?: string) => void;
 }) {
-  const { tokens, appearance } = useTheme();
+  const { tokens, appearance, themeId } = useTheme();
   const chart = useChartTheme();
   const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const data = toRankChartRows(rows);
@@ -199,7 +199,7 @@ export function GmroiRankGroupChart({
 
   return (
     <div style={{ height: height }} className="min-h-[15rem]">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
         <BarChart
           data={data}
           layout="vertical"

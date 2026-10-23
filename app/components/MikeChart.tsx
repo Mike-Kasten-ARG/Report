@@ -39,7 +39,7 @@ function chartData(spec: MikeChartSpec) {
 }
 
 export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
-  const { scheme } = useTheme();
+  const { scheme, appearance, themeId } = useTheme();
   const chartTheme = useChartTheme();
   const { ref, tickInterval } = useChartDensity();
   const fill = chartTheme.palette[0] || scheme.tokens.accent;
@@ -56,7 +56,7 @@ export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
     <div className="mt-3 rounded-lg border border-m-border bg-m-dark p-3">
       <p className="text-sm font-medium text-m-text mb-2">{chart.title}</p>
       <div ref={ref} className="h-56 min-w-0 overflow-hidden">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
           {chart.type === "line" ? (
             <LineChart data={data}>
               <CartesianGrid stroke={grid} strokeDasharray="3 3" />

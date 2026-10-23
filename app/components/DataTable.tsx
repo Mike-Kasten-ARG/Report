@@ -461,7 +461,7 @@ export default function DataTable({
                     const role = columnRole(col);
                     const text = cellText(col, row);
                     return (
-                      <td key={col.key} className={columnClass(role, "text-m-text" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
+                      <td key={col.key} className={columnClass(role, "text-m-text/90" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
                         {text}
                       </td>
                     );

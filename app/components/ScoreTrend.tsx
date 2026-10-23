@@ -1,6 +1,8 @@
 "use client";
 // @ts-nocheck
 
+import { useTheme } from "./ThemeProvider";
+
 export type ScoreTrendPoint = {
   year: number;
   month: number;
@@ -88,6 +90,13 @@ export function ScoreLookbackToggle({
 }
 
 export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
+  const { appearance, tokens } = useTheme();
+  const light = appearance === "light";
+  const grid = light ? tokens.border : "#2d2240";
+  const accent = light ? tokens.accent : "#c2185b";
+  const tick = light ? tokens.muted : "#9e8fb8";
+  const ink = light ? tokens.text : "#ffffff";
+  const other = light ? tokens.accent2 : "#7c4dff";
   const rows = points || [];
   if (!rows.length) {
     return <p className="text-xs text-m-text-muted">No previous 6 months of scores yet.</p>;
@@ -121,17 +130,17 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
   const midY = yAt(50);
 
   return (
-    <svg viewBox={"0 0 " + w + " " + h} className="w-full h-[88px]">
+    <svg key={appearance} viewBox={"0 0 " + w + " " + h} className="w-full h-[88px]">
       <line
         x1={padL}
         x2={w - padR}
         y1={midY}
         y2={midY}
-        stroke="var(--chart-grid-hex)"
+        stroke={grid}
         strokeDasharray="3 3"
       />
       {d ? (
-        <path d={d} fill="none" stroke="var(--m-accent-hex)" strokeWidth="2.25" strokeLinejoin="round" />
+        <path d={d} fill="none" stroke={accent} strokeWidth="2.25" strokeLinejoin="round" />
       ) : null}
       {rows.map(function (row, i) {
         if (row.score == null) return null;
@@ -142,7 +151,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
             cx={xAt(i)}
             cy={yAt(Number(row.score))}
             r={lastPt ? 4 : 3}
-            fill={lastPt ? "var(--m-accent-hex)" : "#7c4dff"}
+            fill={lastPt ? accent : other}
           />
         );
       })}
@@ -153,7 +162,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
             x={xAt(i)}
             y={h - 6}
             textAnchor="middle"
-            fill="var(--chart-tick-hex)"
+            fill={tick}
             fontSize="9"
           >
             {row.label}
@@ -165,7 +174,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
           x={xAt(rows.length - 1)}
           y={Math.max(12, yAt(Number(last.score)) - 8)}
           textAnchor={rows.length > 1 ? "end" : "middle"}
-          fill="var(--m-text-hex)"
+          fill={ink}
           fontSize="10"
           fontWeight="600"
         >

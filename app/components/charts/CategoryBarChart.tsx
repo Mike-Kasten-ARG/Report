@@ -69,7 +69,7 @@ export default function CategoryBarChart({
   const fittedMin = fitLabels ? Math.min(axisMax, Math.max(140, Math.round(longest * 6.8 + 16))) : undefined;
   const { ref, yAxisWidth, maxChars } = useChartDensity({ max: axisMax, min: fittedMin });
   const chart = useChartTheme();
-  const { appearance } = useTheme();
+  const { appearance, themeId } = useTheme();
   const light = appearance === "light";
   if (!rows.length) return <p className="text-sm text-m-text-muted px-1">{empty}</p>;
 
@@ -84,7 +84,7 @@ export default function CategoryBarChart({
       className={"w-full min-w-0 overflow-hidden " + (loading ? "opacity-60" : "")}
       style={{ height: Math.max(minHeight, rows.length * rowHeight) }}
     >
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
         <BarChart
           data={data}
           layout="vertical"

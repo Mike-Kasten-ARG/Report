@@ -12,7 +12,8 @@ test("span-vs-prior uses main magenta fills in dark so the scheme remap applies"
   assert.match(src, /#6d2b78/);
   assert.match(src, /chart\.palette\[0\]/);
   assert.match(src, /chart\.palette\[1\]/);
-  assert.match(src, /payload=\{\[/);
+  assert.match(src, /<Legend \/>/);
+  assert.doesNotMatch(src, /type: "square"/);
   assert.match(src, /fill=\{thisColor\}/);
   assert.match(src, /fill=\{priorColor\}/);
   assert.doesNotMatch(src, /brief-compare-chart/);

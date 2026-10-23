@@ -115,7 +115,18 @@ test("appearance stays client-only — no schema, NTE, or env writes", function 
   const gmroi = readFileSync(join(process.cwd(), "app/components/GmroiCharts.tsx"), "utf8");
   const editor = readFileSync(join(process.cwd(), "app/crm/opportunities/OpportunityEditor.tsx"), "utf8");
   const opps = readFileSync(join(process.cwd(), "app/components/crm/AccountOpportunitiesSection.tsx"), "utf8");
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const spark = readFileSync(join(process.cwd(), "app/components/ScoreTrend.tsx"), "utf8");
+  const charts = readFileSync(join(process.cwd(), "app/components/ChartContainer.tsx"), "utf8");
+  assert.match(table, /text-m-text\/90/);
   assert.match(table, /hover:bg-white\/\[0\.03\]/);
+  assert.doesNotMatch(css, /\.ui-badge\s*\{/);
+  assert.doesNotMatch(css, /\.ui-modal-backdrop/);
+  assert.doesNotMatch(spark, /stroke="var\(--/);
+  assert.doesNotMatch(spark, /fill="var\(--/);
+  assert.match(spark, /#c2185b/);
+  assert.match(spark, /#2d2240/);
+  assert.match(charts, /Fragment key=\{appearance \+ "-" \+ themeId\}/);
   assert.match(bars, /rgba\(194,24,91,0\.12\)/);
   assert.match(bars, /#9e8fb8/);
   assert.match(gmroi, /rgba\(255,255,255,0\.06\)/);

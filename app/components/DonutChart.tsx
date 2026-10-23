@@ -29,7 +29,7 @@ export default function DonutChart({
   drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
   const { go } = useDrillMenu();
-  const { scheme, appearance } = useTheme();
+  const { scheme, appearance, themeId } = useTheme();
   const chartTheme = useChartTheme();
   const COLORS =
     appearance === "light" && chartTheme.palette.length
@@ -49,7 +49,7 @@ export default function DonutChart({
   return (
     <div className="flex items-center gap-4">
       <div className="h-44 w-44 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
           <PieChart>
             <Tooltip
               formatter={(value: any, name: any) => [

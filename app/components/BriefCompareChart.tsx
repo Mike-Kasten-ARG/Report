@@ -24,7 +24,7 @@ export default function BriefCompareChart({
   compare: { name: string; thisSpan: number; priorSpan: number }[];
 }) {
   const chart = useChartTheme();
-  const { appearance } = useTheme();
+  const { appearance, themeId } = useTheme();
   const light = appearance === "light";
   const thisColor = light ? chart.palette[0] : DARK_THIS_SPAN;
   const priorColor = light ? chart.palette[1] : DARK_PRIOR_SPAN;
@@ -32,18 +32,13 @@ export default function BriefCompareChart({
     <ChartContainer title="This span vs prior span">
       <p className="text-[10px] text-m-text-muted mb-2">MTD vs last-month-to-date · YTD vs last-year-to-date</p>
       <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
           <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
             <XAxis dataKey="name" tick={{ fill: "#9e8fb8", fontSize: 11 }} />
             <YAxis tick={{ fill: "#9e8fb8", fontSize: 11 }} tickFormatter={(v) => compactMoney(Number(v))} />
             <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
-            <Legend
-              payload={[
-                { value: "This span", type: "square", color: thisColor, id: "thisSpan" },
-                { value: "Prior span", type: "square", color: priorColor, id: "priorSpan" },
-              ]}
-            />
+            <Legend />
             <Bar dataKey="thisSpan" name="This span" fill={thisColor} radius={[4, 4, 0, 0]} />
             <Bar dataKey="priorSpan" name="Prior span" fill={priorColor} radius={[4, 4, 0, 0]} />
           </BarChart>

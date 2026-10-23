@@ -702,25 +702,6 @@ html[data-theme="light"] .table-scroll tbody tr:hover {
   background: rgb(var(--m-accent) / 0.06);
 }
 
-.ui-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1px solid rgb(var(--m-border));
-  background: rgb(var(--m-card));
-  color: rgb(var(--m-text));
-  padding: 0.15rem 0.55rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.ui-modal-backdrop,
-[data-modal-backdrop] {
-  background: rgb(var(--modal-overlay) / 0.5);
-}
-
 html[data-theme="light"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
 html[data-theme="light"] select,
 html[data-theme="light"] textarea {
