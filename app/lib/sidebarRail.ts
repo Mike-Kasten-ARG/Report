@@ -37,6 +37,8 @@ export const SIDEBAR_FILTER_PARAM_KEYS = [
   "productLine",
   "priceGroup",
   "line",
+  "product",
+  "prod",
 ] as const;
 
 export function countActiveSidebarFilters(filters: SidebarFilterSnapshot): number {

@@ -51,5 +51,14 @@ test("Margin Report header-only queries use ddim EXISTS, not alias d", function 
     assert.equal(/FROM public\.nte_invoice_d ddim/.test(sql), true, "header-only query " + (i + 1) + " must EXISTS ddim");
     assert.equal(/ddim\."PROD\.LINE"/.test(sql), true);
     assert.equal(/ddim\."PRICE\.GROUP"/.test(sql), true);
+    assert.equal(/ddim\."PROD"/.test(sql), true);
   }
+});
+
+test("Margin Report binds a product SKU filter and uses line dollars when set", function () {
+  const source = readFileSync("app/api/invoice/margin/route.ts", "utf8");
+  assert.equal(source.indexOf("${product}") >= 0, true);
+  assert.equal(source.indexOf("product360") >= 0, false);
+  assert.equal(source.indexOf('d."LINE.EXT"') >= 0, true);
+  assert.equal(source.indexOf("product ?") >= 0, true);
 });

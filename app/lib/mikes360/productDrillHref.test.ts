@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseYearMonth } from "../parseYearMonth";
 import { ytdLytdWindow } from "../years";
-import { product360SalesDrillHref } from "./productDrillHref";
+import { product360MarginHref, product360OrdersHref, product360SalesDrillHref } from "./productDrillHref";
 
 const NOW = new Date("2026-10-22T15:00:00Z");
 
@@ -24,4 +24,45 @@ test("product YTD and LYTD cards keep their own date windows", function () {
   assert.equal(ytdParsed.endDate, period.ytdEnd);
   assert.equal(lytdParsed.startDate, period.lytdStart);
   assert.equal(lytdParsed.endDate, period.lytdEnd);
+});
+
+test("product 360 margin and orders links carry the SKU in the URL", function () {
+  const period = ytdLytdWindow(null, null, NOW);
+  const filters = { year: null, month: null, salesman: null, branch: null, productLine: null, priceGroup: null };
+  const margin = product360MarginHref(filters, "BX122", period.ytdStart, period.ytdEnd);
+  const orders = product360OrdersHref(filters, "BX122");
+  assert.equal(margin.indexOf("/invoice-dash/margin?") === 0, true);
+  assert.equal(margin.indexOf("product=BX122") >= 0, true);
+  assert.equal(margin.indexOf("from=" + period.ytdStart) >= 0, true);
+  assert.equal(orders.indexOf("/open-order-dash/orders?") === 0, true);
+  assert.equal(orders.indexOf("product=BX122") >= 0, true);
+  assert.equal(parseYearMonth(new Request("http://local" + margin), NOW).product, "BX122");
+  assert.equal(parseYearMonth(new Request("http://local" + orders), NOW).product, "BX122");
+});
+
+test("product 360 SKU links keep All tenant-agnostic and a rep lock on top", function () {
+  const period = ytdLytdWindow(null, null, NOW);
+  const allHref = product360MarginHref(
+    { tenant: "all", salesman: null },
+    "BX122",
+    period.ytdStart,
+    period.ytdEnd
+  );
+  assert.equal(allHref.indexOf("product=BX122") >= 0, true);
+  assert.equal(allHref.indexOf("salesman=") >= 0, false);
+  const allParsed = parseYearMonth(new Request("http://local" + allHref), NOW);
+  assert.equal(allParsed.product, "BX122");
+  assert.equal(allParsed.productTenant, "");
+  assert.equal(allParsed.salesman, null);
+
+  const lockedHref = product360OrdersHref({ salesman: "CT", tenant: "cpg" }, "BX122");
+  assert.equal(lockedHref.indexOf("product=BX122") >= 0, true);
+  assert.equal(lockedHref.indexOf("salesman=CT") >= 0, true);
+  const locked = parseYearMonth(new Request("http://local" + lockedHref), NOW, {
+    mode: "forced",
+    userType: "salesman",
+    assignedCodes: ["CT", "H"],
+  });
+  assert.equal(locked.product, "BX122");
+  assert.equal(locked.salesman, "CT");
 });

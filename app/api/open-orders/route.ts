@@ -39,6 +39,8 @@ export async function GET(request: Request) {
     const customerTenant = q.customerTenant;
     const shpvia = q.shpvia;
     const shpviaTenant = q.shpviaTenant;
+    const product = q.product;
+    const productTenant = q.productTenant || "";
     const state = q.state;
     const combined = scope.mode === "combined";
     const statusFilter = q.status;
@@ -61,6 +63,11 @@ export async function GET(request: Request) {
             ), 0) as open_mdse
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND (${product}::text IS NULL OR (
+              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+              AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+            ))
           GROUP BY 1, 2
         ),
         parsed AS (
@@ -139,6 +146,7 @@ export async function GET(request: Request) {
               )
             )
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
+            AND (${product}::text IS NULL OR bo.order_num IS NOT NULL)
         ),
         dated AS (
           SELECT *

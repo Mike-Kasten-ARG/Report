@@ -75,6 +75,10 @@ test("parseOpenOrderQuery splits combined writer/customer/branch/warehouse witho
   assert.equal(single.warehouseTenant, "");
   assert.equal(single.branch, "DAL");
   assert.equal(single.branchTenant, "");
+
+  const sku = parseOpenOrderQuery(new Request("http://local.test/api/open-orders?product=cpg:BX122"));
+  assert.equal(sku.product, "BX122");
+  assert.equal(sku.productTenant, "cpg");
 });
 
 test("presentFilterCatalog stays string[] in single mode and tenant-qualifies combined lists", function () {
