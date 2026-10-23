@@ -20,6 +20,7 @@ export type LoadCrmMeetingPrepOpts = {
   request: Request;
   tenantId: string;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   accountId: string;
   opportunityName?: string | null;
   followUpAt?: string | null;
@@ -59,6 +60,7 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
       request: opts.request,
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
+      tenantScope: opts.tenantScope || null,
       accountId: accountId,
       scope: opts.scope,
     }),

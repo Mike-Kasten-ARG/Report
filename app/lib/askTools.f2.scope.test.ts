@@ -61,6 +61,8 @@ let loadBackorders: typeof import("./opsLib").loadBackorders;
 let listVendorsLite: typeof import("./mikes360/lists").listVendorsLite;
 let listCustomersLite: typeof import("./mikes360/lists").listCustomersLite;
 let loadPurchasingOverview: typeof import("./purchasingLib").loadPurchasingOverview;
+let loadCustomerVariance: typeof import("./mikes360/loadCustomerVariance").loadCustomerVariance;
+let loadWhyDownDrivers: typeof import("./bi/whyDownLoad").loadWhyDownDrivers;
 
 before(async function () {
   ({ loadSalesman360 } = await import("./mikes360/salesman360"));
@@ -71,6 +73,8 @@ before(async function () {
   ({ listVendorsLite } = await import("./mikes360/lists"));
   ({ listCustomersLite } = await import("./mikes360/lists"));
   ({ loadPurchasingOverview } = await import("./purchasingLib"));
+  ({ loadCustomerVariance } = await import("./mikes360/loadCustomerVariance"));
+  ({ loadWhyDownDrivers } = await import("./bi/whyDownLoad"));
 });
 
 afterEach(function () {
@@ -238,6 +242,27 @@ test("empty combined scope denies before SQL", async function () {
     return listVendorsLite(request, null, null, { tenantTags: [] });
   });
   assert.equal(sqlCalls.length, 0);
+});
+
+test("combined customer variance SQL binds membership tags, not yb", async function () {
+  await loadCustomerVariance({
+    request: request,
+    companyTag: null,
+    tenantScope: COMBINED,
+    customer: "0000189",
+  });
+  assertScopedTo(["bf", "cpg"]);
+});
+
+test("combined why-down SQL binds membership tags, not yb", async function () {
+  await loadWhyDownDrivers({
+    companyTag: null,
+    tenantScope: COMBINED,
+    year: 2026,
+    month: 10,
+    salesman: "18",
+  });
+  assertScopedTo(["bf", "cpg"]);
 });
 
 test("out-of-scope selected tag binds the mismatch sentinel", function () {

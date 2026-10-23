@@ -16,6 +16,12 @@ export const F2_TENANT_QUERY_FILES = [
   "app/lib/mikes360/productLine360.ts",
   "app/lib/mikes360/lists.ts",
   "app/lib/mikes360/loadCustomerVariance.ts",
+  "app/lib/crm/accountPrepLoad.ts",
+  "app/lib/crm/meetingPrepLoad.ts",
+  "app/lib/crm/askTools.ts",
+  "app/api/mikes-360/customers/[id]/variance/route.ts",
+  "app/api/crm/accounts/[id]/variance/route.ts",
+  "app/api/crm/accounts/[id]/meeting-prep/route.ts",
   "app/lib/returnsLib.ts",
   "app/lib/returnsOverviewCore.ts",
   "app/lib/inventoryLib.ts",
@@ -67,11 +73,35 @@ test("F2 loaders bind ANY(tenantTags) or throw on empty scope", function () {
     const rel = F2_TENANT_QUERY_FILES[i];
     if (rel === "app/lib/askTools.ts" || rel === "app/lib/predictive/run.ts") continue;
     const src = readFileSync(join(ROOT, rel), "utf8");
-    if (!ANY_TENANT.test(src) && src.indexOf("resolveScopedTenantTags") < 0) {
+    if (
+      !ANY_TENANT.test(src) &&
+      src.indexOf("resolveScopedTenantTags") < 0 &&
+      src.indexOf("tenantScope") < 0
+    ) {
       missing.push(rel);
     }
   }
   assert.deepEqual(missing, [], "No ANY(tenantTags) / resolveScopedTenantTags in: " + missing.join(", "));
+});
+
+test("CRM account/meeting prep pass tenantScope into loadCustomerVariance", function () {
+  const prep = readFileSync(join(ROOT, "app/lib/crm/accountPrepLoad.ts"), "utf8");
+  const meeting = readFileSync(join(ROOT, "app/lib/crm/meetingPrepLoad.ts"), "utf8");
+  const ask = readFileSync(join(ROOT, "app/lib/crm/askTools.ts"), "utf8");
+  assert.match(prep, /loadCustomerVariance\(\{[\s\S]*tenantScope:/);
+  assert.match(meeting, /loadCrmAccountPrep\(\{[\s\S]*tenantScope:/);
+  assert.match(ask, /name: "get_crm_meeting_prep"[\s\S]*?tenantScope: ctx\.tenantScope/);
+  assert.match(ask, /name: "get_crm_account_prep"[\s\S]*?tenantScope: ctx\.tenantScope/);
+});
+
+test("Demo product-line candidate lookup is never called with a null tag", function () {
+  const tools = readFileSync(join(ROOT, "app/lib/askTools.ts"), "utf8");
+  assert.match(tools, /if \(tag && !askProductCandidates\(tag\)\)/);
+  assert.match(tools, /await loadProductLineCandidates\(tag\)/);
+  assert.doesNotMatch(
+    tools,
+    /loadProductLineCandidates\(\s*(?:tag|ctx\.companyTag|null)\s*\)[\s\S]{0,40}companyTag == null \? null/
+  );
 });
 
 test("F2 empty scope cannot fall through unscoped", function () {

@@ -51,6 +51,7 @@ import { crmContactsByAccountHref } from "./routes";
 type CrmAskCtx = {
   request?: Request;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   tenantId?: string | null;
   customer?: string;
   isMaster?: boolean;
@@ -147,6 +148,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });
@@ -202,6 +204,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });

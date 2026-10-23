@@ -239,6 +239,8 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
 export type LoadCustomerVarianceSoftnessOpts = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
+  tenantTags?: string[] | null;
   customers: string[];
 };
 

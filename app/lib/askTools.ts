@@ -2208,8 +2208,8 @@ export async function runAskTool(
     }
     const demoOn = await sessionDemoEnabled();
     if (demoOn) {
-      const tag = ctx.companyTag == null ? null : ctx.companyTag;
-      if (!askProductCandidates(tag)) {
+      const tag = ctx.companyTag == null ? "" : String(ctx.companyTag).trim();
+      if (tag && !askProductCandidates(tag)) {
         await loadProductLineCandidates(tag);
       }
     }
