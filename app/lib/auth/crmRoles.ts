@@ -204,6 +204,29 @@ export function crmScopeAllowsOpportunity(
   return crmScopeAllowsOwner(scope, opts && opts.owner);
 }
 
+/** Filter the full loaded book before dash totals. Display caps come later. */
+export function scopeCrmOpportunities<T extends { owner?: unknown; nteCustomerId?: unknown }>(
+  opportunities: T[] | null | undefined,
+  scope?: CrmBookScope | null
+): T[] {
+  const list = Array.isArray(opportunities) ? opportunities : [];
+  if (!scope || crmScopeSeesAll(scope)) return list.slice();
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (
+      crmScopeAllowsOpportunity(scope, {
+        owner: row.owner,
+        nteCustomerId: row.nteCustomerId,
+        custNum: row.nteCustomerId,
+      })
+    ) {
+      out.push(row);
+    }
+  }
+  return out;
+}
+
 /** Whole-team inactivity list — manager + master only. Salespeople stay on their own book. */
 export function canViewCrmManagerExceptions(scope?: Pick<CrmBookScope, "role"> | null): boolean {
   return !!scope && (scope.role === "manager" || scope.role === "master");

@@ -191,7 +191,9 @@ check(
     /isAskCrmPipelineQuestion/.test(read("app/lib/ask/salesAnswer.ts")) &&
     /weightedPipeline:\s*true/.test(read("app/lib/ask/salesAnswer.ts")) &&
     /renderAskCrmPipeline/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
-    /buildOpenOpportunitiesDash/.test(read("app/lib/ask/crmPipelineAnswer.ts"))
+    /buildOpenOpportunitiesDash/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
+    /scopeCrmOpportunities\(loaded\.opportunities/.test(crmAskTools) &&
+    /buildOpenOpportunitiesDash\(scoped\)/.test(crmAskTools)
 );
 check("openaiAskTools can filter CRM", /crmOnly/.test(askTools) && /get_crm_/.test(askTools));
 check("ask tools register CRM", /CRM_ASK_TOOLS/.test(askTools));

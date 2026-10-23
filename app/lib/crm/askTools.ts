@@ -1,5 +1,5 @@
 import type { CrmBookScope } from "../auth/crmRoles";
-import { canUseCrmAsk } from "../auth/crmAcl";
+import { canUseCrmAsk, scopeCrmOpportunities } from "../auth/crmAcl";
 import { canViewCrmCoaching, compactCrmCoachingForAsk } from "./coachingModel";
 import { loadCrmCoaching } from "./coachingLoad";
 import {
@@ -418,7 +418,8 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
       const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
-      const dash = buildOpenOpportunitiesDash(loaded.opportunities);
+      const scoped = scopeCrmOpportunities(loaded.opportunities, gated.scope);
+      const dash = buildOpenOpportunitiesDash(scoped);
       return {
         ok: true,
         data: compactOpenOppsDashForAsk(dash),
