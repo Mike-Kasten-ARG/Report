@@ -1,3 +1,8 @@
+import {
+  auditBooleanChanged,
+  membershipAuditSnap,
+  membershipsAuditChanged,
+} from "../admin/userSaveAudit";
 import { userEmailAuditPayload } from "../auth/userEmail";
 import { AUDIT_ACTIONS } from "./actions";
 import { writeAuditEvent, type WriteAuditEventInput } from "./write";
@@ -147,5 +152,117 @@ export async function auditUserEmailChange(input: {
     summary: snap.cleared ? "Cleared email for " + who : "Updated email for " + who,
     before: snap.before,
     after: snap.after,
+  });
+}
+
+function auditWho(username: unknown, userId: unknown) {
+  return String(username || userId || "user").trim() || "user";
+}
+
+/**
+ * Master flag. No-ops when is_master did not change — the editor always
+ * PATCHes the current checkbox.
+ */
+export async function auditUserMasterChange(input: {
+  request?: Request;
+  tenantId?: string | null;
+  actorUserId?: string | null;
+  actorUsername?: string | null;
+  targetUserId: string;
+  targetUsername?: string | null;
+  beforeIsMaster: unknown;
+  afterIsMaster: unknown;
+}) {
+  if (!auditBooleanChanged(input.beforeIsMaster, input.afterIsMaster)) return;
+  const who = auditWho(input.targetUsername, input.targetUserId);
+  const granted = !!input.afterIsMaster;
+  return writeAuditEvent({
+    request: input.request,
+    tenantId: input.tenantId,
+    actorUserId: input.actorUserId,
+    actorUsername: input.actorUsername,
+    action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
+    entityType: "user",
+    entityId: input.targetUserId,
+    summary: who + (granted ? " granted master" : " removed master"),
+    before: { isMaster: !!input.beforeIsMaster },
+    after: { isMaster: granted },
+  });
+}
+
+/**
+ * Active flag. No-ops when active did not change — the editor always
+ * PATCHes the current status.
+ */
+export async function auditUserActiveChange(input: {
+  request?: Request;
+  tenantId?: string | null;
+  actorUserId?: string | null;
+  actorUsername?: string | null;
+  targetUserId: string;
+  targetUsername?: string | null;
+  beforeActive: unknown;
+  afterActive: unknown;
+}) {
+  if (!auditBooleanChanged(input.beforeActive, input.afterActive)) return;
+  const who = auditWho(input.targetUsername, input.targetUserId);
+  const next = !!input.afterActive;
+  return writeAuditEvent({
+    request: input.request,
+    tenantId: input.tenantId,
+    actorUserId: input.actorUserId,
+    actorUsername: input.actorUsername,
+    action: AUDIT_ACTIONS.USER_ACTIVE_CHANGE,
+    entityType: "user",
+    entityId: input.targetUserId,
+    summary: who + (next ? " reactivated" : " deactivated"),
+    before: { active: !!input.beforeActive },
+    after: { active: next },
+  });
+}
+
+/**
+ * Tenant memberships (tenant, role, allowedTabs, userType, slsmanCodes).
+ * No-ops when the set is unchanged — the editor always PATCHes the current list.
+ */
+export async function auditUserMembershipChange(input: {
+  request?: Request;
+  tenantId?: string | null;
+  actorUserId?: string | null;
+  actorUsername?: string | null;
+  targetUserId: string;
+  targetUsername?: string | null;
+  beforeMemberships: Array<{
+    tenantId?: unknown;
+    tenantName?: unknown;
+    role?: unknown;
+    allowedTabs?: unknown;
+    userType?: unknown;
+    slsmanCodes?: unknown;
+  }>;
+  afterMemberships: Array<{
+    tenantId?: unknown;
+    tenantName?: unknown;
+    role?: unknown;
+    allowedTabs?: unknown;
+    userType?: unknown;
+    slsmanCodes?: unknown;
+  }>;
+}) {
+  const before = membershipAuditSnap(input.beforeMemberships);
+  const after = membershipAuditSnap(input.afterMemberships);
+  if (!membershipsAuditChanged(before, after)) return;
+  const who = auditWho(input.targetUsername, input.targetUserId);
+  return writeAuditEvent({
+    request: input.request,
+    tenantId: input.tenantId,
+    actorUserId: input.actorUserId,
+    actorUsername: input.actorUsername,
+    action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
+    entityType: "user",
+    entityId: input.targetUserId,
+    summary: "Updated tenant memberships for " + who,
+    before: { memberships: before },
+    after: { memberships: after },
   });
 }

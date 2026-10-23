@@ -11,7 +11,15 @@ import {
   serializeTenants,
 } from "../../../../lib/admin/userMasterLoad";
 import { loadAvailableSalesmanCodes } from "../../../../lib/auth/userSalesmanScope";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../../lib/audit";
+import {
+  AUDIT_ACTIONS,
+  auditTabPermissionsSave,
+  auditUserActiveChange,
+  auditUserEmailChange,
+  auditUserMasterChange,
+  auditUserMembershipChange,
+  writeAuditEvent,
+} from "../../../../lib/audit";
 import {
   findUserById,
   listActiveTenants,
@@ -110,33 +118,29 @@ export async function PATCH(request: Request, context: { params: { id: string } 
 
     if (typeof body.isMaster === "boolean") {
       await setUserMasterFlag(userId, body.isMaster);
-      await writeAuditEvent({
+      await auditUserMasterChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
         actorUserId: scoped.userId,
         actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary: existing.username + (body.isMaster ? " granted master" : " removed master"),
-        before: { isMaster: existing.is_master },
-        after: { isMaster: body.isMaster },
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeIsMaster: existing.is_master,
+        afterIsMaster: body.isMaster,
       });
     }
 
     if (typeof body.active === "boolean") {
       await setUserActive(userId, body.active);
-      await writeAuditEvent({
+      await auditUserActiveChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
         actorUserId: scoped.userId,
         actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.USER_ACTIVE_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary: existing.username + (body.active ? " reactivated" : " deactivated"),
-        before: { active: existing.active },
-        after: { active: body.active },
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeActive: existing.active,
+        afterActive: body.active,
       });
     }
 
@@ -182,6 +186,16 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           slsmanCodes: row.slsmanCodes,
         });
       }
+      const beforeScoped = await attachUserSalesmanScopes([
+        {
+          id: existing.id,
+          username: existing.username,
+          active: existing.active,
+          isMaster: existing.is_master,
+          email: existing.email,
+          memberships: beforeMemberships,
+        },
+      ]);
       await validateMembershipSalesmanScopes(userId, items);
       await replaceMembershipsDetailed(
         userId,
@@ -190,26 +204,26 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         })
       );
       await saveMembershipSalesmanScopes(userId, items);
-      const afterMemberships = await listMembershipTenants(userId);
-      await writeAuditEvent({
+      const afterStored = await listMembershipTenants(userId);
+      const afterScoped = await attachUserSalesmanScopes([
+        {
+          id: existing.id,
+          username: existing.username,
+          active: existing.active,
+          isMaster: existing.is_master,
+          email: existing.email,
+          memberships: afterStored,
+        },
+      ]);
+      await auditUserMembershipChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : items[0] ? items[0].tenantId : null,
         actorUserId: scoped.userId,
         actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary: "Updated tenant memberships for " + existing.username,
-        before: {
-          memberships: beforeMemberships.map(function (m) {
-            return { tenantId: m.tenantId, tenantName: m.tenantName, role: m.role };
-          }),
-        },
-        after: {
-          memberships: afterMemberships.map(function (m) {
-            return { tenantId: m.tenantId, tenantName: m.tenantName, role: m.role };
-          }),
-        },
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeMemberships: beforeScoped[0] ? beforeScoped[0].memberships : beforeMemberships,
+        afterMemberships: afterScoped[0] ? afterScoped[0].memberships : afterStored,
       });
     } else if (Array.isArray(body.tenantIds)) {
       const tenantIds = parseStringIds(body.tenantIds);
