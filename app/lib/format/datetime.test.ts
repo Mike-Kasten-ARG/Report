@@ -74,3 +74,17 @@ test("formatCellTimestamp only rewrites ISO / Date-dump clock values", function 
   const dumped = "Wed Oct 21 2026 19:42:00 GMT+0000 (Coordinated Universal Time)";
   assert.equal(formatCellTimestamp(dumped), "Oct 21, 2026 3:42 PM ET");
 });
+
+test("formatDateTimeET treats node-postgres NY DATE instants as calendar days", function () {
+  // pg DATE in America/New_York serializes as 04:00Z (EDT) or 05:00Z (EST).
+  assert.equal(formatDateTimeET("2026-10-16T04:00:00.000Z"), "Oct 16, 2026");
+  assert.equal(formatDateTimeET(new Date("2026-10-16T04:00:00.000Z")), "Oct 16, 2026");
+  assert.equal(formatDateTimeET("2026-01-15T05:00:00.000Z"), "Jan 15, 2026");
+  assert.equal(formatDateTimeET(new Date("2026-01-15T05:00:00.000Z")), "Jan 15, 2026");
+  assert.equal(formatDateTimeET("2026-10-16T04:00:00.000Z").indexOf("ET"), -1);
+  assert.equal(formatDateTimeET("2026-10-16T04:00:00.000Z").indexOf("AM"), -1);
+  assert.equal(formatCellTimestamp("2026-10-16T04:00:00.000Z"), "Oct 16, 2026");
+  assert.equal(formatDateTimeET("2026-03-08T05:00:00.000Z"), "Mar 8, 2026");
+  assert.equal(formatDateTimeET("2026-11-01T04:00:00.000Z"), "Nov 1, 2026");
+  assert.equal(formatDateTimeET("2026-10-16T19:42:00Z"), "Oct 16, 2026 3:42 PM ET");
+});
