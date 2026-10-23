@@ -507,6 +507,13 @@ input[type="range"].score-slider::-moz-range-thumb {
 [fill="#6d2b78"] {
   fill: var(--m-accent-2-hex) !important;
 }
+/* Executive Overview span-vs-prior keeps original magenta/purple in dark. */
+html[data-theme="dark"] .brief-compare-chart [fill="#c2185b"] {
+  fill: #c2185b !important;
+}
+html[data-theme="dark"] .brief-compare-chart [fill="#6d2b78"] {
+  fill: #6d2b78 !important;
+}
 [stroke="#2d2240"] {
   stroke: var(--m-border-hex) !important;
 }
@@ -593,6 +600,30 @@ html[data-theme="light"] .bg-red-500\/10,
 html[data-theme="light"] .bg-red-500\/15,
 html[data-theme="light"] .bg-red-500\/20 {
   background-color: #fee2e2;
+}
+
+/* Light-only KPI/Collections shrink. Dark keeps main text-2xl/3xl sizes. */
+html[data-theme="light"] .kpi-card-value:not(.kpi-card-value-fit) {
+  overflow: visible;
+}
+html[data-theme="light"] .kpi-card-value.text-2xl:not(.kpi-card-value-fit) {
+  font-size: clamp(1.15rem, 0.75rem + 1.5vw, 1.875rem);
+}
+html[data-theme="light"] .kpi-card-value.text-xl:not(.kpi-card-value-fit) {
+  font-size: clamp(1.05rem, 0.7rem + 1.2vw, 1.5rem);
+}
+html[data-theme="light"] .collections-kpi-value {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  font-size: clamp(1rem, 0.6rem + 1.1vw, 1.35rem);
+}
+/* Both-theme: Morning Brief YTD $27.18M clipped at text-3xl + overflow-hidden in the 7-col grid. */
+html .kpi-card-value-fit {
+  overflow: visible;
+  font-size: clamp(1.15rem, 0.75rem + 1.5vw, 1.875rem);
 }
 html[data-theme="light"] .hover\:border-white\/30:hover {
   border-color: rgb(var(--m-border));

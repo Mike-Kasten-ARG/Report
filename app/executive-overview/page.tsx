@@ -629,6 +629,7 @@ export default function ExecutiveOverviewPage() {
             trendUp={(ytdVsLytdPct || 0) >= 0}
             subtitle={ytdSub}
             tone="primary"
+            fitValue
           />
         </BriefKpiDrill>
         {hasOwn(data, "lytd") ? (

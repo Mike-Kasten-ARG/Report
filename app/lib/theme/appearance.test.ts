@@ -82,7 +82,12 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:hover/);
   assert.match(css, /html\[data-theme="light"\] \.text-green-200/);
   assert.match(css, /html\[data-theme="light"\] \.bg-green-500\\\/10/);
+  assert.match(css, /html\[data-theme="light"\] \.bg-red-500\\\/10/);
   assert.match(css, /html\[data-theme="light"\] \.brand-mark-full-on-dark/);
+  assert.match(css, /html\[data-theme="dark"\] \.brief-compare-chart \[fill="#c2185b"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.kpi-card-value\.text-2xl/);
+  assert.match(css, /html\[data-theme="light"\] \.collections-kpi-value/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*bg-red-500/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:nth-child\(even\)/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:hover/);
   assert.doesNotMatch(css, /^\[fill="#8aa8c4"\]/m);
