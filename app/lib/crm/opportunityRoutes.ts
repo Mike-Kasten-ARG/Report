@@ -230,7 +230,9 @@ export function accountIdFromOpportunityParams(
         ? searchParams.nte_customer_id
         : searchParams.account;
   const value = Array.isArray(raw) ? raw[0] : raw;
-  return String(value == null ? "" : value).trim();
+  const id = String(value == null ? "" : value).trim();
+  if (!id || id === "undefined" || id === "null" || id.length > 200) return "";
+  return id;
 }
 
 export function searchQueryFromParams(searchParams: { q?: string | string[] } | null | undefined): string {

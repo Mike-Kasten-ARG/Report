@@ -146,6 +146,13 @@ export default function OpportunityContactPicker({
             enterKeyHint="search"
           />
           <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-m-border">
+            <button
+              type="button"
+              className="block w-full truncate px-3 py-2 text-left text-sm text-m-text-muted hover:bg-m-dark/40 hover:text-white"
+              onClick={clear}
+            >
+              No contact
+            </button>
             {hits.length ? (
               hits.map(function (contact) {
                 const active = contact.id === contactId;

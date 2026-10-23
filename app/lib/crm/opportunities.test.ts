@@ -330,6 +330,7 @@ test("opportunity book scope matches nte_customer cust_num or opportunity.owner 
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
   assert.match(src, /listCrmOpportunityStages/);
+  assert.match(src, /opts\.nteCustomerId/);
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.match(src, /created_by/);
   assert.match(src, /created_by_id/);

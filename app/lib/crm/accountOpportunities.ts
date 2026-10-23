@@ -125,3 +125,42 @@ export function opportunityContactLabel(contact: OpportunityContactChoice | null
   if (!contact) return "";
   return crmDisplayLabel(contact.name, contact.email, "Contact");
 }
+
+export const OPPORTUNITY_CONTACT_ACCOUNT_ERROR = "That contact does not belong to this account.";
+export const OPPORTUNITY_CONTACT_MISSING_ERROR = "That contact was not found.";
+export const OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR = "Choose an account before saving a contact.";
+
+/** Pure create/update guard. Empty contactId is allowed (clear / omit). */
+export function opportunityContactAccountError(opts: {
+  contactId?: string | null;
+  accountId?: string | null;
+  contactAccountId?: string | null;
+  contactFound?: boolean;
+}): string {
+  const contactId = textField(opts.contactId);
+  if (!contactId) return "";
+  const accountId = textField(opts.accountId);
+  if (!accountId) return OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR;
+  if (opts.contactFound === false) return OPPORTUNITY_CONTACT_MISSING_ERROR;
+  if (textField(opts.contactAccountId) !== accountId) return OPPORTUNITY_CONTACT_ACCOUNT_ERROR;
+  return "";
+}
+
+export function opportunityContactDetailLines(contact: {
+  name?: string | null;
+  title?: string | null;
+  phone?: string | null;
+  email?: string | null;
+} | null | undefined): { name: string; title: string; phone: string } | null {
+  if (!contact) return null;
+  const name = opportunityContactLabel({
+    id: "x",
+    name: textField(contact.name),
+    email: textField(contact.email),
+  });
+  return {
+    name: name,
+    title: textField(contact.title),
+    phone: textField(contact.phone),
+  };
+}

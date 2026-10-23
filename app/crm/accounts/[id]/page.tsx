@@ -20,13 +20,13 @@ import {
   crmAccountVarianceApiHref,
   crmContactsHref,
 } from "../../../lib/crm/accountsRoutes";
+import AccountOpportunitiesSection from "../../../components/crm/AccountOpportunitiesSection";
 import { selectAccountOpportunities } from "../../../lib/crm/accountOpportunities";
 import { crmCollectionsCustomerId } from "../../../lib/crm/collectionsBridge";
 import { crmTelHref } from "../../../lib/crm/fieldSales";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
 import CrmAccountsFrame from "../CrmAccountsFrame";
-import AccountOpportunitiesSection from "./AccountOpportunitiesSection";
 import { demoPayload } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +66,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
     tenantId = ctx.tenantId;
     const [loadedAccount, listed] = await Promise.all([
       getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }),
-      listCrmOpportunities({ tenantId: tenantId, scope: ctx.scope }).catch(function () {
+      listCrmOpportunities({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }).catch(function () {
         return { opportunities: [] as CrmOpportunity[] };
       }),
     ]);
@@ -151,7 +151,6 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
           )}
           <AccountOpportunitiesSection
             nteCustomerId={account.nteCustomerId}
-            accountName={account.name}
             open={opportunityLists.open}
             recentClosed={opportunityLists.recentClosed}
           />

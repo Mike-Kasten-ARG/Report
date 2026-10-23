@@ -4,6 +4,7 @@ import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../lib/auth/crmRoles";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
 import { emitOpportunityClosedStageAudit, ignoreCrmAuditWriteError } from "../../../lib/crm/audit";
+import { assertOpportunityContactOnAccount } from "../../../lib/crm/opportunityContactGuard";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import {
   buildOpportunityPipeline,
@@ -114,6 +115,14 @@ export async function POST(request: Request) {
     });
     if (gate) {
       return NextResponse.json({ error: gate }, { status: 400 });
+    }
+    const contactErr = await assertOpportunityContactOnAccount({
+      tenantId: gated.tenantId,
+      contactId: parsed.contactId,
+      nteCustomerId: parsed.nteCustomerId,
+    });
+    if (contactErr) {
+      return NextResponse.json({ error: contactErr }, { status: 400 });
     }
     const data = await createCrmOpportunity({
       tenantId: gated.tenantId,

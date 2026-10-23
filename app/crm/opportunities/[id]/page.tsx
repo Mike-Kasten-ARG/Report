@@ -11,7 +11,7 @@ import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
-import { opportunityContactLabel } from "../../../lib/crm/accountOpportunities";
+import { opportunityContactDetailLines } from "../../../lib/crm/accountOpportunities";
 import { loadCrmContact } from "../../../lib/crm/contacts";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
@@ -58,6 +58,9 @@ export default async function CrmOpportunityDetailPage({
   let data = null;
   let accounts: AccountOption[] = [];
   let contactName = "";
+  let contactTitle = "";
+  let contactPhone = "";
+  let contactMissing = false;
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
@@ -79,7 +82,14 @@ export default async function CrmOpportunityDetailPage({
     data = await demoPayload(data);
     accounts = await demoPayload(accounts);
     const contact = loadedContact ? await demoPayload(loadedContact.contact) : null;
-    contactName = contact ? opportunityContactLabel(contact) : "";
+    const lines = opportunityContactDetailLines(contact);
+    if (lines) {
+      contactName = lines.name;
+      contactTitle = lines.title;
+      contactPhone = lines.phone;
+    } else if (contactId) {
+      contactMissing = true;
+    }
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load CRM opportunity");
   }
@@ -145,9 +155,13 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Owner">{displayCrmOwner(opportunity.owner)}</Field>
             <Field label="Contact">
               {opportunity.contactId ? (
-                <Link href={crmContactDetailHref(opportunity.contactId)} className="font-medium text-m-accent hover:underline">
-                  {contactName || "Open contact"}
-                </Link>
+                <span>
+                  <Link href={crmContactDetailHref(opportunity.contactId)} className="font-medium text-m-accent hover:underline">
+                    {contactName || (contactMissing ? "Contact not found" : "Open contact")}
+                  </Link>
+                  {contactTitle ? <span className="mt-1 block text-sm text-m-text-muted">{contactTitle}</span> : null}
+                  {contactPhone ? <span className="mt-1 block text-sm text-m-text-muted">{contactPhone}</span> : null}
+                </span>
               ) : (
                 "—"
               )}

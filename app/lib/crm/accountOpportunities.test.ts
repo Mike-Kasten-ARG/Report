@@ -6,6 +6,11 @@ import { fileURLToPath } from "node:url";
 import {
   contactIdAfterAccountChange,
   CRM_ACCOUNT_RECENT_CLOSED_LIMIT,
+  OPPORTUNITY_CONTACT_ACCOUNT_ERROR,
+  OPPORTUNITY_CONTACT_MISSING_ERROR,
+  OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR,
+  opportunityContactAccountError,
+  opportunityContactDetailLines,
   opportunityContactLabel,
   opportunityContactMatchesQuery,
   opportunityContactOnAccount,
@@ -84,6 +89,9 @@ test("new opportunity href prefills the selected account on the pipeline form", 
   assert.equal(accountIdFromOpportunityParams({ nte_customer_id: "cust-1" }), "cust-1");
   assert.equal(accountIdFromOpportunityParams({ account: ["acct-9"] }), "acct-9");
   assert.equal(accountIdFromOpportunityParams({}), "");
+  assert.equal(accountIdFromOpportunityParams({ account: "undefined" }), "");
+  assert.equal(accountIdFromOpportunityParams({ account: "null" }), "");
+  assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "x".repeat(201) }), "");
   assert.equal(newOpportunityFromParams({ new: "1" }), true);
   assert.equal(newOpportunityFromParams({ new: ["true"] }), true);
   assert.equal(newOpportunityFromParams({ new: "0" }), false);
@@ -120,6 +128,28 @@ test("opportunity contact picker scopes to the account and resets when the accou
     "c-pat"
   );
   assert.equal(contactIdAfterAccountChange({ previousAccountId: "net", nextAccountId: "", contactId: "c-ada" }), "");
+  assert.equal(opportunityContactAccountError({ contactId: "", accountId: "net" }), "");
+  assert.equal(
+    opportunityContactAccountError({ contactId: "c-ada", accountId: "" }),
+    OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR
+  );
+  assert.equal(
+    opportunityContactAccountError({ contactId: "c-ada", accountId: "net", contactFound: false }),
+    OPPORTUNITY_CONTACT_MISSING_ERROR
+  );
+  assert.equal(
+    opportunityContactAccountError({ contactId: "c-ada", accountId: "net", contactAccountId: "other" }),
+    OPPORTUNITY_CONTACT_ACCOUNT_ERROR
+  );
+  assert.equal(
+    opportunityContactAccountError({ contactId: "c-ada", accountId: "net", contactAccountId: "net", contactFound: true }),
+    ""
+  );
+  const lines = opportunityContactDetailLines({ name: "Ada Buyer", title: "Buyer", phone: "555-0100", email: "ada@net.test" });
+  assert.equal(lines && lines.name, "Ada Buyer");
+  assert.equal(lines && lines.title, "Buyer");
+  assert.equal(lines && lines.phone, "555-0100");
+  assert.equal(opportunityContactDetailLines(null), null);
 });
 
 test("parseOpportunityWrite saves and clears contactId on create and edit bodies", function () {
@@ -152,8 +182,10 @@ test("opportunity editor and account page wire contact picker plus account oppor
   const pipeline = readFileSync(join(here, "../../crm/opportunities/page.tsx"), "utf8");
   const detail = readFileSync(join(here, "../../crm/opportunities/[id]/page.tsx"), "utf8");
   const account = readFileSync(join(here, "../../crm/accounts/[id]/page.tsx"), "utf8");
-  const section = readFileSync(join(here, "../../crm/accounts/[id]/AccountOpportunitiesSection.tsx"), "utf8");
+  const section = readFileSync(join(here, "../../components/crm/AccountOpportunitiesSection.tsx"), "utf8");
   const loader = readFileSync(join(here, "opportunities.ts"), "utf8");
+  const createApi = readFileSync(join(here, "../../api/crm/opportunities/route.ts"), "utf8");
+  const patchApi = readFileSync(join(here, "../../api/crm/opportunities/[id]/route.ts"), "utf8");
 
   assert.match(editor, /OpportunityContactPicker/);
   assert.match(editor, /contactId: contactId/);
@@ -168,17 +200,29 @@ test("opportunity editor and account page wire contact picker plus account oppor
   assert.match(pipeline, /initialOpen=\{openNew \|\| !!prefillAccountId\}/);
   assert.match(detail, /initialContactName=\{contactName\}/);
   assert.match(detail, /loadCrmContact/);
+  assert.match(detail, /Contact not found/);
   assert.match(account, /AccountOpportunitiesSection/);
   assert.match(account, /selectAccountOpportunities/);
   assert.match(account, /listCrmOpportunities/);
+  assert.match(account, /nteCustomerId: nteCustomerId/);
+  assert.match(account, /PrepThisMeetingButton/);
   assert.match(editor, /New opportunity/);
-  assert.match(section, /OpportunityEditor mode="create"/);
-  assert.match(section, /initialNteCustomerId=\{nteCustomerId\}/);
+  assert.match(section, /crmNewOpportunityHref/);
+  assert.match(section, /New opportunity/);
+  const prepAt = account.indexOf("PrepThisMeetingButton");
+  const sectionAt = account.indexOf("<AccountOpportunitiesSection");
+  assert.ok(prepAt >= 0 && sectionAt > prepAt);
   assert.match(section, /data-crm-slot="account-opportunities"/);
   assert.match(section, /CrmEmptyState/);
   assert.match(section, /crmOpportunityHref/);
+  assert.doesNotMatch(section, /OpportunityEditor/);
+  assert.doesNotMatch(section, /PrepThisMeetingButton/);
   assert.match(loader, /if \(has\("contactId"\) && cols\.contactId\)/);
   assert.match(loader, /if \(cols\.contactId && opts\.write\.contactId\)/);
+  assert.match(loader, /opts\.nteCustomerId/);
+  assert.match(createApi, /assertOpportunityContactOnAccount/);
+  assert.match(patchApi, /assertOpportunityContactOnAccount/);
+  assert.match(picker, /No contact/);
   assert.doesNotMatch(editor + picker + section, /ALTER TABLE/i);
   assert.doesNotMatch(account, /ALTER TABLE public\.nte_/i);
 });

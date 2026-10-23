@@ -1,11 +1,10 @@
 import Link from "next/link";
-import CrmEmptyState from "../../../components/crm/CrmEmptyState";
-import type { CrmOpportunity } from "../../../lib/crm/opportunityModel";
-import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref } from "../../../lib/crm/opportunityRoutes";
-import { formatDate } from "../../../lib/format/display";
-import { displayCompanyName } from "../../../lib/format/quality";
-import OpportunityEditor, { type AccountOption } from "../../opportunities/OpportunityEditor";
+import CrmEmptyState from "./CrmEmptyState";
+import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
+import { formatCrmMoney } from "../../lib/crm/opportunityModel";
+import { crmNewOpportunityHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
+import { formatDate } from "../../lib/format/display";
+import { displayCompanyName } from "../../lib/format/quality";
 
 function OpportunityRow({ opportunity }: { opportunity: CrmOpportunity }) {
   return (
@@ -55,19 +54,19 @@ function OpportunityGroup({
 
 export default function AccountOpportunitiesSection({
   nteCustomerId,
-  accountName,
   open,
   recentClosed,
 }: {
   nteCustomerId: string;
-  accountName: string;
   open: CrmOpportunity[];
   recentClosed: CrmOpportunity[];
 }) {
-  const accounts: AccountOption[] = [{ nteCustomerId: nteCustomerId, name: accountName }];
   const empty = !open.length && !recentClosed.length;
-  const editor = (
-    <OpportunityEditor mode="create" accounts={accounts} initialNteCustomerId={nteCustomerId} />
+  const newHref = crmNewOpportunityHref(nteCustomerId);
+  const newButton = (
+    <Link href={newHref} className="ui-btn-primary min-h-11 px-4">
+      New opportunity
+    </Link>
   );
 
   return (
@@ -79,14 +78,14 @@ export default function AccountOpportunitiesSection({
             Open deals on this account, plus recent closed ones. Each row opens the opportunity.
           </p>
         </div>
-        {empty ? null : editor}
+        {empty ? null : newButton}
       </div>
       {empty ? (
         <div className="mt-4">
           <CrmEmptyState
             title="No opportunities yet"
-            body="Start a deal on this account. The new opportunity form opens with the account already filled in."
-            action={editor}
+            body="Start a deal on this account. New opportunity opens the form with this account already filled in."
+            action={newButton}
           />
         </div>
       ) : (
