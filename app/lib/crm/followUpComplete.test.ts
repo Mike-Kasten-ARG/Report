@@ -12,16 +12,33 @@ import {
   completeClearsTodayItem,
   CRM_FOLLOW_UPS_COMPLETE_API,
   CRM_FOLLOW_UP_COMPLETE_NOTE,
+  CRM_FOLLOW_UP_NOT_FOUND,
   CRM_FOLLOWUP_COMPLETED_EVENT,
+  CRM_FOLLOWUP_RESCHEDULED_EVENT,
+  crmFollowUpBadRequest,
+  crmFollowUpCompleteHttpStatus,
+  crmFollowUpNotFound,
   dedupeTodayFollowUps,
   followUpActivityIdFromRow,
   followUpCompleteAllowed,
   followUpCompleteNote,
+  followUpShouldPersistNote,
+  isCrmFollowUpClientError,
   parseCrmFollowUpCompleteWrite,
   preferCrmFollowUpAccountId,
+  requireTenantMatchers,
+  resolveCrmFollowUpCompleteTargetFromRows,
   todayDedupeKey,
+  type CrmFollowUpCompleteWrite,
 } from "./followUpComplete";
-import { buildCrmFollowUpWriteStatements } from "./followUpCompleteStore";
+import {
+  assertCrmWriteTransaction,
+  buildCrmFollowUpPersistSql,
+  buildCrmFollowUpWriteStatements,
+  crmAuditTenantKey,
+  crmFollowUpWritePersistStatement,
+  runCrmSqlStatements,
+} from "./followUpCompleteStore";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -72,6 +89,34 @@ function oppCols() {
     nextAction: "next_action",
     nextActionDue: "next_action_due",
   };
+}
+
+function completeWrite(partial: Partial<CrmFollowUpCompleteWrite> = {}): CrmFollowUpCompleteWrite {
+  return {
+    mode: "complete",
+    activityId: "",
+    opportunityId: "",
+    accountId: "",
+    note: "",
+    followUpAt: "",
+    nextAction: "",
+    ...partial,
+  };
+}
+
+const salesScope = { role: "salesperson" as const, salesmanKeys: ["H"], customerNums: ["1001"] };
+
+function expectNotFound(fn: () => unknown) {
+  try {
+    fn();
+    assert.fail("expected Follow-up not found");
+  } catch (error) {
+    assert.equal(isCrmFollowUpClientError(error), true);
+    if (!isCrmFollowUpClientError(error)) return;
+    assert.equal(error.status, 404);
+    assert.equal(error.message, CRM_FOLLOW_UP_NOT_FOUND);
+    assert.equal(crmFollowUpCompleteHttpStatus(error), 404);
+  }
 }
 
 test("complete write parses ids and refuses an empty reschedule date", function () {
@@ -161,7 +206,8 @@ test("Today dedupe merges an activity reminder and opp-next on the same due day"
   });
   const merged = dedupeTodayFollowUps([activity, nextAction, other]);
   assert.equal(merged.length, 2);
-  assert.equal(todayDedupeKey(activity), todayDedupeKey(nextAction));
+  assert.equal(todayDedupeKey(nextAction), "opp-next:opp-9|2026-09-16");
+  assert.notEqual(todayDedupeKey(activity), todayDedupeKey(nextAction));
   const dual = merged.filter(function (row) {
     return row.opportunityId === "opp-9";
   })[0];
@@ -396,6 +442,10 @@ test("reschedule SQL writes a new due date and does not keep the old reminder", 
   assert.equal(opp.params[0], "Call again");
   assert.equal(opp.params[1], "2026-09-25");
   assert.doesNotMatch(blob, /followup\.completed/);
+  const persist = crmFollowUpWritePersistStatement(statements);
+  assert.ok(persist);
+  assert.equal(persist && persist.params.indexOf(CRM_FOLLOWUP_RESCHEDULED_EVENT) >= 0, true);
+  assert.equal(persist && persist.params.indexOf(CRM_FOLLOWUP_COMPLETED_EVENT) >= 0, false);
 });
 
 test("complete route, UI, and Today merge stay on crm_* follow-ups", function () {
@@ -413,9 +463,18 @@ test("complete route, UI, and Today merge stay on crm_* follow-ups", function ()
   assert.match(route, /parseCrmFollowUpCompleteWrite/);
   assert.match(store, /runCrmSqlStatements/);
   assert.match(store, /sql\.transaction/);
-  assert.match(store, /followup\.completed/);
-  assert.match(store, /requireCrmFollowUpParents/);
+  assert.match(store, /CRM_FOLLOWUP_COMPLETED_EVENT/);
+  assert.match(store, /CRM_FOLLOWUP_RESCHEDULED_EVENT/);
+  assert.match(model, /followup\.completed/);
+  assert.match(model, /followup\.rescheduled/);
+  assert.match(store, /resolveCrmFollowUpCompleteTargetFromRows/);
+  assert.match(store, /assertCrmWriteTransaction/);
+  assert.match(store, /crmAuditTenantKey/);
+  assert.match(route, /crmFollowUpCompleteHttpStatus/);
+  assert.doesNotMatch(route, /crmFollowUpHttpStatus/);
+  assert.doesNotMatch(store, /requireCrmFollowUpParents/);
   assert.doesNotMatch(store, /requireStageChangeNextAction/);
+  assert.doesNotMatch(store, /falls back|one by one|sequential/i);
   assert.match(mvp, /dedupeTodayFollowUps/);
   assert.match(reschedule, /kind: "reschedule"/);
   assert.match(reschedule, /persistFieldSalesWrite/);
@@ -426,4 +485,348 @@ test("complete route, UI, and Today merge stay on crm_* follow-ups", function ()
   assert.doesNotMatch(src, /CREATE TABLE/);
   assert.doesNotMatch(src, /ALTER TABLE public\.nte_/i);
   assert.doesNotMatch(src, /commission/i);
+  const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
+  assert.match(schemaSql, /follow_up_at timestamptz/);
+  assert.match(model, /::timestamptz AT TIME ZONE/);
+});
+
+test("resolve derives account and opportunity from the activity row", function () {
+  const target = resolveCrmFollowUpCompleteTargetFromRows({
+    write: completeWrite({ activityId: "act-1", accountId: "1001", opportunityId: "opp-9" }),
+    scope: salesScope,
+    activity: { id: "act-1", accountCustNum: "1001", opportunityId: "opp-9" },
+    opportunity: { id: "opp-9", nteCustomerId: "1001" },
+  });
+  assert.deepEqual(target, { activityId: "act-1", opportunityId: "opp-9", accountCustNum: "1001" });
+
+  const noBody = resolveCrmFollowUpCompleteTargetFromRows({
+    write: completeWrite({ activityId: "act-1" }),
+    scope: salesScope,
+    activity: { id: "act-1", accountCustNum: "1001", opportunityId: "" },
+  });
+  assert.deepEqual(noBody, { activityId: "act-1", opportunityId: "", accountCustNum: "1001" });
+});
+
+test("resolve returns one 404 for out-of-book activity plus an in-book account or opportunity", function () {
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-other", accountId: "1001" }),
+      scope: salesScope,
+      activity: { id: "act-other", accountCustNum: "5555", opportunityId: "" },
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-other", opportunityId: "opp-in" }),
+      scope: salesScope,
+      activity: { id: "act-other", accountCustNum: "5555", opportunityId: "opp-out" },
+      opportunity: { id: "opp-in", nteCustomerId: "1001" },
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-1", accountId: "1001" }),
+      scope: salesScope,
+      activity: { id: "act-1", accountCustNum: "5555", opportunityId: "opp-9" },
+      opportunity: { id: "opp-9", nteCustomerId: "5555" },
+    });
+  });
+});
+
+test("resolve returns one 404 when the body disagrees or the activity is missing", function () {
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "missing", accountId: "1001" }),
+      scope: salesScope,
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-1", opportunityId: "opp-other" }),
+      scope: salesScope,
+      activity: { id: "act-1", accountCustNum: "1001", opportunityId: "opp-9" },
+      opportunity: { id: "opp-9", nteCustomerId: "1001" },
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-1", accountId: "9999" }),
+      scope: salesScope,
+      activity: { id: "act-1", accountCustNum: "1001", opportunityId: "" },
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ activityId: "act-1", opportunityId: "opp-forged" }),
+      scope: salesScope,
+      activity: { id: "act-1", accountCustNum: "1001", opportunityId: "" },
+    });
+  });
+  expectNotFound(function () {
+    resolveCrmFollowUpCompleteTargetFromRows({
+      write: completeWrite({ accountId: "5555" }),
+      scope: salesScope,
+    });
+  });
+});
+
+test("complete HTTP status maps typed client errors only — never the message text", function () {
+  assert.equal(crmFollowUpCompleteHttpStatus(crmFollowUpNotFound()), 404);
+  assert.equal(crmFollowUpCompleteHttpStatus(crmFollowUpBadRequest("followUpAt is required to reschedule")), 400);
+  assert.equal(crmFollowUpCompleteHttpStatus(new Error("Activity not found")), 500);
+  assert.equal(crmFollowUpCompleteHttpStatus(new Error("Activity does not belong to this opportunity")), 500);
+  assert.equal(crmFollowUpCompleteHttpStatus(new Error("column opportunityId does not exist")), 500);
+  assert.equal(crmFollowUpCompleteHttpStatus(new Error("Account not found")), 500);
+  assert.equal(crmFollowUpCompleteHttpStatus(new Error("TODO(backend): GRANT SELECT ON public.crm_activities")), 503);
+  assert.equal(isCrmFollowUpClientError(new Error("Activity not found")), false);
+});
+
+test("writes throw when sql.transaction is missing and do not run statements", async function () {
+  const ran: string[] = [];
+  const sql = function (query: string) {
+    ran.push(query);
+    return [];
+  };
+  assert.throws(function () {
+    assertCrmWriteTransaction(sql);
+  }, /require sql\.transaction/);
+  await assert.rejects(function () {
+    return runCrmSqlStatements(sql, [{ text: "UPDATE public.crm_activities SET follow_up_at = NULL", params: [] }]);
+  }, /require sql\.transaction/);
+  assert.equal(ran.length, 0);
+});
+
+test("writes use sql.transaction so a later failure rolls back", async function () {
+  const ran: string[] = [];
+  const sql = function (query: string) {
+    ran.push("FALLBACK " + query);
+    return [];
+  };
+  (sql as { transaction?: (fn: (txn: { query: (text: string) => Promise<unknown> }) => Promise<unknown>[]) => Promise<unknown> }).transaction =
+    async function (fn) {
+      const txn = {
+        query: async function (text: string) {
+          ran.push(text);
+          if (text === "INSERT note") throw new Error("statement boom");
+          return [];
+        },
+      };
+      return Promise.all(fn(txn));
+    };
+  await assert.rejects(function () {
+    return runCrmSqlStatements(sql, [
+      { text: "UPDATE one", params: [] },
+      { text: "UPDATE two", params: [] },
+      { text: "INSERT note", params: [] },
+    ]);
+  }, /statement boom/);
+  assert.equal(
+    ran.some(function (row) {
+      return row.indexOf("FALLBACK") === 0;
+    }),
+    false
+  );
+  assert.deepEqual(ran, ["UPDATE one", "UPDATE two", "INSERT note"]);
+});
+
+test("double POST persist SQL inserts note and audit only when a clear returned a row", function () {
+  const persist = buildCrmFollowUpPersistSql({
+    clearActivity: {
+      kind: "clear",
+      text: 'UPDATE public.crm_activities SET "follow_up_at" = NULL WHERE id = $1 RETURNING "id"',
+      params: ["act-1"],
+    },
+    clearOpportunity: {
+      kind: "clear",
+      text: 'UPDATE public.crm_opportunities SET "next_action_due" = NULL WHERE id = $1 RETURNING "id"',
+      params: ["opp-9"],
+    },
+    insertNote: {
+      kind: "persist",
+      text: "INSERT INTO public.crm_activities (id, body) VALUES ($1, $2)",
+      params: ["note-1", "Completed — no further follow-up"],
+    },
+    insertAudit: {
+      kind: "persist",
+      text: "INSERT INTO public.crm_audit_events (tenant_id, event_type) VALUES ($1::uuid, $2)",
+      params: ["57baba9b-11f3-4fb2-af43-a0354a48421b", CRM_FOLLOWUP_COMPLETED_EVENT],
+    },
+  });
+  assert.match(persist.text, /WITH cleared_activities AS/);
+  assert.match(persist.text, /cleared_opportunities AS/);
+  assert.match(persist.text, /persisted_note AS/);
+  assert.match(persist.text, /INSERT INTO public\.crm_activities \(id, body\) SELECT/);
+  assert.match(persist.text, /INSERT INTO public\.crm_audit_events \(tenant_id, event_type\) SELECT/);
+  assert.match(persist.text, /WHERE EXISTS \(SELECT 1 FROM cleared_activities\) OR EXISTS \(SELECT 1 FROM cleared_opportunities\)/);
+  assert.match(persist.text, /WHERE EXISTS \(SELECT 1 FROM persisted_note\)/);
+  assert.doesNotMatch(persist.text, /INSERT INTO[\s\S]+VALUES \([\s\S]+\) WHERE/);
+  assert.equal(followUpShouldPersistNote([[], []]), false);
+  assert.equal(followUpShouldPersistNote([[{ id: "act-1" }]]), true);
+  assert.equal(followUpShouldPersistNote([{ rows: [] }, { rows: [{ id: "opp-9" }] }]), true);
+
+  const statements = buildCrmFollowUpWriteStatements({
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    write: completeWrite({ activityId: "act-1", opportunityId: "opp-9", accountId: "1001" }),
+    target: { activityId: "act-1", opportunityId: "opp-9", accountCustNum: "1001" },
+    activityCols: activityCols(),
+    opportunityCols: oppCols(),
+    asOf: "2026-09-18",
+  });
+  const persistWrite = crmFollowUpWritePersistStatement(statements);
+  assert.ok(persistWrite);
+  assert.match(persistWrite && persistWrite.text || "", /IS NOT NULL/);
+  const clearOpp = statements.filter(function (row) {
+    return row.kind === "clear" && /crm_opportunities/.test(row.text);
+  })[0];
+  assert.match(clearOpp.text, /tenant_id/);
+});
+
+test("tenant matchers fail closed and the opportunity UPDATE keeps its tenant filter", function () {
+  assert.throws(function () {
+    requireTenantMatchers([]);
+  }, /require a tenant matcher/);
+  assert.throws(function () {
+    buildClearActivityFollowUpSql({
+      tenantColumn: "tenant_id",
+      idColumn: "id",
+      followUpAtColumn: "follow_up_at",
+      tenantMatchers: [],
+      activityId: "act-1",
+      asOf: "2026-09-18",
+      timezone: CRM_TODAY_TZ,
+    });
+  }, /require a tenant matcher/);
+  assert.throws(function () {
+    buildClearOpportunityNextActionSql({
+      tenantColumn: null,
+      idColumn: "id",
+      nextActionDueColumn: "next_action_due",
+      tenantMatchers: ["t-a"],
+      opportunityId: "opp-9",
+    });
+  }, /opportunity tenant column/);
+  const clearOpp = buildClearOpportunityNextActionSql({
+    tenantColumn: "tenant_id",
+    idColumn: "id",
+    nextActionColumn: "next_action",
+    nextActionDueColumn: "next_action_due",
+    tenantMatchers: ["t-a"],
+    opportunityId: "opp-9",
+  });
+  assert.match(clearOpp.text, /"tenant_id"/);
+  assert.doesNotMatch(clearOpp.text, /TRUE/);
+});
+
+test("non-UUID tenants still get an audit row and reschedule writes followup.rescheduled", function () {
+  const yb = crmAuditTenantKey("57baba9b-11f3-4fb2-af43-a0354a48421b");
+  const tag = crmAuditTenantKey("yb");
+  const other = crmAuditTenantKey("acme");
+  const otherAgain = crmAuditTenantKey("acme");
+  assert.equal(yb, "57baba9b-11f3-4fb2-af43-a0354a48421b");
+  assert.equal(tag, yb);
+  assert.match(other, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.equal(other, otherAgain);
+  assert.notEqual(other, yb);
+  const statements = buildCrmFollowUpWriteStatements({
+    tenantId: "acme",
+    write: {
+      mode: "reschedule",
+      activityId: "act-1",
+      opportunityId: "",
+      accountId: "1001",
+      note: "",
+      followUpAt: "2026-09-25",
+      nextAction: "Call again",
+    },
+    target: { activityId: "act-1", opportunityId: "", accountCustNum: "1001" },
+    activityCols: activityCols(),
+    asOf: "2026-09-18",
+  });
+  const persist = crmFollowUpWritePersistStatement(statements);
+  assert.ok(persist);
+  assert.equal(persist && persist.params.indexOf(other) >= 0, true);
+  assert.equal(persist && persist.params.indexOf(CRM_FOLLOWUP_RESCHEDULED_EVENT) >= 0, true);
+});
+
+test("Today dedupe keeps two distinct activity reminders on the same opportunity and day", function () {
+  const first = todayItem({
+    id: "act-1",
+    activityId: "act-1",
+    opportunityId: "opp-9",
+    followUpAt: "2026-09-16T12:00:00.000Z",
+    kind: "call",
+  });
+  const second = todayItem({
+    id: "act-2",
+    activityId: "act-2",
+    opportunityId: "opp-9",
+    followUpAt: "2026-09-16T15:00:00.000Z",
+    kind: "note",
+  });
+  const nextAction = todayItem({
+    id: "opp-next:opp-9",
+    opportunityId: "opp-9",
+    followUpAt: "2026-09-16",
+    kind: "next_action",
+    type: "next_action",
+  });
+  const merged = dedupeTodayFollowUps([first, second, nextAction]);
+  assert.equal(merged.length, 2);
+  const activityIds = merged
+    .map(function (row) {
+      return row.activityId;
+    })
+    .sort();
+  assert.deepEqual(activityIds, ["act-1", "act-2"]);
+});
+
+test("reschedule with a time keeps the New York date across DST", function () {
+  const evening = parseCrmFollowUpCompleteWrite({
+    mode: "reschedule",
+    activityId: "act-1",
+    followUpAt: "2026-11-03T21:00:00-05:00",
+  });
+  assert.ok(!("error" in evening));
+  if ("error" in evening) return;
+  assert.equal(evening.followUpAt, "2026-11-03");
+
+  const utcSliceWouldBeNextDay = new Date("2026-11-03T21:00:00-05:00").toISOString().slice(0, 10);
+  assert.equal(utcSliceWouldBeNextDay, "2026-11-04");
+
+  const springEdt = parseCrmFollowUpCompleteWrite({
+    mode: "reschedule",
+    activityId: "act-1",
+    followUpAt: "2026-03-08T03:30:00-04:00",
+  });
+  assert.ok(!("error" in springEdt));
+  if ("error" in springEdt) return;
+  assert.equal(springEdt.followUpAt, "2026-03-08");
+
+  const fallEdt = parseCrmFollowUpCompleteWrite({
+    mode: "reschedule",
+    activityId: "act-1",
+    followUpAt: "2026-11-01T01:30:00-04:00",
+  });
+  const fallEst = parseCrmFollowUpCompleteWrite({
+    mode: "reschedule",
+    activityId: "act-1",
+    followUpAt: "2026-11-01T01:30:00-05:00",
+  });
+  assert.ok(!("error" in fallEdt) && !("error" in fallEst));
+  if ("error" in fallEdt || "error" in fallEst) return;
+  assert.equal(fallEdt.followUpAt, "2026-11-01");
+  assert.equal(fallEst.followUpAt, "2026-11-01");
+
+  const sql = buildClearActivityFollowUpSql({
+    tenantColumn: "tenant_id",
+    idColumn: "id",
+    followUpAtColumn: "follow_up_at",
+    tenantMatchers: ["t-a"],
+    activityId: "act-1",
+    opportunityId: "opp-9",
+    opportunityColumn: "opportunity_id",
+    asOf: "2026-11-01",
+    timezone: CRM_TODAY_TZ,
+  });
+  assert.match(sql.text, /follow_up_at"::timestamptz AT TIME ZONE 'America\/New_York'/);
 });

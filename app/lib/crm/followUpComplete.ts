@@ -12,12 +12,14 @@ import {
   parseFollowUpAt,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
+import { crmErrorText, crmRouteStatus } from "./schemaErrors";
 
 export const CRM_FOLLOW_UPS_COMPLETE_API = "/api/crm/follow-ups/complete";
 export const CRM_FOLLOW_UP_COMPLETE_NOTE = "Completed — no further follow-up";
 export const CRM_FOLLOW_UP_RESCHEDULE_NOTE = "Rescheduled follow-up";
 export const CRM_FOLLOWUP_COMPLETED_EVENT = "followup.completed";
 export const CRM_FOLLOWUP_RESCHEDULED_EVENT = "followup.rescheduled";
+export const CRM_FOLLOW_UP_NOT_FOUND = "Follow-up not found";
 
 export const CRM_FOLLOW_UP_WRITE_MODES = ["complete", "reschedule"] as const;
 export type CrmFollowUpWriteMode = (typeof CRM_FOLLOW_UP_WRITE_MODES)[number];
@@ -38,10 +40,51 @@ export type CrmFollowUpCompleteTarget = {
   accountCustNum: string;
 };
 
+export type CrmFollowUpLoadedActivity = {
+  id: string;
+  accountCustNum: string;
+  opportunityId: string;
+};
+
+export type CrmFollowUpLoadedOpportunity = {
+  id: string;
+  nteCustomerId: string;
+};
+
 export type CrmFollowUpSqlStatement = {
   text: string;
   params: unknown[];
+  kind?: "clear" | "persist";
 };
+
+export class CrmFollowUpClientError extends Error {
+  readonly status: number;
+  readonly name = "CrmFollowUpClientError";
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function crmFollowUpNotFound(): CrmFollowUpClientError {
+  return new CrmFollowUpClientError(404, CRM_FOLLOW_UP_NOT_FOUND);
+}
+
+export function crmFollowUpBadRequest(message: string): CrmFollowUpClientError {
+  return new CrmFollowUpClientError(400, message);
+}
+
+export function isCrmFollowUpClientError(value: unknown): value is CrmFollowUpClientError {
+  if (!value || typeof value !== "object") return false;
+  const row = value as { name?: unknown; status?: unknown; message?: unknown };
+  return row.name === "CrmFollowUpClientError" && typeof row.status === "number";
+}
+
+/** Typed 4xx only. Setup messages stay 503. Everything else is 500 — never regex the text. */
+export function crmFollowUpCompleteHttpStatus(error: unknown): number {
+  if (isCrmFollowUpClientError(error)) return error.status;
+  return crmRouteStatus(crmErrorText(error, ""));
+}
 
 function text(value: unknown, fallback = ""): string {
   const out = String(value == null ? "" : value).trim();
@@ -59,6 +102,10 @@ export function parseCrmFollowUpWriteMode(value: unknown): CrmFollowUpWriteMode 
 
 export function isOppNextFollowUpId(value: unknown): boolean {
   return /^opp-next:/i.test(text(value));
+}
+
+export function isNextActionTodayItem(row: Pick<CrmTodayItem, "id" | "kind" | "type">): boolean {
+  return row.kind === "next_action" || row.type === "next_action" || isOppNextFollowUpId(row.id);
 }
 
 export function followUpActivityIdFromRow(row: {
@@ -110,7 +157,7 @@ export function parseCrmFollowUpCompleteWrite(body: unknown): CrmFollowUpComplet
               ? row.nextActionAt
               : row.next_action_at
       );
-      followUpAt = parsed ? parsed.slice(0, 10) : "";
+      followUpAt = parsed ? crmNyDateKey(parsed) : "";
     } catch {
       return { error: "followUpAt must be an ISO date" };
     }
@@ -158,6 +205,7 @@ export function isCrmAccountLookupId(value: unknown): boolean {
 /**
  * Parent checks look up nte_customer.id. Prefer the opportunity uuid over a
  * customer-number stamped on the activity so Complete does not 404.
+ * Never prefer a client-supplied account over the row.
  */
 export function preferCrmFollowUpAccountId(opts: {
   opportunityAccount?: string | null;
@@ -165,19 +213,93 @@ export function preferCrmFollowUpAccountId(opts: {
   activityAccount?: string | null;
 }): string {
   const opportunityAccount = text(opts.opportunityAccount);
-  const writeAccount = text(opts.writeAccount);
   const activityAccount = text(opts.activityAccount);
   if (isCrmAccountLookupId(opportunityAccount)) return opportunityAccount;
-  if (isCrmAccountLookupId(writeAccount)) return writeAccount;
   if (isCrmAccountLookupId(activityAccount)) return activityAccount;
-  return opportunityAccount || writeAccount || activityAccount;
+  return opportunityAccount || activityAccount || text(opts.writeAccount);
 }
 
-export function todayDedupeKey(row: Pick<CrmTodayItem, "id" | "opportunityId" | "followUpAt">): string {
+export function followUpAccountsAgree(
+  bodyAccount: string,
+  activityAccount?: string | null,
+  opportunityAccount?: string | null
+): boolean {
+  const body = text(bodyAccount).toLowerCase();
+  if (!body) return true;
+  const aliases = [activityAccount, opportunityAccount].map(function (value) {
+    return text(value).toLowerCase();
+  });
+  return aliases.indexOf(body) >= 0;
+}
+
+/**
+ * Derive account/opp from the loaded rows. Scope-check client account first.
+ * Missing, out-of-scope, and body-mismatch all throw the same 404.
+ */
+export function resolveCrmFollowUpCompleteTargetFromRows(opts: {
+  write: CrmFollowUpCompleteWrite;
+  scope?: CrmBookScope | null;
+  activity?: CrmFollowUpLoadedActivity | null;
+  opportunity?: CrmFollowUpLoadedOpportunity | null;
+}): CrmFollowUpCompleteTarget {
+  const write = opts.write;
+  const bodyAccount = text(write.accountId);
+  const bodyOpp = text(write.opportunityId);
+  if (bodyAccount && !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: bodyAccount })) {
+    throw crmFollowUpNotFound();
+  }
+
+  if (write.activityId) {
+    if (!opts.activity) throw crmFollowUpNotFound();
+    const activityAccount = text(opts.activity.accountCustNum);
+    const activityOpp = text(opts.activity.opportunityId);
+    if (!activityAccount || !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: activityAccount })) {
+      throw crmFollowUpNotFound();
+    }
+    if (bodyOpp && bodyOpp !== activityOpp) throw crmFollowUpNotFound();
+    if (bodyAccount && !followUpAccountsAgree(bodyAccount, activityAccount, opts.opportunity && opts.opportunity.nteCustomerId)) {
+      throw crmFollowUpNotFound();
+    }
+    if (activityOpp && !opts.opportunity) throw crmFollowUpNotFound();
+    if (opts.opportunity && opts.opportunity.id !== activityOpp) throw crmFollowUpNotFound();
+    const accountCustNum = preferCrmFollowUpAccountId({
+      opportunityAccount: opts.opportunity && opts.opportunity.nteCustomerId,
+      activityAccount: activityAccount,
+    });
+    if (!accountCustNum) throw crmFollowUpNotFound();
+    return {
+      activityId: opts.activity.id,
+      opportunityId: activityOpp,
+      accountCustNum: accountCustNum,
+    };
+  }
+
+  if (bodyOpp) {
+    if (!opts.opportunity) throw crmFollowUpNotFound();
+    const oppAccount = text(opts.opportunity.nteCustomerId);
+    if (!oppAccount || !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: oppAccount })) {
+      throw crmFollowUpNotFound();
+    }
+    if (bodyAccount && !followUpAccountsAgree(bodyAccount, "", oppAccount)) throw crmFollowUpNotFound();
+    return { activityId: "", opportunityId: opts.opportunity.id, accountCustNum: oppAccount };
+  }
+
+  if (!bodyAccount) throw crmFollowUpNotFound();
+  return { activityId: "", opportunityId: "", accountCustNum: bodyAccount };
+}
+
+export function todayDedupeKey(row: Pick<CrmTodayItem, "id" | "opportunityId" | "followUpAt" | "kind" | "type">): string {
   const opportunityId = text(row.opportunityId).toLowerCase();
   const day = crmNyDateKey(row.followUpAt);
-  if (opportunityId && day) return "opp:" + opportunityId + "|" + day;
+  if (opportunityId && day && isNextActionTodayItem(row)) return "opp-next:" + opportunityId + "|" + day;
   return "id:" + text(row.id);
+}
+
+function oppDayKey(row: Pick<CrmTodayItem, "opportunityId" | "followUpAt">): string {
+  const opportunityId = text(row.opportunityId).toLowerCase();
+  const day = crmNyDateKey(row.followUpAt);
+  if (!opportunityId || !day) return "";
+  return opportunityId + "|" + day;
 }
 
 function preferTodaySurvivor(current: CrmTodayItem, incoming: CrmTodayItem): CrmTodayItem {
@@ -195,24 +317,40 @@ function preferTodaySurvivor(current: CrmTodayItem, incoming: CrmTodayItem): Crm
   };
 }
 
-/** Collapse an activity reminder and opp-next card that share opportunity + due day. */
+/** Merge one activity reminder with one opp-next card on the same opportunity + due day. */
 export function dedupeTodayFollowUps(items: CrmTodayItem[]): CrmTodayItem[] {
-  const out: CrmTodayItem[] = [];
-  const indexByKey: Record<string, number> = {};
+  const stamped: CrmTodayItem[] = [];
   for (let i = 0; i < items.length; i++) {
     const row = items[i];
-    const stamped: CrmTodayItem = {
+    stamped.push({
       ...row,
       activityId: followUpActivityIdFromRow(row) || row.activityId || "",
-    };
-    const key = todayDedupeKey(stamped);
-    const existing = indexByKey[key];
-    if (existing == null) {
-      indexByKey[key] = out.length;
-      out.push(stamped);
-      continue;
-    }
-    out[existing] = preferTodaySurvivor(out[existing], stamped);
+    });
+  }
+  const nextAt: Record<string, number> = {};
+  for (let i = 0; i < stamped.length; i++) {
+    if (!isNextActionTodayItem(stamped[i])) continue;
+    const key = oppDayKey(stamped[i]);
+    if (key && nextAt[key] == null) nextAt[key] = i;
+  }
+  const skip: Record<number, true> = {};
+  const merged: Record<number, CrmTodayItem> = {};
+  const pairedNext: Record<string, true> = {};
+  for (let i = 0; i < stamped.length; i++) {
+    const row = stamped[i];
+    if (isNextActionTodayItem(row)) continue;
+    const key = oppDayKey(row);
+    if (!key || pairedNext[key]) continue;
+    const nextIndex = nextAt[key];
+    if (nextIndex == null) continue;
+    merged[nextIndex] = preferTodaySurvivor(stamped[nextIndex], row);
+    skip[i] = true;
+    pairedNext[key] = true;
+  }
+  const out: CrmTodayItem[] = [];
+  for (let i = 0; i < stamped.length; i++) {
+    if (skip[i]) continue;
+    out.push(merged[i] || stamped[i]);
   }
   return out;
 }
@@ -288,14 +426,31 @@ function ident(name: string): string {
   return '"' + name.replace(/"/g, '""') + '"';
 }
 
+export function requireTenantMatchers(matchers: string[]): string[] {
+  if (!matchers || !matchers.length) {
+    throw new Error("CRM follow-up writes require a tenant matcher");
+  }
+  return matchers;
+}
+
 function tenantInSql(column: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  const list = requireTenantMatchers(matchers);
   const placeholders: string[] = [];
-  for (let i = 0; i < matchers.length; i++) {
-    params.push(matchers[i]);
+  for (let i = 0; i < list.length; i++) {
+    params.push(list[i]);
     placeholders.push("$" + params.length);
   }
   return "TRIM(" + ident(column) + "::text) IN (" + placeholders.join(", ") + ")";
+}
+
+function followUpAtNyDateSql(followUpAtColumn: string, timezone: string): string {
+  return (
+    "(" +
+    ident(followUpAtColumn) +
+    "::timestamptz AT TIME ZONE '" +
+    timezone.replace(/'/g, "") +
+    "')::date"
+  );
 }
 
 export function buildClearActivityFollowUpSql(opts: {
@@ -323,17 +478,7 @@ export function buildClearActivityFollowUpSql(opts: {
     params.push(opportunityId);
     const oppMatch = ident(opts.opportunityColumn) + "::text = $" + params.length;
     params.push(opts.asOf);
-    orParts.push(
-      "(" +
-        oppMatch +
-        " AND (" +
-        ident(opts.followUpAtColumn) +
-        " AT TIME ZONE '" +
-        opts.timezone.replace(/'/g, "") +
-        "')::date <= $" +
-        params.length +
-        "::date)"
-    );
+    orParts.push("(" + oppMatch + " AND " + followUpAtNyDateSql(opts.followUpAtColumn, opts.timezone) + " <= $" + params.length + "::date)");
   }
   if (!orParts.length) {
     parts.push("FALSE");
@@ -341,11 +486,14 @@ export function buildClearActivityFollowUpSql(opts: {
     parts.push("(" + orParts.join(" OR ") + ")");
   }
   return {
+    kind: "clear",
     text:
       "UPDATE public.crm_activities SET " +
       ident(opts.followUpAtColumn) +
       " = NULL WHERE " +
-      parts.join(" AND "),
+      parts.join(" AND ") +
+      " RETURNING " +
+      ident(opts.idColumn),
     params: params,
   };
 }
@@ -359,7 +507,11 @@ export function buildClearOpportunityNextActionSql(opts: {
   opportunityId: string;
   nextAction?: string | null;
   nextActionDue?: string | null;
+  mode?: CrmFollowUpWriteMode;
 }): CrmFollowUpSqlStatement {
+  if (!opts.tenantColumn) {
+    throw new Error("CRM follow-up writes require an opportunity tenant column");
+  }
   const params: unknown[] = [];
   const sets: string[] = [];
   if (opts.nextActionColumn) {
@@ -367,17 +519,46 @@ export function buildClearOpportunityNextActionSql(opts: {
     sets.push(ident(opts.nextActionColumn) + " = $" + params.length);
   }
   params.push(opts.nextActionDue || null);
-  sets.push(ident(opts.nextActionDueColumn) + " = $" + params.length);
+  const duePlaceholder = "$" + params.length;
+  sets.push(ident(opts.nextActionDueColumn) + " = " + duePlaceholder);
   const where = [ident(opts.idColumn) + "::text = $" + (params.push(opts.opportunityId), params.length)];
-  if (opts.tenantColumn) where.push(tenantInSql(opts.tenantColumn, opts.tenantMatchers, params));
+  where.push(tenantInSql(opts.tenantColumn, opts.tenantMatchers, params));
+  if (opts.mode === "reschedule") {
+    const change: string[] = [ident(opts.nextActionDueColumn) + " IS DISTINCT FROM " + duePlaceholder];
+    if (opts.nextActionColumn) {
+      change.push(ident(opts.nextActionColumn) + " IS DISTINCT FROM $1");
+    }
+    where.push("(" + change.join(" OR ") + ")");
+  } else {
+    const open: string[] = [ident(opts.nextActionDueColumn) + " IS NOT NULL"];
+    if (opts.nextActionColumn) open.push(ident(opts.nextActionColumn) + " IS NOT NULL");
+    where.push("(" + open.join(" OR ") + ")");
+  }
   return {
-    text: "UPDATE public.crm_opportunities SET " + sets.join(", ") + " WHERE " + where.join(" AND "),
+    kind: "clear",
+    text: "UPDATE public.crm_opportunities SET " + sets.join(", ") + " WHERE " + where.join(" AND ") + " RETURNING " + ident(opts.idColumn),
     params: params,
   };
+}
+
+export function followUpShouldPersistNote(clearedRows: unknown): boolean {
+  const list = Array.isArray(clearedRows) ? clearedRows : [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i] as { length?: unknown; rows?: unknown } | null;
+    if (row && typeof row.length === "number" && row.length > 0) return true;
+    if (row && Array.isArray(row.rows) && row.rows.length > 0) return true;
+  }
+  return false;
 }
 
 export function followUpCompleteAuditSummary(opts: { opportunityId?: string; activityId?: string }): string {
   if (opts.opportunityId) return "Follow-up completed: " + opts.opportunityId;
   if (opts.activityId) return "Follow-up completed: " + opts.activityId;
   return "Follow-up completed";
+}
+
+export function followUpRescheduleAuditSummary(opts: { opportunityId?: string; activityId?: string }): string {
+  if (opts.opportunityId) return "Follow-up rescheduled: " + opts.opportunityId;
+  if (opts.activityId) return "Follow-up rescheduled: " + opts.activityId;
+  return "Follow-up rescheduled";
 }

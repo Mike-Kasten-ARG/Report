@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
-import { crmFollowUpHttpStatus } from "../../../../lib/crm/activitiesMvp";
-import { parseCrmFollowUpCompleteWrite } from "../../../../lib/crm/followUpComplete";
+import {
+  crmFollowUpCompleteHttpStatus,
+  parseCrmFollowUpCompleteWrite,
+} from "../../../../lib/crm/followUpComplete";
 import { applyCrmFollowUpWrite } from "../../../../lib/crm/followUpCompleteStore";
 import { crmErrorText } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
@@ -42,6 +44,6 @@ export async function POST(request: Request) {
     });
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to complete CRM follow-up");
-    return NextResponse.json({ error: msg }, { status: crmFollowUpHttpStatus(msg) });
+    return NextResponse.json({ error: msg }, { status: crmFollowUpCompleteHttpStatus(e) });
   }
 }

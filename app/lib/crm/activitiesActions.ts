@@ -15,7 +15,7 @@ import {
   loadCrmFollowUpOpportunity,
   requireCrmFollowUpAccount,
 } from "./activitiesMvp";
-import { parseCrmFollowUpCompleteWrite } from "./followUpComplete";
+import { crmFollowUpCompleteHttpStatus, parseCrmFollowUpCompleteWrite } from "./followUpComplete";
 import { applyCrmFollowUpWrite } from "./followUpCompleteStore";
 import { crmErrorText } from "./schemaErrors";
 import { demoPayload } from "../demo/session";
@@ -23,6 +23,11 @@ import { demoPayload } from "../demo/session";
 function fail(error: unknown, fallback: string) {
   const msg = crmErrorText(error, fallback);
   return { ok: false as const, error: msg, status: crmFollowUpHttpStatus(msg) };
+}
+
+function failComplete(error: unknown, fallback: string) {
+  const msg = crmErrorText(error, fallback);
+  return { ok: false as const, error: msg, status: crmFollowUpCompleteHttpStatus(error) };
 }
 
 async function gate() {
@@ -141,7 +146,7 @@ export async function completeCrmFollowUpAction(input: unknown) {
     });
     return demoPayload({ ok: true as const, ...result, tenantId: gated.tenantId });
   } catch (error) {
-    return fail(error, "Failed to complete CRM follow-up");
+    return failComplete(error, "Failed to complete CRM follow-up");
   }
 }
 

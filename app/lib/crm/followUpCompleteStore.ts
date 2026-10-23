@@ -1,23 +1,34 @@
 /**
  * Persist Today complete / reschedule on crm_activities + crm_opportunities.
- * One transaction: clear reminders, write the note, write followup.completed.
+ * One transaction: clear reminders, write the note, write the audit event.
+ * Note and audit insert only when a clear actually returned a row.
  * No stage move. Never ALTER NTE_*.
+ *
+ * Non-UUID tenants still get an audit row: tenant_id is a deterministic UUID v5
+ * of the tenant tag (crm_audit_events.tenant_id is uuid). metadata.tenantTag
+ * keeps the original tag.
  */
 
-import { crmTenantMatchers, resolveCrmTenantId } from "./accountsModel";
-import { getCrmFollowUp, requireCrmFollowUpAccount, requireCrmFollowUpParents } from "./activitiesMvp";
+import { createHash } from "node:crypto";
+import { crmTenantMatchers } from "./accountsModel";
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+import { getCrmFollowUp } from "./activitiesMvp";
 import { CRM_TODAY_TZ, crmLocalIsoDate, parseFollowUpAt } from "./activitiesMvpModel";
 import { isCrmAuditTenantUuid, type WriteCrmAuditEventInput } from "./auditModel";
 import { getCrmSql } from "./db";
 import {
   buildClearActivityFollowUpSql,
   buildClearOpportunityNextActionSql,
+  crmFollowUpNotFound,
   followUpCompleteAllowed,
   followUpCompleteAuditSummary,
   followUpCompleteNote,
+  followUpRescheduleAuditSummary,
   followUpRescheduleNote,
-  preferCrmFollowUpAccountId,
+  followUpShouldPersistNote,
+  resolveCrmFollowUpCompleteTargetFromRows,
   CRM_FOLLOWUP_COMPLETED_EVENT,
+  CRM_FOLLOWUP_RESCHEDULED_EVENT,
   type CrmFollowUpCompleteTarget,
   type CrmFollowUpCompleteWrite,
   type CrmFollowUpSqlStatement,
@@ -50,6 +61,8 @@ type OpportunityWriteColumns = {
 
 let cachedActivityCols: ActivityWriteColumns | null = null;
 let cachedOppCols: OpportunityWriteColumns | null = null;
+
+const AUDIT_TENANT_NS = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 
 function text(value: unknown, fallback = ""): string {
   const out = String(value == null ? "" : value).trim();
@@ -128,9 +141,11 @@ async function loadOpportunityWriteColumns(sql: any): Promise<OpportunityWriteCo
   if (!available.size) return null;
   const nextActionDue = pickColumn(available, ["next_action_due", "nextactiondue"]);
   if (!nextActionDue) return null;
+  const tenant = pickColumn(available, ["tenant_id", "tenant"]);
+  if (!tenant) throw new Error("CRM follow-up writes require an opportunity tenant column");
   cachedOppCols = {
     id: pickColumn(available, ["id", "opportunity_id"]) || "id",
-    tenant: pickColumn(available, ["tenant_id", "tenant"]),
+    tenant: tenant,
     nextAction: pickColumn(available, ["next_action", "nextaction"]),
     nextActionDue: nextActionDue,
   };
@@ -145,27 +160,39 @@ function newId(): string {
   return "00000000-0000-4000-8000-" + String(Date.now()).padStart(12, "0").slice(-12);
 }
 
-function tenantUuid(tenantId: string): string | null {
-  const resolved = resolveCrmTenantId({ tenantId: tenantId });
-  return isCrmAuditTenantUuid(resolved) ? resolved : null;
+/**
+ * UUID v5 so crm_audit_events.tenant_id (uuid) can store a non-UUID tenant tag.
+ * YB's company tag maps to the locked YB uuid. Other tags are hashed — never
+ * fail open onto another tenant's audit rows.
+ */
+export function crmAuditTenantKey(tenantId: string): string {
+  const resolved = text(tenantId);
+  if (isCrmAuditTenantUuid(resolved)) return resolved;
+  if (resolved.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  const ns = Buffer.from(AUDIT_TENANT_NS.replace(/-/g, ""), "hex");
+  const hash = createHash("sha1").update(ns).update(resolved).digest();
+  hash[6] = (hash[6] & 0x0f) | 0x50;
+  hash[8] = (hash[8] & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString("hex");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
+}
+
+export function assertCrmWriteTransaction(sql: any): void {
+  if (!sql || typeof sql.transaction !== "function") {
+    throw new Error("CRM follow-up writes require sql.transaction");
+  }
 }
 
 export async function runCrmSqlStatements(
   sql: any,
   statements: CrmFollowUpSqlStatement[]
 ): Promise<Record<string, unknown>[][]> {
-  if (typeof sql.transaction === "function") {
-    return sql.transaction(function (txn: any) {
-      return statements.map(function (statement) {
-        return typeof txn.query === "function" ? txn.query(statement.text, statement.params) : txn(statement.text, statement.params);
-      });
+  assertCrmWriteTransaction(sql);
+  return sql.transaction(function (txn: any) {
+    return statements.map(function (statement) {
+      return typeof txn.query === "function" ? txn.query(statement.text, statement.params) : txn(statement.text, statement.params);
     });
-  }
-  const out: Record<string, unknown>[][] = [];
-  for (let i = 0; i < statements.length; i++) {
-    out.push(await queryRows(sql, statements[i].text, statements[i].params));
-  }
-  return out;
+  });
 }
 
 function buildInsertActivitySql(
@@ -210,14 +237,16 @@ function buildInsertActivitySql(
   const placeholders: string[] = [];
   for (let i = 0; i < values.length; i++) placeholders.push("$" + (i + 1));
   return {
+    kind: "persist",
     text: "INSERT INTO public.crm_activities (" + names.join(", ") + ") VALUES (" + placeholders.join(", ") + ")",
     params: values,
   };
 }
 
-function buildInsertAuditSql(input: WriteCrmAuditEventInput): CrmFollowUpSqlStatement | null {
-  const tenantId = tenantUuid(input.tenantId);
-  if (!tenantId) return null;
+function buildInsertAuditSql(input: WriteCrmAuditEventInput & { tenantTag?: string }): CrmFollowUpSqlStatement {
+  const tenantId = crmAuditTenantKey(input.tenantId);
+  const metadata = asMetadata(input.metadata);
+  if (input.tenantTag && !isCrmAuditTenantUuid(input.tenantId)) metadata.tenantTag = input.tenantTag;
   const params: unknown[] = [
     tenantId,
     text(input.actorId) || null,
@@ -227,13 +256,77 @@ function buildInsertAuditSql(input: WriteCrmAuditEventInput): CrmFollowUpSqlStat
     text(input.entityId) || null,
     text(input.entityHref) || null,
     text(input.summary).slice(0, 2000) || null,
-    input.metadata == null ? null : JSON.stringify(input.metadata),
+    JSON.stringify(metadata),
   ];
   return {
+    kind: "persist",
     text:
       "INSERT INTO public.crm_audit_events (tenant_id, actor_id, actor_label, event_type, entity_type, entity_id, entity_href, summary, metadata) VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)",
     params: params,
   };
+}
+
+function asMetadata(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return { ...(value as Record<string, unknown>) };
+}
+
+/**
+ * One statement: UPDATE … RETURNING, then INSERT note + audit only when a
+ * clear returned a row. Safe for a second POST.
+ */
+export function buildCrmFollowUpPersistSql(opts: {
+  clearActivity?: CrmFollowUpSqlStatement | null;
+  clearOpportunity?: CrmFollowUpSqlStatement | null;
+  insertNote: CrmFollowUpSqlStatement;
+  insertAudit: CrmFollowUpSqlStatement;
+}): CrmFollowUpSqlStatement {
+  const params: unknown[] = [];
+  const exists: string[] = [];
+  const staged: { name: string; text: string }[] = [];
+  function addClear(name: string, statement: CrmFollowUpSqlStatement) {
+    const rewritten = rewritePlaceholders(statement, params);
+    staged.push({ name: name, text: rewritten + (/\bRETURNING\b/i.test(rewritten) ? "" : " RETURNING 1") });
+    exists.push("EXISTS (SELECT 1 FROM " + name + ")");
+  }
+  if (opts.clearActivity) addClear("cleared_activities", opts.clearActivity);
+  if (opts.clearOpportunity) addClear("cleared_opportunities", opts.clearOpportunity);
+  if (!staged.length) {
+    return { kind: "persist", text: "SELECT 1 WHERE FALSE", params: [] };
+  }
+  const noteSql = valuesInsertToSelect(rewritePlaceholders(opts.insertNote, params));
+  const auditSql = valuesInsertToSelect(rewritePlaceholders(opts.insertAudit, params));
+  const gate = exists.join(" OR ");
+  staged.push({
+    name: "persisted_note",
+    text: noteSql + " WHERE " + gate + " RETURNING 1",
+  });
+  const cteSql = staged
+    .map(function (row) {
+      return row.name + " AS (" + row.text + ")";
+    })
+    .join(", ");
+  return {
+    kind: "persist",
+    text: "WITH " + cteSql + " " + auditSql + " WHERE EXISTS (SELECT 1 FROM persisted_note) RETURNING 1",
+    params: params,
+  };
+}
+
+function rewritePlaceholders(statement: CrmFollowUpSqlStatement, params: unknown[]): string {
+  const offset = params.length;
+  for (let i = 0; i < statement.params.length; i++) params.push(statement.params[i]);
+  return statement.text.replace(/\$(\d+)/g, function (_match, raw: string) {
+    return "$" + (offset + Number(raw));
+  });
+}
+
+function valuesInsertToSelect(insertSql: string): string {
+  const match = insertSql.match(/^INSERT INTO ([\s\S]+?) VALUES \(([\s\S]+)\)$/i);
+  if (!match) {
+    throw new Error("CRM follow-up persist SQL must be INSERT ... VALUES");
+  }
+  return "INSERT INTO " + match[1] + " SELECT " + match[2];
 }
 
 export async function resolveCrmFollowUpCompleteTarget(opts: {
@@ -241,60 +334,38 @@ export async function resolveCrmFollowUpCompleteTarget(opts: {
   write: CrmFollowUpCompleteWrite;
   scope?: CrmBookScope | null;
 }): Promise<CrmFollowUpCompleteTarget> {
-  let activityId = text(opts.write.activityId);
-  let opportunityId = text(opts.write.opportunityId);
-  let accountCustNum = text(opts.write.accountId);
-
-  let activityAccount = "";
-  if (activityId) {
-    const activity = await getCrmFollowUp({ tenantId: opts.tenantId, activityId: activityId });
-    if (!activity) throw new Error("Activity not found");
-    activityAccount = text(activity.accountCustNum);
-    accountCustNum = accountCustNum || activityAccount;
-    opportunityId = opportunityId || activity.opportunityId;
-    if (opportunityId && activity.opportunityId && activity.opportunityId !== opportunityId) {
-      throw new Error("Activity does not belong to this opportunity");
-    }
+  const write = opts.write;
+  if (write.accountId && !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: write.accountId })) {
+    throw crmFollowUpNotFound();
   }
 
-  if (opportunityId) {
+  let activity = null;
+  if (write.activityId) {
+    const row = await getCrmFollowUp({ tenantId: opts.tenantId, activityId: write.activityId });
+    activity = row
+      ? { id: row.id, accountCustNum: text(row.accountCustNum), opportunityId: text(row.opportunityId) }
+      : null;
+  }
+
+  const oppId = write.activityId ? text(activity && activity.opportunityId) : write.opportunityId;
+  let opportunity = null;
+  if (oppId) {
     const existing = await getCrmOpportunity({
       tenantId: opts.tenantId,
-      opportunityId: opportunityId,
+      opportunityId: oppId,
       scope: opts.scope,
     });
-    if (!existing || !existing.opportunity) throw new Error("Opportunity not found");
-    accountCustNum = preferCrmFollowUpAccountId({
-      opportunityAccount: existing.opportunity.nteCustomerId,
-      writeAccount: accountCustNum,
-      activityAccount: activityAccount,
-    });
-    const parents = await requireCrmFollowUpParents({
-      tenantId: opts.tenantId,
-      accountCustNum: accountCustNum,
-      opportunityId: existing.opportunity.id || opportunityId,
-      scope: opts.scope,
-    });
-    if (!followUpCompleteAllowed({ scope: opts.scope, accountCustNum: parents.accountCustNum })) {
-      throw new Error("Opportunity not found");
-    }
-    return {
-      activityId: activityId,
-      opportunityId: parents.opportunityId || opportunityId,
-      accountCustNum: parents.accountCustNum,
-    };
+    opportunity = existing && existing.opportunity
+      ? { id: existing.opportunity.id || oppId, nteCustomerId: text(existing.opportunity.nteCustomerId) }
+      : null;
   }
 
-  if (!accountCustNum) throw new Error("accountCustNum is required");
-  const account = await requireCrmFollowUpAccount({
-    tenantId: opts.tenantId,
-    accountCustNum: accountCustNum,
+  return resolveCrmFollowUpCompleteTargetFromRows({
+    write: write,
     scope: opts.scope,
+    activity: write.activityId ? activity : undefined,
+    opportunity: oppId ? opportunity : undefined,
   });
-  if (!followUpCompleteAllowed({ scope: opts.scope, accountCustNum: account })) {
-    throw new Error("Account not found");
-  }
-  return { activityId: activityId, opportunityId: "", accountCustNum: account };
 }
 
 export function buildCrmFollowUpWriteStatements(opts: {
@@ -308,78 +379,103 @@ export function buildCrmFollowUpWriteStatements(opts: {
   asOf: string;
 }): CrmFollowUpSqlStatement[] {
   const matchers = crmTenantMatchers(opts.tenantId);
-  const statements: CrmFollowUpSqlStatement[] = [];
-  if (opts.activityCols.followUpAt) {
-    statements.push(
-      buildClearActivityFollowUpSql({
-        tenantColumn: opts.activityCols.tenant,
-        idColumn: opts.activityCols.id,
-        followUpAtColumn: opts.activityCols.followUpAt,
-        opportunityColumn: opts.activityCols.opportunity,
-        tenantMatchers: matchers,
-        activityId: opts.target.activityId,
-        opportunityId: opts.target.opportunityId,
-        asOf: opts.asOf,
-        timezone: CRM_TODAY_TZ,
-      })
-    );
-  }
-  if (opts.target.opportunityId && opts.opportunityCols && opts.opportunityCols.nextActionDue) {
-    const nextDue = opts.write.mode === "reschedule" ? opts.write.followUpAt || null : null;
-    const nextAction = opts.write.mode === "reschedule" ? opts.write.nextAction || null : null;
-    statements.push(
-      buildClearOpportunityNextActionSql({
-        tenantColumn: opts.opportunityCols.tenant,
-        idColumn: opts.opportunityCols.id,
-        nextActionColumn: opts.opportunityCols.nextAction,
-        nextActionDueColumn: opts.opportunityCols.nextActionDue,
-        tenantMatchers: matchers,
-        opportunityId: opts.target.opportunityId,
-        nextAction: nextAction,
-        nextActionDue: nextDue,
-      })
-    );
-  }
+  const clearActivity =
+    opts.activityCols.followUpAt
+      ? buildClearActivityFollowUpSql({
+          tenantColumn: opts.activityCols.tenant,
+          idColumn: opts.activityCols.id,
+          followUpAtColumn: opts.activityCols.followUpAt,
+          opportunityColumn: opts.activityCols.opportunity,
+          tenantMatchers: matchers,
+          activityId: opts.target.activityId,
+          opportunityId: opts.target.opportunityId,
+          asOf: opts.asOf,
+          timezone: CRM_TODAY_TZ,
+        })
+      : null;
+  const clearOpportunity =
+    opts.target.opportunityId && opts.opportunityCols && opts.opportunityCols.nextActionDue
+      ? buildClearOpportunityNextActionSql({
+          tenantColumn: opts.opportunityCols.tenant,
+          idColumn: opts.opportunityCols.id,
+          nextActionColumn: opts.opportunityCols.nextAction,
+          nextActionDueColumn: opts.opportunityCols.nextActionDue,
+          tenantMatchers: matchers,
+          opportunityId: opts.target.opportunityId,
+          nextAction: opts.write.mode === "reschedule" ? opts.write.nextAction || null : null,
+          nextActionDue: opts.write.mode === "reschedule" ? opts.write.followUpAt || null : null,
+          mode: opts.write.mode,
+        })
+      : null;
   const noteBody =
     opts.write.mode === "reschedule"
       ? opts.write.note || followUpRescheduleNote(opts.write.nextAction)
       : followUpCompleteNote(opts.write.note);
   const followUpAt =
     opts.write.mode === "reschedule" && opts.write.followUpAt ? parseFollowUpAt(opts.write.followUpAt) : null;
-  statements.push(
-    buildInsertActivitySql(opts.activityCols, {
-      id: newId(),
-      tenantId: opts.tenantId,
-      type: "note",
-      body: noteBody,
+  const insertNote = buildInsertActivitySql(opts.activityCols, {
+    id: newId(),
+    tenantId: opts.tenantId,
+    type: "note",
+    body: noteBody,
+    accountCustNum: opts.target.accountCustNum,
+    opportunityId: opts.target.opportunityId,
+    followUpAt: followUpAt,
+    createdBy: text(opts.actorLabel) || null,
+  });
+  const eventType = opts.write.mode === "reschedule" ? CRM_FOLLOWUP_RESCHEDULED_EVENT : CRM_FOLLOWUP_COMPLETED_EVENT;
+  const summary =
+    opts.write.mode === "reschedule"
+      ? followUpRescheduleAuditSummary(opts.target)
+      : followUpCompleteAuditSummary(opts.target);
+  const insertAudit = buildInsertAuditSql({
+    tenantId: opts.tenantId,
+    tenantTag: text(opts.tenantId),
+    actorId: opts.actorId,
+    actorLabel: opts.actorLabel,
+    eventType: eventType,
+    entityType: opts.target.opportunityId ? "opportunity" : "activity",
+    entityId: opts.target.opportunityId || opts.target.activityId,
+    entityHref: crmFollowUpHref({
       accountCustNum: opts.target.accountCustNum,
       opportunityId: opts.target.opportunityId,
-      followUpAt: followUpAt,
-      createdBy: text(opts.actorLabel) || null,
-    })
-  );
-  if (opts.write.mode === "complete") {
-    const audit = buildInsertAuditSql({
-      tenantId: opts.tenantId,
-      actorId: opts.actorId,
-      actorLabel: opts.actorLabel,
-      eventType: CRM_FOLLOWUP_COMPLETED_EVENT,
-      entityType: opts.target.opportunityId ? "opportunity" : "activity",
-      entityId: opts.target.opportunityId || opts.target.activityId,
-      entityHref: crmFollowUpHref({
-        accountCustNum: opts.target.accountCustNum,
-        opportunityId: opts.target.opportunityId,
-      }),
-      summary: followUpCompleteAuditSummary(opts.target),
-      metadata: {
-        activityId: opts.target.activityId || null,
-        opportunityId: opts.target.opportunityId || null,
-        accountCustNum: opts.target.accountCustNum,
-      },
-    });
-    if (audit) statements.push(audit);
-  }
+    }),
+    summary: summary,
+    metadata: {
+      activityId: opts.target.activityId || null,
+      opportunityId: opts.target.opportunityId || null,
+      accountCustNum: opts.target.accountCustNum,
+      mode: opts.write.mode,
+    },
+  });
+  const persist = buildCrmFollowUpPersistSql({
+    clearActivity: clearActivity,
+    clearOpportunity: clearOpportunity,
+    insertNote: insertNote,
+    insertAudit: insertAudit,
+  });
+  const statements: CrmFollowUpSqlStatement[] = [];
+  if (clearActivity) statements.push(clearActivity);
+  if (clearOpportunity) statements.push(clearOpportunity);
+  statements.push(insertNote);
+  statements.push(insertAudit);
+  statements.push(persist);
   return statements;
+}
+
+export function crmFollowUpWriteClearStatements(statements: CrmFollowUpSqlStatement[]): CrmFollowUpSqlStatement[] {
+  const out: CrmFollowUpSqlStatement[] = [];
+  for (let i = 0; i < statements.length; i++) {
+    if (statements[i].kind === "clear") out.push(statements[i]);
+  }
+  return out;
+}
+
+export function crmFollowUpWritePersistStatement(statements: CrmFollowUpSqlStatement[]): CrmFollowUpSqlStatement | null {
+  for (let i = statements.length - 1; i >= 0; i--) {
+    if (statements[i].kind === "persist" && /WITH /i.test(statements[i].text)) return statements[i];
+  }
+  return null;
 }
 
 export async function applyCrmFollowUpWrite(opts: {
@@ -392,7 +488,7 @@ export async function applyCrmFollowUpWrite(opts: {
 }): Promise<{
   target: CrmFollowUpCompleteTarget;
   mode: CrmFollowUpCompleteWrite["mode"];
-  cleared: true;
+  cleared: boolean;
 }> {
   const target = await resolveCrmFollowUpCompleteTarget({
     tenantId: opts.tenantId,
@@ -400,8 +496,10 @@ export async function applyCrmFollowUpWrite(opts: {
     scope: opts.scope,
   });
   const asOf = text(opts.asOf) || crmLocalIsoDate();
+  let cleared = false;
   await wrapCrmDb("public.crm_activities", "SELECT, INSERT, UPDATE", async function () {
     const sql = getCrmSql();
+    assertCrmWriteTransaction(sql);
     const activityCols = await loadActivityWriteColumns(sql);
     const opportunityCols = target.opportunityId ? await loadOpportunityWriteColumns(sql) : null;
     const statements = buildCrmFollowUpWriteStatements({
@@ -414,7 +512,10 @@ export async function applyCrmFollowUpWrite(opts: {
       opportunityCols: opportunityCols,
       asOf: asOf,
     });
-    await runCrmSqlStatements(sql, statements);
+    const persist = crmFollowUpWritePersistStatement(statements);
+    if (!persist) throw new Error("CRM follow-up persist SQL was not built");
+    const result = await runCrmSqlStatements(sql, [persist]);
+    cleared = followUpShouldPersistNote(result);
   });
-  return { target: target, mode: opts.write.mode, cleared: true };
+  return { target: target, mode: opts.write.mode, cleared: cleared };
 }

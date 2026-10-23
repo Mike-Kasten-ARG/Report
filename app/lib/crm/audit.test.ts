@@ -83,6 +83,9 @@ test("audit event types parse aliases and labels", function () {
   assert.equal(parseCrmAuditEventType("activity.note"), CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE);
   assert.equal(parseCrmAuditEventType("followup.completed"), CRM_AUDIT_EVENT_TYPES.FOLLOWUP_COMPLETED);
   assert.equal(crmAuditEventLabel("followup.completed"), "Follow-up completed");
+  assert.equal(parseCrmAuditEventType("followup.rescheduled"), CRM_AUDIT_EVENT_TYPES.FOLLOWUP_RESCHEDULED);
+  assert.equal(parseCrmAuditEventType("followup.reschedule"), CRM_AUDIT_EVENT_TYPES.FOLLOWUP_RESCHEDULED);
+  assert.equal(crmAuditEventLabel("followup.rescheduled"), "Follow-up rescheduled");
   assert.equal(crmAuditEventLabel("opportunity.create"), "Opportunity added");
   assert.equal(crmAuditEventLabel("opportunity.created"), "Opportunity added");
   assert.equal(crmAuditEventLabel("quote.create"), "Quote added");
