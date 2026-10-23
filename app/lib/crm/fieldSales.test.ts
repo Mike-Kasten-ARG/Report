@@ -150,6 +150,8 @@ test("field-sales UI reuses Today persist helpers and never invents CrmFieldVoic
   assert.match(voice, /speechRecognitionCtor/);
   assert.match(outcome, /persistFieldSalesWrite/);
   assert.match(outcome, /nextFollowUpFromOutcome/);
+  assert.match(outcome, /Complete \(no further follow-up\)/);
+  assert.match(card, /CrmTodayCompleteSlot/);
   assert.match(route, /composeRouteStops/);
   assert.match(route, /fetchFieldFollowUps/);
   assert.match(route, /CrmTodaySalespersonCard/);

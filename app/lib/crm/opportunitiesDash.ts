@@ -1,5 +1,7 @@
 import type { CrmOpportunity, CrmOpenOpportunityStage } from "./opportunityModel";
 import { CRM_OPEN_OPPORTUNITY_STAGES, isOpenOpportunityStage, parseDateField, textField } from "./opportunityModel";
+import { crmNyDateKey } from "./activitiesMvpModel";
+import { opportunityWonMonth } from "./wonDate";
 
 /** Default weighted-pipeline mix after Qualified was retired. */
 export const DEFAULT_OPEN_STAGE_WEIGHTS: Record<CrmOpenOpportunityStage, number> = {
@@ -51,7 +53,7 @@ function ymd(value: Date): string {
 }
 
 function yearMonth(value: Date): string {
-  return value.toISOString().slice(0, 7);
+  return crmNyDateKey(value.toISOString()).slice(0, 7);
 }
 
 function dateKey(value: string): string {
@@ -70,7 +72,7 @@ function inMonth(value: string, month: string): boolean {
   return key.length >= 7 && key.slice(0, 7) === month;
 }
 
-function closedOnDate(opp: CrmOpportunity): string {
+function lostOnDate(opp: CrmOpportunity): string {
   if (dateKey(opp.closeDate)) return dateKey(opp.closeDate);
   if (dateKey(opp.updatedAt)) return dateKey(opp.updatedAt);
   return dateKey(opp.createdAt);
@@ -171,8 +173,8 @@ export function buildOpenOpportunitiesDash(
     if (opp.stage === "Quote" || opp.stage === "Won") dash.conversion.quoteReached += 1;
     if (opp.stage === "Won") dash.conversion.won += 1;
 
-    if (opp.stage === "Won" && inMonth(closedOnDate(opp), month)) addCount(dash.wonMtd, amount);
-    if (opp.stage === "Lost" && inMonth(closedOnDate(opp), month)) addCount(dash.lostMtd, amount);
+    if (opp.stage === "Won" && opportunityWonMonth(opp) === month) addCount(dash.wonMtd, amount);
+    if (opp.stage === "Lost" && inMonth(lostOnDate(opp), month)) addCount(dash.lostMtd, amount);
 
     if (!isOpenOpportunityStage(opp.stage)) continue;
     open.push(opp);

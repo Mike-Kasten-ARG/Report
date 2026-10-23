@@ -32,6 +32,8 @@ function todayItemJson(row: CrmTodayItem) {
     phone: labels.phone,
     phoneNumber: labels.phone,
     phone_number: labels.phone,
+    activityId: row.activityId || "",
+    activity_id: row.activityId || "",
     nextAction: row.nextAction || row.next_action || reason,
     next_action: row.nextAction || row.next_action || reason,
     follow_up_at: row.followUpAt,

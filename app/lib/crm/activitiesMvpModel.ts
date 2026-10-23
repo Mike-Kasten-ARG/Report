@@ -48,6 +48,8 @@ export type CrmTodayItem = CrmFollowUp & {
   kind: CrmTodayKind;
   label: string;
   due: CrmTodayDueFilter;
+  /** Real crm_activities.id when this card came from an activity reminder. */
+  activityId?: string;
   nextAction?: string;
   next_action?: string;
   /** Live public.crm_opportunities.stage — same source as opp detail. */

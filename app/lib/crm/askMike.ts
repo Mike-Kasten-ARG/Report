@@ -580,6 +580,28 @@ export function compactQuotesForAsk(
   return { count: list.length, amount: amount, expiringSoon: expiringSoon, top: top };
 }
 
+/** Compact Ask payload — not the full 400-row tool load. */
+export const ASK_OPEN_DEALS_CAP = 24;
+const ASK_TOP_OPEN_CAP = 8;
+
+/** Module-private. Not Symbol.for — other modules cannot mint this. Non-enumerable so `{...dash}` drops it. */
+const ASK_CRM_OPEN_OPPS_DASH = Symbol("ask.crm.openOppsDash");
+
+export function markAskCrmOpenOppsDash<T>(payload: T): T {
+  if (!payload || typeof payload !== "object") return payload;
+  Object.defineProperty(payload, ASK_CRM_OPEN_OPPS_DASH, {
+    value: true,
+    enumerable: false,
+    configurable: true,
+    writable: false,
+  });
+  return payload;
+}
+
+export function isAskCrmOpenOppsDash(value: unknown): boolean {
+  return !!(value && typeof value === "object" && (value as Record<PropertyKey, unknown>)[ASK_CRM_OPEN_OPPS_DASH] === true);
+}
+
 export function compactOpenOppsDashForAsk(dash: {
   asOf?: string;
   month?: string;
@@ -604,6 +626,9 @@ export function compactOpenOppsDashForAsk(dash: {
     amount?: number | null;
     closeDate?: string;
     accountName?: string;
+    owner?: string;
+    nteCustomerId?: string;
+    probability?: number | null;
   }>;
 }): {
   asOf: string;
@@ -622,7 +647,29 @@ export function compactOpenOppsDashForAsk(dash: {
   };
   aging: Array<{ id: string; label: string; count: number; amount: number }>;
   byOwner: Array<{ owner: string; count: number; amount: number; weighted: number }>;
-  topOpen: Array<{ id: string; name: string; stage: string; amount: number; closeDate: string; href: string }>;
+  topOpen: Array<{
+    id: string;
+    name: string;
+    stage: string;
+    amount: number;
+    closeDate: string;
+    owner: string;
+    accountName: string;
+    nteCustomerId: string;
+    href: string;
+  }>;
+  deals: Array<{
+    id: string;
+    name: string;
+    stage: string;
+    amount: number;
+    closeDate: string;
+    owner: string;
+    accountName: string;
+    nteCustomerId: string;
+    probability: number | null;
+    href: string;
+  }>;
 } {
   const openByStage: Record<string, { count: number; amount: number }> = {};
   const stages = dash.openByStage || {};
@@ -654,28 +701,56 @@ export function compactOpenOppsDashForAsk(dash: {
       weighted: Number(row.weighted) || 0,
     });
   }
-  const topOpen: Array<{
+  const deals: Array<{
     id: string;
     name: string;
     stage: string;
     amount: number;
     closeDate: string;
+    owner: string;
+    accountName: string;
+    nteCustomerId: string;
+    probability: number | null;
     href: string;
   }> = [];
   const openRows = Array.isArray(dash.openOpportunities) ? dash.openOpportunities : [];
-  for (let i = 0; i < openRows.length && topOpen.length < 8; i++) {
+  for (let i = 0; i < openRows.length; i++) {
     const row = openRows[i];
     const id = String(row.id || "");
-    topOpen.push({
+    const probability =
+      row.probability == null || !Number.isFinite(Number(row.probability)) ? null : Number(row.probability);
+    deals.push({
       id: id,
       name: String(row.name || id),
       stage: String(row.stage || ""),
       amount: Number(row.amount) || 0,
       closeDate: String(row.closeDate || "").slice(0, 10),
+      owner: String(row.owner || ""),
+      accountName: String(row.accountName || ""),
+      nteCustomerId: String(row.nteCustomerId || ""),
+      probability: probability,
       href: crmOpportunityHref(id),
     });
   }
+  const topOpen = deals.slice(0, ASK_TOP_OPEN_CAP).map(function (row) {
+    return {
+      id: row.id,
+      name: row.name,
+      stage: row.stage,
+      amount: row.amount,
+      closeDate: row.closeDate,
+      owner: row.owner,
+      accountName: row.accountName,
+      nteCustomerId: row.nteCustomerId,
+      href: row.href,
+    };
+  });
   const conversion = dash.conversion || {};
+  const weightedRaw = dash.weightedPipeline;
+  const weightedAmount =
+    weightedRaw != null && typeof weightedRaw === "object"
+      ? Number((weightedRaw as { amount?: number }).amount) || 0
+      : Number(weightedRaw) || 0;
   return {
     asOf: String(dash.asOf || ""),
     month: String(dash.month || ""),
@@ -684,7 +759,7 @@ export function compactOpenOppsDashForAsk(dash: {
       amount: Number(dash.totalOpen && dash.totalOpen.amount) || 0,
     },
     openByStage: openByStage,
-    weightedPipeline: Number(dash.weightedPipeline && dash.weightedPipeline.amount) || 0,
+    weightedPipeline: weightedAmount,
     wonMtd: {
       count: Number(dash.wonMtd && dash.wonMtd.count) || 0,
       amount: Number(dash.wonMtd && dash.wonMtd.amount) || 0,
@@ -703,6 +778,7 @@ export function compactOpenOppsDashForAsk(dash: {
     aging: aging,
     byOwner: owners,
     topOpen: topOpen,
+    deals: deals.slice(0, ASK_OPEN_DEALS_CAP),
   };
 }
 

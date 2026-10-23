@@ -266,11 +266,12 @@ export function routeEmptyCopy(): { title: string; body: string } {
 
 export type CrmFieldSalesQueuedWrite = {
   id: string;
-  kind: "voice" | "outcome";
+  kind: "voice" | "outcome" | "complete" | "reschedule";
   accountId?: string;
   accountName?: string;
   opportunityId?: string;
   opportunityName?: string;
+  activityId?: string;
   type: CrmFieldActivityType;
   body: string;
   subject?: string;
@@ -291,7 +292,7 @@ export function parseFieldSalesQueuedWrite(value: unknown): CrmFieldSalesQueuedW
   const kind = text(row.kind);
   const type = text(row.type);
   const body = text(row.body);
-  if (!id || (kind !== "voice" && kind !== "outcome")) return null;
+  if (!id || (kind !== "voice" && kind !== "outcome" && kind !== "complete" && kind !== "reschedule")) return null;
   if (type !== "call" && type !== "email" && type !== "note") return null;
   if (!body) return null;
   return {
@@ -301,6 +302,7 @@ export function parseFieldSalesQueuedWrite(value: unknown): CrmFieldSalesQueuedW
     accountName: text(row.accountName) || undefined,
     opportunityId: text(row.opportunityId) || undefined,
     opportunityName: text(row.opportunityName) || undefined,
+    activityId: text(row.activityId) || undefined,
     type: type,
     body: body,
     subject: text(row.subject) || undefined,

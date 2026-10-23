@@ -64,6 +64,7 @@ export default async function CrmIndexPage() {
       wedge={crmHomepageWedge()}
       warnings={warnings}
       showManagerExceptions={showManagerExceptions}
+      {...{ showCoaching: showManagerExceptions }}
       exceptions={exceptions}
       exceptionsError={exceptionsError}
       asOf={exceptions && exceptions.asOf ? exceptions.asOf : new Date().toISOString().slice(0, 10)}

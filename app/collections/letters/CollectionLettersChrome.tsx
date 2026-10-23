@@ -20,7 +20,7 @@ export default function CollectionLettersChrome({
   return (
     <div className="mb-6">
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike Collections</p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Collection letters</h1>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight text-m-text">Collection letters</h1>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
         All aging is the same eligible open AR book as the Aging Dashboard (balance &gt; 0, no silent row cap).
         Select invoices by bucket, assign a letter type, and print the PDF statement. Every selected invoice
@@ -36,8 +36,8 @@ export default function CollectionLettersChrome({
           Letter types
         </Link>
         . Homepage drills use
-        <code className="mx-1 text-white/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
-        (omit or <code className="text-white/80">all</code> for unfiltered).
+        <code className="mx-1 text-m-text/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
+        (omit or <code className="text-m-text/80">all</code> for unfiltered).
       </p>
       <div className="mt-5">
         <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-m-text-muted">Aging bucket</p>

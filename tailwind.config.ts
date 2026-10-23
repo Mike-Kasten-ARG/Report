@@ -20,6 +20,7 @@ const config: Config = {
         "kpi-primary": "rgb(var(--kpi-primary) / <alpha-value>)",
         "kpi-secondary": "rgb(var(--kpi-secondary) / <alpha-value>)",
         "alert-critical": "rgb(var(--alert-critical) / <alpha-value>)",
+        "alert-ok": "rgb(var(--alert-ok) / <alpha-value>)",
         forecast: "rgb(var(--forecast) / <alpha-value>)",
         commentary: "rgb(var(--commentary) / <alpha-value>)",
         drill: "rgb(var(--drill) / <alpha-value>)",

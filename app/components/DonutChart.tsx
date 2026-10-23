@@ -7,6 +7,7 @@ import { useDrillMenu } from "./ContextMenu";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { compactMoney, compactQty } from "./OpenOrderControls";
 import { useTheme } from "./ThemeProvider";
+import { useChartTheme } from "./charts/useChartTheme";
 
 function formatDonutValue(value: number, format?: "money" | "qty") {
   if (format === "money") return compactMoney(value);
@@ -28,8 +29,12 @@ export default function DonutChart({
   drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
   const { go } = useDrillMenu();
-  const { scheme } = useTheme();
-  const COLORS = [scheme.tokens.accent, scheme.tokens.accent2, scheme.tokens.muted, "#22c55e", "#3b82f6"];
+  const { scheme, appearance, themeId } = useTheme();
+  const chartTheme = useChartTheme();
+  const COLORS =
+    appearance === "light" && chartTheme.palette.length
+      ? chartTheme.palette
+      : [scheme.tokens.accent, scheme.tokens.accent2, scheme.tokens.muted, "#22c55e", "#3b82f6"];
   const data = (rows || []).map((row) => ({
     ...row,
     label: String(row[nameKey] || row.label || "Unknown"),
@@ -44,7 +49,7 @@ export default function DonutChart({
   return (
     <div className="flex items-center gap-4">
       <div className="h-44 w-44 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
           <PieChart>
             <Tooltip
               formatter={(value: any, name: any) => [

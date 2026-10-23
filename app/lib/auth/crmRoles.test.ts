@@ -332,6 +332,7 @@ test("store probes crm_user_salesman and never CREATE / never ALTER nte_*", func
   assert.match(roles, /crm_user_salesman/);
   assert.match(acl, /from "\.\/crmRoles"/);
   assert.match(acl, /crmScopeAllowsOpportunity/);
+  assert.match(acl, /scopeCrmOpportunities/);
   assert.match(acl, /crmAuthenticatedActor/);
   assert.match(acl, /crmRecordActorWrites/);
   assert.match(acl, /Coder 5 import path/);

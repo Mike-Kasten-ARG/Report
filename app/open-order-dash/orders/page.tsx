@@ -22,6 +22,7 @@ import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { UiError } from "../../components/UiStates";
 import ProductExclusionNote from "../../components/ProductExclusionNote";
+import ProductFilterChip from "../../components/ProductFilterChip";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const AGE_OPTIONS = ["0-30", "31-60", "61-90", "91-150", "150+"];
@@ -83,7 +84,10 @@ export default function OpenOrdersPage() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-        <h1 className="text-2xl font-bold text-white">Open Orders</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold text-white">Open Orders</h1>
+          <ProductFilterChip />
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <FilterSelect title="Age bucket" value={query.age} options={AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />
           <FilterSelect title="Order status" value={query.status} options={STATUS_OPTIONS} allLabel="All" onChange={(v) => setParam("status", v)} />

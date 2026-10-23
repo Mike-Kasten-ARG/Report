@@ -19,6 +19,7 @@ import {
   CRM_AUDIT_EVENT_TYPES,
   CRM_AUDIT_TABLE,
   clampCrmAuditLimit,
+  crmAuditClosedStageEvent,
   crmAuditEventTypeAliases,
   clampCrmAuditOffset,
   crmAuditEntityHref,
@@ -36,6 +37,7 @@ import {
   type WriteCrmAuditEventInput,
 } from "./auditModel";
 import { getCrmSql } from "./db";
+import { wonAtByOpportunityId } from "./wonDate";
 import { crmContactDetailHref } from "./routes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
@@ -206,6 +208,56 @@ export async function writeCrmAuditEvent(input: WriteCrmAuditEventInput): Promis
     await insertCrmAuditEvent(input);
   } catch (e: unknown) {
     console.error("[crm-audit] write failed", e && (e as Error).message ? (e as Error).message : e);
+  }
+}
+
+/** Never throw — a failed audit write must not fail a successful CRM create/update. */
+export async function ignoreCrmAuditWriteError(
+  label: string,
+  work: () => Promise<unknown>
+): Promise<void> {
+  try {
+    await work();
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-audit] " + label, message);
+  }
+}
+
+/** opportunity.won / opportunity.lost when stage becomes Won/Lost, including create-as-Won. */
+export async function emitOpportunityClosedStageAudit(opts: {
+  tenantId: string;
+  actorId?: string | null;
+  actorLabel?: string | null;
+  previousStage?: unknown;
+  opportunity: { id: string; name?: string; stage?: string; amount?: unknown; lostReason?: string };
+}): Promise<boolean> {
+  const closed = crmAuditClosedStageEvent(opts.previousStage, opts.opportunity.stage);
+  if (!closed || !opts.opportunity.id) return false;
+  try {
+    await writeCrmAuditEvent({
+      tenantId: opts.tenantId,
+      actorId: opts.actorId,
+      actorLabel: opts.actorLabel,
+      eventType: closed.eventType,
+      entityType: "opportunity",
+      entityId: opts.opportunity.id,
+      entityHref: crmOpportunityHref(opts.opportunity.id),
+      summary: closed.summaryPrefix + (opts.opportunity.name || opts.opportunity.id),
+      metadata: {
+        stage: opts.opportunity.stage,
+        previousStage: opts.previousStage || "",
+        amount: opts.opportunity.amount,
+        lostReason: opts.opportunity.lostReason,
+      },
+    });
+    return true;
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-audit] closed-stage write failed", message);
+    return false;
   }
 }
 
@@ -506,6 +558,69 @@ async function listStoredCrmAuditEvents(opts: {
     if (mapped) events.push(mapped);
   }
   return { events: events, total: total };
+}
+
+/** Latest opportunity.won audit stamp for the listed ids only. Used for monthly win KPIs. */
+export async function listCrmOpportunityWonDates(
+  tenantId: string,
+  opportunityIds?: readonly string[] | null
+): Promise<Record<string, string>> {
+  const ids: string[] = [];
+  const raw = opportunityIds || [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = textField(raw[i]);
+    if (id) ids.push(id);
+  }
+  if (!ids.length) return {};
+  const sql = asSql(getCrmSql());
+  const tid = tenantUuid(tenantId);
+  if (!tid) return {};
+  try {
+    const available = await loadTableColumns(sql, "crm_audit_events");
+    if (!available.size) return {};
+    const tenantCol = pickCol(available, ["tenant_id"]);
+    const eventTypeCol = pickCol(available, ["event_type", "action"]);
+    const entityIdCol = pickCol(available, ["entity_id"]);
+    const createdCol = pickCol(available, ["created_at"]);
+    if (!tenantCol || !eventTypeCol || !entityIdCol || !createdCol) return {};
+    const aliases = crmAuditEventTypeAliases(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON);
+    const params: unknown[] = [tid];
+    const placeholders: string[] = [];
+    for (let i = 0; i < aliases.length; i++) {
+      params.push(aliases[i]);
+      placeholders.push("$" + params.length);
+    }
+    params.push(ids);
+    const idsPlaceholder = "$" + params.length + "::text[]";
+    const rows = await queryRows(
+      sql,
+      `SELECT DISTINCT ON (${ident(entityIdCol)})
+          ${ident(entityIdCol)}::text AS entity_id,
+          ${ident(createdCol)} AS won_at
+       FROM ${CRM_AUDIT_TABLE}
+       WHERE ${ident(tenantCol)} = $1::uuid
+         AND ${ident(eventTypeCol)} IN (${placeholders.join(", ")})
+         AND ${ident(entityIdCol)}::text = ANY(${idsPlaceholder})
+         AND NULLIF(TRIM(${ident(entityIdCol)}::text), '') IS NOT NULL
+       ORDER BY ${ident(entityIdCol)}, ${ident(createdCol)} DESC`,
+      params
+    );
+    const events: Array<{ eventType: string; entityType: string; entityId: string; createdAt: string }> = [];
+    for (let i = 0; i < rows.length; i++) {
+      events.push({
+        eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON,
+        entityType: "opportunity",
+        entityId: textField(rows[i].entity_id),
+        createdAt: isoAuditStamp(rows[i].won_at),
+      });
+    }
+    return wonAtByOpportunityId(events);
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-won-dates] list failed", message);
+    return {};
+  }
 }
 
 export async function listCrmAuditEvents(opts: {

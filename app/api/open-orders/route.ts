@@ -39,6 +39,8 @@ export async function GET(request: Request) {
     const customerTenant = q.customerTenant;
     const shpvia = q.shpvia;
     const shpviaTenant = q.shpviaTenant;
+    const product = q.product;
+    const productTenant = q.productTenant || "";
     const state = q.state;
     const combined = scope.mode === "combined";
     const statusFilter = q.status;
@@ -58,20 +60,37 @@ export async function GET(request: Request) {
                   NULLIF(REPLACE(REPLACE(TRIM(d."PRICE"), ',', ''), ' ', ''), '')::numeric,
                   0
                 )
-            ), 0) as open_mdse
+            ), 0) as open_mdse,
+            COALESCE(SUM(
+              COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."GP.DOLLARS"), ',', ''), ' ', ''), '')::numeric, 0)
+            ), 0) as open_gp
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND (
+              ${product}::text IS NULL
+              OR (
+                (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+                AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+              )
+            )
           GROUP BY 1, 2
         ),
         parsed AS (
           SELECT
             COALESCE(bo.open_mdse, 0) as sales,
-            COALESCE(
-              NULLIF(REPLACE(REPLACE(TRIM(h.open_amt), ',', ''), ' ', ''), '')::numeric,
-              NULLIF(REPLACE(REPLACE(TRIM(h.ord_val), ',', ''), ' ', ''), '')::numeric,
-              0
-            ) as order_amt,
-            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp,
+            CASE
+              WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_mdse, 0)
+              ELSE COALESCE(
+                NULLIF(REPLACE(REPLACE(TRIM(h.open_amt), ',', ''), ' ', ''), '')::numeric,
+                NULLIF(REPLACE(REPLACE(TRIM(h.ord_val), ',', ''), ' ', ''), '')::numeric,
+                0
+              )
+            END as order_amt,
+            CASE
+              WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_gp, 0)
+              ELSE COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.gp_dollar), ',', ''), ' ', ''), '')::numeric, 0)
+            END as gp,
             COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
             COALESCE(bo.bo_qty, 0) as bo_qty,
@@ -139,6 +158,7 @@ export async function GET(request: Request) {
               )
             )
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
+            AND (${product}::text IS NULL OR bo.order_num IS NOT NULL)
         ),
         dated AS (
           SELECT *

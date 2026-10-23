@@ -34,6 +34,8 @@ export async function GET(request: Request) {
       limit: lite ? CRM_QUOTES_LITE_LIMIT : CRM_QUOTES_FULL_LIMIT,
       skipSummary: lite,
       scope: gated.scope,
+      owner: owner,
+      assignedNums: narrowed.assignedNums,
     };
     if (owner) listOpts.scope = narrowed.scope;
     const data = await listCrmQuotes(listOpts);

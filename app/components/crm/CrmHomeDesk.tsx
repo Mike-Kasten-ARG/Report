@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { CrmHomeDeal, CrmHomeStageMix, CrmSalesHome } from "../../lib/crm/home";
 import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { CRM_QUOTES_HREF } from "../../lib/crm/opportunityRoutes";
+import { WON_THIS_MONTH_BY_AUDIT } from "../../lib/crm/wonDate";
 
 const ACTIONS = [
   { href: CRM_OPPORTUNITIES_HREF, label: "Open pipeline", primary: true },
@@ -16,11 +17,13 @@ function Stat({
   value,
   detail,
   alert,
+  caption,
 }: {
   label: string;
   value: string;
   detail: string;
   alert?: boolean;
+  caption?: string;
 }) {
   return (
     <div className="min-w-0">
@@ -33,6 +36,7 @@ function Stat({
         {value}
       </p>
       <p className="mt-1 text-xs leading-relaxed text-m-text-muted">{detail}</p>
+      {caption ? <p className="mt-1.5 text-xs leading-relaxed text-m-text-muted">{caption}</p> : null}
     </div>
   );
 }
@@ -126,7 +130,12 @@ export default function CrmHomeDesk({ model, children }: { model: CrmSalesHome; 
               value={model.weightedAmountLabel}
               detail="Likely close value"
             />
-            <Stat label={"Won in " + model.monthLabel} value={model.wonAmountLabel} detail={model.wonCountLabel} />
+            <Stat
+              label={"Won in " + model.monthLabel}
+              value={model.wonAmountLabel}
+              detail={model.wonCountLabel}
+              caption={WON_THIS_MONTH_BY_AUDIT}
+            />
             <Stat
               label="Past due"
               value={String(model.pastDueCount)}

@@ -1,5 +1,6 @@
 import {
   BRAND_FULL_USES_RASTER,
+  BRAND_SLOTS,
   BRAND_SLOT_SRC,
   PRODUCT_LOGO_SRC,
   type BrandSlot,
@@ -78,13 +79,32 @@ export default function BrandMark({ variant, size = "md", alt = "", className = 
       }
       data-brand-slot={slot}
     >
-      <img
-        src={src}
-        alt={alt}
-        width={dim.width}
-        height={dim.height}
-        className={dim.className + " object-contain object-left"}
-      />
+      {slot === "full" ? (
+        <>
+          <img
+            src={src}
+            alt={alt}
+            width={dim.width}
+            height={dim.height}
+            className={"brand-mark-full-on-dark " + dim.className + " object-contain object-left"}
+          />
+          <img
+            src={BRAND_SLOTS.fullLight}
+            alt={alt}
+            width={dim.width}
+            height={dim.height}
+            className={"brand-mark-full-on-light " + dim.className + " object-contain object-left"}
+          />
+        </>
+      ) : (
+        <img
+          src={src}
+          alt={alt}
+          width={dim.width}
+          height={dim.height}
+          className={dim.className + " object-contain object-left"}
+        />
+      )}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 
 export const COVER_WEEKS = 4;
 export const DEMAND_WEEKS = 12;
@@ -17,11 +18,21 @@ function emptyToNull(value: string | null) {
   return text && text !== "all" ? text : null;
 }
 
+function bareSku(raw: string | null | undefined) {
+  const parts = splitTenantQualifiedFilter(raw);
+  return parts.value || "";
+}
+
 /** `prod` is the Product 360 drillthrough key. The inventory pages also read `product`. */
 export function mergeProductParams(products: string[], prod: string | null | undefined) {
-  const next = products.slice();
-  const sku = (prod || "").trim();
-  if (sku && sku !== "all" && next.indexOf(sku) < 0) next.push(sku);
+  const next: string[] = [];
+  const listed = Array.isArray(products) ? products : [];
+  for (let i = 0; i < listed.length; i++) {
+    const sku = bareSku(listed[i]);
+    if (sku && next.indexOf(sku) < 0) next.push(sku);
+  }
+  const fromProd = bareSku(prod);
+  if (fromProd && next.indexOf(fromProd) < 0) next.push(fromProd);
   return next;
 }
 
