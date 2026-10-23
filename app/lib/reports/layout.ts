@@ -1,5 +1,14 @@
 import { displayLabel } from "../displayCell";
-import { asOfLabel, asRows, formatScorecardMetric, formatValue, getPath, scoreMetricLabel, todayStamp } from "./format";
+import {
+  asOfLabel,
+  asRows,
+  formatScorecardMetric,
+  formatScoreCompareCaption,
+  formatValue,
+  getPath,
+  scoreMetricLabel,
+  todayStamp,
+} from "./format";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
   ReportBlock,
@@ -307,7 +316,9 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
       size: 7,
       color: PAPER_THEME.muted,
     });
-    const value = ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format) : "—";
+    const value = ok
+      ? formatValue(getPath(data, kpis[i].path), kpis[i].format, { path: kpis[i].path, label: kpis[i].label })
+      : "—";
     cur.items.push({
       kind: "text",
       x: x + 6,
@@ -394,7 +405,7 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
         x: cur.x + c * colW + 4,
         y: cur.y + 3,
         w: colW - 8,
-        text: formatValue(rows[r][col.key], col.format),
+        text: formatValue(rows[r][col.key], col.format, { key: col.key, label: col.label }),
         size: 8,
         color: PAPER_THEME.ink,
       });
@@ -572,7 +583,7 @@ function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
     x: cur.x + 74,
     y: cur.y + 16,
     w: cur.width - 90,
-    text: (score != null && Number.isFinite(Number(score)) ? Number(score).toFixed(1) + "  ·  " : "") + (label || "Sales scorecard"),
+    text: formatScoreCompareCaption(score, label),
     size: 11,
     bold: true,
     color: PAPER_THEME.ink,

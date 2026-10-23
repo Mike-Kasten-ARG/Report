@@ -88,6 +88,42 @@ export function formatSignedPct(value: unknown, alreadyPercent = false): string 
   return sign + Math.abs(z).toFixed(1) + "%";
 }
 
+export type LevelPctOpts = {
+  alreadyPercent?: boolean;
+  /** Decimal places. Default 1 — same as the original unsigned level formatter. */
+  digits?: number;
+  /** Null / empty / snapped-zero text. Default "—" for null, "0.0%" for zero. */
+  empty?: string;
+  /** Trailing unit. Default "%". Pass "" for the old quotes GP% card (12.34, no sign). */
+  suffix?: string;
+};
+
+function resolveLevelPctOpts(alreadyPercentOrOpts: boolean | LevelPctOpts = false): LevelPctOpts {
+  if (alreadyPercentOrOpts && typeof alreadyPercentOrOpts === "object") return alreadyPercentOrOpts;
+  return { alreadyPercent: !!alreadyPercentOrOpts };
+}
+
+/**
+ * Level / rate percents (fill rate, margin %, share, utilization).
+ * No leading plus — a 56.2% fill rate is not a +56.2% change.
+ */
+export function formatLevelPct(value: unknown, alreadyPercentOrOpts: boolean | LevelPctOpts = false): string {
+  const opts = resolveLevelPctOpts(alreadyPercentOrOpts);
+  const alreadyPercent = !!opts.alreadyPercent;
+  const digits = opts.digits != null ? opts.digits : 1;
+  const suffix = opts.suffix != null ? opts.suffix : "%";
+  const n = finiteNumber(value);
+  if (n == null) return opts.empty != null ? opts.empty : "—";
+  const raw = alreadyPercent ? n : n * 100;
+  const z = snappedZero(raw, digits);
+  if (z === 0) {
+    if (opts.empty != null) return opts.empty;
+    return "0." + "0".repeat(Math.max(0, digits)) + suffix;
+  }
+  const sign = z < 0 ? "−" : "";
+  return sign + Math.abs(z).toFixed(digits) + suffix;
+}
+
 /** True when a formatted string still has the ugly double-minus / -$0 shapes. */
 export function hasUglyNegative(text: string): boolean {
   return /--0|--\$|-\$0|\$\-0|-\-/.test(String(text || ""));

@@ -16,6 +16,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import ProductExclusionNote from "../../components/ProductExclusionNote";
@@ -122,8 +123,6 @@ export default function QuoteCustomerBreakdownPage() {
   }
 
   const kpis = data?.kpis || {};
-  const formatPct = (n: number) => Number(n || 0).toFixed(1) + "%";
-
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
@@ -144,7 +143,7 @@ export default function QuoteCustomerBreakdownPage() {
         </div>
         <div className="xl:col-span-4 space-y-4">
           <KPICard title="Average Quote $" value={compactMoney(kpis.avgQuote || 0)} drilldown={{ dash: "quotes", metric: "avgQuote" }} />
-          <KPICard title="% Quotes Fulfilled" value={formatPct(kpis.fulfilledPct || 0)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
+          <KPICard title="% Quotes Fulfilled" value={formatLevelPct(kpis.fulfilledPct, true)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
         </div>
       </div>
 
@@ -153,7 +152,7 @@ export default function QuoteCustomerBreakdownPage() {
           title="Top & Bottom Customers (Quote Fulfillment)"
           rows={[].concat(data?.topFulfillment || [], data?.bottomFulfillment || [])}
           valueKey="fulfilledPct"
-          format={formatPct}
+          format={function (n: number) { return formatLevelPct(n, true); }}
         />
         <Ranked
           title="Top & Bottom Customers (Avg Quote $)"

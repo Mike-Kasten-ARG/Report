@@ -19,6 +19,7 @@ import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AR_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useArQuery } from "../../lib/useArQuery";
 import ExportButtons from "../../components/ExportButtons";
 import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
@@ -134,7 +135,7 @@ export default function ArOpenInvoicesPage() {
         />
         <KPICard
           title="Percent overdue"
-          value={(kpis.overduePct || 0).toFixed(2) + "%"}
+          value={formatLevelPct(kpis.overduePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })}
           valueClassName="text-orange-400"
           drilldown={{ dash: "ar-open", metric: "arOverduePct", overdue: "1" }}
         />
