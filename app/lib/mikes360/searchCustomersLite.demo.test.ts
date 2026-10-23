@@ -73,15 +73,15 @@ test("Demo real-name query returns nothing; disguised name finds the customer", 
   const disguised = overlayCustomerName(CUST);
   assert.notEqual(disguised, REAL_NAME);
 
-  const realHits = await searchCustomersLite(searchRequest(), null, REAL_NAME, 80, null, true);
+  const realHits = await searchCustomersLite(searchRequest(), "yb", REAL_NAME, 80, null, true);
   assert.deepEqual(realHits, []);
 
-  const disguisedHits = await searchCustomersLite(searchRequest(), null, disguised, 80, null, true);
+  const disguisedHits = await searchCustomersLite(searchRequest(), "yb", disguised, 80, null, true);
   assert.equal(disguisedHits.length, 1);
   assert.equal(disguisedHits[0].cust, CUST);
 
   const token = disguised.split(" ")[0];
-  const tokenHits = await searchCustomersLite(searchRequest(), null, token, 80, null, true);
+  const tokenHits = await searchCustomersLite(searchRequest(), "yb", token, 80, null, true);
   assert.equal(tokenHits.length, 1);
   assert.equal(tokenHits[0].cust, CUST);
 
@@ -92,14 +92,14 @@ test("Demo real-name query returns nothing; disguised name finds the customer", 
 });
 
 test("non-Demo real-name query still finds the customer", async function () {
-  const hits = await searchCustomersLite(searchRequest(), null, REAL_NAME, 80, null, false);
+  const hits = await searchCustomersLite(searchRequest(), "yb", REAL_NAME, 80, null, false);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].cust, CUST);
   assert.equal(hits[0].name, REAL_NAME);
 });
 
 test("Demo numeric customer-number search still finds the customer", async function () {
-  const hits = await searchCustomersLite(searchRequest(), null, CUST, 80, null, true);
+  const hits = await searchCustomersLite(searchRequest(), "yb", CUST, 80, null, true);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].cust, CUST);
 });
