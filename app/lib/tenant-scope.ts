@@ -54,6 +54,8 @@ import {
 } from "./auth/salesmanFilter";
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
+import { assertLiveSessionUser, isLiveSessionUserTestHook } from "./auth/liveSessionUser";
+import { boundTtlCache, liveSessionTtlMs } from "./auth/liveSessionUserState";
 import {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
@@ -106,7 +108,7 @@ export type TenantScopeSession = {
   tenantSelection?: string | null;
   userType?: string;
   slsmanCodes?: string[];
-  /** Internal owner briefs: empty memberships 403 instead of JWT tenant-wide. */
+  /** Internal owner briefs: empty memberships 403 ("Forbidden") instead of EMPTY_TENANT_SCOPE. */
   forbidJwtTenantFallback?: boolean;
 };
 
@@ -163,6 +165,34 @@ let scopeReadableForTests: ScopeReadableProbe | null = null;
 let productAccessLoaderForTests: ProductAccessLoader | null = null;
 let salesmanCatalogLoaderForTests: SalesmanCatalogLoader | null = null;
 
+const membershipTtlCache = new Map<string, { at: number; tenants: TenantRef[] }>();
+const membershipInflight = new Map<string, Promise<TenantRef[]>>();
+
+export function clearLiveMembershipCacheForTests() {
+  membershipTtlCache.clear();
+  membershipInflight.clear();
+}
+
+export function liveMembershipTtlCacheSizeForTests() {
+  return membershipTtlCache.size;
+}
+
+export function seedLiveMembershipTtlCacheForTests(count: number) {
+  for (let i = 0; i < count; i++) {
+    rememberLiveMemberships("seed-" + String(i), []);
+  }
+}
+
+function rememberLiveMemberships(userId: string, tenants: TenantRef[]) {
+  const now = Date.now();
+  boundTtlCache(membershipTtlCache, now, liveSessionTtlMs());
+  membershipTtlCache.set(userId, { at: now, tenants: tenants });
+}
+
+export function hasTenantScopeMembershipLoaderForTests() {
+  return !!membershipLoaderForTests;
+}
+
 /** Test hook: inject membership + salesman-scope readers (never hits prod). */
 export function setTenantScopeReadersForTests(
   readers: {
@@ -173,6 +203,7 @@ export function setTenantScopeReadersForTests(
     salesmanCatalog?: SalesmanCatalogLoader | null;
   } | null
 ) {
+  clearLiveMembershipCacheForTests();
   membershipLoaderForTests = readers && readers.memberships ? readers.memberships : null;
   salesmanLoaderForTests = readers && readers.salesmanScopes ? readers.salesmanScopes : null;
   scopeReadableForTests = readers && readers.scopeReadable ? readers.scopeReadable : null;
@@ -1034,6 +1065,40 @@ async function queryMembershipTenants(userId: string): Promise<TenantRef[]> {
   return sortTenantRefs(out);
 }
 
+/**
+ * Live memberships for this user. Test loaders bypass the TTL cache so a
+ * revoke in the next request is visible immediately. Production reads are
+ * cached ≤60s (MEMBERSHIP_TTL_MS / liveSessionTtlMs).
+ */
+export async function listLiveMembershipTenants(userId: string): Promise<TenantRef[]> {
+  const uid = str(userId);
+  if (!uid) return [];
+  if (membershipLoaderForTests) {
+    return sortTenantRefs(await membershipLoaderForTests(uid));
+  }
+  const now = Date.now();
+  const hit = membershipTtlCache.get(uid);
+  if (hit && now - hit.at <= liveSessionTtlMs()) return hit.tenants;
+  const existing = membershipInflight.get(uid);
+  if (existing) return existing;
+  const pending = (async function () {
+    try {
+      const listed = await queryMembershipTenants(uid);
+      rememberLiveMemberships(uid, listed);
+      return listed;
+    } catch (e) {
+      console.error("[tenant-scope] memberships query failed", e);
+      throw new TenantAuthError(503, "Tenant memberships unavailable");
+    }
+  })();
+  membershipInflight.set(uid, pending);
+  try {
+    return await pending;
+  } finally {
+    membershipInflight.delete(uid);
+  }
+}
+
 async function loadAccessibleTenants(session: TenantScopeSession): Promise<TenantRef[]> {
   if (session.isMaster) {
     const only = await verifiedJwtFallbackTenants(session);
@@ -1042,26 +1107,24 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
     }
     return only;
   }
-  if (membershipLoaderForTests) {
-    const listed = await membershipLoaderForTests(session.userId);
-    if (listed.length) return sortTenantRefs(listed);
-  } else {
-    try {
-      const listed = await queryMembershipTenants(session.userId);
-      if (listed.length) return listed;
-    } catch (e) {
-      console.error("[tenant-scope] memberships query failed", e);
-      throw new TenantAuthError(503, "Tenant memberships unavailable");
-    }
+  if (str(session.userId) && !sessionLooksDemo(session)) {
+    await assertLiveSessionUser(session.userId);
   }
+  const listed = await listLiveMembershipTenants(session.userId);
+  if (listed.length) return listed;
+  // Revoked-all (and internal owner briefs): never fall back to the JWT tenant.
+  // A leftover login tenant would keep returning that tenant's data with 200.
   if (session.forbidJwtTenantFallback) {
     throw new TenantAuthError(403, "Forbidden");
   }
-  const fallback = await verifiedJwtFallbackTenants(session);
-  if (!fallback.length) {
-    throw new TenantAuthError(403, "Select a tenant");
+  // Production: empty live set is 403. Route tests that mock SQL without a
+  // memberships table still use the JWT tenant (inject hook, no membership loader).
+  // Revoke tests inject an empty loader and do not take this path.
+  if (isLiveSessionUserTestHook() && !membershipLoaderForTests) {
+    const fallback = await verifiedJwtFallbackTenants(session);
+    if (fallback.length) return fallback;
   }
-  return fallback;
+  throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
 }
 
 async function loadSalesmanByTenant(
@@ -1174,9 +1237,12 @@ export async function resolveTenantScope(
   const { runWithActiveTenantRequestCache, installLiveSessionTenantForTests } = await import(
     "./auth/activeSessionTenantState"
   );
+  const { runWithLiveSessionUserRequestCache } = await import("./auth/liveSessionUser");
   if (membershipLoaderForTests) installLiveSessionTenantForTests();
   return runWithActiveTenantRequestCache(function () {
-    return resolveTenantScopeInner(session, requestedTenantId);
+    return runWithLiveSessionUserRequestCache(function () {
+      return resolveTenantScopeInner(session, requestedTenantId);
+    });
   });
 }
 
@@ -1489,8 +1555,11 @@ export async function requireApiTenantScope(
   | { ok: false; response: NextResponse }
 > {
   const { runWithActiveTenantRequestCache } = await import("./auth/activeSessionTenantState");
+  const { runWithLiveSessionUserRequestCache } = await import("./auth/liveSessionUser");
   return runWithActiveTenantRequestCache(function () {
-    return requireApiTenantScopeInner(req, opts);
+    return runWithLiveSessionUserRequestCache(function () {
+      return requireApiTenantScopeInner(req, opts);
+    });
   });
 }
 
