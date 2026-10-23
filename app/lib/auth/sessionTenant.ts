@@ -25,6 +25,12 @@ import {
   installLiveSessionTenantForTests,
   runWithActiveTenantRequestCache,
 } from "./activeSessionTenantState";
+import {
+  assertLiveSessionUser,
+  installLiveSessionUserForTests,
+  isLiveSessionUserTestHook,
+  runWithLiveSessionUserRequestCache,
+} from "./liveSessionUser";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -302,7 +308,10 @@ let authReaderForTests: AuthReader | null = null;
 /** Test hook so regression tests can call the real getSessionTenant without NextAuth. */
 export function setSessionAuthForTests(reader: AuthReader | null) {
   authReaderForTests = reader;
-  if (reader) installLiveSessionTenantForTests();
+  if (reader) {
+    installLiveSessionTenantForTests();
+    installLiveSessionUserForTests();
+  }
 }
 
 async function readAuth(): Promise<AuthSession> {
@@ -454,7 +463,9 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
   return runWithActiveTenantRequestCache(function () {
-    return loadSessionTenantInner();
+    return runWithLiveSessionUserRequestCache(function () {
+      return loadSessionTenantInner();
+    });
   });
 }
 
@@ -464,6 +475,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
   if (!user || !user.userId) {
     throw new TenantAuthError(401, "Unauthorized");
   }
+  await assertLiveSessionUser(String(user.userId));
   const tenantId = String(user.tenantId || "").trim();
   const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
   if (!tenantId || !tenantCompanyTag) {
@@ -474,17 +486,32 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
   if (!live) {
     throw new TenantAuthError(403, "Select a tenant");
   }
+  const jwtAllowed = allowedIds(user.allowedTenantIds);
   if (!user.isMaster) {
-    const allowed = allowedIds(user.allowedTenantIds);
     let ok = false;
-    for (let i = 0; i < allowed.length; i++) {
-      if (allowed[i] === tenantId) {
+    for (let i = 0; i < jwtAllowed.length; i++) {
+      if (jwtAllowed[i] === tenantId) {
         ok = true;
         break;
       }
     }
     if (!ok) {
       throw new TenantAuthError(403, "Tenant is not in your memberships");
+    }
+  }
+  let allowedTenantIds = jwtAllowed;
+  const demoSession = !!user.forceDemo || !!user.demoMode;
+  if (!user.isMaster && !demoSession) {
+    const scopeMod = await import("../tenant-scope");
+    if (scopeMod.hasTenantScopeMembershipLoaderForTests() || !isLiveSessionUserTestHook()) {
+      const liveMemberships = await scopeMod.listLiveMembershipTenants(String(user.userId));
+      if (!liveMemberships.length) {
+        throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
+      }
+      allowedTenantIds = [];
+      for (let i = 0; i < liveMemberships.length; i++) {
+        allowedTenantIds.push(liveMemberships[i].id);
+      }
     }
   }
   const tenant: SessionTenant = {
@@ -497,7 +524,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
     tenantSelection: String(user.tenantSelection || "").trim() || null,
-    allowedTenantIds: allowedIds(user.allowedTenantIds),
+    allowedTenantIds: allowedTenantIds,
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
     productsByTenant: sessionProductsByTenant(user.productsByTenant),
