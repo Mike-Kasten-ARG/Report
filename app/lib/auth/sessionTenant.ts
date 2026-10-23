@@ -467,7 +467,7 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
 
 /**
  * Cached live-membership check for the JWT login tenant.
- * Masters / Demo / empty tenant skip (CRM #456 empty-tenant fallback stays).
+ * Masters / Demo / empty JWT tenant skip. Empty tenant is not a revoke.
  * Non-masters: login tenant must still be in the live list.
  * Returns live ids when the check ran; null when skipped.
  */
