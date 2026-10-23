@@ -19,13 +19,18 @@ export function boundTtlCache<T extends { at: number }>(
   ttlMs: number,
   max = LIVE_SESSION_CACHE_MAX
 ) {
-  for (const entry of cache) {
-    if (now - entry[1].at > ttlMs) cache.delete(entry[0]);
-  }
+  const expired: string[] = [];
+  cache.forEach(function (entry, key) {
+    if (now - entry.at > ttlMs) expired.push(key);
+  });
+  for (let i = 0; i < expired.length; i++) cache.delete(expired[i]);
   while (cache.size >= max) {
-    const first = cache.keys().next();
-    if (first.done) break;
-    cache.delete(first.value);
+    let oldest: string | null = null;
+    cache.forEach(function (_entry, key) {
+      if (oldest == null) oldest = key;
+    });
+    if (oldest == null) break;
+    cache.delete(oldest);
   }
 }
 
