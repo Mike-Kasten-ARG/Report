@@ -25,6 +25,8 @@ test("Themes page adds Light to the picker without making it a color scheme", fu
   assert.match(page, /appearance === "light"/);
   assert.match(page, /setTheme\(scheme\.id\)/);
   assert.match(page, /!lightSelected && scheme\.id === themeId/);
+  assert.match(page, /font-semibold text-m-text/);
+  assert.doesNotMatch(page, /font-semibold text-white/);
   assert.doesNotMatch(page, /ThemeToggle/);
   assert.doesNotMatch(page, /role="switch"/);
   assert.doesNotMatch(page, /Light or dark appearance is a separate control/);

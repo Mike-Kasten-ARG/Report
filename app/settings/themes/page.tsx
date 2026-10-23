@@ -51,7 +51,7 @@ function ThemeCard({
     >
       <Swatch tokens={tokens} />
       <div className="mt-3 flex items-start justify-between gap-2">
-        <p className="font-semibold text-white">{name}</p>
+        <p className="font-semibold text-m-text">{name}</p>
         {selected ? (
           <span className="shrink-0 text-[11px] uppercase tracking-wide text-m-on-accent bg-m-accent px-2 py-0.5 rounded">
             Active
