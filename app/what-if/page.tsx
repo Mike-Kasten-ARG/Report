@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UiError } from "../components/UiStates";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 import { encodeWhatIf, parseWhatIfQuestion } from "../lib/whatIf/scenario";
 
@@ -54,9 +55,9 @@ export default function WhatIfPage() {
           className="w-full rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-white"
         />
         {error ? (
-          <p className="mt-2 text-sm text-red-300" role="alert">
-            {error}
-          </p>
+          <div className="mt-2">
+            <UiError error={error} />
+          </div>
         ) : null}
         <button
           type="submit"

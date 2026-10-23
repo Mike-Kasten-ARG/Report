@@ -408,7 +408,7 @@ test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no h
   assert.match(ui, /Pipeline coverage/);
   assert.match(ui, /Follow-up compliance/);
   assert.match(ui, /Performance by salesperson/);
-  assert.match(home, /showCoaching: showManagerExceptions/);
+  assert.match(home, /showManagerExceptions=\{showManagerExceptions\}/);
   assert.match(nav, /CRM_COACHING_HREF = "\/crm\/coaching"/);
   assert.doesNotMatch(nav, /id: "coaching"/);
   assert.doesNotMatch(blob, /commission|SPIF|payout/i);
