@@ -284,7 +284,7 @@ export default function DataTable({
     const isSticky = stick.indexOf(col.key) >= 0;
     const left = stickyLeft[col.key];
     const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
-    const stickyBg = "bg-[rgb(var(--m-card))] ";
+    const stickyBg = wide ? "bg-[rgb(var(--m-card))] " : "bg-m-card ";
     const edge = isSticky && col.key === lastSticky ? " border-r border-m-border" : "";
     return {
       className:

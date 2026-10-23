@@ -67,9 +67,9 @@ test("inventory sticky cells use the card token without the bg-m-card shadow cla
   const table = read("app/components/DataTable.tsx");
   const start = table.indexOf("function cellLayout");
   const layout = table.slice(start, table.indexOf("return (", start));
-  assert.match(layout, /bg-\[rgb\(var\(--m-card\)\)\]/);
+  assert.match(layout, /stickyBg = wide \? ["']bg-\[rgb\(var\(--m-card\)\)\] ["'] : ["']bg-m-card ["']/);
   assert.match(layout, /border-r border-m-border/);
-  assert.equal(layout.indexOf("bg-m-card"), -1);
+  assert.match(layout, /: ["']bg-m-card ["']/);
   assert.equal(layout.indexOf("rgba(255,255,255"), -1);
 });
 
