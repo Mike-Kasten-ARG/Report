@@ -150,23 +150,24 @@ export default function GlStatementView({
     return "/gl-dash/statements/variance?" + params.toString();
   }
 
+  const scope = data.scope || defaultStatementScope();
+  const colLayout = parsePlColumnLayout(data.columnLayout);
+  const columns = colLayout === "trailing" ? statementColumnsFor(data) : STATEMENT_MONEY_COLUMNS;
+
   function activityHref(glNum: string, col?: StatementMoneyColumn) {
     const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
-    if (col) params.set("col", col.key);
+    if (col && colLayout === "trailing") params.set("col", col.key);
+    else params.delete("col");
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
-  const scope = data.scope || defaultStatementScope();
-  const columns = statementColumnsFor(data);
-  const colLayout = parsePlColumnLayout(data.columnLayout);
   const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   exportParams.set("kind", kind);
   if (kind === "pl" && colLayout === "trailing") exportParams.set("colLayout", "trailing");
   else exportParams.delete("colLayout");
   const exportBase = "/api/gl/statements?" + exportParams.toString();
-  void STATEMENT_MONEY_COLUMNS;
 
   return (
     <StatementChrome
@@ -237,12 +238,15 @@ export default function GlStatementView({
                     querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || ""
                   );
                   if (next === "trailing") params.set("colLayout", "trailing");
-                  else params.delete("colLayout");
+                  else {
+                    params.delete("colLayout");
+                    params.delete("col");
+                  }
                   router.push(pathname + (params.toString() ? "?" + params.toString() : ""));
                 }}
               >
                 <option value="standard">Actual / YTD / Prior / Budget</option>
-                <option value="trailing">Month / YTD / Prior YTD / Last 12</option>
+                <option value="trailing">Month / YTD / Prior YTD / Last 12 months</option>
               </select>
             </label>
           ) : null}
@@ -283,6 +287,15 @@ export default function GlStatementView({
           className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
         >
           {data.budget.missingBudgetBanner}
+        </div>
+      ) : null}
+      {colLayout === "trailing" && data.missingPriorBanner ? (
+        <div
+          data-testid="gl-statement-missing-prior"
+          role="status"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.missingPriorBanner}
         </div>
       ) : null}
       {data.budget && data.budget.state !== "ok" ? (

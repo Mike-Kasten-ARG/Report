@@ -110,7 +110,8 @@ export default function GlStatementVariancePage() {
     const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
-    if (col) params.set("col", col);
+    if (col && data && data.columnLayout === "trailing") params.set("col", col);
+    else params.delete("col");
     return "/gl-dash/statements/activity?" + params.toString();
   }
 

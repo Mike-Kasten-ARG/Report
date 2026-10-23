@@ -28,7 +28,7 @@ export const PL_TRAILING_COLUMNS: StatementMoneyColumn[] = [
   { id: "current", key: "current", label: "Month", pdfLabel: "Month", format: "money" },
   { id: "ytd", key: "ytd", label: "YTD", pdfLabel: "YTD", format: "money" },
   { id: "priorYear", key: "priorYear", label: "Prior YTD", pdfLabel: "Prior YTD", format: "money" },
-  { id: "last12", key: "last12", label: "Last 12 months", pdfLabel: "Last 12", format: "money" },
+  { id: "last12", key: "last12", label: "Last 12 months", pdfLabel: "Last 12 months", format: "money" },
 ];
 
 export function parsePlColumnLayout(value: unknown): PlColumnLayoutId {
@@ -110,7 +110,7 @@ export function filterMonthsBySlots<T extends { year: number; period: number }>(
 
 /**
  * Trailing-layout drills show only the column's fiscal range.
- * Standard layout keeps the existing unfiltered monthly table.
+ * Standard layout ignores &col= and keeps the existing unfiltered monthly table.
  */
 export function filterDrillMonths<T extends { year: number; period: number }>(
   months: T[],
@@ -127,4 +127,91 @@ export function filterDrillMonths<T extends { year: number; period: number }>(
 
 export function missingSlotAmount(): number {
   return 0;
+}
+
+/** Prior-year slots used by Prior YTD and Last 12 months. */
+export function neededPriorFiscalSlots(asOf: { year: number; period: number }): FiscalSlot[] {
+  const slots: FiscalSlot[] = [];
+  const seen: Record<string, boolean> = {};
+  function add(list: FiscalSlot[]) {
+    for (let i = 0; i < list.length; i++) {
+      const slot = list[i];
+      if (slot.year !== asOf.year - 1) continue;
+      const key = fiscalSlotKey(slot.year, slot.period);
+      if (seen[key]) continue;
+      seen[key] = true;
+      slots.push(slot);
+    }
+  }
+  add(ytdFiscalSlots(asOf.year - 1, asOf.period));
+  add(last12FiscalSlots(asOf.year, asOf.period));
+  return slots;
+}
+
+export function missingPriorFiscalSlots(
+  present: FiscalSlot[],
+  asOf: { year: number; period: number }
+): FiscalSlot[] {
+  const have: Record<string, boolean> = {};
+  for (let i = 0; i < present.length; i++) {
+    have[fiscalSlotKey(present[i].year, present[i].period)] = true;
+  }
+  const needed = neededPriorFiscalSlots(asOf);
+  const missing: FiscalSlot[] = [];
+  for (let i = 0; i < needed.length; i++) {
+    if (!have[fiscalSlotKey(needed[i].year, needed[i].period)]) missing.push(needed[i]);
+  }
+  return missing;
+}
+
+function padPeriod(n: number) {
+  return "P" + String(n).padStart(2, "0");
+}
+
+function formatPeriodRanges(periods: number[]): string {
+  if (!periods.length) return "";
+  const bits: string[] = [];
+  let start = periods[0];
+  let end = periods[0];
+  for (let i = 1; i < periods.length; i++) {
+    if (periods[i] === end + 1) {
+      end = periods[i];
+      continue;
+    }
+    bits.push(start === end ? padPeriod(start) : padPeriod(start) + "–" + padPeriod(end));
+    start = periods[i];
+    end = periods[i];
+  }
+  bits.push(start === end ? padPeriod(start) : padPeriod(start) + "–" + padPeriod(end));
+  return bits.join(", ");
+}
+
+/** Visible copy when prior-year slots the trailing columns need are absent. */
+export function missingPriorBanner(slots: FiscalSlot[]): string | null {
+  if (!slots.length) return null;
+  const byYear: Record<number, number[]> = {};
+  const years: number[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    const year = slots[i].year;
+    if (!byYear[year]) {
+      byYear[year] = [];
+      years.push(year);
+    }
+    byYear[year].push(slots[i].period);
+  }
+  years.sort(function (a, b) {
+    return a - b;
+  });
+  const parts: string[] = [];
+  for (let i = 0; i < years.length; i++) {
+    const periods = byYear[years[i]].slice().sort(function (a, b) {
+      return a - b;
+    });
+    parts.push("FY " + years[i] + " " + formatPeriodRanges(periods));
+  }
+  return (
+    "Prior-year periods are missing (" +
+    parts.join("; ") +
+    "). Prior YTD and Last 12 months treat those periods as $0."
+  );
 }

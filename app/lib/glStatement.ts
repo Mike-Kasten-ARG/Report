@@ -36,9 +36,12 @@ import { GL_INSUFFICIENT_DATA } from "./glCopy";
 import {
   fiscalSlotKey,
   last12FiscalSlots,
+  missingPriorBanner,
+  missingPriorFiscalSlots,
   parsePlColumnLayout,
   periodInSlots,
   PL_TRAILING_COLUMNS,
+  type FiscalSlot,
   type PlColumnLayoutId,
 } from "./glStatementColumns";
 import { defaultStatementScope, type StatementScope } from "./glStatementScope";
@@ -89,7 +92,11 @@ export type StatementMoney = {
   /** YTD vs YTD budget. Null when budget is not in play. */
   vsBudget: number | null;
   vsBudgetPct: number | null;
-  /** Rolling 12 fiscal periods ending at the as-of period. Always computed; shown on trailing layout. */
+  /**
+   * P&L: rolling 12 fiscal periods ending at the as-of period.
+   * Balance-sheet (useBal) rows: the as-of ending balance, not a 12-period sum.
+   * Always computed; shown only on the P&L trailing layout.
+   */
   last12: number;
 };
 
@@ -247,8 +254,15 @@ export type BuiltStatement = {
   isMaster?: boolean;
   /** Default "standard" keeps the existing column set. */
   columnLayout?: PlColumnLayoutId;
-  /** P&L: NI vs Income Summary for Month / YTD / Prior YTD / Last 12. */
+  /**
+   * Leftover Income Summary math when catch-all IS rows are present on the
+   * builder input. The real loader drops those copies (dedupeGlBalanceRows),
+   * so these ties are n/a on the live path — same as recon.
+   */
   columnTies?: StatementColumnTies;
+  /** Prior-FY slots needed by Prior YTD / Last 12 that have no rows. */
+  missingPriorPeriods?: boolean;
+  missingPriorBanner?: string | null;
 };
 
 function normGroup(code: string) {
@@ -904,6 +918,7 @@ export function buildStatement(opts: {
     }
     if (inLast12) {
       if (useBal) {
+        // Balance-sheet Last 12 is the as-of ending balance, not a rolling sum.
         if (isCurrentYear && row.period === asOf.period) acc[key].last12 += value;
       } else {
         acc[key].last12 += value;
@@ -991,6 +1006,19 @@ export function buildStatement(opts: {
       ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
       : plRecon(computed["net-income"], leftoverIncomeSummaryYtd);
   const columnTies = kind === "pl" ? plColumnTies(computed["net-income"], leftoverIncomeSummaryMonth, leftoverIncomeSummaryYtd, leftoverIncomeSummaryPriorYtd, leftoverIncomeSummaryLast12) : undefined;
+  const presentSlots: FiscalSlot[] = [];
+  const seenSlot: Record<string, boolean> = {};
+  for (let i = 0; i < opts.periods.length; i++) {
+    const row = opts.periods[i];
+    const y = periodYear(row);
+    if (!y) continue;
+    const key = fiscalSlotKey(y, row.period);
+    if (seenSlot[key]) continue;
+    seenSlot[key] = true;
+    presentSlots.push({ year: y, period: row.period });
+  }
+  const missingPrior = missingPriorFiscalSlots(presentSlots, { year: asOf.year, period: asOf.period });
+  const priorBanner = missingPriorBanner(missingPrior);
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
   if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && leftoverIncomeSummaryYtd) {
@@ -1048,6 +1076,8 @@ export function buildStatement(opts: {
     scope: opts.scope || defaultStatementScope(),
     columnLayout: columnLayout,
     columnTies: columnTies,
+    missingPriorPeriods: missingPrior.length > 0,
+    missingPriorBanner: priorBanner,
   };
 }
 

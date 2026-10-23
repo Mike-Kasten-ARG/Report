@@ -379,18 +379,21 @@ export async function loadAccountActivity(opts: {
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const url = new URL(opts.request.url);
   const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const columnLayout = parsePlColumnLayout(url.searchParams.get("colLayout"));
+  const trailing = columnLayout === "trailing";
+  const col = trailing ? String(url.searchParams.get("col") || "").trim() : "";
   const months = filterDrillMonths(accountActivity(scoped.periods, opts.glNum), {
     kind: parseStatementKind(url.searchParams.get("kind")),
-    columnLayout: url.searchParams.get("colLayout"),
-    col: url.searchParams.get("col"),
+    columnLayout: columnLayout,
+    col: trailing ? col : null,
     asOf: asOf,
   });
   return {
     glNum: opts.glNum,
     scope: scoped.scope,
     months: months,
-    columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
-    col: String(url.searchParams.get("col") || "").trim() || null,
+    columnLayout: columnLayout,
+    col: col || null,
   };
 }
 
@@ -421,7 +424,8 @@ export async function loadStatementLineDrill(opts: {
     if (glNums.indexOf(accounts[i].glNum) < 0) glNums.push(accounts[i].glNum);
   }
   const url = new URL(opts.request.url);
-  const col = String(url.searchParams.get("col") || "").trim();
+  const trailing = parsePlColumnLayout(built.columnLayout) === "trailing";
+  const col = trailing ? String(url.searchParams.get("col") || "").trim() : "";
   return {
     kind: built.kind,
     title: built.title,
@@ -433,7 +437,7 @@ export async function loadStatementLineDrill(opts: {
     months: filterDrillMonths(lineActivity(scoped.periods, glNums), {
       kind: built.kind,
       columnLayout: built.columnLayout,
-      col: col,
+      col: trailing ? col : null,
       asOf: built.asOf,
     }),
     columnLayout: built.columnLayout,

@@ -831,7 +831,7 @@ function assemblePdf(pages: Page[]): Buffer {
 function statementMeta(built: BuiltStatement) {
   const colHint =
     built.kind === "pl" && built.columnLayout === "trailing"
-      ? "  ·  Month / YTD / Prior YTD / Last 12"
+      ? "  ·  Month / YTD / Prior YTD / Last 12 months"
       : "";
   return (
     built.asOf.label +

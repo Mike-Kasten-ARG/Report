@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { join } from "node:path";
 import {
-  isGlCatchAllGroup,
   parseGlMoney,
   periodsFromGlBalanceRows,
-  unpackGlBalanceRows,
   type GlBalanceSourceRow,
   type GlPeriod,
 } from "./glLib";
@@ -22,7 +20,13 @@ import {
   PL_TRAILING_COLUMNS,
 } from "./glStatement";
 import { buildStatementPdf } from "./glStatementPdf";
-import { columnFiscalSlots, missingSlotAmount } from "./glStatementColumns";
+import {
+  columnFiscalSlots,
+  missingPriorBanner,
+  missingPriorFiscalSlots,
+  missingSlotAmount,
+  neededPriorFiscalSlots,
+} from "./glStatementColumns";
 
 function period(
   partial: Partial<GlPeriod> & { glNum: string; groupCode: string; statement: "IS" | "BS" | "Other" }
@@ -160,7 +164,7 @@ test("last 12 fiscal slots cross the FY boundary and cover P01 and P12", functio
   );
 });
 
-test("P&L trailing columns: Month / YTD / Prior YTD / Last 12 and NI ties to Income Summary", function () {
+test("P&L trailing columns: leftover-IS math when catch-all rows are supplied to the builder", function () {
   const periods = fillYear("25", 2025, 12, 10, 4).concat(fillYear("26", 2026, 12, 20, 5));
   const p09 = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9, columnLayout: "trailing" });
   assert.equal(p09.columnLayout, "trailing");
@@ -228,6 +232,9 @@ test("missing prior-year periods are 0 on Prior YTD and Last 12, consistently", 
     return col.key;
   });
   assert.deepEqual(cols, ["line", "kind", "current", "ytd", "priorYear", "last12"]);
+  assert.equal(built.missingPriorPeriods, true);
+  assert.match(String(built.missingPriorBanner || ""), /Prior-year periods are missing/);
+  assert.match(String(built.missingPriorBanner || ""), /FY 2025/);
   const standard = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
   assert.equal(standard.columnLayout, "standard");
   const stdCols = statementExportColumns(standard).map(function (col) {
@@ -236,6 +243,10 @@ test("missing prior-year periods are 0 on Prior YTD and Last 12, consistently", 
   assert.equal(stdCols.indexOf("last12") >= 0, false);
   assert.equal(stdCols.indexOf("budget") >= 0, true);
   assert.equal(ni(standard) && ni(standard)!.last12, 135);
+  assert.equal(standard.missingPriorPeriods, true);
+  const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
+  assert.equal(view.indexOf("gl-statement-missing-prior") >= 0, true);
+  assert.equal(view.indexOf('colLayout === "trailing" && data.missingPriorBanner') >= 0, true);
 });
 
 test("trailing-layout drills keep only that column's fiscal range", function () {
@@ -280,7 +291,7 @@ test("trailing-layout drills keep only that column's fiscal range", function () 
   assert.deepEqual(columnFiscalSlots("last12", { year: 2026, period: 1 })![0], { year: 2025, period: 2 });
 });
 
-test("yb FY2026 P09 net income ties to Income Summary on every trailing column", function () {
+test("yb FY2026 P09 trailing NI through the real loader path (no Income Summary concat)", function () {
   const raw = JSON.parse(
     readFileSync(join(process.cwd(), "app/lib/glFixtures/rows76-yb.json"), "utf8")
   ) as Array<Record<string, unknown>>;
@@ -301,14 +312,9 @@ test("yb FY2026 P09 net income ties to Income Summary on every trailing column",
     };
   }
   const loaded = periodsFromGlBalanceRows(raw.map(sourceFrom76), 2026, 2);
-  const informIs = unpackGlBalanceRows(
-    raw.filter(function (row) {
-      return isGlCatchAllGroup(String(row.group_code || ""));
-    }).map(sourceFrom76)
-  ).unfiltered;
   const built = buildStatement({
     kind: "pl",
-    periods: loaded.periods.concat(informIs),
+    periods: loaded.periods,
     year: 2026,
     month: 9,
     columnLayout: "trailing",
@@ -316,24 +322,25 @@ test("yb FY2026 P09 net income ties to Income Summary on every trailing column",
   const money = ni(built);
   assert.equal(round2((money && money.current) || 0), -54707.16);
   assert.equal(round2((money && money.ytd) || 0), 1971839.21);
-  assert.ok(built.columnTies);
-  assert.equal(round2(built.columnTies!.current.netIncome), round2(built.columnTies!.current.incomeSummary));
-  assert.equal(round2(built.columnTies!.ytd.netIncome), round2(built.columnTies!.ytd.incomeSummary));
-  assert.equal(round2(built.columnTies!.priorYear.netIncome), round2(built.columnTies!.priorYear.incomeSummary));
-  assert.equal(round2(built.columnTies!.last12.netIncome), round2(built.columnTies!.last12.incomeSummary));
-  assert.ok(Math.abs(built.columnTies!.current.difference) < 1);
-  assert.ok(Math.abs(built.columnTies!.ytd.difference) < 1);
-  assert.ok(Math.abs(built.columnTies!.priorYear.difference) < 1);
-  assert.ok(Math.abs(built.columnTies!.last12.difference) < 1);
+  assert.equal(round2((money && money.priorYear) || 0), 2202425.57);
+  assert.equal(round2((money && money.last12) || 0), 2590193.52);
+  // Real loader drops IS catch-all copies, so leftover IS is 0 and recon is n/a.
+  // Do not claim a per-column tie against Income Summary on this path.
+  assert.equal(built.recon.incomeSummary, 0);
+  assert.equal(built.recon.label, "n/a");
   assert.equal(round2(built.recon.netIncome), 1971839.21);
-  assert.equal(round2(built.recon.incomeSummary), 1971839.21);
+  assert.ok(built.columnTies);
+  assert.equal(round2(built.columnTies!.ytd.netIncome), round2(built.recon.netIncome));
+  assert.equal(built.columnTies!.ytd.incomeSummary, built.recon.incomeSummary);
+  assert.equal(built.missingPriorPeriods, false);
+  assert.equal(built.missingPriorBanner, null);
 });
 
 test("Excel and PDF exports follow the selected P&L column layout", function () {
   const periods = fillYear("26", 2026, 9, 20, 5);
   const trailing = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9, columnLayout: "trailing" });
   const pdf = buildStatementPdf(trailing).toString("latin1");
-  assert.match(pdf, /Last 12/);
+  assert.match(pdf, /Last 12 months/);
   assert.match(pdf, /Prior YTD/);
   assert.match(pdf, /Month/);
   assert.doesNotMatch(pdf, /vs Bud/);
@@ -343,9 +350,28 @@ test("Excel and PDF exports follow the selected P&L column layout", function () 
   assert.match(stdPdf, /vs PY/);
   const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
   const load = readFileSync(new URL("./glStatementLoad.ts", import.meta.url), "utf8");
+  const query = readFileSync(new URL("./useGlQuery.ts", import.meta.url), "utf8");
   const route = readFileSync(new URL("../api/gl/statements/route.ts", import.meta.url), "utf8");
   assert.equal(view.indexOf("gl-statement-col-layout") >= 0, true);
   assert.equal(view.indexOf("statementColumnsFor") >= 0, true);
+  assert.equal(view.indexOf("void STATEMENT_MONEY_COLUMNS") >= 0, false);
+  assert.equal(view.indexOf('colLayout === "trailing" ? statementColumnsFor(data) : STATEMENT_MONEY_COLUMNS') >= 0, true);
+  assert.equal(view.indexOf('if (col && colLayout === "trailing") params.set("col"') >= 0, true);
+  assert.equal(query.indexOf('if (col && colLayout === "trailing") params.set("col", col)') >= 0, true);
   assert.equal(load.indexOf("colLayout") >= 0, true);
+  assert.equal(load.indexOf('trailing ? col : null') >= 0, true);
   assert.equal(route.indexOf("statementExportColumns(built)") >= 0, true);
+  assert.deepEqual(
+    neededPriorFiscalSlots({ year: 2026, period: 9 }).map(function (slot) {
+      return slot.year + "-" + slot.period;
+    }),
+    ["2025-1", "2025-2", "2025-3", "2025-4", "2025-5", "2025-6", "2025-7", "2025-8", "2025-9", "2025-10", "2025-11", "2025-12"]
+  );
+  assert.deepEqual(
+    missingPriorFiscalSlots([{ year: 2026, period: 9 }], { year: 2026, period: 9 }).map(function (slot) {
+      return slot.period;
+    }),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  );
+  assert.match(String(missingPriorBanner(missingPriorFiscalSlots([], { year: 2026, period: 9 }))), /FY 2025 P01–P12/);
 });

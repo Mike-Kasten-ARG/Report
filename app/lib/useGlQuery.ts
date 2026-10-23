@@ -46,7 +46,7 @@ export function useGlQuery() {
   if (groups.length) params.set("group", group);
   if (item) params.set("item", item);
   if (colLayout) params.set("colLayout", colLayout);
-  if (col) params.set("col", col);
+  if (col && colLayout === "trailing") params.set("col", col);
   return {
     ...base,
     report,
