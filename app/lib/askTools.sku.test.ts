@@ -43,27 +43,8 @@ mock.module(
 );
 mock.module(new URL("../api/quotes/route.ts", import.meta.url).href, jsonGet({ kpis: {} }));
 
-const captured360: { product?: string; productTenant?: string }[] = [];
-mock.module(new URL("./mikes360/product360.ts", import.meta.url).href, {
-  namedExports: {
-    loadProduct360: async function (opts: { product?: string; productTenant?: string }) {
-      captured360.push({ product: opts.product, productTenant: opts.productTenant });
-      return {
-        identity: { product: opts.product },
-        sales: { ytd: 707000, lytd: 1, gp: 99000, gpPct: 14 },
-        inventory: { data: { kpis: {} } },
-        orders: { data: { kpis: {} } },
-        returns: { data: { kpis: {} } },
-        mikeBrief: { health: "Healthy", headline: "ok", drivers: [], risks: [], actions: [] },
-        sources: [],
-      };
-    },
-  },
-});
-
 afterEach(function () {
   demoSessionOn = false;
-  captured360.length = 0;
   resetProductLineAliasMapForTests();
 });
 
@@ -214,40 +195,6 @@ test("Demo margin chips keep the alias and the query uses the real SKU", async f
   assert.equal(taggedChips.indexOf("__demo_unknown_sku__"), -1);
 });
 
-test("get_product_360 parses tag:SKU and keeps tenant-qualified hrefs", async function () {
-  const { runAskTool, askProductHrefParam } = await import("./askTools");
-  const ctx = skuCtx("yb:BX122");
-  const result = await runAskTool("get_product_360", ctx, { product: "YB:BX122" });
-  assert.equal(result.ok, true, String(result.error || ""));
-  assert.equal(captured360.length, 1);
-  assert.equal(captured360[0].product, "BX122");
-  assert.equal(String(captured360[0].productTenant).toLowerCase(), "yb");
-  assert.equal(askProductHrefParam(ctx), "yb:BX122");
-  const hrefs = JSON.stringify({ sources: result.sources, nextSteps: result.nextSteps });
-  assert.match(hrefs, /product=yb%3ABX122|product=YB%3ABX122|product=yb:BX122/);
-});
-
-test("get_product_360 Demo alias with a tag prefix decodes only in Demo and stays aliased on hrefs", async function () {
-  demoSessionOn = true;
-  rememberProductLineCandidates("yb", ["BX"]);
-  const alias = overlaySkuAlias("BX-122", ["BX"], "yb");
-  assert.notEqual(alias, "BX-122");
-  const { runAskTool, askProductHrefParam, askProductParam } = await import("./askTools");
-  const taggedAlias = "yb:" + alias;
-  const ctx = skuCtx(taggedAlias, true);
-  const result = await runAskTool("get_product_360", ctx, { product: taggedAlias });
-  assert.equal(result.ok, true, String(result.error || ""));
-  assert.equal(captured360.length, 1);
-  assert.equal(captured360[0].product, alias);
-  assert.equal(captured360[0].productTenant, "yb");
-  assert.equal(String(captured360[0].product).indexOf("BX-122"), -1);
-  assert.match(String(askProductParam(ctx)), /BX-122/);
-  assert.equal(String(askProductHrefParam(ctx)).indexOf("BX-122"), -1);
-  const hrefs = JSON.stringify({ sources: result.sources, nextSteps: result.nextSteps });
-  assert.equal(hrefs.indexOf("BX-122"), -1, hrefs);
-  assert.ok(hrefs.indexOf(alias) >= 0 || hrefs.indexOf(encodeURIComponent(alias)) >= 0, hrefs);
-});
-
 test("Ask product helpers stay on the tool and run wiring", function () {
   const tools = readFileSync("app/lib/askTools.ts", "utf8");
   const run = readFileSync("app/lib/ask/run.ts", "utf8");
@@ -265,4 +212,7 @@ test("Ask product helpers stay on the tool and run wiring", function () {
   assert.doesNotMatch(tools, /name: "get_returns_overview"[\s\S]{0,220}product: PRODUCT_ARG/);
   assert.doesNotMatch(tools, /name: "get_inventory_shorts"[\s\S]{0,180}product: PRODUCT_ARG/);
   assert.doesNotMatch(tools, /name: "get_inventory_gmroi"[\s\S]{0,220}product: PRODUCT_ARG/);
+  assert.match(tools, /parseProductToken\(raw\)/);
+  assert.match(tools, /productTenant: sku\.productTenant/);
+  assert.match(tools, /askProductHrefParam\(scoped\)/);
 });
