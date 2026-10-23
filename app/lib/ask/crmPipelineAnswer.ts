@@ -10,7 +10,7 @@ import {
   crmScopeSeesAll,
   type CrmBookScope,
 } from "../auth/crmAcl";
-import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk } from "../crm/askMike";
+import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk, isAskCrmOpenOppsDash } from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney, parseOpportunityStage } from "../crm/opportunityModel";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "../crm/opportunityRoutes";
@@ -107,11 +107,24 @@ function pickDashPayload(payloads: unknown[]): Record<string, unknown> | null {
   for (let i = 0; i < list.length; i++) {
     const row = asRecord(list[i]);
     if (!row) continue;
-    if (looksLikeDash(row)) return row;
+    if (looksLikeDash(row) && isAskCrmOpenOppsDash(row)) return row;
     const nested = asRecord(row.data);
-    if (nested && looksLikeDash(nested)) return nested;
+    if (nested && looksLikeDash(nested) && isAskCrmOpenOppsDash(nested)) return nested;
   }
   return null;
+}
+
+/** True only for in-process dash tool / run.ts payloads, not shape-only smuggles. */
+export function hasAskCrmOpenOppsDashProvenance(payloads: unknown[]): boolean {
+  return !!pickDashPayload(payloads);
+}
+
+function sanitizeDealName(name: string) {
+  return str(name)
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
 }
 
 function dealFromRow(row: Record<string, unknown>): AskCrmPipelineDeal {
@@ -124,7 +137,7 @@ function dealFromRow(row: Record<string, unknown>): AskCrmPipelineDeal {
         : null;
   return {
     id: id,
-    name: str(row.name) || id || "Untitled deal",
+    name: sanitizeDealName(str(row.name) || id || "Untitled deal"),
     stage: str(row.stage) || "Lead",
     amount: money(row.amount),
     closeDate: str(row.closeDate).slice(0, 10),

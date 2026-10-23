@@ -17,7 +17,7 @@ import {
 } from "../collections/askMike";
 import { resolveSessionCrmScope } from "../crm/accountsAuth";
 import { isAskCrmPipelineQuestion } from "./crmPipelineAnswer";
-import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
+import { crmAskSystemPrompt, isCrmAskSurface, markAskCrmOpenOppsDash, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
 import {
@@ -498,12 +498,13 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         nextSteps: overlayAskLinkList(dashResult.nextSteps),
       });
     }
+    const dashPayload = dashResult.data != null ? dashResult.data : dashResult;
     return finishAskResult(
       "",
       dashResult.sources || [],
       dashResult.nextSteps || [],
       ["get_crm_open_opps_dash"],
-      [dashResult.data != null ? dashResult.data : dashResult],
+      [dashPayload && typeof dashPayload === "object" ? markAskCrmOpenOppsDash(dashPayload) : dashPayload],
       null,
       null,
       null

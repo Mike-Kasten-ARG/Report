@@ -396,6 +396,18 @@ test("#430 harvest rejects money under unlisted wrappers like comparison.otherTe
   assert.doesNotMatch(quoting, /55,555/);
 });
 
+test("#430 name guard still catches a newline-split person name", function () {
+  const quoting = applyAskSalesFinalAnswer(
+    "sales today",
+    "Top rep: Mark\nFields.",
+    null,
+    [UNLISTED_WRAPPER_PAYLOAD]
+  );
+  assert.equal(quoting, "I do not have a complete answer from the dashboards.");
+  assert.doesNotMatch(quoting, /Mark/);
+  assert.doesNotMatch(quoting, /Fields/);
+});
+
 test("#430 harvest rejects names under unlisted wrappers like deniedScope", function () {
   const names = toolNameValues([UNLISTED_WRAPPER_PAYLOAD]);
   assert.equal(

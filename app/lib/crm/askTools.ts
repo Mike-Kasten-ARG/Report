@@ -33,6 +33,7 @@ import {
   compactAuditForAsk,
   compactContactsForAsk,
   compactOpenOppsDashForAsk,
+  markAskCrmOpenOppsDash,
   compactOpportunitiesForAsk,
   compactProspectsForAsk,
   compactQuotesForAsk,
@@ -422,7 +423,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const dash = buildOpenOpportunitiesDash(scoped);
       return {
         ok: true,
-        data: compactOpenOppsDashForAsk(dash),
+        data: markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(dash)),
         sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
           step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),

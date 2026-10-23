@@ -10,7 +10,11 @@ import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
 import type { CrmBookScope } from "../auth/crmAcl";
-import { isAskCrmPipelineQuestion, renderAskCrmPipelineFromPayloads } from "./crmPipelineAnswer";
+import {
+  hasAskCrmOpenOppsDashProvenance,
+  isAskCrmPipelineQuestion,
+  renderAskCrmPipelineFromPayloads,
+} from "./crmPipelineAnswer";
 import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
 import {
   askDeniedTenantMessage,
@@ -714,7 +718,7 @@ const NAME_KEYS: Record<string, true> = {
   owner: true,
 };
 
-const PERSON_NAME = /\b[A-Z][a-z]+[ \t]+[A-Z][a-z]+\b/g;
+const PERSON_NAME = /\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g;
 
 function skipPersonName(name: string) {
   const key = String(name || "").toLowerCase();
@@ -950,6 +954,24 @@ export function guardAskSalesAnswer(
   return { answer: text, replaced: false };
 }
 
+function crmPipelineHistoryLeakFree(
+  rendered: string,
+  payloads: unknown[],
+  extra?: { history?: unknown; leak?: AskHistoryLeak | null }
+) {
+  const leak = extra && extra.leak ? extra.leak : extractAskHistoryLeak(extra && extra.history);
+  if (!leak) return true;
+  const text = String(rendered || "");
+  const names = leak.names || [];
+  for (let i = 0; i < names.length; i++) {
+    const name = String(names[i] || "").trim();
+    if (!name) continue;
+    const re = new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+    if (re.test(text)) return false;
+  }
+  return leakAmountsAllowed(text, payloads, leak);
+}
+
 export function applyAskSalesFinalAnswer(
   question: string,
   modelAnswer: string,
@@ -988,12 +1010,12 @@ export function applyAskSalesFinalAnswer(
   }
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
   if (isAskCrmPipelineQuestion(question)) {
-    const rendered = renderAskCrmPipelineFromPayloads(payloads || [], {
-      scope: extra && extra.crmScope,
-    });
-    // Built from the scoped dash payload. Do not run the sales-book-null
-    // name guard — Inform owner codes like Sb + "Same figures" look like a person.
-    if (rendered) return rendered;
+    const list = payloads || [];
+    const crmScope = extra && extra.crmScope;
+    const trusted = hasAskCrmOpenOppsDashProvenance(list) && !!crmScope;
+    const rendered = trusted ? renderAskCrmPipelineFromPayloads(list, { scope: crmScope }) : null;
+    if (rendered && crmPipelineHistoryLeakFree(rendered, list, extra)) return rendered;
+    return "I do not have a complete answer from the dashboards.";
   }
   return guardAskSalesAnswer(modelAnswer, book, payloads || [], {
     question: question,
