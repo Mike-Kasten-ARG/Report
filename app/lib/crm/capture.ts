@@ -367,8 +367,13 @@ export async function liveAccessToken(row: ConnectionRow): Promise<string> {
   return tokens.accessToken;
 }
 
-async function lookupContactsByEmails(emails: string[]): Promise<CrmCaptureContactHint[]> {
+async function lookupContactsByEmails(
+  emails: string[],
+  tenantId?: string | null
+): Promise<CrmCaptureContactHint[]> {
   if (!emails.length) return [];
+  const tenant = text(tenantId);
+  if (!tenant) return [];
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
     const sql = getCrmSql();
     const colRows = await queryRows(
@@ -385,13 +390,16 @@ async function lookupContactsByEmails(emails: string[]): Promise<CrmCaptureConta
     const emailCol = pickColumn(available, ["email", "email_address", "emailaddress", "mail"]);
     const customerCol = pickColumn(available, ["nte_customer_id", "customer_id", "account_id", "cust_num"]);
     const idCol = pickColumn(available, ["id", "contact_id", "nte_contact_id"]);
-    if (!emailCol) return [];
+    const tenantCol = pickColumn(available, ["tenant_id", "tenant"]);
+    if (!emailCol || !tenantCol) return [];
     const params: unknown[] = [];
     const placeholders: string[] = [];
     for (let i = 0; i < emails.length; i++) {
       params.push(emails[i]);
       placeholders.push("$" + params.length);
     }
+    params.push(tenant);
+    const tenantPlaceholder = "$" + params.length;
     const rows = await queryRows(
       sql,
       `SELECT ${idCol ? ident(idCol) + "::text" : "NULL"} AS id,
@@ -399,6 +407,7 @@ async function lookupContactsByEmails(emails: string[]): Promise<CrmCaptureConta
               ${customerCol ? ident(customerCol) + "::text" : "NULL"} AS nte_customer_id
        FROM public.nte_contacts
        WHERE LOWER(TRIM(${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
+         AND TRIM(${ident(tenantCol)}::text) = ${tenantPlaceholder}
        LIMIT 200`,
       params
     );
@@ -467,7 +476,7 @@ export async function ingestCapturedItems(opts: {
     for (let j = 0; j < found.length; j++) emails.push(found[j]);
   }
   const directory = await loadCaptureDirectory({ tenantId: opts.tenantId, scope: opts.scope });
-  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails)).catch(function () {
+  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails), opts.tenantId).catch(function () {
     return [] as CrmCaptureContactHint[];
   });
   return wrapActivities(async function () {
