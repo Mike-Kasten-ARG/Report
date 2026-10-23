@@ -107,27 +107,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [status, tenantId, onLoginGate]
   );
 
-  const setTheme = useCallback(
-    function (nextId: string) {
-      const next = normalizeThemeId(nextId);
-      setThemeId(next);
-      applyThemeToDocument(next, appearance);
-      persistThemeLocally(next);
-      setSaving(true);
-      fetch("/api/settings/theme", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ themeId: next }),
+  const setTheme = useCallback(function (nextId: string) {
+    const next = normalizeThemeId(nextId);
+    setThemeId(next);
+    setAppearanceState("dark");
+    persistAppearance("dark");
+    applyThemeToDocument(next, "dark");
+    persistThemeLocally(next);
+    setSaving(true);
+    fetch("/api/settings/theme", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ themeId: next }),
+    })
+      .catch(function () {
+        /* local persistence still holds */
       })
-        .catch(function () {
-          /* local persistence still holds */
-        })
-        .finally(function () {
-          setSaving(false);
-        });
-    },
-    [appearance]
-  );
+      .finally(function () {
+        setSaving(false);
+      });
+  }, []);
 
   const setAppearance = useCallback(
     function (nextAppearance: string) {

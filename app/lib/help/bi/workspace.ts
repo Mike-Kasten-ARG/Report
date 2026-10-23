@@ -17,7 +17,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Themes — /settings/themes — color scheme for the dark BI shell.",
+            "Themes — /settings/themes — color schemes plus Light appearance.",
             "Data freshness — /settings/freshness — Import health: last-success time, row counts / deltas, and whether Inform domains are fresh, stale, failed, or partial.",
             "Audit Trail — /settings/audit — who changed settings, managed users, imported data, or exported files in this tenant.",
             "Help — /settings/help — this catalog. Ask Mike BI, Ask Mike CRM, and Ask Mike Collections tabs.",
@@ -37,7 +37,7 @@ export const WORKSPACE_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Pick a color scheme. It applies immediately and is saved to your user account so it comes back after refresh. The selected card shows Active. The product default shows Default until you pick something else. Saving… appears while the choice is stored.",
+          text: "Pick a color scheme or Light. Color schemes apply immediately and are saved to your user account so they come back after refresh. Light is saved on this device only. The selected card shows Active. The product default shows Default until you pick something else. Saving… appears while a color scheme is stored.",
         },
         {
           type: "ul",
