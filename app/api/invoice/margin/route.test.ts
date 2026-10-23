@@ -60,5 +60,5 @@ test("Margin Report binds a product SKU filter and uses line dollars when set", 
   assert.equal(source.indexOf("${product}") >= 0, true);
   assert.equal(source.indexOf("product360") >= 0, false);
   assert.equal(source.indexOf('d."LINE.EXT"') >= 0, true);
-  assert.equal(source.indexOf("product ?") >= 0, true);
+  assert.equal(/product\s*\?/.test(source), true);
 });
