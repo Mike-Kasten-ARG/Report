@@ -6,10 +6,11 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
 import { CardError } from "./chrome";
-import { EXPORT_ROW_MAX, formatDate, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import { EXPORT_ROW_MAX, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
 import { rowDrilldownQuery } from "../lib/rowDrilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { datetimeEtColumnProps, formatDateTimeET, orderNumColumnProps } from "../lib/format/datetime";
 import { humanizeFieldLabel } from "../lib/format/labels";
 import { formatWithUnit } from "../lib/format/display";
 import { inventoryStickyKeys } from "../lib/tableLayout";
@@ -17,10 +18,18 @@ import { inventoryStickyKeys } from "../lib/tableLayout";
 function formatCell(format: string | undefined, value: any, unit?: unknown) {
   let text = "";
   if (format === "money") text = formatMoney(Number(value));
-  else if (format === "date") text = formatDate(value);
+  else if (format === "date") text = formatDateTimeET(value);
   else if (format === "number") text = value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
   else text = value == null ? "" : String(value);
   return formatWithUnit(text, unit);
+}
+
+function drillColumnFit(col: { key?: string; label?: string; format?: string }) {
+  if (col.format === "date") return datetimeEtColumnProps();
+  const key = String(col.key || "").toLowerCase();
+  const label = String(col.label || "").toLowerCase();
+  if (key === "ordernum" || label === "order #") return orderNumColumnProps();
+  return {};
 }
 
 function formatTotal(format: string | undefined, value: any) {
@@ -110,6 +119,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         format: (v: any, row?: Record<string, unknown>) =>
           formatCell(col.format, v, col.uomKey && row && !row.__total ? row[col.uomKey] : ""),
         total: col.total,
+        ...drillColumnFit(col),
       })),
     [data]
   );
@@ -204,8 +214,8 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
               : data?.amountLabel
                 ? humanizeFieldLabel(data.amountLabel)
                 : data?.grain === "lines"
-                  ? "Line Amount / Sales"
-                  : "Merchandise Amount"}
+                  ? "Line sales"
+                  : "Merchandise amount"}
           </p>
           <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>

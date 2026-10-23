@@ -189,3 +189,92 @@ export function overlayAskLinkList<T extends { href?: string | null }>(rows?: T[
   }
   return out;
 }
+
+export function hrefHasProductFilter(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  if (q < 0) return false;
+  const params = new URLSearchParams(raw.slice(q + 1));
+  const sku = String(params.get("product") || params.get("prod") || "").trim();
+  return !!(sku && sku.toLowerCase() !== "all");
+}
+
+export function isAskSkuLinkTurn(
+  sources?: { href?: string | null }[] | null,
+  nextSteps?: { href?: string | null }[] | null
+) {
+  const lists = [sources, nextSteps];
+  for (let i = 0; i < lists.length; i++) {
+    const rows = lists[i];
+    if (!Array.isArray(rows)) continue;
+    for (let j = 0; j < rows.length; j++) {
+      if (hrefHasProductFilter(String(rows[j] && rows[j].href ? rows[j].href : ""))) return true;
+    }
+  }
+  return false;
+}
+
+const PROSE_MARGIN_ORDERS = "(?:invoice-dash/margin|open-order-dash/orders)";
+const PROSE_MD_LINK = new RegExp("\\[([^\\]]+)\\]\\((/" + PROSE_MARGIN_ORDERS + "(?:\\?[^)\\s]*)?)\\)", "g");
+const PROSE_BARE_PATH = new RegExp("(?<![\\w/])/" + PROSE_MARGIN_ORDERS + "(?:\\?[^\\s)\\]]*)?", "g");
+
+function proseHrefPath(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  return q >= 0 ? raw.slice(0, q) : raw;
+}
+
+function pickScopedProseHref(
+  href: string,
+  label: string,
+  nextSteps?: { label?: string | null; href?: string | null }[] | null,
+  sources?: { label?: string | null; href?: string | null }[] | null
+) {
+  const pool: { label?: string | null; href?: string | null }[] = [];
+  const steps = Array.isArray(nextSteps) ? nextSteps : [];
+  const srcs = Array.isArray(sources) ? sources : [];
+  for (let i = 0; i < steps.length; i++) pool.push(steps[i]);
+  for (let i = 0; i < srcs.length; i++) pool.push(srcs[i]);
+  const path = proseHrefPath(href);
+  for (let i = 0; i < pool.length; i++) {
+    const rowHref = String(pool[i] && pool[i].href ? pool[i].href : "");
+    if (hrefHasProductFilter(rowHref) && proseHrefPath(rowHref) === path) return rowHref;
+  }
+  const want = String(label || "").trim().toLowerCase();
+  if (want) {
+    for (let i = 0; i < pool.length; i++) {
+      const rowHref = String(pool[i] && pool[i].href ? pool[i].href : "");
+      const rowLabel = String(pool[i] && pool[i].label ? pool[i].label : "").trim().toLowerCase();
+      if (hrefHasProductFilter(rowHref) && rowLabel === want) return rowHref;
+    }
+  }
+  return "";
+}
+
+/**
+ * Rewrite margin/orders dash links in Ask prose to a scoped nextStep/source href.
+ * No-op unless a chip already carries product=/prod=. Never invents a tenant
+ * prefix — uses the step href as-is. Unmatched markdown keeps the label;
+ * unmatched bare paths stay so the sentence does not go hollow.
+ */
+export function scopeAskProseDashLinks(
+  answer: string,
+  nextSteps?: { label?: string | null; href?: string | null }[] | null,
+  sources?: { label?: string | null; href?: string | null }[] | null
+): string {
+  const text = String(answer == null ? "" : answer);
+  if (!isAskSkuLinkTurn(sources, nextSteps)) return text;
+  let out = text;
+  out = out.replace(PROSE_MD_LINK, function (full, label: string, href: string) {
+    const match = pickScopedProseHref(href, label, nextSteps, sources);
+    if (match) return "[" + label + "](" + match + ")";
+    if (hrefHasProductFilter(href)) return full;
+    return label;
+  });
+  out = out.replace(PROSE_BARE_PATH, function (href: string) {
+    const match = pickScopedProseHref(href, "", nextSteps, sources);
+    if (match) return match;
+    return href;
+  });
+  return out;
+}

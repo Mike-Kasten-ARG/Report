@@ -261,10 +261,26 @@ function buildActions(snap: Product360Snap, risks: Product360Risk[]): Product360
       { label: "Check on-hand, GMROI, and shorts.", href: snap.hrefs.inventory },
       { label: "Open outstanding orders for this SKU.", href: snap.hrefs.orders },
     ];
-    const next = extras[actions.length] || extras[0];
+    let next = extras[actions.length] || extras[0];
+    if (!String(next.href || "").trim()) {
+      next = extras[0];
+      for (let e = 0; e < extras.length; e++) {
+        if (String(extras[e].href || "").trim()) {
+          let used = false;
+          for (let i = 0; i < actions.length; i++) {
+            if (actions[i].href === extras[e].href) used = true;
+          }
+          if (!used) {
+            next = extras[e];
+            break;
+          }
+        }
+      }
+    }
+    if (!String(next.href || "").trim()) break;
     let found = false;
     for (let i = 0; i < actions.length; i++) {
-      if (actions[i].href === next.href) found = true;
+      if (actions[i].href && actions[i].href === next.href) found = true;
     }
     if (!found) actions.push(next);
     else break;
@@ -364,7 +380,13 @@ export function product360Prompt(snap: Product360Snap, brief: Product360Brief) {
 
 export function reconcileProductStockWarning(
   brief: Product360Brief | null | undefined,
-  opts: { onHand: number | null; ytd?: number; inventoryHref?: string; product?: string }
+  opts: {
+    onHand: number | null;
+    ytd?: number;
+    inventoryHref?: string;
+    product?: string;
+    hrefs?: Partial<Product360Snap["hrefs"]>;
+  }
 ): Product360Brief | null {
   if (!brief) return null;
   const known = opts.onHand != null && Number.isFinite(Number(opts.onHand));
@@ -422,16 +444,20 @@ export function reconcileProductStockWarning(
     returnPct: null,
     openOrderSales: 0,
     openOrders: 0,
-    hrefs: {
-      invoices: "",
-      topProducts: "",
-      margin: "",
-      inventory: opts.inventoryHref || "",
-      gmroi: "",
-      shorts: "",
-      returns: "",
-      orders: "",
-    },
+    hrefs: Object.assign(
+      {
+        invoices: "",
+        topProducts: "",
+        margin: "",
+        inventory: "",
+        gmroi: "",
+        shorts: "",
+        returns: "",
+        orders: "",
+      },
+      opts.hrefs || {},
+      { inventory: opts.inventoryHref || (opts.hrefs && opts.hrefs.inventory) || "" }
+    ),
   };
   const health = healthLabel(snap, risks);
   const drivers = buildDrivers(snap, risks);

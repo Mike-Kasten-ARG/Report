@@ -42,6 +42,13 @@ test("score details use business labels", function () {
   assert.equal(scoreMetricLabel("fill", { short: "Fill" }), "Fill");
 });
 
+test("report text values format ISO timestamps in ET", function () {
+  assert.equal(formatValue("2026-10-21T19:42:00Z"), "Oct 21, 2026 3:42 PM ET");
+  assert.equal(formatValue("2026-10-23T00:00:00.000Z"), "Oct 23, 2026");
+  assert.equal(formatValue("2026-10-23"), "Oct 23, 2026");
+  assert.equal(formatValue("Acme"), "Acme");
+});
+
 test("report stamps use the New York calendar day", function () {
   const lateUtc = new Date("2026-10-22T01:30:00Z");
   assert.equal(todayStamp(lateUtc), "2026-10-21");

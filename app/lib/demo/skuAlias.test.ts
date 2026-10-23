@@ -69,6 +69,17 @@ test("non-product-line brand prefix round-trips through the prefix reverse map",
   assert.ok(collected.indexOf("AMAZON") >= 0);
 });
 
+test("tag-prefixed Demo alias decodes and overlays without becoming unknown", function () {
+  rememberProductLineCandidates("yb", PREFIXES);
+  const alias = overlaySkuAlias("3M-1700-3/4X60FT", PREFIXES, "yb");
+  assert.equal(isDemoSkuAlias(alias), true);
+  assert.equal(resolveInformSku("yb:" + alias, PREFIXES), "yb:3M-1700-3/4X60FT");
+  assert.equal(decodeSkuParam("yb:" + alias, PREFIXES), "yb:3M-1700-3/4X60FT");
+  assert.equal(overlaySkuAlias("yb:" + alias, PREFIXES, "yb"), "yb:" + alias);
+  assert.equal(overlaySkuAlias("yb:3M-1700-3/4X60FT", PREFIXES, "yb"), "yb:" + alias);
+  assert.notEqual(resolveInformSku("yb:" + alias, PREFIXES), DEMO_UNKNOWN_SKU);
+});
+
 test("SKU alias map is built once per tenant, not once per SKU", function () {
   rememberProductLineCandidates("yb", PREFIXES);
   assert.equal(peekProductLineAliasMapBuildCountForTests(), 0);

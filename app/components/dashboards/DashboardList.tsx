@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { compareDashboardOpened, fetchCoder2LastOpened } from "../../lib/dashboards/lastOpenedRead";
+import { formatDateTimeET } from "../../lib/format/datetime";
 import type { DashboardListItem, DashboardScope, DashboardTemplateMeta } from "../../lib/dashboards/types";
 import {
   BuilderEmpty,
@@ -17,9 +18,8 @@ import {
 import DashboardThumb from "./DashboardThumb";
 
 function timeLabel(iso: string) {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const label = formatDateTimeET(iso, "");
+  return label === "—" ? "" : label;
 }
 
 function scopeLabel(scope: DashboardScope, mine: boolean) {

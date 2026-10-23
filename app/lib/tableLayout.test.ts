@@ -74,6 +74,7 @@ test("inventory sticky cells use the card token without the bg-m-card shadow cla
   assert.match(layout, /stickyBg = wide \? ["']bg-\[rgb\(var\(--m-card\)\)\] ["'] : ["']bg-m-card ["']/);
   assert.match(layout, /tableStickyEdgeStyle\(wide,/);
   assert.match(layout, /tableStickyFillClass\(wide,/);
+  assert.match(layout, /columnClass\(role, extra, wide, !!col\.minWidth\)/);
   assert.match(layout, /boxShadow: edgeStyle\.boxShadow/);
   assert.match(layout, /: ["']bg-m-card ["']/);
   assert.equal(layout.indexOf("rgba(255,255,255"), -1);
@@ -105,6 +106,7 @@ test("inventory scroll layout applies no truncate or ellipsis classes", function
   const table = read("app/components/DataTable.tsx");
   const columnClass = table.slice(table.indexOf("function columnClass"), table.indexOf("export default function DataTable"));
   assert.match(columnClass, /scrollLayout \? tableScrollCellClass\(role\) : tableFixedCellClass\(role\)/);
+  assert.match(columnClass, /fit && !scrollLayout/);
   assert.equal(columnClass.indexOf("truncate"), -1);
   const sku = "3M-1700-3/4X60FT-EXTRA";
   assert.ok(tableColumnFitWidthPx("prod", "Product", [sku]) >= measureTableTextPx(sku));

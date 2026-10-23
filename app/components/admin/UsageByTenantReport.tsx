@@ -19,6 +19,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatDateTimeET } from "../../lib/format/datetime";
 import ChartContainer from "../ChartContainer";
 import { UiEmpty, UiError, UiLoading } from "../UiStates";
 import {
@@ -43,10 +44,7 @@ const TICK = { fill: "#8aa8c4", fontSize: 11 };
 const GRID = "#1e3348";
 
 function fmtWhen(value: string | null) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleString();
+  return formatDateTimeET(value, "—");
 }
 
 function fmtDay(value: string) {

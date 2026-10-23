@@ -243,13 +243,19 @@ export default function Sidebar() {
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
+      if (
+        selectedProduct &&
+        (path === "/invoice-dash/margin" || path === "/open-order-dash/orders")
+      ) {
+        params.set("product", selectedProduct);
+      }
       if (whatIf && (path === "/what-if" || path.indexOf("/what-if/") === 0 || path.indexOf("/invoice-dash") === 0)) {
         params.set("whatIf", whatIf);
       }
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, prunedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId, whatIf]
+    [selectedYear, selectedMonth, prunedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId, selectedProduct, whatIf]
   );
 
   useEffect(() => {
