@@ -170,64 +170,76 @@ afterEach(function () {
   setAskCrmPipelineLoadersForTests(null);
 });
 
-test("pipeline intents route to CRM dash data instead of the sales fallback", function () {
-  const questions: Array<[string, ReturnType<typeof crmPipelineIntent>]> = [
-    ["What is my open pipeline?", "open"],
+test("pipeline intents are table-driven against the probe and stay off BI questions", function () {
+  const rows: Array<[string, ReturnType<typeof crmPipelineIntent>]> = [
     ["What's my sales pipeline?", "open"],
     ["How big is the pipeline?", "open"],
+    ["Show me open opportunities", "open"],
+    ["What deals are in Quote stage?", "by_stage"],
+    ["Pipeline by rep", "by_owner"],
+    ["Deals by owner", "by_owner"],
+    ["Which opportunities are overdue for follow-up?", "overdue_followups"],
+    ["Biggest deals this quarter", "top_deals"],
+    ["How much weighted pipeline does CT have?", "weighted"],
     ["What's in the CRM pipeline for CPG?", "open"],
+    ["Show my opportunities by stage", "by_stage"],
+    ["Top 5 opportunities", "top_deals"],
+    ["Sales by customer this month", null],
+    ["Who owes us money? AR over 90", null],
+    ["Backorders by rep", null],
+    ["What's the order backlog?", null],
+    ["Open quotes by customer", null],
+    ["Margin pipeline for Q4", null],
+    ["Top customers by revenue", null],
+    ["Which customers are overdue?", null],
+    ["Pipeline of purchase orders", null],
+    ["Deal of the day pricing on SKU 123", null],
+    ["Revenue by stage of production", null],
+    ["Who is the owner of account 1001?", null],
+    ["How many deals are open?", "open"],
+    ["Pipeline breakdown for Tim", "by_owner"],
+    ["Show the deal list sorted by size", "top_deals"],
+    ["Largest opportunities by rep", "by_owner"],
+    ["Sales pipeline by stage", "by_stage"],
+    ["How do I add a deal in the CRM?", null],
+    ["What is a sales pipeline?", null],
+    ["Did we close the Acme deal?", null],
+    ["Total sales pipeline vs last year sales", null],
+    ["Which CRM accounts haven't ordered in 90 days?", null],
+    ["Log a call on the CPG Pump deal", null],
+    ["Sales by rep in the pipeline report", null],
+    ["What is my open pipeline?", "open"],
     ["What is our weighted pipeline?", "weighted"],
     ["Break down the pipeline by owner", "by_owner"],
-    ["Deals by owner", "by_owner"],
     ["Pipeline breakdown by stage", "by_stage"],
-    ["Show my opportunities by stage", "by_stage"],
-    ["What deals are in Quote stage?", "by_stage"],
     ["Which overdue follow-ups are on my pipeline?", "overdue_followups"],
-    ["Which opportunities are overdue for follow-up?", "overdue_followups"],
     ["What are the top deals on the open pipeline?", "top_deals"],
-    ["Biggest deals this quarter", "top_deals"],
-    ["Top 5 opportunities", "top_deals"],
     ["What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?", "weighted"],
+    ["What did we sell YTD?", null],
+    ["What are collections overdue follow-ups on the calendar?", null],
+    ["What are sales by rep?", null],
+    ["Show margin by rep this year", null],
+    ["Gross profit by rep", null],
+    ["Show invoices by owner", null],
+    ["AR aging by rep", null],
+    ["Open orders by rep", null],
+    ["What's in the open order pipeline?", null],
+    ["What is the pipeline of open quotes?", null],
+    ["Who are the top opportunities to upsell?", null],
   ];
-  for (let i = 0; i < questions.length; i++) {
-    const q = questions[i][0];
-    const intent = questions[i][1];
-    assert.equal(isAskCrmPipelineQuestion(q), true, q);
+  for (let i = 0; i < rows.length; i++) {
+    const q = rows[i][0];
+    const intent = rows[i][1];
     assert.equal(crmPipelineIntent(q), intent, q);
+    assert.equal(isAskCrmPipelineQuestion(q), intent != null, q);
     const tools = suggestAskTools(q);
-    assert.ok(tools.indexOf("get_crm_open_opps_dash") >= 0, q + " → " + tools.join(","));
-    assert.equal(tools.indexOf("get_executive_overview"), -1, q);
-    assert.equal(tools.indexOf("get_sales"), -1, q);
-  }
-  assert.equal(isAskCrmPipelineQuestion("What did we sell YTD?"), false);
-  assert.equal(isAskCrmPipelineQuestion("What are collections overdue follow-ups on the calendar?"), false);
-  const notCrm = [
-    "What are sales by rep?",
-    "Show margin by rep this year",
-    "Gross profit by rep",
-    "Show invoices by owner",
-    "AR aging by rep",
-    "Open orders by rep",
-    "What's in the open order pipeline?",
-    "What is the pipeline of open quotes?",
-    "Who are the top opportunities to upsell?",
-    "What are sales by customer?",
-    "AR over 90",
-    "backorders by rep",
-    "order backlog",
-    "open quotes by customer",
-    "margin pipeline",
-    "purchase-order pipeline",
-    "deal of the day pricing",
-    "revenue by production stage",
-    "account owner",
-  ];
-  for (let i = 0; i < notCrm.length; i++) {
-    const q = notCrm[i];
-    assert.equal(isAskCrmPipelineQuestion(q), false, q);
-    assert.equal(crmPipelineIntent(q), null, q);
-    const tools = suggestAskTools(q);
-    assert.equal(tools.indexOf("get_crm_open_opps_dash"), -1, q + " → " + tools.join(","));
+    if (intent) {
+      assert.ok(tools.indexOf("get_crm_open_opps_dash") >= 0, q + " → " + tools.join(","));
+      assert.equal(tools.indexOf("get_executive_overview"), -1, q);
+      assert.equal(tools.indexOf("get_sales"), -1, q);
+    } else {
+      assert.equal(tools.indexOf("get_crm_open_opps_dash"), -1, q + " → " + tools.join(","));
+    }
   }
 });
 
