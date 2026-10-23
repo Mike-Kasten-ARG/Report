@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
-import { ASK_MIKE_TAB_ID } from "../../../lib/nav/tabs";
+import { askSavedTenantIds, askSavedWriteTenantId, requireAskSavedSession } from "../../../lib/askSaved/session";
 import { createSavedPrompt, listSavedPrompts } from "../../../lib/askSaved";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
-    const items = await listSavedPrompts(scoped.tenant.tenantId, scoped.tenant.userId);
+    const items = await listSavedPrompts(
+      askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
+      scoped.tenant.userId
+    );
     return NextResponse.json({ prompts: items });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to list saved prompts";
@@ -24,13 +26,13 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
     });
     const saved = await createSavedPrompt({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: askSavedWriteTenantId(scoped.scope, scoped.tenant.tenantId),
       userId: scoped.tenant.userId,
       name: body && body.name,
       prompt: body && body.prompt,

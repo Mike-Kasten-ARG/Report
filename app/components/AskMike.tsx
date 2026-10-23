@@ -5,6 +5,7 @@ import { askStarterCases } from "../lib/askEval";
 import { GL_ROLE_DENIED, sessionHasGlAccess } from "../lib/glAccess";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import type { SavedPrompt } from "../lib/askSaved/types";
+import { askSavedItemUrl } from "../lib/askSaved/urls";
 import {
   overlayAskLinkList,
   overlayAskVisibleSalesmanLinks,
@@ -421,7 +422,7 @@ export default function AskMike({
     const nextMode = askUiFromMode(item.mode);
     setMode(nextMode);
     setSavedOpen(false);
-    void fetch("/api/ask/saved/" + item.id, {
+    void fetch(askSavedItemUrl(item.id, tenantId || item.tenantId), {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lastUsed: true }),
