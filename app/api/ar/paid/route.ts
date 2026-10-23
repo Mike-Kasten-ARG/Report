@@ -13,10 +13,10 @@ import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import {
   querySalesmanScope,
   requireApiTenantScope,
+  salesmanByTenantUnnest,
   sliceScopeToSingleTenant,
   type TenantScope,
 } from "../../../lib/tenant-scope";
-import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 

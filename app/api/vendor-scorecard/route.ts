@@ -14,6 +14,7 @@ import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -81,6 +82,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request, undefined, scoped.salesmanScope);
@@ -201,10 +203,10 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0) as orig,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as bo
           FROM public.nte_invoice_d d
-          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))

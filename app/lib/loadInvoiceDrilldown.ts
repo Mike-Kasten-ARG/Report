@@ -5,13 +5,9 @@ import { displayFilterLabel, incomingDimensionLabels, incomingFilterLabel } from
 import { resolveDemoSkuFilter, resolveDemoVendorFilter } from "./demo/resolveIdentityFilter";
 import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
 import { parseProductFilter } from "./productFilter";
-import type { TenantScope } from "./tenant-scope";
-import {
-  attachDrillTenant,
-  requireScopeForRequest,
-  salesmanByTenantUnnest,
-  withTenantColumn,
-} from "./tenantScopeQuery";
+import { salesmanByTenantUnnest, type TenantScope } from "./tenant-scope";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 const PAGE_SIZE_MAX = 100;
 

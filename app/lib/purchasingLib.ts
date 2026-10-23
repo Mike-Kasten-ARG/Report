@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import { executiveWindows, trailingScoreMonths } from "./years";
 import {
   AGED_OPEN_DAYS,
@@ -122,22 +123,28 @@ function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIn
   return "(" + parts.join(" OR ") + ")";
 }
 
-function tenantAnd(alias, q) {
-  if (!q || !q.companyTag) return "";
-  // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-  return " AND TRIM(" + alias + ".tenant_id::text) = '" + String(q.companyTag).replace(/'/g, "''") + "'";
+function purchasingTenantTags(q) {
+  return resolveScopedTenantTags({
+    companyTag: q && q.companyTag,
+    tenantTags: q && q.tenantTags,
+    tenantScope: q && (q.tenantScope || q.scope),
+  });
+}
+
+function tenantAnd(alias, q, params) {
+  const tags = purchasingTenantTags(q);
+  params.push(tags);
+  return " AND TRIM(" + alias + ".tenant_id::text) = ANY($" + params.length + "::text[])";
 }
 
 function headerFilters(schema, q, startParam: number) {
   const parts: string[] = [];
   const params: any[] = [];
   let n = startParam;
-  if (q.companyTag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(h.tenant_id::text) = $" + n);
-    params.push(q.companyTag);
-    n += 1;
-  }
+  const tenantTags = purchasingTenantTags(q);
+  parts.push("TRIM(h.tenant_id::text) = ANY($" + n + "::text[])");
+  params.push(tenantTags);
+  n += 1;
   const branchCol = hIdent(schema, "branch");
   if (q.branch && branchCol) {
     parts.push("COALESCE(NULLIF(TRIM((" + branchCol + ")::text), ''), 'Unknown') = $" + n);
@@ -237,9 +244,10 @@ export async function loadPurchasingOverview(q, opts?) {
 
   let asOf = windows.asOf;
   if (loadedCol) {
+    const loadedParams: any[] = [];
     const loadedRows = await runSql(
-      "SELECT MAX(" + sqlDate(loadedCol) + ")::text as as_of FROM public.nte_po_h h WHERE 1=1" + tenantAnd("h", q),
-      []
+      "SELECT MAX(" + sqlDate(loadedCol) + ")::text as as_of FROM public.nte_po_h h WHERE 1=1" + tenantAnd("h", q, loadedParams),
+      loadedParams
     );
     const loaded = isoDay(loadedRows[0] && loadedRows[0].as_of);
     if (loaded) asOf = loaded;
@@ -374,10 +382,9 @@ export async function loadPurchasingOverview(q, opts?) {
       recFilt.push(vendorMatchSql(recVendor, recVendorNum, receivedYtdParams.length + 1, "r"));
       receivedYtdParams.push(q.vendor);
     }
-    if (q.companyTag) {
-      recFilt.push("TRIM(r.tenant_id::text) = $" + (receivedYtdParams.length + 1));
-      receivedYtdParams.push(q.companyTag);
-    }
+    const recTags = purchasingTenantTags(q);
+    recFilt.push("TRIM(r.tenant_id::text) = ANY($" + (receivedYtdParams.length + 1) + "::text[])");
+    receivedYtdParams.push(recTags);
     receivedYtdSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_ytd FROM public.nte_po_receipts r WHERE " + recFilt.join(" AND ");
 
@@ -387,7 +394,7 @@ export async function loadPurchasingOverview(q, opts?) {
     if (q.branch && recBranch) receivedPrevParams.push(q.branch);
     if (q.warehouse && recWhse) receivedPrevParams.push(q.warehouse);
     if (q.vendor && (recVendor || recVendorNum)) receivedPrevParams.push(q.vendor);
-    if (q.companyTag) receivedPrevParams.push(q.companyTag);
+    receivedPrevParams.push(purchasingTenantTags(q));
     receivedPrevSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
 
@@ -400,10 +407,8 @@ export async function loadPurchasingOverview(q, opts?) {
       recMonthFilt.push("COALESCE(NULLIF(TRIM((" + recBranch + ")::text), ''), 'Unknown') = $" + (receivedMonthParams.length + 1));
       receivedMonthParams.push(q.branch);
     }
-    if (q.companyTag) {
-      recMonthFilt.push("TRIM(r.tenant_id::text) = $" + (receivedMonthParams.length + 1));
-      receivedMonthParams.push(q.companyTag);
-    }
+    recMonthFilt.push("TRIM(r.tenant_id::text) = ANY($" + (receivedMonthParams.length + 1) + "::text[])");
+    receivedMonthParams.push(purchasingTenantTags(q));
     receivedMonthSql =
       "SELECT TO_CHAR(" +
       sqlDate(recDate) +
@@ -419,7 +424,7 @@ export async function loadPurchasingOverview(q, opts?) {
       " >= (CURRENT_DATE - " +
       RECENT_RECEIPT_DAYS +
       ")" +
-      tenantAnd("r", q);
+      tenantAnd("r", q, recentReceiptParams);
   } else if (!schema.hasReceipts) {
     todos.push("TODO(backend): received YTD is null until nte_po_receipts is loaded.");
   } else {
@@ -427,6 +432,7 @@ export async function loadPurchasingOverview(q, opts?) {
   }
 
   let completeSql = "SELECT NULL::numeric as complete_n, NULL::numeric as line_n";
+  const completeParams: any[] = [];
   if (schema.hasDetail && (schema.d.qtyOpen || schema.d.qtyRcv || schema.d.complete || (schema.d.qtyOrd && schema.d.qtyRcv))) {
     const qtyOpen = dIdent(schema, "qtyOpen");
     const qtyRcv = dIdent(schema, "qtyRcv");
@@ -445,7 +451,7 @@ export async function loadPurchasingOverview(q, opts?) {
       "SELECT COALESCE(SUM(" +
       doneExpr +
       "), 0) as complete_n, COUNT(*)::numeric as line_n FROM public.nte_po_d d WHERE 1=1" +
-      tenantAnd("d", q);
+      tenantAnd("d", q, completeParams);
   }
 
   if (coreOnly) {
@@ -520,7 +526,7 @@ export async function loadPurchasingOverview(q, opts?) {
     runSql(receivedPrevSql, receivedPrevParams),
     runSql(receivedMonthSql, receivedMonthParams),
     runSql(recentReceiptSql, recentReceiptParams),
-    runSql(completeSql, []),
+    runSql(completeSql, completeParams),
   ]);
 
   const openCount = openRows[0] ? numOrNull(openRows[0].open_count) : null;
@@ -805,15 +811,16 @@ async function loadPoDetail(schema, po: string, q) {
   const poCol = hIdent(schema, "poNum");
   if (!poCol) return { header: null, lines: [], receipts: [], todos: ["TODO(backend): cannot load PO detail without a PO number column."] };
   const bits = headerSelectList(schema);
+  const headerParams = [po];
   const headerRows = await runSql(
     "SELECT " +
       bits.select +
       " FROM public.nte_po_h h WHERE TRIM((" +
       poCol +
       ")::text) = TRIM($1)" +
-      tenantAnd("h", q) +
+      tenantAnd("h", q, headerParams) +
       " LIMIT 1",
-    [po]
+    headerParams
   );
   const header = headerRows[0]
     ? {
@@ -840,15 +847,16 @@ async function loadPoDetail(schema, po: string, q) {
           return "d." + qi(col) + " as " + qi(col);
         }).join(", ")
       : "NULL as prod";
+    const lineParams = [po];
     const lineSql =
       "SELECT " +
       select +
       " FROM public.nte_po_d d WHERE TRIM((" +
       dPo +
       ")::text) = TRIM($1)" +
-      tenantAnd("d", q) +
+      tenantAnd("d", q, lineParams) +
       " LIMIT 500";
-    const lineRows = await runSql(lineSql, [po]);
+    const lineRows = await runSql(lineSql, lineParams);
     lines = mapPoDetailLines(lineRows, { whse: header && header.whse });
   } else {
     todos.push("TODO(backend): nte_po_d missing; PO lines unavailable.");
@@ -923,12 +931,13 @@ async function loadReceiptRows(schema, opts) {
       }
     }
   }
-  const tag = (qq && qq.companyTag) || opts.companyTag;
-  if (tag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(r.tenant_id::text) = $" + n);
-    params.push(tag);
-  }
+  const receiptTags = purchasingTenantTags({
+    companyTag: (qq && qq.companyTag) || opts.companyTag,
+    tenantTags: (qq && qq.tenantTags) || opts.tenantTags,
+    tenantScope: (qq && (qq.tenantScope || qq.scope)) || opts.tenantScope || opts.scope,
+  });
+  parts.push("TRIM(r.tenant_id::text) = ANY($" + n + "::text[])");
+  params.push(receiptTags);
   const selectList =
     (recDate ? sqlDate(recDate) + "::text" : "NULL") +
     " as rec_date, " +
@@ -1025,11 +1034,8 @@ export async function loadReceipts(q) {
       parts.push("LOWER(" + sqlWhse(whse) + ") = LOWER($" + (params.length + 1) + ")");
       params.push(q.warehouse);
     }
-    if (q.companyTag) {
-      // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-      parts.push("TRIM(r.tenant_id::text) = $" + (params.length + 1));
-      params.push(q.companyTag);
-    }
+    parts.push("TRIM(r.tenant_id::text) = ANY($" + (params.length + 1) + "::text[])");
+    params.push(purchasingTenantTags(q));
     const sqlAgg =
       "SELECT COUNT(*)::int as n, " +
       (recAmt ? "COALESCE(SUM(" + recAmt + "), 0)" : "NULL") +
@@ -1052,6 +1058,7 @@ export async function loadReceipts(q) {
   const hPo = hIdent(schema, "poNum");
   const hDate = hIdent(schema, "poDate");
   if (schema.hasHeader && recPo && recDate && hPo && hDate) {
+    const leadParams: any[] = [];
     const leadSql =
       "SELECT AVG(x.lead)::numeric as avg_lead FROM (" +
       " SELECT MIN(" +
@@ -1065,14 +1072,14 @@ export async function loadReceipts(q) {
       ")::text) WHERE " +
       sqlDate(hDate) +
       " IS NOT NULL" +
-      tenantAnd("h", q) +
-      tenantAnd("r", q) +
+      tenantAnd("h", q, leadParams) +
+      tenantAnd("r", q, leadParams) +
       " GROUP BY " +
       hPo +
       ", " +
       sqlDate(hDate) +
       ") x WHERE x.lead IS NOT NULL";
-    const leadRows = await runSql(leadSql, []);
+    const leadRows = await runSql(leadSql, leadParams);
     avgLead = leadRows[0] ? numOrNull(leadRows[0].avg_lead) : null;
   } else {
     todos.push("TODO(backend): avg PO→first-receipt days needs po_date on nte_po_h and rec_date on nte_po_receipts.");
@@ -1083,6 +1090,7 @@ export async function loadReceipts(q) {
     months[0].year + "-" + (months[0].month < 10 ? "0" + months[0].month : String(months[0].month)) + "-01";
   let monthly: { yearmonth: string; received: number; count: number }[] = [];
   if (recDate) {
+    const monthParams = [monthStart, mtd.asOf];
     const monthRows = await runSql(
       "SELECT TO_CHAR(" +
         sqlDate(recDate) +
@@ -1093,9 +1101,9 @@ export async function loadReceipts(q) {
         " >= $1::date AND " +
         sqlDate(recDate) +
         " <= $2::date" +
-        tenantAnd("r", q) +
+        tenantAnd("r", q, monthParams) +
         " GROUP BY 1",
-      [monthStart, mtd.asOf]
+      monthParams
     );
     const map: Record<string, { received: number; count: number }> = {};
     for (let i = 0; i < monthRows.length; i++) {
@@ -1200,6 +1208,7 @@ export async function loadVendors(q) {
   const recVendor = rIdent(schema, "vendor");
   let receivedRows: any[] = [];
   if (schema.hasReceipts && recAmt && recDate && recVendor) {
+    const recParams = [q.kpiStart, q.kpiEnd];
     receivedRows = await runSql(
       "SELECT " +
         sqlText(recVendor, "Unknown") +
@@ -1208,9 +1217,9 @@ export async function loadVendors(q) {
         "), 0) as received FROM public.nte_po_receipts r WHERE " +
         sqlDate(recDate) +
         " BETWEEN $1::date AND $2::date" +
-        tenantAnd("r", q) +
+        tenantAnd("r", q, recParams) +
         " GROUP BY 1",
-      [q.kpiStart, q.kpiEnd]
+      recParams
     );
   }
 
@@ -1219,6 +1228,7 @@ export async function loadVendors(q) {
   const recPo = rIdent(schema, "poNum");
   let leadRows: any[] = [];
   if (schema.hasHeader && schema.hasReceipts && recPo && recDate && hPo && hDate) {
+    const vendorLeadParams: any[] = [];
     leadRows = await runSql(
       "SELECT x.vendor as vendor, AVG(x.lead)::numeric as avg_lead FROM (" +
         " SELECT " +
@@ -1234,8 +1244,8 @@ export async function loadVendors(q) {
         ")::text) WHERE " +
         sqlDate(hDate) +
         " IS NOT NULL" +
-        tenantAnd("h", q) +
-        tenantAnd("r", q) +
+        tenantAnd("h", q, vendorLeadParams) +
+        tenantAnd("r", q, vendorLeadParams) +
         " GROUP BY " +
         vendorExpr +
         ", " +
@@ -1243,7 +1253,7 @@ export async function loadVendors(q) {
         ", " +
         sqlDate(hDate) +
         ") x GROUP BY 1",
-      []
+      vendorLeadParams
     );
   }
 
@@ -1259,6 +1269,7 @@ export async function loadVendors(q) {
     if (qtyRcv && qtyOrd) doneParts.push(sqlMoney(qtyRcv) + " >= " + sqlMoney(qtyOrd) + " AND " + sqlMoney(qtyOrd) + " > 0");
     if (complete) doneParts.push("LOWER(TRIM((" + complete + ")::text)) IN ('y','1','c','complete','completed','closed','yes')");
     const doneExpr = doneParts.length ? "CASE WHEN " + doneParts.join(" OR ") + " THEN 1 ELSE 0 END" : "0";
+    const vendorCompleteParams: any[] = [];
     completeRows = await runSql(
       "SELECT " +
         vendorExpr +
@@ -1269,10 +1280,10 @@ export async function loadVendors(q) {
         ")::text) = TRIM((" +
         hPo +
         ")::text) WHERE 1=1" +
-        tenantAnd("d", q) +
-        tenantAnd("h", q) +
+        tenantAnd("d", q, vendorCompleteParams) +
+        tenantAnd("h", q, vendorCompleteParams) +
         " GROUP BY 1",
-      []
+      vendorCompleteParams
     );
   }
 
@@ -1407,7 +1418,7 @@ export async function loadLateInbound(q) {
       latePred +
       ")" +
       filt.sql +
-      tenantAnd("d", q) +
+      tenantAnd("d", q, filt.params) +
       (qtyOpen ? " AND " + sqlMoney(qtyOpen) + " > 0" : "") +
       " LIMIT " +
       LATE_ROW_MAX;

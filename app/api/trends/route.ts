@@ -6,6 +6,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
 import { scaleMoney } from "../../lib/whatIf/apply";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const demoMode = await sessionDemoEnabled();
     const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseInvoiceYearMonth(
@@ -78,7 +80,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${histStart}::date AND ${histEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -87,7 +89,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -111,7 +113,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -120,7 +122,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -141,7 +143,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -150,7 +152,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -177,7 +179,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -186,7 +188,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))

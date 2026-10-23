@@ -22,6 +22,7 @@ import type { SalesmanScope } from "../auth/salesmanFilter";
 import { polish360Headline, text, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Vendor360Filters = {
   year: string;
@@ -38,6 +39,7 @@ export type Vendor360LoadOpts = Vendor360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 function num(value: unknown) {
@@ -134,6 +136,7 @@ function sliceOf<T>(value: T | null, error: string) {
 }
 
 export async function loadVendor360(opts: Vendor360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const filters: Vendor360Filters = {
     year: opts.year,
     month: opts.month,
@@ -150,7 +153,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     let vendors: { vendor: string; name: string }[] = [];
     let listError = "";
     try {
-      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope);
+      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Vendor list failed";
     }
@@ -168,6 +171,12 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
       errors: listError ? [listError] : [],
       error: listError || undefined,
     };
+  }
+
+  try {
+    await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
+  } catch {
+    /* empty scope already denied above; list failure is non-fatal for detail */
   }
 
   const scorecardExtra = { vendor: vendor };

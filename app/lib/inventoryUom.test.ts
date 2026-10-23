@@ -82,7 +82,7 @@ test("inventory UOM SQL is read-only NTE with tenant equality and no product-mas
   assert.match(src, /d\."PRICE\.PER\.UOM"/);
   assert.match(src, /d\.uom/);
   assert.match(src, /d\."UOM"/);
-  assert.match(src, /TRIM\(d\.tenant_id::text\) = \$\{tag\}/);
+  assert.match(src, /TRIM\(d\.tenant_id::text\) = ANY\(\$\{tenantTags\}::text\[\]\)/);
   assert.equal(src.indexOf("ALTER"), -1);
   assert.equal(src.indexOf("UPDATE "), -1);
   assert.equal(src.indexOf("INSERT "), -1);

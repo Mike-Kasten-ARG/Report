@@ -156,7 +156,7 @@ test("backorder drill table opts into wide layout with no truncate or ellipsis",
   assert.match(raw, /data\?\.dash === ["']inventory["'] \|\| isBackorderWideTable/);
   assert.match(raw, /grain: data\?\.grain/);
   assert.equal(raw.indexOf('searchParams.get("bo")'), -1);
-  assert.match(raw, /formatDateTimeET/);
+  assert.match(raw, /formatDateColumn/);
   assert.match(raw, /datetimeEtColumnProps/);
   assert.match(table, /tableScrollCellClass/);
   assert.match(table, /tableStickyEdgeStyle/);
