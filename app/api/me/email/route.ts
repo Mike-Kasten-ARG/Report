@@ -20,8 +20,7 @@ export async function GET() {
       hasEmail: !!maskedEmail,
       maskedEmail: maskedEmail,
     });
-  } catch (e: unknown) {
-    const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load email";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Failed to load email" }, { status: 500 });
   }
 }

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  actorCanSetUserEmail,
+  adminUserEmailFieldError,
   decideUserEmailWrite,
+  INVALID_EMAIL_FIELD_ERROR,
   isUserEmailError,
   maskUserEmail,
   normalizeUserEmail,
   storedUserEmail,
+  USER_EMAIL_MAX,
+  userEmailAuditPayload,
   UserEmailError,
 } from "./userEmail";
-
-const TENANT_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
-const TENANT_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 
 test("normalizeUserEmail trims, lowercases, and treats blank as null", function () {
   assert.equal(normalizeUserEmail("  Pat@Example.com "), "pat@example.com");
@@ -37,6 +37,23 @@ test("normalizeUserEmail rejects invalid addresses with 400", function () {
   }
 });
 
+test("normalizeUserEmail rejects addresses longer than 254 characters", function () {
+  const atDomain = "@example.com";
+  const tooLong = "a".repeat(USER_EMAIL_MAX - atDomain.length + 1) + atDomain;
+  const justFits = "a".repeat(USER_EMAIL_MAX - atDomain.length) + atDomain;
+  assert.equal(tooLong.length, USER_EMAIL_MAX + 1);
+  assert.equal(justFits.length, USER_EMAIL_MAX);
+  assert.throws(
+    function () {
+      normalizeUserEmail(tooLong);
+    },
+    function (err: unknown) {
+      return isUserEmailError(err) && err.status === 400 && err.message === "Invalid email";
+    }
+  );
+  assert.equal(normalizeUserEmail(justFits), justFits);
+});
+
 test("storedUserEmail does not throw on odd stored values", function () {
   assert.equal(storedUserEmail("  Pat@Example.com "), "pat@example.com");
   assert.equal(storedUserEmail("not-an-email"), "not-an-email");
@@ -53,56 +70,45 @@ test("maskUserEmail never returns the full address", function () {
   assert.ok(masked && masked.indexOf("qa.user@example.com") < 0);
 });
 
-test("tenant admin cannot set email for a user outside its tenant", function () {
+test("userEmailAuditPayload records changed/cleared and never the full address", function () {
+  const full = "pat@example.com";
+  const changed = userEmailAuditPayload(null, full);
+  assert.equal(changed.changed, true);
+  assert.equal(changed.cleared, false);
+  assert.deepEqual(changed.before, { hasEmail: false, maskedEmail: null });
+  assert.deepEqual(changed.after, { hasEmail: true, maskedEmail: "p***@example.com", cleared: false, changed: true });
+  assert.equal(JSON.stringify(changed).indexOf(full), -1);
+
+  const cleared = userEmailAuditPayload(full, "");
+  assert.equal(cleared.changed, true);
+  assert.equal(cleared.cleared, true);
+  assert.equal(cleared.after.cleared, true);
+  assert.equal(JSON.stringify(cleared).indexOf(full), -1);
+
+  const same = userEmailAuditPayload(full, "  PAT@EXAMPLE.COM ");
+  assert.equal(same.changed, false);
+  assert.equal(same.cleared, false);
+});
+
+test("invalid-email API errors map to the inline field copy", function () {
+  assert.equal(adminUserEmailFieldError("Invalid email"), INVALID_EMAIL_FIELD_ERROR);
+  assert.equal(adminUserEmailFieldError("invalid email"), INVALID_EMAIL_FIELD_ERROR);
+  assert.equal(adminUserEmailFieldError("Forbidden"), null);
+  assert.equal(adminUserEmailFieldError("Username already exists"), null);
+});
+
+test("email writes are Master-only", function () {
   assert.equal(
-    actorCanSetUserEmail({
-      actorIsMaster: false,
-      actorTenantIds: [TENANT_A],
-      targetTenantIds: [TENANT_B],
-    }),
-    false
+    decideUserEmailWrite({ actorIsMaster: true, email: "  Pat@Example.com " }),
+    "pat@example.com"
   );
+  assert.equal(decideUserEmailWrite({ actorIsMaster: true, email: "  " }), null);
   assert.throws(
     function () {
-      decideUserEmailWrite({
-        actorIsMaster: false,
-        actorTenantIds: [TENANT_A],
-        targetTenantIds: [TENANT_B],
-        email: "pat@example.com",
-      });
+      decideUserEmailWrite({ actorIsMaster: false, email: "pat@example.com" });
     },
     function (err: unknown) {
       return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
     }
-  );
-});
-
-test("Master may set any user email; tenant admin may set own-tenant", function () {
-  assert.equal(
-    decideUserEmailWrite({
-      actorIsMaster: true,
-      actorTenantIds: [TENANT_A],
-      targetTenantIds: [TENANT_B],
-      email: "  Pat@Example.com ",
-    }),
-    "pat@example.com"
-  );
-  assert.equal(
-    decideUserEmailWrite({
-      actorIsMaster: false,
-      actorTenantIds: [TENANT_A],
-      targetTenantIds: [TENANT_A],
-      email: "pat@example.com",
-    }),
-    "pat@example.com"
-  );
-  assert.equal(
-    decideUserEmailWrite({
-      actorIsMaster: true,
-      actorTenantIds: [],
-      targetTenantIds: [],
-      email: "  ",
-    }),
-    null
   );
 });

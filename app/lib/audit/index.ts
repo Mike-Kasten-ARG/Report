@@ -8,6 +8,6 @@ export {
   auditActorFromMaster,
 } from "./write";
 export type { WriteAuditEventInput } from "./write";
-export { auditGlBudgetsImport, auditGlBudgetSettingsSave, auditTabPermissionsSave } from "./hooks";
+export { auditGlBudgetsImport, auditGlBudgetSettingsSave, auditTabPermissionsSave, auditUserEmailChange } from "./hooks";
 export { listAuditEvents, auditFilterActions, isAuditSetupError } from "./list";
 export type { AuditEventRow, ListAuditEventsQuery } from "./list";
