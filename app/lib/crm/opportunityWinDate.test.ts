@@ -13,6 +13,7 @@ import {
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import type { CrmOpportunity } from "./opportunityModel";
 import { buildCrmCoaching } from "./coachingModel";
+import { markStaleOpportunities } from "./stalePipeline";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OCTOBER = new Date("2026-10-23T16:00:00.000Z");
@@ -104,7 +105,7 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
   assert.equal(homeSep.wonCountLabel, "1 deal");
 
   const coaching = buildCrmCoaching({
-    opportunities: [electric],
+    opportunities: markStaleOpportunities([electric], { days: 14, asOf: "2026-10-23" }),
     followUps: [],
     salespeople: [],
     asOf: "2026-10-23",
@@ -115,7 +116,7 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
   assert.equal(coaching.salespeople[0] && coaching.salespeople[0].wonMtdAmount, 0);
 
   const coachingSep = buildCrmCoaching({
-    opportunities: [electric],
+    opportunities: markStaleOpportunities([electric], { days: 14, asOf: "2026-09-22" }),
     followUps: [],
     salespeople: [],
     asOf: "2026-09-22",

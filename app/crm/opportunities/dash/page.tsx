@@ -48,7 +48,7 @@ export default async function CrmOpportunitiesDashPage({
     bookScope = ctx.scope;
     const narrowed = owner
       ? await scopeForOwnerFilter(ctx.scope, owner, { tenantId: ctx.tenantId })
-      : { scope: ctx.scope };
+      : { scope: ctx.scope, assignedNums: null as string[] | null };
     const [listed, quoteSummary] = await Promise.all([
       listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
       summarizeWarehouseQuotes({

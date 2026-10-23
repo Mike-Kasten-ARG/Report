@@ -20,11 +20,13 @@ function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "sta
     owner: "",
     notes: "",
     lostReason: "",
+    nextAction: "",
+    nextActionDue: "",
     quoteCount: 0,
     createdAt: "2026-09-01",
     updatedAt: "",
     ...partial,
-  };
+  } as CrmOpportunity;
 }
 
 test("greeting follows America/New_York and a readable name", function () {
