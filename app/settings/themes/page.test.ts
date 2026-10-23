@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { COLOR_SCHEMES, isThemeId } from "../../lib/theme";
+import { COLOR_SCHEMES, isThemeId } from "../../lib/theme/schemes";
 
 test("Themes page adds Light to the picker without making it a color scheme", function () {
   const page = readFileSync(join(process.cwd(), "app/settings/themes/page.tsx"), "utf8");
