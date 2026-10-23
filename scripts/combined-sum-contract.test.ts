@@ -163,6 +163,10 @@ test("run-e2e wrapper skips without launching Playwright when env is absent", fu
   assert.equal(pkg.scripts.test, "node scripts/run-tests.mjs");
   const pin = readFileSync(join(process.cwd(), "scripts/run-tests.mjs"), "utf8");
   assert.match(pin, /export const TSX_PIN = "tsx@4.19.2"/);
+  assert.match(pin, /process\.execPath/);
+  assert.match(pin, /tsxCli\(\)/);
+  assert.doesNotMatch(pin, /spawnSync\(\s*["']npx["']/);
+  assert.match(pin, /America\/New_York/);
   const sum = readFileSync(join(process.cwd(), "scripts/run-combined-sum.mjs"), "utf8");
   assert.match(sum, /TSX_PIN/);
   assert.doesNotMatch(sum, /tsx@/);

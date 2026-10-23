@@ -29,6 +29,9 @@ test("formatDateTimeET keeps YYYY-MM-DD off the clock and stamps real midnight U
   assert.equal(formatDateTimeET(new Date("2026-10-23T00:00:00.000Z")), "Oct 22, 2026 8:00 PM ET");
   assert.equal(formatDateTimeET("2026-10-23T19:42:00Z"), "Oct 23, 2026 3:42 PM ET");
   assert.equal(formatDateTimeET("2026-10-23T19:42:00"), "Oct 23, 2026 3:42 PM ET");
+  assert.equal(formatDateTimeET("2026-10-23 00:00:00"), "Oct 23, 2026");
+  assert.equal(formatDateTimeET("2026-10-23T00:00:00"), "Oct 23, 2026");
+  assert.equal(formatCellTimestamp("2026-10-23 00:00:00"), "Oct 23, 2026");
   assert.equal(formatDateTimeET("2026-10-23T19:42:00Z").indexOf("EDT"), -1);
   assert.equal(formatDateColumn("2026-10-23T00:00:00.000Z"), "Oct 23, 2026");
   assert.equal(formatDateColumn(new Date("2026-10-23T00:00:00.000Z")), "Oct 23, 2026");

@@ -58,12 +58,9 @@ const SMALL_WORDS: Record<string, true> = {
   by: true,
 };
 
-/** Legal / geo tokens only. Field acronyms (BI, GL, ET, AP, AR, BO, …) stay title-case in names. */
+/** Legal / geo tokens only. Ltd, Inc, and Co title-case. LLC stays uppercase. */
 const COMPANY_ACRONYMS: Record<string, true> = {
   llc: true,
-  inc: true,
-  ltd: true,
-  co: true,
   usa: true,
   us: true,
   uk: true,

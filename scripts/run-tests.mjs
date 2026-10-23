@@ -3,17 +3,27 @@
  * Collect *.test.ts under app/, lib/, and scripts/ and run the same tsx
  * test runner used by CI. A glob in package.json is not portable across
  * npm's POSIX sh (no globstar) and Vercel/CI shells.
+ *
+ * Always uses process.execPath + the local tsx CLI. After the main suite,
+ * re-runs TZ-sensitive tests with TZ=America/New_York.
  */
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
 const ROOTS = ["app", "lib", "scripts"];
 const SKIP = new Set(["node_modules", ".next"]);
+const NY = "America/New_York";
 /** Shared pin — e2e live scripts must reuse this, not add another pin. */
 export const TSX_PIN = "tsx@4.19.2";
+
+export function tsxCli() {
+  return require.resolve("tsx/cli");
+}
 
 function collect(dir, out) {
   let entries;
@@ -45,6 +55,14 @@ export function collectTestFiles() {
   return files;
 }
 
+function runTsx(args, env) {
+  return spawnSync(process.execPath, [tsxCli()].concat(args), {
+    stdio: "inherit",
+    cwd: root,
+    env: env || process.env,
+  });
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const files = collectTestFiles();
   if (!files.length) {
@@ -53,10 +71,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   const extra = process.argv.slice(2);
   const inject = join(root, "scripts/inject-live-session-tenant-for-tests.ts");
-  const result = spawnSync(
-    "npx",
-    ["--yes", TSX_PIN, "--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra),
-    { stdio: "inherit", cwd: root }
-  );
-  process.exit(result.status == null ? 1 : result.status);
+  const tsxArgs = ["--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra);
+  const result = runTsx(tsxArgs);
+  if (result.status) process.exit(result.status == null ? 1 : result.status);
+
+  const nyFiles = files.filter(function (file) {
+    return file.endsWith("datetime.nytz.test.ts");
+  });
+  if (nyFiles.length) {
+    const ny = runTsx(
+      ["--import", inject, "--test", "--experimental-test-module-mocks"].concat(nyFiles),
+      Object.assign({}, process.env, { TZ: NY })
+    );
+    process.exit(ny.status == null ? 1 : ny.status);
+  }
+  process.exit(0);
 }

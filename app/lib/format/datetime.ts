@@ -12,6 +12,7 @@ import { DISPLAY_LOCALE, DISPLAY_TZ, formatDate, hasClockTime } from "./display"
 const ET_SUFFIX = " ET";
 const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ZONELESS_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+const ZONELESS_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})[T\s]00:00:00(?:\.\d+)?$/;
 
 export type DateTimeColumn = "date" | "timestamp";
 
@@ -20,11 +21,13 @@ export type DateTimeFormatOpts = {
   column?: DateTimeColumn;
 };
 
-/** Plain YYYY-MM-DD (Postgres DATE after the oid-1082 parser). */
+/** Plain YYYY-MM-DD, or a zone-less midnight clock that is still a calendar day. */
 export function isCalendarDate(value: unknown): boolean {
   if (value == null || value === "" || value instanceof Date) return false;
   const text = String(value).trim();
-  return !!text && YMD.test(text);
+  if (!text) return false;
+  if (YMD.test(text)) return true;
+  return ZONELESS_MIDNIGHT.test(text);
 }
 
 function toInstant(value: unknown): Date | null {

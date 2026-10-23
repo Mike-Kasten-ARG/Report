@@ -45,8 +45,10 @@ test("Inform ALL-CAPS names title-case; Demo mixed-case stays", function () {
   assert.equal(displayCompanyName("GL PARTNERS LLC"), "Gl Partners LLC");
   assert.equal(displayCompanyName("ET LIGHTING"), "Et Lighting");
   assert.equal(displayCompanyName("AP ELECTRIC"), "Ap Electric");
-  assert.equal(displayCompanyName("AR SUPPLY CO"), "Ar Supply CO");
-  assert.equal(displayCompanyName("BO RIVER CO"), "Bo River CO");
+  assert.equal(displayCompanyName("AR SUPPLY CO"), "Ar Supply Co");
+  assert.equal(displayCompanyName("BO RIVER CO"), "Bo River Co");
+  assert.equal(displayCompanyName("ACME LTD"), "Acme Ltd");
+  assert.equal(displayCompanyName("SMITH INC"), "Smith Inc");
   assert.equal(displayPersonName("NATHAN WEISS"), "Nathan Weiss");
   assert.equal(displayPersonName("Flint Works Co."), "Flint Works Co.");
   assert.equal(titleCaseLabel("of the people"), "Of the People");

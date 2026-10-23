@@ -2,15 +2,40 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { types } from "@neondatabase/serverless";
-import { PG_DATE_OID, parsePgDate, registerPgDateParser } from "./pgDate";
+import {
+  PG_DATE_ARRAY_OID,
+  PG_DATE_OID,
+  parsePgDate,
+  parsePgDateArray,
+  registerPgDateParser,
+} from "./pgDate";
 
 test("Postgres DATE oid 1082 stays a YYYY-MM-DD string", function () {
-  registerPgDateParser();
   assert.equal(PG_DATE_OID, 1082);
   assert.equal(parsePgDate("2026-10-16"), "2026-10-16");
   assert.equal(types.getTypeParser(PG_DATE_OID)("2026-10-23"), "2026-10-23");
   assert.equal(typeof types.getTypeParser(PG_DATE_OID)("2026-10-16"), "string");
   assert.equal(types.getTypeParser(PG_DATE_OID)("2026-10-16") instanceof Date, false);
+});
+
+test("Postgres DATE[] oid 1182 stays a string array", function () {
+  assert.equal(PG_DATE_ARRAY_OID, 1182);
+  const parsed = parsePgDateArray("{2026-10-16,2026-10-23}");
+  assert.deepEqual(parsed, ["2026-10-16", "2026-10-23"]);
+  assert.equal(typeof parsed[0], "string");
+  assert.equal(parsed[0] instanceof Date, false);
+  assert.deepEqual(types.getTypeParser(PG_DATE_ARRAY_OID)("{2026-03-08,2026-11-01}"), [
+    "2026-03-08",
+    "2026-11-01",
+  ]);
+});
+
+test("DATE parsers register eagerly at module load", function () {
+  const src = readFileSync("app/lib/pgDate.ts", "utf8");
+  assert.match(src, /registerPgDateParser\(\);\s*$/m);
+  assert.equal(types.getTypeParser(PG_DATE_OID)("2026-10-16"), "2026-10-16");
+  assert.deepEqual(types.getTypeParser(PG_DATE_ARRAY_OID)("{2026-10-16}"), ["2026-10-16"]);
+  registerPgDateParser();
 });
 
 test("getSql and CRM neon helpers register the DATE string parser", function () {
