@@ -266,6 +266,9 @@ export function wrapWithAccountName(
   if (!join || !map.nteCustomerId) return innerSql;
   if (!tenant) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
   const matchers = requireNteTenantMatchers(tenant.tenantId, tenant.companyTag);
+  // Contact-side tenant ANY is skipped when the contacts source has no
+  // tenant_id / tenant / company_tag column. The nte_customer join is still
+  // bound via nteJoinAny so account names stay on the session matchers.
   const contactTenant = contactJoinTenantColumn(map);
   let extraSql = "";
   if (extras && extras.length) {

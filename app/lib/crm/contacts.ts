@@ -1037,7 +1037,7 @@ export async function updateCrmContactHygiene(
 export async function updateCrmContact(
   id: string,
   patch: { hygiene?: CrmContactHygienePatch; profile?: CrmContactProfilePatch },
-  opts: { tenantId: string; actorId?: string | null }
+  opts: { tenantId: string; companyTag?: string | null; actorId?: string | null }
 ): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
   const wanted = String(id || "").trim();
   if (!wanted) {
@@ -1056,9 +1056,12 @@ export async function updateCrmContact(
 
   let result: { contact: CrmContact; source: CrmContactsSource } | null = null;
   if (patch.hygiene) {
-    result = await updateCrmContactHygiene(wanted, patch.hygiene, { tenantId: tenantId });
+    result = await updateCrmContactHygiene(wanted, patch.hygiene, {
+      tenantId: tenantId,
+      companyTag: opts.companyTag,
+    });
   } else {
-    result = await loadCrmContact(wanted, { tenantId: tenantId });
+    result = await loadCrmContact(wanted, { tenantId: tenantId, companyTag: opts.companyTag });
   }
   if (!result) {
     throw new ContactHygieneWriteError("Contact not found", 404);
@@ -1079,7 +1082,10 @@ export async function updateCrmContact(
         /TODO\(backend\)/.test(msg) ? 503 : 500
       );
     }
-    const reloaded = await loadCrmContact(result.contact.id, { tenantId: tenantId });
+    const reloaded = await loadCrmContact(result.contact.id, {
+      tenantId: tenantId,
+      companyTag: opts.companyTag,
+    });
     if (reloaded) result = reloaded;
   }
 

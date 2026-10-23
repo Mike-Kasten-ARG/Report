@@ -86,7 +86,7 @@ export default async function CrmOpportunityDetailPage({
       }),
       contactId
         ? // Tenant-only lookup: the opportunity was already book-scoped above.
-          loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
+          loadCrmContact(contactId, { tenantId: tenantId, companyTag: ctx.companyTag }).catch(function () {
             return null;
           })
         : Promise.resolve(null),

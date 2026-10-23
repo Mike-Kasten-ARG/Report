@@ -703,15 +703,17 @@ export async function listCrmOpportunities(opts: {
     where.push("TRIM(COALESCE(o." + ident(cols.nteCustomerId) + "::text, '')) = $" + params.length);
   }
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
+  const joinSql = opportunityJoin(cols, cust, nte, params);
   params.push(limit);
+  const limitSlot = params.length;
   const rows = await queryRows(
     sql,
     `SELECT ${opportunitySelect(cols, cust)}
      FROM public.crm_opportunities o
-     ${opportunityJoin(cols, cust, nte, params)}
+     ${joinSql}
      WHERE ${where.join(" AND ")}
      ORDER BY ${cols.closeDate ? "o." + ident(cols.closeDate) + " ASC NULLS LAST, " : ""}o.${ident(cols.id)} ASC
-     LIMIT $${params.length}`,
+     LIMIT $${limitSlot}`,
     params
   );
 
@@ -1035,15 +1037,17 @@ export async function listCrmQuotes(opts: {
     where.push("TRIM(q." + ident(quoteCols.opportunityId) + "::text) = $" + params.length);
   }
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
+  const joinSql = quoteJoin(quoteCols, oppCols, cust, nte, params);
   params.push(limit);
+  const limitSlot = params.length;
   const rows = await queryRows(
     sql,
     `SELECT ${quoteSelect(quoteCols, oppCols, cust)}
      FROM public.crm_quotes q
-     ${quoteJoin(quoteCols, oppCols, cust, nte, params)}
+     ${joinSql}
      WHERE ${where.join(" AND ")}
      ORDER BY ${quoteCols.createdAt ? "q." + ident(quoteCols.createdAt) + " DESC NULLS LAST, " : ""}q.${ident(quoteCols.id)} ASC
-     LIMIT $${params.length}`,
+     LIMIT $${limitSlot}`,
     params
   );
   let quotes: CrmQuote[] = [];

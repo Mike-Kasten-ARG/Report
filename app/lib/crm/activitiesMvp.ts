@@ -732,6 +732,7 @@ function pickAccountContact(contacts: Array<{ name?: string; phone?: string; isP
 
 async function stampTodaySalespersonLabels(opts: {
   tenantId: string;
+  companyTag?: string | null;
   items: CrmTodayItem[];
   scope?: CrmBookScope | null;
 }): Promise<CrmTodayItem[]> {
@@ -763,7 +764,11 @@ async function stampTodaySalespersonLabels(opts: {
 
   let oppLabels: Awaited<ReturnType<typeof listCrmOpportunityTodayLabels>> = {};
   try {
-    oppLabels = await listCrmOpportunityTodayLabels({ tenantId: opts.tenantId, opportunityIds: opportunityIds });
+    oppLabels = await listCrmOpportunityTodayLabels({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      opportunityIds: opportunityIds,
+    });
   } catch {
     oppLabels = {};
   }
@@ -808,7 +813,7 @@ async function stampTodaySalespersonLabels(opts: {
 
   const contacts: Record<string, { contactName: string; phone: string }> = {};
   const contactJobs = contactIds.slice(0, 16).map(function (contactId) {
-    return loadCrmContact(contactId, { tenantId: opts.tenantId })
+    return loadCrmContact(contactId, { tenantId: opts.tenantId, companyTag: opts.companyTag })
       .then(function (loaded) {
         if (!loaded || !loaded.contact) return;
         const packed = {
@@ -856,6 +861,7 @@ async function stampTodaySalespersonLabels(opts: {
       pageSize: 5,
       lite: true,
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
     })
       .then(function (page) {
         const picked = pickAccountContact(page.contacts || []);
@@ -906,6 +912,7 @@ async function stampTodaySalespersonLabels(opts: {
 
 export async function listCrmTodayFollowUps(opts: {
   tenantId: string;
+  companyTag?: string | null;
   asOf?: string | null;
   due?: unknown;
   limit?: number;
@@ -971,7 +978,12 @@ export async function listCrmTodayFollowUps(opts: {
   });
   let labeled = liveItems;
   try {
-    labeled = await stampTodaySalespersonLabels({ tenantId: opts.tenantId, items: liveItems, scope: opts.scope });
+    labeled = await stampTodaySalespersonLabels({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      items: liveItems,
+      scope: opts.scope,
+    });
   } catch {
     labeled = liveItems;
   }

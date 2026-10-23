@@ -162,6 +162,7 @@ export async function listCrmTodayFollowUpsAction(opts?: { asOf?: string | null;
   try {
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       asOf: opts && opts.asOf,
       due: opts && opts.due,
       limit: opts && opts.limit,

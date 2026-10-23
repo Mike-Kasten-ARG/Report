@@ -58,6 +58,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
       due: searchParams.get("due") || searchParams.get("bucket"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,

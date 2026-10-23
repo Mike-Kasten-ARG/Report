@@ -32,6 +32,7 @@ export async function GET(request: Request) {
     const data = await loadCrmContacts({
       ...parseContactFilters(searchParams),
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       scope: gated.scope,
     });
     return demoJson(data);
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
     const data = await createCrmContact({
       write: parsed,
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       actorId: gated.userId,
       actorLabel: gated.username,
     });

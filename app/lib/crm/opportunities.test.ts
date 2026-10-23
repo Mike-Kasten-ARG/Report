@@ -503,6 +503,50 @@ test("opportunityJoin and quoteJoin lock joined rows to the base tenant_id UUID"
   );
 });
 
+test("list joins push matchers before LIMIT so the LIMIT param stays a number", function () {
+  const opp = {
+    nteCustomerId: "nte_customer_id",
+    tenantId: "tenant_id",
+    id: "id",
+  };
+  const quote = {
+    opportunityId: "opportunity_id",
+    nteCustomerId: "nte_customer_id",
+    tenantId: "tenant_id",
+  };
+  const cust = { id: "id", name: "name", tenantId: "tenant_id", informCustomerId: null, accountNumber: null };
+  const matchers = requireNteTenantMatchers(CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG);
+
+  const oppParams: unknown[] = [CRM_YB_TENANT_ID];
+  const oppJoin = opportunityJoin(opp as never, cust, matchers, oppParams);
+  oppParams.push(400);
+  const oppLimitSlot = oppParams.length;
+  assert.equal(oppLimitSlot, 3);
+  assert.equal(oppParams[oppLimitSlot - 1], 400);
+  assert.equal(typeof oppParams[oppLimitSlot - 1], "number");
+  assert.deepEqual(oppParams[oppLimitSlot - 2], [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]);
+  assert.match(oppJoin, /ANY\(\$2::text\[\]\)/);
+  assert.doesNotMatch(oppJoin, /ANY\(\$3::text\[\]\)/);
+
+  const quoteParams: unknown[] = [CRM_YB_TENANT_ID];
+  const quoteJoinSql = quoteJoin(quote as never, opp as never, cust, matchers, quoteParams);
+  quoteParams.push(80);
+  const quoteLimitSlot = quoteParams.length;
+  assert.equal(quoteLimitSlot, 3);
+  assert.equal(quoteParams[quoteLimitSlot - 1], 80);
+  assert.equal(typeof quoteParams[quoteLimitSlot - 1], "number");
+  assert.deepEqual(quoteParams[quoteLimitSlot - 2], [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]);
+  assert.match(quoteJoinSql, /ANY\(\$2::text\[\]\)/);
+
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunities.ts"), "utf8");
+  const listOpp = src.slice(src.indexOf("export async function listCrmOpportunities"));
+  const listQuotes = src.slice(src.indexOf("export async function listCrmQuotes"));
+  assert.match(listOpp, /const joinSql = opportunityJoin\([\s\S]*params\.push\(limit\)[\s\S]*const limitSlot = params\.length[\s\S]*LIMIT \$\$\{limitSlot\}/);
+  assert.match(listQuotes, /const joinSql = quoteJoin\([\s\S]*params\.push\(limit\)[\s\S]*const limitSlot = params\.length[\s\S]*LIMIT \$\$\{limitSlot\}/);
+  assert.doesNotMatch(listOpp, /params\.push\(limit\)[\s\S]{0,180}opportunityJoin\(/);
+  assert.doesNotMatch(listQuotes, /params\.push\(limit\)[\s\S]{0,180}quoteJoin\(/);
+});
+
 test("opportunityJoin matches a yb-keyed customer to a UUID-keyed opportunity", function () {
   const matchers = requireNteTenantMatchers(CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG);
   assert.ok(matchers.indexOf(CRM_YB_COMPANY_TAG) >= 0);

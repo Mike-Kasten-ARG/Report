@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { isContactCreateParseError, parseContactCreate, splitContactName } from "./contactCreate";
 import { CRM_CONTACT_CREATED_EVENT_TYPE, shapeContact } from "./contacts";
@@ -289,6 +292,33 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
     { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: aliasParams }
   );
   assert.match(aliased, /TRIM\(t\."company_tag"::text\) = ANY\(\$1::text\[\]\)/);
+  const noContactTenant: unknown[] = [];
+  const skipped = wrapWithAccountName(
+    inner,
+    { nteCustomerId: "nte_customer_id" },
+    join,
+    "subquery",
+    undefined,
+    { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: noContactTenant }
+  );
+  assert.match(skipped, /TRIM\(c\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.doesNotMatch(skipped, /TRIM\(t\."(?:tenant_id|tenant|company_tag)"/);
+  assert.deepEqual(noContactTenant, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+});
+
+test("loadCrmContact and hygiene updates forward companyTag into the account join", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const src = readFileSync(join(here, "contacts.ts"), "utf8");
+  const load = src.slice(src.indexOf("export async function loadCrmContact"));
+  const hygiene = src.slice(src.indexOf("export async function updateCrmContactHygiene"));
+  const update = src.slice(src.indexOf("export async function updateCrmContact"));
+  assert.match(load, /companyTag: opts && opts\.companyTag/);
+  assert.match(hygiene, /companyTag: opts && opts\.companyTag/);
+  assert.match(update, /updateCrmContactHygiene\([\s\S]*companyTag: opts\.companyTag/);
+  assert.match(update, /loadCrmContact\([\s\S]*companyTag: opts\.companyTag/);
+  const api = readFileSync(join(here, "../../api/crm/contacts/[id]/route.ts"), "utf8");
+  assert.match(api, /loadCrmContact\([\s\S]*companyTag: gated\.companyTag/);
+  assert.match(api, /updateCrmContact\([\s\S]*companyTag: gated\.companyTag/);
 });
 
 test("contact primary line puts account name beside contact name", function () {
