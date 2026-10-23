@@ -140,6 +140,9 @@ test("quoteTruth production callers pass a gated session tenant, not null or emp
   const home = read("app/lib/crm/loadHomepage.ts");
   assert.match(home, /crmAccountsTenantId/);
   assert.match(home, /companyTag/);
+  assert.doesNotMatch(home, /from ["']\.\.\/\.\.\/\.\.\/auth["']/);
+  const homePage = read("app/crm/page.tsx");
+  assert.match(homePage, /companyTag:\s*ctx\.companyTag/);
   const ask = read("app/lib/crm/askTools.ts");
   assert.match(ask, /requireTenant\(ctx\)/);
   assert.match(ask, /tenantId:\s*gated\.tenantId/);

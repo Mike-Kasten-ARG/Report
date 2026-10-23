@@ -4,7 +4,6 @@
  * Skip nte_customer / nte_contacts COUNT — those stay lite on their own pages.
  */
 
-import { auth } from "../../../auth";
 import { type CrmBookScope } from "../auth/crmRoles";
 import { crmAccountsTenantId, resolveSessionCrmScope } from "./accountsAuth";
 import {
@@ -39,9 +38,7 @@ export async function loadCrmHomepage(opts?: {
   notes: CrmActivityNote[] | null;
 }> {
   const tenantId = opts && opts.tenantId ? String(opts.tenantId) : await crmAccountsTenantId();
-  const session = await auth();
-  const companyTag =
-    String((opts && opts.companyTag) || (session && session.user && session.user.tenantCompanyTag) || "").trim();
+  const companyTag = String((opts && opts.companyTag) || "").trim();
   const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
   const warnings: string[] = [];
   const settled = await Promise.allSettled([

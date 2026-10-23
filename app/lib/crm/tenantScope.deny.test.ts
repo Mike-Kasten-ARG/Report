@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   crmTenantMatchers,
@@ -9,20 +9,34 @@ import {
   resolveCrmTenantId,
 } from "./accountsModel";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
-import { crmApiAuthErrorMessage, PICK_ONE_COMPANY } from "./accountsAuth";
+import {
+  crmApiAuthErrorMessage,
+  crmExplicitTenantMatchesSession,
+  crmRequestTenantSelector,
+  PICK_ONE_COMPANY,
+  requireCrmAccountsApi,
+} from "./accountsAuth";
 import { crmAskPredictScope, crmAskRequireTenant } from "./askTools";
-import { PICK_ONE_TENANT } from "../tenantScopeConstants";
-import { TenantAuthError } from "../auth/sessionTenant";
+import { PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeConstants";
+import { setSessionAuthForTests, TenantAuthError } from "../auth/sessionTenant";
+import { runWithFindActiveTenantForTests } from "../auth/activeSessionTenant";
+import { setTenantScopeReadersForTests } from "../tenant-scope";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
 }
 
 const SUP_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const BF_ID = "22222222-2222-2222-2222-222222222222";
 const YB_SESSION = {
   tenantId: CRM_YB_TENANT_ID,
   tenantCompanyTag: "YB",
 };
+
+test.afterEach(function () {
+  setSessionAuthForTests(null);
+  setTenantScopeReadersForTests(null);
+});
 
 test("resolveCrmTenantId no longer falls back to the YB tenant", function () {
   assert.equal(resolveCrmTenantId(), null);
@@ -197,6 +211,117 @@ test("assignment and contact override writers persist session tenant UUID, not c
   assert.match(overrides, /const tenant = text\(opts\.tenantId\)/);
   assert.match(overrides, /INSERT INTO public\.crm_contact_overrides/);
   assert.doesNotMatch(overrides, /companyTag/);
+});
+
+test("CRM ?tenant= blank or garbage is 403, not 200 for the session tenant", async function () {
+  const blank = crmRequestTenantSelector(new Request("http://local.test/api/crm/quotes?tenant="));
+  assert.deepEqual(blank, { present: true, raw: "" });
+  const spaces = crmRequestTenantSelector(new Request("http://local.test/api/crm/quotes?tenant=%20"));
+  assert.deepEqual(spaces, { present: true, raw: "" });
+  const garbage = crmRequestTenantSelector(new Request("http://local.test/api/crm/quotes?tenant=not-a-tenant"));
+  assert.deepEqual(garbage, { present: true, raw: "not-a-tenant" });
+  const missing = crmRequestTenantSelector(new Request("http://local.test/api/crm/quotes"));
+  assert.deepEqual(missing, { present: false, raw: "" });
+  assert.equal(
+    crmExplicitTenantMatchesSession({ raw: "not-a-tenant", tenantId: BF_ID, companyTag: "bf" }),
+    false
+  );
+  assert.equal(crmExplicitTenantMatchesSession({ raw: "bf", tenantId: BF_ID, companyTag: "bf" }), true);
+  assert.equal(crmExplicitTenantMatchesSession({ raw: BF_ID, tenantId: BF_ID, companyTag: "bf" }), true);
+
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u-bf",
+        username: "pat",
+        isMaster: true,
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+        tenantName: "BF",
+        allowedTenantIds: [BF_ID],
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  await runWithFindActiveTenantForTests(
+    async function (id) {
+      return { id: id, name: "BF", slug: "bf", company_tag: "bf", active: true };
+    },
+    async function () {
+      const emptyParam = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes?tenant="));
+      assert.equal(emptyParam.ok, false);
+      if (!emptyParam.ok) {
+        assert.equal(emptyParam.response.status, 403);
+        const body = await emptyParam.response.json();
+        assert.equal(body.error, "Select a tenant");
+      }
+      const bad = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes?tenant=not-a-tenant"));
+      assert.equal(bad.ok, false);
+      if (!bad.ok) {
+        assert.equal(bad.response.status, 403);
+      }
+      const outside = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes?tenant=" + CRM_YB_TENANT_ID));
+      assert.equal(outside.ok, false);
+      if (!outside.ok) {
+        assert.equal(outside.response.status, 403);
+        const body = await outside.response.json();
+        assert.equal(body.error, TENANT_NOT_IN_MEMBERSHIPS);
+      }
+    }
+  );
+});
+
+test("CRM API empty session tenant is 403 with no YB fallback", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u-empty",
+        username: "pat",
+        isMaster: true,
+        tenantId: "",
+        tenantCompanyTag: "",
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  const gated = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes"));
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    const body = await gated.response.json();
+    assert.equal(body.error, "Select a tenant");
+    assert.notEqual(body.error, PICK_ONE_COMPANY);
+  }
+  assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "   " }), null);
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  assert.doesNotMatch(auth, /CRM_YB_TENANT_ID/);
+  assert.match(auth, /crmRequestTenantSelector/);
+});
+
+test("every /api/crm route passes the request into the CRM tenant gate", function () {
+  const root = join(process.cwd(), "app/api/crm");
+  const files: string[] = [];
+  function walk(dir: string) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (let i = 0; i < entries.length; i++) {
+      const full = join(dir, entries[i].name);
+      if (entries[i].isDirectory()) walk(full);
+      else if (entries[i].name === "route.ts") files.push(full);
+    }
+  }
+  walk(root);
+  assert.ok(files.length >= 20);
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(files[i], "utf8");
+    const gated =
+      /requireCrmAccountsApi\(\s*request/.test(src) ||
+      /requireCrmActivityApi\(\s*request/.test(src) ||
+      /requireCrmCoachingApi\(\s*request/.test(src) ||
+      /requireCrmManagerExceptionsApi\(\s*request/.test(src) ||
+      /export \{ GET, POST \} from/.test(src);
+    assert.equal(gated, true, files[i] + " must pass request into the CRM tenant gate");
+  }
 });
 
 test("listWarehouseQuotes denies empty tenantId before getCrmSql", function () {

@@ -4,7 +4,12 @@ import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from 
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
 import { getSessionTenant, requireProductSession, TenantAuthError } from "../auth/sessionTenant";
-import { PICK_ONE_TENANT } from "../tenantScopeConstants";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "../tenantScopeConstants";
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
 
@@ -79,6 +84,50 @@ export async function resolveCrmPageContext(): Promise<{
   return { tenantId: tenantId, companyTag: companyTag, scope: scope };
 }
 
+/** Present even when ?tenant= is blank — unlike requestedTenantFromRequest, which drops empties. */
+export function crmRequestTenantSelector(request?: Request): { present: boolean; raw: string } {
+  if (!request) return { present: false, raw: "" };
+  let search: URLSearchParams;
+  try {
+    search = new URL(request.url).searchParams;
+  } catch {
+    return { present: false, raw: "" };
+  }
+  let present = false;
+  let raw = "";
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    const key = TENANT_REQUEST_PARAM_KEYS[i];
+    if (!search.has(key)) continue;
+    present = true;
+    const values = search.getAll(key);
+    for (let j = 0; j < values.length; j++) {
+      const token = String(values[j] || "").trim();
+      if (token) {
+        raw = token;
+        break;
+      }
+    }
+    if (raw) break;
+  }
+  return { present: present, raw: raw };
+}
+
+export function crmExplicitTenantMatchesSession(opts: {
+  raw: string;
+  tenantId: string;
+  companyTag: string;
+}): boolean {
+  const raw = String(opts.raw || "").trim();
+  if (!raw) return false;
+  if (raw.toLowerCase() === ALL_TENANTS_SELECTION) return true;
+  const tenantId = String(opts.tenantId || "").trim();
+  const companyTag = String(opts.companyTag || "").trim();
+  if (raw === tenantId) return true;
+  if (companyTag && raw.toLowerCase() === companyTag.toLowerCase()) return true;
+  const resolved = resolveCrmTenantId({ tenantId: raw, tenantCompanyTag: raw });
+  return !!(resolved && resolved === tenantId);
+}
+
 export async function requireCrmAccountsApi(request?: Request): Promise<
   | {
       ok: true;
@@ -93,6 +142,10 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
 > {
   const gated = await requireProductSession("crm");
   if (!gated.ok) return gated;
+  const selector = crmRequestTenantSelector(request);
+  if (selector.present && !selector.raw) {
+    return { ok: false, response: denyCrmTenantResponse() };
+  }
   let sessionTenant;
   try {
     sessionTenant = await getSessionTenant(request);
@@ -110,6 +163,14 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
     return { ok: false, response: denyCrmTenantResponse() };
   }
   const companyTag = String(sessionTenant.tenantCompanyTag || "").trim();
+  if (
+    selector.present &&
+    selector.raw &&
+    selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION &&
+    !crmExplicitTenantMatchesSession({ raw: selector.raw, tenantId: tenantId, companyTag: companyTag })
+  ) {
+    return { ok: false, response: NextResponse.json({ error: TENANT_NOT_IN_MEMBERSHIPS }, { status: 403 }) };
+  }
   const scope = await resolveSessionCrmScope({
     isMaster: gated.isMaster,
     userId: gated.userId,
