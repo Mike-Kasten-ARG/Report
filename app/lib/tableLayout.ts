@@ -1,0 +1,69 @@
+export type TableColumnRole = "name" | "money" | "date" | "text";
+
+export function tableColumnRole(key: string, label: string): TableColumnRole {
+  const k = String(key || "").toLowerCase();
+  const text = String(label || "").toLowerCase().trim();
+  if (/date|due/.test(k) || text.indexOf("date") >= 0) return "date";
+  if (
+    /(amt|amount|revenue|mdse|price|cost|freight|balance|money)/.test(k) ||
+    /^(sales|gp|value|total|damage)$/.test(k) ||
+    /(leak|damage|amount|amt|sales|gp|value|total)$/.test(k) ||
+    /pct$/.test(k) ||
+    /\$|%$/.test(text)
+  ) {
+    return "money";
+  }
+  if (
+    /^(custnm|custname|customer|name|vendor|vendorname|description|shipto|shipname|salesman)$/.test(k) ||
+    text === "customer" ||
+    text === "name" ||
+    text === "vendor"
+  ) {
+    return "name";
+  }
+  return "text";
+}
+
+/** Minimum pixels so inventory (and other wide) headings/values do not collapse to ellipses. */
+export function tableColumnMinWidthPx(key: string, label: string): number {
+  const k = String(key || "").toLowerCase();
+  const text = String(label || "").toLowerCase();
+  if (k === "prod") return 128;
+  if (k === "warehouse" || k === "warehouses") return 112;
+  if (k === "unitcost") return 144;
+  if (k === "oh" || k === "value") return 136;
+  if (/demand|cover|inbound|outbound|committed|available|primary|overall|product line|demand rule/.test(k + " " + text)) {
+    return 140;
+  }
+  const role = tableColumnRole(key, label);
+  if (role === "name") return 176;
+  if (role === "money") return 120;
+  if (role === "date") return 104;
+  return 108;
+}
+
+export function inventoryStickyKeys(columnKeys: string[]): string[] {
+  const keys = columnKeys || [];
+  const sticky: string[] = [];
+  if (keys.indexOf("prod") >= 0) sticky.push("prod");
+  if (keys.indexOf("warehouse") >= 0) sticky.push("warehouse");
+  else if (keys.indexOf("warehouses") >= 0) sticky.push("warehouses");
+  return sticky;
+}
+
+export function stickyColumnOffsets(
+  visibleKeys: string[],
+  stickyKeys: string[],
+  minWidths: Record<string, number>
+): Record<string, number> {
+  const sticky = stickyKeys || [];
+  const out: Record<string, number> = {};
+  let left = 0;
+  for (let i = 0; i < visibleKeys.length; i++) {
+    const key = visibleKeys[i];
+    if (sticky.indexOf(key) < 0) continue;
+    out[key] = left;
+    left += minWidths[key] || 108;
+  }
+  return out;
+}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auditActorFromTenant, writeAuditEvent } from "../audit";
 import { demoPayload } from "../demo/session";
+import { formatWithUnit } from "../format/display";
 import { buildXlsxBuffer } from "../writeXlsx";
 import type { ExportFormat } from "./href";
 
@@ -11,6 +12,7 @@ export type ExportColumn = {
   key: string;
   label: string;
   format?: string;
+  uomKey?: string;
 };
 
 export type TableExportInput = {
@@ -44,17 +46,19 @@ export function csvEscape(value: string) {
   return value;
 }
 
-function cellText(value: any, format?: string) {
+function cellText(value: any, format?: string, unit?: unknown) {
   if (value == null || value === "") return "";
+  let text = "";
   if (format === "date") {
-    const text = String(value);
-    return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : text;
-  }
-  if (format === "money" || format === "number") {
+    const raw = String(value);
+    text = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
+  } else if (format === "money" || format === "number") {
     const n = Number(value);
-    if (Number.isFinite(n)) return String(n);
+    text = Number.isFinite(n) ? String(n) : String(value);
+  } else {
+    text = String(value);
   }
-  return String(value);
+  return formatWithUnit(text, unit);
 }
 
 export function buildCsvText(options: { columns: ExportColumn[]; rows: any[]; note?: string }) {
@@ -64,7 +68,7 @@ export function buildCsvText(options: { columns: ExportColumn[]; rows: any[]; no
     const row = options.rows[i];
     lines.push(
       options.columns
-        .map((col) => csvEscape(cellText(row[col.key], col.format)))
+        .map((col) => csvEscape(cellText(row[col.key], col.format, col.uomKey ? row[col.uomKey] : "")))
         .join(",")
     );
   }

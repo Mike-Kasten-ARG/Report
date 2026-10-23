@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { inventoryStickyKeys, stickyColumnOffsets, tableColumnMinWidthPx } from "./tableLayout";
+
+function read(rel: string) {
+  return readFileSync(path.join(process.cwd(), rel), "utf8");
+}
+
+test("inventory detail columns keep readable min widths and sticky product + warehouse", function () {
+  const keys = ["prod", "warehouse", "unitCost", "oh", "value", "demandRule"];
+  assert.deepEqual(inventoryStickyKeys(keys), ["prod", "warehouse"]);
+  assert.deepEqual(inventoryStickyKeys(["prod", "warehouses", "oh"]), ["prod", "warehouses"]);
+  assert.ok(tableColumnMinWidthPx("prod", "Product") >= 120);
+  assert.ok(tableColumnMinWidthPx("warehouse", "Warehouse") >= 100);
+  assert.ok(tableColumnMinWidthPx("unitCost", "Unit cost") >= 140);
+  assert.ok(tableColumnMinWidthPx("oh", "On hand") >= 120);
+  const widths: Record<string, number> = {};
+  for (let i = 0; i < keys.length; i++) widths[keys[i]] = tableColumnMinWidthPx(keys[i], keys[i]);
+  const offsets = stickyColumnOffsets(keys, ["prod", "warehouse"], widths);
+  assert.equal(offsets.prod, 0);
+  assert.equal(offsets.warehouse, widths.prod);
+});
+
+test("inventory raw table opts into horizontal scroll instead of table-fixed squeeze", function () {
+  const table = read("app/components/DataTable.tsx");
+  const raw = read("app/components/RawDataPage.tsx");
+  const drill = read("app/lib/loadInventoryDrilldown.ts");
+  assert.match(table, /scrollLayout/);
+  assert.match(table, /stickyKeys/);
+  assert.match(table, /tableColumnMinWidthPx/);
+  assert.match(table, /overflow-auto table-scroll/);
+  assert.match(raw, /inventoryStickyKeys/);
+  assert.match(raw, /scrollLayout=\{scrollLayout\}/);
+  assert.match(raw, /formatWithUnit/);
+  assert.match(drill, /uomKey: "pricingUom"/);
+  assert.match(drill, /uomKey: "stockUom"/);
+  assert.match(drill, /loadInventoryUomMap/);
+  assert.match(drill, /resolveDemoInventoryQuery/);
+  assert.match(drill, /displayFilterLabel/);
+  assert.match(table, /min-w-full/);
+  assert.equal(raw.indexOf("tenant-scope"), -1);
+  assert.equal(drill.indexOf("app/lib/tenant-scope"), -1);
+  assert.equal(drill.indexOf("/api/ops/backorders"), -1);
+  assert.equal(drill.indexOf("users.ts"), -1);
+});

@@ -162,6 +162,15 @@ export function formatCount(value: unknown, empty = "—") {
   return formatNumber(value, { digits: 0, empty: empty });
 }
 
+/** Append a pricing/stock unit so "$595.35 / M" reconciles with qty and stock value. */
+export function formatWithUnit(text: unknown, unit: unknown): string {
+  const t = String(text == null ? "" : text).trim();
+  const u = String(unit == null ? "" : unit).trim();
+  if (!t || t === "—" || !u) return t;
+  if (t.endsWith(" / " + u)) return t;
+  return t + " / " + u;
+}
+
 export function formatQty(value: unknown, empty = "—") {
   const n = toFiniteNumber(value);
   if (n == null) return empty;

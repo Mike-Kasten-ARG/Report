@@ -1,0 +1,139 @@
+import { getSql } from "./db";
+import { formatWithUnit } from "./format/display";
+
+export type InventoryUom = {
+  stockUom: string;
+  pricingUom: string;
+};
+
+const UOM_ALIAS: Record<string, string> = {
+  EA: "EA",
+  EACH: "EA",
+  E: "EA",
+  C: "C",
+  CWT: "C",
+  M: "M",
+  THOU: "M",
+  THOUSAND: "M",
+};
+
+export function normalizeUom(value: unknown): string {
+  const raw = String(value == null ? "" : value).trim().toUpperCase();
+  if (!raw) return "";
+  return UOM_ALIAS[raw] || raw;
+}
+
+export function pricingUnitFactor(uom: unknown): number | null {
+  const unit = normalizeUom(uom);
+  if (unit === "M") return 1000;
+  if (unit === "C") return 100;
+  if (unit === "EA") return 1;
+  return null;
+}
+
+/**
+ * When Inform omits PRICE.PER.UOM, recover M / C / EA from the inventory identity
+ * stock_value ≈ on_hand × unit_cost ÷ factor.
+ */
+export function inferPricingUom(oh: number, value: number, unitCost: number): string {
+  if (!(oh > 0) || !(unitCost > 0) || !Number.isFinite(value)) return "";
+  const candidates = [
+    { uom: "M", factor: 1000 },
+    { uom: "C", factor: 100 },
+    { uom: "EA", factor: 1 },
+  ];
+  let best = "";
+  let bestErr = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const expected = (oh * unitCost) / candidates[i].factor;
+    const err = Math.abs(value - expected);
+    if (err < bestErr) {
+      bestErr = err;
+      best = candidates[i].uom;
+    }
+  }
+  const tol = Math.max(0.02 * Math.abs(value), 0.51);
+  return bestErr <= tol ? best : "";
+}
+
+export function resolveInventoryUom(
+  source: { stockUom?: string; pricingUom?: string } | undefined,
+  numbers?: { oh?: number; value?: number; unitCost?: number }
+): InventoryUom {
+  const inferred = numbers
+    ? inferPricingUom(Number(numbers.oh || 0), Number(numbers.value || 0), Number(numbers.unitCost || 0))
+    : "";
+  const stockUom = normalizeUom(source && source.stockUom) || "EA";
+  const pricingUom = normalizeUom(source && source.pricingUom) || inferred || stockUom;
+  return { stockUom: stockUom, pricingUom: pricingUom };
+}
+
+export function applyUomRows(
+  map: Record<string, InventoryUom>,
+  rows: Array<{ prod?: string; stockUom?: string; pricingUom?: string }>
+): void {
+  for (let i = 0; i < rows.length; i++) {
+    const prod = String(rows[i].prod == null ? "" : rows[i].prod).trim();
+    if (!prod) continue;
+    const stockUom = normalizeUom(rows[i].stockUom);
+    const pricingUom = normalizeUom(rows[i].pricingUom);
+    const prev = map[prod] || { stockUom: "", pricingUom: "" };
+    map[prod] = {
+      stockUom: stockUom || prev.stockUom,
+      pricingUom: pricingUom || prev.pricingUom,
+    };
+  }
+}
+
+export function uomForProduct(
+  map: Record<string, InventoryUom>,
+  prod: string,
+  numbers?: { oh?: number; value?: number; unitCost?: number }
+): InventoryUom {
+  return resolveInventoryUom(map[prod], numbers);
+}
+
+export function formatInventoryMeasure(text: unknown, unit: unknown): string {
+  return formatWithUnit(text, unit);
+}
+
+export async function loadInventoryUomMap(companyTag?: string | null): Promise<Record<string, InventoryUom>> {
+  const sql = getSql();
+  const tag = companyTag == null ? null : String(companyTag);
+  const [quoteRows, soRows] = await Promise.all([
+    sql`
+      SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d.prod))
+        TRIM(d.prod) as prod,
+        NULLIF(TRIM(d.uom), '') as stock_uom,
+        NULLIF(TRIM(d.price_per_uom), '') as pricing_uom
+      FROM public.nte_quotes_d d
+      WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        AND NULLIF(TRIM(d.prod), '') IS NOT NULL
+      ORDER BY TRIM(d.tenant_id::text), TRIM(d.prod), d.loaded_at DESC NULLS LAST
+    `,
+    sql`
+      SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d."PROD"))
+        TRIM(d."PROD") as prod,
+        NULLIF(TRIM(d."UOM"), '') as stock_uom,
+        NULLIF(TRIM(d."PRICE.PER.UOM"), '') as pricing_uom
+      FROM public.nte_so_d d
+      WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
+      ORDER BY TRIM(d.tenant_id::text), TRIM(d."PROD"), d.loaded_at DESC NULLS LAST
+    `,
+  ]);
+  const map: Record<string, InventoryUom> = {};
+  applyUomRows(
+    map,
+    (quoteRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+      return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+    })
+  );
+  applyUomRows(
+    map,
+    (soRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+      return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+    })
+  );
+  return map;
+}
