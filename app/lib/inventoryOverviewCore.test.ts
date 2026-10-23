@@ -70,6 +70,25 @@ test("inventory and brief core SUMs DISTINCT ON latest nte_inventory_value row p
   assert.equal(brief.indexOf("COUNT(DISTINCT"), -1);
 });
 
+test("inventory overview SQL is read-only NTE and matches invoice headers to the same tenant", function () {
+  const files = ["app/lib/inventoryOverviewCore.ts", "app/lib/inventoryLib.ts"];
+  for (let f = 0; f < files.length; f++) {
+    const src = readRepo(files[f]);
+    assert.equal(src.indexOf("ALTER"), -1);
+    assert.equal(src.indexOf("UPDATE "), -1);
+    assert.equal(src.indexOf("INSERT "), -1);
+    assert.equal(src.indexOf("DELETE "), -1);
+    assert.equal(src.indexOf("CREATE INDEX"), -1);
+    assert.match(src, /TRIM\(h\.tenant_id::text\) = TRIM\(d\.tenant_id::text\)/);
+    assert.match(src, /TRIM\(v\.tenant_id::text\) = ANY\(\$\{tenantTags\}::text\[\]\)/);
+    assert.equal(src.indexOf("MAX(v.loaded_at) FROM"), -1);
+    assert.doesNotMatch(src, /loaded_at\s*=\s*\(/);
+  }
+  const slices = readRepo("app/lib/inventoryLib.ts");
+  assert.match(slices, /as tenant/);
+  assert.match(slices, /cellKey\(tenant, prod, warehouse\)/);
+});
+
 test("nte_inventory_value dedupe SQL never references a nonexistent id column", function () {
   assert.equal(/\bid\b/.test(INV_VALUE_DEDUP_SQL.distinctOn), false);
   assert.equal(/\bid\b/.test(INV_VALUE_DEDUP_SQL.orderBy), false);

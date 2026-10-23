@@ -127,6 +127,7 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
   const [stockRows, statusRows, weeklyRows] = await Promise.all([
     sql`
       SELECT
+        COALESCE(NULLIF(TRIM(v.tenant_id::text), ''), '') as tenant,
         COALESCE(NULLIF(TRIM(v.prod_num), ''), 'Unknown') as prod,
         COALESCE(NULLIF(LTRIM(TRIM(w.whse_raw), '0'), ''), '0') as warehouse,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) as oh,
@@ -159,6 +160,7 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
     `,
     sql`
       SELECT
+        COALESCE(NULLIF(TRIM(s.tenant_id::text), ''), '') as tenant,
         COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') as prod,
         CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -197,7 +199,7 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
         MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
         MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
-      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
@@ -213,12 +215,12 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
   const cellMap: Record<string, WarehouseCell> = {};
   const rankByProd: Record<string, string> = {};
 
-  function cellKey(prod: string, warehouse: string) {
-    return prod + "\t" + warehouse;
+  function cellKey(tenant: string, prod: string, warehouse: string) {
+    return tenant + "\t" + prod + "\t" + warehouse;
   }
 
-  function ensureCell(prod: string, warehouse: string) {
-    const key = cellKey(prod, warehouse);
+  function ensureCell(tenant: string, prod: string, warehouse: string) {
+    const key = cellKey(tenant, prod, warehouse);
     if (!cellMap[key]) {
       cellMap[key] = {
         prod: prod,
@@ -240,9 +242,10 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
 
   for (let i = 0; i < stockRows.length; i++) {
     const row = stockRows[i];
+    const tenant = text(row.tenant, "");
     const prod = text(row.prod, "Unknown");
     const warehouse = normalizeWarehouseKey(row.warehouse);
-    const cell = ensureCell(prod, warehouse);
+    const cell = ensureCell(tenant, prod, warehouse);
     const oh = num(row.oh);
     const value = num(row.stock_value);
     cell.oh = oh;
@@ -254,9 +257,10 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
 
   for (let i = 0; i < statusRows.length; i++) {
     const row = statusRows[i];
+    const tenant = text(row.tenant, "");
     const prod = text(row.prod, "Unknown");
     const warehouse = normalizeWarehouseKey(row.warehouse);
-    const cell = ensureCell(prod, warehouse);
+    const cell = ensureCell(tenant, prod, warehouse);
     if (!cell.oh) cell.oh = num(row.oh);
     cell.onPo = num(row.on_po);
     cell.inbound = num(row.inbound);
