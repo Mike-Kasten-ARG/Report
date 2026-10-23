@@ -26,6 +26,7 @@ import { useSelectedTenantId } from "../lib/useTenantScope";
 import { useSession } from "next-auth/react";
 import { COPY } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
+import AskMikeSendToMe from "./AskMikeSendToMe";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 import { PredictionCredibility } from "./PredictionCredibility";
@@ -188,6 +189,29 @@ export default function AskMike({
   const [messages, setMessages] = useState<Msg[]>([askWelcomeMsg(welcome)]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const onlyWelcome = messages.length === 1 && messages[0].role === "assistant";
+  const sendSurface = collectionsSurface ? "collections" : crmSurface ? "crm" : "bi";
+  let hasSendAnswer = false;
+  let seenSendUser = false;
+  for (let mi = 0; mi < messages.length; mi++) {
+    if (messages[mi].role === "user") seenSendUser = true;
+    else if (seenSendUser && messages[mi].role === "assistant" && !messages[mi].error) {
+      hasSendAnswer = true;
+      break;
+    }
+  }
+  const sendHistory = messages
+    .filter(function (m) {
+      return !!(m.content && (m.role === "user" || m.role === "assistant") && (m.tenantId || m.salesman));
+    })
+    .slice(-50)
+    .map(function (m) {
+      return {
+        role: m.role,
+        content: m.content,
+        tenantId: m.tenantId || "",
+        salesman: m.salesman || "",
+      };
+    });
   const predictOn = !hidePredict && mode === "predict";
   const voice = useAskMikeVoiceTalk({
     value: input,
@@ -501,6 +525,13 @@ export default function AskMike({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            <AskMikeSendToMe
+              surface={sendSurface}
+              tenantId={tenantId}
+              salesman={salesman}
+              history={sendHistory}
+              hasAnswer={hasSendAnswer}
+            />
             <button
               type="button"
               onClick={() => setSavedOpen(!savedOpen)}
