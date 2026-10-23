@@ -10,8 +10,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { crmTenantMatchers } from "./accountsModel";
-import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+import { crmTenantMatchers, resolveCrmTenantId } from "./accountsModel";
+import { CRM_YB_TENANT_ID } from "./accountsRoutes";
 import { getCrmFollowUp } from "./activitiesMvp";
 import { CRM_TODAY_TZ, crmLocalIsoDate, parseFollowUpAt } from "./activitiesMvpModel";
 import { isCrmAuditTenantUuid, type WriteCrmAuditEventInput } from "./auditModel";
@@ -171,7 +171,8 @@ function newId(): string {
 export function crmAuditTenantKey(tenantId: string): string {
   const resolved = text(tenantId);
   if (isCrmAuditTenantUuid(resolved)) return resolved;
-  if (resolved.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  const yb = resolveCrmTenantId({ tenantId: resolved, tenantCompanyTag: resolved });
+  if (yb === CRM_YB_TENANT_ID) return CRM_YB_TENANT_ID;
   const ns = Buffer.from(AUDIT_TENANT_NS.replace(/-/g, ""), "hex");
   const hash = createHash("sha1").update(ns).update(resolved).digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;

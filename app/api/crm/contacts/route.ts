@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { crmAccountsTenantId, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { isContactCreateParseError, parseContactCreate } from "../../../lib/crm/contactCreate";
 import {
   ContactHygieneWriteError,
@@ -26,7 +26,7 @@ function sourceErrorResponse(e: unknown, fallback: string) {
 
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const data = await loadCrmContacts({
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const body = await request.json().catch(function () {
       return null;
@@ -51,15 +51,9 @@ export async function POST(request: Request) {
     if (isContactCreateParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    let tenantId = "";
-    try {
-      tenantId = await crmAccountsTenantId();
-    } catch {
-      tenantId = "";
-    }
     const data = await createCrmContact({
       write: parsed,
-      tenantId: tenantId,
+      tenantId: gated.tenantId,
       actorId: gated.userId,
       actorLabel: gated.username,
     });

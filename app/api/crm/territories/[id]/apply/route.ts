@@ -17,7 +17,7 @@ export const runtime = "nodejs";
 
 export async function POST(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     if (!canManageCrmAssignments(gated.scope)) {
       return NextResponse.json({ error: "Managers and admins assign territories" }, { status: 403 });

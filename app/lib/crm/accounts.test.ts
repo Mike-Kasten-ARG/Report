@@ -9,6 +9,7 @@ import {
   applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  nteTenantMatchers,
   formatAccountLastTouch,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
@@ -52,17 +53,29 @@ test("Accounts routes use nteCustomerId and leave Contacts/360 contracts stable"
   assert.equal(searchQueryFromParams({ q: ["first", "second"] }), "first");
 });
 
-test("YB tenant UUID is the default CRM accounts scope", function () {
+test("YB tenant UUID resolves from the session tag or id — never as a silent default", function () {
   assert.equal(CRM_YB_TENANT_ID, "57baba9b-11f3-4fb2-af43-a0354a48421b");
-  assert.equal(resolveCrmTenantId(), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId(), null);
   assert.equal(resolveCrmTenantId({ tenantCompanyTag: "YB" }), CRM_YB_TENANT_ID);
   assert.equal(resolveCrmTenantId({ tenantId: "yb" }), CRM_YB_TENANT_ID);
   assert.equal(
     resolveCrmTenantId({ tenantId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa" }),
     "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
   );
-  assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, "yb"]);
+  assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID]);
+  assert.deepEqual(crmTenantMatchers(""), []);
+  assert.deepEqual(crmTenantMatchers("   "), []);
+  assert.deepEqual(crmTenantMatchers("yb"), []);
   assert.deepEqual(crmTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"), [
+    "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+  ]);
+  assert.deepEqual(nteTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, "yb"]);
+  assert.deepEqual(nteTenantMatchers(""), []);
+  assert.deepEqual(nteTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", "sup"), [
+    "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "sup",
+  ]);
+  assert.deepEqual(nteTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", "yb"), [
     "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
   ]);
 });

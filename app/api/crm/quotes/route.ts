@@ -17,7 +17,7 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
@@ -25,9 +25,13 @@ export async function GET(request: Request) {
     const owner = ownerFilterFromParams(searchParams);
     const opportunityId = String(searchParams.get("opportunityId") || searchParams.get("opportunity_id") || "").trim();
     const lite = parseLiteFlag(searchParams.get("lite"));
-    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     const listOpts = {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: q,
       status: status || null,
       opportunityId: opportunityId || null,
@@ -66,7 +70,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const body = await request.json().catch(function () {
       return null;
@@ -89,6 +93,7 @@ export async function POST(request: Request) {
     if (!parsed.nteCustomerId) parsed.nteCustomerId = parent.opportunity.nteCustomerId;
     const quote = await createCrmQuote({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       write: parsed,
       actorId: gated.userId,
       actorLabel: gated.username,

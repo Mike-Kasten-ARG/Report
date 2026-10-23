@@ -1,6 +1,6 @@
 import { polishCompanyName, polishPersonName, polishStatus } from "../format/quality";
 import { getCrmSql } from "./db";
-import { crmTenantMatchers, isCrmTenantUuid } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers } from "./accountsModel";
 import {
   buildOpportunityPipeline,
   filterOpportunitiesByAccountKeys,
@@ -418,7 +418,8 @@ function opportunityBookWhere(
 }
 
 function tenantWhere(col: string | null, matchers: string[], params: unknown[], alias?: string): string {
-  if (!col || !matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
+  if (!col) return "TRUE";
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -930,6 +931,7 @@ async function listQuotesForOpportunity(opts: {
 
 export async function listCrmQuotes(opts: {
   tenantId: string;
+  companyTag?: string | null;
   q?: string | null;
   opportunityId?: string | null;
   status?: string | null;
@@ -950,6 +952,7 @@ export async function listCrmQuotes(opts: {
   if (!textField(opts.opportunityId)) {
     const loaded = await listWarehouseQuotes({
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
       q: opts.q,
       status: opts.status,
       limit: opts.limit,
@@ -973,6 +976,7 @@ export async function listCrmQuotes(opts: {
       },
     };
   }
+  requireCrmTenantMatchers(opts.tenantId);
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);
@@ -1025,6 +1029,7 @@ export async function listCrmQuotes(opts: {
 
 export async function getCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   quoteId: string;
   scope?: CrmBookScope | null;
 }): Promise<{
@@ -1035,7 +1040,12 @@ export async function getCrmQuote(opts: {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
   if (!isCrmTenantUuid(quoteId)) {
-    const warehouse = await getWarehouseQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+    const warehouse = await getWarehouseQuote({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      quoteId: quoteId,
+      scope: opts.scope,
+    });
     if (warehouse) {
       if (!crmScopeAllowsCustomer(opts.scope, warehouse.custNum)) return null;
       return {
@@ -1053,6 +1063,7 @@ export async function getCrmQuote(opts: {
       };
     }
   }
+  requireCrmTenantMatchers(opts.tenantId);
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);
@@ -1297,6 +1308,7 @@ export async function createCrmOpportunity(opts: {
 
 export async function createCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   write: CrmQuoteWrite;
   actorId?: string | null;
   actorLabel?: string | null;
@@ -1379,13 +1391,18 @@ export async function createCrmQuote(opts: {
   );
   const id = rows.length ? textField(rows[0].id) : "";
   if (!id) throw new Error("Failed to create quote");
-  const created = await getCrmQuote({ tenantId: opts.tenantId, quoteId: id });
+  const created = await getCrmQuote({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    quoteId: id,
+  });
   if (!created) throw new Error("Created quote could not be loaded");
   return created.quote;
 }
 
 export async function updateCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   quoteId: string;
   patch: Partial<CrmQuoteWrite>;
   fields: string[];
@@ -1408,7 +1425,12 @@ export async function updateCrmQuote(opts: {
   if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
   if (has("nteCustomerId") && cols.nteCustomerId) pushAssign(setParts, params, cols.nteCustomerId, opts.patch.nteCustomerId || null);
   if (!setParts.length) {
-    const existing = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+    const existing = await getCrmQuote({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      quoteId: quoteId,
+      scope: opts.scope,
+    });
     return existing ? existing.quote : null;
   }
   params.push(quoteId);
@@ -1420,6 +1442,11 @@ export async function updateCrmQuote(opts: {
      WHERE ${where.join(" AND ")}`,
     params
   );
-  const updated = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+  const updated = await getCrmQuote({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    quoteId: quoteId,
+    scope: opts.scope,
+  });
   return updated ? updated.quote : null;
 }

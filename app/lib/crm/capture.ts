@@ -602,6 +602,7 @@ export async function tenantHasCapture(opts: { tenantId: string }): Promise<bool
     if (!cols.source) return false;
     const params: unknown[] = [];
     const matchers = crmTenantMatchers(opts.tenantId);
+    if (!matchers.length) return false;
     const placeholders: string[] = [];
     for (let i = 0; i < matchers.length; i++) {
       params.push(matchers[i]);

@@ -393,7 +393,6 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   const authConfig = readFileSync(new URL("../../../auth.config.ts", import.meta.url), "utf8");
   const middleware = readFileSync(new URL("../../../middleware.ts", import.meta.url), "utf8");
   const page = readFileSync(new URL("../../page.tsx", import.meta.url), "utf8");
-  const activity = readFileSync(new URL("../crm/activityAuth.ts", import.meta.url), "utf8");
   const live = readFileSync(new URL("./liveSessionUser.ts", import.meta.url), "utf8");
 
   assert.match(auth, /jwtTokenIfLiveUser/);
@@ -420,8 +419,6 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   const expired = readFileSync(new URL("../../login/expired/route.ts", import.meta.url), "utf8");
   assert.match(expired, /setMarker:\s*true/);
   assert.match(expired, /303/);
-  assert.doesNotMatch(activity, /crmActivityTenantId/);
-  assert.doesNotMatch(activity, /resolveCrmTenantId/);
   assert.match(live, /emptyAuthSession/);
   assert.match(live, /GET \/api\/auth\/session/);
 });

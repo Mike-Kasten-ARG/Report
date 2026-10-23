@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireMasterAdmin } from "../../../../../lib/auth/sessionTenant";
 import { requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
-import { CRM_YB_COMPANY_TAG } from "../../../../../lib/crm/accountsRoutes";
 import { loadCrmMeetingPrep } from "../../../../../lib/crm/meetingPrepLoad";
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
@@ -12,19 +10,20 @@ function firstParam(value: string | null): string {
   return String(value || "").trim();
 }
 
-/** Master-only 60-second meeting Brief. Fail-soft per source. Demo Mode overlays names. */
+/** Session-scoped 60-second meeting Brief. Fail-soft per source. Demo Mode overlays names. */
 export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const nteCustomerId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!nteCustomerId) {
       return NextResponse.json({ error: "nteCustomerId is required" }, { status: 400 });
     }
     const url = new URL(request.url);
-    const admin = await requireMasterAdmin();
-    const companyTag =
-      (admin.ok && admin.tenant && String(admin.tenant.tenantCompanyTag || "").trim()) || CRM_YB_COMPANY_TAG;
+    const companyTag = String(gated.companyTag || "").trim();
+    if (!companyTag) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+    }
     const loaded = await loadCrmMeetingPrep({
       request: request,
       tenantId: gated.tenantId,

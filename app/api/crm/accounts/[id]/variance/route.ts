@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireMasterAdmin } from "../../../../../lib/auth/sessionTenant";
 import { getCrmAccount } from "../../../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
-import { CRM_YB_COMPANY_TAG } from "../../../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../../../lib/crm/collectionsBridge";
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
@@ -21,7 +19,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const nteCustomerId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!nteCustomerId) {
@@ -29,6 +27,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     const account = await getCrmAccount({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       nteCustomerId: nteCustomerId,
       scope: gated.scope,
     });
@@ -42,9 +41,10 @@ export async function GET(request: Request, context: { params: { id: string } })
         { status: 400 }
       );
     }
-    const admin = await requireMasterAdmin();
-    const companyTag =
-      (admin.ok && admin.tenant && String(admin.tenant.tenantCompanyTag || "").trim()) || CRM_YB_COMPANY_TAG;
+    const companyTag = String(gated.companyTag || "").trim();
+    if (!companyTag) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+    }
     const data = await loadCustomerVariance({
       request: request,
       companyTag: companyTag,

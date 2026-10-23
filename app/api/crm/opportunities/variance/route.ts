@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { auth } from "../../../../../auth";
+import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import { CRM_YB_COMPANY_TAG } from "../../../../lib/crm/accountsRoutes";
 import { crmCollectionsCustomerId } from "../../../../lib/crm/collectionsBridge";
 import {
   CRM_OPP_VARIANCE_ID_LIMIT,
@@ -29,15 +28,16 @@ export const runtime = "nodejs";
  * Not Invoice Dash rollup.
  */
 
-function companyTagFromSession(user: { tenantCompanyTag?: string | null } | null | undefined) {
-  const tag = String((user && user.tenantCompanyTag) || "").trim();
-  return tag || CRM_YB_COMPANY_TAG;
-}
-
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
+    const scoped = await requireApiSessionTenant(request);
+    if (!scoped.ok) return scoped.response;
+    const companyTag = String(scoped.tenant.tenantCompanyTag || "").trim();
+    if (!companyTag) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+    }
 
     const { searchParams } = new URL(request.url);
     const requested = parseOpportunityVarianceIds(searchParams.get(CRM_OPP_VARIANCE_IDS_PARAM));
@@ -57,7 +57,12 @@ export async function GET(request: Request) {
 
     const accounts = await Promise.all(
       sliced.ids.map(function (id) {
-        return getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: id, scope: gated.scope }).catch(function () {
+        return getCrmAccount({
+          tenantId: gated.tenantId,
+          companyTag: gated.companyTag,
+          nteCustomerId: id,
+          scope: gated.scope,
+        }).catch(function () {
           return null;
         });
       })
@@ -87,11 +92,10 @@ export async function GET(request: Request) {
       }
     }
 
-    const session = await auth();
     const batch = informIds.length
       ? await loadCustomerVarianceSoftnessBatch({
           request: request,
-          companyTag: companyTagFromSession(session && session.user),
+          companyTag: companyTag,
           customers: informIds,
         })
       : {};

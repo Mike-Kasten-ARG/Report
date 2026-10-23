@@ -53,7 +53,7 @@ function todayListJson(rows: CrmTodayItem[]) {
 /** CRM #2 — follow-ups by America/New_York day: overdue / due today / upcoming. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const data = await listCrmTodayFollowUps({

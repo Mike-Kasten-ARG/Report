@@ -21,6 +21,7 @@ export type DashQuoteOrderPanel = {
 
 export async function loadDashQuoteOrderPanel(opts: {
   tenantId: string;
+  companyTag?: string | null;
   scope: CrmBookScope;
   owner?: string | null;
   lookupOwnerScope?: typeof scopeForOwnerFilter;
@@ -29,9 +30,13 @@ export async function loadDashQuoteOrderPanel(opts: {
   try {
     const lookup = opts.lookupOwnerScope || scopeForOwnerFilter;
     const summarize = opts.summarize || summarizeWarehouseQuotes;
-    const narrowed = await lookup(opts.scope, opts.owner, { tenantId: opts.tenantId });
+    const narrowed = await lookup(opts.scope, opts.owner, {
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+    });
     const summary = await summarize({
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
       scope: opts.owner ? narrowed.scope : opts.scope,
       owner: opts.owner,
       assignedNums: narrowed.assignedNums,

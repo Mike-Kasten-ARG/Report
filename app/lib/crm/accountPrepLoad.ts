@@ -49,20 +49,38 @@ function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
 
 export async function resolveCrmPrepAccount(opts: {
   tenantId: string;
+  companyTag?: string | null;
   accountId: string;
   demoMode?: boolean;
   scope?: CrmBookScope | null;
 }): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
-  const direct = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: key, scope: opts.scope });
+  const direct = await getCrmAccount({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    nteCustomerId: key,
+    scope: opts.scope,
+  });
   if (direct) return direct;
-  const listed = await listCrmAccounts({ tenantId: opts.tenantId, q: key, limit: 40, scope: opts.scope });
+  const listed = await listCrmAccounts({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    q: key,
+    limit: 40,
+    scope: opts.scope,
+  });
   const demoMode = opts.demoMode == null ? await sessionDemoEnabled() : !!opts.demoMode;
   const fromListed = pickResolvedCrmPrepAccount(listed, key, demoMode);
   if (fromListed) return fromListed;
   if (demoMode) {
-    const book = await listCrmAccounts({ tenantId: opts.tenantId, q: "", limit: 500, scope: opts.scope });
+    const book = await listCrmAccounts({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      q: "",
+      limit: 500,
+      scope: opts.scope,
+    });
     const fromOverlay = pickAccountByDemoOverlayName(book, key);
     if (fromOverlay) return fromOverlay;
   }
@@ -81,7 +99,12 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
   const accountId = String(opts.accountId || "").trim();
   if (!accountId) return { ok: false, error: "An account is required to prep a talk track." };
 
-  const account = await resolveCrmPrepAccount({ tenantId: opts.tenantId, accountId: accountId, scope: opts.scope });
+  const account = await resolveCrmPrepAccount({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    accountId: accountId,
+    scope: opts.scope,
+  });
   if (!account) return { ok: false, error: "Account not found" };
 
   const keys = crmAccountPrepMatchKeys(account, accountId);

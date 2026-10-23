@@ -75,6 +75,7 @@ export type PredictContext = {
   tenantScope?: { tenantTags?: string[] | null } | null;
   tenantTags?: string[] | null;
   tenantId?: string | null;
+  tenantIds?: string[] | null;
   year: string;
   month: string;
   salesman: string;
