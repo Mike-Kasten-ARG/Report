@@ -19,7 +19,7 @@ test("purchasing drill-through header drops GP and merchandise amount", function
 
 test("sales drill-through header still uses merchandise amount and GP", function () {
   const page = read("app/components/RawDataPage.tsx");
-  assert.match(page, /Merchandise Amount/);
+  assert.match(page, /Merchandise amount/);
   assert.match(page, /gpLabel \|\| ["']GP \$["']/);
 });
 
