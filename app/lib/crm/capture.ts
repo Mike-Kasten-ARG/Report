@@ -5,7 +5,7 @@
  */
 
 import { listCrmAccounts } from "./accounts";
-import { crmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, requireNteTenantMatchers } from "./accountsModel";
 import {
   CRM_CAPTURE_TABLE,
   CRM_MAILBOX_TABLE,
@@ -29,7 +29,7 @@ import { openSecret, refreshCaptureToken, sealSecret, type CaptureTokenSet } fro
 import { getCrmSql } from "./db";
 import { listCrmOpportunities } from "./opportunities";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
-import type { CrmBookScope } from "../auth/crmRoles";
+import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
 type ActivityColumns = {
   id: string;
@@ -367,47 +367,102 @@ export async function liveAccessToken(row: ConnectionRow): Promise<string> {
   return tokens.accessToken;
 }
 
-async function lookupContactsByEmails(
+function captureCustomerBookWhere(
+  cols: { inform: string | null; account: string | null },
+  scope: CrmBookScope | null | undefined,
+  params: unknown[]
+): string {
+  if (crmScopeSeesAll(scope)) return "";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  const fields: string[] = [];
+  if (cols.inform) fields.push(cols.inform);
+  if (cols.account && cols.account !== cols.inform) fields.push(cols.account);
+  if (!fields.length) return "FALSE";
+  params.push(nums.join("\u001f"));
+  const inList =
+    "(SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
+    params.length +
+    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)";
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push("LOWER(TRIM(COALESCE(cust." + ident(fields[i]) + "::text, ''))) IN " + inList);
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
+export async function lookupContactsByEmails(
   emails: string[],
-  tenantId?: string | null
+  tenantId?: string | null,
+  scope?: CrmBookScope | null
 ): Promise<CrmCaptureContactHint[]> {
   if (!emails.length) return [];
-  const tenant = text(tenantId);
-  if (!tenant) return [];
+  const tenantTags = requireNteTenantMatchers(tenantId || "");
+  if (!crmScopeSeesAll(scope)) {
+    const nums = scope && scope.customerNums ? scope.customerNums : [];
+    if (!nums.length) return [];
+  }
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
     const sql = getCrmSql();
     const colRows = await queryRows(
       sql,
-      `SELECT column_name
+      `SELECT table_name, column_name
        FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'nte_contacts'`
+       WHERE table_schema = 'public' AND table_name IN ('nte_contacts', 'nte_customer')`
     );
-    const available = new Set<string>();
+    const contactCols = new Set<string>();
+    const customerCols = new Set<string>();
     for (let i = 0; i < colRows.length; i++) {
+      const table = text(colRows[i].table_name).toLowerCase();
       const name = text(colRows[i].column_name).toLowerCase();
-      if (name) available.add(name);
+      if (!name) continue;
+      if (table === "nte_contacts") contactCols.add(name);
+      if (table === "nte_customer") customerCols.add(name);
     }
-    const emailCol = pickColumn(available, ["email", "email_address", "emailaddress", "mail"]);
-    const customerCol = pickColumn(available, ["nte_customer_id", "customer_id", "account_id", "cust_num"]);
-    const idCol = pickColumn(available, ["id", "contact_id", "nte_contact_id"]);
-    const tenantCol = pickColumn(available, ["tenant_id", "tenant"]);
-    if (!emailCol || !tenantCol) return [];
+    const emailCol = pickColumn(contactCols, ["email", "email_address", "emailaddress", "mail"]);
+    const customerCol = pickColumn(contactCols, ["nte_customer_id", "customer_id", "account_id", "cust_num"]);
+    const idCol = pickColumn(contactCols, ["id", "contact_id", "nte_contact_id"]);
+    const tenantCol = pickColumn(contactCols, ["tenant_id", "tenant"]);
+    if (!emailCol) return [];
+    if (!tenantCol) {
+      console.warn("[crm-capture] nte_contacts tenant column missing; contact email lookup fail-closed");
+      return [];
+    }
+    const custIdCol = pickColumn(customerCols, ["id", "nte_customer_id", "customer_id"]);
+    const custTenantCol = pickColumn(customerCols, ["tenant_id", "tenant"]);
+    const custInformCol = pickColumn(customerCols, ["cust_num", "inform_customer_id"]);
+    const custAcctCol = pickColumn(customerCols, ["account_number", "acct_num"]);
+    if (customerCol && !custTenantCol) {
+      console.warn("[crm-capture] nte_customer tenant column missing; contact account join fail-closed");
+    }
+    const joinCustomer = !!(customerCol && custIdCol && custTenantCol);
+    if (!crmScopeSeesAll(scope) && !joinCustomer) return [];
     const params: unknown[] = [];
     const placeholders: string[] = [];
     for (let i = 0; i < emails.length; i++) {
       params.push(emails[i]);
       placeholders.push("$" + params.length);
     }
-    params.push(tenant);
-    const tenantPlaceholder = "$" + params.length;
+    params.push(tenantTags);
+    const tenantTagsPlaceholder = "$" + params.length;
+    const bookSql = joinCustomer
+      ? captureCustomerBookWhere({ inform: custInformCol, account: custAcctCol }, scope, params)
+      : "";
+    const customerIdSql = joinCustomer ? "cust." + ident(custIdCol) + "::text" : "NULL";
+    const joinSql = joinCustomer
+      ? ` LEFT JOIN public.nte_customer cust
+            ON TRIM(cust.${ident(custIdCol)}::text) = TRIM(c.${ident(customerCol)}::text)
+           AND TRIM(cust.${ident(custTenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])`
+      : "";
+    const bookClause = bookSql ? "\n         AND " + bookSql : "";
     const rows = await queryRows(
       sql,
-      `SELECT ${idCol ? ident(idCol) + "::text" : "NULL"} AS id,
-              LOWER(TRIM(${ident(emailCol)}::text)) AS email,
-              ${customerCol ? ident(customerCol) + "::text" : "NULL"} AS nte_customer_id
-       FROM public.nte_contacts
-       WHERE LOWER(TRIM(${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
-         AND TRIM(${ident(tenantCol)}::text) = ${tenantPlaceholder}
+      `SELECT ${idCol ? "c." + ident(idCol) + "::text" : "NULL"} AS id,
+              LOWER(TRIM(c.${ident(emailCol)}::text)) AS email,
+              ${customerIdSql} AS nte_customer_id
+       FROM public.nte_contacts c${joinSql}
+       WHERE LOWER(TRIM(c.${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
+         AND TRIM(c.${ident(tenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])${bookClause}
        LIMIT 200`,
       params
     );
@@ -476,9 +531,11 @@ export async function ingestCapturedItems(opts: {
     for (let j = 0; j < found.length; j++) emails.push(found[j]);
   }
   const directory = await loadCaptureDirectory({ tenantId: opts.tenantId, scope: opts.scope });
-  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails), opts.tenantId).catch(function () {
-    return [] as CrmCaptureContactHint[];
-  });
+  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails), opts.tenantId, opts.scope).catch(
+    function () {
+      return [] as CrmCaptureContactHint[];
+    }
+  );
   return wrapActivities(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
