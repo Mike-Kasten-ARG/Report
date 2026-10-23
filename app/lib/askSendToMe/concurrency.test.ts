@@ -281,7 +281,14 @@ test(
     const sql = neon(liveUrl) as any;
     setAskSendSqlForTests(sql);
     resetAskSendLogProbeForTests();
-    const chunks = schemaSql.split(";").map(function (part) {
+    const withoutComments = schemaSql
+      .split("\n")
+      .map(function (line) {
+        const idx = line.indexOf("--");
+        return idx >= 0 ? line.slice(0, idx) : line;
+      })
+      .join("\n");
+    const chunks = withoutComments.split(";").map(function (part) {
       return part.trim();
     }).filter(Boolean);
     for (let i = 0; i < chunks.length; i++) {

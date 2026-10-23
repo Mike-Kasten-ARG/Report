@@ -1,6 +1,6 @@
 -- Ask Mike Send-to-me log. Additive only. Never ALTER warehouse extracts.
 -- Apply as the database owner (neondb_owner). There is no migration runner.
--- The app role (authenticator) must not CREATE TABLE; GRANT SELECT, INSERT, UPDATE only.
+-- The app role (authenticator) must not CREATE TABLE. GRANT SELECT, INSERT, UPDATE only.
 -- Stores a hash of the recipient, never the plaintext address. Does not store the transcript.
 
 CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
