@@ -20,6 +20,7 @@ import {
   PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
   parsePlColumnLayout,
+  shouldShowMissingPriorBanner,
   statementColumnDrills,
   statementColumnsFor,
   statementColumnValue,
@@ -289,7 +290,11 @@ export default function GlStatementView({
           {data.budget.missingBudgetBanner}
         </div>
       ) : null}
-      {colLayout === "trailing" && data.missingPriorBanner ? (
+      {shouldShowMissingPriorBanner({
+        kind: kind,
+        columnLayout: colLayout,
+        banner: data.missingPriorBanner,
+      }) ? (
         <div
           data-testid="gl-statement-missing-prior"
           role="status"
