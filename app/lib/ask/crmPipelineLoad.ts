@@ -71,13 +71,13 @@ const LOCKED_EMPTY_BOOK: CrmBookScope = { role: "salesperson", salesmanKeys: [],
 
 function sessionHasCrmProduct(input: AskCrmPipelineLoadInput) {
   const session = input.sessionTenant;
-  if (!session && input.isMaster == null) return true;
+  if (!session) return !!input.isMaster && canAccessProduct({ isMaster: true }, "crm");
   return canAccessProduct(
     {
       isMaster: !!(session && session.isMaster) || !!input.isMaster,
       forceDemo: !!(session && session.forceDemo),
       username: session && session.username ? String(session.username) : "",
-      allowedProducts: session ? session.allowedProducts : null,
+      allowedProducts: session.allowedProducts,
     },
     "crm"
   );

@@ -41,10 +41,6 @@ export type AskCrmPipelineBook = {
 const COLLECTIONS_FOLLOW_UP =
   /collections|promise[- ]to[- ]pay|\bptp\b|aging bucket|past[- ]due|collection letter|collector ownership|chase today|calendar follow/;
 
-/** BI / ops / quotes — not the CRM Manager Dashboard book. */
-const NOT_CRM_PIPELINE_CONTEXT =
-  /\bsales\b|margin|\bgp\b|gross profit|\bar\b|\borders?\b|invoice|quotes?|upsell|up-?sell/;
-
 const CRM_PIPELINE_TERM = /\bpipeline\b|opportunit|\bdeals?\b|\bcrm\b/;
 
 function normQuestion(question: string) {
@@ -57,38 +53,48 @@ export function isCollectionsFollowUpQuestion(question: string) {
   return COLLECTIONS_FOLLOW_UP.test(normQuestion(question));
 }
 
+function isNotCrmPipelineContext(q: string) {
+  if (/upsell|up-?sell/.test(q)) return true;
+  if (/deal of the day/.test(q)) return true;
+  if (/production stage/.test(q)) return true;
+  if (/\binvoices?\b/.test(q)) return true;
+  if (/\bar\b/.test(q)) return true;
+  if (/backorders?|order backlog|open orders?|purchase[- ]orders?|open order pipeline|purchase[- ]order pipeline/.test(q)) {
+    return true;
+  }
+  if (/margin pipeline|\bmargin\b by|\bgp\b|gross profit/.test(q)) return true;
+  if (/\bsales\b/.test(q) && !/\bpipeline\b/.test(q)) return true;
+  if (/quotes?/.test(q)) {
+    const quoteStage = /quote stage/.test(q) && CRM_PIPELINE_TERM.test(q);
+    if (!quoteStage) return true;
+  }
+  return false;
+}
+
 export function crmPipelineIntent(question: string): CrmPipelineIntent | null {
   const q = normQuestion(question);
   if (!q) return null;
   if (isCollectionsFollowUpQuestion(q)) return null;
-  if (NOT_CRM_PIPELINE_CONTEXT.test(q)) return null;
+  if (isNotCrmPipelineContext(q)) return null;
   if (!CRM_PIPELINE_TERM.test(q)) return null;
 
-  const followUp = /overdue follow-?ups?|follow-?ups? overdue|which follow-?ups? are overdue/.test(q);
-  const pipeline =
-    /open pipeline|weighted pipeline|open opportunit|open-?opps?|pipeline by|top (?:open )?(?:deals?|opportunit)|what(?:'s| is) (?:my |our |the )?(?:open )?pipeline/.test(
+  const followUp =
+    /overdue follow-?ups?|follow-?ups? overdue|which follow-?ups? are overdue|overdue for follow-?up|follow-?up\S* are overdue|overdue.*follow-?up|follow-?up.*overdue/.test(
       q
-    ) ||
-    (/\bpipeline\b/.test(q) && /open|weighted|owner|stage|aging|follow-?up|deal/.test(q));
-  const topDeals = /top (?:open )?(?:deals?|opportunit)/.test(q);
+    );
   const byOwner = /by owner|by rep|breakdown by owner|pipeline by owner/.test(q);
-  const byStage = /by stage|breakdown by stage|pipeline by stage/.test(q);
+  const byStage = /by stage|breakdown by stage|pipeline by stage|in quote stage|quote stage/.test(q);
+  const topDeals =
+    /top\s+(?:\d+\s+)?(?:open\s+)?(?:deals?|opportunit)|biggest (?:open )?deals?|largest (?:open )?deals?/.test(q);
   const weighted = /weighted pipeline|weighted \$/.test(q);
-  const openOnly = /open pipeline|open opportunit|open \$|open dollars|what(?:'s| is) (?:my |our )?(?:open )?pipeline/.test(
-    q
-  );
 
-  if (!pipeline && !followUp && !topDeals) return null;
   if (followUp && !byOwner && !byStage) return "overdue_followups";
   if (topDeals && !byOwner && !byStage && !followUp && !weighted) return "top_deals";
   if (byOwner && !byStage && !followUp) return "by_owner";
   if (byStage && !byOwner && !followUp) return "by_stage";
-  if (weighted && !openOnly && !byOwner && !byStage && !followUp && !topDeals) return "weighted";
-  if (followUp || (byOwner && byStage) || (openOnly && (byOwner || byStage || followUp))) {
-    if (followUp || byOwner || byStage) return "full";
-  }
-  if (openOnly || pipeline) return "open";
-  return "full";
+  if (weighted && !byOwner && !byStage && !followUp && !topDeals) return "weighted";
+  if (followUp || (byOwner && byStage)) return "full";
+  return "open";
 }
 
 export function isAskCrmPipelineQuestion(question: string) {

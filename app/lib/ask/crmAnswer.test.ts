@@ -171,18 +171,29 @@ afterEach(function () {
 });
 
 test("pipeline intents route to CRM dash data instead of the sales fallback", function () {
-  const questions = [
-    "What is my open pipeline?",
-    "What is our weighted pipeline?",
-    "Break down the pipeline by owner",
-    "Pipeline breakdown by stage",
-    "Which overdue follow-ups are on my pipeline?",
-    "What are the top deals on the open pipeline?",
-    "What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?",
+  const questions: Array<[string, ReturnType<typeof crmPipelineIntent>]> = [
+    ["What is my open pipeline?", "open"],
+    ["What's my sales pipeline?", "open"],
+    ["How big is the pipeline?", "open"],
+    ["What's in the CRM pipeline for CPG?", "open"],
+    ["What is our weighted pipeline?", "weighted"],
+    ["Break down the pipeline by owner", "by_owner"],
+    ["Deals by owner", "by_owner"],
+    ["Pipeline breakdown by stage", "by_stage"],
+    ["Show my opportunities by stage", "by_stage"],
+    ["What deals are in Quote stage?", "by_stage"],
+    ["Which overdue follow-ups are on my pipeline?", "overdue_followups"],
+    ["Which opportunities are overdue for follow-up?", "overdue_followups"],
+    ["What are the top deals on the open pipeline?", "top_deals"],
+    ["Biggest deals this quarter", "top_deals"],
+    ["Top 5 opportunities", "top_deals"],
+    ["What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?", "weighted"],
   ];
   for (let i = 0; i < questions.length; i++) {
-    const q = questions[i];
+    const q = questions[i][0];
+    const intent = questions[i][1];
     assert.equal(isAskCrmPipelineQuestion(q), true, q);
+    assert.equal(crmPipelineIntent(q), intent, q);
     const tools = suggestAskTools(q);
     assert.ok(tools.indexOf("get_crm_open_opps_dash") >= 0, q + " → " + tools.join(","));
     assert.equal(tools.indexOf("get_executive_overview"), -1, q);
@@ -200,6 +211,16 @@ test("pipeline intents route to CRM dash data instead of the sales fallback", fu
     "What's in the open order pipeline?",
     "What is the pipeline of open quotes?",
     "Who are the top opportunities to upsell?",
+    "What are sales by customer?",
+    "AR over 90",
+    "backorders by rep",
+    "order backlog",
+    "open quotes by customer",
+    "margin pipeline",
+    "purchase-order pipeline",
+    "deal of the day pricing",
+    "revenue by production stage",
+    "account owner",
   ];
   for (let i = 0; i < notCrm.length; i++) {
     const q = notCrm[i];
@@ -208,12 +229,6 @@ test("pipeline intents route to CRM dash data instead of the sales fallback", fu
     const tools = suggestAskTools(q);
     assert.equal(tools.indexOf("get_crm_open_opps_dash"), -1, q + " → " + tools.join(","));
   }
-  assert.equal(crmPipelineIntent("What is my open pipeline?"), "open");
-  assert.equal(crmPipelineIntent("What is our weighted pipeline?"), "weighted");
-  assert.equal(crmPipelineIntent("Break down the pipeline by owner"), "by_owner");
-  assert.equal(crmPipelineIntent("Pipeline breakdown by stage"), "by_stage");
-  assert.equal(crmPipelineIntent("Which overdue follow-ups are on my pipeline?"), "overdue_followups");
-  assert.equal(crmPipelineIntent("What are the top deals on the open pipeline?"), "top_deals");
 });
 
 test("admin / rep-locked / All answers use the same figures as the dashboard API load", async function () {
@@ -252,6 +267,7 @@ test("admin / rep-locked / All answers use the same figures as the dashboard API
     tenantId: CPG.id,
     companyTag: "cpg",
     crmScope: ADMIN,
+    isMaster: true,
     now: NOW,
     loaders: {},
   });
@@ -270,6 +286,7 @@ test("admin / rep-locked / All answers use the same figures as the dashboard API
     tenantId: CPG.id,
     companyTag: "cpg",
     crmScope: REP,
+    sessionTenant: sessionUser({ allowedProducts: ["bi", "crm"] }),
     now: NOW,
   });
   assert.equal(repLoaded.ok, true);
@@ -363,6 +380,7 @@ test("CRM-off tenants are excluded with a note and never leak deals", async func
   });
   const loaded = await loadAskCrmPipeline({
     tenantScope: scope("combined", ["cpg", "bf"]),
+    isMaster: true,
     now: NOW,
   });
   assert.equal(loaded.ok, true);
@@ -413,6 +431,17 @@ test("Ask requires the same per-user CRM product as /dash", async function () {
   assert.equal(denied.ok, false);
   if (denied.ok) return;
   assert.match(denied.error, /CRM is not available/);
+  assert.equal(seen.length, 0);
+
+  const noSession = await loadAskCrmPipeline({
+    tenantScope: scope("single", ["cpg"]),
+    tenantId: CPG.id,
+    companyTag: "cpg",
+    now: NOW,
+  });
+  assert.equal(noSession.ok, false);
+  if (noSession.ok) return;
+  assert.match(noSession.error, /CRM is not available/);
   assert.equal(seen.length, 0);
 
   const allowed = await loadAskCrmPipeline({
@@ -539,6 +568,10 @@ test("shared dash loader is what the dashboard API and CRM ask tool call", funct
   const load = readFileSync(join(root, "app/lib/ask/crmPipelineLoad.ts"), "utf8");
   assert.match(load, /canAccessProduct/);
   assert.match(load, /resolveCrmTenantId/);
+  assert.match(load, /if \(!session\) return !!input\.isMaster && canAccessProduct/);
+  const askRoute = readFileSync(join(root, "app/api/ask/route.ts"), "utf8");
+  assert.match(askRoute, /sessionTenant: gated\.tenant/);
+  assert.match(askRoute, /isMaster: gated\.tenant \? gated\.tenant\.isMaster : false/);
   assert.match(evalSrc, /isAskCrmPipelineQuestion/);
   assert.match(evalSrc, /get_crm_open_opps_dash/);
 });
