@@ -37,6 +37,7 @@ import { loadProductLine360 } from "./mikes360/productLine360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
+import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
@@ -187,6 +188,12 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
+export function askProductParam(ctx: AskContext): string | undefined {
+  const raw = String(ctx.product || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return undefined;
+  return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, raw);
+}
+
 export function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
   if (scope && scope.mode === "combined") {
@@ -287,7 +294,7 @@ function argText(args: Record<string, unknown>, key: string) {
   return text && text !== "all" ? text : "";
 }
 
-function askSearchParams(
+export function askSearchParams(
   ctx: AskContext,
   extra?: Record<string, string | undefined>,
   opts?: { omitSalesman?: boolean }
@@ -310,6 +317,8 @@ function askSearchParams(
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
   if (ctx.priceGroup && ctx.priceGroup !== "all") params.set("priceGroup", ctx.priceGroup);
+  const product = askProductParam(ctx);
+  if (product) params.set("product", product);
   if (extra) {
     const keys = Object.keys(extra);
     for (let i = 0; i < keys.length; i++) {
@@ -346,10 +355,26 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
       branch: ctx.branch,
       productLine: ctx.productLine,
       priceGroup: ctx.priceGroup,
+      product: askProductParam(ctx),
       tenant: askTenantParam(ctx),
     },
     extra
   );
+}
+
+export function askDashHref(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  return href(ctx, path, extra);
+}
+
+const PRODUCT_ARG = {
+  type: "string",
+  description: "Optional product/SKU; uses the page-selected product when omitted",
+};
+
+function askProductExtra(ctx: AskContext, extra?: Record<string, string | undefined>) {
+  const product = askProductParam(ctx);
+  if (!product) return extra;
+  return Object.assign({}, extra || {}, { product: product });
 }
 
 function visibleHref(
@@ -1063,9 +1088,13 @@ const ASK_TOOLS: AskToolDef[] = [
           sources: data.sources && data.sources.length ? data.sources : [source("Product 360", selectedHref, "assembled tenant dashes")],
           nextSteps: withDefaultSteps(
             (data.mikeBrief && data.mikeBrief.actions
-              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
-                  return step(row.label, row.href);
-                })
+              ? data.mikeBrief.actions
+                  .filter(function (row: { label: string; href: string }) {
+                    return String(row && row.href ? row.href : "").trim();
+                  })
+                  .map(function (row: { label: string; href: string }) {
+                    return step(row.label, row.href);
+                  })
               : []) as AskNextStep[],
             [
               step("Open Product 360", selectedHref),
@@ -1265,12 +1294,13 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "Return $ / qty / GP, percent of sales, and top return customers and products for the window.",
     parameters: schema({
       customer: { type: "string", description: "Optional customer number or name" },
+      product: PRODUCT_ARG,
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
         const customer = scopedCustomer(scoped, args);
-        const extra = customer ? { customer: customer } : undefined;
+        const extra = askProductExtra(scoped, customer ? { customer: customer } : undefined);
         const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope), {
           companyTag: scoped.companyTag,
         });
@@ -1374,11 +1404,12 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "Open sales-order $ / count / GP and quote $ / conversion / expired share.",
     parameters: schema({
       customer: { type: "string", description: "Optional customer number or name" },
+      product: PRODUCT_ARG,
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
-      const extra = customer ? { customer: customer } : undefined;
+      const extra = askProductExtra(scoped, customer ? { customer: customer } : undefined);
       const [orders, quotes] = await Promise.all([
         callGet(getOpenOrders, scoped, "/api/open-orders", extra),
         callGet(getQuotes, scoped, "/api/quotes", extra),
@@ -1499,10 +1530,13 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_invoice_margin",
     description: "Invoice Margin Report: YTD/MTD GP$, GP%, top/bottom customers and products, and the largest margin drops vs last year.",
-    parameters: schema(),
+    parameters: schema({
+      product: PRODUCT_ARG,
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin");
+      const extra = askProductExtra(scoped);
+      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin", extra);
       if (!result.ok) return result;
       const d = result.data || {};
       const drops = firstN(d.needsAttention, 8).map(function (row: any) {
@@ -1529,9 +1563,9 @@ const ASK_TOOLS: AskToolDef[] = [
           bottomProducts: firstN(d.bottomProducts, 5),
           largestDrops: drops,
         },
-        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin"), "YTD/MTD GP$ and GP%")],
+        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin", extra), "YTD/MTD GP$ and GP%")],
         nextSteps: [
-          step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Open Margin Report", href(scoped, "/invoice-dash/margin", extra)),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
@@ -1702,11 +1736,14 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_inventory_shorts",
     description: "Inventory shorts: at-risk SKU count, short $, zero-on-hand with demand, and the worst short products.",
-    parameters: schema(),
+    parameters: schema({
+      product: PRODUCT_ARG,
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
+      const extra = askProductExtra(scoped);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), {
+        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking", extra)), {
           companyTag: scoped.companyTag,
         });
         const bundle = await loadInventoryBundle(scoped.companyTag);
@@ -1721,10 +1758,10 @@ const ASK_TOOLS: AskToolDef[] = [
             }),
             zeroOh: firstN(data.zeroOh, 6),
           },
-          sources: [source("Inventory Shorts", href(scoped, "/inventory-dash/shorts"), "short $ / at-risk SKUs")],
+          sources: [source("Inventory Shorts", href(scoped, "/inventory-dash/shorts", extra), "short $ / at-risk SKUs")],
           nextSteps: [
-            step("Work inventory shorts", href(scoped, "/inventory-dash/shorts")),
-            step("Inventory value", href(scoped, "/inventory-dash/value")),
+            step("Work inventory shorts", href(scoped, "/inventory-dash/shorts", extra)),
+            step("Inventory value", href(scoped, "/inventory-dash/value", extra)),
           ],
         };
       } catch (e: any) {
@@ -1736,11 +1773,14 @@ const ASK_TOOLS: AskToolDef[] = [
     name: "get_inventory_gmroi",
     description:
       "Inventory GMROI and turns at SKU/filter grain: annualized GMROI, sales turns, GM%, DIO, and the highest/lowest GMROI products. Distinct from GL Dash GMROI (YTD GL GP / GL inventory).",
-    parameters: schema(),
+    parameters: schema({
+      product: PRODUCT_ARG,
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
+      const extra = askProductExtra(scoped);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), {
+        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi", extra)), {
           companyTag: scoped.companyTag,
         });
         const bundle = await loadInventoryBundle(scoped.companyTag);
@@ -1760,10 +1800,10 @@ const ASK_TOOLS: AskToolDef[] = [
               return pick(row, ["prod", "vendor", "rank", "gmroi", "turns", "value", "gp12w"]);
             }),
           },
-          sources: [source("GMROI / Turns", href(scoped, "/inventory-dash/gmroi"), "SKU GMROI / inventory turns")],
+          sources: [source("GMROI / Turns", href(scoped, "/inventory-dash/gmroi", extra), "SKU GMROI / inventory turns")],
           nextSteps: [
-            step("Open GMROI / Turns", href(scoped, "/inventory-dash/gmroi")),
-            step("Inventory Overview", href(scoped, "/inventory-dash/overview")),
+            step("Open GMROI / Turns", href(scoped, "/inventory-dash/gmroi", extra)),
+            step("Inventory Overview", href(scoped, "/inventory-dash/overview", extra)),
           ],
         };
       } catch (e: any) {
@@ -2040,6 +2080,98 @@ export function askToolNames() {
   return out;
 }
 
+export function askToolAcceptsProduct(name: string) {
+  const tool = BY_NAME[name];
+  return !!(tool && tool.parameters && tool.parameters.properties && tool.parameters.properties.product);
+}
+
+function hrefPathname(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  return q >= 0 ? raw.slice(0, q) : raw;
+}
+
+export function hrefHasProductFilter(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  if (q < 0) return false;
+  const params = new URLSearchParams(raw.slice(q + 1));
+  const sku = String(params.get("product") || params.get("prod") || "").trim();
+  return !!(sku && sku.toLowerCase() !== "all");
+}
+
+function isMarginOrOrdersHref(href: string) {
+  const path = hrefPathname(href);
+  return path === "/invoice-dash/margin" || path === "/open-order-dash/orders";
+}
+
+function rewriteHrefProduct(href: string, product: string) {
+  const raw = String(href || "").trim();
+  const sku = String(product || "").trim();
+  if (!raw || !sku) return raw;
+  const q = raw.indexOf("?");
+  const path = q >= 0 ? raw.slice(0, q) : raw;
+  const params = new URLSearchParams(q >= 0 ? raw.slice(q + 1) : "");
+  const already = String(params.get("product") || params.get("prod") || "").trim();
+  if (already && already.toLowerCase() !== "all") return raw;
+  const qualified = tenantQualifiedSku({ tenant: params.get("tenant") }, sku);
+  if (path.indexOf("/inventory-dash") === 0) params.set("prod", qualified);
+  else params.set("product", qualified);
+  const qs = params.toString();
+  return qs ? path + "?" + qs : path;
+}
+
+export function scopeAskSkuChipLinks<T extends { href?: string | null; label?: string | null }>(
+  rows?: T[] | null,
+  product?: string
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const sku = String(product || "").trim();
+  let skuTurn = !!(sku && sku.toLowerCase() !== "all");
+  if (!skuTurn) {
+    for (let i = 0; i < list.length; i++) {
+      if (hrefHasProductFilter(String(list[i] && list[i].href ? list[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  if (!skuTurn) return list.slice();
+
+  const scopedByPath: Record<string, string> = {};
+  for (let i = 0; i < list.length; i++) {
+    const href = String(list[i] && list[i].href ? list[i].href : "");
+    if (!hrefHasProductFilter(href)) continue;
+    const path = hrefPathname(href);
+    if (!scopedByPath[path]) scopedByPath[path] = href;
+  }
+
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row) continue;
+    const href = String(row.href || "");
+    if (!isMarginOrOrdersHref(href)) {
+      out.push(row);
+      continue;
+    }
+    if (hrefHasProductFilter(href)) {
+      out.push(row);
+      continue;
+    }
+    const match = scopedByPath[hrefPathname(href)];
+    if (match) {
+      out.push(Object.assign({}, row, { href: match }));
+      continue;
+    }
+    if (sku && sku.toLowerCase() !== "all") {
+      out.push(Object.assign({}, row, { href: rewriteHrefProduct(href, sku) }));
+      continue;
+    }
+  }
+  return out;
+}
+
 export async function runAskTool(
   name: string,
   ctx: AskContext,
@@ -2081,18 +2213,19 @@ export function mergeAskSources(existing: AskSource[], next?: AskSource[]) {
 
 export function mergeAskNextSteps(existing: AskNextStep[], next?: AskNextStep[]) {
   const out = existing.slice();
-  if (!next) return out;
-  for (let i = 0; i < next.length; i++) {
-    const stepRow = next[i];
-    if (!stepRow || !stepRow.href || !stepRow.label) continue;
-    let found = false;
-    for (let j = 0; j < out.length; j++) {
-      if (out[j].href === stepRow.href) {
-        found = true;
-        break;
+  if (next) {
+    for (let i = 0; i < next.length; i++) {
+      const stepRow = next[i];
+      if (!stepRow || !stepRow.href || !stepRow.label) continue;
+      let found = false;
+      for (let j = 0; j < out.length; j++) {
+        if (out[j].href === stepRow.href) {
+          found = true;
+          break;
+        }
       }
+      if (!found) out.push(stepRow);
     }
-    if (!found) out.push(stepRow);
   }
-  return out.slice(0, 3);
+  return scopeAskSkuChipLinks(out).slice(0, 3);
 }

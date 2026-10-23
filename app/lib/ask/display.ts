@@ -189,3 +189,80 @@ export function overlayAskLinkList<T extends { href?: string | null }>(rows?: T[
   }
   return out;
 }
+
+const PROSE_DASH_PREFIX = "(?:invoice-dash|open-order-dash|inventory-dash|returns-dash|mikes-360)";
+const PROSE_MD_LINK = new RegExp(
+  "\\[([^\\]]+)\\]\\((/" + PROSE_DASH_PREFIX + "/[^)\\s]+)\\)",
+  "g"
+);
+const PROSE_BARE_PATH = new RegExp(
+  "(?<![\\w/])/" + PROSE_DASH_PREFIX + "/[\\w-]+(?:\\?[^\\s)\\]]*)?",
+  "g"
+);
+
+function proseHrefPath(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  return q >= 0 ? raw.slice(0, q) : raw;
+}
+
+function proseHrefHasSku(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  if (q < 0) return false;
+  const params = new URLSearchParams(raw.slice(q + 1));
+  const sku = String(params.get("product") || params.get("prod") || "").trim();
+  return !!(sku && sku.toLowerCase() !== "all");
+}
+
+function pickScopedProseHref(
+  href: string,
+  label: string,
+  nextSteps?: { label?: string | null; href?: string | null }[] | null,
+  sources?: { label?: string | null; href?: string | null }[] | null
+) {
+  const pool: { label?: string | null; href?: string | null }[] = [];
+  const steps = Array.isArray(nextSteps) ? nextSteps : [];
+  const srcs = Array.isArray(sources) ? sources : [];
+  for (let i = 0; i < steps.length; i++) pool.push(steps[i]);
+  for (let i = 0; i < srcs.length; i++) pool.push(srcs[i]);
+  const path = proseHrefPath(href);
+  for (let i = 0; i < pool.length; i++) {
+    const rowHref = String(pool[i] && pool[i].href ? pool[i].href : "");
+    if (proseHrefHasSku(rowHref) && proseHrefPath(rowHref) === path) return rowHref;
+  }
+  const want = String(label || "").trim().toLowerCase();
+  if (want) {
+    for (let i = 0; i < pool.length; i++) {
+      const rowHref = String(pool[i] && pool[i].href ? pool[i].href : "");
+      const rowLabel = String(pool[i] && pool[i].label ? pool[i].label : "").trim().toLowerCase();
+      if (proseHrefHasSku(rowHref) && rowLabel === want) return rowHref;
+    }
+  }
+  return "";
+}
+
+/**
+ * Rewrite in-app dash links in Ask prose to a scoped nextStep/source href.
+ * Never invents a tenant prefix — uses the step href as-is.
+ */
+export function scopeAskProseDashLinks(
+  answer: string,
+  nextSteps?: { label?: string | null; href?: string | null }[] | null,
+  sources?: { label?: string | null; href?: string | null }[] | null
+): string {
+  let text = String(answer == null ? "" : answer);
+  text = text.replace(PROSE_MD_LINK, function (full, label: string, href: string) {
+    const match = pickScopedProseHref(href, label, nextSteps, sources);
+    if (match) return "[" + label + "](" + match + ")";
+    if (proseHrefHasSku(href)) return full;
+    return label;
+  });
+  text = text.replace(PROSE_BARE_PATH, function (href: string) {
+    const match = pickScopedProseHref(href, "", nextSteps, sources);
+    if (match) return match;
+    if (proseHrefHasSku(href)) return href;
+    return "";
+  });
+  return text;
+}

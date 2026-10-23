@@ -184,3 +184,23 @@ test("Product 360 href builders and both destinations read the product filter", 
   assert.match(ordersApi, /\$\{product\}/);
   assert.match(ordersApi, /bo.order_num IS NOT NULL/);
 });
+
+test("YB:BX122 tenant tag matches case-insensitively in margin and orders SQL", function () {
+  const parsed = parseProductFilter(new URLSearchParams("product=YB%3ABX122"));
+  assert.equal(parsed.product, "BX122");
+  assert.equal(parsed.productTenant, "YB");
+  const margin = read("app/api/invoice/margin/route.ts");
+  const orders = read("app/api/open-orders/route.ts");
+  assert.match(margin, /LOWER\(TRIM\(d\.tenant_id::text\)\) = LOWER\(\$\{productTenant\}\)/);
+  assert.match(orders, /LOWER\(TRIM\(d\.tenant_id::text\)\) = LOWER\(\$\{productTenant\}\)/);
+  assert.doesNotMatch(margin, /OR TRIM\(d\.tenant_id::text\) = \$\{productTenant\}/);
+  assert.doesNotMatch(orders, /OR TRIM\(d\.tenant_id::text\) = \$\{productTenant\}/);
+});
+
+test("sidebar nav keeps product= between margin and orders dashboards", function () {
+  const sidebar = read("app/components/Sidebar.tsx");
+  assert.match(sidebar, /path === "\/invoice-dash\/margin"/);
+  assert.match(sidebar, /path === "\/open-order-dash\/orders"/);
+  assert.match(sidebar, /params.set\("product", selectedProduct\)/);
+  assert.match(sidebar, /selectedProduct/);
+});

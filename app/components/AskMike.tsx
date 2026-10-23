@@ -10,6 +10,7 @@ import {
   overlayAskVisibleSalesmanLinks,
   polishAskAnswer,
   sanitizeAskHref,
+  scopeAskProseDashLinks,
 } from "../lib/ask/display";
 import { askMikeDemoEnabled, formatAskMikeScopeNote } from "../lib/ask/scopeNote";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
@@ -542,10 +543,16 @@ export default function AskMike({
               >
                 {displayWhyDownPrompt(
                   crmSurface
-                    ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
+                    ? displayCrmPrepMeetingPrompt(
+                        displayCrmPrepAccountPrompt(
+                          scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                        )
+                      )
                     : demoOn
-                    ? overlayAskVisibleSalesmanLinks(polishAskAnswer(m.content))
-                    : polishAskAnswer(m.content)
+                    ? overlayAskVisibleSalesmanLinks(
+                        scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                      )
+                    : scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
                 )}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (

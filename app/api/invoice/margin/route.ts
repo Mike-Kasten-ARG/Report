@@ -162,7 +162,7 @@ export async function GET(request: Request) {
           AND (
             ${product}::text IS NULL
             OR (
-              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
               AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
             )
           )
@@ -193,7 +193,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(ddim.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(ddim.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(ddim."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -223,7 +223,7 @@ export async function GET(request: Request) {
           AND (
             ${product}::text IS NULL
             OR (
-              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
               AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
             )
           )
@@ -253,7 +253,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(ddim.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(ddim.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(ddim."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -305,7 +305,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -359,7 +359,7 @@ export async function GET(request: Request) {
                   AND (
                     ${product}::text IS NULL
                     OR (
-                      (${productTenant}::text = '' OR TRIM(ddim.tenant_id::text) = ${productTenant})
+                      (${productTenant}::text = '' OR LOWER(TRIM(ddim.tenant_id::text)) = LOWER(${productTenant}))
                       AND LOWER(COALESCE(NULLIF(TRIM(ddim."PROD"), ''), 'Unknown')) = LOWER(${product})
                     )
                   )
@@ -415,7 +415,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -469,7 +469,7 @@ export async function GET(request: Request) {
                   AND (
                     ${product}::text IS NULL
                     OR (
-                      (${productTenant}::text = '' OR TRIM(ddim.tenant_id::text) = ${productTenant})
+                      (${productTenant}::text = '' OR LOWER(TRIM(ddim.tenant_id::text)) = LOWER(${productTenant}))
                       AND LOWER(COALESCE(NULLIF(TRIM(ddim."PROD"), ''), 'Unknown')) = LOWER(${product})
                     )
                   )
@@ -524,7 +524,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -578,7 +578,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -633,7 +633,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )
@@ -687,7 +687,7 @@ export async function GET(request: Request) {
                   AND (
                     ${product}::text IS NULL
                     OR (
-                      (${productTenant}::text = '' OR TRIM(ddim.tenant_id::text) = ${productTenant})
+                      (${productTenant}::text = '' OR LOWER(TRIM(ddim.tenant_id::text)) = LOWER(${productTenant}))
                       AND LOWER(COALESCE(NULLIF(TRIM(ddim."PROD"), ''), 'Unknown')) = LOWER(${product})
                     )
                   )
@@ -742,7 +742,7 @@ export async function GET(request: Request) {
               AND (
                 ${product}::text IS NULL
                 OR (
-                  (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                  (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                   AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 )
               )

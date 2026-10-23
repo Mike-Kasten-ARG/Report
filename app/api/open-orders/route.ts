@@ -69,7 +69,7 @@ export async function GET(request: Request) {
             AND (
               ${product}::text IS NULL
               OR (
-                (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                (${productTenant}::text = '' OR LOWER(TRIM(d.tenant_id::text)) = LOWER(${productTenant}))
                 AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
                 AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
               )

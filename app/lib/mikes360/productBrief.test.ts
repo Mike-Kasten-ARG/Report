@@ -133,3 +133,67 @@ test("unknown on-hand is not a stockout, and a positive card quantity clears OH 
   });
   assert.ok(stillOut && stillOut.risks.some(function (row) { return row.id === "zero-oh" && row.metric.indexOf("OH 0") === 0; }));
 });
+
+test("stockout reconcile keeps every action href and scopes margin/orders", function () {
+  const scopedHrefs = {
+    invoices: "/invoice-dash/drilldown?year=2026&tenant=yb&product=yb%3ABX122",
+    topProducts: "/invoice-dash/top-products?year=2026&tenant=yb&product=yb%3ABX122",
+    margin: "/invoice-dash/margin?year=2026&tenant=yb&product=yb%3ABX122",
+    inventory: "/inventory-dash/overview?year=2026&tenant=yb&prod=yb%3ABX122",
+    gmroi: "/inventory-dash/gmroi?year=2026&tenant=yb&prod=yb%3ABX122",
+    shorts: "/inventory-dash/shorts?year=2026&tenant=yb&prod=yb%3ABX122",
+    returns: "/returns-dash/products?year=2026&tenant=yb&product=yb%3ABX122",
+    orders: "/open-order-dash/orders?year=2026&tenant=yb&product=yb%3ABX122",
+  };
+  const brief = buildProduct360Brief({
+    name: "BX122",
+    product: "BX122",
+    productLine: "Wire",
+    priceGroup: "A",
+    vendor: "Vendor",
+    letter: "B",
+    ytd: 40000,
+    lytd: 10000,
+    growthPct: 10,
+    gp: 4000,
+    gpLy: 2000,
+    gpPct: 10,
+    invoices: 12,
+    units: 100,
+    customers: 4,
+    inventoryValue: 0,
+    onHand: 0,
+    gmroi: null,
+    turns: null,
+    shortValue: 0,
+    shortQty: 0,
+    returnSales: 0,
+    returnPct: null,
+    openOrderSales: 2100,
+    openOrders: 3,
+    hrefs: scopedHrefs,
+  });
+  const out = reconcileProductStockWarning(brief, {
+    onHand: 0,
+    ytd: 40000,
+    inventoryHref: scopedHrefs.inventory,
+    product: "BX122",
+    hrefs: scopedHrefs,
+  });
+  assert.ok(out);
+  assert.ok(out.actions.length);
+  for (let i = 0; i < out.actions.length; i++) {
+    assert.ok(String(out.actions[i].href || "").trim(), out.actions[i].label);
+  }
+  const margin = out.actions.find(function (row) {
+    return row.label.indexOf("Review invoice margin on this SKU") >= 0;
+  });
+  const orders = out.actions.find(function (row) {
+    return row.label.indexOf("Open outstanding orders for this SKU") >= 0;
+  });
+  assert.ok(margin);
+  assert.match(margin.href, /\/invoice-dash\/margin/);
+  assert.match(margin.href, /product=/);
+  assert.ok(orders);
+  assert.match(orders.href, /product=yb%3ABX122/);
+});
