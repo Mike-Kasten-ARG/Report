@@ -31,6 +31,25 @@ function allowMissingTenantFilter(rel: string): boolean {
   return false;
 }
 
+/**
+ * Line-scoped missing-filter exceptions. File-level allowMissingTenantFilter
+ * stays unchanged so other quoteTruth queries still fail closed.
+ *
+ * app/lib/crm/quoteTruth.ts:239 — customerJoinSql empty-tenant DISTINCT ON
+ * join (`cust.tenantId ? " WHERE " + tenantIn(...) : ""`). Real leak: if
+ * nte_customer has no tenant column the join can attach another tenant's
+ * customer on matching cust_num. Product SQL is not changed in this PR;
+ * the fix is #475 (NTE join tenant_id lock). Remove this entry when that
+ * lands. The real-tree scan still prints the loc — this only keeps CI
+ * from failing on current main code.
+ */
+const ALLOW_UNSCOPED_QUERY_LOCS = new Set(["app/lib/crm/quoteTruth.ts:239"]);
+
+function isAllowlistedUnscopedLoc(loc: string): boolean {
+  const fileLine = loc.split(" (")[0];
+  return ALLOW_UNSCOPED_QUERY_LOCS.has(fileLine);
+}
+
 const NTE_TABLE = /\b(?:public\.)?nte_[a-z0-9_]+/gi;
 const FROM_NTE = /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?(?:public\.)?nte_[a-z0-9_]+/i;
 const DYNAMIC_FROM =
@@ -1302,20 +1321,13 @@ test("F2 scans app/lib + app/api and checks each nte_* query", function () {
     for (let i = 0; i < nullEscapes.length; i++) console.log("  " + nullEscapes[i]);
   }
   assert.deepEqual(nullEscapes, [], "NULL-escape tenant SQL remains in: " + nullEscapes.join(", "));
-  /**
-   * New-rule real-tree hits are printed above and listed in the PR.
-   * They are not added to allowMissingTenantFilter. Product SQL is not
-   * changed. The scan still fails closed on any other unscoped query.
-   */
-  const reportedNewRule = unscoped.filter(function (loc) {
-    return loc.indexOf("app/lib/crm/quoteTruth.ts:") === 0;
-  });
+  const allowlisted = unscoped.filter(isAllowlistedUnscopedLoc);
   const unexpected = unscoped.filter(function (loc) {
-    return loc.indexOf("app/lib/crm/quoteTruth.ts:") !== 0;
+    return !isAllowlistedUnscopedLoc(loc);
   });
-  if (reportedNewRule.length) {
-    console.log("[tenant-scope.lint] reported new-rule hits (not allowlisted, not fixed):");
-    for (let i = 0; i < reportedNewRule.length; i++) console.log("  " + reportedNewRule[i]);
+  if (allowlisted.length) {
+    console.log("[tenant-scope.lint] allowlisted follow-up hits (printed, not silent):");
+    for (let i = 0; i < allowlisted.length; i++) console.log("  " + allowlisted[i]);
   }
   assert.deepEqual(unexpected, [], "Unscoped nte_* queries: " + unexpected.join(", "));
 });
