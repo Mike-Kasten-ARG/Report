@@ -10,6 +10,7 @@ import {
   overlayAskVisibleSalesmanLinks,
   polishAskAnswer,
   sanitizeAskHref,
+  isAskSkuLinkTurn,
   scopeAskProseDashLinks,
 } from "../lib/ask/display";
 import { askMikeDemoEnabled, formatAskMikeScopeNote } from "../lib/ask/scopeNote";
@@ -545,14 +546,20 @@ export default function AskMike({
                   crmSurface
                     ? displayCrmPrepMeetingPrompt(
                         displayCrmPrepAccountPrompt(
-                          scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                          isAskSkuLinkTurn(m.sources, m.nextSteps)
+                            ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                            : polishAskAnswer(m.content)
                         )
                       )
                     : demoOn
                     ? overlayAskVisibleSalesmanLinks(
-                        scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                        isAskSkuLinkTurn(m.sources, m.nextSteps)
+                          ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                          : polishAskAnswer(m.content)
                       )
-                    : scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                    : isAskSkuLinkTurn(m.sources, m.nextSteps)
+                    ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                    : polishAskAnswer(m.content)
                 )}
               </div>
               {m.role === "assistant" && m.error && m.retryQuestion ? (

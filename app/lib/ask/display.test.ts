@@ -103,13 +103,23 @@ test("scopeAskProseDashLinks rewrites a bare orders path to the scoped step", fu
   assert.equal(out.indexOf("/open-order-dash/orders?") >= 0, true);
 });
 
-test("scopeAskProseDashLinks strips an unscoped link when no scoped step matches", function () {
+test("scopeAskProseDashLinks strips an unscoped margin link when no matching scoped step exists", function () {
   const out = scopeAskProseDashLinks(
     "See [Review invoice margin on this SKU](/invoice-dash/margin) next.",
-    [{ label: "Morning Brief", href: "/executive-overview" }]
+    [{ label: "Open Orders", href: BX122_ORDERS }]
   );
   assert.equal(out, "See Review invoice margin on this SKU next.");
   assert.equal(out.indexOf("/invoice-dash/margin"), -1);
+});
+
+test("scopeAskProseDashLinks is a no-op on a non-SKU house answer", function () {
+  const text =
+    "See [Margin Report](/invoice-dash/margin?year=2026) or open /mikes-360/customer?customer=123 and /invoice-dash/overview.";
+  const out = scopeAskProseDashLinks(text, [
+    { label: "Margin Report", href: "/invoice-dash/margin?year=2026" },
+    { label: "Customer 360", href: "/mikes-360/customer?customer=123" },
+  ]);
+  assert.equal(out, text);
 });
 
 test("scopeAskProseDashLinks leaves an unqualified product=BX122 step href as-is", function () {

@@ -148,12 +148,15 @@ export function applyAskSkuLinkGuard(
   }
   let outSources = sources;
   let outSteps = nextSteps;
+  let outAnswer = answer;
   if (skuTurn) {
-    outSources = scopeAskSkuChipLinks(sources, sku);
-    outSteps = scopeAskSkuChipLinks(nextSteps, sku).slice(0, 3);
+    const pool = sources.concat(nextSteps);
+    outSources = scopeAskSkuChipLinks(sources, sku, pool);
+    outSteps = scopeAskSkuChipLinks(nextSteps, sku, pool).slice(0, 3);
+    outAnswer = scopeAskProseDashLinks(answer, outSteps, outSources);
   }
   return {
-    answer: scopeAskProseDashLinks(answer, outSteps, outSources),
+    answer: outAnswer,
     sources: outSources,
     nextSteps: outSteps,
   };
