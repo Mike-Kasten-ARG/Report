@@ -203,6 +203,7 @@ test("pipeline intents are table-driven against the probe and stay off BI questi
     ["Sales pipeline by stage", "by_stage"],
     ["How do I add a deal in the CRM?", null],
     ["What is a sales pipeline?", null],
+    ["Explain what weighted pipeline means", null],
     ["Did we close the Acme deal?", null],
     ["Total sales pipeline vs last year sales", null],
     ["Which CRM accounts haven't ordered in 90 days?", null],

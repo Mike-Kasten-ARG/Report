@@ -54,7 +54,7 @@ export function isCollectionsFollowUpQuestion(question: string) {
 }
 
 function isNotCrmPipelineContext(q: string) {
-  if (/how (?:do i|to)\b|what is a\b/.test(q)) return true;
+  if (/how (?:do i|to)\b|what is a\b|\bexplain\b|\bdefine\b|what does .+ mean/.test(q)) return true;
   if (/\b(add|log|create|close|update)\b/.test(q)) return true;
   if (/last year sales|vs last year|versus last year/.test(q)) return true;
   if (/\baccounts?\b/.test(q) && /order/.test(q)) return true;
