@@ -6,6 +6,7 @@ import type { AskContext } from "./askTools";
 import { rememberProductLineCandidates, resetProductLineAliasMapForTests } from "./demo/productLineAlias";
 import { overlaySkuAlias } from "./demo/skuAlias";
 
+let demoSessionOn = false;
 const captured: string[] = [];
 
 function jsonGet(body: unknown) {
@@ -22,7 +23,7 @@ function jsonGet(body: unknown) {
 mock.module(new URL("./demo/session.ts", import.meta.url).href, {
   namedExports: {
     sessionDemoEnabled: async function () {
-      return false;
+      return demoSessionOn;
     },
   },
 });
@@ -43,10 +44,11 @@ mock.module(
 mock.module(new URL("../api/quotes/route.ts", import.meta.url).href, jsonGet({ kpis: {} }));
 
 afterEach(function () {
+  demoSessionOn = false;
   resetProductLineAliasMapForTests();
 });
 
-function skuCtx(product: string): AskContext {
+function skuCtx(product: string, demo?: boolean): AskContext {
   return {
     request: new Request("http://local.test/api/ask"),
     companyTag: "yb",
@@ -55,6 +57,7 @@ function skuCtx(product: string): AskContext {
     salesman: "all",
     branch: "all",
     product: product,
+    demo: demo,
   };
 }
 
@@ -121,13 +124,42 @@ test("get_invoice_margin and get_open_orders_summary scope query and chip hrefs"
   assert.match(ordersReq, /product=yb%3ABX122|product=yb:BX122/);
 });
 
+test("non-Demo session ignores a warm Demo lookup and keeps yb:BX-122", async function () {
+  rememberProductLineCandidates("yb", ["BX"]);
+  const alias = overlaySkuAlias("BX-122", ["BX"], "yb");
+  assert.notEqual(alias, "BX-122");
+  const { runAskTool, askProductParam, askProductHrefParam } = await import("./askTools");
+  const ctx = skuCtx("yb:BX-122");
+  assert.equal(askProductParam(ctx), "yb:BX-122");
+  assert.equal(askProductHrefParam(ctx), "yb:BX-122");
+  assert.equal(String(askProductParam(ctx)).indexOf("__demo_unknown_sku__"), -1);
+  assert.equal(String(askProductHrefParam(ctx)).indexOf(alias), -1);
+
+  captured.length = 0;
+  const margin = await runAskTool("get_invoice_margin", ctx, { product: "yb:BX-122" });
+  assert.equal(margin.ok, true, String(margin.error || ""));
+  const marginReq = captured.find(function (url) {
+    return url.indexOf("/api/invoice/margin") >= 0;
+  });
+  assert.ok(marginReq);
+  assert.match(marginReq, /product=yb%3ABX-122/);
+  assert.equal(marginReq.indexOf("__demo_unknown_sku__"), -1);
+  assert.equal(marginReq.indexOf(alias), -1);
+  const chips = JSON.stringify({ sources: margin.sources, nextSteps: margin.nextSteps });
+  assert.match(chips, /product=yb%3ABX-122/);
+  assert.equal(chips.indexOf("__demo_unknown_sku__"), -1);
+  assert.equal(chips.indexOf(alias), -1);
+  assert.equal(chips.indexOf("FLINT"), -1);
+});
+
 test("Demo margin chips keep the alias and the query uses the real SKU", async function () {
+  demoSessionOn = true;
   rememberProductLineCandidates("yb", ["BX"]);
   const alias = overlaySkuAlias("BX-122", ["BX"], "yb");
   assert.notEqual(alias, "BX-122");
   assert.equal(alias.indexOf("BX-122"), -1);
   const { runAskTool, askProductParam, askProductHrefParam } = await import("./askTools");
-  const ctx = skuCtx(alias);
+  const ctx = skuCtx(alias, true);
   assert.match(String(askProductParam(ctx)), /BX-122/);
   assert.equal(String(askProductHrefParam(ctx)).indexOf("BX-122"), -1);
   assert.match(String(askProductHrefParam(ctx)), /FLINT|ALDER|BEACON|CEDAR|GROVE|IVORY|KEEL|LUMEN|RIDGE|VALE|WILLOW|UMBER/);
@@ -145,11 +177,12 @@ test("Demo margin chips keep the alias and the query uses the real SKU", async f
   assert.ok(chips.indexOf(alias) >= 0 || chips.indexOf(encodeURIComponent(alias)) >= 0, chips);
 
   const taggedAlias = "yb:" + alias;
-  assert.equal(String(askProductParam(skuCtx(taggedAlias))).indexOf("__demo_unknown_sku__"), -1);
-  assert.match(String(askProductParam(skuCtx(taggedAlias))), /BX-122/);
-  assert.equal(String(askProductHrefParam(skuCtx(taggedAlias))).indexOf("BX-122"), -1);
+  const taggedCtx = skuCtx(taggedAlias, true);
+  assert.equal(String(askProductParam(taggedCtx)).indexOf("__demo_unknown_sku__"), -1);
+  assert.match(String(askProductParam(taggedCtx)), /BX-122/);
+  assert.equal(String(askProductHrefParam(taggedCtx)).indexOf("BX-122"), -1);
   captured.length = 0;
-  const tagged = await runAskTool("get_invoice_margin", skuCtx(taggedAlias), { product: taggedAlias });
+  const tagged = await runAskTool("get_invoice_margin", taggedCtx, { product: taggedAlias });
   assert.equal(tagged.ok, true, String(tagged.error || ""));
   const taggedReq = captured.find(function (url) {
     return url.indexOf("/api/invoice/margin") >= 0;
@@ -171,6 +204,10 @@ test("Ask product helpers stay on the tool and run wiring", function () {
   assert.match(tools, /askProductHrefExtra/);
   assert.match(tools, /tenantQualifiedSku/);
   assert.match(run, /askToolAcceptsProduct\(name\)/);
+  assert.match(tools, /const demoOn = await sessionDemoEnabled\(\)/);
+  assert.match(tools, /demo: demoOn/);
+  assert.match(tools, /if \(!demoOn\) return raw/);
+  assert.match(tools, /Margin Report for this SKU/);
   assert.doesNotMatch(run, /name === "get_product_360"\) args\.product/);
   assert.doesNotMatch(tools, /name: "get_returns_overview"[\s\S]{0,220}product: PRODUCT_ARG/);
   assert.doesNotMatch(tools, /name: "get_inventory_shorts"[\s\S]{0,180}product: PRODUCT_ARG/);

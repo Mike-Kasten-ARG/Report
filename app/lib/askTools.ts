@@ -128,6 +128,7 @@ export type AskContext = {
   sortDesc?: boolean;
   periodLocked?: boolean;
   crmProductAllowed?: boolean;
+  demo?: boolean;
 };
 
 export type AskToolDef = {
@@ -202,7 +203,7 @@ function askProductCandidates(companyTag?: string | null) {
 export function askProductParam(ctx: AskContext): string | undefined {
   const raw = String(ctx.product || "").trim();
   if (!raw || raw.toLowerCase() === "all") return undefined;
-  const decoded = decodeAskSku(raw, ctx.companyTag);
+  const decoded = decodeAskSku(raw, ctx.companyTag, ctx.demo);
   if (!decoded || decoded.toLowerCase() === "all") return undefined;
   return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, decoded);
 }
@@ -211,6 +212,7 @@ export function askProductParam(ctx: AskContext): string | undefined {
 export function askProductHrefParam(ctx: AskContext): string | undefined {
   const raw = String(ctx.product || "").trim();
   if (!raw || raw.toLowerCase() === "all") return undefined;
+  if (!ctx.demo) return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, raw);
   const parts = splitTenantQualifiedFilter(raw);
   const code = parts.value || raw;
   const cached = askProductCandidates(ctx.companyTag);
@@ -270,6 +272,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     sortDesc: ctx.sortDesc,
     periodLocked: ctx.periodLocked,
     crmProductAllowed: ctx.crmProductAllowed,
+    demo: ctx.demo,
   };
 }
 
@@ -285,12 +288,13 @@ function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
   const raw =
     argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
   if (!raw) return "";
-  return decodeAskSku(raw, ctx.companyTag);
+  return decodeAskSku(raw, ctx.companyTag, ctx.demo);
 }
 
-function decodeAskSku(value: string, companyTag?: string | null): string {
+function decodeAskSku(value: string, companyTag?: string | null, demoOn?: boolean): string {
   const raw = String(value || "").trim();
   if (!raw || raw.toLowerCase() === "all") return raw;
+  if (!demoOn) return raw;
   const cached = askProductCandidates(companyTag);
   if (!cached) return raw;
   return decodeSkuParam(raw, cached);
@@ -1273,7 +1277,10 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps: [
           step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
           step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
-          step("Margin Report", href(scoped, "/invoice-dash/margin", askProductHrefExtra(scoped))),
+          step(
+            askProductHrefParam(scoped) ? "Margin Report for this SKU" : "Margin Report",
+            href(scoped, "/invoice-dash/margin", askProductHrefExtra(scoped))
+          ),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
         ],
@@ -2183,10 +2190,14 @@ export async function runAskTool(
       const denied = refuseGl(ctx);
       if (denied) return denied;
     }
-    if (await sessionDemoEnabled()) {
-      await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
+    const demoOn = await sessionDemoEnabled();
+    if (demoOn) {
+      const tag = ctx.companyTag == null ? null : ctx.companyTag;
+      if (!askProductCandidates(tag)) {
+        await loadProductLineCandidates(tag);
+      }
     }
-    return await tool.run(ctx, args || {});
+    return await tool.run(Object.assign({}, ctx, { demo: demoOn }), args || {});
   } catch (e: any) {
     return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
   }
