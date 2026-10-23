@@ -112,12 +112,18 @@ export function backorderStickyKeys(columnKeys: string[]): string[] {
   return sticky;
 }
 
-/** Orders-line backorder grain (`bo=1`), not regular open-order or quote tables. */
-export function isBackorderWideTable(data: { dash?: unknown; bo?: unknown } | null | undefined): boolean {
+/** Line-level backorder grain (`dash=orders`, `bo=1`, `grain=lines`). Headers stay table-fixed. */
+export function isBackorderWideTable(
+  data: { dash?: unknown; bo?: unknown; grain?: unknown; metric?: unknown } | null | undefined
+): boolean {
   if (!data) return false;
   if (String(data.dash || "") !== "orders") return false;
   const bo = String(data.bo == null ? "" : data.bo).toLowerCase().trim();
-  return bo === "1" || bo === "true";
+  if (bo !== "1" && bo !== "true") return false;
+  const grain = String(data.grain == null ? "" : data.grain).toLowerCase().trim();
+  if (grain === "headers") return false;
+  if (grain === "lines") return true;
+  return String(data.metric == null ? "" : data.metric).toLowerCase().trim() === "lines";
 }
 
 export function stickyColumnOffsets(

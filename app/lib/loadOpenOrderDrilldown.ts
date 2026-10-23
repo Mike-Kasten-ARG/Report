@@ -543,6 +543,7 @@ export async function loadOpenOrderDrilldown(
       subtitle: filters.length ? filters.join(" · ") : "Open order headers",
       grain,
       dash,
+      bo: backorderLines,
       amountLabel: "Open Merchandise $",
       gpLabel: "Open GP $",
       totals: {

@@ -124,7 +124,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
     [data]
   );
   const columnKeys = (columns || []).map((col: { key: string }) => col.key);
-  const drillMeta = { dash: data?.dash, bo: data?.bo != null ? data.bo : searchParams.get("bo") };
+  const drillMeta = { dash: data?.dash, bo: data?.bo, grain: data?.grain, metric: data?.metric };
   const stickyKeys =
     data?.dash === "inventory"
       ? inventoryStickyKeys(columnKeys)
