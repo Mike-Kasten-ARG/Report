@@ -72,7 +72,7 @@ function analyse(label: string) {
   }
   const inlineYb = nte.some((c) => /'yb'/i.test(c.text));
   const nullTagParam = nte.some((c) => /\$\?::text IS NULL OR[\s\S]{0,40}tenant_id/i.test(c.text));
-  console.log(`[${label}] sql=${calls.length} nte=${nte.length} unscoped=${unscoped.length} nullTagPredicate=${nullTagParam} tags=${JSON.stringify([...bound].sort())} inlineYb=${inlineYb}`);
+  console.log(`[${label}] sql=${calls.length} nte=${nte.length} unscoped=${unscoped.length} nullTagPredicate=${nullTagParam} tags=${JSON.stringify(Array.from(bound).sort())} inlineYb=${inlineYb}`);
   if (process.env.Z454_DUMP && label.startsWith(process.env.Z454_DUMP)) for (const c of calls) console.log("   SQL: " + c.text.replace(/\s+/g, " ").slice(0, 400) + " PARAMS=" + JSON.stringify(c.values).slice(0, 200));
   for (const u of unscoped.slice(0, 3)) console.log("   UNSCOPED: " + u.text.replace(/\s+/g, " ").slice(0, 220));
   return { nte, unscoped, bound, inlineYb };
@@ -91,7 +91,7 @@ for (const [name, args] of TOOLS) {
     const r = await runAskTool(name, ctx("yb", buildTenantScope({ tenants: [YB], mode: "single" })), args);
     const a = analyse(id + " single ok=" + r.ok);
     assert.equal(a.unscoped.length, 0);
-    assert.deepEqual([...a.bound].filter((x) => x !== "yb"), []);
+    assert.deepEqual(Array.from(a.bound).filter((x) => x !== "yb"), []);
   });
   test(`${id} empty scope denies before SQL`, async () => {
     const r1 = await runAskTool(name, ctx(null, { mode: "combined", tenantTags: [], tenantIds: [], tenants: [] }), args);
