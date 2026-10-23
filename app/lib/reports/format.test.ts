@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOfLabel, formatScorecardMetric, scoreMetricLabel, todayStamp } from "./format";
+import { asOfLabel, formatScorecardMetric, formatValue, scoreMetricLabel, todayStamp } from "./format";
 
 test("sales scorecard report keeps GP% points and customer counts", function () {
   assert.equal(formatScorecardMetric("gpPct", 19.5, -0.5), "19.5%  -0.5 pts");
@@ -15,6 +15,11 @@ test("score details use business labels", function () {
   assert.equal(scoreMetricLabel("onTime"), "On-time pay");
   assert.equal(scoreMetricLabel("conversion"), "Quote conversion");
   assert.equal(scoreMetricLabel("fill", { short: "Fill" }), "Fill");
+});
+
+test("report text values format ISO timestamps in ET", function () {
+  assert.equal(formatValue("2026-10-21T19:42:00Z"), "Oct 21, 2026 3:42 PM ET");
+  assert.equal(formatValue("Acme"), "Acme");
 });
 
 test("report stamps use the New York calendar day", function () {

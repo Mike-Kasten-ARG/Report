@@ -6,6 +6,7 @@ import { useDrillMenu } from "./ContextMenu";
 import { withRowTenant } from "../lib/combinedChartLabel";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { displayCell, displayLabel } from "../lib/displayCell";
+import { formatCellTimestamp } from "../lib/format/datetime";
 import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
 import DataStaleBadge from "./DataStaleBadge";
 import {
@@ -57,6 +58,8 @@ function defaultCell(key: string, value: unknown): string {
     }
     return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
   }
+  const stamped = formatCellTimestamp(value);
+  if (stamped) return stamped;
   return displayCell(value);
 }
 

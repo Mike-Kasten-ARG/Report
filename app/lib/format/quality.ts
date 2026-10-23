@@ -7,6 +7,7 @@
  * fictional labels. Warehouse NTE_* columns are not altered.
  */
 
+import { ACRONYM_LOOKUP } from "./acronyms";
 import { DISPLAY_LOCALE } from "./display";
 
 export const QUALITY_EMPTY = "—";
@@ -58,23 +59,20 @@ const SMALL_WORDS: Record<string, true> = {
   by: true,
 };
 
-const COMPANY_ACRONYMS: Record<string, true> = {
-  llc: true,
-  inc: true,
-  co: true,
-  usa: true,
-  us: true,
-  uk: true,
-  ny: true,
-  nj: true,
-  pa: true,
-  ct: true,
-  ma: true,
-  dc: true,
-  gp: true,
-  po: true,
-  so: true,
-};
+const COMPANY_ACRONYMS: Record<string, true> = Object.assign(
+  {
+    inc: true,
+    co: true,
+    uk: true,
+    ny: true,
+    nj: true,
+    pa: true,
+    ct: true,
+    ma: true,
+    dc: true,
+  },
+  ACRONYM_LOOKUP
+);
 
 const STATUS_MAP: Record<string, string> = {
   a: "Active",

@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { formatCellTimestamp, formatDateTimeET, looksIsoDateTime } from "./datetime";
+
+test("formatDateTimeET prints America/New_York with an ET suffix", function () {
+  assert.equal(formatDateTimeET("2026-10-21T19:42:00Z"), "Oct 21, 2026 3:42 PM ET");
+  assert.equal(formatDateTimeET("2026-10-21T19:42:00.000Z"), "Oct 21, 2026 3:42 PM ET");
+  assert.equal(formatDateTimeET("2026-01-15T20:42:00Z"), "Jan 15, 2026 3:42 PM ET");
+  assert.equal(formatDateTimeET("2026-10-21"), "Oct 21, 2026");
+  assert.equal(formatDateTimeET(null), "—");
+  assert.equal(formatDateTimeET(""), "—");
+  assert.equal(formatDateTimeET("2026-10-21T19:42:00Z").indexOf("EDT"), -1);
+  assert.equal(formatDateTimeET("2026-01-15T20:42:00Z").indexOf("EST"), -1);
+});
+
+test("formatDateTimeET stays on ET across DST edges", function () {
+  // 2026-11-01 02:00 EDT → 01:00 EST. 05:30Z is still 1:30 AM EDT.
+  assert.equal(formatDateTimeET("2026-11-01T05:30:00Z"), "Nov 1, 2026 1:30 AM ET");
+  // After the fall-back, 06:30Z is 1:30 AM EST.
+  assert.equal(formatDateTimeET("2026-11-01T06:30:00Z"), "Nov 1, 2026 1:30 AM ET");
+  // 2026-03-08 spring-forward: 07:00Z is the missing 2:00 AM hour → 3:00 AM EDT.
+  assert.equal(formatDateTimeET("2026-03-08T06:30:00Z"), "Mar 8, 2026 1:30 AM ET");
+  assert.equal(formatDateTimeET("2026-03-08T07:30:00Z"), "Mar 8, 2026 3:30 AM ET");
+});
+
+test("formatCellTimestamp only rewrites ISO / Date-dump clock values", function () {
+  assert.equal(formatCellTimestamp("2026-10-21T19:42:00.000Z"), "Oct 21, 2026 3:42 PM ET");
+  assert.equal(looksIsoDateTime("2026-10-21T19:42:00.000Z"), true);
+  assert.equal(formatCellTimestamp("Acme Electric"), null);
+  assert.equal(formatCellTimestamp("2026-10-21"), null);
+  assert.equal(formatCellTimestamp("Oct 21, 2026"), null);
+  const dumped = "Wed Oct 21 2026 19:42:00 GMT+0000 (Coordinated Universal Time)";
+  assert.equal(formatCellTimestamp(dumped), "Oct 21, 2026 3:42 PM ET");
+});

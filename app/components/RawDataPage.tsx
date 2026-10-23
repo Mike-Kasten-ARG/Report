@@ -195,8 +195,8 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
               : data?.amountLabel
                 ? humanizeFieldLabel(data.amountLabel)
                 : data?.grain === "lines"
-                  ? "Line Amount / Sales"
-                  : "Merchandise Amount"}
+                  ? "Line sales"
+                  : "Merchandise amount"}
           </p>
           <p className="text-xl font-bold text-white">{formatTotal(data?.amountFormat, data?.totals?.revenue)}</p>
         </div>

@@ -270,7 +270,7 @@ export default function Product360Page() {
                     <XAxis dataKey="month" tick={TICK} />
                     <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
                     <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
-                    <Bar dataKey="revenue" name="MDSE" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" name="Merchandise amount" fill="#c2185b" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

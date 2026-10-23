@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { formatDateTimeET } from "../../lib/format/datetime";
 import { compareLastOpened } from "../../lib/reports/lastOpened";
 import type { ReportListItem, ReportTemplateMeta } from "../../lib/reports/types";
 import {
@@ -18,9 +19,8 @@ import DataStaleBadge from "../DataStaleBadge";
 import ReportThumb from "./ReportThumb";
 
 function timeLabel(iso: string) {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const label = formatDateTimeET(iso, "");
+  return label === "—" ? "" : label;
 }
 
 function sortOpened(rows: ReportListItem[]) {

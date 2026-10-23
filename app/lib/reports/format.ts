@@ -1,4 +1,5 @@
 import { displayCell } from "../displayCell";
+import { formatCellTimestamp } from "../format/datetime";
 import { formatMonth } from "../format/display";
 import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import { nyCalendarIso, nyCalendarParts } from "../years";
@@ -32,6 +33,8 @@ export function formatValue(value: unknown, format?: ValueFormat) {
   }
   if (format === "int") return int(value);
   if (format === "number") return num(value);
+  const stamped = formatCellTimestamp(value);
+  if (stamped) return stamped;
   return displayCell(value);
 }
 

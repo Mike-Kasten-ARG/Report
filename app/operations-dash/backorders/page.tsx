@@ -125,7 +125,7 @@ export default function OpsBackordersPage() {
             )}
           </div>
         </ChartContainer>
-        <ChartContainer title="Sum of QTY.BO by PROD">
+        <ChartContainer title="Backordered quantity by product">
           <div className="h-64">
             {!prodRows.length ? (
               <p className="text-sm text-m-text-muted">No backordered products.</p>

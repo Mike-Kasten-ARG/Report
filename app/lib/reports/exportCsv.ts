@@ -41,7 +41,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
     const rows: string[][] = [];
     for (let i = 0; i < kpis.length; i++) {
       rows.push([
-        kpis[i].label,
+        displayLabel(kpis[i].label, kpis[i].path),
         ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format) : error || "n/a",
       ]);
     }

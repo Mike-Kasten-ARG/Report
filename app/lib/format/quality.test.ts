@@ -37,6 +37,7 @@ test("junk placeholders never render as null/undefined/N/A", function () {
 test("Inform ALL-CAPS names title-case; Demo mixed-case stays", function () {
   assert.equal(displayCompanyName("ACME ELECTRIC SUPPLY"), "Acme Electric Supply");
   assert.equal(displayCompanyName("Y&B ELECTRIC LLC"), "Y&B Electric LLC");
+  assert.equal(displayCompanyName("YTD GP LLC"), "YTD GP LLC");
   assert.equal(displayPersonName("NATHAN WEISS"), "Nathan Weiss");
   assert.equal(displayPersonName("Flint Works Co."), "Flint Works Co.");
   assert.equal(titleCaseLabel("of the people"), "Of the People");

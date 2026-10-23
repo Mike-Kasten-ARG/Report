@@ -313,7 +313,7 @@ export async function loadOpenOrderDrilldown(
           { key: "prod", label: "Product" },
           { key: "qtyOrd", label: "Qty Ord", format: "number" },
           { key: "qtyOpen", label: "Qty Open", format: "number" },
-          { key: "qtyBo", label: "Qty BO", format: "number" },
+          { key: "qtyBo", label: "Backordered quantity", format: "number" },
           { key: "netPrice", label: "Net Price", format: "money" },
           { key: "openMdse", label: boMode ? "BO $" : "Open Merchandise $", format: "money" },
           { key: "gp", label: "GP $", format: "money" },
