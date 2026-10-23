@@ -597,6 +597,18 @@ test("CRM product entitlement denies no-session and BI-only logins", function ()
   assert.match(sendMail, /briefOwnerUserId:\s*job\.userId/);
   const customBrief = readFileSync("app/lib/briefing/customBrief.ts", "utf8");
   assert.match(customBrief, /briefOwnerUserId:\s*opts\.ownerUserId/);
+  assert.match(customBrief, /sessionTenant:\s*opts\.sessionTenant/);
+  assert.match(access, /userCanActivateTenant/);
+});
+
+test("on-screen custom brief passes the viewer session", function () {
+  const route = readFileSync("app/api/executive-overview/custom/route.ts", "utf8");
+  assert.match(route, /sessionTenant:\s*scoped\.tenant/);
+  assert.match(route, /salesmanScope:\s*scoped\.tenant\.salesmanScope/);
+  assert.match(route, /ownerUserId:\s*settings\.customBriefUserId/);
+  const runner = readFileSync("app/lib/briefing/customBrief.ts", "utf8");
+  assert.match(runner, /sessionTenant:\s*opts\.sessionTenant/);
+  assert.match(runner, /briefOwnerUserId:\s*opts\.ownerUserId/);
 });
 
 test("scope lookup throw fails closed and never sees a teammate deal", async function () {
@@ -670,6 +682,9 @@ test("brief owner scope resolves from the owner user record", async function () 
           allowedProducts: null,
         };
       },
+      canActivateTenant: async function () {
+        return true;
+      },
       resolveScope: async function (opts) {
         seenUserId = String(opts.userId || "");
         seenMaster = !!opts.isMaster;
@@ -699,6 +714,9 @@ test("brief owner scope resolves from the owner user record", async function () 
           forceDemo: false,
           allowedProducts: ["crm"],
         };
+      },
+      canActivateTenant: async function () {
+        return true;
       },
       resolveScope: async function (opts) {
         assert.equal(opts.userId, "owner-rep");
@@ -755,6 +773,58 @@ test("brief owner lookup miss or throw denies CRM pipeline", async function () {
     assert.equal(gone.allowCrmTools, false);
     assert.equal(gone.productAllowed, false);
     assert.deepEqual(gone.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+
+    let resolved = false;
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function () {
+        return {
+          userId: "outsider",
+          username: "other",
+          isMaster: true,
+          forceDemo: false,
+          allowedProducts: null,
+        };
+      },
+      canActivateTenant: async function (opts) {
+        assert.equal(opts.userId, "outsider");
+        assert.equal(opts.tenantId, "t1");
+        return false;
+      },
+      resolveScope: async function () {
+        resolved = true;
+        return { role: "master", salesmanKeys: null, customerNums: null };
+      },
+    });
+    const outsider = await resolveAskCrmActor({
+      briefOwnerUserId: "outsider",
+      tenantId: "t1",
+    });
+    assert.equal(outsider.allowCrmTools, false);
+    assert.equal(outsider.productAllowed, false);
+    assert.deepEqual(outsider.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+    assert.equal(outsider.denyReason, ASK_CRM_UNAVAILABLE);
+    assert.equal(resolved, false);
+
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function () {
+        return {
+          userId: "owner-err",
+          username: "boss",
+          isMaster: true,
+          forceDemo: false,
+          allowedProducts: null,
+        };
+      },
+      canActivateTenant: async function () {
+        throw new Error("membership lookup failed");
+      },
+    });
+    const membershipThrow = await resolveAskCrmActor({
+      briefOwnerUserId: "owner-err",
+      tenantId: "t1",
+    });
+    assert.equal(membershipThrow.allowCrmTools, false);
+    assert.deepEqual(membershipThrow.crmScope, LOCKED_EMPTY_CRM_SCOPE);
   } finally {
     setAskCrmScopeLoadersForTests(null);
   }

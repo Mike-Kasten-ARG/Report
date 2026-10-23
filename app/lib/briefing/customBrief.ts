@@ -1,5 +1,6 @@
 import { runAskQuestion } from "../ask/run";
 import type { SalesmanScope } from "../auth/salesmanFilter";
+import type { SessionTenant } from "../auth/sessionTenant";
 import { isPredictMode } from "../askSaved/normalize";
 import { getSavedPrompt, listSavedPrompts } from "../askSaved/store";
 import type { SavedPrompt } from "../askSaved/types";
@@ -103,6 +104,7 @@ export type RunCustomBriefOpts = {
   isMaster?: boolean;
   salesmanScope?: SalesmanScope | null;
   ownerUserId?: string | null;
+  sessionTenant?: SessionTenant | null;
 };
 
 export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<CustomBriefSection[]> {
@@ -130,6 +132,7 @@ export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<
         tenantId: opts.tenantId,
         surface: "custom-brief",
         salesmanScope: opts.salesmanScope,
+        sessionTenant: opts.sessionTenant,
         briefOwnerUserId: opts.ownerUserId,
       });
       if (!asked.ok) {

@@ -47,6 +47,12 @@ check("runner reuses runAskQuestion", /runAskQuestion/.test(runner) && /surface:
 check("runner fail soft", /sectionFromMissingPrompt/.test(runner) && /sectionFromAskError/.test(runner));
 check("nav Custom Brief subtab", /name: "Custom Brief"/.test(tabs) && /path: "\/executive-overview\/custom"/.test(tabs));
 check("custom API is isolated", /requireApiSessionTab\("executive-overview"\)/.test(customApi) && /runCustomBriefSections/.test(customApi) && /maxDuration = 60/.test(customApi));
+check(
+  "on-screen custom brief passes the viewer session",
+  /sessionTenant:\s*scoped\.tenant/.test(customApi) &&
+    /salesmanScope:\s*scoped\.tenant\.salesmanScope/.test(customApi) &&
+    /sessionTenant:\s*opts\.sessionTenant/.test(runner)
+);
 check("morning brief page does not fetch custom API", briefPage.indexOf("/api/executive-overview/custom") < 0 && /MorningBriefSubnav/.test(briefPage));
 check("core lambda does not load custom brief", coreApi.indexOf("custom-brief") < 0 && coreApi.indexOf("customBrief") < 0);
 check("custom page loads isolated API", /\/api\/executive-overview\/custom/.test(customPage) && customPage.indexOf("/api/executive-overview/core") < 0);

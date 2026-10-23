@@ -197,7 +197,7 @@ check(
     /markAskCrmOpenOppsDash/.test(crmAskTools) &&
     /markAskCrmOpenOppsDash/.test(askRun) &&
     /hasAskCrmOpenOppsDashProvenance/.test(read("app/lib/ask/salesAnswer.ts")) &&
-    /askSessionHasCrmProduct/.test(askRun) &&
+    /resolveAskCrmActor/.test(askRun) &&
     /resolveCrmTenantId/.test(askRun) &&
     /crmPipelineIntent/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
     /get_crm_open_opps_dash/.test(askTools) &&

@@ -212,6 +212,7 @@ export type AskCrmScopeLoaders = {
     companyTag?: string;
   }) => Promise<CrmBookScope>;
   loadBriefOwner?: (opts: { userId: string; tenantId: string }) => Promise<AskCrmIdentity | null>;
+  canActivateTenant?: (opts: { userId: string; isMaster: boolean; tenantId: string }) => Promise<boolean>;
 };
 
 let askCrmScopeLoadersForTests: AskCrmScopeLoaders | null = null;
@@ -221,13 +222,21 @@ export function setAskCrmScopeLoadersForTests(loaders: AskCrmScopeLoaders | null
 }
 
 async function defaultLoadBriefOwner(opts: { userId: string; tenantId: string }): Promise<AskCrmIdentity | null> {
-  const { findUserById } = await import("../auth/users");
+  const { findUserById, userCanActivateTenant } = await import("../auth/users");
   const { loadAllowedProductIds } = await import("../auth/productAccessStore");
   const user = await findUserById(opts.userId);
   if (!user || !user.active) return null;
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!tenantId) return null;
+  const tenant = await userCanActivateTenant({
+    userId: user.id,
+    isMaster: !!user.is_master,
+    tenantId: tenantId,
+  });
+  if (!tenant) return null;
   let products: string[] | null = null;
   try {
-    products = await loadAllowedProductIds(opts.tenantId);
+    products = await loadAllowedProductIds(tenantId);
   } catch {
     products = user.is_master ? null : [];
   }
@@ -238,6 +247,23 @@ async function defaultLoadBriefOwner(opts: { userId: string; tenantId: string })
     forceDemo: !!user.force_demo,
     allowedProducts: products,
   };
+}
+
+async function defaultCanActivateTenant(opts: {
+  userId: string;
+  isMaster: boolean;
+  tenantId: string;
+}): Promise<boolean> {
+  const tenantId = String(opts.tenantId || "").trim();
+  const userId = String(opts.userId || "").trim();
+  if (!tenantId || !userId) return false;
+  const { userCanActivateTenant } = await import("../auth/users");
+  const tenant = await userCanActivateTenant({
+    userId: userId,
+    isMaster: !!opts.isMaster,
+    tenantId: tenantId,
+  });
+  return !!tenant;
 }
 
 function deniedCrmActor(): AskCrmScopeResult {
@@ -288,6 +314,21 @@ export async function resolveAskCrmActor(input: {
       return deniedCrmActor();
     }
     if (!identity || !String(identity.userId || "").trim()) return deniedCrmActor();
+    const ownerTenantId = String(input.tenantId || "").trim();
+    if (!ownerTenantId) return deniedCrmActor();
+    try {
+      const check =
+        (askCrmScopeLoadersForTests && askCrmScopeLoadersForTests.canActivateTenant) ||
+        defaultCanActivateTenant;
+      const member = await check({
+        userId: identity.userId,
+        isMaster: identity.isMaster,
+        tenantId: ownerTenantId,
+      });
+      if (!member) return deniedCrmActor();
+    } catch {
+      return deniedCrmActor();
+    }
   }
 
   const productAllowed = askSessionHasCrmProduct({
