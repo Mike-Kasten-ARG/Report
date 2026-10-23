@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatCellTimestamp, formatDateTimeET, looksIsoDateTime } from "./datetime";
+import {
+  DATETIME_ET_MIN_WIDTH,
+  ORDER_NUM_MIN_WIDTH,
+  datetimeEtColumnProps,
+  formatCellTimestamp,
+  formatDateTimeET,
+  looksIsoDateTime,
+  orderNumColumnProps,
+} from "./datetime";
 
 test("formatDateTimeET prints America/New_York with an ET suffix", function () {
   assert.equal(formatDateTimeET("2026-10-21T19:42:00Z"), "Oct 21, 2026 3:42 PM ET");
@@ -28,6 +36,22 @@ test("formatDateTimeET stays on ET across DST edges", function () {
   // 2026-03-08 spring-forward: 07:00Z is the missing 2:00 AM hour → 3:00 AM EDT.
   assert.equal(formatDateTimeET("2026-03-08T06:30:00Z"), "Mar 8, 2026 1:30 AM ET");
   assert.equal(formatDateTimeET("2026-03-08T07:30:00Z"), "Mar 8, 2026 3:30 AM ET");
+});
+
+test("datetime ET and Order # column props fit the plain labels without wrap", function () {
+  const date = datetimeEtColumnProps();
+  const order = orderNumColumnProps();
+  assert.equal(date.minWidth, DATETIME_ET_MIN_WIDTH);
+  assert.equal(order.minWidth, ORDER_NUM_MIN_WIDTH);
+  assert.match(date.className, /whitespace-nowrap/);
+  assert.match(order.className, /whitespace-nowrap/);
+  assert.doesNotMatch(date.className, /truncate/);
+  assert.doesNotMatch(order.className, /truncate/);
+  const rem = Number(String(DATETIME_ET_MIN_WIDTH).replace(/rem$/, ""));
+  assert.ok(rem >= 12, "min width must fit Oct 16, 2026 3:42 PM ET");
+  assert.ok(Number(String(ORDER_NUM_MIN_WIDTH).replace(/rem$/, "")) >= 7);
+  assert.equal(formatDateTimeET("2026-10-16"), "Oct 16, 2026");
+  assert.equal(formatDateTimeET("2026-10-16T19:42:00Z"), "Oct 16, 2026 3:42 PM ET");
 });
 
 test("formatCellTimestamp only rewrites ISO / Date-dump clock values", function () {

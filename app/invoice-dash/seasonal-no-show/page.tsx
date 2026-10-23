@@ -15,6 +15,7 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { clipCombinedLabel, combinedChartLabel, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { datetimeEtColumnProps } from "../../lib/format/datetime";
 import {
   formatSeasonalInvoiceThisSeason,
   formatSeasonalSalesmanLabel,
@@ -231,7 +232,7 @@ export default function SeasonalNoShowPage() {
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
             { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
-            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => formatSeasonalInvoiceThisSeason(v) },
+            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => formatSeasonalInvoiceThisSeason(v), ...datetimeEtColumnProps() },
           ]}
           data={customers}
           drilldown={(row) =>

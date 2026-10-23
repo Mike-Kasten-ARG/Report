@@ -18,7 +18,7 @@ import { invoiceRowDrill, withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
-import { formatDateTimeET } from "../../lib/format/datetime";
+import { datetimeEtColumnProps, formatDateTimeET } from "../../lib/format/datetime";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
 import { UiError } from "../../components/UiStates";
 
@@ -437,7 +437,7 @@ export default function InvoiceMarginLeakPage() {
               <DataTable
                 columns={[
                   { key: "invoice", label: "Invoice" },
-                  { key: "invDate", label: "Date", format: (v) => formatDateTimeET(v) },
+                  { key: "invDate", label: "Date", format: (v) => formatDateTimeET(v), ...datetimeEtColumnProps() },
                   { key: "name", label: "Customer" },
                   { key: "salesman", label: "Salesman" },
                   { key: "freightLeak", label: "Freight", format: (v: number) => money(v) },

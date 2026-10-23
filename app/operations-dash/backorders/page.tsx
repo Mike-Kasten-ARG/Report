@@ -17,7 +17,7 @@ import DataTable from "../../components/DataTable";
 import OpsFilters from "../../components/OpsFilters";
 import { compactMoney, compactQty, clip } from "../../components/OpenOrderControls";
 import { formatMonth } from "../../lib/format/display";
-import { formatDateTimeET } from "../../lib/format/datetime";
+import { datetimeEtColumnProps, formatDateTimeET, orderNumColumnProps } from "../../lib/format/datetime";
 import { warehouseChartLabel } from "../../lib/opsDisplay";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -220,12 +220,12 @@ export default function OpsBackordersPage() {
             key={needle}
             pageSize={15}
             columns={[
-              { key: "orderNum", label: "Order #" },
+              { key: "orderNum", label: "Order #", ...orderNumColumnProps() },
               { key: "customer", label: "Customer" },
               { key: "prod", label: "Product" },
               { key: "warehouse", label: "Warehouse", format: (v) => warehouseChartLabel(v) },
               { key: "writer", label: "Writer" },
-              { key: "date", label: "Order date", format: (v) => formatDateTimeET(v) },
+              { key: "date", label: "Order date", format: (v) => formatDateTimeET(v), ...datetimeEtColumnProps() },
               { key: "orderAge", label: "Days open", format: (v) => Number(v || 0).toFixed(0) },
               { key: "qtyBo", label: "Backordered quantity", format: (v) => compactQty(Number(v || 0)) },
               { key: "openAmt", label: "Open $", format: (v) => fmtUsd(Number(v || 0)) },

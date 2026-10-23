@@ -32,6 +32,8 @@ interface Column {
   format?: (value: any) => string;
   total?: boolean;
   className?: string;
+  /** Column-level min width; does not change the default role percentages. */
+  minWidth?: string;
 }
 
 interface DataTableProps {
@@ -102,14 +104,21 @@ function columnWidth(role: ColumnRole): string {
   return "8%";
 }
 
-function columnClass(role: ColumnRole, extra?: string): string {
+function columnClass(role: ColumnRole, extra?: string, fit?: boolean): string {
   const align =
     role === "money"
       ? "text-right tabular-nums whitespace-nowrap"
-      : role === "name"
-        ? "truncate whitespace-nowrap"
-        : "truncate whitespace-nowrap";
+      : fit
+        ? "whitespace-nowrap"
+        : role === "name"
+          ? "truncate whitespace-nowrap"
+          : "truncate whitespace-nowrap";
   return "px-2 py-1.5 align-middle " + align + (extra ? " " + extra : "");
+}
+
+function colStyle(col: Column): { width: string; minWidth?: string } {
+  if (col.minWidth) return { width: col.minWidth, minWidth: col.minWidth };
+  return { width: columnWidth(columnRole(col)) };
 }
 
 export default function DataTable({
@@ -407,13 +416,14 @@ export default function DataTable({
         <table className="w-full table-fixed text-sm">
           <colgroup>
             {visibleCols.map(function (col) {
-              return <col key={col.key} style={{ width: columnWidth(columnRole(col)) }} />;
+              return <col key={col.key} style={colStyle(col)} />;
             })}
           </colgroup>
           <thead>
             <tr className="border-b border-m-border">
               {visibleCols.map(function (col) {
                 const role = columnRole(col);
+                const extra = "text-m-text-muted" + (col.className ? " " + col.className : "");
                 return (
                   <th
                     key={col.key}
@@ -423,7 +433,7 @@ export default function DataTable({
                     }}
                     className={
                       "sticky top-0 z-20 bg-m-card font-medium cursor-pointer hover:text-m-text " +
-                      columnClass(role, "text-m-text-muted")
+                      columnClass(role, extra, !!col.minWidth)
                     }
                     title={displayLabel(col.label, col.key)}
                   >
@@ -464,7 +474,7 @@ export default function DataTable({
                     const role = columnRole(col);
                     const text = cellText(col, row);
                     return (
-                      <td key={col.key} className={columnClass(role, "text-m-text/90" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
+                      <td key={col.key} className={columnClass(role, "text-m-text/90" + (col.className ? " " + col.className : ""), !!col.minWidth)} title={role === "name" ? text : undefined}>
                         {text}
                       </td>
                     );

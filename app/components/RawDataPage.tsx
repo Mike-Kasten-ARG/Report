@@ -6,17 +6,26 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
 import { CardError } from "./chrome";
-import { EXPORT_ROW_MAX, formatDate, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import { EXPORT_ROW_MAX, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
 import { rowDrilldownQuery } from "../lib/rowDrilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { datetimeEtColumnProps, formatDateTimeET, orderNumColumnProps } from "../lib/format/datetime";
 import { humanizeFieldLabel } from "../lib/format/labels";
 
 function formatCell(format: string | undefined, value: any) {
   if (format === "money") return formatMoney(Number(value));
-  if (format === "date") return formatDate(value);
+  if (format === "date") return formatDateTimeET(value);
   if (format === "number") return value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
   return value == null ? "" : String(value);
+}
+
+function drillColumnFit(col: { key?: string; label?: string; format?: string }) {
+  if (col.format === "date") return datetimeEtColumnProps();
+  const key = String(col.key || "").toLowerCase();
+  const label = String(col.label || "").toLowerCase();
+  if (key === "ordernum" || label === "order #") return orderNumColumnProps();
+  return {};
 }
 
 function formatTotal(format: string | undefined, value: any) {
@@ -103,6 +112,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         label: col.label,
         format: (v: any) => formatCell(col.format, v),
         total: col.total,
+        ...drillColumnFit(col),
       })),
     [data]
   );

@@ -60,3 +60,17 @@ export function formatCellTimestamp(value: unknown, empty = "—"): string | nul
   if (!hasClockTime(value) || !looksIsoDateTime(value)) return null;
   return formatDateTimeET(value, empty);
 }
+
+/** Fits "Oct 16, 2026" and "Oct 16, 2026 3:42 PM ET" without wrap or ellipsis. */
+export const DATETIME_ET_MIN_WIDTH = "14rem";
+export const ORDER_NUM_MIN_WIDTH = "8rem";
+
+export type FitColumnProps = { className: string; minWidth: string };
+
+export function datetimeEtColumnProps(): FitColumnProps {
+  return { className: "whitespace-nowrap", minWidth: DATETIME_ET_MIN_WIDTH };
+}
+
+export function orderNumColumnProps(): FitColumnProps {
+  return { className: "whitespace-nowrap", minWidth: ORDER_NUM_MIN_WIDTH };
+}
