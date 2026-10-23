@@ -6,13 +6,9 @@ import { taggedFilterCaption } from "./tenantQualifiedFilter";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { DEMO_UNKNOWN_CUSTOMER, isDemoCustomerFilterAlias } from "./demo/customerFilterAlias";
 import { resolveDemoOpenOrderQuery } from "./demo/resolveIdentityFilter";
-import type { TenantScope } from "./tenant-scope";
-import {
-  attachDrillTenant,
-  requireScopeForRequest,
-  salesmanByTenantUnnest,
-  withTenantColumn,
-} from "./tenantScopeQuery";
+import { salesmanByTenantUnnest, type TenantScope } from "./tenant-scope";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";

@@ -57,6 +57,7 @@ import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
+  EMPTY_TENANT_SCOPE,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -69,6 +70,7 @@ import {
 export {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
+  EMPTY_TENANT_SCOPE,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -90,8 +92,6 @@ export type TenantScope = {
   cacheKey: string; // 'tenants=' + tenantTags.join(',') + '|s=' + hash(salesmanByTenant) + '|d=' + demo
   primary: TenantRef; // the single tenant, or tenants[0]; for single-tenant-only pages
 };
-
-export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
 
 export type TenantScopeSession = {
   userId: string;

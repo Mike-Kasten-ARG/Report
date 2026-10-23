@@ -34,6 +34,7 @@ export function isPickOneTenantError(error: unknown): boolean {
   const text = pickOneTenantText(error);
   return text.indexOf(PICK_ONE_TENANT) >= 0 || text === PICK_ONE_TENANT_CODE;
 }
+export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
 export const FORBIDDEN_TENANT = "Forbidden tenant";
 export const TENANT_NOT_IN_MEMBERSHIPS = "Tenant is not in your memberships";
 export const SALESMAN_NOT_IN_SCOPE = "Salesman not in your scope";

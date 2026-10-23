@@ -46,8 +46,8 @@ import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadS
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { getSql } from "../db";
 import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
-import { listCustomersLite } from "./lists";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -88,14 +88,15 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const period = customer360Period(opts.year, opts.month);
   const windowAsOf = period.ytdEnd;
   if (!customer) {
-    let customers: { cust: string; name: string }[] = [];
-    try {
-      customers = await listCustomersLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
-    } catch {
-      customers = [];
-    }
+    const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
+    await getSql()`
+      SELECT 1
+      FROM public.nte_invoice_h h
+      WHERE TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      LIMIT 1
+    `;
     return {
-      customers: customers,
+      customers: [],
       selectedCustomer: "",
       asOf: pickAsOfStamp([windowAsOf]),
       identity: null,

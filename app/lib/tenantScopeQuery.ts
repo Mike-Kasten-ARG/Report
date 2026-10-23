@@ -9,16 +9,19 @@
  * and bind scope.tenantTags / scope.tenantIds (never null).
  */
 
-import { TenantAuthError } from "./auth/sessionTenant";
-import {
-  EMPTY_TENANT_SCOPE,
-  requireApiTenantScope,
-  uuidTenantInSql,
-  type TenantScope,
-} from "./tenant-scope";
-import { ALL_TENANTS_SELECTION } from "./tenantScopeConstants";
+import { TenantAuthError } from "./auth/tenantAuthError";
+import { ALL_TENANTS_SELECTION, EMPTY_TENANT_SCOPE } from "./tenantScopeConstants";
 
-export { salesmanByTenantUnnest, type SalesmanUnnest } from "./tenant-scope";
+type TenantBookScope = {
+  mode?: string;
+  tenants: { id: string; tag: string; name: string }[];
+  tenantIds?: string[];
+  tenantTags?: string[];
+};
+
+function uuidTenantInSql(alias: string, p: string): string {
+  return alias + ".tenant_id = ANY(" + p + "::uuid[])";
+}
 
 /** Bound when a selected tag is not in the session scope. Matches no warehouse row. */
 export const TENANT_SCOPE_MISMATCH = "__tenant_mismatch__";
@@ -28,14 +31,14 @@ export type TenantTagScopeLike = {
 };
 
 export type ScopeTagOpts = {
-  scope?: TenantScope | null;
+  scope?: TenantBookScope | null;
   tenantScope?: TenantTagScopeLike | null;
   tenantTags?: string[] | null;
   companyTag?: string | null;
 };
 
 export type ScopeIdOpts = {
-  scope?: TenantScope | null;
+  scope?: TenantBookScope | null;
   tenantIds?: string[] | null;
   tenantId?: string | null;
 };
@@ -170,7 +173,7 @@ export function tenantCustKey(tag: string, cust: string): string {
   return trim(tag) + "|" + trim(cust);
 }
 
-export function tenantLabelByTag(scope: TenantScope | null | undefined): Record<string, string> {
+export function tenantLabelByTag(scope: TenantBookScope | null | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!scope) return out;
   for (let i = 0; i < scope.tenants.length; i++) {
@@ -179,7 +182,7 @@ export function tenantLabelByTag(scope: TenantScope | null | undefined): Record<
   return out;
 }
 
-export function tenantIdByTag(scope: TenantScope | null | undefined): Record<string, string> {
+export function tenantIdByTag(scope: TenantBookScope | null | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   if (!scope) return out;
   for (let i = 0; i < scope.tenants.length; i++) {
@@ -191,7 +194,7 @@ export function tenantIdByTag(scope: TenantScope | null | undefined): Record<str
 export const DRILL_TENANT_COLUMN = { key: "tenant", label: "Tenant" };
 
 export function attachDrillTenant<T extends Record<string, unknown>>(
-  scope: TenantScope | null | undefined,
+  scope: TenantBookScope | null | undefined,
   row: T,
   tag: string
 ): T {
@@ -206,25 +209,8 @@ export function attachDrillTenant<T extends Record<string, unknown>>(
   });
 }
 
-export async function requireScopeForRequest(
-  request: Request,
-  existing?: TenantScope | null
-): Promise<TenantScope> {
-  if (existing) return existing;
-  const scoped = await requireApiTenantScope(request);
-  if (scoped.ok) return scoped.scope;
-  let message = "Forbidden";
-  try {
-    const body = await scoped.response.clone().json();
-    message = String((body && body.error) || message);
-  } catch {
-    /* keep default */
-  }
-  throw new TenantAuthError(scoped.response.status, message);
-}
-
 export function withTenantColumn<T extends { key: string; label: string }>(
-  scope: TenantScope | null | undefined,
+  scope: TenantBookScope | null | undefined,
   columns: T[]
 ): T[] {
   if (!scope || scope.mode !== "combined") return columns;

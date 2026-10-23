@@ -339,7 +339,8 @@ export function demoDoesNotChangeOverdue(live: OpenArOverdueSummary, demo: OpenA
 }
 
 export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): Promise<OpenArPosition> {
-  const { resolveNteTags, salesmanByTenantUnnest } = await import("./tenantScopeQuery");
+  const { resolveNteTags } = await import("./tenantScopeQuery");
+  const { salesmanByTenantUnnest } = await import("./tenant-scope");
   const tenantTags = resolveNteTags({
     companyTag: filters.companyTag,
     tenantTags: filters.tenantTags || undefined,
