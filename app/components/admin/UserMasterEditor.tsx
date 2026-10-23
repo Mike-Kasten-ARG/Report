@@ -40,6 +40,7 @@ type UserDetail = {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email?: string | null;
   seededMaster?: boolean;
   memberships: Membership[];
 };
@@ -94,6 +95,7 @@ export default function UserMasterEditor(props: {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [username, setUsername] = useState(user ? user.username : "");
+  const [email, setEmail] = useState(user && user.email ? user.email : "");
   const [password, setPassword] = useState("");
   const [isMaster, setIsMaster] = useState(!!(user && user.isMaster));
   const [active, setActive] = useState(user ? user.active : true);
@@ -211,6 +213,7 @@ export default function UserMasterEditor(props: {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             username: username.trim(),
+            email: email,
             password: password,
             isMaster: isMaster,
             tenantIds: tenantIds,
@@ -243,6 +246,7 @@ export default function UserMasterEditor(props: {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            email: email,
             isMaster: isMaster,
             active: active,
             password: password || undefined,
@@ -329,6 +333,23 @@ export default function UserMasterEditor(props: {
                   }}
                   className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50"
                 />
+              </div>
+              <div>
+                <label htmlFor="admin-user-email" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+                  Email
+                </label>
+                <input
+                  id="admin-user-email"
+                  type="email"
+                  value={email}
+                  autoComplete="off"
+                  placeholder="Optional"
+                  onChange={function (e) {
+                    setEmail(e.target.value);
+                  }}
+                  className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent disabled:opacity-50"
+                />
+                <p className="mt-1 text-xs text-m-text-muted">Stored lowercase. Leave blank to clear.</p>
               </div>
               <div className="md:col-span-2">
                 <label htmlFor="admin-user-password" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">

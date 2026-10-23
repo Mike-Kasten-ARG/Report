@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
+import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../../lib/admin/userEmailWrite";
 import {
   attachUserSalesmanScopes,
   catalogPayload,
@@ -17,8 +18,10 @@ import {
   listMembershipTenants,
   listUsersWithMemberships,
   replaceMembershipsDetailed,
+  resolveAdminUserEmailWrite,
   setUserActive,
   setUserAllowedTabs,
+  setUserEmail,
   setUserMasterFlag,
   setUserPassword,
 } from "../../../../lib/auth/users";
@@ -79,9 +82,22 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     const body = await request.json().catch(function () {
       return {};
     });
+    let nextEmail: string | null | undefined;
+    if (bodyHasEmail(body)) {
+      nextEmail = await resolveAdminUserEmailWrite({
+        actorUserId: scoped.userId,
+        actorIsMaster: await adminActorIsMaster(scoped.userId),
+        email: body.email,
+        targetUserId: userId,
+      });
+    }
     const existing = await findUserById(userId);
     if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
     const beforeMemberships = await listMembershipTenants(existing.id);
+
+    if (nextEmail !== undefined) {
+      await setUserEmail(userId, nextEmail);
+    }
 
     if (typeof body.isMaster === "boolean") {
       await setUserMasterFlag(userId, body.isMaster);
@@ -212,6 +228,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     const detail = await loadDetail(userId);
     return NextResponse.json({ ok: true, ...(detail || {}) });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to update user" }, { status: 400 });
+    return adminUserWriteErrorResponse(e, "Failed to update user");
   }
 }

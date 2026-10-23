@@ -257,6 +257,7 @@ let listInactiveMembershipTenantIds: typeof import("./users").listInactiveMember
 let listMembershipTenants: typeof import("./users").listMembershipTenants;
 let listActiveTenants: typeof import("./users").listActiveTenants;
 let pickableTenantsForUser: typeof import("./users").pickableTenantsForUser;
+let resolveAdminUserEmailWrite: typeof import("./users").resolveAdminUserEmailWrite;
 let saveMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").saveMembershipSalesmanScopes;
 let validateMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").validateMembershipSalesmanScopes;
 let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
@@ -269,6 +270,7 @@ before(async function () {
     listMembershipTenants,
     listActiveTenants,
     pickableTenantsForUser,
+    resolveAdminUserEmailWrite,
   } = await import("./users"));
   ({ saveMembershipSalesmanScopes, validateMembershipSalesmanScopes } = await import("../admin/userMasterLoad"));
   ({ resetUserSalesmanScopeEnsureForTests } = await import("./userSalesmanScope"));
@@ -535,5 +537,42 @@ test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", as
       return row.tenant_id === SS_ID;
     }).length,
     0
+  );
+});
+
+test("resolveAdminUserEmailWrite normalizes for Master and 403s cross-tenant", async function () {
+  resetStore();
+  assert.equal(
+    await resolveAdminUserEmailWrite({
+      actorUserId: USER_ID,
+      actorIsMaster: true,
+      email: "  Pat@Example.com ",
+      targetUserId: "99999999-9999-9999-9999-999999999999",
+    }),
+    "pat@example.com"
+  );
+  await assert.rejects(
+    function () {
+      return resolveAdminUserEmailWrite({
+        actorUserId: USER_ID,
+        actorIsMaster: false,
+        email: "pat@example.com",
+        targetUserId: "99999999-9999-9999-9999-999999999999",
+      });
+    },
+    function (err: unknown) {
+      return !!(err && (err as { name?: string; status?: number; message?: string }).name === "UserEmailError" &&
+        (err as { status?: number }).status === 403 &&
+        (err as { message?: string }).message === "Forbidden");
+    }
+  );
+  assert.equal(
+    await resolveAdminUserEmailWrite({
+      actorUserId: USER_ID,
+      actorIsMaster: false,
+      email: "pat@example.com",
+      targetUserId: USER_ID,
+    }),
+    "pat@example.com"
   );
 });

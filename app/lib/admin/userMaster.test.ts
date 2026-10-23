@@ -38,6 +38,7 @@ function user(partial: Partial<UserMasterRow> & { id: string; username: string }
     username: partial.username,
     active: partial.active !== false,
     isMaster: !!partial.isMaster,
+    email: partial.email || null,
     memberships: partial.memberships || [],
   };
 }
@@ -109,8 +110,21 @@ test("serialize expands null tab grants to the live grantable set", function () 
   const row = serializeUserMasterRow(users[3]);
   assert.equal(row.seededMaster, false);
   assert.equal(row.isMaster, true);
+  assert.equal(row.email, null);
   assert.ok(row.memberships[0].allowedTabs.indexOf("invoice-dash") >= 0);
   assert.deepEqual(row.roleLabels, ["Finance"]);
+});
+
+test("serialize and search include the user email field", function () {
+  const withEmail = user({ id: "5", username: "kim", email: "kim@example.com", memberships: [yb] });
+  const row = serializeUserMasterRow(withEmail);
+  assert.equal(row.email, "kim@example.com");
+  assert.deepEqual(
+    filterUserMasterRows([withEmail], parseUserMasterFilters({ q: "kim@example" })).map(function (u) {
+      return u.username;
+    }),
+    ["kim"]
+  );
 });
 
 test("admin user routes stay under /admin/users for Coder 1 shell", function () {
@@ -144,11 +158,18 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.doesNotMatch(detailApi, /body\.crm/);
   assert.match(usersStore, /replaceMembershipsDetailed/);
   assert.match(usersStore, /setUserPassword/);
+  assert.match(usersStore, /email/);
+  assert.match(listApi, /email/);
+  assert.match(detailApi, /email/);
   assert.doesNotMatch(editor, /CREATE TABLE/i);
   assert.doesNotMatch(editor, /Save CRM role/);
   assert.doesNotMatch(editor, /crmBooks/);
   assert.match(editor, /CRM User Master/);
+  assert.match(editor, /admin-user-email/);
+  const list = read("app/components/admin/UserMasterList.tsx");
+  assert.match(list, />Email</);
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);
+  assert.doesNotMatch(detailApi, /ALTER TABLE/i);
 });
 
 test("nav User Master subtab points at Ask Mike Admin", function () {
