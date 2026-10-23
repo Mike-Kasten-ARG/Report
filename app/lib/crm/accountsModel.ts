@@ -106,16 +106,45 @@ export function resolveCrmPredictTenants(opts?: {
   return { ok: true, tenantId: resolved[0], tenantTags: tenantTags };
 }
 
-/** Values that may appear in nte_customer.tenant_id for the resolved tenant. */
+/**
+ * UUID-only matchers for crm_* tenant_id (uuid columns and text columns that
+ * persist session tenant UUID, never company tag). Empty / non-UUID deny.
+ */
 export function crmTenantMatchers(tenantId: string): string[] {
   const id = textField(tenantId);
-  if (!id) return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
-  if (id === CRM_YB_TENANT_ID || id.toLowerCase() === CRM_YB_COMPANY_TAG) {
-    return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
+  if (!id || !isCrmTenantUuid(id)) return [];
+  return [id];
+}
+
+/**
+ * nte_* tenant_id is often company_tag text. Include the tag when known.
+ * YB's locked UUID still matches the historic `yb` warehouse key.
+ */
+export function nteTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
+  const resolved = resolveCrmTenantId({
+    tenantId: tenantId,
+    tenantCompanyTag: companyTag,
+  });
+  if (!resolved) return [];
+  const out = [resolved];
+  const tag = textField(companyTag).toLowerCase();
+  if (tag && out.indexOf(tag) < 0) out.push(tag);
+  if (resolved === CRM_YB_TENANT_ID && out.indexOf(CRM_YB_COMPANY_TAG) < 0) {
+    out.push(CRM_YB_COMPANY_TAG);
   }
-  const out = [id];
-  if (isCrmTenantUuid(id)) return out;
   return out;
+}
+
+export function requireCrmTenantMatchers(tenantId: string): string[] {
+  const matchers = crmTenantMatchers(tenantId);
+  if (!matchers.length) throw new Error("Select a tenant");
+  return matchers;
+}
+
+export function requireNteTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
+  const matchers = nteTenantMatchers(tenantId, companyTag);
+  if (!matchers.length) throw new Error("Select a tenant");
+  return matchers;
 }
 
 export function accountMatchesQuery(account: Pick<CrmAccount, "name" | "accountNumber">, q?: string | null): boolean {

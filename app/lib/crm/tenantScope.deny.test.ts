@@ -2,10 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveCrmPredictTenants, resolveCrmTenantId } from "./accountsModel";
+import {
+  crmTenantMatchers,
+  nteTenantMatchers,
+  resolveCrmPredictTenants,
+  resolveCrmTenantId,
+} from "./accountsModel";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+import { crmApiAuthErrorMessage, PICK_ONE_COMPANY } from "./accountsAuth";
 import { crmAskPredictScope, crmAskRequireTenant } from "./askTools";
 import { PICK_ONE_TENANT } from "../tenantScopeConstants";
+import { TenantAuthError } from "../auth/sessionTenant";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -140,4 +147,60 @@ test("tsx is pinned to 4.19.2 so test module mocks keep working", function () {
   assert.equal(pkg.devDependencies.tsx, "4.19.2");
   const pin = read("scripts/run-tests.mjs");
   assert.match(pin, /export const TSX_PIN = "tsx@4.19.2"/);
+});
+
+test("crmTenantMatchers is UUID-only and empty denies; nte matchers may include tags", function () {
+  assert.deepEqual(crmTenantMatchers(""), []);
+  assert.deepEqual(crmTenantMatchers("yb"), []);
+  assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID]);
+  assert.deepEqual(nteTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]);
+  const model = read("app/lib/crm/accountsModel.ts");
+  assert.match(model, /if \(!id \|\| !isCrmTenantUuid\(id\)\) return \[\];/);
+  assert.match(model, /export function nteTenantMatchers/);
+});
+
+test("account variance and meeting-prep use the session company tag and never YB fallback", function () {
+  const variance = read("app/api/crm/accounts/[id]/variance/route.ts");
+  const meeting = read("app/api/crm/accounts/[id]/meeting-prep/route.ts");
+  assert.match(variance, /gated\.companyTag/);
+  assert.match(variance, /Select a tenant/);
+  assert.doesNotMatch(variance, /CRM_YB_COMPANY_TAG/);
+  assert.doesNotMatch(variance, /requireMasterAdmin/);
+  assert.match(meeting, /gated\.companyTag/);
+  assert.match(meeting, /Select a tenant/);
+  assert.doesNotMatch(meeting, /CRM_YB_COMPANY_TAG/);
+  assert.doesNotMatch(meeting, /requireMasterAdmin/);
+});
+
+test("requireCrmAccountsApi remaps combined Pick one tenant to Pick one company", function () {
+  assert.equal(PICK_ONE_COMPANY, "Pick one company");
+  assert.notEqual(PICK_ONE_COMPANY, PICK_ONE_TENANT);
+  const combined = new TenantAuthError(400, PICK_ONE_TENANT);
+  assert.equal(crmApiAuthErrorMessage(combined), PICK_ONE_COMPANY);
+  assert.equal(crmApiAuthErrorMessage(new TenantAuthError(403, "Select a tenant")), "Select a tenant");
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  assert.match(auth, /getSessionTenant/);
+  assert.match(auth, /PICK_ONE_COMPANY/);
+  assert.match(auth, /companyTag/);
+  assert.doesNotMatch(auth, /CRM_YB_TENANT_ID/);
+});
+
+test("assignment and contact override writers persist session tenant UUID, not company tag", function () {
+  const store = read("app/lib/crm/assignmentStore.ts");
+  const overrides = read("app/lib/crm/contactOverrides.ts");
+  assert.match(store, /const tenant = textKey\(opts\.tenantId\)/);
+  assert.match(store, /INSERT INTO public\.crm_territories/);
+  assert.match(store, /INSERT INTO public\.crm_account_assignments/);
+  assert.match(store, /INSERT INTO public\.crm_account_assignment_history/);
+  assert.doesNotMatch(store, /out\.push\(tag\)/);
+  assert.match(store, /return crmTenantMatchers\(tenantId\)/);
+  assert.match(overrides, /const tenant = text\(opts\.tenantId\)/);
+  assert.match(overrides, /INSERT INTO public\.crm_contact_overrides/);
+  assert.doesNotMatch(overrides, /companyTag/);
+});
+
+test("listWarehouseQuotes denies empty tenantId before getCrmSql", function () {
+  const src = read("app/lib/crm/quoteTruth.ts");
+  assert.match(src, /const matchers = requireNteTenantMatchers\(opts\.tenantId\);/);
+  assert.match(src, /export async function listWarehouseQuotes[\s\S]*requireNteTenantMatchers[\s\S]*wrapCrmDb/);
 });

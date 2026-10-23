@@ -222,11 +222,9 @@ export async function ensureCrmAssignmentSchema(): Promise<boolean> {
   }
 }
 
-function tenantMatchers(tenantId: string, companyTag?: string | null): string[] {
-  const out = crmTenantMatchers(tenantId);
-  const tag = textKey(companyTag).toLowerCase();
-  if (tag && out.indexOf(tag) < 0) out.push(tag);
-  return uniqueSalesmanKeys(out);
+function tenantMatchers(tenantId: string): string[] {
+  // Writers persist session tenant UUID on crm_account_assignments — never company tag.
+  return crmTenantMatchers(tenantId);
 }
 
 export async function loadAssignedCustomerNums(opts: {
@@ -241,7 +239,7 @@ export async function loadAssignedCustomerNums(opts: {
     return false;
   });
   if (!ok) return [];
-  const matchers = tenantMatchers(opts.tenantId, opts.companyTag);
+  const matchers = tenantMatchers(opts.tenantId);
   if (!matchers.length) return [];
   const sql = getSql();
   try {

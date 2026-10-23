@@ -12,7 +12,7 @@
  */
 
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
-import { crmTenantMatchers } from "./accountsModel";
+import { nteTenantMatchers, requireNteTenantMatchers } from "./accountsModel";
 import { warehouseOwnerWhere } from "./quoteOwnerSql";
 import { getCrmSql } from "./db";
 import { crmAccountHref } from "./accountsRoutes";
@@ -431,6 +431,7 @@ export async function summarizeWarehouseQuotes(opts: {
   owner?: string | null;
   assignedNums?: string[] | null;
 }): Promise<CrmWarehouseQuoteSummary> {
+  const matchers = requireNteTenantMatchers(opts.tenantId);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
@@ -439,7 +440,6 @@ export async function summarizeWarehouseQuotes(opts: {
       await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
     }
     const params: unknown[] = [];
-    const matchers = crmTenantMatchers(opts.tenantId);
     const convJoin = convertedJoin(matchers, params);
     const soJoin = includeConversion ? soValueJoin(matchers, params) : "";
     const where =
@@ -528,11 +528,11 @@ export async function listWarehouseQuotes(opts: {
   limit: number;
   source: { env: "CRM_DATABASE_URL"; table: typeof CRM_WAREHOUSE_QUOTES_H; ignored: string[] };
 }> {
+  const matchers = requireNteTenantMatchers(opts.tenantId);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -608,12 +608,12 @@ export async function getWarehouseQuote(opts: {
 }): Promise<CrmWarehouseQuoteDetail | null> {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
+  const matchers = requireNteTenantMatchers(opts.tenantId);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     await requireCrmTable(sql, "nte_quotes_d", "SELECT", { inform: true });
     const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -657,7 +657,7 @@ async function listQuoteLines(opts: { sql: any; tenantId: string; orderNum: stri
   const params: unknown[] = [opts.orderNum];
   const where = [
     "NULLIF(TRIM(d.order_num), '') = $1",
-    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+    tenantIn("d.tenant_id", nteTenantMatchers(opts.tenantId), params),
   ];
   const rows = await queryRows(
     opts.sql,
@@ -701,11 +701,11 @@ export async function getBookedSalesOrder(opts: {
 }): Promise<CrmBookedSo | null> {
   const orderNum = textField(opts.orderNum);
   if (!orderNum) return null;
+  const matchers = requireNteTenantMatchers(opts.tenantId);
   return wrapCrmDb(CRM_WAREHOUSE_SO_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
     const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
     const params: unknown[] = [];
     const custJoin = customerJoinSql(cust, matchers, params);
     params.push(orderNum);
@@ -803,7 +803,7 @@ async function listSoLines(opts: { sql: any; tenantId: string; orderNum: string 
   const params: unknown[] = [opts.orderNum];
   const where = [
     "NULLIF(TRIM(d." + ident(orderCol) + "::text), '') = $1",
-    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+    tenantIn("d.tenant_id", nteTenantMatchers(opts.tenantId), params),
   ];
   const numExpr = function (column: string | null, alias: string) {
     if (!column) return "NULL::numeric AS " + ident(alias);

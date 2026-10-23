@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const customerNum = String(searchParams.get("customer") || searchParams.get("customerNum") || "").trim();

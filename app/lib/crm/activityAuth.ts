@@ -18,9 +18,17 @@ export async function crmActivityTenantId(): Promise<string> {
   return tenantId;
 }
 
-export async function requireCrmActivityApi(): Promise<
-  | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: CrmBookScope }
+export async function requireCrmActivityApi(request?: Request): Promise<
+  | {
+      ok: true;
+      tenantId: string;
+      companyTag: string;
+      userId: string;
+      username: string;
+      isMaster: boolean;
+      scope: CrmBookScope;
+    }
   | { ok: false; response: NextResponse }
 > {
-  return requireCrmAccountsApi();
+  return requireCrmAccountsApi(request);
 }

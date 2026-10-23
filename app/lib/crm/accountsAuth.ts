@@ -3,15 +3,23 @@ import { auth } from "../../../auth";
 import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
-import { requireProductSession, TenantAuthError } from "../auth/sessionTenant";
+import { getSessionTenant, requireProductSession, TenantAuthError } from "../auth/sessionTenant";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
 
+/** Combined-mode deny for /api/crm/* only. Do not reuse PICK_ONE_TENANT. */
+export const PICK_ONE_COMPANY = "Pick one company";
+
 export function denyCrmTenantResponse(error?: unknown): NextResponse {
   if (error instanceof TenantAuthError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: crmApiAuthErrorMessage(error) }, { status: error.status });
   }
   return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+}
+
+export function crmApiAuthErrorMessage(error: TenantAuthError): string {
+  return error.message === PICK_ONE_TENANT ? PICK_ONE_COMPANY : error.message;
 }
 
 export async function crmAccountsTenantId(): Promise<string> {
@@ -64,26 +72,43 @@ export async function resolveCrmPageContext(): Promise<{ tenantId: string; scope
   return { tenantId: tenantId, scope: scope };
 }
 
-export async function requireCrmAccountsApi(): Promise<
-  | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: CrmBookScope }
+export async function requireCrmAccountsApi(request?: Request): Promise<
+  | {
+      ok: true;
+      tenantId: string;
+      companyTag: string;
+      userId: string;
+      username: string;
+      isMaster: boolean;
+      scope: CrmBookScope;
+    }
   | { ok: false; response: NextResponse }
 > {
   const gated = await requireProductSession("crm");
   if (!gated.ok) return gated;
-  let tenantId: string;
+  let sessionTenant;
   try {
-    tenantId = await crmAccountsTenantId();
+    sessionTenant = await getSessionTenant(request);
   } catch (e) {
     if (e instanceof TenantAuthError) {
       return { ok: false, response: denyCrmTenantResponse(e) };
     }
     throw e;
   }
+  const tenantId = resolveCrmTenantId({
+    tenantId: sessionTenant.tenantId,
+    tenantCompanyTag: sessionTenant.tenantCompanyTag,
+  });
+  if (!tenantId) {
+    return { ok: false, response: denyCrmTenantResponse() };
+  }
+  const companyTag = String(sessionTenant.tenantCompanyTag || "").trim();
   const scope = await resolveSessionCrmScope({
     isMaster: gated.isMaster,
     userId: gated.userId,
     username: gated.username,
     tenantId: tenantId,
+    companyTag: companyTag,
   });
   const actor = crmAuthenticatedActor({
     userId: gated.userId,
@@ -93,6 +118,7 @@ export async function requireCrmAccountsApi(): Promise<
   return {
     ok: true,
     tenantId: tenantId,
+    companyTag: companyTag,
     userId: actor.actorId || gated.userId,
     username: actor.actorLabel,
     isMaster: gated.isMaster,

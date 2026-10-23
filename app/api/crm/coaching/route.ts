@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 /** Manager coaching workspace — manager/master only. Book-scoped reads. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmCoachingApi();
+    const gated = await requireCrmCoachingApi(request);
     if (!gated.ok) return gated.response;
     const url = new URL(request.url);
     const data = await loadCrmCoaching({

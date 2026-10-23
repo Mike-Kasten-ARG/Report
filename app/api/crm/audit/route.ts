@@ -14,7 +14,7 @@ function setupStatus(msg: string) {
 /** Master-only tenant-scoped CRM create log. Newest first. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const listed = await listCrmAuditEvents({

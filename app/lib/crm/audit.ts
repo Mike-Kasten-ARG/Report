@@ -101,7 +101,7 @@ function ident(name: string): string {
 }
 
 function tenantInSql(column: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);

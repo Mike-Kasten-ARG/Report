@@ -7,9 +7,9 @@ import { demoJson } from "../../../../lib/demo/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, context: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const orderNum = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!orderNum) {

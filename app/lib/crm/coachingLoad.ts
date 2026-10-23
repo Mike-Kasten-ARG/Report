@@ -157,11 +157,11 @@ export async function loadCrmCoachingSafe(opts: {
   }
 }
 
-export async function requireCrmCoachingApi(): Promise<
+export async function requireCrmCoachingApi(request?: Request): Promise<
   | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: import("../auth/crmRoles").CrmBookScope }
   | { ok: false; response: NextResponse }
 > {
-  const gated = await requireCrmAccountsApi();
+  const gated = await requireCrmAccountsApi(request);
   if (!gated.ok) return gated;
   if (!canViewCrmCoaching(gated.scope)) {
     return { ok: false, response: NextResponse.json({ error: "Manager or master only" }, { status: 403 }) };

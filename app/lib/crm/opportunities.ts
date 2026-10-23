@@ -418,7 +418,8 @@ function opportunityBookWhere(
 }
 
 function tenantWhere(col: string | null, matchers: string[], params: unknown[], alias?: string): string {
-  if (!col || !matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
+  if (!col) return "TRUE";
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);

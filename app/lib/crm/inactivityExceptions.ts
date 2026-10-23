@@ -91,7 +91,7 @@ async function loadActivityWeekColumns(sql: any): Promise<{ tenant: string; crea
 }
 
 function tenantInSql(tenantCol: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -204,11 +204,11 @@ export async function loadCrmInactivityExceptionsSafe(tenantId: string): Promise
   }
 }
 
-export async function requireCrmManagerExceptionsApi(): Promise<
+export async function requireCrmManagerExceptionsApi(request?: Request): Promise<
   | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: import("../auth/crmRoles").CrmBookScope }
   | { ok: false; response: NextResponse }
 > {
-  const gated = await requireCrmAccountsApi();
+  const gated = await requireCrmAccountsApi(request);
   if (!gated.ok) return gated;
   if (!canViewCrmManagerExceptions(gated.scope)) {
     return { ok: false, response: NextResponse.json({ error: "Manager or master only" }, { status: 403 }) };

@@ -5,6 +5,7 @@ import {
   applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  nteTenantMatchers,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
@@ -179,7 +180,8 @@ function selectList(cols: AccountColumns, withAddress: boolean): string {
 }
 
 function tenantWhere(cols: AccountColumns, matchers: string[], params: unknown[]): string {
-  if (!cols.tenantId || !matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
+  if (!cols.tenantId) return "TRUE";
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -267,7 +269,7 @@ async function loadActivityTouchColumns(sql: any): Promise<ActivityTouchColumns 
 }
 
 function activityTenantWhere(cols: ActivityTouchColumns, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -384,7 +386,7 @@ export async function listCrmAccountsPage(opts: {
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
   const where = [
-    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    tenantWhere(cols, nteTenantMatchers(opts.tenantId), params),
     searchWhere(cols, textField(opts.q), params),
     customerBookWhere(cols, opts.scope, params),
   ];
@@ -494,7 +496,7 @@ export async function getCrmAccount(opts: {
   const params: unknown[] = [nteCustomerId];
   const where = [
     ident(cols.id) + "::text = $1",
-    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    tenantWhere(cols, nteTenantMatchers(opts.tenantId), params),
     customerBookWhere(cols, opts.scope, params),
   ];
   const rows = await queryRows(

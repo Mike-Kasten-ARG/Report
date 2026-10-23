@@ -32,9 +32,9 @@ function bodyFields(body: Record<string, unknown>): string[] {
   return out;
 }
 
-export async function GET(_request: Request, context: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const quoteId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!quoteId) {
@@ -60,7 +60,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const quoteId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!quoteId) {

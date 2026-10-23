@@ -9,6 +9,7 @@ import {
   applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  nteTenantMatchers,
   formatAccountLastTouch,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
@@ -61,9 +62,18 @@ test("YB tenant UUID resolves from the session tag or id — never as a silent d
     resolveCrmTenantId({ tenantId: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa" }),
     "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
   );
-  assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, "yb"]);
+  assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID]);
+  assert.deepEqual(crmTenantMatchers(""), []);
+  assert.deepEqual(crmTenantMatchers("   "), []);
+  assert.deepEqual(crmTenantMatchers("yb"), []);
   assert.deepEqual(crmTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"), [
     "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+  ]);
+  assert.deepEqual(nteTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, "yb"]);
+  assert.deepEqual(nteTenantMatchers(""), []);
+  assert.deepEqual(nteTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", "sup"), [
+    "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+    "sup",
   ]);
 });
 
