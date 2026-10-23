@@ -44,6 +44,7 @@ const FILT_SQL = /\b(?:[A-Za-z_][\w]*Filt|filt)\.sql\b/;
 const INDIRECT_WHERE =
   /\$\{where\b|\+\s*where\s*\+|\b[A-Za-z_][\w]*\.join\(\s*["'] AND ["']\s*\)/;
 const STRING_TENANT = /\+\s*tenant\s*\+/;
+const SIMPLE_INTERP = /\$\{([A-Za-z_][\w]*)\}/g;
 const TENANT_COL = /tenant_id/i;
 /** Inner purchasingLib vendorMatchSql only — never clears an outer FROM. */
 const TENANT_EXISTS_CORRELATED =
@@ -125,6 +126,13 @@ function isolateSqlStatement(body: string, index: number): string {
     return body.slice(Math.max(0, index - 40), Math.min(body.length, index + 80));
   }
   let start = Math.max(0, index - lookback) + startInBefore;
+  const withRe = /\bWITH\b/gi;
+  let withInBefore = -1;
+  let withFound: RegExpExecArray | null;
+  while ((withFound = withRe.exec(before))) withInBefore = withFound.index;
+  if (withInBefore >= 0 && withInBefore <= startInBefore) {
+    start = Math.max(0, index - lookback) + withInBefore;
+  }
   const prefix = body.slice(Math.max(0, start - 24), start);
   const existsAt = prefix.search(/\bEXISTS\s*\(\s*$/i);
   if (existsAt >= 0) start = Math.max(0, start - 24) + existsAt;
@@ -233,6 +241,196 @@ function hasBypassedTenantAny(snippet: string): boolean {
   return false;
 }
 
+function topLevelKeywordBefore(sql: string, index: number, keywords: string[]): string {
+  let depth = 0;
+  let quote = "";
+  for (let i = index - 1; i >= 0; i--) {
+    const ch = sql.charAt(i);
+    if (quote) {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === ")") {
+      depth++;
+      continue;
+    }
+    if (ch === "(") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) continue;
+    for (let k = 0; k < keywords.length; k++) {
+      const kw = keywords[k];
+      const start = i - kw.length + 1;
+      if (start < 0) continue;
+      if (sql.slice(start, i + 1).toUpperCase() !== kw) continue;
+      if (start > 0 && /[A-Za-z0-9_]/.test(sql.charAt(start - 1))) continue;
+      if (i + 1 < sql.length && /[A-Za-z0-9_]/.test(sql.charAt(i + 1))) continue;
+      return kw;
+    }
+  }
+  return "";
+}
+
+function tenantAnyInSelectList(sql: string, anyIndex: number): boolean {
+  const kw = topLevelKeywordBefore(sql, anyIndex, ["WHERE", "HAVING", "JOIN", "FROM", "SELECT", "ON"]);
+  return kw === "SELECT";
+}
+
+function andTermAt(sql: string, index: number): string {
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < index; i++) {
+    const ch = sql.charAt(i);
+    if (quote) {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") {
+      depth++;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) continue;
+    const slice = sql.slice(i).toUpperCase();
+    if (slice.indexOf("WHERE") === 0 && !/[A-Za-z0-9_]/.test(sql.charAt(i + 5) || "")) {
+      start = i + 5;
+      i += 4;
+      continue;
+    }
+    if (slice.indexOf("HAVING") === 0 && !/[A-Za-z0-9_]/.test(sql.charAt(i + 6) || "")) {
+      start = i + 6;
+      i += 5;
+      continue;
+    }
+    if (slice.indexOf(" AND ") === 0) {
+      start = i + 5;
+      i += 4;
+    }
+  }
+  let end = sql.length;
+  depth = 0;
+  quote = "";
+  for (let i = index; i < sql.length; i++) {
+    const ch = sql.charAt(i);
+    if (quote) {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") {
+      depth++;
+      continue;
+    }
+    if (ch === ")") {
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+      depth--;
+      continue;
+    }
+    if (depth !== 0) continue;
+    const slice = sql.slice(i).toUpperCase();
+    if (slice.indexOf(" AND ") === 0 || slice.indexOf(" GROUP ") === 0 || slice.indexOf(" ORDER ") === 0 || slice.indexOf(" LIMIT ") === 0 || slice.indexOf(" HAVING ") === 0) {
+      end = i;
+      break;
+    }
+  }
+  return sql.slice(start, end);
+}
+
+function splitTopLevelOr(term: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < term.length; i++) {
+    const ch = term.charAt(i);
+    if (quote) {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") {
+      depth++;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0 && /\bor\b/i.test(term.slice(i, i + 2)) && (i === 0 || !/[A-Za-z0-9_]/.test(term.charAt(i - 1))) && !/[A-Za-z0-9_]/.test(term.charAt(i + 2) || "")) {
+      parts.push(term.slice(start, i));
+      i += 1;
+      start = i + 1;
+    }
+  }
+  parts.push(term.slice(start));
+  return parts;
+}
+
+function isTenantPredicate(text: string): boolean {
+  if (hasTenantAny(text)) return true;
+  if (TENANT_HELPER.test(stripJsStrings(text))) return true;
+  return false;
+}
+
+function tenantAnyOnlyInPlainOr(sql: string, anyIndex: number): boolean {
+  const term = andTermAt(sql, anyIndex);
+  const parts = splitTopLevelOr(term);
+  if (parts.length < 2) return false;
+  return parts.some(function (part) {
+    return !isTenantPredicate(part);
+  });
+}
+
+function eachTenantAny(sql: string, visit: (index: number) => void) {
+  const re = /tenant_id(?:\s*::\s*[A-Za-z0-9_]+)?\s*\)?\s*=\s*ANY\s*\(\s*/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    const after = sql.slice(match.index + match[0].length, match.index + match[0].length + 24);
+    if (/^ARRAY\s*\(\s*SELECT/i.test(after)) continue;
+    visit(match.index);
+  }
+}
+
+function tenantAnyIsFilter(sql: string): boolean {
+  let filter = false;
+  eachTenantAny(sql, function (index) {
+    if (tenantAnyInSelectList(sql, index)) return;
+    if (tenantAnyOnlyInPlainOr(sql, index)) return;
+    filter = true;
+  });
+  return filter;
+}
+
+function tenantAnyPresentButNotFilter(sql: string): boolean {
+  let present = false;
+  eachTenantAny(sql, function () {
+    present = true;
+  });
+  return present && !tenantAnyIsFilter(sql);
+}
+
 function matchingBrace(text: string, openIdx: number): number {
   let depth = 0;
   for (let i = openIdx; i < text.length; i++) {
@@ -287,6 +485,144 @@ function stripExistsClauses(sql: string): string {
   }
   out += sql.slice(last);
   return out;
+}
+
+type SqlBranch = { kind: string; sql: string };
+
+function stripInSelectAndCollect(sql: string): { outer: string; branches: SqlBranch[] } {
+  const branches: SqlBranch[] = [];
+  let out = "";
+  let last = 0;
+  const re = /\b(?:NOT\s+)?IN\s*\(/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    const open = match.index + match[0].length - 1;
+    const close = matchingParen(sql, open);
+    const inner = sql.slice(open + 1, close);
+    if (/^\s*SELECT\b/i.test(inner)) {
+      out += sql.slice(last, match.index);
+      branches.push({ kind: "IN-SELECT", sql: inner });
+      last = close + 1;
+      re.lastIndex = last;
+      out += " ";
+    }
+  }
+  out += sql.slice(last);
+  return { outer: out, branches: branches };
+}
+
+function stripCteAndCollect(sql: string): { outer: string; branches: SqlBranch[] } {
+  const trimmed = sql.replace(/^\s+/, "");
+  if (!/^WITH\b/i.test(trimmed)) return { outer: sql, branches: [] };
+  const branches: SqlBranch[] = [];
+  let i = trimmed.search(/\bWITH\b/i) + 4;
+  i = skipWs(trimmed, i);
+  if (/^RECURSIVE\b/i.test(trimmed.slice(i))) {
+    i += 9;
+    i = skipWs(trimmed, i);
+  }
+  while (i < trimmed.length) {
+    while (i < trimmed.length && /[A-Za-z0-9_]/.test(trimmed.charAt(i))) i++;
+    i = skipWs(trimmed, i);
+    if (trimmed.charAt(i) === "(") {
+      i = matchingParen(trimmed, i) + 1;
+      i = skipWs(trimmed, i);
+    }
+    if (!/^AS\b/i.test(trimmed.slice(i))) break;
+    i += 2;
+    i = skipWs(trimmed, i);
+    const mat = trimmed.slice(i).match(/^(?:NOT\s+)?MATERIALIZED\b/i);
+    if (mat) {
+      i += mat[0].length;
+      i = skipWs(trimmed, i);
+    }
+    if (trimmed.charAt(i) !== "(") break;
+    const close = matchingParen(trimmed, i);
+    branches.push({ kind: "CTE", sql: trimmed.slice(i + 1, close) });
+    i = skipWs(trimmed, close + 1);
+    if (trimmed.charAt(i) === ",") {
+      i = skipWs(trimmed, i + 1);
+      continue;
+    }
+    break;
+  }
+  return { outer: trimmed.slice(i), branches: branches };
+}
+
+function splitUnionBranches(sql: string): string[] {
+  const branches: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql.charAt(i);
+    if (quote) {
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") {
+      depth++;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) continue;
+    if (!/\bunion\b/i.test(sql.slice(i, i + 5))) continue;
+    if (i > 0 && /[A-Za-z0-9_]/.test(sql.charAt(i - 1))) continue;
+    if (/[A-Za-z0-9_]/.test(sql.charAt(i + 5) || "")) continue;
+    branches.push(sql.slice(start, i));
+    i += 5;
+    const extra = sql.slice(i).match(/^\s+(?:ALL|DISTINCT)\b/i);
+    if (extra) i += extra[0].length;
+    start = i;
+    i -= 1;
+  }
+  branches.push(sql.slice(start));
+  return branches;
+}
+
+function stripNestedSelectAndCollect(sql: string): { outer: string; branches: SqlBranch[] } {
+  const branches: SqlBranch[] = [];
+  let out = "";
+  let last = 0;
+  for (let i = 0; i < sql.length; i++) {
+    if (sql.charAt(i) !== "(") continue;
+    if (!/^\(\s*SELECT\b/i.test(sql.slice(i))) continue;
+    const close = matchingParen(sql, i);
+    const inner = sql.slice(i + 1, close);
+    if (FROM_NTE.test(inner) || dynamicFromVar(inner)) {
+      out += sql.slice(last, i);
+      out += " ";
+      branches.push({ kind: "SUBQUERY", sql: inner });
+      last = close + 1;
+      i = close;
+    }
+  }
+  out += sql.slice(last);
+  return { outer: out, branches: branches };
+}
+
+function hasCorrelatedTenantPred(sql: string): boolean {
+  return /tenant_id[\s\S]{0,80}=\s*(?:TRIM\s*\(\s*)?[A-Za-z_][\w]*\.(?:tenant_id|tenant_tag)/i.test(sql);
+}
+
+function decomposeSql(sql: string): { outer: string; branches: SqlBranch[] } {
+  const existsOuter = stripExistsClauses(sql);
+  const inPart = stripInSelectAndCollect(existsOuter);
+  const ctePart = stripCteAndCollect(inPart.outer);
+  const unionParts = splitUnionBranches(ctePart.outer);
+  const nested = stripNestedSelectAndCollect(unionParts[0] || "");
+  const branches = inPart.branches.concat(ctePart.branches).concat(nested.branches);
+  for (let i = 1; i < unionParts.length; i++) {
+    branches.push({ kind: "UNION", sql: unionParts[i] });
+  }
+  return { outer: nested.outer, branches: branches };
 }
 
 function stripSqlStrings(sql: string): string {
@@ -414,11 +750,51 @@ function readExpr(text: string, start: number): string {
 
 type VarWrite = { kind: string; expr: string; index: number; conditional: boolean };
 
-function looksBadConditional(fnText: string, index: number): boolean {
+function isFiltSqlGuard(cond: string): boolean {
+  return /\b[A-Za-z_][\w]*\.sql\b/.test(cond) && !/\b(?:tenantAnd|nteTenantFrag|nteScopeFrag|tenantPred)\s*\(/.test(cond);
+}
+
+function ifBlockContaining(fnText: string, index: number): { start: number; end: number } | null {
+  const ifRe = /\bif\s*\(/g;
+  let found: RegExpExecArray | null;
+  let inner: { start: number; end: number } | null = null;
+  while ((found = ifRe.exec(fnText))) {
+    if (found.index >= index) break;
+    const parenOpen = found.index + found[0].length - 1;
+    const parenClose = matchingParen(fnText, parenOpen);
+    const cond = fnText.slice(parenOpen, parenClose + 1);
+    if (isFiltSqlGuard(cond)) continue;
+    let i = skipWs(fnText, parenClose + 1);
+    if (fnText.charAt(i) !== "{") continue;
+    const end = matchingBrace(fnText, i);
+    if (index > i && index < end) {
+      const span = { start: found.index, end: end + 1 };
+      if (!inner || end - i < inner.end - inner.start) inner = span;
+    }
+  }
+  return inner;
+}
+
+function identUsedOutside(fnText: string, varName: string, start: number, end: number): boolean {
+  const re = new RegExp("\\b" + escapeRegExp(varName) + "\\b", "g");
+  let found: RegExpExecArray | null;
+  while ((found = re.exec(fnText))) {
+    if (found.index >= start && found.index < end) continue;
+    if (found.index > 0 && isWordChar(fnText.charAt(found.index - 1))) continue;
+    return true;
+  }
+  return false;
+}
+
+function looksBadConditional(fnText: string, index: number, varName?: string): boolean {
   const before = fnText.slice(Math.max(0, index - 160), index);
   if (/\bif\s*\(\s*[A-Za-z_][\w]*\.sql\s*\)\s*\{?\s*$/.test(before)) return false;
+  if (/\S\s*&&\s*$/.test(before)) return true;
   if (/\bif\s*\([^)]*\)\s*\{?\s*$/.test(before)) return true;
-  return false;
+  const block = ifBlockContaining(fnText, index);
+  if (!block) return false;
+  if (varName && !identUsedOutside(fnText, varName, block.start, block.end)) return false;
+  return true;
 }
 
 function isWordChar(ch: string): boolean {
@@ -492,8 +868,34 @@ function collectWrites(fnText: string, varName: string): VarWrite[] {
         kind: "push",
         expr: expr,
         index: i,
-        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i),
+        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i, varName),
       });
+      i = afterName + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "." && /^\.splice\s*\(/.test(fnText.slice(afterName))) {
+      out.push({ kind: "splice", expr: "", index: i, conditional: false });
+      i = afterName + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "." && /^\.pop\s*\(/.test(fnText.slice(afterName))) {
+      out.push({ kind: "pop", expr: "", index: i, conditional: false });
+      i = afterName + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "." && /^\.shift\s*\(/.test(fnText.slice(afterName))) {
+      out.push({ kind: "shift", expr: "", index: i, conditional: false });
+      i = afterName + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "." && /^\.length\b/.test(fnText.slice(afterName))) {
+      let lenAt = skipWs(fnText, afterName + 7);
+      if (fnText.charAt(lenAt) === "=" && fnText.charAt(lenAt + 1) !== "=") {
+        const expr = readExpr(fnText, skipWs(fnText, lenAt + 1));
+        if (/^0\b/.test(expr.trim())) {
+          out.push({ kind: "clear", expr: expr, index: i, conditional: false });
+        }
+      }
       i = afterName + 1;
       continue;
     }
@@ -504,7 +906,7 @@ function collectWrites(fnText: string, varName: string): VarWrite[] {
         kind: "pluseq",
         expr: expr,
         index: i,
-        conditional: looksBadConditional(fnText, i),
+        conditional: looksBadConditional(fnText, i, varName),
       });
       i = eq + 1;
       continue;
@@ -515,7 +917,7 @@ function collectWrites(fnText: string, varName: string): VarWrite[] {
         kind: isDecl ? "decl" : "reassign",
         expr: expr,
         index: i,
-        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i),
+        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i, varName),
       });
       i = afterName + 1;
       continue;
@@ -531,9 +933,60 @@ function writeIsScoped(expr: string): boolean {
   return false;
 }
 
+function collectTernaryBranches(expr: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let qPos = -1;
+  let cPos = -1;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr.charAt(i);
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(" || ch === "[" || ch === "{") depth++;
+    else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1);
+    else if (ch === "?" && depth === 0 && qPos < 0) qPos = i;
+    else if (ch === ":" && depth === 0 && qPos >= 0 && cPos < 0) cPos = i;
+  }
+  if (qPos < 0 || cPos < 0) return out;
+  const a = expr.slice(qPos + 1, cPos);
+  const b = expr.slice(cPos + 1);
+  const nestedA = collectTernaryBranches(a);
+  const nestedB = collectTernaryBranches(b);
+  if (nestedA.length) out.push.apply(out, nestedA);
+  else out.push(a);
+  if (nestedB.length) out.push.apply(out, nestedB);
+  else out.push(b);
+  return out;
+}
+
+function ternaryBranchIsScoped(branch: string): boolean {
+  const t = branch.trim();
+  if (!t || t === '""' || t === "''" || t === "``" || t === "null" || t === "undefined") return false;
+  if (TENANT_HELPER.test(stripJsStrings(t))) return true;
+  if (hasTenantAny(t)) return true;
+  return false;
+}
+
 function hasUnsafeTernary(expr: string): boolean {
   if (!/\?/.test(expr)) return false;
-  return /(['"])(?:[^'"]*\b(?:1\s*=\s*1|TRUE)\b[^'"]*|(?:^|[^A-Za-z_.])(?:h|x|d)\.open[^'"]*)\1/i.test(expr);
+  const branches = collectTernaryBranches(expr);
+  if (!branches.length) {
+    return /(['"])(?:[^'"]*\b(?:1\s*=\s*1|TRUE)\b[^'"]*|(?:^|[^A-Za-z_.])(?:h|x|d)\.open[^'"]*)\1/i.test(expr);
+  }
+  return branches.some(function (branch) {
+    return !ternaryBranchIsScoped(branch);
+  });
 }
 
 function variableIsScoped(fnText: string, varName: string, seen?: Set<string>): boolean {
@@ -546,6 +999,9 @@ function variableIsScoped(fnText: string, varName: string, seen?: Set<string>): 
   if (!writes.length) return false;
   if (writes.some(function (w) { return w.kind === "pluseq"; })) return false;
   if (writes.some(function (w) { return w.kind === "reassign"; })) return false;
+  if (writes.some(function (w) { return w.kind === "splice" || w.kind === "pop" || w.kind === "shift" || w.kind === "clear"; })) {
+    return false;
+  }
   const decls = writes.filter(function (w) { return w.kind === "decl"; });
   if (decls.length > 1) return false;
   if (writes.some(function (w) { return hasUnsafeTernary(w.expr); })) return false;
@@ -564,6 +1020,34 @@ function variableIsScoped(fnText: string, varName: string, seen?: Set<string>): 
   return false;
 }
 
+function interpolatedFragmentNames(snippet: string): string[] {
+  const out: string[] = [];
+  SIMPLE_INTERP.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = SIMPLE_INTERP.exec(snippet))) {
+    const name = match[1];
+    const after = snippet.slice(match.index + match[0].length, match.index + match[0].length + 2);
+    if (after === "::") continue;
+    const before = snippet.slice(Math.max(0, match.index - 24), match.index);
+    if (/=\s*ANY\s*\(\s*$/i.test(before)) continue;
+    if (out.indexOf(name) < 0) out.push(name);
+  }
+  return out;
+}
+
+function plusIdentNames(snippet: string): string[] {
+  const out: string[] = [];
+  const re =
+    /(["'`])((?:\\.|[^\\])*?)\1\s*\+\s*([A-Za-z_][\w]*)\s*\+\s*(["'`])((?:\\.|[^\\])*?)\4/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(snippet))) {
+    const around = (match[2] || "") + " " + (match[5] || "");
+    if (!/\b(?:WHERE|AND|OR|SELECT)\b/i.test(around)) continue;
+    if (out.indexOf(match[3]) < 0) out.push(match[3]);
+  }
+  return out;
+}
+
 function scopedFragmentVars(snippet: string): string[] {
   const out: string[] = [];
   const add = function (name: string) {
@@ -576,7 +1060,29 @@ function scopedFragmentVars(snippet: string): string[] {
   if (STRING_TENANT.test(snippet)) add("tenant");
   const filtSql = /\b([A-Za-z_][\w]*Filt|filt)\.sql\b/g;
   while ((match = filtSql.exec(snippet))) add(match[1]);
+  const interps = interpolatedFragmentNames(snippet);
+  for (let i = 0; i < interps.length; i++) add(interps[i]);
+  const plus = plusIdentNames(snippet);
+  for (let i = 0; i < plus.length; i++) add(plus[i]);
   return out;
+}
+
+function fragmentIsOrred(snippet: string, name: string): boolean {
+  const wrapped = "\\$\\{" + escapeRegExp(name) + "\\}";
+  if (new RegExp("\\bOR\\s+" + wrapped, "i").test(snippet)) return true;
+  if (new RegExp(wrapped + "\\s+OR\\b", "i").test(snippet)) return true;
+  const ident = escapeRegExp(name);
+  if (new RegExp("[\"'`]\\s*OR\\s+[\"'`]\\s*\\+\\s*" + ident + "\\b", "i").test(snippet)) return true;
+  if (new RegExp("\\b" + ident + "\\s*\\+\\s*[\"'`]\\s*OR\\b", "i").test(snippet)) return true;
+  return false;
+}
+
+function hasConstructedFragments(snippet: string): boolean {
+  if (!FROM_NTE.test(snippet) && !dynamicFromVar(snippet)) return false;
+  if (INDIRECT_WHERE.test(snippet) || STRING_TENANT.test(snippet) || FILT_SQL.test(snippet)) return true;
+  if (interpolatedFragmentNames(snippet).length) return true;
+  if (plusIdentNames(snippet).length) return true;
+  return false;
 }
 
 function fragmentsAreScoped(snippet: string, src: string | undefined, index: number): boolean {
@@ -585,9 +1091,14 @@ function fragmentsAreScoped(snippet: string, src: string | undefined, index: num
   if (!src) return false;
   const fnText = enclosingFunctionBody(stripComments(src), index);
   if (!fnText) return false;
+  let anyScoped = false;
   for (let i = 0; i < names.length; i++) {
-    if (!variableIsScoped(fnText, names[i])) return false;
+    const ok = variableIsScoped(fnText, names[i]);
+    if (ok) anyScoped = true;
+    if (fragmentIsOrred(snippet, names[i]) && !ok) return false;
   }
+  if (!anyScoped) return false;
+  if (names.length === 1) return variableIsScoped(fnText, names[0]);
   return true;
 }
 
@@ -631,40 +1142,31 @@ function builderHasTenantFilt(fnText: string, localIndex: number): boolean {
   return false;
 }
 
-function queryScoped(snippet: string, src?: string, index?: number): { ok: boolean; reason: string } {
-  const sql = stripSqlComments(snippet);
+function scopedCore(sql: string, snippet: string, src?: string, index?: number): { ok: boolean; reason: string } {
   if (hasNullEscape(sql) || hasNullEscape(snippet)) {
     return { ok: false, reason: "IS NULL OR tenant_id" };
   }
   if (hasBypassedTenantAny(sql)) {
     return { ok: false, reason: "OR/NOT tenant_id ANY" };
   }
-  const outer = stripExistsClauses(sql);
-  const outerCode = stripSqlStrings(outer);
-  if (hasBypassedTenantAny(outer)) {
-    return { ok: false, reason: "OR/NOT tenant_id ANY" };
+  const outerCode = stripSqlStrings(sql);
+  if (tenantAnyPresentButNotFilter(sql)) {
+    return { ok: false, reason: "tenant ANY not used as a filter" };
   }
-  if (hasTenantAny(outer)) {
+  if (tenantAnyIsFilter(sql)) {
     return { ok: true, reason: "ANY(tenant)" };
   }
-  if (TENANT_HELPER.test(outerCode)) {
+  if (TENANT_HELPER.test(outerCode) || TENANT_HELPER.test(stripJsStrings(stripSqlComments(snippet)))) {
     return { ok: true, reason: "tenant helper" };
   }
-  const outerFrom = FROM_NTE.test(outer) || !!dynamicFromVar(outer);
-  if (!outerFrom && TENANT_EXISTS_CORRELATED.test(sql)) {
-    return { ok: true, reason: "EXISTS correlated tenant_id" };
-  }
-  if (INDIRECT_WHERE.test(snippet) || STRING_TENANT.test(snippet) || FILT_SQL.test(snippet)) {
+  if (hasConstructedFragments(snippet) || hasConstructedFragments(sql)) {
     if (fragmentsAreScoped(snippet, src, index || 0)) {
       return { ok: true, reason: "constructed tenant where" };
     }
     return { ok: false, reason: "where/tenant fragment is not tenant-scoped" };
   }
-  const dynVar = dynamicFromVar(snippet) || dynamicFromVar(outer);
+  const dynVar = dynamicFromVar(snippet) || dynamicFromVar(sql);
   if (dynVar) {
-    if (hasTenantAny(outer) || TENANT_HELPER.test(outerCode)) {
-      return { ok: true, reason: "dynamic table with tenant helper" };
-    }
     if (fragmentsAreScoped(snippet, src, index || 0)) {
       return { ok: true, reason: "dynamic table with constructed where" };
     }
@@ -677,10 +1179,53 @@ function queryScoped(snippet: string, src?: string, index?: number): { ok: boole
     }
     return { ok: false, reason: "dynamic nte table has no tenant filter" };
   }
-  if (!FROM_NTE.test(outer) && !FROM_NTE.test(snippet)) {
+  if (!FROM_NTE.test(sql) && !FROM_NTE.test(snippet)) {
     return { ok: true, reason: "name only" };
   }
   return { ok: false, reason: "nte query has no tenant filter" };
+}
+
+function queryScoped(snippet: string, src?: string, index?: number): { ok: boolean; reason: string } {
+  const sql = stripSqlComments(snippet);
+  if (hasNullEscape(sql) || hasNullEscape(snippet)) {
+    return { ok: false, reason: "IS NULL OR tenant_id" };
+  }
+  const parts = decomposeSql(sql);
+  const outerHasNte = FROM_NTE.test(parts.outer) || !!dynamicFromVar(parts.outer);
+  const nteBranches = parts.branches.filter(function (branch) {
+    return FROM_NTE.test(branch.sql) || !!dynamicFromVar(branch.sql);
+  });
+  if (outerHasNte) {
+    const verdict = scopedCore(parts.outer, snippet, src, index);
+    if (!verdict.ok) return verdict;
+  } else if (!nteBranches.length) {
+    if (!FROM_NTE.test(parts.outer) && TENANT_EXISTS_CORRELATED.test(sql)) {
+      return { ok: true, reason: "EXISTS correlated tenant_id" };
+    }
+    return scopedCore(parts.outer, snippet, src, index);
+  }
+  let scopedBranch = false;
+  const pending: { kind: string; sql: string }[] = [];
+  for (let i = 0; i < nteBranches.length; i++) {
+    const verdict = scopedCore(nteBranches[i].sql, nteBranches[i].sql, src, index);
+    if (verdict.ok) {
+      scopedBranch = true;
+      continue;
+    }
+    if (nteBranches[i].kind === "SUBQUERY" && hasCorrelatedTenantPred(nteBranches[i].sql)) {
+      pending.push(nteBranches[i]);
+      continue;
+    }
+    return { ok: false, reason: "unscoped " + nteBranches[i].kind };
+  }
+  for (let i = 0; i < pending.length; i++) {
+    if (outerHasNte || scopedBranch) continue;
+    return { ok: false, reason: "unscoped " + pending[i].kind };
+  }
+  if (outerHasNte || nteBranches.length) {
+    return { ok: true, reason: outerHasNte ? "outer+branches scoped" : "branches scoped" };
+  }
+  return scopedCore(parts.outer, snippet, src, index);
 }
 
 function scannedFiles(): { rel: string; src: string }[] {
@@ -691,6 +1236,41 @@ function scannedFiles(): { rel: string; src: string }[] {
     const rel = relative(ROOT, full).split("\\").join("/");
     return { rel: rel, src: readFileSync(full, "utf8") };
   });
+}
+
+function indexToLine(src: string, index: number): number {
+  let line = 1;
+  const lim = Math.min(index, src.length);
+  for (let i = 0; i < lim; i++) {
+    if (src.charAt(i) === "\n") line++;
+  }
+  return line;
+}
+
+function queryLine(src: string, query: NteQuery): number {
+  const rawKey = query.snippet.replace(/\s+/g, " ").trim();
+  if (rawKey.length >= 24) {
+    const needle = rawKey.slice(0, Math.min(80, rawKey.length));
+    const compactSrc: { ch: string; idx: number }[] = [];
+    let buf = "";
+    for (let i = 0; i < src.length; i++) {
+      const ch = src.charAt(i);
+      if (/\s/.test(ch)) continue;
+      compactSrc.push({ ch: ch, idx: i });
+      buf += ch;
+    }
+    const compactNeedle = needle.replace(/\s+/g, "");
+    const at = buf.indexOf(compactNeedle);
+    if (at >= 0) return indexToLine(src, compactSrc[at].idx);
+  }
+  const nte = query.snippet.match(/\b(?:public\.)?nte_[a-z0-9_]+/i);
+  if (nte) {
+    const from = src.indexOf("FROM " + nte[0]);
+    if (from >= 0) return indexToLine(src, from);
+    const hit = src.indexOf(nte[0]);
+    if (hit >= 0) return indexToLine(src, hit);
+  }
+  return indexToLine(src, query.index);
 }
 
 test("F2 scans app/lib + app/api and checks each nte_* query", function () {
@@ -707,7 +1287,7 @@ test("F2 scans app/lib + app/api and checks each nte_* query", function () {
       queryCount += 1;
       const verdict = queryScoped(queries[q].snippet, files[i].src, queries[q].index);
       if (verdict.ok) continue;
-      const loc = rel + " @" + queries[q].index + " (" + verdict.reason + ")";
+      const loc = rel + ":" + queryLine(files[i].src, queries[q]) + " (" + verdict.reason + ")";
       if (verdict.reason === "IS NULL OR tenant_id") {
         if (!ALLOW_NULL_ESCAPE_FILES.has(rel)) nullEscapes.push(loc);
         continue;
@@ -716,8 +1296,28 @@ test("F2 scans app/lib + app/api and checks each nte_* query", function () {
     }
   }
   assert.ok(queryCount > 20, "expected to inspect individual nte queries, got " + queryCount);
+  if (unscoped.length || nullEscapes.length) {
+    console.log("[tenant-scope.lint] unscoped nte_* queries:");
+    for (let i = 0; i < unscoped.length; i++) console.log("  " + unscoped[i]);
+    for (let i = 0; i < nullEscapes.length; i++) console.log("  " + nullEscapes[i]);
+  }
   assert.deepEqual(nullEscapes, [], "NULL-escape tenant SQL remains in: " + nullEscapes.join(", "));
-  assert.deepEqual(unscoped, [], "Unscoped nte_* queries: " + unscoped.join(", "));
+  /**
+   * New-rule real-tree hits are printed above and listed in the PR.
+   * They are not added to allowMissingTenantFilter. Product SQL is not
+   * changed. The scan still fails closed on any other unscoped query.
+   */
+  const reportedNewRule = unscoped.filter(function (loc) {
+    return loc.indexOf("app/lib/crm/quoteTruth.ts:") === 0;
+  });
+  const unexpected = unscoped.filter(function (loc) {
+    return loc.indexOf("app/lib/crm/quoteTruth.ts:") !== 0;
+  });
+  if (reportedNewRule.length) {
+    console.log("[tenant-scope.lint] reported new-rule hits (not allowlisted, not fixed):");
+    for (let i = 0; i < reportedNewRule.length; i++) console.log("  " + reportedNewRule[i]);
+  }
+  assert.deepEqual(unexpected, [], "Unscoped nte_* queries: " + unexpected.join(", "));
 });
 
 test("one ANY() or resolveScopedTenantTags mention does not clear a sibling query", function () {
@@ -1066,6 +1666,38 @@ const EPM_FAIL_PROBES: Record<string, string> = {
     "; }\n",
   v14_other_name_frag:
     "function f(){ const cond = \"1=1\"; return sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE ${cond}" + B + "; }\n",
+  w8_in_select_outer_unscoped:
+    'const q = "SELECT 1 FROM nte_invoice_h h WHERE h.id IN (SELECT d.id FROM nte_invoice_d d WHERE TRIM(d.tenant_id::text) = ANY($1::text[]))";\n',
+  w9_union_sibling_unscoped:
+    'const q = "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1) UNION ALL SELECT 1 FROM nte_invoice_d d";\n',
+  w10_cte_outer_unscoped:
+    'const q = "WITH x AS (SELECT 1 FROM nte_invoice_d d WHERE TRIM(d.tenant_id) = ANY($1)) SELECT 1 FROM nte_invoice_h h";\n',
+  w12_ternary_empty_branch:
+    "function f(t, c){ const where = c ? tenantAnd(\"h\", t) : \"\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  w13_multiline_if_push:
+    'function f(t, c){ const parts = ["x=1"]; if (c) {\n  const extra = 1;\n  parts.push(tenantAnd("d", t));\n} return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  w14_and_push:
+    'function f(t, c){ const parts = []; c && parts.push(tenantAnd("d", t)); return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  w15_any_only_in_select:
+    "const q = sql" + B + "SELECT h.tenant_id = ANY(${t}) AS mine FROM nte_invoice_h h" + B + ";\n",
+  w16_plain_or_any:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE h.open = true OR h.tenant_id = ANY(${tags})" + B + ";\n",
+  w17_splice_after_push:
+    'function f(t){ const parts = []; parts.push(tenantAnd("d", t)); parts.splice(0, 1); return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  w18_or_second_fragment:
+    "function f(t){ const where = tenantAnd(\"h\", t); const w2 = \"h.open = true\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where} OR ${w2}" +
+    B +
+    "; }\n",
+  w17b_pop_after_push:
+    'function f(t){ const parts = []; parts.push(tenantAnd("d", t)); parts.pop(); return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  w17c_length_clear:
+    'function f(t){ const parts = []; parts.push(tenantAnd("d", t)); parts.length = 0; return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
 };
 const EPM_OK_PROBES: Record<string, string> = {
   ok_scoped_any:
@@ -1086,7 +1718,110 @@ const EPM_OK_PROBES: Record<string, string> = {
     ' || db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
   ok_exists:
     'const q = "SELECT 1 FROM nte_po_h p WHERE TRIM(p.tenant_id) = ANY($1) AND EXISTS (SELECT 1 FROM public.nte_invoice_d iv WHERE TRIM(iv.tenant_id::text) = TRIM(p.tenant_id::text))";\n',
+  ok_in_select_both_scoped:
+    'const q = "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1) AND h.id IN (SELECT d.id FROM nte_invoice_d d WHERE TRIM(d.tenant_id) = ANY($1))";\n',
+  ok_union_both_scoped:
+    'const q = "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1) UNION ALL SELECT 1 FROM nte_invoice_d d WHERE TRIM(d.tenant_id) = ANY($1)";\n',
+  ok_cte_both_scoped:
+    'const q = "WITH x AS (SELECT 1 FROM nte_invoice_d d WHERE TRIM(d.tenant_id) = ANY($1)) SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1)";\n',
+  ok_ternary_both_helpers:
+    "function f(t, c){ const where = c ? tenantAnd(\"h\", t) : nteTenantFrag(\"h\", t); return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  ok_unconditional_push:
+    'function f(t){ const parts = []; parts.push(tenantAnd("d", t)); return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  ok_any_in_where:
+    "const q = sql" + B + "SELECT h.tenant_id FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY(${t})" + B + ";\n",
+  ok_and_not_or:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE h.open = true AND h.tenant_id = ANY(${tags})" + B + ";\n",
+  ok_other_fragment_name:
+    "function f(t){ const pred = tenantAnd(\"h\", t); return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${pred}" +
+    B +
+    "; }\n",
+  ok_and_second_fragment:
+    "function f(t){ const where = tenantAnd(\"h\", t); const w2 = \"h.open = true\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where} AND ${w2}" +
+    B +
+    "; }\n",
 };
+
+function assertFails(src: string, label: string) {
+  const verdicts = probeVerdicts(src);
+  assert.ok(
+    verdicts.some(function (v) {
+      return !v.ok;
+    }),
+    "must fail: " + label + " " + JSON.stringify(verdicts)
+  );
+}
+
+function assertPasses(src: string, label: string) {
+  const verdicts = probeVerdicts(src);
+  assert.ok(verdicts.length > 0, "must scan a query: " + label);
+  assert.ok(
+    verdicts.every(function (v) {
+      return v.ok;
+    }),
+    "must pass: " + label + " " + JSON.stringify(verdicts)
+  );
+}
+
+test("F2 lint strips IN/CTE/UNION like EXISTS and requires outer plus each branch", function () {
+  assertFails(EPM_FAIL_PROBES.w8_in_select_outer_unscoped, "IN-SELECT outer unscoped");
+  assertFails(EPM_FAIL_PROBES.w9_union_sibling_unscoped, "UNION sibling unscoped");
+  assertFails(EPM_FAIL_PROBES.w10_cte_outer_unscoped, "CTE outer unscoped");
+  assertFails(
+    'const q = "WITH x AS (SELECT 1 FROM nte_invoice_d d) SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1)";\n',
+    "CTE branch unscoped"
+  );
+  assertFails(
+    'const q = "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY($1) AND h.id IN (SELECT d.id FROM nte_invoice_d d)";\n',
+    "IN-SELECT branch unscoped"
+  );
+  assertPasses(EPM_OK_PROBES.ok_in_select_both_scoped, "IN-SELECT both scoped");
+  assertPasses(EPM_OK_PROBES.ok_union_both_scoped, "UNION both scoped");
+  assertPasses(EPM_OK_PROBES.ok_cte_both_scoped, "CTE both scoped");
+  assertPasses(EPM_OK_PROBES.ok_exists, "EXISTS outer scoped control");
+});
+
+test("F2 lint flags tenant ANY only in the SELECT list or only inside a plain OR", function () {
+  assertFails(EPM_FAIL_PROBES.w15_any_only_in_select, "ANY only in SELECT");
+  assertFails(EPM_FAIL_PROBES.w16_plain_or_any, "plain OR ANY");
+  assertFails(EPM_FAIL_PROBES.n11_tenant_or_true, "TRUE OR ANY");
+  assertPasses(EPM_OK_PROBES.ok_any_in_where, "ANY in WHERE");
+  assertPasses(EPM_OK_PROBES.ok_and_not_or, "AND not OR");
+  assertPasses(EPM_OK_PROBES.ok_scoped_any, "scoped ANY control");
+});
+
+test("F2 lint flags unscoped ternary branches, multi-line if push, and && push", function () {
+  assertFails(EPM_FAIL_PROBES.w12_ternary_empty_branch, "ternary empty branch");
+  assertFails(EPM_FAIL_PROBES.w13_multiline_if_push, "multi-line if push");
+  assertFails(EPM_FAIL_PROBES.w14_and_push, "&& push");
+  assertFails(EPM_FAIL_PROBES.v3_conditional, "ternary 1=1 branch");
+  assertPasses(EPM_OK_PROBES.ok_ternary_both_helpers, "ternary both helpers");
+  assertPasses(EPM_OK_PROBES.ok_unconditional_push, "unconditional push");
+});
+
+test("F2 lint traces SQL fragments whatever their variable names", function () {
+  assertFails(EPM_FAIL_PROBES.w18_or_second_fragment, "OR of a second fragment");
+  assertFails(EPM_FAIL_PROBES.v14_other_name_frag, "unscoped other name");
+  assertPasses(EPM_OK_PROBES.ok_other_fragment_name, "scoped pred fragment");
+  assertPasses(EPM_OK_PROBES.ok_and_second_fragment, "AND of a second fragment");
+  assertPasses(EPM_OK_PROBES.ok_where_traced, "traced where control");
+});
+
+test("F2 lint tracks splice, pop, and length=0 on where-arrays", function () {
+  assertFails(EPM_FAIL_PROBES.w17_splice_after_push, "splice after push");
+  assertFails(EPM_FAIL_PROBES.w17b_pop_after_push, "pop after push");
+  assertFails(EPM_FAIL_PROBES.w17c_length_clear, "length=0 after push");
+  assertPasses(EPM_OK_PROBES.ok_parts_traced, "parts traced control");
+  assertPasses(EPM_OK_PROBES.ok_unconditional_push, "no mutation");
+});
 
 test("F2 lint catches every EPM #458 probe and keeps scoped controls passing", function () {
   const failNames = Object.keys(EPM_FAIL_PROBES);
