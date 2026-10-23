@@ -149,6 +149,7 @@ export {
   columnFiscalSlots,
   filterDrillMonths,
   isPlTrailingLayout,
+  shouldShowMissingPriorBanner,
 } from "./glStatementColumns";
 export type { FiscalSlot, PlColumnLayoutId } from "./glStatementColumns";
 
@@ -260,7 +261,7 @@ export type BuiltStatement = {
    * so these ties are n/a on the live path — same as recon.
    */
   columnTies?: StatementColumnTies;
-  /** Prior-FY slots needed by Prior YTD / Last 12 that have no rows. */
+  /** Set only on P&L trailing. Null/absent on standard, Balance Sheet, and Cash Flow. */
   missingPriorPeriods?: boolean;
   missingPriorBanner?: string | null;
 };
@@ -1019,6 +1020,7 @@ export function buildStatement(opts: {
   }
   const missingPrior = missingPriorFiscalSlots(presentSlots, { year: asOf.year, period: asOf.period });
   const priorBanner = missingPriorBanner(missingPrior);
+  const attachMissingPrior = kind === "pl" && columnLayout === "trailing";
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
   if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && leftoverIncomeSummaryYtd) {
@@ -1076,8 +1078,8 @@ export function buildStatement(opts: {
     scope: opts.scope || defaultStatementScope(),
     columnLayout: columnLayout,
     columnTies: columnTies,
-    missingPriorPeriods: missingPrior.length > 0,
-    missingPriorBanner: priorBanner,
+    missingPriorPeriods: attachMissingPrior ? missingPrior.length > 0 : undefined,
+    missingPriorBanner: attachMissingPrior ? priorBanner : null,
   };
 }
 
