@@ -51,6 +51,14 @@ export function resolveProductCompanyTag(
   return PRODUCT_TENANT_MISMATCH;
 }
 
+/** SKU-scoped drills must not rewrite a mismatched tag (`cpg:BX122`) onto the session tenant. */
+export function product360SkuHrefsAllowed(
+  companyTag: string | null | undefined,
+  productTenant: string | null | undefined
+): boolean {
+  return resolveProductCompanyTag(companyTag, productTenant) !== PRODUCT_TENANT_MISMATCH;
+}
+
 export function parseProductFilterFromRequest(request: Request): ProductFilter {
   return parseProductFilter(new URL(request.url).searchParams);
 }

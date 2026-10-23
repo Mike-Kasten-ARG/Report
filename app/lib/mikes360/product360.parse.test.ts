@@ -7,9 +7,11 @@ import {
   PRODUCT_TENANT_MISMATCH,
   parseProductFilter,
   parseProductToken,
+  product360SkuHrefsAllowed,
   resolveProductCompanyTag,
 } from "../productFilter";
 import { tenantQualifiedSku } from "./productDrillHref";
+import { buildProduct360Brief } from "./productBrief";
 
 function read(path: string) {
   return readFileSync(path, "utf8");
@@ -32,6 +34,55 @@ test("cpg:BX122 with tenant=yb narrows to the mismatch sentinel", function () {
   assert.equal(parsed.product, "BX122");
   assert.equal(parsed.productTenant, "cpg");
   assert.equal(resolveProductCompanyTag("yb", parsed.productTenant), PRODUCT_TENANT_MISMATCH);
+  assert.equal(product360SkuHrefsAllowed("yb", parsed.productTenant), false);
+});
+
+test("tag mismatch emits no SKU-scoped action links and does not rewrite cpg: to yb:", function () {
+  assert.equal(product360SkuHrefsAllowed("yb", "cpg"), false);
+  const brief = buildProduct360Brief({
+    name: "BX122",
+    product: "BX122",
+    productLine: "",
+    priceGroup: "",
+    vendor: "",
+    letter: "—",
+    ytd: 0,
+    lytd: 0,
+    growthPct: null,
+    gp: 0,
+    gpLy: 0,
+    gpPct: null,
+    invoices: 0,
+    units: 0,
+    customers: 0,
+    inventoryValue: 0,
+    onHand: null,
+    gmroi: null,
+    turns: null,
+    shortValue: 0,
+    shortQty: 0,
+    returnSales: 0,
+    returnPct: null,
+    openOrderSales: 0,
+    openOrders: 0,
+    hrefs: {
+      invoices: "",
+      topProducts: "",
+      margin: "",
+      inventory: "",
+      gmroi: "",
+      shorts: "",
+      returns: "",
+      orders: "",
+    },
+  });
+  assert.equal(brief.actions.length, 0);
+  const blob = JSON.stringify(brief);
+  assert.equal(blob.indexOf("yb:BX122"), -1);
+  assert.equal(blob.indexOf("prod=yb"), -1);
+  assert.equal(blob.indexOf("product=yb"), -1);
+  const load = read("app/lib/mikes360/product360.ts");
+  assert.match(load, /product360SkuHrefsAllowed\(opts\.companyTag, productTenant\)/);
 });
 
 test("emitted Product 360 hrefs stay tenant-qualified", function () {
@@ -70,6 +121,7 @@ test("Product 360 page, route, loader, and get_product_360 parse tag:SKU", funct
   assert.doesNotMatch(route, /resolveDemoSkuFilter/);
   assert.match(load, /parseProductToken\(opts\.product\)/);
   assert.match(load, /resolveProductCompanyTag\(opts\.companyTag, productTenant\)/);
+  assert.match(load, /product360SkuHrefsAllowed\(opts\.companyTag, productTenant\)/);
   assert.match(load, /resolveDemoSkuFilter\(rawSku/);
   assert.match(load, /displayFilterLabel\(incomingSku \|\| rawSku, null\)/);
   assert.doesNotMatch(load, /displayFilterLabel\([^)]+, product\)/);

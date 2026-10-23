@@ -12,6 +12,7 @@ import {
   parseProductFilter,
   parseProductFilterFromRequest,
   parseProductToken,
+  product360SkuHrefsAllowed,
   resolveProductCompanyTag,
   sidebarTenantFromSearch,
 } from "./productFilter";
@@ -67,6 +68,10 @@ test("resolveProductCompanyTag matches tags case-insensitively and never widens 
   assert.notEqual(PRODUCT_TENANT_MISMATCH, "yb");
   assert.notEqual(PRODUCT_TENANT_MISMATCH, "cpg");
   assert.notEqual(PRODUCT_TENANT_MISMATCH, null);
+  assert.equal(product360SkuHrefsAllowed("yb", "yb"), true);
+  assert.equal(product360SkuHrefsAllowed("yb", "YB"), true);
+  assert.equal(product360SkuHrefsAllowed("yb", ""), true);
+  assert.equal(product360SkuHrefsAllowed("yb", "cpg"), false);
 });
 
 test("inventory and returns parse a tenant-qualified SKU down to the code", function () {

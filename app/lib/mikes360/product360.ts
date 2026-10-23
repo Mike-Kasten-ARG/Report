@@ -28,7 +28,7 @@ import { listProductsLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { resolveDemoSkuFilter } from "../demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "../demo/session";
-import { parseProductToken, resolveProductCompanyTag } from "../productFilter";
+import { parseProductToken, product360SkuHrefsAllowed, resolveProductCompanyTag } from "../productFilter";
 import {
   buildProduct360Brief,
   defaultProduct360Sources,
@@ -459,18 +459,31 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
 
   const hrefSku = displayProduct || product;
-  const hrefs = {
-    invoices: product360SalesDrillHref(filters, hrefSku, ytdStart, ytdEnd),
-    lytdInvoices: product360SalesDrillHref(filters, hrefSku, lytdStart, lytdEnd),
-    topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
-    margin: product360MarginHref(filters, hrefSku, ytdStart, ytdEnd),
-    inventory: product360InventoryHref(filters, hrefSku, "/inventory-dash/overview"),
-    gmroi: product360InventoryHref(filters, hrefSku, "/inventory-dash/gmroi"),
-    shorts: product360InventoryHref(filters, hrefSku, "/inventory-dash/shorts"),
-    returns: product360ReturnsHref(filters, hrefSku),
-    orders: product360OrdersHref(filters, hrefSku),
-    vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
-  };
+  const hrefs = product360SkuHrefsAllowed(opts.companyTag, productTenant)
+    ? {
+        invoices: product360SalesDrillHref(filters, hrefSku, ytdStart, ytdEnd),
+        lytdInvoices: product360SalesDrillHref(filters, hrefSku, lytdStart, lytdEnd),
+        topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
+        margin: product360MarginHref(filters, hrefSku, ytdStart, ytdEnd),
+        inventory: product360InventoryHref(filters, hrefSku, "/inventory-dash/overview"),
+        gmroi: product360InventoryHref(filters, hrefSku, "/inventory-dash/gmroi"),
+        shorts: product360InventoryHref(filters, hrefSku, "/inventory-dash/shorts"),
+        returns: product360ReturnsHref(filters, hrefSku),
+        orders: product360OrdersHref(filters, hrefSku),
+        vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
+      }
+    : {
+        invoices: "",
+        lytdInvoices: "",
+        topProducts: "",
+        margin: "",
+        inventory: "",
+        gmroi: "",
+        shorts: "",
+        returns: "",
+        orders: "",
+        vendor: "",
+      };
 
   const overviewKpis = (inventory && inventory.overview && inventory.overview.kpis) || {};
   const gmroiKpis = (inventory && inventory.gmroi && inventory.gmroi.kpis) || {};
