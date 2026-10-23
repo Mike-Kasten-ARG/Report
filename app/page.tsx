@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import { auth } from "../auth";
 import HomeLaunchpad from "./components/HomeLaunchpad";
+import { requireLiveSessionOrRedirect } from "./lib/auth/requireProductPage";
 import { tenantLabelFromSession } from "./lib/auth/tenantFilter";
 import { demoEnabledFromUserOrHint, overlayTenantLabel } from "./lib/demo/overlay";
 import { DEMO_COOKIE, parseDemoFlag } from "./lib/demo/persist";
@@ -15,7 +15,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const session = await auth();
+  const session = await requireLiveSessionOrRedirect();
   const user = session && session.user;
   const access = tabAccessFromUser(user);
   const username = user && user.username ? String(user.username) : "";

@@ -140,6 +140,59 @@ export async function lookupLiveSessionUser(userId: string): Promise<LiveSession
   return pending;
 }
 
+export type AuthSessionLike = {
+  user?: unknown;
+  expires?: unknown;
+};
+
+/** Empty payload so GET /api/auth/session does not return a user. */
+export function emptyAuthSession<T extends AuthSessionLike>(session?: T | null): T {
+  const expires = session && session.expires != null ? String(session.expires) : "";
+  return { expires: expires } as T;
+}
+
+function sessionUserId(session: AuthSessionLike | null | undefined) {
+  const user = session && session.user && typeof session.user === "object" ? (session.user as { userId?: unknown }) : null;
+  return user && user.userId != null ? str(user.userId) : "";
+}
+
+function tokenUserId(token: object) {
+  const rec = token as { userId?: unknown };
+  return rec.userId != null ? str(rec.userId) : "";
+}
+
+/**
+ * Auth.js session callback: inactive or deleted users get an empty session.
+ * Lookup failures keep the JWT snapshot so a DB blip does not log everyone out.
+ */
+export async function sessionIfLiveUser<T extends AuthSessionLike>(session: T): Promise<T> {
+  const userId = sessionUserId(session);
+  if (!userId) return session;
+  try {
+    const live = await lookupLiveSessionUser(userId);
+    if (!live || !live.active) return emptyAuthSession(session);
+    return session;
+  } catch {
+    return session;
+  }
+}
+
+/**
+ * Auth.js jwt callback: inactive or deleted users invalidate the token.
+ * Lookup failures keep the token (same fail-open as sessionIfLiveUser).
+ */
+export async function jwtTokenIfLiveUser<T extends object>(token: T): Promise<T | null> {
+  const userId = tokenUserId(token);
+  if (!userId) return token;
+  try {
+    const live = await lookupLiveSessionUser(userId);
+    if (!live || !live.active) return null;
+    return token;
+  } catch {
+    return token;
+  }
+}
+
 /** Missing or inactive users are 401 — the JWT is no longer valid. */
 export async function assertLiveSessionUser(userId: string): Promise<LiveSessionUser> {
   const id = str(userId);

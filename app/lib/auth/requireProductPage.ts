@@ -1,3 +1,4 @@
+import type { Session } from "next-auth";
 import { redirect } from "next/navigation";
 import { canAccessProduct, type ProductAccessId } from "./productAccess";
 import { firstAllowedProductHref } from "../products";
@@ -10,7 +11,7 @@ import { EMPTY_TENANT_SCOPE, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeCon
  * Revoked / empty live set → tenant picker. Empty JWT tenant is allowed
  * (CRM #456 empty-tenant fallback).
  */
-export async function requireLiveSessionOrRedirect() {
+export async function requireLiveSessionOrRedirect(): Promise<Session> {
   const session = await getAuthSession();
   const user = session && session.user;
   if (!user || !(user.userId || user.username)) {
@@ -39,7 +40,7 @@ export async function requireLiveSessionOrRedirect() {
       throw e;
     }
   }
-  return session;
+  return session as Session;
 }
 
 /** Page-level product gate. Master always passes. Everyone else follows tenant flags. */
