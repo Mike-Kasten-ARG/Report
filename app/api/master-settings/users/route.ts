@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { requireMasterSession } from "../../../lib/auth/sessionTenant";
+import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../lib/admin/userEmailWrite";
 import {
   createEndUser,
   findUserById,
   listActiveTenants,
   listMembershipTenants,
   listUsersWithMemberships,
+  resolveAdminUserEmailWrite,
   setEndUserActive,
   setEndUserAllowedTabs,
   setEndUserMemberships,
   setEndUserPassword,
+  setUserEmail,
 } from "../../../lib/auth/users";
 import { collectTenantIds } from "../../../lib/auth/sessionTenants";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../../../lib/auth/roles";
@@ -24,6 +27,7 @@ function serializeUser(user: {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email?: string | null;
   memberships: {
     tenantId: string;
     tenantName: string;
@@ -36,6 +40,7 @@ function serializeUser(user: {
     id: user.id,
     username: user.username,
     active: user.active,
+    email: user.email || null,
     memberships: user.memberships.map(function (m) {
       return {
         tenantId: m.tenantId,
@@ -91,12 +96,21 @@ export async function POST(request: Request) {
     const role = String(body.role || DEFAULT_MEMBERSHIP_ROLE);
     const username = String(body.username || "");
     const allowedTabs = parseAllowedTabsBody(body.allowedTabs);
+    const email = bodyHasEmail(body)
+      ? await resolveAdminUserEmailWrite({
+          actorUserId: gated.userId,
+          actorIsMaster: await adminActorIsMaster(gated.userId),
+          email: body.email,
+          targetTenantIds: tenantIds,
+        })
+      : undefined;
     const user = await createEndUser({
       username: username,
       password: String(body.password || ""),
       tenantIds: tenantIds,
       role: role,
       allowedTabs: allowedTabs,
+      email: email,
     });
     await writeAuditEvent({
       request: request,
@@ -120,10 +134,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({
       ok: true,
-      user: { id: user.id, username: user.username, active: user.active, isMaster: false },
+      user: { id: user.id, username: user.username, active: user.active, isMaster: false, email: user.email },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to create user" }, { status: 400 });
+    return adminUserWriteErrorResponse(e, "Failed to create user");
   }
 }
 
@@ -136,9 +150,21 @@ export async function PATCH(request: Request) {
     });
     const userId = String(body.userId || "").trim();
     if (!userId) return NextResponse.json({ error: "userId is required" }, { status: 400 });
+    let nextEmail: string | null | undefined;
+    if (bodyHasEmail(body)) {
+      nextEmail = await resolveAdminUserEmailWrite({
+        actorUserId: gated.userId,
+        actorIsMaster: await adminActorIsMaster(gated.userId),
+        email: body.email,
+        targetUserId: userId,
+      });
+    }
     const existing = await findUserById(userId);
     const memberships = existing ? await listMembershipTenants(existing.id) : [];
     const tenantId = memberships.length ? memberships[0].tenantId : null;
+    if (nextEmail !== undefined) {
+      await setUserEmail(userId, nextEmail);
+    }
     if (typeof body.active === "boolean") {
       await setEndUserActive(userId, body.active);
       await writeAuditEvent({
@@ -226,6 +252,6 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to update user" }, { status: 400 });
+    return adminUserWriteErrorResponse(e, "Failed to update user");
   }
 }
