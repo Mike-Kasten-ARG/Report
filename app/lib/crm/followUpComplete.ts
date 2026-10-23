@@ -433,6 +433,15 @@ export function requireTenantMatchers(matchers: string[]): string[] {
   return matchers;
 }
 
+/** Blank tenant ids must not fall through to the YB matcher list. */
+export function requireCrmFollowUpTenantId(tenantId: unknown): string {
+  const id = text(tenantId);
+  if (!id) {
+    return requireTenantMatchers([])[0];
+  }
+  return id;
+}
+
 function tenantInSql(column: string, matchers: string[], params: unknown[]): string {
   const list = requireTenantMatchers(matchers);
   const placeholders: string[] = [];

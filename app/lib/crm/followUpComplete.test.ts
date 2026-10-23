@@ -26,6 +26,7 @@ import {
   isCrmFollowUpClientError,
   parseCrmFollowUpCompleteWrite,
   preferCrmFollowUpAccountId,
+  requireCrmFollowUpTenantId,
   requireTenantMatchers,
   resolveCrmFollowUpCompleteTargetFromRows,
   todayDedupeKey,
@@ -470,6 +471,14 @@ test("complete route, UI, and Today merge stay on crm_* follow-ups", function ()
   assert.match(store, /resolveCrmFollowUpCompleteTargetFromRows/);
   assert.match(store, /assertCrmWriteTransaction/);
   assert.match(store, /crmAuditTenantKey/);
+  assert.match(store, /requireCrmFollowUpTenantId/);
+  assert.match(store, /crmFollowUpTenantMatchers/);
+  const resolveFn = store.slice(
+    store.indexOf("export async function resolveCrmFollowUpCompleteTarget"),
+    store.indexOf("export function buildCrmFollowUpWriteStatements")
+  );
+  assert.ok(resolveFn.indexOf("followUpCompleteAllowed") < resolveFn.indexOf("getCrmOpportunity"));
+  assert.ok(resolveFn.indexOf("throw crmFollowUpNotFound()") < resolveFn.indexOf("getCrmOpportunity"));
   assert.match(route, /crmFollowUpCompleteHttpStatus/);
   assert.doesNotMatch(route, /crmFollowUpHttpStatus/);
   assert.doesNotMatch(store, /requireCrmFollowUpParents/);
@@ -685,6 +694,22 @@ test("tenant matchers fail closed and the opportunity UPDATE keeps its tenant fi
   assert.throws(function () {
     requireTenantMatchers([]);
   }, /require a tenant matcher/);
+  assert.throws(function () {
+    requireCrmFollowUpTenantId("");
+  }, /require a tenant matcher/);
+  assert.throws(function () {
+    requireCrmFollowUpTenantId("   ");
+  }, /require a tenant matcher/);
+  assert.throws(function () {
+    buildCrmFollowUpWriteStatements({
+      tenantId: "",
+      write: completeWrite({ activityId: "act-1", accountId: "1001" }),
+      target: { activityId: "act-1", opportunityId: "", accountCustNum: "1001" },
+      activityCols: activityCols(),
+      asOf: "2026-09-18",
+    });
+  }, /require a tenant matcher/);
+  assert.equal(requireCrmFollowUpTenantId("57baba9b-11f3-4fb2-af43-a0354a48421b"), "57baba9b-11f3-4fb2-af43-a0354a48421b");
   assert.throws(function () {
     buildClearActivityFollowUpSql({
       tenantColumn: "tenant_id",

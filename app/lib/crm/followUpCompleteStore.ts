@@ -21,6 +21,8 @@ import {
   buildClearOpportunityNextActionSql,
   crmFollowUpNotFound,
   followUpCompleteAllowed,
+  requireCrmFollowUpTenantId,
+  requireTenantMatchers,
   followUpCompleteAuditSummary,
   followUpCompleteNote,
   followUpRescheduleAuditSummary,
@@ -175,6 +177,10 @@ export function crmAuditTenantKey(tenantId: string): string {
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = hash.subarray(0, 16).toString("hex");
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20, 32)].join("-");
+}
+
+function crmFollowUpTenantMatchers(tenantId: string): string[] {
+  return requireTenantMatchers(crmTenantMatchers(requireCrmFollowUpTenantId(tenantId)));
 }
 
 export function assertCrmWriteTransaction(sql: any): void {
@@ -345,6 +351,13 @@ export async function resolveCrmFollowUpCompleteTarget(opts: {
     activity = row
       ? { id: row.id, accountCustNum: text(row.accountCustNum), opportunityId: text(row.opportunityId) }
       : null;
+    if (!activity) throw crmFollowUpNotFound();
+    if (!activity.accountCustNum || !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: activity.accountCustNum })) {
+      throw crmFollowUpNotFound();
+    }
+    if (write.opportunityId && write.opportunityId !== activity.opportunityId) {
+      throw crmFollowUpNotFound();
+    }
   }
 
   const oppId = write.activityId ? text(activity && activity.opportunityId) : write.opportunityId;
@@ -378,7 +391,7 @@ export function buildCrmFollowUpWriteStatements(opts: {
   opportunityCols?: OpportunityWriteColumns | null;
   asOf: string;
 }): CrmFollowUpSqlStatement[] {
-  const matchers = crmTenantMatchers(opts.tenantId);
+  const matchers = crmFollowUpTenantMatchers(opts.tenantId);
   const clearActivity =
     opts.activityCols.followUpAt
       ? buildClearActivityFollowUpSql({
@@ -490,8 +503,9 @@ export async function applyCrmFollowUpWrite(opts: {
   mode: CrmFollowUpCompleteWrite["mode"];
   cleared: boolean;
 }> {
+  const tenantId = requireCrmFollowUpTenantId(opts.tenantId);
   const target = await resolveCrmFollowUpCompleteTarget({
-    tenantId: opts.tenantId,
+    tenantId: tenantId,
     write: opts.write,
     scope: opts.scope,
   });
@@ -503,7 +517,7 @@ export async function applyCrmFollowUpWrite(opts: {
     const activityCols = await loadActivityWriteColumns(sql);
     const opportunityCols = target.opportunityId ? await loadOpportunityWriteColumns(sql) : null;
     const statements = buildCrmFollowUpWriteStatements({
-      tenantId: opts.tenantId,
+      tenantId: tenantId,
       actorId: opts.actorId,
       actorLabel: opts.actorLabel,
       write: opts.write,
