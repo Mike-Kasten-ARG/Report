@@ -17,8 +17,8 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
-import {
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import {
   SCORECARD_PEER_CACHE_TTL_MS,
   SCORECARD_PEER_REVALIDATE_SECONDS,
   SCORECARD_STATEMENT_TIMEOUT,
