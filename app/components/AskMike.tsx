@@ -214,6 +214,7 @@ export default function AskMike({
     });
   const predictOn = !hidePredict && mode === "predict";
   const [sendToMeOpenId, setSendToMeOpenId] = useState(0);
+  const [sendToMeVoicePending, setSendToMeVoicePending] = useState(false);
   const voice = useAskMikeVoiceTalk({
     value: input,
     onChange: setInput,
@@ -222,13 +223,14 @@ export default function AskMike({
       setSendToMeOpenId(function (n) {
         return n + 1;
       });
+      setSendToMeVoicePending(true);
     },
   });
 
   useEffect(
     function () {
       if (open) return;
-      setSendToMeOpenId(0);
+      setSendToMeVoicePending(false);
     },
     [open]
   );
@@ -546,8 +548,9 @@ export default function AskMike({
               history={sendHistory}
               hasAnswer={hasSendAnswer}
               openRequestId={sendToMeOpenId}
+              voiceRequestPending={sendToMeVoicePending}
               onVoiceRequestConsumed={function () {
-                setSendToMeOpenId(0);
+                setSendToMeVoicePending(false);
               }}
             />
             <button

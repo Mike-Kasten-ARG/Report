@@ -11,6 +11,7 @@ import {
   ASK_MIKE_SEND_NO_EMAIL_HINT,
   applySendToMeVoiceRequest,
   shouldReplayVoiceRequest,
+  stepVoiceRequest,
 } from "./AskMikeSendToMe";
 
 const root = process.cwd();
@@ -92,10 +93,13 @@ test("voice command does not open the dialog when hasEmail is false", function (
 });
 
 test("voice confirm does not reopen after cancel or panel close", function () {
-  assert.equal(shouldReplayVoiceRequest(3, 0), true);
-  assert.equal(shouldReplayVoiceRequest(3, 3), false);
-  assert.equal(shouldReplayVoiceRequest(0, 3), false);
-  assert.match(askMike, /setSendToMeOpenId\(0\)/);
+  assert.equal(shouldReplayVoiceRequest(3, 0, true), true);
+  assert.equal(shouldReplayVoiceRequest(3, 3, true), false);
+  assert.equal(shouldReplayVoiceRequest(0, 3, true), false);
+  assert.equal(shouldReplayVoiceRequest(3, 0, false), false);
+  assert.doesNotMatch(askMike, /setSendToMeOpenId\(0\)/);
+  assert.match(askMike, /setSendToMeVoicePending\(false\)/);
+  assert.match(askMike, /voiceRequestPending=\{sendToMeVoicePending\}/);
   assert.match(askMike, /onVoiceRequestConsumed=/);
   assert.match(sendUi, /function consumeVoiceRequest/);
   assert.match(sendUi, /onVoiceRequestConsumed\?: \(\) => void/);
@@ -106,6 +110,32 @@ test("voice confirm does not reopen after cancel or panel close", function () {
   assert.match(sendUi, /max-w-\[calc\(100vw-2rem\)\]/);
   assert.match(sendUi, /max-sm:left-4/);
   assert.match(sendUi, /max-sm:right-4/);
+});
+
+test("Cancel then voice again opens the confirm", function () {
+  const start = { requestId: 0, lastHandledId: 0, pending: false };
+  const first = stepVoiceRequest(start, "voice");
+  assert.equal(first.openConfirm, true);
+  assert.equal(first.requestId, 1);
+  const cancelled = stepVoiceRequest(first, "cancel");
+  assert.equal(cancelled.openConfirm, false);
+  assert.equal(cancelled.requestId, 1);
+  assert.equal(cancelled.pending, false);
+  const again = stepVoiceRequest(cancelled, "voice");
+  assert.equal(again.requestId, 2);
+  assert.equal(again.openConfirm, true);
+});
+
+test("Cancel, Close, reopen shows no confirm", function () {
+  const first = stepVoiceRequest({ requestId: 0, lastHandledId: 0, pending: false }, "voice");
+  const cancelled = stepVoiceRequest(first, "cancel");
+  const closed = stepVoiceRequest(cancelled, "close");
+  assert.equal(closed.requestId, 1);
+  assert.equal(closed.pending, false);
+  const reopened = stepVoiceRequest(closed, "remount");
+  assert.equal(reopened.requestId, 1);
+  assert.equal(reopened.pending, false);
+  assert.equal(reopened.openConfirm, false);
 });
 
 test("speech never supplies a recipient address to Send to me", function () {
