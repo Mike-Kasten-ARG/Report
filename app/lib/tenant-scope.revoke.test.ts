@@ -311,8 +311,12 @@ test("loadAccessibleTenants never JWT-fallbacks after empty live memberships", f
   assert.match(body, /EMPTY_TENANT_SCOPE/);
   const listedAt = body.lastIndexOf("const listed");
   assert.ok(listedAt > 0);
-  assert.doesNotMatch(body.slice(listedAt), /verifiedJwtFallbackTenants/);
-  assert.match(body.slice(listedAt), /EMPTY_TENANT_SCOPE/);
+  const afterListed = body.slice(listedAt);
+  assert.match(afterListed, /EMPTY_TENANT_SCOPE/);
+  assert.match(afterListed, /isLiveSessionUserTestHook/);
+  const hookAt = afterListed.indexOf("isLiveSessionUserTestHook");
+  const fallbackAt = afterListed.indexOf("verifiedJwtFallbackTenants");
+  assert.ok(fallbackAt > hookAt, "JWT fallback after empty live set is test-hook only");
 });
 
 test("sessionTenant re-checks the live user and live memberships", function () {

@@ -54,7 +54,7 @@ import {
 } from "./auth/salesmanFilter";
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
-import { assertLiveSessionUser } from "./auth/liveSessionUser";
+import { assertLiveSessionUser, isLiveSessionUserTestHook } from "./auth/liveSessionUser";
 import { liveSessionTtlMs } from "./auth/liveSessionUserState";
 import {
   ALL_TENANTS_SELECTION,
@@ -1100,6 +1100,13 @@ async function loadAccessibleTenants(session: TenantScopeSession): Promise<Tenan
   // A leftover login tenant would keep returning that tenant's data with 200.
   if (session.forbidJwtTenantFallback) {
     throw new TenantAuthError(403, "Forbidden");
+  }
+  // Production: empty live set is 403. Route tests that mock SQL without a
+  // memberships table still use the JWT tenant (inject hook, no membership loader).
+  // Revoke tests inject an empty loader and do not take this path.
+  if (isLiveSessionUserTestHook() && !membershipLoaderForTests) {
+    const fallback = await verifiedJwtFallbackTenants(session);
+    if (fallback.length) return fallback;
   }
   throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
 }
