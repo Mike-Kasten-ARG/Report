@@ -84,15 +84,15 @@ export default function CollectionsHomepage({
             <Link
               key={card.id}
               href={card.href}
-              className="rounded-2xl border border-m-accent/35 bg-m-card/90 p-4 shadow-[0_0_24px_rgba(56,189,248,0.08)] transition-colors hover:border-m-accent hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
+              className="min-w-0 rounded-2xl border border-m-accent/35 bg-m-card/90 p-4 shadow-[0_0_24px_rgba(56,189,248,0.08)] transition-colors hover:border-m-accent hover:bg-m-card focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark"
             >
               <p className="text-[11px] font-medium uppercase tracking-wider text-commentary">{card.title}</p>
               <p
                 className={
-                  "mt-1.5 break-words font-semibold tracking-tight " +
+                  "mt-1.5 min-w-0 font-semibold tracking-tight tabular-nums whitespace-nowrap leading-none " +
                   (card.id === "past-due"
-                    ? "text-2xl text-kpi-primary sm:text-3xl"
-                    : "text-xl text-kpi-secondary sm:text-2xl")
+                    ? "text-kpi-primary text-[clamp(1.05rem,0.65rem+1.35vw,1.65rem)]"
+                    : "text-kpi-secondary text-[clamp(1rem,0.6rem+1.1vw,1.35rem)]")
                 }
               >
                 {card.value}

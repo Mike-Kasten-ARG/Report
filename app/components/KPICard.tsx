@@ -44,7 +44,10 @@ export default function KPICard({
 }: KPICardProps) {
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
-  const valueTone = tone === "primary" ? "text-kpi-primary text-2xl sm:text-3xl" : "text-kpi-secondary text-xl sm:text-2xl";
+  const valueTone =
+    tone === "primary"
+      ? "text-kpi-primary text-[clamp(1.15rem,0.75rem+1.5vw,1.875rem)]"
+      : "text-kpi-secondary text-[clamp(1.05rem,0.7rem+1.2vw,1.5rem)]";
   const hoverExact = exactValue && exactValue !== value ? exactValue : undefined;
 
   const card = (
@@ -61,7 +64,7 @@ export default function KPICard({
         className={
           status
             ? "max-w-full text-[13px] font-semibold leading-snug text-white"
-            : `font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`
+            : `min-w-0 font-semibold tracking-tight whitespace-nowrap tabular-nums leading-none ${valueClassName || valueTone}`
         }
         style={status ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
         title={hoverExact || value}

@@ -36,6 +36,8 @@ export const LIGHT_THEME_TOKENS: ThemeTokens = {
 export const LIGHT_HIERARCHY = {
   "alert-critical": { channels: "185 28 28", hex: "#b91c1c" },
   forecast: { channels: "12 101 124", hex: "#0c657c" },
+  "alert-ok": { channels: "22 101 52", hex: "#166534" },
+  "alert-ok-bg": { channels: "220 252 231", hex: "#dcfce7" },
 } as const;
 
 export function isAppearance(value: unknown): value is Appearance {

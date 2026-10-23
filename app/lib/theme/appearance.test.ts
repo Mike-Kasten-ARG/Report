@@ -40,6 +40,8 @@ test("light and dark token sets meet WCAG AA for text and controls", function ()
   assert.ok(contrastRatio(LIGHT_THEME_TOKENS.onAccent, LIGHT_THEME_TOKENS.accent) >= 4.5, "on accent");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "alert");
   assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, LIGHT_THEME_TOKENS.card) >= 4.5, "forecast");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "ok on card");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_HIERARCHY["alert-ok-bg"].hex) >= 4.5, "ok on pill");
   assert.ok(contrastRatio(DARK_THEME_TOKENS.text, DARK_THEME_TOKENS.dark) >= 4.5, "dark page text");
   assert.ok(contrastRatio(DARK_THEME_TOKENS.muted, DARK_THEME_TOKENS.dark) >= 4.5, "dark muted");
 });
@@ -78,6 +80,9 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \.app-main table thead th/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:nth-child\(even\)/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:hover/);
+  assert.match(css, /html\[data-theme="light"\] \.text-green-200/);
+  assert.match(css, /html\[data-theme="light"\] \.bg-green-500\\\/10/);
+  assert.match(css, /html\[data-theme="light"\] \.brand-mark-full-on-dark/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:nth-child\(even\)/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:hover/);
   assert.doesNotMatch(css, /^\[fill="#8aa8c4"\]/m);

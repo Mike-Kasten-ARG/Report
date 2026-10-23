@@ -66,6 +66,10 @@ test("homepage KPIs reuse manager-strip aging, PTP, letters, tasks, over-promise
   assert.equal(formatCollectionsHomepageMoney(kpis.openPtpAmount), "$4,200");
   assert.equal(formatCollectionsHomepageCount(null), "—");
   assert.equal(formatCollectionsHomepageMoney(null), "—");
+  const home = readFileSync(join(here, "../../components/collections/CollectionsHomepage.tsx"), "utf8");
+  assert.match(home, /tabular-nums whitespace-nowrap/);
+  assert.match(home, /clamp\(/);
+  assert.doesNotMatch(home, /break-words font-semibold/);
 });
 
 test("unavailable strip cells stay empty instead of zero", function () {

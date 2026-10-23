@@ -30,6 +30,9 @@
   --kpi-secondary-hex: var(--m-text-muted-hex);
   --alert-critical: 248 113 113;
   --alert-critical-hex: #f87171;
+  --alert-ok: 74 222 128;
+  --alert-ok-hex: #4ade80;
+  --alert-ok-bg: 20 83 45;
   --forecast: 94 168 186;
   --forecast-hex: #5ea8ba;
   --commentary: var(--m-text-muted);
@@ -80,6 +83,9 @@ html[data-theme="light"] {
   --m-accent-2-hex: #0f766e;
   --alert-critical: 185 28 28;
   --alert-critical-hex: #b91c1c;
+  --alert-ok: 22 101 52;
+  --alert-ok-hex: #166534;
+  --alert-ok-bg: 220 252 231;
   --forecast: 12 101 124;
   --forecast-hex: #0c657c;
   --chart-3: #b45309;
@@ -253,6 +259,18 @@ summary {
   padding: 0.1rem 0.15rem;
 }
 
+.brand-mark-full-on-light {
+  display: none;
+}
+
+html[data-theme="light"] .brand-mark-full-on-dark {
+  display: none;
+}
+
+html[data-theme="light"] .brand-mark-full-on-light {
+  display: block;
+}
+
 .brand-mark-sidebar,
 .brand-mark-favicon,
 .brand-mark-mono,
@@ -379,6 +397,10 @@ summary {
 
 .text-alert-critical {
   color: rgb(var(--alert-critical));
+}
+
+.text-alert-ok {
+  color: rgb(var(--alert-ok));
 }
 
 .text-forecast {
@@ -550,6 +572,27 @@ html[data-theme="light"] .text-m-on-accent {
 html[data-theme="light"] .text-red-200,
 html[data-theme="light"] .text-red-300 {
   color: rgb(var(--alert-critical));
+}
+html[data-theme="light"] .text-green-200,
+html[data-theme="light"] .text-green-300,
+html[data-theme="light"] .text-green-400 {
+  color: rgb(var(--alert-ok));
+}
+html[data-theme="light"] .bg-green-500\/10,
+html[data-theme="light"] .bg-green-500\/15,
+html[data-theme="light"] .bg-green-500\/20 {
+  background-color: rgb(var(--alert-ok-bg));
+}
+html[data-theme="light"] .border-green-400\/50,
+html[data-theme="light"] .border-green-400\/60,
+html[data-theme="light"] .border-green-500\/30,
+html[data-theme="light"] .border-green-500\/40 {
+  border-color: rgb(var(--alert-ok) / 0.45);
+}
+html[data-theme="light"] .bg-red-500\/10,
+html[data-theme="light"] .bg-red-500\/15,
+html[data-theme="light"] .bg-red-500\/20 {
+  background-color: #fee2e2;
 }
 html[data-theme="light"] .hover\:border-white\/30:hover {
   border-color: rgb(var(--m-border));
