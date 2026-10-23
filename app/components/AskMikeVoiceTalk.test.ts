@@ -40,7 +40,9 @@ test("AskMike wires the voice command to the same Send to me confirm dialog", fu
   assert.match(askMike, /setSendToMeOpenId/);
   assert.match(askMike, /openRequestId=\{sendToMeOpenId\}/);
   assert.match(sendUi, /openRequestId\s*=\s*0/);
-  assert.match(sendUi, /applySendToMeVoiceRequest\(\{ hasAnswer: hasAnswer, hasEmail: hasEmail \}\)/);
+  assert.match(sendUi, /lastHandledRequestIdRef/);
+  assert.match(sendUi, /emailLoadedRef/);
+  assert.match(sendUi, /applySendToMeVoiceRequest\(\{\s*hasAnswer: hasAnswerRef\.current,\s*hasEmail: hasEmailRef\.current,/);
   assert.match(sendUi, /if \(gate\.openDialog\)/);
   assert.match(sendUi, /setOpen\(true\)/);
   assert.match(sendUi, /data-testid="ask-mike-send-to-me-confirm"/);

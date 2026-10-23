@@ -69,7 +69,7 @@ const COMMAND_CASES: Array<{ text: string; remainder: string }> = [
   { text: "send it to me", remainder: "" },
   { text: "Send this to me!", remainder: "" },
   { text: "EMAIL THIS TO ME", remainder: "" },
-  { text: "what's my overdue AR send this to me", remainder: "what's my overdue AR" },
+  { text: "overdue AR send this to me", remainder: "overdue AR" },
   { text: "please, send it to me.", remainder: "please" },
   { text: "  send this to me  ", remainder: "" },
 ];
@@ -104,6 +104,31 @@ test("detectSendToMeCommand rejects addresses, other people, and questions", fun
   }
 });
 
+test("detectSendToMeCommand rejects question-word and question-mark utterances", function () {
+  const questions = ["why didn't you send this to me?", "can you send me this"];
+  for (let i = 0; i < questions.length; i++) {
+    const text = questions[i];
+    const out = detectSendToMeCommand(text);
+    assert.equal(out.isCommand, false, text);
+    assert.equal(out.remainder, text, text);
+  }
+  assert.equal(detectSendToMeCommand("send this to me?").isCommand, false);
+  assert.equal(detectSendToMeCommand("could you send it to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("would you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("will you send me this").isCommand, false);
+  assert.equal(detectSendToMeCommand("did you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("do send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("what should we send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("how do I send this to me").isCommand, false);
+});
+
+test("detectSendToMeCommand strips a slash-separated trailing command", function () {
+  const out = detectSendToMeCommand("AR/send this to me");
+  assert.equal(out.isCommand, true);
+  assert.equal(out.remainder, "AR");
+  assert.equal(applyVoiceFinalTranscript("", "AR/send this to me"), "AR");
+});
+
 test("applyVoiceFinalTranscript opens send-to-me and does not append the command", function () {
   let calls = 0;
   function onSendToMe() {
@@ -113,8 +138,8 @@ test("applyVoiceFinalTranscript opens send-to-me and does not append the command
   assert.equal(applyVoiceFinalTranscript("", "send this to me", onSendToMe), "");
   assert.equal(applyVoiceFinalTranscript("YTD GP%", "send this to me", onSendToMe), "YTD GP%");
   assert.equal(
-    applyVoiceFinalTranscript("", "how's overdue AR send this to me", onSendToMe),
-    "how's overdue AR"
+    applyVoiceFinalTranscript("", "overdue AR send this to me", onSendToMe),
+    "overdue AR"
   );
   assert.equal(applyVoiceFinalTranscript("send this to", "me", onSendToMe), "");
   assert.equal(calls, 4);

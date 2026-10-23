@@ -71,6 +71,22 @@ const SEND_TO_ME_PHRASES = ["send this to me", "email this to me", "send me this
 
 const EMAIL_IN_SPEECH = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
 
+const QUESTION_STARTERS = [
+  "why",
+  "can",
+  "could",
+  "would",
+  "will",
+  "did",
+  "do",
+  "what",
+  "how",
+  "who",
+  "when",
+  "where",
+  "which",
+];
+
 function normalizeUtterance(text: string): string {
   return String(text || "")
     .toLowerCase()
@@ -82,18 +98,30 @@ function normalizeUtterance(text: string): string {
     .trim();
 }
 
+const COMMAND_SEPARATOR = "[^A-Za-z0-9@.'+\\-]+";
+
 function stripTrailingCommand(raw: string, phrase: string): string {
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "[\\s]+");
-  const re = new RegExp("[\\s,;:\\-]+" + escaped + "[\\s.!?,'\"]*$", "i");
-  return raw.replace(re, "").replace(/[\s,;:]+$/g, "").trim();
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, COMMAND_SEPARATOR);
+  const re = new RegExp(COMMAND_SEPARATOR + escaped + "[\\s.!?,'\"]*$", "i");
+  return raw.replace(re, "").replace(/[\s,;:/=]+$/g, "").trim();
+}
+
+function startsWithQuestionWord(normalized: string): boolean {
+  const first = (normalized.split(" ")[0] || "").replace(/'s$/i, "").replace(/'$/g, "");
+  for (let i = 0; i < QUESTION_STARTERS.length; i++) {
+    if (first === QUESTION_STARTERS[i]) return true;
+  }
+  return false;
 }
 
 export function detectSendToMeCommand(text: string): SendToMeCommand {
   const raw = String(text || "");
   if (!raw.trim()) return { isCommand: false, remainder: "" };
   if (EMAIL_IN_SPEECH.test(raw)) return { isCommand: false, remainder: raw };
+  if (raw.trim().endsWith("?")) return { isCommand: false, remainder: raw };
 
   const normalized = normalizeUtterance(raw);
+  if (startsWithQuestionWord(normalized)) return { isCommand: false, remainder: raw };
   for (let i = 0; i < SEND_TO_ME_PHRASES.length; i++) {
     const phrase = SEND_TO_ME_PHRASES[i];
     if (normalized === phrase) return { isCommand: true, remainder: "" };

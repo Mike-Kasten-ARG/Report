@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type AskMikeSendHistoryTurn = {
   role: "user" | "assistant";
@@ -51,6 +51,35 @@ export default function AskMikeSendToMe({
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [voiceGateHint, setVoiceGateHint] = useState("");
+  const lastHandledRequestIdRef = useRef(0);
+  const emailLoadedRef = useRef(false);
+  const hasEmailRef = useRef(false);
+  const hasAnswerRef = useRef(hasAnswer);
+  const openRequestIdRef = useRef(openRequestId);
+  hasAnswerRef.current = hasAnswer;
+  hasEmailRef.current = hasEmail;
+  openRequestIdRef.current = openRequestId;
+
+  function applyPendingVoiceRequest() {
+    const requestId = openRequestIdRef.current;
+    if (!requestId) return;
+    if (!emailLoadedRef.current) return;
+    if (requestId === lastHandledRequestIdRef.current) return;
+    lastHandledRequestIdRef.current = requestId;
+    setError("");
+    setToast("");
+    const gate = applySendToMeVoiceRequest({
+      hasAnswer: hasAnswerRef.current,
+      hasEmail: hasEmailRef.current,
+    });
+    if (gate.openDialog) {
+      setVoiceGateHint("");
+      setOpen(true);
+      return;
+    }
+    setOpen(false);
+    setVoiceGateHint(gate.hint);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -62,18 +91,27 @@ export default function AskMikeSendToMe({
       })
       .then(function (out) {
         if (cancelled) return;
+        emailLoadedRef.current = true;
         if (!out.ok) {
           setHasEmail(false);
+          hasEmailRef.current = false;
           setMaskedEmail(null);
+          applyPendingVoiceRequest();
           return;
         }
-        setHasEmail(!!out.data.hasEmail);
+        const nextHasEmail = !!out.data.hasEmail;
+        setHasEmail(nextHasEmail);
+        hasEmailRef.current = nextHasEmail;
         setMaskedEmail(out.data.maskedEmail ? String(out.data.maskedEmail) : null);
+        applyPendingVoiceRequest();
       })
       .catch(function () {
         if (!cancelled) {
+          emailLoadedRef.current = true;
           setHasEmail(false);
+          hasEmailRef.current = false;
           setMaskedEmail(null);
+          applyPendingVoiceRequest();
         }
       });
     return function () {
@@ -83,17 +121,12 @@ export default function AskMikeSendToMe({
 
   useEffect(
     function () {
-      if (!openRequestId) return;
-      setError("");
-      setToast("");
-      const gate = applySendToMeVoiceRequest({ hasAnswer: hasAnswer, hasEmail: hasEmail });
-      if (gate.openDialog) {
-        setVoiceGateHint("");
-        setOpen(true);
-        return;
-      }
-      setOpen(false);
-      setVoiceGateHint(gate.hint);
+      // exhaustive-deps exception: openRequestId-only. The gate must not run
+      // until the email lookup has loaded (emailLoadedRef) and must ignore an
+      // id already recorded in lastHandledRequestIdRef so a remount with a
+      // stale openRequestId cannot flash the no-email hint. hasAnswer/hasEmail
+      // are read from refs when applyPendingVoiceRequest actually evaluates.
+      applyPendingVoiceRequest();
     },
     [openRequestId]
   );
