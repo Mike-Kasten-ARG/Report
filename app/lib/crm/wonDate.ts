@@ -13,6 +13,8 @@ import { parseDateField, textField } from "./opportunityModel";
 export const OPPORTUNITY_WON_DATE_FALLBACK =
   "When no opportunity.won audit event exists, monthly wins fall back to actual_close_date if set, otherwise expected close (closeDate).";
 
+export const WON_THIS_MONTH_BY_AUDIT = "Won this month = by win date (audit).";
+
 export type OpportunityWinDateInput = {
   id?: string;
   stage?: string | null;
