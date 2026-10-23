@@ -8,7 +8,8 @@ import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { buildCrmCoaching } from "./coachingModel";
 import { markStaleOpportunities } from "./stalePipeline";
 import type { CrmOpportunity } from "./opportunityModel";
-import { parseDateField } from "./opportunityModel";
+import { asCrmDateColumn, parseDateField, textField } from "./opportunityModel";
+import { mapOpportunity } from "./opportunities";
 import {
   applyOpportunityWonAt,
   crmWonNyDate,
@@ -267,6 +268,11 @@ test("every won-by-month call site uses opportunityWonMonth from wonDate", funct
   assert.match(coaching, /opportunityWonMonth/);
   assert.match(loaders, /applyOpportunityWonAt|listCrmOpportunityWonDates/);
   assert.match(loaders, /listCrmOpportunityWonDates\(opts\.tenantId,\s*ids\)/);
+  assert.match(loaders, /ident\(col\) \+ "::text AS "/);
+  assert.match(loaders, /sqlOrNull\(cols\.actualCloseDate, "o", "actual_close_date"\)/);
+  assert.match(loaders, /actualCloseDate:\s*asCrmDateColumn\(row\.actual_close_date\)/);
+  assert.match(loaders, /closeDate:\s*asCrmDateColumn\(row\.close_date\)/);
+  assert.match(loaders, /wonAt:\s*asCrmDateColumn\(row\.won_at\)/);
   assert.match(audit, /DISTINCT ON/);
   assert.match(audit, /ident\(createdCol\)\} DESC/);
   assert.match(audit, /ANY\(\$/);
@@ -330,4 +336,104 @@ test("NY month boundaries and Mar/Nov DST shifts bucket by America/New_York", fu
   assert.equal(crmWonNyDate("2026-11-01T02:30:00-05:00"), "2026-11-01");
   assert.equal(crmWonNyMonth("2026-10-31T23:30:00-04:00"), "2026-10");
   assert.notEqual(crmWonNyMonth("2026-10-31T23:30:00-04:00"), crmWonNyMonth("2026-11-01T00:30:00-04:00"));
+});
+
+function mappedWin(row: Record<string, unknown>): CrmOpportunity {
+  const mapped = mapOpportunity(row);
+  assert.ok(mapped);
+  return mapped;
+}
+
+test("Neon DATE at UTC midnight through mapOpportunity stays in September", function () {
+  const midnight = new Date("2026-09-01T00:00:00Z");
+  const fromDate = mappedWin({
+    id: "neon-date",
+    stage: "Won",
+    actual_close_date: midnight,
+    close_date: "2026-10-18",
+  });
+  assert.equal(fromDate.actualCloseDate, "2026-09-01");
+  assert.equal(opportunityWonOn(fromDate), "2026-09-01");
+  assert.equal(opportunityWonMonth(fromDate), "2026-09");
+
+  const fromString = mappedWin({
+    id: "date-string",
+    stage: "Won",
+    actual_close_date: "2026-09-01",
+    close_date: "2026-10-18",
+  });
+  assert.equal(fromString.actualCloseDate, "2026-09-01");
+  assert.equal(opportunityWonOn(fromString), "2026-09-01");
+  assert.equal(opportunityWonMonth(fromString), "2026-09");
+
+  const fromStamp = mappedWin({
+    id: "timestamptz",
+    stage: "Won",
+    actual_close_date: "2026-11-01T03:30:00Z",
+    close_date: "2026-11-18",
+  });
+  assert.equal(fromStamp.actualCloseDate, "2026-11-01T03:30:00Z");
+  assert.equal(opportunityWonOn(fromStamp), "2026-10-31");
+  assert.equal(opportunityWonMonth(fromStamp), "2026-10");
+
+  const closeMidnight = mappedWin({
+    id: "close-midnight",
+    stage: "Won",
+    close_date: new Date("2026-09-01T00:00:00Z"),
+  });
+  assert.equal(closeMidnight.closeDate, "2026-09-01");
+  assert.equal(opportunityWonMonth(closeMidnight), "2026-09");
+
+  const wonAtMidnight = mappedWin({
+    id: "won-at-midnight",
+    stage: "Won",
+    won_at: new Date("2026-09-01T00:00:00Z"),
+    close_date: "2026-10-18",
+  });
+  assert.equal(wonAtMidnight.wonAt, "2026-09-01");
+  assert.equal(opportunityWonMonth(wonAtMidnight), "2026-09");
+});
+
+/** Mutant: textField(Date) → ISO Z, then crmWonNyDate NY-shifts to the previous day. */
+function mapOpportunityMutantDropMidnight(row: Record<string, unknown>): CrmOpportunity {
+  return {
+    id: String(row.id || ""),
+    nteCustomerId: "",
+    accountName: "",
+    accountHref: null,
+    contactId: "",
+    name: "Mutant",
+    stage: "Won",
+    stageRaw: "Won",
+    amount: 42000,
+    closeDate: parseDateField(row.close_date),
+    probability: null,
+    owner: "",
+    notes: "",
+    lostReason: "",
+    nextAction: "",
+    nextActionDue: "",
+    quoteCount: 0,
+    createdAt: "",
+    updatedAt: "",
+    wonAt: parseDateField(row.won_at),
+    actualCloseDate: textField(row.actual_close_date),
+  };
+}
+
+test("mutant: dropping UTC-midnight handling puts a Sep 1 DATE in August", function () {
+  const row = {
+    id: "midnight-mutant",
+    stage: "Won",
+    actual_close_date: new Date("2026-09-01T00:00:00Z"),
+    close_date: "2026-10-18",
+  };
+  const mutant = mapOpportunityMutantDropMidnight(row);
+  const real = mappedWin(row);
+  assert.equal(textField(row.actual_close_date), "2026-09-01T00:00:00.000Z");
+  assert.equal(crmWonNyDate(mutant.actualCloseDate || ""), "2026-08-31");
+  assert.equal(opportunityWonMonth(mutant), "2026-08");
+  assert.equal(opportunityWonMonth(real), "2026-09");
+  assert.notEqual(opportunityWonMonth(mutant), opportunityWonMonth(real));
+  assert.equal(asCrmDateColumn(row.actual_close_date), "2026-09-01");
 });

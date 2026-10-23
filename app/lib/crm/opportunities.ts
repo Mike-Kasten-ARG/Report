@@ -5,6 +5,7 @@ import {
   buildOpportunityPipeline,
   isRetiredQualifiedStage,
   opportunityMatchesQuery,
+  asCrmDateColumn,
   parseAmount,
   parseDateField,
   parseOpportunityStage,
@@ -386,6 +387,7 @@ function tenantWhere(col: string | null, matchers: string[], params: unknown[], 
   return "TRIM(" + prefix + ident(col) + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
+/** DATE::text is YYYY-MM-DD; timestamptz::text keeps the offset for NY. */
 function sqlOrNull(col: string | null, alias: string, asName: string): string {
   if (!col) return "NULL::text AS " + asName;
   return alias + "." + ident(col) + "::text AS " + asName;
@@ -396,7 +398,7 @@ function sqlOrNullNum(col: string | null, alias: string, asName: string): string
   return alias + "." + ident(col) + " AS " + asName;
 }
 
-function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpportunity | null {
+export function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpportunity | null {
   const id = textField(row.id);
   if (!id) return null;
   const nteCustomerId = textField(row.nte_customer_id);
@@ -411,7 +413,7 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     stage: parseOpportunityStage(stageRaw),
     stageRaw: stageRaw || "Lead",
     amount: parseAmount(row.amount),
-    closeDate: parseDateField(row.close_date),
+    closeDate: asCrmDateColumn(row.close_date),
     probability: parseProbability(row.probability),
     owner: polishPersonName(row.owner),
     notes: textField(row.notes),
@@ -421,8 +423,8 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     quoteCount: quoteCount,
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
-    wonAt: parseDateField(row.won_at),
-    actualCloseDate: textField(row.actual_close_date),
+    wonAt: asCrmDateColumn(row.won_at),
+    actualCloseDate: asCrmDateColumn(row.actual_close_date),
   };
 }
 

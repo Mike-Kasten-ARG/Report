@@ -10,6 +10,7 @@ import {
   isCrmOpportunityStage,
   opportunityMatchesQuery,
   parseAmount,
+  asCrmDateColumn,
   parseDateField,
   isWriteParseError,
   parseOpportunityStage,
@@ -190,6 +191,10 @@ test("column picker and parsers", function () {
   assert.equal(parseProbability(0.4), 40);
   assert.equal(parseProbability(40), 40);
   assert.equal(parseDateField("2026-09-16T12:00:00.000Z"), "2026-09-16");
+  assert.equal(asCrmDateColumn(new Date("2026-09-01T00:00:00Z")), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-09-01"), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-09-01T00:00:00.000Z"), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-11-01T03:30:00Z"), "2026-11-01T03:30:00Z");
   assert.equal(formatCrmMoney(1200), "$1,200");
   assert.equal(formatCrmMoney(-36.61), "-$36.61");
   assert.equal(String(formatCrmMoney(-36.61)).indexOf("$-"), -1);
