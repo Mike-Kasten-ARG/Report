@@ -52,6 +52,7 @@ test("report text values format ISO timestamps in ET", function () {
 test("report stamps use the New York calendar day", function () {
   const lateUtc = new Date("2026-10-22T01:30:00Z");
   assert.equal(todayStamp(lateUtc), "2026-10-21");
+  assert.equal(todayStamp(new Date("2026-10-23T02:30:00.000Z")), "2026-10-22");
   assert.equal(asOfLabel({ year: "all", month: "all" }, lateUtc), "Oct 2026");
   assert.equal(asOfLabel({ year: "2025", month: "3" }, lateUtc), "Mar 2025");
 });

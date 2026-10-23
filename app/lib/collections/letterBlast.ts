@@ -18,6 +18,7 @@ import {
 } from "./letterTypes";
 import { type CustomerEmailResolution } from "./customerEmailXref";
 import { formatMoneyExact } from "../format/display";
+import { nyCalendarIso } from "../years";
 import {
   classifyTypedEmail,
   type LetterSendDisposition,
@@ -396,8 +397,9 @@ export function letterBlastPdfFilename(opts: {
   key: string;
   customerId: string;
   asOf: string;
+  now?: Date;
 }): string {
-  const day = String(opts.asOf || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const day = String(opts.asOf || nyCalendarIso(opts.now)).slice(0, 10);
   const customer = text(opts.customerId)
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/-+/g, "-")

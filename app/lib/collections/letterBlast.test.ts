@@ -242,6 +242,11 @@ test("selectedBlastPacksFromWorklist is one pack per customer with only that cus
   assert.deepEqual(packs[0].invoiceIds, ["INV-1"]);
   assert.deepEqual(packs[1].invoiceIds, ["INV-2"]);
   assert.equal(letterBlastPdfFilename({ key: "past-due", customerId: "C1", asOf: "2026-09-18" }), "collections-past-due-C1-2026-09-18.pdf");
+  const evening = new Date("2026-10-23T02:30:00.000Z");
+  assert.equal(
+    letterBlastPdfFilename({ key: "past-due", customerId: "C1", asOf: "", now: evening }),
+    "collections-past-due-C1-2026-10-22.pdf"
+  );
   assert.equal(BLAST_CUSTOMER_MAX, 40);
 });
 

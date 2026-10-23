@@ -159,6 +159,12 @@ test("default YoY / drill-down window ends on the NY current date, not Dec 31", 
   assert.equal(capIsoToNyToday("2025-12-31", now), "2025-12-31");
 });
 
+test("ET-evening instant stays on the New York calendar day, not the UTC day", function () {
+  const evening = new Date("2026-10-23T02:30:00.000Z");
+  assert.equal(evening.toISOString().slice(0, 10), "2026-10-23");
+  assert.equal(nyCalendarIso(evening), "2026-10-22");
+});
+
 function assertPriorPeriod(start: string, end: string, priorStart: string, priorEnd: string) {
   const days = inclusiveIsoDays(start, end);
   const prior = priorEquivalentPeriod(start, end);

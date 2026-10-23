@@ -27,6 +27,8 @@ function invoice(partial: Partial<LetterInvoice>): LetterInvoice {
 test("letter PDF filename uses template key", function () {
   const type = resolveLetterType("past-due")!;
   assert.equal(letterPdfFilename(type, "2026-09-16"), "collections-past-due-2026-09-16.pdf");
+  const evening = new Date("2026-10-23T02:30:00.000Z");
+  assert.equal(letterPdfFilename(type, "", evening), "collections-past-due-2026-10-22.pdf");
 });
 
 test("sender falls back from company name to tenant to MCubed Collections", function () {

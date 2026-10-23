@@ -15,6 +15,7 @@ import {
   printPackTemplate,
 } from "../../../../lib/collections/letterTypes";
 import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
+import { nyCalendarIso } from "../../../../lib/years";
 import { applyDemoOverlay, DEMO_COMPANY_NAME } from "../../../../lib/demo/overlay";
 import { sessionDemoEnabled } from "../../../../lib/demo/session";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
       invoiceIds: parsed.invoiceIds,
       customerId: parsed.customerId,
     });
-    const asOf = new Date().toISOString().slice(0, 10);
+    const asOf = nyCalendarIso();
     const customerIds: string[] = [];
     for (let i = 0; i < invoices.length; i++) {
       if (invoices[i].customerId) customerIds.push(invoices[i].customerId);

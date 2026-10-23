@@ -7,6 +7,7 @@
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../audit";
 import { newId } from "../askSaved/ids";
 import { tenantUiLabel } from "../auth/tenantFilter";
+import { nyCalendarIso } from "../years";
 import {
   CUSTOMER_EMAIL_XREF_LOADED,
   CUSTOMER_EMAIL_XREF_PATH,
@@ -186,7 +187,7 @@ export async function previewOrSendLetterBlast(opts: {
   }).catch(function () {
     return { loaded: false, emails: {} };
   });
-  const asOf = new Date().toISOString().slice(0, 10);
+  const asOf = nyCalendarIso();
   const rows: LetterBlastRow[] = [];
   const letterhead = await loadLetterheadPdfAssets({ tenantId: opts.tenantId }).catch(function () {
     return { senderName: "", logo: null };
