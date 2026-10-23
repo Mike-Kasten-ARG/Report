@@ -4,7 +4,7 @@
  * Skip nte_customer / nte_contacts COUNT — those stay lite on their own pages.
  */
 
-import { auth } from "../../auth";
+import { auth } from "../../../auth";
 import { type CrmBookScope } from "../auth/crmRoles";
 import { crmAccountsTenantId, resolveSessionCrmScope } from "./accountsAuth";
 import {

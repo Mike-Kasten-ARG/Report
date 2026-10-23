@@ -1308,6 +1308,7 @@ export async function createCrmOpportunity(opts: {
 
 export async function createCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   write: CrmQuoteWrite;
   actorId?: string | null;
   actorLabel?: string | null;
@@ -1390,13 +1391,18 @@ export async function createCrmQuote(opts: {
   );
   const id = rows.length ? textField(rows[0].id) : "";
   if (!id) throw new Error("Failed to create quote");
-  const created = await getCrmQuote({ tenantId: opts.tenantId, quoteId: id });
+  const created = await getCrmQuote({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    quoteId: id,
+  });
   if (!created) throw new Error("Created quote could not be loaded");
   return created.quote;
 }
 
 export async function updateCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   quoteId: string;
   patch: Partial<CrmQuoteWrite>;
   fields: string[];
@@ -1419,7 +1425,12 @@ export async function updateCrmQuote(opts: {
   if (has("notes") && cols.notes) pushAssign(setParts, params, cols.notes, opts.patch.notes || "");
   if (has("nteCustomerId") && cols.nteCustomerId) pushAssign(setParts, params, cols.nteCustomerId, opts.patch.nteCustomerId || null);
   if (!setParts.length) {
-    const existing = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+    const existing = await getCrmQuote({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      quoteId: quoteId,
+      scope: opts.scope,
+    });
     return existing ? existing.quote : null;
   }
   params.push(quoteId);
@@ -1431,6 +1442,11 @@ export async function updateCrmQuote(opts: {
      WHERE ${where.join(" AND ")}`,
     params
   );
-  const updated = await getCrmQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+  const updated = await getCrmQuote({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    quoteId: quoteId,
+    scope: opts.scope,
+  });
   return updated ? updated.quote : null;
 }

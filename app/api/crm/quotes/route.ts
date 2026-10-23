@@ -93,6 +93,7 @@ export async function POST(request: Request) {
     if (!parsed.nteCustomerId) parsed.nteCustomerId = parent.opportunity.nteCustomerId;
     const quote = await createCrmQuote({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       write: parsed,
       actorId: gated.userId,
       actorLabel: gated.username,

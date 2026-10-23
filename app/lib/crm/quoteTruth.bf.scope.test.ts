@@ -120,6 +120,7 @@ test("quoteTruth production callers pass a gated session tenant, not null or emp
     assert.doesNotMatch(src, /summarizeWarehouseQuotes\(\s*\{[^}]*tenantId:\s*(""|''|null)/);
     assert.doesNotMatch(src, /getWarehouseQuote\(\s*\{[^}]*tenantId:\s*(""|''|null)/);
     assert.doesNotMatch(src, /getBookedSalesOrder\(\s*\{[^}]*tenantId:\s*(""|''|null)/);
+    assert.doesNotMatch(src, /getCrmQuote\(\s*\{[^}]*tenantId:\s*(""|''|null)/);
     assert.doesNotMatch(src, /customerJoinSql\([^,]+,\s*\[\s*\]/);
   }
   const apiList = read("app/api/crm/quotes/route.ts");
@@ -142,4 +143,10 @@ test("quoteTruth production callers pass a gated session tenant, not null or emp
   const ask = read("app/lib/crm/askTools.ts");
   assert.match(ask, /requireTenant\(ctx\)/);
   assert.match(ask, /tenantId:\s*gated\.tenantId/);
+  const createWrite = read("app/lib/crm/opportunities.ts");
+  assert.match(createWrite, /getCrmQuote\(\{[\s\S]*?companyTag:\s*opts\.companyTag/);
+  const createApi = read("app/api/crm/quotes/route.ts");
+  assert.match(createApi, /createCrmQuote\(\{[\s\S]*?companyTag:\s*gated\.companyTag/);
+  const updateApi = read("app/api/crm/quotes/[id]/route.ts");
+  assert.match(updateApi, /updateCrmQuote\(\{[\s\S]*?companyTag:\s*gated\.companyTag/);
 });

@@ -96,6 +96,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     const quote = await updateCrmQuote({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       quoteId: quoteId,
       patch: parsed,
       fields: fields,
