@@ -87,6 +87,8 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \.text-\\\[\\#ffb4c6\\\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="#7c4dff"\]/);
   assert.match(css, /html\[data-theme="light"\] \.bg-\\\[\\#1a1226\\\]/);
+  assert.match(css, /html\[data-theme="light"\] \.hover\\:bg-white\\\/\\\[0\\\.03\\\]:hover/);
+  assert.match(css, /html\[data-theme="light"\] \.lg\\:text-white\\\/90/);
   assert.match(css, /html\[data-theme="light"\] \.kpi-card-value\.text-2xl/);
   assert.match(css, /html\[data-theme="light"\] \.collections-kpi-value/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\] \.brief-compare-chart/);
@@ -108,4 +110,16 @@ test("appearance stays client-only — no schema, NTE, or env writes", function 
   assert.match(toggle, /setAppearance/);
   assert.match(toggle, /aria-label="Light theme"/);
   assert.match(toggle, /\{light \? "On" : "Off"\}/);
+  const table = readFileSync(join(process.cwd(), "app/components/DataTable.tsx"), "utf8");
+  const bars = readFileSync(join(process.cwd(), "app/components/charts/CategoryBarChart.tsx"), "utf8");
+  const gmroi = readFileSync(join(process.cwd(), "app/components/GmroiCharts.tsx"), "utf8");
+  const editor = readFileSync(join(process.cwd(), "app/crm/opportunities/OpportunityEditor.tsx"), "utf8");
+  const opps = readFileSync(join(process.cwd(), "app/components/crm/AccountOpportunitiesSection.tsx"), "utf8");
+  assert.match(table, /hover:bg-white\/\[0\.03\]/);
+  assert.match(bars, /rgba\(194,24,91,0\.12\)/);
+  assert.match(bars, /#9e8fb8/);
+  assert.match(gmroi, /rgba\(255,255,255,0\.06\)/);
+  assert.match(editor, /text-red-300/);
+  assert.match(opps, /text-sm text-white\/90/);
+  assert.match(opps, /lg:text-white\/90/);
 });

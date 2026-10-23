@@ -117,8 +117,9 @@ export function GmroiSkuBars({
   tone: "high" | "low";
   onBar: (label: string) => void;
 }) {
-  const { tokens } = useTheme();
+  const { tokens, appearance } = useTheme();
   const chart = useChartTheme();
+  const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const domain = gmroiDomain(rows);
   const hasNeg = rows.some((row) => row.chartGmroi < 0);
   const height = Math.max(280, rows.length * 36);
@@ -163,7 +164,7 @@ export function GmroiSkuBars({
             axisLine={{ stroke: chart.grid }}
             tickLine={false}
           />
-          <Tooltip content={<GmroiTooltip tone={tone} />} cursor={{ fill: chart.cursor }} />
+          <Tooltip content={<GmroiTooltip tone={tone} />} cursor={{ fill: cursorFill }} />
           {hasNeg ? <ReferenceLine x={0} stroke={tokens.muted} /> : null}
           <Bar dataKey="chartGmroi" name="GMROI" radius={[0, 5, 5, 0]} barSize={18} cursor="pointer">
             {rows.map((row, i) => {
@@ -185,8 +186,9 @@ export function GmroiRankGroupChart({
   rows: GmroiRankRow[];
   onRank: (rank: string, demand?: string) => void;
 }) {
-  const { tokens } = useTheme();
+  const { tokens, appearance } = useTheme();
   const chart = useChartTheme();
+  const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const data = toRankChartRows(rows);
   const domain = rankGmroiDomain(data);
   const height = Math.max(240, data.length * 52 + 36);
@@ -235,7 +237,7 @@ export function GmroiRankGroupChart({
             axisLine={{ stroke: chart.grid }}
             tickLine={false}
           />
-          <Tooltip content={<GmroiTooltip tone="rank" />} cursor={{ fill: chart.cursor }} />
+          <Tooltip content={<GmroiTooltip tone="rank" />} cursor={{ fill: cursorFill }} />
           <Legend
             verticalAlign="top"
             align="left"

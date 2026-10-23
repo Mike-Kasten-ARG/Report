@@ -17,9 +17,9 @@ function OpportunityRow({ opportunity }: { opportunity: CrmOpportunity }) {
         >
           {displayCompanyName(opportunity.name, { empty: "Untitled opportunity" })}
         </Link>
-        <p className="text-sm text-m-text">{opportunity.stage}</p>
-        <p className="text-sm tabular-nums text-m-text">{formatCrmMoney(opportunity.amount)}</p>
-        <p className="text-sm text-m-text-muted">{formatDate(opportunity.closeDate)}</p>
+        <p className="text-sm text-white/90">{opportunity.stage}</p>
+        <p className="text-sm tabular-nums text-white/90">{formatCrmMoney(opportunity.amount)}</p>
+        <p className="text-sm text-m-text-muted lg:text-white/90">{formatDate(opportunity.closeDate)}</p>
       </div>
     </li>
   );

@@ -438,7 +438,7 @@ export default function DataTable({
               return (
                 <tr
                   key={i}
-                  className={`border-b border-m-border/50 hover:bg-m-accent/[0.06] ${query ? "cursor-pointer" : ""}`}
+                  className={`border-b border-m-border/50 hover:bg-white/[0.03] ${query ? "cursor-pointer" : ""}`}
                   title={query ? "Tap for raw data" : undefined}
                   onClick={
                     query

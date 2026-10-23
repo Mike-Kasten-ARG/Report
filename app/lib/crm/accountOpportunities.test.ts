@@ -284,7 +284,8 @@ test("opportunity editor and account page wire contact picker plus account oppor
   assert.ok(prepAt >= 0 && sectionAt > prepAt);
   assert.match(section, /data-crm-slot="account-opportunities"/);
   assert.match(section, /text-m-text/);
-  assert.doesNotMatch(section, /text-white/);
+  assert.match(section, /text-sm text-white\/90/);
+  assert.match(section, /lg:text-white\/90/);
   assert.match(picker, /text-m-text/);
   assert.doesNotMatch(picker, /text-white/);
   assert.match(section, /CrmEmptyState/);

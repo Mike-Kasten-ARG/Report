@@ -556,6 +556,14 @@ html[data-theme="light"] .text-white:not(.bg-m-accent):not(.ui-btn-primary):not(
 html[data-theme="light"] .text-white\/90 {
   color: rgb(var(--m-text) / 0.92);
 }
+@media (min-width: 1024px) {
+  html[data-theme="light"] .lg\:text-white\/90 {
+    color: rgb(var(--m-text) / 0.92);
+  }
+}
+html[data-theme="light"] .hover\:bg-white\/\[0\.03\]:hover {
+  background-color: rgb(var(--m-accent) / 0.06);
+}
 html[data-theme="light"] .text-white\/85,
 html[data-theme="light"] .text-white\/80 {
   color: rgb(var(--m-text) / 0.86);

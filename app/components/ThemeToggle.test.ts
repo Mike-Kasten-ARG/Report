@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-test("theme toggle lives in the user menu and header chrome", function () {
+test("theme toggle lives in the user menu, not the mobile header", function () {
   const toggle = readFileSync(join(process.cwd(), "app/components/ThemeToggle.tsx"), "utf8");
   assert.match(toggle, /role="switch"/);
   assert.match(toggle, /aria-checked=\{light\}/);
@@ -13,9 +13,11 @@ test("theme toggle lives in the user menu and header chrome", function () {
   assert.match(toggle, /\{light \? "On" : "Off"\}/);
   assert.doesNotMatch(toggle, /Use dark theme/);
   const auth = readFileSync(join(process.cwd(), "app/components/SidebarAuth.tsx"), "utf8");
-  assert.match(auth, /ThemeToggle/);
+  assert.match(auth, /<ThemeToggle \/>/);
+  assert.match(auth, /<ThemeToggle compact \/>/);
   const sidebar = readFileSync(join(process.cwd(), "app/components/Sidebar.tsx"), "utf8");
-  assert.match(sidebar, /ThemeToggle/);
+  assert.doesNotMatch(sidebar, /ThemeToggle/);
   const collections = readFileSync(join(process.cwd(), "app/components/CollectionsShell.tsx"), "utf8");
-  assert.match(collections, /ThemeToggle/);
+  assert.doesNotMatch(collections, /ThemeToggle/);
+  assert.match(collections, /SidebarAuth/);
 });
