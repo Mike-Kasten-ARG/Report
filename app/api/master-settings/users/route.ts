@@ -17,7 +17,14 @@ import {
 import { collectTenantIds } from "../../../lib/auth/sessionTenants";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../../../lib/auth/roles";
 import { displayAllowedTabs, GRANTABLE_TABS, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../lib/audit";
+import {
+  AUDIT_ACTIONS,
+  auditTabPermissionsSave,
+  auditUserActiveChange,
+  auditUserEmailChange,
+  auditUserMembershipChange,
+  writeAuditEvent,
+} from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -186,19 +193,15 @@ export async function PATCH(request: Request) {
     }
     if (typeof body.active === "boolean") {
       await setEndUserActive(userId, body.active);
-      await writeAuditEvent({
+      await auditUserActiveChange({
         request: request,
         tenantId: tenantId,
         actorUserId: gated.userId,
         actorUsername: gated.username,
-        action: AUDIT_ACTIONS.USER_ACTIVE_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary:
-          (existing && existing.username ? existing.username : userId) +
-          (body.active ? " reactivated" : " deactivated"),
-        before: { active: existing ? existing.active : null },
-        after: { active: body.active },
+        targetUserId: userId,
+        targetUsername: existing && existing.username ? existing.username : userId,
+        beforeActive: existing ? existing.active : null,
+        afterActive: body.active,
       });
     }
     if (body.password != null) {
@@ -217,34 +220,16 @@ export async function PATCH(request: Request) {
     }
     if (Array.isArray(body.tenantIds)) {
       const tenantIds = collectTenantIds({ tenantIds: body.tenantIds });
-      const beforeSnap: { tenantId: string; tenantName: string; role: string }[] = [];
-      for (let i = 0; i < memberships.length; i++) {
-        beforeSnap.push({
-          tenantId: memberships[i].tenantId,
-          tenantName: memberships[i].tenantName,
-          role: memberships[i].role,
-        });
-      }
       const afterMemberships = await setEndUserMemberships(userId, tenantIds, body.role ? String(body.role) : undefined);
-      const afterSnap: { tenantId: string; tenantName: string; role: string }[] = [];
-      for (let i = 0; i < afterMemberships.length; i++) {
-        afterSnap.push({
-          tenantId: afterMemberships[i].tenantId,
-          tenantName: afterMemberships[i].tenantName,
-          role: afterMemberships[i].role,
-        });
-      }
-      await writeAuditEvent({
+      await auditUserMembershipChange({
         request: request,
         tenantId: tenantIds[0] || tenantId,
         actorUserId: gated.userId,
         actorUsername: gated.username,
-        action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary: "Updated tenant memberships for " + (existing && existing.username ? existing.username : userId),
-        before: { memberships: beforeSnap },
-        after: { memberships: afterSnap },
+        targetUserId: userId,
+        targetUsername: existing && existing.username ? existing.username : userId,
+        beforeMemberships: memberships,
+        afterMemberships: afterMemberships,
       });
     }
     if (Array.isArray(body.allowedTabs)) {
