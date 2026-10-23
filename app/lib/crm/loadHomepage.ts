@@ -27,6 +27,7 @@ function warningText(reason: unknown, label: string): string {
 
 export async function loadCrmHomepage(opts?: {
   tenantId?: string;
+  companyTag?: string | null;
   scope?: CrmBookScope | null;
 }): Promise<{
   kpis: CrmHomepageKpis;
@@ -37,13 +38,15 @@ export async function loadCrmHomepage(opts?: {
   notes: CrmActivityNote[] | null;
 }> {
   const tenantId = opts && opts.tenantId ? String(opts.tenantId) : await crmAccountsTenantId();
-  const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId });
+  const companyTag = String((opts && opts.companyTag) || "").trim();
+  const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
   const warnings: string[] = [];
   const settled = await Promise.allSettled([
     listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
     summarizeWarehouseQuotes({
       tenantId: tenantId,
+      companyTag: companyTag,
       scope: scope,
       conversion: false,
     }),

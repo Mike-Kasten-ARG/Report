@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { daysBetweenInformDates, formatDaysToConvert } from "../../../lib/crm/quoteConversion";
@@ -35,8 +35,10 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
   let error = "";
   let data = null;
   try {
-    const tenantId = await crmAccountsTenantId();
-    data = await demoPayload(await getCrmQuote({ tenantId: tenantId, quoteId: quoteId }));
+    const ctx = await resolveCrmPageContext();
+    data = await demoPayload(
+      await getCrmQuote({ tenantId: ctx.tenantId, companyTag: ctx.companyTag, quoteId: quoteId, scope: ctx.scope })
+    );
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load CRM quote");
   }

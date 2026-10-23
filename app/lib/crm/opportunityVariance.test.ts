@@ -117,6 +117,9 @@ test("pipeline variance stays on customer-360 helpers — not Invoice Dash or He
   }
   const varianceRoute = read("app/api/crm/opportunities/variance/route.ts");
   assert.match(varianceRoute, /scope:\s*gated\.scope/);
+  assert.match(varianceRoute, /requireApiSessionTenant/);
+  assert.doesNotMatch(varianceRoute, /companyTagFromSession/);
+  assert.doesNotMatch(varianceRoute, /CRM_YB_COMPANY_TAG/);
   const payload = buildCustomerVariancePayload({
     customer: "1001",
     period: period,

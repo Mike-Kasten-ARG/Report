@@ -49,6 +49,7 @@ export default async function CrmOpportunitiesDashPage({
       listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
       loadDashQuoteOrderPanel({
         tenantId: ctx.tenantId,
+        companyTag: ctx.companyTag,
         scope: ctx.scope,
         owner: owner,
       }),

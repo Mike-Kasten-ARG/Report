@@ -10,9 +10,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** Mailbox + calendar connection status. Tokens never leave the server. */
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const providers = configuredCaptureProviders();
     let mailboxes: CrmMailboxStatus[] = [];

@@ -200,7 +200,7 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
 }
 
 function tenantInSql(cols: ActivityColumns, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);

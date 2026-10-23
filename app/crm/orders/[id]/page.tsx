@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import { crmAccountsTenantId } from "../../../lib/crm/accountsAuth";
+import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { getBookedSalesOrder } from "../../../lib/crm/quoteTruth";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
@@ -34,8 +34,15 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
   let error = "";
   let order = null;
   try {
-    const tenantId = await crmAccountsTenantId();
-    order = await demoPayload(await getBookedSalesOrder({ tenantId: tenantId, orderNum: orderNum, includeLines: true }));
+    const ctx = await resolveCrmPageContext();
+    order = await demoPayload(
+      await getBookedSalesOrder({
+        tenantId: ctx.tenantId,
+        companyTag: ctx.companyTag,
+        orderNum: orderNum,
+        includeLines: true,
+      })
+    );
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load booked sales order");
   }

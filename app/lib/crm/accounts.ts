@@ -6,6 +6,7 @@ import {
   applyAccountLastTouches,
   crmDatabaseUrlFromEnv,
   crmTenantMatchers,
+  nteTenantMatchers,
   lastTouchesByAccountKey,
   mapCrmAccountRow,
   mapCrmAccountRows,
@@ -181,7 +182,8 @@ function selectList(cols: AccountColumns, withAddress: boolean): string {
 }
 
 function tenantWhere(cols: AccountColumns, matchers: string[], params: unknown[]): string {
-  if (!cols.tenantId || !matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
+  if (!cols.tenantId) return "TRUE";
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -269,7 +271,7 @@ async function loadActivityTouchColumns(sql: any): Promise<ActivityTouchColumns 
 }
 
 function activityTenantWhere(cols: ActivityTouchColumns, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -367,6 +369,7 @@ function searchWhere(cols: AccountColumns, q: string, params: unknown[]): string
 
 export async function listCrmAccountsPage(opts: {
   tenantId: string;
+  companyTag?: string | null;
   q?: string | null;
   limit?: number;
   lite?: boolean;
@@ -386,7 +389,7 @@ export async function listCrmAccountsPage(opts: {
   const cols = await loadAccountColumns(sql);
   const params: unknown[] = [];
   const where = [
-    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params),
     searchWhere(cols, textField(opts.q), params),
     customerBookWhere(cols, opts.scope, params),
   ];
@@ -474,6 +477,7 @@ export async function listCrmAccountsPage(opts: {
 
 export async function listCrmAccounts(opts: {
   tenantId: string;
+  companyTag?: string | null;
   q?: string | null;
   limit?: number;
   lite?: boolean;
@@ -485,6 +489,7 @@ export async function listCrmAccounts(opts: {
 
 export async function getCrmAccount(opts: {
   tenantId: string;
+  companyTag?: string | null;
   nteCustomerId: string;
   scope?: CrmBookScope | null;
 }): Promise<CrmAccount | null> {
@@ -496,7 +501,7 @@ export async function getCrmAccount(opts: {
   const params: unknown[] = [nteCustomerId];
   const where = [
     ident(cols.id) + "::text = $1",
-    tenantWhere(cols, crmTenantMatchers(opts.tenantId), params),
+    tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params),
     customerBookWhere(cols, opts.scope, params),
   ];
   const rows = await queryRows(

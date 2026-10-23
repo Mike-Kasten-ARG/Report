@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
@@ -23,9 +23,13 @@ export async function GET(request: Request) {
     const lite = parseLiteFlag(searchParams.get("lite"));
     const geo = parseGeoSearchParams(searchParams);
     const demo = await sessionDemoEnabled();
-    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     const listOpts = {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: demo ? "" : q,
       lite: lite,
       origin: geo.origin,

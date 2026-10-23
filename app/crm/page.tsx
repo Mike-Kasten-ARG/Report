@@ -37,7 +37,12 @@ export default async function CrmIndexPage() {
   let exceptionsError = "";
   let model: CrmSalesHome | null = null;
   if (canAccess) {
-    const [loaded, ctx] = await Promise.all([loadCrmHomepage(), resolveCrmPageContext()]);
+    const ctx = await resolveCrmPageContext();
+    const loaded = await loadCrmHomepage({
+      tenantId: ctx.tenantId,
+      companyTag: ctx.companyTag,
+      scope: ctx.scope,
+    });
     warnings = loaded.warnings;
     showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
     model = buildCrmSalesHome({

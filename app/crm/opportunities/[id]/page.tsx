@@ -67,7 +67,7 @@ export default async function CrmOpportunityDetailPage({
     data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId, scope: ctx.scope });
     const contactId = data && data.opportunity ? data.opportunity.contactId : "";
     const [listed, loadedContact] = await Promise.all([
-      listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
+      listCrmAccounts({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 400, scope: ctx.scope }).catch(function () {
         return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
       }),
       contactId

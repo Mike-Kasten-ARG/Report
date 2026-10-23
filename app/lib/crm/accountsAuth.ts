@@ -3,18 +3,52 @@ import { auth } from "../../../auth";
 import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
-import { assertLiveSessionTenant, requireProductSession } from "../auth/sessionTenant";
+import {
+  assertLiveSessionTenant,
+  getAuthSession,
+  getSessionTenant,
+  requireProductSession,
+  TenantAuthError,
+} from "../auth/sessionTenant";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_CODE,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  TENANT_REQUEST_PARAM_KEYS,
+} from "../tenantScopeConstants";
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
+
+/** Combined-mode deny for /api/crm/* only. Do not reuse PICK_ONE_TENANT. */
+export const PICK_ONE_COMPANY = "Pick one company";
+
+export function denyCrmTenantResponse(error?: unknown): NextResponse {
+  if (error instanceof TenantAuthError) {
+    const body: { error: string; code?: string } = { error: crmApiAuthErrorMessage(error) };
+    if (error.message === PICK_ONE_TENANT) body.code = PICK_ONE_TENANT_CODE;
+    return NextResponse.json(body, { status: error.status });
+  }
+  return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
+}
+
+export function crmApiAuthErrorMessage(error: TenantAuthError): string {
+  return error.message === PICK_ONE_TENANT ? PICK_ONE_COMPANY : error.message;
+}
 
 export async function crmAccountsTenantId(): Promise<string> {
   await assertLiveSessionTenant();
   const session = await auth();
   const user = session && session.user;
-  return resolveCrmTenantId({
+  const tenantId = resolveCrmTenantId({
     tenantId: user && user.tenantId,
     tenantCompanyTag: user && user.tenantCompanyTag,
   });
+  if (!tenantId) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  return tenantId;
 }
 
 export async function resolveSessionCrmScope(opts?: {
@@ -48,24 +82,208 @@ export async function resolveSessionCrmScope(opts?: {
   return previewed.scope;
 }
 
-export async function resolveCrmPageContext(): Promise<{ tenantId: string; scope: CrmBookScope }> {
+export async function resolveCrmPageContext(): Promise<{
+  tenantId: string;
+  companyTag: string;
+  scope: CrmBookScope;
+}> {
+  const session = await auth();
+  const user = session && session.user;
   const tenantId = await crmAccountsTenantId();
-  const scope = await resolveSessionCrmScope({ tenantId: tenantId });
-  return { tenantId: tenantId, scope: scope };
+  const companyTag = String((user && user.tenantCompanyTag) || "").trim();
+  const scope = await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
+  return { tenantId: tenantId, companyTag: companyTag, scope: scope };
 }
 
-export async function requireCrmAccountsApi(): Promise<
-  | { ok: true; tenantId: string; userId: string; username: string; isMaster: boolean; scope: CrmBookScope }
+/** Present even when ?tenant= is blank — unlike requestedTenantFromRequest, which drops empties. */
+export function crmRequestTenantSelector(request?: Request): { present: boolean; raw: string } {
+  if (!request) return { present: false, raw: "" };
+  let search: URLSearchParams;
+  try {
+    search = new URL(request.url).searchParams;
+  } catch {
+    return { present: false, raw: "" };
+  }
+  let present = false;
+  let raw = "";
+  for (let i = 0; i < TENANT_REQUEST_PARAM_KEYS.length; i++) {
+    const key = TENANT_REQUEST_PARAM_KEYS[i];
+    if (!search.has(key)) continue;
+    present = true;
+    const values = search.getAll(key);
+    for (let j = 0; j < values.length; j++) {
+      const token = String(values[j] || "").trim();
+      if (token) {
+        raw = token;
+        break;
+      }
+    }
+    if (raw) break;
+  }
+  return { present: present, raw: raw };
+}
+
+export function crmExplicitTenantMatchesSession(opts: {
+  raw: string;
+  tenantId: string;
+  companyTag: string;
+}): boolean {
+  const raw = String(opts.raw || "").trim();
+  if (!raw) return false;
+  if (raw.toLowerCase() === ALL_TENANTS_SELECTION) return true;
+  const tenantId = String(opts.tenantId || "").trim();
+  const companyTag = String(opts.companyTag || "").trim();
+  if (raw === tenantId) return true;
+  if (companyTag && raw.toLowerCase() === companyTag.toLowerCase()) return true;
+  const resolved = resolveCrmTenantId({ tenantId: raw, tenantCompanyTag: raw });
+  return !!(resolved && resolved === tenantId);
+}
+
+/** Master ?tenant= may name any JWT membership, not only the active JWT tenant. */
+export async function crmCompanyTagForOverride(tenantId: string): Promise<string | null> {
+  const id = String(tenantId || "").trim();
+  if (!id) return null;
+  const { lookupActiveSessionTenant } = await import("../auth/activeSessionTenant");
+  const live = await lookupActiveSessionTenant(id);
+  const tag = String((live && live.company_tag) || "").trim();
+  if (!live || !tag) return null;
+  return tag;
+}
+
+export function crmMasterMembershipTenantId(opts: {
+  raw: string;
+  allowedTenantIds?: unknown;
+}): string | null {
+  const raw = String(opts.raw || "").trim();
+  if (!raw || raw.toLowerCase() === ALL_TENANTS_SELECTION) return null;
+  const allowed = jwtAllowedTenantIds(opts.allowedTenantIds);
+  const resolved = resolveCrmTenantId({ tenantId: raw, tenantCompanyTag: raw });
+  for (let i = 0; i < allowed.length; i++) {
+    const id = allowed[i];
+    if (raw === id || (resolved && resolved === id)) return id;
+  }
+  return null;
+}
+
+function jwtAllowedTenantIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const id = String(value[i] || "").trim();
+    if (id) out.push(id);
+  }
+  return out;
+}
+
+function jwtTenantSelection(value: unknown): string | null {
+  const token = String(value == null ? "" : value).trim();
+  return token || null;
+}
+
+function shouldBlockLegacyCombined(
+  session: {
+    isMaster: boolean;
+    forceDemo: boolean;
+    demoMode: boolean;
+    username: string;
+    tenantSelection: string | null;
+    allowedTenantIds: string[];
+  },
+  request?: Request
+): boolean {
+  if (session.isMaster) return false;
+  if (isForcedDemoUser({ forceDemo: session.forceDemo, username: session.username })) return false;
+  if (session.demoMode) return false;
+  const selector = crmRequestTenantSelector(request);
+  if (selector.present && selector.raw && selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    return false;
+  }
+  const jwtSel = String(session.tenantSelection || "").trim();
+  if (jwtSel && jwtSel.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
+  return session.allowedTenantIds.length > 1;
+}
+
+export async function requireCrmAccountsApi(request?: Request): Promise<
+  | {
+      ok: true;
+      tenantId: string;
+      companyTag: string;
+      userId: string;
+      username: string;
+      isMaster: boolean;
+      scope: CrmBookScope;
+    }
   | { ok: false; response: NextResponse }
 > {
   const gated = await requireProductSession("crm");
   if (!gated.ok) return gated;
-  const tenantId = await crmAccountsTenantId();
+  const selector = crmRequestTenantSelector(request);
+  if (selector.present && !selector.raw) {
+    return { ok: false, response: denyCrmTenantResponse() };
+  }
+  const authSession = await getAuthSession();
+  const authUser = authSession && authSession.user;
+  const allowedTenantIds = jwtAllowedTenantIds(authUser && authUser.allowedTenantIds);
+  if (
+    shouldBlockLegacyCombined(
+      {
+        username: gated.username,
+        isMaster: gated.isMaster,
+        forceDemo: !!(authUser && authUser.forceDemo),
+        demoMode: !!(authUser && authUser.demoMode),
+        allowedTenantIds: allowedTenantIds,
+        tenantSelection: jwtTenantSelection(authUser && authUser.tenantSelection),
+      },
+      request
+    )
+  ) {
+    return {
+      ok: false,
+      response: denyCrmTenantResponse(new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT)),
+    };
+  }
+  let sessionTenant;
+  try {
+    sessionTenant = await getSessionTenant(request);
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: denyCrmTenantResponse(e) };
+    }
+    throw e;
+  }
+  let tenantId = resolveCrmTenantId({
+    tenantId: sessionTenant.tenantId,
+    tenantCompanyTag: sessionTenant.tenantCompanyTag,
+  });
+  if (!tenantId) {
+    return { ok: false, response: denyCrmTenantResponse() };
+  }
+  let companyTag = String(sessionTenant.tenantCompanyTag || "").trim();
+  if (
+    selector.present &&
+    selector.raw &&
+    selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION &&
+    !crmExplicitTenantMatchesSession({ raw: selector.raw, tenantId: tenantId, companyTag: companyTag })
+  ) {
+    const membershipId = gated.isMaster
+      ? crmMasterMembershipTenantId({ raw: selector.raw, allowedTenantIds: allowedTenantIds })
+      : null;
+    if (!membershipId) {
+      return { ok: false, response: NextResponse.json({ error: TENANT_NOT_IN_MEMBERSHIPS }, { status: 403 }) };
+    }
+    const overrideTag = await crmCompanyTagForOverride(membershipId);
+    if (!overrideTag) {
+      return { ok: false, response: denyCrmTenantResponse() };
+    }
+    tenantId = membershipId;
+    companyTag = overrideTag;
+  }
   const scope = await resolveSessionCrmScope({
     isMaster: gated.isMaster,
     userId: gated.userId,
     username: gated.username,
     tenantId: tenantId,
+    companyTag: companyTag,
   });
   const actor = crmAuthenticatedActor({
     userId: gated.userId,
@@ -75,6 +293,7 @@ export async function requireCrmAccountsApi(): Promise<
   return {
     ok: true,
     tenantId: tenantId,
+    companyTag: companyTag,
     userId: actor.actorId || gated.userId,
     username: actor.actorLabel,
     isMaster: gated.isMaster,

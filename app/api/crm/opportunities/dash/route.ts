@@ -8,9 +8,9 @@ import { demoJson } from "../../../../lib/demo/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500, scope: gated.scope });
     const dash = buildOpenOpportunitiesDash(data.opportunities);

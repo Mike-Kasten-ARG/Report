@@ -14,9 +14,9 @@ import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, context: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const id = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!id) return NextResponse.json({ error: "territory id is required" }, { status: 400 });
@@ -37,7 +37,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     if (!canManageCrmAssignments(gated.scope)) {
       return NextResponse.json({ error: "Managers and admins assign territories" }, { status: 403 });

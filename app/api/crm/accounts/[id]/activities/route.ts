@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 /** CRM #2 — list/create follow-up activities for one tenant-scoped account. */
 export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const accountCustNum = await requireCrmFollowUpAccount({
       tenantId: gated.tenantId,
@@ -46,7 +46,7 @@ export async function GET(request: Request, context: { params: { id: string } })
 
 export async function POST(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const accountCustNum = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     const body = await request.json().catch(function () {
