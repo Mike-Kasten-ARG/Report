@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { nteTenantMatchers } from "./accountsModel";
 import {
   CRM_CAPTURE_API,
@@ -365,24 +367,28 @@ test("lookupContactsByEmails mock SQL binds ANY(tenantTags) and throws before SQ
   assert.deepEqual(boundTags, [tenantTags]);
   assert.equal(select.params.indexOf(LOOKUP_EMAIL) >= 0, true);
 
+  function isPickOneTenant(e: unknown) {
+    return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+  }
+
   resetLookupSql();
   await assert.rejects(function () {
     return lookupContactsByEmails([LOOKUP_EMAIL], "");
-  }, /Select a tenant/);
+  }, isPickOneTenant);
   assert.equal(getCrmSqlCount, 0);
   assert.deepEqual(lookupSqlCalls, []);
 
   resetLookupSql();
   await assert.rejects(function () {
     return lookupContactsByEmails([LOOKUP_EMAIL], "   ");
-  }, /Select a tenant/);
+  }, isPickOneTenant);
   assert.equal(getCrmSqlCount, 0);
   assert.deepEqual(lookupSqlCalls, []);
 
   resetLookupSql();
   await assert.rejects(function () {
     return lookupContactsByEmails([LOOKUP_EMAIL], "not-a-uuid");
-  }, /Select a tenant/);
+  }, isPickOneTenant);
   assert.equal(getCrmSqlCount, 0);
   assert.deepEqual(lookupSqlCalls, []);
 });
