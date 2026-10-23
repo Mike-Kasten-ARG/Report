@@ -1009,9 +1009,9 @@ export function applyAskSalesFinalAnswer(
     return askNamedRepMissingMessage(named);
   }
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
-  if (isAskCrmPipelineQuestion(question)) {
+  if (isAskCrmPipelineQuestion(question) && extra && extra.crmScope) {
     const list = payloads || [];
-    const crmScope = extra && extra.crmScope;
+    const crmScope = extra.crmScope;
     const trusted = hasAskCrmOpenOppsDashProvenance(list) && !!crmScope;
     const rendered = trusted ? renderAskCrmPipelineFromPayloads(list, { scope: crmScope }) : null;
     if (rendered && crmPipelineHistoryLeakFree(rendered, list, extra)) return rendered;

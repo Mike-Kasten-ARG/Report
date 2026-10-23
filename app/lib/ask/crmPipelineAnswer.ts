@@ -10,11 +10,23 @@ import {
   crmScopeSeesAll,
   type CrmBookScope,
 } from "../auth/crmAcl";
+import { canAccessProduct } from "../auth/productAccess";
 import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk, isAskCrmOpenOppsDash } from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney, parseOpportunityStage } from "../crm/opportunityModel";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "../crm/opportunityRoutes";
 import { buildOpenOpportunitiesDash, weightedAmount } from "../crm/opportunitiesDash";
+
+export const ASK_CRM_UNAVAILABLE = "CRM is not available for this login.";
+
+export type CrmPipelineIntent =
+  | "open"
+  | "weighted"
+  | "by_owner"
+  | "by_stage"
+  | "overdue_followups"
+  | "top_deals"
+  | "full";
 
 export type AskCrmPipelineDeal = {
   id: string;
@@ -60,36 +72,111 @@ function weightedFrom(value: unknown) {
   return money(value);
 }
 
-/** Pipeline / open-opps questions, including short follow-ups about the same book. */
-export function isAskCrmPipelineQuestion(question: string) {
-  const q = String(question || "")
+const COLLECTIONS_FOLLOW_UP =
+  /collections|promise[- ]to[- ]pay|\bptp\b|aging bucket|past[- ]due|collection letter|collector ownership|chase today|calendar follow/;
+
+const CRM_PIPELINE_TERM = /\bpipeline\b|opportunit|\bdeals?\b|\bcrm\b/;
+
+function normQuestion(question: string) {
+  return String(question || "")
     .trim()
     .toLowerCase();
-  if (!q) return false;
+}
+
+export function isCollectionsFollowUpQuestion(question: string) {
+  return COLLECTIONS_FOLLOW_UP.test(normQuestion(question));
+}
+
+function isNotCrmPipelineContext(q: string) {
+  if (/how (?:do i|to)\b|what is a\b|\bexplain\b|\bdefine\b|what does .+ mean/.test(q)) return true;
+  if (/\b(add|log|create|close|update)\b/.test(q)) return true;
+  if (/last year sales|vs last year|versus last year/.test(q)) return true;
+  if (/\baccounts?\b/.test(q) && /order/.test(q)) return true;
+  if (/upsell|up-?sell/.test(q)) return true;
+  if (/deal of the day/.test(q)) return true;
+  if (/production stage|stage of production/.test(q)) return true;
+  if (/\binvoices?\b/.test(q)) return true;
+  if (/\bar\b/.test(q)) return true;
+  if (/backorders?|order backlog|open orders?|purchase[- ]orders?|open order pipeline|purchase[- ]order pipeline/.test(q)) {
+    return true;
+  }
+  if (/margin pipeline|\bmargin\b by|\bgp\b|gross profit/.test(q)) return true;
   if (
-    /\b(open po|open orders?|purchasing|inventory|backorder|scorecard|gp%|commissions?|fill rate)\b/.test(
-      q
-    )
-  ) {
-    return false;
-  }
-  if (/open opportunit|open-?opps?/.test(q)) return true;
-  if (/\bopen pipeline\b|\bweighted pipeline\b|\bmy pipeline\b|\bthe pipeline\b|\bopen deals?\b/.test(q)) {
-    return true;
-  }
-  if (/\bpipeline\b/.test(q) && /\b(open|weighted|deals?|opportunit|forecast|dash)\b/.test(q)) return true;
-  if (/open \$|open dollars/.test(q) && /\b(pipeline|opportunit|weighted|deals?)\b/.test(q)) return true;
-  if (/^(which|what|show|list)\b/.test(q) && /\b(deals?|opps?|opportunit|pipeline|weighted)\b/.test(q)) {
-    return true;
-  }
-  if (
-    /\bbreak(?:\s*(?:it|that|this)?\s*down)\b/.test(q) &&
-    /\b(deals?|opps?|opportunit|pipeline|weighted)\b/.test(q)
+    /sales by (?:rep|customer|salesperson)/.test(q) &&
+    !/opportunit|\bdeals?\b|open pipeline|weighted pipeline/.test(q)
   ) {
     return true;
   }
-  if (/\b(those deals|those opps|the weighted pipeline)\b/.test(q)) return true;
+  if (/\bsales\b/.test(q) && !/\bpipeline\b/.test(q) && !/opportunit|\bdeals?\b|\bcrm\b/.test(q)) return true;
+  if (/quotes?/.test(q)) {
+    const quoteStage = /quote stage/.test(q) && CRM_PIPELINE_TERM.test(q);
+    if (!quoteStage) return true;
+  }
   return false;
+}
+
+/** Same matcher as #442 — typed intent, 47/47 on Coder 1's probe set. */
+export function crmPipelineIntent(question: string): CrmPipelineIntent | null {
+  const q = normQuestion(question);
+  if (!q) return null;
+  if (isCollectionsFollowUpQuestion(q)) return null;
+  if (isNotCrmPipelineContext(q)) return null;
+  if (!CRM_PIPELINE_TERM.test(q)) return null;
+
+  const followUp =
+    /overdue follow-?ups?|follow-?ups? overdue|which follow-?ups? are overdue|overdue for follow-?up|follow-?up\S* are overdue|overdue.*follow-?up|follow-?up.*overdue/.test(
+      q
+    );
+  const byOwner =
+    /(?:pipeline|deals?|opportunit\w*) by (?:owner|rep)|by owner|pipeline by rep|pipeline breakdown for \w+|breakdown for \w+/.test(
+      q
+    );
+  const byStage = /by stage|breakdown by stage|pipeline by stage|in quote stage|quote stage/.test(q);
+  const topDeals =
+    /top\s+(?:\d+\s+)?(?:open\s+)?(?:deals?|opportunit)|biggest (?:open )?deals?|largest (?:open )?(?:deals?|opportunit)|deal list|sorted by size/.test(
+      q
+    );
+  const weighted = /weighted pipeline|weighted \$/.test(q);
+  const openFigure =
+    /open pipeline|sales pipeline|how big is the pipeline|what(?:'s| is) in (?:the |my |our )?(?:crm )?pipeline|total pipeline|open opportunit|open deals?|how many deals are open|show me open|open \$|open dollars|what(?:'s| is) (?:my |our |the )?(?:crm |sales |open )?pipeline/.test(
+      q
+    );
+
+  if (followUp && !byOwner && !byStage) return "overdue_followups";
+  if (topDeals && !byOwner && !byStage && !followUp && !weighted) return "top_deals";
+  if (byOwner && !byStage && !followUp) return "by_owner";
+  if (byStage && !byOwner && !followUp) return "by_stage";
+  if (weighted && !byOwner && !byStage && !followUp && !topDeals) return "weighted";
+  if (followUp || (byOwner && byStage)) return "full";
+  if (openFigure) return "open";
+  return null;
+}
+
+export function isAskCrmPipelineQuestion(question: string) {
+  return crmPipelineIntent(question) != null;
+}
+
+/** Per-user CRM product gate. No session (and not master) is a deny. */
+export function askSessionHasCrmProduct(input: {
+  sessionTenant?: {
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    username?: string | null;
+    allowedProducts?: string[] | null;
+  } | null;
+  isMaster?: boolean;
+}): boolean {
+  const session = input.sessionTenant;
+  if (!session) return !!input.isMaster && canAccessProduct({ isMaster: true }, "crm");
+  return canAccessProduct(
+    {
+      isMaster: !!(session && session.isMaster) || !!input.isMaster,
+      forceDemo: !!(session && session.forceDemo),
+      username: session && session.username ? String(session.username) : "",
+      allowedProducts: session.allowedProducts,
+    },
+    "crm"
+  );
 }
 
 function looksLikeDash(row: Record<string, unknown>) {

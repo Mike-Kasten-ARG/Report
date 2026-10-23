@@ -196,7 +196,13 @@ check(
     /buildOpenOpportunitiesDash\(scoped\)/.test(crmAskTools) &&
     /markAskCrmOpenOppsDash/.test(crmAskTools) &&
     /markAskCrmOpenOppsDash/.test(askRun) &&
-    /hasAskCrmOpenOppsDashProvenance/.test(read("app/lib/ask/salesAnswer.ts"))
+    /hasAskCrmOpenOppsDashProvenance/.test(read("app/lib/ask/salesAnswer.ts")) &&
+    /askSessionHasCrmProduct/.test(askRun) &&
+    /resolveCrmTenantId/.test(askRun) &&
+    /crmPipelineIntent/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
+    /get_crm_open_opps_dash/.test(askTools) &&
+    /get_crm_coaching/.test(askTools) &&
+    !/crmSurface && isAskCrmPipelineQuestion/.test(askRun)
 );
 check("openaiAskTools can filter CRM", /crmOnly/.test(askTools) && /get_crm_/.test(askTools));
 check("ask tools register CRM", /CRM_ASK_TOOLS/.test(askTools));

@@ -584,12 +584,17 @@ export function compactQuotesForAsk(
 export const ASK_OPEN_DEALS_CAP = 24;
 const ASK_TOP_OPEN_CAP = 8;
 
-/** In-process only. JSON clones and shape-only smuggles do not carry this. */
-export const ASK_CRM_OPEN_OPPS_DASH = Symbol.for("ask.crm.openOppsDash");
+/** Module-private. Not Symbol.for — other modules cannot mint this. Non-enumerable so `{...dash}` drops it. */
+const ASK_CRM_OPEN_OPPS_DASH = Symbol("ask.crm.openOppsDash");
 
 export function markAskCrmOpenOppsDash<T>(payload: T): T {
   if (!payload || typeof payload !== "object") return payload;
-  (payload as Record<PropertyKey, unknown>)[ASK_CRM_OPEN_OPPS_DASH] = true;
+  Object.defineProperty(payload, ASK_CRM_OPEN_OPPS_DASH, {
+    value: true,
+    enumerable: false,
+    configurable: true,
+    writable: false,
+  });
   return payload;
 }
 
@@ -746,7 +751,7 @@ export function compactOpenOppsDashForAsk(dash: {
     weightedRaw != null && typeof weightedRaw === "object"
       ? Number((weightedRaw as { amount?: number }).amount) || 0
       : Number(weightedRaw) || 0;
-  return markAskCrmOpenOppsDash({
+  return {
     asOf: String(dash.asOf || ""),
     month: String(dash.month || ""),
     totalOpen: {
@@ -774,7 +779,7 @@ export function compactOpenOppsDashForAsk(dash: {
     byOwner: owners,
     topOpen: topOpen,
     deals: deals.slice(0, ASK_OPEN_DEALS_CAP),
-  });
+  };
 }
 
 export function compactAuditForAsk(

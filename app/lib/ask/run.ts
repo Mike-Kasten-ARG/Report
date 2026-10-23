@@ -16,7 +16,12 @@ import {
   suggestCollectionsAskTools,
 } from "../collections/askMike";
 import { resolveSessionCrmScope } from "../crm/accountsAuth";
-import { isAskCrmPipelineQuestion } from "./crmPipelineAnswer";
+import { resolveCrmTenantId } from "../crm/accountsModel";
+import {
+  ASK_CRM_UNAVAILABLE,
+  askSessionHasCrmProduct,
+  isAskCrmPipelineQuestion,
+} from "./crmPipelineAnswer";
 import { crmAskSystemPrompt, isCrmAskSurface, markAskCrmOpenOppsDash, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
@@ -368,13 +373,24 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     };
   }
   const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
-  const crmScope = crmSurface
-    ? await resolveSessionCrmScope({
-        isMaster: !!input.isMaster,
-        tenantId: input.tenantId != null ? String(input.tenantId) : "",
-        companyTag: input.companyTag || "",
-      })
-    : null;
+  const session = input.sessionTenant || null;
+  const crmTenantId = resolveCrmTenantId({
+    tenantId: session ? session.tenantId : input.tenantId,
+    tenantCompanyTag: session ? session.tenantCompanyTag : input.companyTag,
+  });
+  const crmCompanyTag = (session && session.tenantCompanyTag) || input.companyTag || "";
+  let crmScope = null as Awaited<ReturnType<typeof resolveSessionCrmScope>> | null;
+  try {
+    crmScope = await resolveSessionCrmScope({
+      isMaster: !!input.isMaster || !!(session && session.isMaster),
+      userId: session && session.userId ? String(session.userId) : "",
+      username: session && session.username ? String(session.username) : "",
+      tenantId: crmTenantId,
+      companyTag: crmCompanyTag,
+    });
+  } catch {
+    crmScope = null;
+  }
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
@@ -480,8 +496,29 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
 
   // Deterministic CRM pipeline answers run before the OpenAI key check so
   // "What is my open pipeline?" still returns Manager Dashboard figures
-  // when no key / AI Gateway is configured.
-  if (crmSurface && isAskCrmPipelineQuestion(question)) {
+  // when no key / AI Gateway is configured. Main Ask and CRM Ask both
+  // resolve crmScope on the server (never from client input).
+  if (isAskCrmPipelineQuestion(question)) {
+    if (!askSessionHasCrmProduct({ sessionTenant: session, isMaster: !!input.isMaster })) {
+      return {
+        ok: true,
+        answer: ASK_CRM_UNAVAILABLE,
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
+    if (!crmScope) {
+      return {
+        ok: true,
+        answer: "I do not have a complete answer from the dashboards.",
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
     const rawDash = await runAskTool("get_crm_open_opps_dash", ctx, {});
     if (isAskToolAuthDenied(rawDash)) {
       const status = rawDash.status === 403 ? 403 : 401;

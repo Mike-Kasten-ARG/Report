@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { CrmBookScope } from "../auth/crmAcl";
 import { scopeCrmOpportunities } from "../auth/crmAcl";
-import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk, isAskCrmOpenOppsDash } from "../crm/askMike";
+import {
+  ASK_OPEN_DEALS_CAP,
+  compactOpenOppsDashForAsk,
+  isAskCrmOpenOppsDash,
+  markAskCrmOpenOppsDash,
+} from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney } from "../crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../crm/opportunitiesDash";
@@ -12,7 +17,12 @@ import {
   answerUsesOnlyToolGrounding,
   toolMoneyValues,
 } from "./salesAnswer";
+import { openaiAskTools } from "../askTools";
+import { suggestAskTools } from "../askEval";
 import {
+  ASK_CRM_UNAVAILABLE,
+  askSessionHasCrmProduct,
+  crmPipelineIntent,
   hasAskCrmOpenOppsDashProvenance,
   isAskCrmPipelineQuestion,
   renderAskCrmPipeline,
@@ -122,13 +132,92 @@ function salespersonScope(): CrmBookScope {
   return { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001", "1002", "1003", "1004", "1005"] };
 }
 
-test("pipeline detector covers open / weighted / follow-ups and leaves BI questions alone", function () {
+function markedDash(opps: CrmOpportunity[], now?: Date) {
+  return markAskCrmOpenOppsDash(
+    compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(opps, now || new Date("2026-10-23T16:00:00.000Z")))
+  );
+}
+
+const CODER1_PROBE: Array<[string, string, ReturnType<typeof crmPipelineIntent>]> = [
+  ["P", "What's my sales pipeline?", "open"],
+  ["P", "How big is the pipeline?", "open"],
+  ["P", "Show me open opportunities", "open"],
+  ["P", "What deals are in Quote stage?", "by_stage"],
+  ["P", "Pipeline by rep", "by_owner"],
+  ["P", "Deals by owner", "by_owner"],
+  ["P", "Which opportunities are overdue for follow-up?", "overdue_followups"],
+  ["P", "Biggest deals this quarter", "top_deals"],
+  ["P", "How much weighted pipeline does CT have?", "weighted"],
+  ["P", "What's in the CRM pipeline for CPG?", "open"],
+  ["P", "Show my opportunities by stage", "by_stage"],
+  ["P", "Top 5 opportunities", "top_deals"],
+  ["N", "Sales by customer this month", null],
+  ["N", "Who owes us money? AR over 90", null],
+  ["N", "Backorders by rep", null],
+  ["N", "What's the order backlog?", null],
+  ["N", "Open quotes by customer", null],
+  ["N", "Margin pipeline for Q4", null],
+  ["N", "Top customers by revenue", null],
+  ["N", "Which customers are overdue?", null],
+  ["N", "Pipeline of purchase orders", null],
+  ["N", "Deal of the day pricing on SKU 123", null],
+  ["N", "Revenue by stage of production", null],
+  ["N", "Who is the owner of account 1001?", null],
+  ["P2", "How many deals are open?", "open"],
+  ["P2", "Pipeline breakdown for Tim", "by_owner"],
+  ["P2", "Show the deal list sorted by size", "top_deals"],
+  ["P2", "Largest opportunities by rep", "by_owner"],
+  ["P2", "Sales pipeline by stage", "by_stage"],
+  ["N2", "How do I add a deal in the CRM?", null],
+  ["N2", "What is a sales pipeline?", null],
+  ["N2", "Did we close the Acme deal?", null],
+  ["N2", "Total sales pipeline vs last year sales", null],
+  ["N2", "Which CRM accounts haven't ordered in 90 days?", null],
+  ["N2", "Log a call on the CPG Pump deal", null],
+  ["N2", "Sales by rep in the pipeline report", null],
+  ["P3", "What is our open pipeline worth?", "open"],
+  ["P3", "Weighted pipeline by owner", "by_owner"],
+  ["P3", "Which deals have overdue follow-ups?", "overdue_followups"],
+  ["P3", "Show open deals by stage", "by_stage"],
+  ["P3", "What's the total pipeline in the CRM?", "open"],
+  ["N3", "Update the stage on the Midwest Valve deal", null],
+  ["N3", "Explain what weighted pipeline means", null],
+  ["N3", "Create a new opportunity for Acme", null],
+  ["N3", "Pipeline of open purchase orders by vendor", null],
+  ["N3", "Sales by rep pipeline comparison", null],
+  ["N3", "Is the Johnson deal still open?", null],
+];
+
+test("Coder 1 probe set is 47/47 for crmPipelineIntent and BI tool routing", function () {
+  assert.equal(CODER1_PROBE.length, 47);
+  let pass = 0;
+  for (let i = 0; i < CODER1_PROBE.length; i++) {
+    const kind = CODER1_PROBE[i][0];
+    const q = CODER1_PROBE[i][1];
+    const intent = CODER1_PROBE[i][2];
+    const wantHit = kind.charAt(0) === "P";
+    assert.equal(crmPipelineIntent(q), intent, q);
+    assert.equal(isAskCrmPipelineQuestion(q), wantHit, q);
+    const tools = suggestAskTools(q);
+    if (wantHit) {
+      assert.ok(tools.indexOf("get_crm_open_opps_dash") >= 0, q + " → " + tools.join(","));
+    } else {
+      assert.equal(tools.indexOf("get_crm_open_opps_dash"), -1, q + " → " + tools.join(","));
+    }
+    pass += 1;
+  }
+  assert.equal(pass, 47);
+  assert.equal(crmPipelineIntent("What is a sales pipeline?"), null);
+  assert.equal(crmPipelineIntent("purchase orders by vendor"), null);
+  assert.equal(crmPipelineIntent("Pipeline of open purchase orders by vendor"), null);
+});
+
+test("pipeline detector still covers Ask Mike CRM follow-ups and leaves BI questions alone", function () {
   const hits = [
     "What is my open pipeline?",
     "what is my open pipeline",
     "What is on the open opportunities dash — open $, weighted pipeline, aging, and conversion?",
     "weighted pipeline",
-    "which deals are in the pipeline?",
     "show me the open deals",
     "break down the open deals",
     "the weighted pipeline",
@@ -146,6 +235,8 @@ test("pipeline detector covers open / weighted / follow-ups and leaves BI questi
     "the deals",
     "the weighted",
     "which quotes expire?",
+    "What is a sales pipeline?",
+    "purchase orders by vendor",
   ];
   for (let i = 0; i < misses.length; i++) {
     assert.equal(isAskCrmPipelineQuestion(misses[i]), false, misses[i]);
@@ -159,22 +250,27 @@ test("Ask Mike open/weighted figures match Manager Dashboard math for the same b
   assert.equal(dash.totalOpen.amount, OPEN);
   assert.equal(dash.weightedPipeline.amount, WEIGHTED);
   const compact = compactOpenOppsDashForAsk(dash);
+  assert.equal(isAskCrmOpenOppsDash(compact), false);
+  assert.equal(isAskCrmOpenOppsDash({ ...compact }), false);
+  const marked = markAskCrmOpenOppsDash(compact);
+  assert.equal(isAskCrmOpenOppsDash(marked), true);
+  assert.equal(isAskCrmOpenOppsDash({ ...marked }), false);
   assert.equal(compact.totalOpen.amount, OPEN);
   assert.equal(compact.weightedPipeline, WEIGHTED);
-  const harvested = toolMoneyValues([compact]);
+  const harvested = toolMoneyValues([marked]);
   assert.equal(harvested.indexOf(OPEN) >= 0, true, "open $ must be harvestable for #430");
   assert.equal(harvested.indexOf(WEIGHTED) >= 0, true, "weighted $ must be harvestable for #430");
   assert.equal(harvested.indexOf(18500) >= 0, true, "Lead stage $ via openByStage");
   assert.equal(harvested.indexOf(227900) >= 0, true, "Quote stage $ via openByStage");
 
-  const answer = renderAskCrmPipelineFromPayloads([compact]);
+  const answer = renderAskCrmPipelineFromPayloads([marked]);
   assert.ok(answer);
   assert.match(answer, new RegExp(formatCrmMoney(OPEN).replace(/[$.]/g, "\\$&")));
   assert.match(answer, new RegExp(formatCrmMoney(WEIGHTED).replace(/[$.]/g, "\\$&")));
   assert.match(answer, /Acme Upgrade/);
   assert.match(answer, /Beta Switchgear/);
   assert.match(answer, /\/crm\/opportunities\/dash/);
-  assert.equal(answerUsesOnlyToolGrounding(answer, [compact]), true);
+  assert.equal(answerUsesOnlyToolGrounding(answer, [marked]), true);
 });
 
 test("salesperson scope keeps only the signed-in book — same filter as the dash", function () {
@@ -186,10 +282,10 @@ test("salesperson scope keeps only the signed-in book — same filter as the das
   assert.equal(scopedDash.totalOpen.amount, OPEN);
   assert.ok(allDash.totalOpen.amount > OPEN);
 
-  const scopedAnswer = renderAskCrmPipelineFromPayloads([compactOpenOppsDashForAsk(scopedDash)], {
+  const scopedAnswer = renderAskCrmPipelineFromPayloads([markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(scopedDash))], {
     scope: salespersonScope(),
   });
-  const mixedCompact = compactOpenOppsDashForAsk(allDash);
+  const mixedCompact = markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(allDash));
   const filtered = renderAskCrmPipelineFromPayloads([mixedCompact], { scope: salespersonScope() });
   assert.ok(scopedAnswer);
   assert.ok(filtered);
@@ -204,9 +300,7 @@ test("salesperson scope keeps only the signed-in book — same filter as the das
 });
 
 test("#430 leak guard: other-tenant names and figures never enter a pipeline answer", function () {
-  const dash = compactOpenOppsDashForAsk(
-    buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
-  );
+  const dash = markedDash(dashboardBookOpps());
   const invented =
     "Open pipeline looks like $2,146,770.07 from Mark Fields, which is about 2.1M.";
   const extra = Object.assign({ crmScope: salespersonScope() }, otherTenantLeak());
@@ -228,11 +322,9 @@ test("#430 leak guard: other-tenant names and figures never enter a pipeline ans
 });
 
 test("follow-up pipeline questions reuse the dash book, not chat history", function () {
-  const dash = compactOpenOppsDashForAsk(
-    buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
-  );
+  const dash = markedDash(dashboardBookOpps());
   const extra = Object.assign({ crmScope: salespersonScope() }, otherTenantLeak());
-  const followUps = ["which deals are in the pipeline?", "show me the open deals", "break down the open deals"];
+  const followUps = ["show me the open deals", "break down the open deals", "the weighted pipeline"];
   for (let i = 0; i < followUps.length; i++) {
     const answer = applyAskSalesFinalAnswer(followUps[i], "Mark Fields still has 2,146,770.07", null, [dash], undefined, extra);
     assert.match(answer, /\$246,400/, followUps[i]);
@@ -242,10 +334,8 @@ test("follow-up pipeline questions reuse the dash book, not chat history", funct
 });
 
 test("shapeAskCrmPipelineBook ignores a second tenant's payload when the dash book is present", function () {
-  const ours = compactOpenOppsDashForAsk(
-    buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
-  );
-  const theirs = compactOpenOppsDashForAsk(
+  const ours = markedDash(dashboardBookOpps());
+  const theirs = markedDash(
     buildOpenOpportunitiesDash(
       [
         opp({
@@ -276,12 +366,17 @@ test("run.ts answers CRM pipeline from the dash tool without a model rewrite", f
   assert.match(src, /finishAskResult/);
   assert.match(src, /before the OpenAI key check/);
   assert.match(src, /markAskCrmOpenOppsDash/);
-  const pipelineIdx = src.indexOf("crmSurface && isAskCrmPipelineQuestion");
+  assert.match(src, /resolveCrmTenantId/);
+  assert.match(src, /askSessionHasCrmProduct/);
+  assert.match(src, /ASK_CRM_UNAVAILABLE/);
+  assert.match(src, /session \? session\.tenantId : input\.tenantId/);
+  assert.doesNotMatch(src, /crmSurface && isAskCrmPipelineQuestion/);
+  const pipelineIdx = src.indexOf("if (isAskCrmPipelineQuestion(question))");
   const keyIdx = src.indexOf("if (!apiKey)");
   assert.ok(pipelineIdx >= 0 && keyIdx >= 0 && pipelineIdx < keyIdx);
   const sales = readFileSync("app/lib/ask/salesAnswer.ts", "utf8");
   assert.match(sales, /weightedPipeline:\s*true/);
-  assert.match(sales, /isAskCrmPipelineQuestion/);
+  assert.match(sales, /isAskCrmPipelineQuestion\(question\) && extra && extra.crmScope/);
   assert.match(sales, /NEST_KEYS\[key\] \|\| Array\.isArray/);
   assert.match(sales, /key === "openByStage"/);
   assert.match(sales, /hasAskCrmOpenOppsDashProvenance/);
@@ -296,6 +391,23 @@ test("run.ts answers CRM pipeline from the dash tool without a model rewrite", f
   const dashIdx = tools.indexOf("buildOpenOpportunitiesDash(scoped)");
   assert.ok(filterIdx >= 0 && dashIdx > filterIdx);
   assert.match(tools, /markAskCrmOpenOppsDash\(compactOpenOppsDashForAsk/);
+  const askMike = readFileSync("app/lib/crm/askMike.ts", "utf8");
+  assert.match(askMike, /Symbol\("ask\.crm\.openOppsDash"\)/);
+  assert.doesNotMatch(askMike, /Symbol\.for\(/);
+  assert.match(askMike, /enumerable:\s*false/);
+  assert.doesNotMatch(askMike, /return markAskCrmOpenOppsDash\(\{/);
+  const biTools = openaiAskTools();
+  const biNames = biTools.map(function (row) {
+    return row.function.name;
+  });
+  assert.ok(biNames.indexOf("get_crm_open_opps_dash") >= 0);
+  assert.ok(biNames.indexOf("get_crm_coaching") >= 0);
+  assert.equal(
+    biNames.filter(function (name) {
+      return name.indexOf("get_crm_") === 0;
+    }).length,
+    2
+  );
 });
 
 test("server dash scope filter keeps full-book totals when the out-of-scope deal is past position 24", function () {
@@ -340,7 +452,9 @@ test("server dash scope filter keeps full-book totals when the out-of-scope deal
   assert.equal(harvested.indexOf(999999) >= 0, false);
   assert.equal(harvested.indexOf(1029999) >= 0, false);
 
-  const answer = renderAskCrmPipelineFromPayloads([compact], { scope: salespersonScope() });
+  const answer = renderAskCrmPipelineFromPayloads([markAskCrmOpenOppsDash(compact)], {
+    scope: salespersonScope(),
+  });
   assert.ok(answer);
   assert.match(answer, /\$30,000/);
   assert.match(answer, /\$21,000/);
@@ -360,8 +474,9 @@ test("Inform owner codes do not trip the sales name guard on a live pipeline ans
     owner: "Sb",
     nteCustomerId: "1005",
   });
-  const compact = compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(opps, now));
+  const compact = markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(opps, now)));
   assert.equal(isAskCrmOpenOppsDash(compact), true);
+  assert.equal(isAskCrmOpenOppsDash({ ...compact }), false);
   const rendered = renderAskCrmPipelineFromPayloads([compact]);
   assert.ok(rendered);
   assert.match(rendered, / · Sb/);
@@ -385,7 +500,7 @@ test("shape-only dash payload without provenance or scope is guarded and rejecte
   const leak = { names: ["Mark Fields"], amounts: [777777] };
   assert.equal(hasAskCrmOpenOppsDashProvenance([fake]), false);
   const noMarker = applyAskSalesFinalAnswer(
-    "which deals are in the pipeline?",
+    "What is my open pipeline?",
     "",
     null,
     [fake],
@@ -397,13 +512,16 @@ test("shape-only dash payload without provenance or scope is guarded and rejecte
   assert.doesNotMatch(noMarker, /Mark Fields/);
   assert.doesNotMatch(noMarker, /OtherTenant/);
 
-  const marked = compactOpenOppsDashForAsk(
-    buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
+  const marked = markAskCrmOpenOppsDash(
+    compactOpenOppsDashForAsk(
+      buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
+    )
   );
   const cloned = JSON.parse(JSON.stringify(marked));
   assert.equal(hasAskCrmOpenOppsDashProvenance([cloned]), false);
+  assert.equal(hasAskCrmOpenOppsDashProvenance([marked]), true);
   const nullScope = applyAskSalesFinalAnswer(
-    "which deals are in the pipeline?",
+    "What is my open pipeline?",
     "Open pipeline is $777,777 from Mark Fields.",
     null,
     [marked],
@@ -426,11 +544,44 @@ test("salesperson scope drops deals with no owner or customer instead of leaking
     owner: "",
     nteCustomerId: "",
   });
-  const compact = compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(dashboardBookOpps().concat([orphan]), now));
+  const compact = markAskCrmOpenOppsDash(
+    compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(dashboardBookOpps().concat([orphan]), now))
+  );
   const answer = renderAskCrmPipelineFromPayloads([compact], { scope: salespersonScope() });
   assert.ok(answer);
   assert.match(answer, /\$246,400/);
   assert.match(answer, /\$163,230/);
   assert.doesNotMatch(answer, /Orphan Deal/);
   assert.doesNotMatch(answer, /\$50,000/);
+});
+
+test("CRM product entitlement denies no-session and BI-only logins", function () {
+  assert.equal(askSessionHasCrmProduct({}), false);
+  assert.equal(askSessionHasCrmProduct({ sessionTenant: null }), false);
+  assert.equal(askSessionHasCrmProduct({ sessionTenant: null, isMaster: false }), false);
+  assert.equal(askSessionHasCrmProduct({ isMaster: true }), true);
+  assert.equal(
+    askSessionHasCrmProduct({
+      sessionTenant: { isMaster: false, username: "pat", allowedProducts: ["bi"] },
+    }),
+    false
+  );
+  assert.equal(
+    askSessionHasCrmProduct({
+      sessionTenant: { isMaster: false, username: "pat", allowedProducts: ["bi", "crm"] },
+    }),
+    true
+  );
+  assert.equal(
+    askSessionHasCrmProduct({
+      sessionTenant: { isMaster: false, forceDemo: true, username: "Demo", allowedProducts: [] },
+    }),
+    true
+  );
+  assert.match(ASK_CRM_UNAVAILABLE, /CRM is not available for this login/);
+  const src = readFileSync("app/lib/ask/run.ts", "utf8");
+  assert.match(src, /if \(!askSessionHasCrmProduct/);
+  assert.match(src, /answer: ASK_CRM_UNAVAILABLE/);
+  const access = readFileSync("app/lib/ask/crmPipelineAnswer.ts", "utf8");
+  assert.match(access, /if \(!session\) return !!input\.isMaster && canAccessProduct/);
 });

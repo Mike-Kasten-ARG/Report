@@ -2009,7 +2009,15 @@ export function openaiAskTools(opts?: { surface?: string }) {
     const tool = ASK_TOOLS[i];
     if (collectionsOnly && tool.name.indexOf("get_collections_") !== 0) continue;
     if (crmOnly && tool.name.indexOf("get_crm_") !== 0) continue;
-    if (!collectionsOnly && !crmOnly && tool.name.indexOf("get_crm_") === 0) continue;
+    if (
+      !collectionsOnly &&
+      !crmOnly &&
+      tool.name.indexOf("get_crm_") === 0 &&
+      tool.name !== "get_crm_open_opps_dash" &&
+      tool.name !== "get_crm_coaching"
+    ) {
+      continue;
+    }
     out.push({
       type: "function",
       function: {
