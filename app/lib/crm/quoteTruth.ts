@@ -70,6 +70,29 @@ const CUST_INFORM = ["inform_customer_id", "inform_cust_id", "cust_num"];
 const CUST_TENANT = ["tenant_id"];
 
 let cachedCustomerJoin: CustomerJoin | null | undefined;
+let warnedMissingCustomerTenant = false;
+
+function warnMissingCustomerTenantOnce() {
+  if (warnedMissingCustomerTenant) return;
+  warnedMissingCustomerTenant = true;
+  console.warn("[quoteTruth] nte_customer has no tenant column; skipping customer join");
+}
+
+/** Join only when nte_customer can be tenant-scoped. Missing tenant → no unscoped DISTINCT ON. */
+function scopedCustomerJoin(cust: CustomerJoin | null): CustomerJoin | null {
+  if (!cust) return null;
+  if (!cust.tenantId) {
+    warnMissingCustomerTenantOnce();
+    return null;
+  }
+  return cust;
+}
+
+/** Test hook: reset the customer-join cache and the once-per-process warning. */
+export function resetQuoteTruthCustomerJoinForTests() {
+  cachedCustomerJoin = undefined;
+  warnedMissingCustomerTenant = false;
+}
 
 function ident(name: string): string {
   if (!/^[A-Za-z0-9_#.]+$/.test(name)) {
@@ -144,7 +167,13 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
   }
   const id = pickColumn(available, CUST_ID);
   const name = pickColumn(available, CUST_NAME);
+  const tenantId = pickColumn(available, CUST_TENANT);
   if (!id || !name) {
+    cachedCustomerJoin = null;
+    return null;
+  }
+  if (!tenantId) {
+    warnMissingCustomerTenantOnce();
     cachedCustomerJoin = null;
     return null;
   }
@@ -153,7 +182,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
     name: name,
     accountNumber: pickColumn(available, CUST_ACCT),
     informCustomerId: pickColumn(available, CUST_INFORM) || pickColumn(available, CUST_NUM),
-    tenantId: pickColumn(available, CUST_TENANT),
+    tenantId: tenantId,
   };
   return cachedCustomerJoin;
 }
@@ -177,12 +206,13 @@ function moneySql(column: string, alias: string): string {
   );
 }
 
-function quoteHeaderSelect(cust: CustomerJoin | null): string {
-  const accountName = cust
-    ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
+export function quoteHeaderSelect(cust: CustomerJoin | null): string {
+  const scoped = scopedCustomerJoin(cust);
+  const accountName = scoped
+    ? "COALESCE(NULLIF(TRIM(c." + ident(scoped.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
     : "COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
-  const customerId = cust
-    ? "c." + ident(cust.id) + "::text AS nte_customer_id"
+  const customerId = scoped
+    ? "c." + ident(scoped.id) + "::text AS nte_customer_id"
     : "NULL::text AS nte_customer_id";
   return [
     "NULLIF(TRIM(h.order_num), '') AS quote_number",
@@ -227,13 +257,18 @@ function convertedJoin(matchers: string[], params: unknown[]): string {
 }
 
 export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
-  if (!cust) return "";
-  const joinKey = cust.informCustomerId || cust.accountNumber;
+  const scoped = scopedCustomerJoin(cust);
+  if (!scoped) return "";
+  const joinKey = scoped.informCustomerId || scoped.accountNumber;
   if (!joinKey) return "";
   if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
-  const tenant = cust.tenantId ? " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+  const tenantCol = scoped.tenantId;
+  if (!tenantCol) return "";
+  const tenant = " WHERE " + tenantIn("c." + ident(tenantCol), matchers, params);
   // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
   // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
+  // Fail closed: never emit this DISTINCT ON without the tenant WHERE — a matching
+  // cust_num in another tenant must not attach.
   return (
     " LEFT JOIN (" +
     "SELECT DISTINCT ON (LOWER(TRIM(c." +
@@ -243,16 +278,16 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
     ident(joinKey) +
     "::text)) AS cust_key," +
     " c." +
-    ident(cust.id) +
+    ident(scoped.id) +
     "," +
     " c." +
-    ident(cust.name) +
+    ident(scoped.name) +
     " FROM public.nte_customer c" +
     tenant +
     " ORDER BY LOWER(TRIM(c." +
     ident(joinKey) +
     "::text)), c." +
-    ident(cust.id) +
+    ident(scoped.id) +
     ") c ON c.cust_key = LOWER(TRIM(h.cust_num))"
   );
 }
@@ -536,7 +571,7 @@ export async function listWarehouseQuotes(opts: {
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
-    const cust = await loadCustomerJoin(sql);
+    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -619,7 +654,7 @@ export async function getWarehouseQuote(opts: {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     await requireCrmTable(sql, "nte_quotes_d", "SELECT", { inform: true });
-    const cust = await loadCustomerJoin(sql);
+    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -723,7 +758,7 @@ export async function getBookedSalesOrder(opts: {
   return wrapCrmDb(CRM_WAREHOUSE_SO_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
-    const cust = await loadCustomerJoin(sql);
+    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const custJoin = customerJoinSql(cust, matchers, params);
     params.push(orderNum);
