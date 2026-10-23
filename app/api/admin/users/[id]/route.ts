@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { parseStringIds } from "../../../../lib/admin/userMaster";
-import { overlayMembershipAuditFields } from "../../../../lib/admin/userSaveAudit";
 import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../../lib/admin/userEmailWrite";
 import {
   attachUserSalesmanScopes,
@@ -216,10 +215,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
           memberships: afterStored,
         },
       ]);
-      const afterMemberships = overlayMembershipAuditFields(
-        afterScoped[0] ? afterScoped[0].memberships : afterStored,
-        items
-      );
       await auditUserMembershipChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : items[0] ? items[0].tenantId : null,
@@ -228,7 +223,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         targetUserId: userId,
         targetUsername: existing.username,
         beforeMemberships: beforeScoped[0] ? beforeScoped[0].memberships : beforeMemberships,
-        afterMemberships: afterMemberships,
+        afterMemberships: afterScoped[0] ? afterScoped[0].memberships : afterStored,
       });
     } else if (Array.isArray(body.tenantIds)) {
       const tenantIds = parseStringIds(body.tenantIds);

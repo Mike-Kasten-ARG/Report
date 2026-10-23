@@ -14,10 +14,13 @@ type Membership = {
   allowedTabs: string[] | null;
 };
 
+type ScopeRow = { userType: string; slsmanCodes: string[] };
+
 const auditCalls: { action?: string; summary?: string }[] = [];
 
 let user = defaultUser();
 let memberships: Membership[] = defaultMemberships();
+let scopes: Record<string, ScopeRow> = {};
 
 function defaultUser() {
   return {
@@ -62,6 +65,10 @@ function tenantName(tenantId: string) {
 function tenantTag(tenantId: string) {
   if (tenantId === TENANT_B) return "beta";
   return "acme";
+}
+
+function scopeKey(userId: string, tenantId: string) {
+  return userId + ":" + tenantId;
 }
 
 mock.module(new URL("../../../lib/audit/write.ts", import.meta.url).href, {
@@ -140,13 +147,43 @@ mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
 
 mock.module(new URL("../../../lib/admin/userMasterLoad.ts", import.meta.url).href, {
   namedExports: {
-    attachUserSalesmanScopes: async function (users: unknown[]) {
-      return users;
+    attachUserSalesmanScopes: async function (
+      users: { id: string; memberships: Array<Membership & { userType?: string; slsmanCodes?: string[] }> }[]
+    ) {
+      return users.map(function (row) {
+        return {
+          ...row,
+          memberships: row.memberships.map(function (m) {
+            const scope = scopes[scopeKey(row.id, m.tenantId)];
+            return {
+              ...m,
+              userType: scope ? scope.userType : "tenant_admin",
+              slsmanCodes: scope ? scope.slsmanCodes.slice() : [],
+            };
+          }),
+        };
+      });
     },
     catalogPayload: function () {
       return {};
     },
-    saveMembershipSalesmanScopes: async function () {},
+    saveMembershipSalesmanScopes: async function (
+      userId: string,
+      items: { tenantId: string; userType?: unknown; slsmanCodes?: unknown }[]
+    ) {
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].userType == null && items[i].slsmanCodes == null) continue;
+        const userType = items[i].userType != null ? String(items[i].userType) : "tenant_admin";
+        const codes: string[] = [];
+        if (userType === "salesman" && Array.isArray(items[i].slsmanCodes)) {
+          for (let j = 0; j < items[i].slsmanCodes.length; j++) {
+            const code = String(items[i].slsmanCodes[j] == null ? "" : items[i].slsmanCodes[j]).trim();
+            if (code) codes.push(code);
+          }
+        }
+        scopes[scopeKey(userId, items[i].tenantId)] = { userType: userType, slsmanCodes: codes };
+      }
+    },
     validateMembershipSalesmanScopes: async function () {},
     serializeListedUsers: function (users: unknown[]) {
       return users;
@@ -167,6 +204,7 @@ afterEach(function () {
   setSessionAuthForTests(null);
   user = defaultUser();
   memberships = defaultMemberships();
+  scopes = {};
   auditCalls.length = 0;
 });
 

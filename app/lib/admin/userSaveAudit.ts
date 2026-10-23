@@ -87,45 +87,6 @@ export function membershipAuditSnap(
   return rows;
 }
 
-/**
- * Overlay fields the editor just wrote (tabs / userType / slsmanCodes)
- * onto the stored membership rows so after-state includes them even when
- * listMembershipTenants does not return scope columns.
- */
-export function overlayMembershipAuditFields(
-  stored: MembershipAuditInput[] | null | undefined,
-  items: MembershipAuditInput[] | null | undefined
-): MembershipAuditInput[] {
-  const rows = Array.isArray(stored) ? stored : [];
-  const writes = Array.isArray(items) ? items : [];
-  const byId: Record<string, MembershipAuditInput> = {};
-  for (let i = 0; i < writes.length; i++) {
-    const tenantId = str(writes[i].tenantId);
-    if (tenantId) byId[tenantId] = writes[i];
-  }
-  const out: MembershipAuditInput[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    const tenantId = str(rows[i].tenantId);
-    const item = tenantId ? byId[tenantId] : null;
-    const next: MembershipAuditInput = {
-      tenantId: rows[i].tenantId,
-      tenantName: rows[i].tenantName,
-      role: rows[i].role,
-      allowedTabs: rows[i].allowedTabs,
-      userType: rows[i].userType,
-      slsmanCodes: rows[i].slsmanCodes,
-    };
-    if (item) {
-      if (item.role !== undefined && str(item.role)) next.role = item.role;
-      if (item.allowedTabs !== undefined) next.allowedTabs = item.allowedTabs;
-      if (item.userType !== undefined) next.userType = item.userType;
-      if (item.slsmanCodes !== undefined) next.slsmanCodes = item.slsmanCodes;
-    }
-    out.push(next);
-  }
-  return out;
-}
-
 /** Tenant, role, tabs, and salesman scope. Display name is not a membership change. */
 export function membershipsAuditChanged(before: MembershipAuditSnap[], after: MembershipAuditSnap[]) {
   const left = Array.isArray(before) ? before : [];

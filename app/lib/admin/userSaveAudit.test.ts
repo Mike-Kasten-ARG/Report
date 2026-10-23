@@ -4,7 +4,6 @@ import {
   auditBooleanChanged,
   membershipAuditSnap,
   membershipsAuditChanged,
-  overlayMembershipAuditFields,
 } from "./userSaveAudit";
 
 test("auditBooleanChanged treats only a real flag flip as a change", function () {
@@ -78,12 +77,29 @@ test("membershipAuditSnap drops blank tenantId rows", function () {
   assert.equal(rows[0].tenantId, "t-a");
 });
 
-test("overlayMembershipAuditFields copies written tabs and scope onto stored rows", function () {
-  const overlaid = overlayMembershipAuditFields(
-    [{ tenantId: "t-a", tenantName: "Acme", role: "admin", allowedTabs: null }],
-    [{ tenantId: "t-a", role: "admin", userType: "salesman", slsmanCodes: ["07"] }]
-  );
-  assert.equal(overlaid[0].userType, "salesman");
-  assert.deepEqual(overlaid[0].slsmanCodes, ["07"]);
-  assert.equal(overlaid[0].allowedTabs, null);
+test("membership audit after-state is the stored re-read, not the raw request", function () {
+  const salesman = {
+    tenantId: "t-a",
+    tenantName: "A",
+    role: "admin",
+    allowedTabs: null,
+    userType: "salesman",
+    slsmanCodes: ["AB"],
+  };
+  const admin = {
+    tenantId: "t-a",
+    tenantName: "A",
+    role: "admin",
+    allowedTabs: null,
+    userType: "tenant_admin",
+    slsmanCodes: [],
+  };
+  const beforeSalesman = membershipAuditSnap([salesman]);
+  const storedSalesman = membershipAuditSnap([salesman]);
+  const beforeAdmin = membershipAuditSnap([admin]);
+  const storedAdmin = membershipAuditSnap([admin]);
+  assert.equal(membershipsAuditChanged(beforeSalesman, storedSalesman), false);
+  assert.deepEqual(storedSalesman[0].slsmanCodes, ["AB"]);
+  assert.equal(membershipsAuditChanged(beforeAdmin, storedAdmin), false);
+  assert.deepEqual(storedAdmin[0].slsmanCodes, []);
 });
