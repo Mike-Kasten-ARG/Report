@@ -1084,6 +1084,7 @@ const ASK_TOOLS: AskToolDef[] = [
         const data = await loadProduct360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
