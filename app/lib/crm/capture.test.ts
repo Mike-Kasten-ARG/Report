@@ -140,6 +140,65 @@ test("ingest body parser normalizes items", function () {
   assert.deepEqual(items[0].emails, ["buyer@acme.test", "me@yb.test"]);
 });
 
+function lookupContactsByEmailsSource(src: string): string {
+  const start = src.indexOf("async function lookupContactsByEmails");
+  const end = src.indexOf("\nexport async function loadCaptureDirectory", start);
+  assert.ok(start >= 0 && end > start, "lookupContactsByEmails must sit above loadCaptureDirectory");
+  return src.slice(start, end);
+}
+
+function ingestLookupCallSite(src: string): string {
+  const start = src.indexOf("export async function ingestCapturedItems");
+  const end = src.indexOf("\nexport async function tenantHasCapture", start);
+  assert.ok(start >= 0 && end > start, "ingestCapturedItems must sit above tenantHasCapture");
+  return src.slice(start, end);
+}
+
+test("lookupContactsByEmails binds the activity tenant and fail-closes when empty", function () {
+  const src = read("capture.ts");
+  const lookup = lookupContactsByEmailsSource(src);
+  const ingest = ingestLookupCallSite(src);
+  assert.match(lookup, /const tenant = text\(tenantId\)/);
+  assert.match(lookup, /if \(!tenant\) return \[\]/);
+  assert.match(lookup, /pickColumn\(available, \["tenant_id", "tenant"\]\)/);
+  assert.match(lookup, /if \(!emailCol \|\| !tenantCol\) return \[\]/);
+  assert.match(lookup, /TRIM\(\$\{ident\(tenantCol\)\}::text\) = \$\{tenantPlaceholder\}/);
+  assert.doesNotMatch(lookup, /crmTenantMatchers/);
+  assert.doesNotMatch(lookup, /CRM_YB_/);
+  assert.match(ingest, /lookupContactsByEmails\(uniqueCaptureEmails\(emails\), opts\.tenantId\)/);
+  assert.doesNotMatch(lookupContactsByEmailsSource(src), /WHERE LOWER\(TRIM\(\$\{ident\(emailCol\)\}::text\)\) IN \(\$\{placeholders\.join\(", "\)\}\)\s*\n\s*LIMIT 200/);
+});
+
+test("captured activity links only the activity tenant's contact for a shared email", function () {
+  const email = "shared.buyer@acme.test";
+  const tenantAContacts = [{ id: "contact-a", email: email, nteCustomerId: "acct-a" }];
+  const tenantBContacts = [{ id: "contact-b", email: email, nteCustomerId: "acct-b" }];
+  const tenantAAccounts = [
+    { nteCustomerId: "acct-a", email: "ap-a@acme.test", informCustomerId: "1001", accountNumber: "1001", name: "Acme A" },
+  ];
+  const tenantBAccounts = [
+    { nteCustomerId: "acct-b", email: "ap-b@acme.test", informCustomerId: "2002", accountNumber: "2002", name: "Acme B" },
+  ];
+  const item = { emails: [email], subject: "Quote follow-up" };
+
+  const bothTenantsUnscoped = tenantAContacts.concat(tenantBContacts);
+  const leaked = matchCaptureTargets(item, bothTenantsUnscoped, tenantAAccounts.concat(tenantBAccounts), []);
+  assert.ok(leaked, "unscoped lookup would still produce a link");
+
+  const inA = matchCaptureTargets(item, tenantAContacts, tenantAAccounts, []);
+  assert.ok(inA);
+  assert.equal(inA && inA.contactId, "contact-a");
+  assert.equal(inA && inA.accountCustNum, "acct-a");
+  assert.notEqual(inA && inA.contactId, "contact-b");
+  assert.notEqual(inA && inA.accountCustNum, "acct-b");
+
+  const onlyInB = matchCaptureTargets(item, [], tenantAAccounts, []);
+  assert.equal(onlyInB, null);
+
+  const emptyTenant = matchCaptureTargets(item, [], [], []);
+  assert.equal(emptyTenant, null);
+});
+
 test("capture stays on crm_activities + mailbox connections and off owned lanes", function () {
   assert.equal(CRM_CAPTURE_HREF, "/crm/integrations");
   assert.equal(CRM_CAPTURE_API, "/api/crm/integrations");
