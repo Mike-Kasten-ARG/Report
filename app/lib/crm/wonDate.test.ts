@@ -166,8 +166,68 @@ test("every won-by-month call site uses opportunityWonMonth from wonDate", funct
   assert.match(dash, /opportunityWonMonth/);
   assert.match(coaching, /opportunityWonMonth/);
   assert.match(loaders, /applyOpportunityWonAt|listCrmOpportunityWonDates/);
+  assert.match(loaders, /listCrmOpportunityWonDates\(opts\.tenantId,\s*ids\)/);
   assert.match(audit, /DISTINCT ON/);
   assert.match(audit, /ident\(createdCol\)\} DESC/);
+  assert.match(audit, /ANY\(\$/);
+  assert.match(audit, /::text\[\]/);
+  assert.match(audit, /\[crm-won-dates\]/);
   assert.doesNotMatch(home, /function closedOn/);
   assert.doesNotMatch(dash, /function closedOnDate/);
+});
+
+test("cross-month re-win: latest opportunity.won wins over a stale won_at column", function () {
+  const stale = opp({
+    id: "mr-electric",
+    stage: "Won",
+    name: "M.R. ELECTRIC",
+    wonAt: "2026-08-15",
+    closeDate: "2026-10-18",
+  });
+  const map = { "mr-electric": "2026-09-22" };
+  assert.equal(opportunityWonOn(stale, map), "2026-09-22");
+  assert.equal(opportunityWonMonth(stale, map), "2026-09");
+  assert.equal(opportunityWonOn(stale, {}), "2026-10-18");
+  const attached = applyOpportunityWonAt([stale], map)[0];
+  assert.equal(attached.wonAt, "2026-09-22");
+  assert.equal(opportunityWonOn(attached), "2026-09-22");
+  assert.equal(opportunityWonMonth(attached), "2026-09");
+  const cleared = applyOpportunityWonAt([stale], {})[0];
+  assert.equal(cleared.wonAt, "");
+  assert.equal(opportunityWonOn(cleared), "2026-10-18");
+
+  function mutantKeepStaleColumn(
+    rows: typeof stale[],
+    wonAtById: Record<string, string>
+  ) {
+    return rows.map(function (row) {
+      if (row.wonAt) return row;
+      return Object.assign({}, row, { wonAt: wonAtById[row.id] || "" });
+    });
+  }
+  const mutant = mutantKeepStaleColumn([stale], map)[0];
+  assert.equal(opportunityWonMonth(mutant), "2026-08");
+  assert.notEqual(opportunityWonMonth(mutant), opportunityWonMonth(attached));
+});
+
+test("NY month boundaries and Mar/Nov DST shifts bucket by America/New_York", function () {
+  assert.equal(crmWonNyDate("2026-10-31T23:30:00-04:00"), "2026-10-31");
+  assert.equal(crmWonNyMonth("2026-10-31T23:30:00-04:00"), "2026-10");
+  assert.equal(crmWonNyDate("2026-11-01T00:30:00-04:00"), "2026-11-01");
+  assert.equal(crmWonNyMonth("2026-11-01T00:30:00-04:00"), "2026-11");
+  assert.equal(crmWonNyDate("2026-11-01T03:30:00.000Z"), "2026-10-31");
+  assert.equal(crmWonNyDate("2026-11-01T04:30:00.000Z"), "2026-11-01");
+
+  assert.equal(crmWonNyDate("2026-03-08T01:30:00-05:00"), "2026-03-08");
+  assert.equal(crmWonNyDate("2026-03-08T03:30:00-04:00"), "2026-03-08");
+  assert.equal(crmWonNyDate("2026-03-08T06:30:00.000Z"), "2026-03-08");
+  assert.equal(crmWonNyDate("2026-03-08T07:30:00.000Z"), "2026-03-08");
+  assert.equal(crmWonNyDate("2026-03-07T23:30:00-05:00"), "2026-03-07");
+  assert.equal(crmWonNyMonth("2026-03-07T23:30:00-05:00"), "2026-03");
+
+  assert.equal(crmWonNyDate("2026-11-01T01:30:00-04:00"), "2026-11-01");
+  assert.equal(crmWonNyDate("2026-11-01T01:30:00-05:00"), "2026-11-01");
+  assert.equal(crmWonNyDate("2026-11-01T02:30:00-05:00"), "2026-11-01");
+  assert.equal(crmWonNyMonth("2026-10-31T23:30:00-04:00"), "2026-10");
+  assert.notEqual(crmWonNyMonth("2026-10-31T23:30:00-04:00"), crmWonNyMonth("2026-11-01T00:30:00-04:00"));
 });

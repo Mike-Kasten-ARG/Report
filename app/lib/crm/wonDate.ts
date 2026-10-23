@@ -1,8 +1,9 @@
 /**
  * Win date for won-by-month / won-this-month KPIs.
  * Latest opportunity.won audit event, bucketed by calendar day in
- * America/New_York. Falls back to expected close (closeDate) only when
- * no win event exists.
+ * America/New_York. That event wins over any won_at / closed_at /
+ * actual_close_date column on the row. Falls back to expected close
+ * (closeDate) only when no win event exists.
  */
 
 import { crmNyDateKey } from "./activitiesMvpModel";
@@ -33,9 +34,13 @@ export function opportunityWonOn(
   opp: OpportunityWinDateInput,
   wonAtById?: Record<string, string> | null
 ): string {
-  const fromMap = opp.id && wonAtById ? wonAtById[opp.id] : "";
-  const won = crmWonNyDate(fromMap || opp.wonAt || "");
-  if (won) return won;
+  if (wonAtById) {
+    const fromMap = opp.id ? wonAtById[opp.id] : "";
+    if (fromMap) return crmWonNyDate(fromMap);
+    return crmWonNyDate(opp.closeDate || "") || parseDateField(opp.closeDate || "");
+  }
+  const attached = crmWonNyDate(opp.wonAt || "");
+  if (attached) return attached;
   return crmWonNyDate(opp.closeDate || "") || parseDateField(opp.closeDate || "");
 }
 
@@ -75,6 +80,7 @@ export function wonAtByOpportunityId(
   return out;
 }
 
+/** Overwrite any stale won_at/closed_at/actual_close_date with the latest event, or clear it. */
 export function applyOpportunityWonAt<T extends { id: string; wonAt?: string }>(
   opportunities: T[],
   wonAtById: Record<string, string>
@@ -83,16 +89,12 @@ export function applyOpportunityWonAt<T extends { id: string; wonAt?: string }>(
   const out: T[] = [];
   for (let i = 0; i < opportunities.length; i++) {
     const opp = opportunities[i];
-    if (crmWonNyDate(opp.wonAt || "")) {
-      out.push(opp);
-      continue;
-    }
     const fromAudit = map[opp.id];
     if (fromAudit) {
       out.push(Object.assign({}, opp, { wonAt: fromAudit }));
       continue;
     }
-    out.push(opp);
+    out.push(Object.assign({}, opp, { wonAt: "" }));
   }
   return out;
 }

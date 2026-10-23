@@ -211,6 +211,20 @@ export async function writeCrmAuditEvent(input: WriteCrmAuditEventInput): Promis
   }
 }
 
+/** Never throw — a failed audit write must not fail a successful CRM create/update. */
+export async function ignoreCrmAuditWriteError(
+  label: string,
+  work: () => Promise<unknown>
+): Promise<void> {
+  try {
+    await work();
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-audit] " + label, message);
+  }
+}
+
 /** opportunity.won / opportunity.lost when stage becomes Won/Lost, including create-as-Won. */
 export async function emitOpportunityClosedStageAudit(opts: {
   tenantId: string;
@@ -221,23 +235,30 @@ export async function emitOpportunityClosedStageAudit(opts: {
 }): Promise<boolean> {
   const closed = crmAuditClosedStageEvent(opts.previousStage, opts.opportunity.stage);
   if (!closed || !opts.opportunity.id) return false;
-  await writeCrmAuditEvent({
-    tenantId: opts.tenantId,
-    actorId: opts.actorId,
-    actorLabel: opts.actorLabel,
-    eventType: closed.eventType,
-    entityType: "opportunity",
-    entityId: opts.opportunity.id,
-    entityHref: crmOpportunityHref(opts.opportunity.id),
-    summary: closed.summaryPrefix + (opts.opportunity.name || opts.opportunity.id),
-    metadata: {
-      stage: opts.opportunity.stage,
-      previousStage: opts.previousStage || "",
-      amount: opts.opportunity.amount,
-      lostReason: opts.opportunity.lostReason,
-    },
-  });
-  return true;
+  try {
+    await writeCrmAuditEvent({
+      tenantId: opts.tenantId,
+      actorId: opts.actorId,
+      actorLabel: opts.actorLabel,
+      eventType: closed.eventType,
+      entityType: "opportunity",
+      entityId: opts.opportunity.id,
+      entityHref: crmOpportunityHref(opts.opportunity.id),
+      summary: closed.summaryPrefix + (opts.opportunity.name || opts.opportunity.id),
+      metadata: {
+        stage: opts.opportunity.stage,
+        previousStage: opts.previousStage || "",
+        amount: opts.opportunity.amount,
+        lostReason: opts.opportunity.lostReason,
+      },
+    });
+    return true;
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-audit] closed-stage write failed", message);
+    return false;
+  }
 }
 
 async function loadTableColumns(sql: NeonSql, tableName: string): Promise<Set<string>> {
@@ -539,8 +560,18 @@ async function listStoredCrmAuditEvents(opts: {
   return { events: events, total: total };
 }
 
-/** Latest opportunity.won audit stamp per opportunity. Used for monthly win KPIs. */
-export async function listCrmOpportunityWonDates(tenantId: string): Promise<Record<string, string>> {
+/** Latest opportunity.won audit stamp for the listed ids only. Used for monthly win KPIs. */
+export async function listCrmOpportunityWonDates(
+  tenantId: string,
+  opportunityIds?: readonly string[] | null
+): Promise<Record<string, string>> {
+  const ids: string[] = [];
+  const raw = opportunityIds || [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = textField(raw[i]);
+    if (id) ids.push(id);
+  }
+  if (!ids.length) return {};
   const sql = asSql(getCrmSql());
   const tid = tenantUuid(tenantId);
   if (!tid) return {};
@@ -559,6 +590,8 @@ export async function listCrmOpportunityWonDates(tenantId: string): Promise<Reco
       params.push(aliases[i]);
       placeholders.push("$" + params.length);
     }
+    params.push(ids);
+    const idsPlaceholder = "$" + params.length + "::text[]";
     const rows = await queryRows(
       sql,
       `SELECT DISTINCT ON (${ident(entityIdCol)})
@@ -567,6 +600,7 @@ export async function listCrmOpportunityWonDates(tenantId: string): Promise<Reco
        FROM ${CRM_AUDIT_TABLE}
        WHERE ${ident(tenantCol)} = $1::uuid
          AND ${ident(eventTypeCol)} IN (${placeholders.join(", ")})
+         AND ${ident(entityIdCol)}::text = ANY(${idsPlaceholder})
          AND NULLIF(TRIM(${ident(entityIdCol)}::text), '') IS NOT NULL
        ORDER BY ${ident(entityIdCol)}, ${ident(createdCol)} DESC`,
       params
@@ -581,7 +615,10 @@ export async function listCrmOpportunityWonDates(tenantId: string): Promise<Reco
       });
     }
     return wonAtByOpportunityId(events);
-  } catch {
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-won-dates] list failed", message);
     return {};
   }
 }

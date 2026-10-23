@@ -87,6 +87,85 @@ test("list and summary SQL share warehouseOwnerWhere before the list LIMIT", fun
   assert.doesNotMatch(truth + api, /ALTER TABLE/i);
 });
 
+/**
+ * Independent evaluator of warehouseOwnerWhere SQL + params.
+ * Does not call quoteOwnerPredicate — so SQL/TS drift fails this test.
+ */
+function evalWarehouseOwnerSql(
+  sql: string,
+  params: unknown[],
+  row: { salesman?: unknown; custNum?: unknown }
+): boolean {
+  if (sql === "TRUE") return true;
+  const slsman = String(row.salesman == null ? "" : row.salesman).trim().toLowerCase();
+  const cust = String(row.custNum == null ? "" : row.custNum).trim().toLowerCase();
+  const sets = params.map(function (value) {
+    return String(value)
+      .split("\u001f")
+      .map(function (token) {
+        return token.trim().toLowerCase();
+      })
+      .filter(Boolean);
+  });
+  const unassigned = ["unassigned", "un-assigned", "none", "n/a", "na"];
+  const slsmanEmpty = !slsman;
+  const slsmanUnassigned = slsmanEmpty || unassigned.indexOf(slsman) >= 0;
+  if (sql.indexOf("unassigned") >= 0) {
+    if (!slsmanUnassigned) return false;
+    if (sql.indexOf("NOT IN") >= 0) {
+      const nums = sets[0] || [];
+      return !cust || nums.indexOf(cust) < 0;
+    }
+    return true;
+  }
+  const aliases = sets[0] || [];
+  const slsmanMatch = aliases.indexOf(slsman) >= 0;
+  if (sql.indexOf(" OR (") >= 0) {
+    const nums = sets[1] || [];
+    return slsmanMatch || (slsmanEmpty && nums.indexOf(cust) >= 0);
+  }
+  return slsmanMatch;
+}
+
+test("owner SQL warehouseOwnerWhere and TS quoteOwnerPredicate stay in parity", function () {
+  const rows = [
+    { salesman: "H", custNum: "h-1" },
+    { salesman: "h", custNum: "other" },
+    { salesman: "Sb", custNum: "h-1" },
+    { salesman: "SB", custNum: "sb-1" },
+    { salesman: "Ct", custNum: "ct-1" },
+    { salesman: "", custNum: "h-1" },
+    { salesman: "", custNum: "sb-1" },
+    { salesman: "", custNum: "u-1" },
+    { salesman: "unassigned", custNum: "u-1" },
+    { salesman: "unassigned", custNum: "h-1" },
+    { salesman: "none", custNum: "sb-1" },
+  ];
+  const cases: Array<{ owner: string; assigned: string[] | null }> = [
+    { owner: "H", assigned: ["h-1", "h-2"] },
+    { owner: "Sb", assigned: ["sb-1"] },
+    { owner: "Ct", assigned: ["ct-1"] },
+    { owner: "Unassigned", assigned: ["h-1", "sb-1"] },
+    { owner: "Unassigned", assigned: [] },
+    { owner: "", assigned: ["h-1"] },
+    { owner: "H", assigned: [] },
+    { owner: "H", assigned: null },
+  ];
+  for (let c = 0; c < cases.length; c++) {
+    const params: unknown[] = [];
+    const sql = warehouseOwnerWhere(cases[c].owner, cases[c].assigned, params);
+    for (let r = 0; r < rows.length; r++) {
+      const viaSql = evalWarehouseOwnerSql(sql, params, rows[r]);
+      const viaTs = quoteOwnerPredicate(rows[r], cases[c].owner, cases[c].assigned);
+      assert.equal(
+        viaSql,
+        viaTs,
+        cases[c].owner + " / " + JSON.stringify(rows[r]) + " sql=" + sql
+      );
+    }
+  }
+});
+
 /** Mutant A: summary SQL drops the owner predicate. */
 test("mutant: dropping owner from summary SQL is not the list predicate", function () {
   function mutantSummaryWhere() {

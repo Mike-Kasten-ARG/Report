@@ -648,9 +648,15 @@ export async function listCrmOpportunities(opts: {
     });
   }
   try {
-    opportunities = applyOpportunityWonAt(opportunities, await listCrmOpportunityWonDates(opts.tenantId));
-  } catch {
-    opportunities = opportunities;
+    const ids: string[] = [];
+    for (let i = 0; i < opportunities.length; i++) {
+      if (opportunities[i].id) ids.push(opportunities[i].id);
+    }
+    opportunities = applyOpportunityWonAt(opportunities, await listCrmOpportunityWonDates(opts.tenantId, ids));
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-won-dates] apply failed", message);
   }
   return {
     opportunities: opportunities,
