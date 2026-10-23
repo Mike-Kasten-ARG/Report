@@ -3,7 +3,8 @@
  * Latest opportunity.won audit event, bucketed by calendar day in
  * America/New_York. That event wins over actual_close_date and expected
  * close. Fallback: actual_close_date when set, otherwise expected close
- * (closeDate).
+ * (closeDate). actual_close_date is not in schema.sql (probed optional
+ * column). Date-only YYYY-MM-DD stays as written; timestamps bucket in NY.
  */
 
 import { crmNyDateKey } from "./activitiesMvpModel";
