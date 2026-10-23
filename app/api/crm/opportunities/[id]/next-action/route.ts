@@ -55,7 +55,11 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
-    const existing = await getCrmOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
+    const existing = await getCrmOpportunity({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      opportunityId: opportunityId,
+    });
     if (!existing || !existing.opportunity) {
       return NextResponse.json({ error: "Opportunity not found" }, { status: 404 });
     }

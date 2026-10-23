@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
 import { CRM_OPPORTUNITIES_HREF, ownerFilterFromParams, quoteStatusFromParams, searchQueryFromParams } from "../../lib/crm/opportunityRoutes";
 import CrmOpportunitiesFrame from "../opportunities/CrmOpportunitiesFrame";
 import QuotesListClient from "./QuotesListClient";
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
   description: "CRM quotes with converted / expired / open truth.",
 };
 
-export default function CrmQuotesPage({
+export default async function CrmQuotesPage({
   searchParams,
 }: {
   searchParams: { q?: string | string[]; status?: string | string[]; owner?: string | string[] };
@@ -21,6 +23,13 @@ export default function CrmQuotesPage({
   const q = searchQueryFromParams(searchParams);
   const status = quoteStatusFromParams(searchParams);
   const owner = ownerFilterFromParams(searchParams);
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Quotes" />
+      </CrmOpportunitiesFrame>
+    );
+  }
 
   return (
     <CrmOpportunitiesFrame>

@@ -4,6 +4,8 @@ export const PICK_ONE_TENANT = "Pick one tenant";
 export const PICK_ONE_TENANT_STATUS = 400;
 /** Machine-readable code that travels with `{ error: PICK_ONE_TENANT }`. */
 export const PICK_ONE_TENANT_CODE = "PICK_ONE_TENANT";
+/** CRM combined/All-mode copy. Same deny as PICK_ONE_TENANT; do not say "tenant". */
+export const PICK_ONE_COMPANY = "Pick one company";
 
 export type PickOneTenantResponseBody = {
   error: typeof PICK_ONE_TENANT;
@@ -32,7 +34,11 @@ export function isPickOneTenantError(error: unknown): boolean {
     }
   }
   const text = pickOneTenantText(error);
-  return text.indexOf(PICK_ONE_TENANT) >= 0 || text === PICK_ONE_TENANT_CODE;
+  return (
+    text.indexOf(PICK_ONE_TENANT) >= 0 ||
+    text.indexOf(PICK_ONE_COMPANY) >= 0 ||
+    text === PICK_ONE_TENANT_CODE
+  );
 }
 export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
 export const FORBIDDEN_TENANT = "Forbidden tenant";

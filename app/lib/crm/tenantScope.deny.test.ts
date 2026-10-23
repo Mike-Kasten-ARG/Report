@@ -4,9 +4,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   crmTenantMatchers,
+  joinTenantEq,
+  nteJoinAny,
   nteTenantMatchers,
   resolveCrmPredictTenants,
   resolveCrmTenantId,
+  requireNteTenantMatchers,
 } from "./accountsModel";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 import {
@@ -14,9 +17,12 @@ import {
   crmCompanyTagForOverride,
   crmExplicitTenantMatchesSession,
   crmMasterMembershipTenantId,
+  crmPageCombinedDenied,
   crmRequestTenantSelector,
   PICK_ONE_COMPANY,
   requireCrmAccountsApi,
+  resolveCrmPageContext,
+  shouldBlockLegacyCombined,
 } from "./accountsAuth";
 import { crmAskPredictScope, crmAskRequireTenant } from "./askTools";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_CODE, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeConstants";
@@ -444,4 +450,135 @@ test("follow-up audit and book tag helpers only map the locked YB tenant", funct
     roles,
     /if \(tenantId === CRM_YB_TENANT_ID \|\| tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG\) return CRM_YB_COMPANY_TAG/
   );
+});
+
+test("CRM pages deny All mode for non-masters with zero tenant SQL", async function () {
+  let lookups = 0;
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u-multi",
+        username: "pat",
+        isMaster: false,
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+        tenantName: "BF",
+        allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+        tenantSelection: "all",
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  setFindActiveTenantForTests(async function (id) {
+    lookups += 1;
+    return { id: id, name: "live", slug: null, company_tag: "x", active: true };
+  });
+  assert.equal(await crmPageCombinedDenied(), true);
+  await assert.rejects(resolveCrmPageContext, /Pick one tenant/);
+  assert.equal(lookups, 0);
+  assert.equal(
+    shouldBlockLegacyCombined({
+      isMaster: false,
+      forceDemo: false,
+      demoMode: false,
+      username: "pat",
+      tenantSelection: "all",
+      allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+    }),
+    true
+  );
+});
+
+test("CRM page All-mode deny leaves masters unchanged", function () {
+  assert.equal(
+    shouldBlockLegacyCombined({
+      isMaster: true,
+      forceDemo: false,
+      demoMode: false,
+      username: "pat",
+      tenantSelection: "all",
+      allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+    }),
+    false
+  );
+  assert.equal(
+    shouldBlockLegacyCombined({
+      isMaster: false,
+      forceDemo: false,
+      demoMode: false,
+      username: "pat",
+      tenantSelection: BF_ID,
+      allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+    }),
+    false
+  );
+});
+
+test("every /crm server page denies All mode before CRM SQL", function () {
+  const root = join(process.cwd(), "app/crm");
+  const files: string[] = [];
+  function walk(dir: string) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (let i = 0; i < entries.length; i++) {
+      const full = join(dir, entries[i].name);
+      if (entries[i].isDirectory()) walk(full);
+      else if (entries[i].name === "page.tsx") files.push(full);
+    }
+  }
+  walk(root);
+  assert.ok(files.length >= 10);
+  const skipped: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(files[i], "utf8");
+    if (/^export default function \w+.*\{\s*redirect\(/m.test(src) || /redirect\(/.test(src) && !/crmPageCombinedDenied/.test(src)) {
+      skipped.push(files[i]);
+      continue;
+    }
+    assert.match(src, /crmPageCombinedDenied/, files[i] + " must deny All mode before CRM SQL");
+    assert.match(src, /CrmPickOneCompany/, files[i] + " must show Pick one company");
+  }
+  assert.ok(skipped.length >= 1);
+  const home = read("app/crm/page.tsx");
+  const homeDenied = home.indexOf("crmPageCombinedDenied");
+  const homeLoad = home.indexOf("loadCrmHomepage");
+  assert.ok(homeDenied >= 0 && homeLoad >= 0 && homeDenied < homeLoad);
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  const resolveFn = auth.slice(auth.indexOf("export async function resolveCrmPageContext"));
+  assert.ok(resolveFn.indexOf("crmPageCombinedDenied") < resolveFn.indexOf("crmAccountsTenantId"));
+});
+
+test("join tenantIn locks UUID tenant_id and fail-closes empty cols", function () {
+  assert.equal(
+    joinTenantEq("c", "tenant_id", "o", "tenant_id"),
+    'TRIM(c."tenant_id"::text) = TRIM(o."tenant_id"::text)'
+  );
+  assert.throws(
+    function () {
+      joinTenantEq("c", "", "o", "tenant_id");
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  assert.throws(
+    function () {
+      joinTenantEq("c", "tenant_id", "o", null);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
+  const nteParams: unknown[] = [];
+  assert.equal(
+    nteJoinAny("c", "tenant_id", requireNteTenantMatchers(CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG), nteParams),
+    'TRIM(c."tenant_id"::text) = ANY($1::text[])'
+  );
+  assert.deepEqual(nteParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  const src = read("app/lib/crm/opportunities.ts");
+  assert.match(src, /function opportunityJoin[\s\S]*nteJoinAny\("c", cust\.tenantId, matchers, params\)/);
+  assert.match(src, /function quoteJoin[\s\S]*joinTenantEq\("o", opp\.tenantId, "q", cols\.tenantId\)/);
+  assert.match(src, /function quoteJoin[\s\S]*nteJoinAny\("c", cust\.tenantId, matchers, params\)/);
+  const wrap = read("app/lib/crm/contactsSource.ts");
+  assert.match(wrap, /c ON " \+\s*nteJoinAny\("c", join\.tenantId, matchers, tenant\.params\)/);
+  assert.doesNotMatch(src, /CRM_YB_COMPANY_TAG|company_tag/);
 });

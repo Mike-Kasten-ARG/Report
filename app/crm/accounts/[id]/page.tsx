@@ -13,7 +13,8 @@ import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { getCrmAccount } from "../../../lib/crm/accounts";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import {
   CRM_ACCOUNTS_HREF,
   crmAccount360Href,
@@ -57,6 +58,14 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   const nteCustomerId = decodeURIComponent(String(params.id || "")).trim();
   if (!nteCustomerId) notFound();
 
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmAccountsFrame>
+        <CrmPickOneCompany title="Account" />
+      </CrmAccountsFrame>
+    );
+  }
+
   let error = "";
   let account = null;
   let tenantId = "";
@@ -67,7 +76,12 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
     tenantId = ctx.tenantId;
     const [loadedAccount, listed] = await Promise.all([
       getCrmAccount({ tenantId: tenantId, companyTag: ctx.companyTag, nteCustomerId: nteCustomerId, scope: ctx.scope }),
-      listCrmOpportunities({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }).catch(function (e) {
+      listCrmOpportunities({
+        tenantId: tenantId,
+        companyTag: ctx.companyTag,
+        nteCustomerId: nteCustomerId,
+        scope: ctx.scope,
+      }).catch(function (e) {
         console.error("CrmAccountDetailPage: failed to load opportunities", e);
         opportunitiesError = crmUserFacingError(e, "Failed to load opportunities");
         return { opportunities: [] as CrmOpportunity[] };

@@ -84,6 +84,7 @@ export async function POST(request: Request) {
     }
     const parent = await getCrmOpportunity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       opportunityId: parsed.opportunityId,
       scope: gated.scope,
     });

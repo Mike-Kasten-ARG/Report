@@ -1,6 +1,12 @@
-import { UiError } from "../UiStates";
+import { isPickOneTenantError, PICK_ONE_COMPANY } from "../../lib/tenantScopeConstants";
 import { crmUserFacingError } from "../../lib/crm/userFacing";
+import { UiError } from "../UiStates";
+import CrmPickOneCompany from "./CrmPickOneCompany";
 
 export default function CrmUiError({ title, error }: { title?: string; error: unknown }) {
-  return <UiError title={title} error={crmUserFacingError(error)} />;
+  const text = crmUserFacingError(error);
+  if (text === PICK_ONE_COMPANY || isPickOneTenantError(error) || isPickOneTenantError(text)) {
+    return <CrmPickOneCompany title={title} />;
+  }
+  return <UiError title={title} error={text} />;
 }

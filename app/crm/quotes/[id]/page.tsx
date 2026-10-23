@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { daysBetweenInformDates, formatDaysToConvert } from "../../../lib/crm/quoteConversion";
@@ -31,6 +32,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export default async function CrmQuoteDetailPage({ params }: { params: { id: string } }) {
   const quoteId = decodeURIComponent(String(params.id || "")).trim();
   if (!quoteId) notFound();
+
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Quote" />
+      </CrmOpportunitiesFrame>
+    );
+  }
 
   let error = "";
   let data = null;

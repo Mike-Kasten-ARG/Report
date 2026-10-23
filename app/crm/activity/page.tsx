@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import CrmCaptureBanner from "../../components/crm/CrmCaptureBanner";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
 import { CRM_CAPTURE_HREF } from "../../lib/crm/captureModel";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import CrmActivityClient from "./CrmActivityClient";
@@ -19,7 +21,7 @@ function firstParam(value?: string | string[]): string {
 }
 
 /** Chrome-first: header paints immediately; notes load client-side from public.crm_activities. */
-export default function CrmActivityPage({
+export default async function CrmActivityPage({
   searchParams,
 }: {
   searchParams: {
@@ -32,6 +34,9 @@ export default function CrmActivityPage({
     nte_customer_id?: string | string[];
   };
 }) {
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Activity" />;
+  }
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Activity">

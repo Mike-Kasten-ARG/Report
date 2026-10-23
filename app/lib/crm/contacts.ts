@@ -280,6 +280,7 @@ async function resolveCustomerAccountJoin(sql: NeonSql): Promise<CustomerAccount
     table: picked.name,
     id: mapped.id,
     name: mapped.name,
+    tenantId: mapped.tenantId,
     columns: columns.map(function (col) {
       return col.name;
     }),
@@ -591,6 +592,7 @@ export async function loadCrmContacts(filters: {
   near?: boolean;
   origin?: GeoPoint | null;
   tenantId?: string | null;
+  companyTag?: string | null;
   scope?: CrmBookScope | null;
 }): Promise<CrmContactsPage> {
   return wrapCrmDb("public.nte_contacts", "SELECT, INSERT, UPDATE", async function () {
@@ -687,7 +689,8 @@ export async function loadCrmContacts(filters: {
     map,
     join,
     "subquery",
-    geoExtras
+    geoExtras,
+    { tenantId: tenantId, companyTag: filters.companyTag, params: listParams }
   );
   const rows = await execSql(sql, listSql, listParams);
 
@@ -790,7 +793,7 @@ async function withOverrides(
 
 export async function loadCrmContact(
   id: string,
-  opts?: { tenantId?: string | null }
+  opts?: { tenantId?: string | null; companyTag?: string | null }
 ): Promise<{ contact: CrmContact; source: CrmContactsSource } | null> {
   const wanted = String(id || "").trim();
   if (!wanted) return null;
@@ -811,6 +814,7 @@ export async function loadCrmContact(
   const join = await resolveCustomerAccountJoin(sql);
 
   if (map.id) {
+    const byIdParams: unknown[] = [wanted];
     const rows = await execSql(
       sql,
       wrapWithAccountName(
@@ -821,9 +825,16 @@ export async function loadCrmContact(
           contactCustomerOnlySql(map) +
           " LIMIT 2",
         map,
-        join
+        join,
+        "subquery",
+        undefined,
+        {
+          tenantId: String((opts && opts.tenantId) || ""),
+          companyTag: opts && opts.companyTag,
+          params: byIdParams,
+        }
       ),
-      [wanted]
+      byIdParams
     );
     if (rows[0]) {
       return {
@@ -854,7 +865,14 @@ export async function loadCrmContact(
             andContactCustomerOnlySql(map, clauses.join(" AND ")) +
             " LIMIT 2",
           map,
-          join
+          join,
+          "subquery",
+          undefined,
+          {
+            tenantId: String((opts && opts.tenantId) || ""),
+            companyTag: opts && opts.companyTag,
+            params: params,
+          }
         ),
         params
       );
@@ -909,7 +927,7 @@ function contactWhereSql(
 export async function updateCrmContactHygiene(
   id: string,
   patch: CrmContactHygienePatch,
-  opts?: { tenantId?: string | null }
+  opts?: { tenantId?: string | null; companyTag?: string | null }
 ): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
   const wanted = String(id || "").trim();
   if (!wanted) {
@@ -982,6 +1000,7 @@ export async function updateCrmContactHygiene(
   }
 
   const join = await resolveCustomerAccountJoin(sql);
+  const execParams = params.concat(where.params);
   const rows = await execSql(
     sql,
     wrapWithAccountName(
@@ -995,9 +1014,15 @@ export async function updateCrmContactHygiene(
         contactReturningSql(resolved.columns),
       map,
       join,
-      "cte"
+      "cte",
+      undefined,
+      {
+        tenantId: String((opts && opts.tenantId) || ""),
+        companyTag: opts && opts.companyTag,
+        params: execParams,
+      }
     ),
-    params.concat(where.params)
+    execParams
   );
   if (!rows[0]) {
     throw new ContactHygieneWriteError("Contact not found", 404);
@@ -1012,7 +1037,7 @@ export async function updateCrmContactHygiene(
 export async function updateCrmContact(
   id: string,
   patch: { hygiene?: CrmContactHygienePatch; profile?: CrmContactProfilePatch },
-  opts: { tenantId: string; actorId?: string | null }
+  opts: { tenantId: string; companyTag?: string | null; actorId?: string | null }
 ): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
   const wanted = String(id || "").trim();
   if (!wanted) {
@@ -1031,9 +1056,12 @@ export async function updateCrmContact(
 
   let result: { contact: CrmContact; source: CrmContactsSource } | null = null;
   if (patch.hygiene) {
-    result = await updateCrmContactHygiene(wanted, patch.hygiene, { tenantId: tenantId });
+    result = await updateCrmContactHygiene(wanted, patch.hygiene, {
+      tenantId: tenantId,
+      companyTag: opts.companyTag,
+    });
   } else {
-    result = await loadCrmContact(wanted, { tenantId: tenantId });
+    result = await loadCrmContact(wanted, { tenantId: tenantId, companyTag: opts.companyTag });
   }
   if (!result) {
     throw new ContactHygieneWriteError("Contact not found", 404);
@@ -1054,7 +1082,10 @@ export async function updateCrmContact(
         /TODO\(backend\)/.test(msg) ? 503 : 500
       );
     }
-    const reloaded = await loadCrmContact(result.contact.id, { tenantId: tenantId });
+    const reloaded = await loadCrmContact(result.contact.id, {
+      tenantId: tenantId,
+      companyTag: opts.companyTag,
+    });
     if (reloaded) result = reloaded;
   }
 
@@ -1089,6 +1120,7 @@ function findColumn(columns: PgColumn[], aliases: string[]): PgColumn | null {
 export async function createCrmContact(opts: {
   write: CrmContactCreate;
   tenantId?: string | null;
+  companyTag?: string | null;
   actorId?: string | null;
   actorLabel?: string | null;
 }): Promise<{ contact: CrmContact; source: CrmContactsSource }> {
@@ -1179,7 +1211,13 @@ export async function createCrmContact(opts: {
         contactReturningSql(resolved.columns),
       map,
       join,
-      "cte"
+      "cte",
+      undefined,
+      {
+        tenantId: String(opts.tenantId || ""),
+        companyTag: opts.companyTag,
+        params: params,
+      }
     ),
     params
   );

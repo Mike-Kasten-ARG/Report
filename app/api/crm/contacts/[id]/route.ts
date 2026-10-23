@@ -32,7 +32,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
     if (!id) {
       return NextResponse.json({ error: "Contact id is required" }, { status: 400 });
     }
-    const data = await loadCrmContact(decodeURIComponent(id), { tenantId: gated.tenantId });
+    const data = await loadCrmContact(decodeURIComponent(id), {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     if (!data) {
       return NextResponse.json({ error: "Contact not found" }, { status: 404 });
     }
@@ -63,6 +66,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
     const data = await updateCrmContact(id, parsed, {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       actorId: gated.userId,
     });
     return demoJson(data);

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
 import CrmMobileQuickLog from "../../components/crm/CrmMobileQuickLog";
+import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +20,7 @@ function firstParam(value?: string | string[]): string {
  * Mobile quick-log route. Coder 5 can also import CrmMobileQuickLog into Today.
  * Chrome-first: no server list of crm_activities.
  */
-export default function CrmQuickLogPage({
+export default async function CrmQuickLogPage({
   searchParams,
 }: {
   searchParams: {
@@ -36,6 +38,9 @@ export default function CrmQuickLogPage({
     type?: string | string[];
   };
 }) {
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Quick log" />;
+  }
   return (
     <div className="mx-auto w-full max-w-md px-4 py-5">
       <CrmPageHeader title="Quick log">

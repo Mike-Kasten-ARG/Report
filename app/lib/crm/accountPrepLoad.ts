@@ -141,6 +141,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
   try {
     const loaded = await listCrmOpportunities({
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
       accountKeys: keys,
       limit: 80,
       scope: opts.scope,

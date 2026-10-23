@@ -321,6 +321,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         pageSize: 20,
         lite: true,
         tenantId: ctx.tenantId,
+        companyTag: ctx.companyTag,
         scope: gated.scope,
       });
       return {
@@ -380,6 +381,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const stage = argText(args, "stage");
       const loaded = await listCrmOpportunities({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q") || scopedAccount(ctx, args),
         stage: stage,
         limit: 80,
@@ -446,7 +448,12 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
     run: async function (ctx) {
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
-      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
+      const loaded = await listCrmOpportunities({
+        tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
+        limit: 400,
+        scope: gated.scope,
+      });
       const scoped = scopeCrmOpportunities(loaded.opportunities, gated.scope);
       const dash = buildOpenOpportunitiesDash(scoped);
       return {

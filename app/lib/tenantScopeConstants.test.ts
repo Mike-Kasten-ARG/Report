@@ -12,6 +12,7 @@ import {
 test("isPickOneTenantError matches the standard message, code, and body shape", function () {
   assert.equal(isPickOneTenantError(PICK_ONE_TENANT), true);
   assert.equal(isPickOneTenantError("API Error: " + PICK_ONE_TENANT), true);
+  assert.equal(isPickOneTenantError("Pick one company"), true);
   assert.equal(isPickOneTenantError({ error: PICK_ONE_TENANT }), true);
   assert.equal(isPickOneTenantError({ error: PICK_ONE_TENANT, code: PICK_ONE_TENANT_CODE }), true);
   assert.equal(isPickOneTenantError({ code: PICK_ONE_TENANT_CODE }), true);

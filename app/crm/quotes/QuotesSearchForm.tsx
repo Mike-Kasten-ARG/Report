@@ -1,7 +1,8 @@
 import Link from "next/link";
 import CrmOwnerFilterChips from "../../components/crm/CrmOwnerFilterChips";
 import type { CrmBookScope } from "../../lib/auth/crmAcl";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { CRM_OWNER_PARAM, CRM_QUOTES_HREF, crmQuotesHref } from "../../lib/crm/opportunityRoutes";
 import { CRM_QUOTE_STATUSES } from "../../lib/crm/quoteTruthModel";
 
@@ -17,6 +18,9 @@ export default async function QuotesSearchForm({
   scope?: CrmBookScope | null;
 }) {
   const selected = owner || "";
+  if (!scope && (await crmPageCombinedDenied())) {
+    return <CrmPickOneCompany />;
+  }
   const book = scope || (await resolveCrmPageContext()).scope;
   return (
     <>

@@ -9,7 +9,8 @@ import CustomerVarianceSection from "../../../components/mikes360/CustomerVarian
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { opportunityContactDetailLines } from "../../../lib/crm/accountOpportunities";
 import { loadCrmContact } from "../../../lib/crm/contacts";
@@ -54,6 +55,14 @@ export default async function CrmOpportunityDetailPage({
   const stageParam = searchParams && searchParams.stage;
   const requestedStageRaw = Array.isArray(stageParam) ? stageParam[0] : stageParam;
 
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Opportunity" />
+      </CrmOpportunitiesFrame>
+    );
+  }
+
   let error = "";
   let data = null;
   let accounts: AccountOption[] = [];
@@ -64,7 +73,12 @@ export default async function CrmOpportunityDetailPage({
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
-    data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId, scope: ctx.scope });
+    data = await getCrmOpportunity({
+      tenantId: tenantId,
+      companyTag: ctx.companyTag,
+      opportunityId: opportunityId,
+      scope: ctx.scope,
+    });
     const contactId = data && data.opportunity ? data.opportunity.contactId : "";
     const [listed, loadedContact] = await Promise.all([
       listCrmAccounts({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 400, scope: ctx.scope }).catch(function () {
@@ -72,7 +86,7 @@ export default async function CrmOpportunityDetailPage({
       }),
       contactId
         ? // Tenant-only lookup: the opportunity was already book-scoped above.
-          loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
+          loadCrmContact(contactId, { tenantId: tenantId, companyTag: ctx.companyTag }).catch(function () {
             return null;
           })
         : Promise.resolve(null),
