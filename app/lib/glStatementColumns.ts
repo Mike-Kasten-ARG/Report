@@ -215,3 +215,19 @@ export function missingPriorBanner(slots: FiscalSlot[]): string | null {
     "). Prior YTD and Last 12 months treat those periods as $0."
   );
 }
+
+/**
+ * The missing-prior banner is P&L trailing only.
+ * Balance Sheet and Cash Flow never show it, and the default layout stays quiet.
+ */
+export function shouldShowMissingPriorBanner(opts: {
+  kind?: string | null;
+  columnLayout?: PlColumnLayoutId | string | null;
+  banner?: string | null;
+}): boolean {
+  return (
+    String(opts.kind || "") === "pl" &&
+    parsePlColumnLayout(opts.columnLayout) === "trailing" &&
+    !!String(opts.banner || "").trim()
+  );
+}

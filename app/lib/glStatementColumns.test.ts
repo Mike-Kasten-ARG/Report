@@ -26,6 +26,7 @@ import {
   missingPriorFiscalSlots,
   missingSlotAmount,
   neededPriorFiscalSlots,
+  shouldShowMissingPriorBanner,
 } from "./glStatementColumns";
 
 function period(
@@ -243,10 +244,79 @@ test("missing prior-year periods are 0 on Prior YTD and Last 12, consistently", 
   assert.equal(stdCols.indexOf("last12") >= 0, false);
   assert.equal(stdCols.indexOf("budget") >= 0, true);
   assert.equal(ni(standard) && ni(standard)!.last12, 135);
-  assert.equal(standard.missingPriorPeriods, true);
+  assert.equal(standard.missingPriorPeriods, undefined);
+  assert.equal(standard.missingPriorBanner, null);
   const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
   assert.equal(view.indexOf("gl-statement-missing-prior") >= 0, true);
-  assert.equal(view.indexOf('colLayout === "trailing" && data.missingPriorBanner') >= 0, true);
+  assert.equal(view.indexOf("shouldShowMissingPriorBanner") >= 0, true);
+});
+
+test("missing-prior banner is P&L trailing only; BS, CF, and default stay quiet", function () {
+  const periods = fillYear("26", 2026, 9, 20, 5);
+  const plTrailing = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9, columnLayout: "trailing" });
+  const plStandard = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 9 });
+  const bsTrailing = buildStatement({ kind: "bs", periods: periods, year: 2026, month: 9, columnLayout: "trailing" });
+  const bsStandard = buildStatement({ kind: "bs", periods: periods, year: 2026, month: 9 });
+  assert.equal(plTrailing.missingPriorPeriods, true);
+  assert.match(String(plTrailing.missingPriorBanner || ""), /Prior-year periods are missing/);
+  assert.equal(
+    shouldShowMissingPriorBanner({
+      kind: "pl",
+      columnLayout: plTrailing.columnLayout,
+      banner: plTrailing.missingPriorBanner,
+    }),
+    true
+  );
+  assert.equal(plStandard.columnLayout, "standard");
+  assert.equal(plStandard.missingPriorPeriods, undefined);
+  assert.equal(plStandard.missingPriorBanner, null);
+  assert.equal(
+    shouldShowMissingPriorBanner({
+      kind: "pl",
+      columnLayout: plStandard.columnLayout,
+      banner: plStandard.missingPriorBanner,
+    }),
+    false
+  );
+  assert.deepEqual(
+    statementExportColumns(plStandard).map(function (col) {
+      return col.key;
+    }),
+    ["line", "kind"].concat(
+      STATEMENT_MONEY_COLUMNS.map(function (col) {
+        return col.key;
+      })
+    )
+  );
+  assert.equal(statementExportColumns(plStandard).map(function (col) { return col.key; }).indexOf("last12") >= 0, false);
+  assert.equal(bsTrailing.missingPriorPeriods, undefined);
+  assert.equal(bsTrailing.missingPriorBanner, null);
+  assert.equal(
+    shouldShowMissingPriorBanner({
+      kind: "bs",
+      columnLayout: "trailing",
+      banner: "Prior-year periods are missing (FY 2025 P01–P12). Prior YTD and Last 12 months treat those periods as $0.",
+    }),
+    false
+  );
+  assert.equal(bsStandard.missingPriorBanner, null);
+  assert.equal(
+    shouldShowMissingPriorBanner({
+      kind: "cf",
+      columnLayout: "trailing",
+      banner: plTrailing.missingPriorBanner,
+    }),
+    false
+  );
+  const view = readFileSync(new URL("../components/GlStatementView.tsx", import.meta.url), "utf8");
+  const cfPage = readFileSync(new URL("../gl-dash/cash-flow/page.tsx", import.meta.url), "utf8");
+  const cfActivity = readFileSync(new URL("../gl-dash/cash-flow/activity/page.tsx", import.meta.url), "utf8");
+  const bsPage = readFileSync(new URL("../gl-dash/statements/bs/page.tsx", import.meta.url), "utf8");
+  assert.equal(view.indexOf('kind: kind') >= 0 && view.indexOf("shouldShowMissingPriorBanner") >= 0, true);
+  assert.equal(cfPage.indexOf("gl-statement-missing-prior") >= 0, false);
+  assert.equal(cfActivity.indexOf("gl-statement-missing-prior") >= 0, false);
+  assert.equal(bsPage.indexOf("gl-statement-missing-prior") >= 0, false);
+  assert.equal(bsPage.indexOf('kind="bs"') >= 0 || bsPage.indexOf('kind="bs"') >= 0, true);
 });
 
 test("trailing-layout drills keep only that column's fiscal range", function () {
