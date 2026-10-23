@@ -99,6 +99,11 @@ const authMiddleware = auth((req) => {
     sessionLoggedIn &&
     !signedOutBlocksPath({ path: path, method: req.method, signedOut: signedOut });
 
+  // Route Handler clears leftover JWT cookies. Must not bounce to / or /login.
+  if (path.startsWith("/login/expired")) {
+    return;
+  }
+
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     const gate = loginGateRedirect({
       path: path,

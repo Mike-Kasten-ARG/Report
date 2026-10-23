@@ -13,6 +13,8 @@ import { DEMO_COOKIE } from "../demo/persist";
 
 export const SIGN_OUT_PATH = "/api/auth/logout";
 export const SIGN_OUT_REDIRECT = "/login";
+/** RSC cannot clear Auth.js cookies; inactive users land here so a Route Handler can. */
+export const LOGIN_EXPIRED_PATH = "/login/expired";
 export const SIGNED_OUT_COOKIE = "askmike-signed-out";
 export const SIGNED_OUT_MAX_AGE = 120;
 
@@ -87,6 +89,7 @@ export function loginGateRedirect(opts: {
   const path = String(opts.path || "");
   const method = String(opts.method || "GET").toUpperCase();
   if (!path.startsWith("/login")) return null;
+  if (path.startsWith(LOGIN_EXPIRED_PATH)) return null;
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     return opts.loggedIn ? null : "/login";
   }
@@ -116,6 +119,7 @@ export function signedOutBlocksPath(opts: {
   const path = String(opts.path || "");
   const method = String(opts.method || "GET").toUpperCase();
   if (path.startsWith("/login/continue")) return false;
+  if (path.startsWith(LOGIN_EXPIRED_PATH)) return false;
   if (path.startsWith("/login/select-tenant")) return true;
   if (path.startsWith("/login")) return false;
   if (method === "OPTIONS") return false;
@@ -243,7 +247,7 @@ export function sessionExpireCookieSpecs(host?: string | null, cookieHeader?: st
   return specs;
 }
 
-/** Host-only marker. Logout is the only writer. */
+/** Host-only marker. Logout and /login/expired are the writers. */
 export function signedOutMarkerSetSpecs(): SignOutCookieSpec[] {
   return [
     {

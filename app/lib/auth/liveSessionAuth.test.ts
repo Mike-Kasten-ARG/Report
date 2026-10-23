@@ -1,11 +1,13 @@
 /**
  * Live-user Auth.js session + Home page gate (follow-up to #459).
- * Inactive / deleted → empty /api/auth/session and /login.
- * Revoked login tenant → /login/select-tenant. Active users stay put.
+ * Inactive / deleted → empty /api/auth/session and /login/expired
+ * (clears leftover JWT cookies, then 303 /login). Revoked login tenant →
+ * /login/select-tenant. Active users stay put.
  */
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { readFileSync } from "node:fs";
+import { NextRequest } from "next/server";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -53,6 +55,13 @@ mock.module(new URL("../groupDefaultReport/index.ts", import.meta.url).href, {
 
 let Home: typeof import("../../page").default;
 let requireLiveSessionOrRedirect: typeof import("./requireProductPage").requireLiveSessionOrRedirect;
+let requireProductPage: typeof import("./requireProductPage").requireProductPage;
+let expiredGET: typeof import("../../login/expired/route").GET;
+let loginGateRedirect: typeof import("./signOutCookies").loginGateRedirect;
+let signedOutBlocksPath: typeof import("./signOutCookies").signedOutBlocksPath;
+let leftoverSessionTokenAfterLogout: typeof import("./signOutCookies").leftoverSessionTokenAfterLogout;
+let SIGNED_OUT_COOKIE: typeof import("./signOutCookies").SIGNED_OUT_COOKIE;
+let LOGIN_EXPIRED_PATH: typeof import("./signOutCookies").LOGIN_EXPIRED_PATH;
 let sessionIfLiveUser: typeof import("./liveSessionUser").sessionIfLiveUser;
 let jwtTokenIfLiveUser: typeof import("./liveSessionUser").jwtTokenIfLiveUser;
 let emptyAuthSession: typeof import("./liveSessionUser").emptyAuthSession;
@@ -76,7 +85,16 @@ before(async function () {
   clearLiveMembershipCacheForTests = scopeMod.clearLiveMembershipCacheForTests;
   resetRequestSalesmanScopeForTests = (await import("./salesmanRequestScope")).resetRequestSalesmanScopeForTests;
   resetRequestTenantScopeForTests = (await import("./tenantRequestScope")).resetRequestTenantScopeForTests;
-  requireLiveSessionOrRedirect = (await import("./requireProductPage")).requireLiveSessionOrRedirect;
+  const pageGate = await import("./requireProductPage");
+  requireLiveSessionOrRedirect = pageGate.requireLiveSessionOrRedirect;
+  requireProductPage = pageGate.requireProductPage;
+  expiredGET = (await import("../../login/expired/route")).GET;
+  const cookies = await import("./signOutCookies");
+  loginGateRedirect = cookies.loginGateRedirect;
+  signedOutBlocksPath = cookies.signedOutBlocksPath;
+  leftoverSessionTokenAfterLogout = cookies.leftoverSessionTokenAfterLogout;
+  SIGNED_OUT_COOKIE = cookies.SIGNED_OUT_COOKIE;
+  LOGIN_EXPIRED_PATH = cookies.LOGIN_EXPIRED_PATH;
   Home = (await import("../../page")).default;
 });
 
@@ -179,7 +197,7 @@ test("inactive user gets an empty /api/auth/session; active user is unchanged", 
   );
 });
 
-test("app/page redirects an inactive user to /login and a revoked tenant to select-tenant", async function () {
+test("app/page redirects an inactive user to /login/expired and a revoked tenant to select-tenant", async function () {
   installMemberships([CPG, BF]);
   setSessionAuthForTests(async function () {
     return { user: sessionUser() };
@@ -195,12 +213,12 @@ test("app/page redirects an inactive user to /login and a revoked tenant to sele
           return Home();
         },
         function (e: unknown) {
-          return isRedirect(e, "/login");
+          return isRedirect(e, LOGIN_EXPIRED_PATH);
         }
       );
     }
   );
-  assert.ok(redirects.indexOf("/login") >= 0);
+  assert.ok(redirects.indexOf(LOGIN_EXPIRED_PATH) >= 0);
 
   redirects.length = 0;
   installMemberships([BF]);
@@ -223,6 +241,99 @@ test("app/page redirects an inactive user to /login and a revoked tenant to sele
     }
   );
   assert.ok(redirects.indexOf("/login/select-tenant") >= 0);
+});
+
+test("inactive leftover JWT: page → /login/expired → cookie clear → /login, no loop", async function () {
+  const hops: string[] = [];
+  const leftoverJwt =
+    "__Secure-authjs.session-token.0=chunk0; __Secure-authjs.session-token.1=chunk1; " +
+    "__Secure-authjs.session-token.2=chunk2; authjs.session-token=plain";
+
+  installMemberships([CPG, BF]);
+  setSessionAuthForTests(async function () {
+    return { user: sessionUser() };
+  });
+  await runWithFindLiveSessionUserForTests(
+    async function () {
+      return { id: USER_ID, active: false };
+    },
+    async function () {
+      await assert.rejects(
+        function () {
+          return Home();
+        },
+        function (e: unknown) {
+          return isRedirect(e, LOGIN_EXPIRED_PATH);
+        }
+      );
+      await assert.rejects(
+        function () {
+          return requireProductPage("crm");
+        },
+        function (e: unknown) {
+          return isRedirect(e, LOGIN_EXPIRED_PATH);
+        }
+      );
+    }
+  );
+  hops.push(LOGIN_EXPIRED_PATH);
+  assert.equal(redirects.indexOf("/") < 0, true);
+  assert.equal(redirects.indexOf("/login") < 0, true);
+
+  // Edge middleware still sees the leftover JWT as logged-in.
+  const bounceWithoutExpired = loginGateRedirect({
+    path: "/login",
+    method: "GET",
+    loggedIn: true,
+    tenantId: CPG_ID,
+    tenantSelection: "all",
+    signedOut: false,
+  });
+  assert.equal(bounceWithoutExpired, "/");
+
+  const expiredGate = loginGateRedirect({
+    path: LOGIN_EXPIRED_PATH,
+    method: "GET",
+    loggedIn: true,
+    tenantId: CPG_ID,
+    tenantSelection: "all",
+    signedOut: false,
+  });
+  assert.equal(expiredGate, null);
+
+  const req = new NextRequest("https://askmike.tools" + LOGIN_EXPIRED_PATH, {
+    method: "GET",
+    headers: { cookie: leftoverJwt, host: "askmike.tools" },
+  });
+  const res = expiredGET(req);
+  assert.equal(res.status, 303);
+  const location = String(res.headers.get("location") || "");
+  assert.ok(location.endsWith("/login"), location);
+  hops.push("/login");
+
+  const setCookies =
+    typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [String(res.headers.get("set-cookie") || "")];
+  const joined = setCookies.join("\n");
+  assert.match(joined, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(joined, /__Secure-authjs\.session-token\.0=; Path=\/; Max-Age=0/);
+  assert.match(joined, /__Secure-authjs\.session-token\.1=; Path=\/; Max-Age=0/);
+  assert.match(joined, /__Secure-authjs\.session-token\.2=; Path=\/; Max-Age=0/);
+  assert.match(joined, /authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
+  assert.equal(leftoverSessionTokenAfterLogout(leftoverJwt + "; " + SIGNED_OUT_COOKIE + "=1"), "");
+
+  const loginAfterClear = loginGateRedirect({
+    path: "/login",
+    method: "GET",
+    loggedIn: true,
+    tenantId: CPG_ID,
+    tenantSelection: "all",
+    signedOut: true,
+  });
+  assert.equal(loginAfterClear, null);
+  assert.equal(signedOutBlocksPath({ path: "/", method: "GET", signedOut: true }), true);
+  assert.equal(hops.join(" → "), LOGIN_EXPIRED_PATH + " → /login");
+  assert.equal(hops.indexOf("/") < 0, true);
 });
 
 test("app/page leaves an active user on Home; masters skip membership revoke", async function () {
@@ -275,9 +386,16 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   assert.match(auth, /async session\(/);
   assert.doesNotMatch(authConfig, /liveSessionUser|lookupLiveSessionUser|sessionIfLiveUser|jwtTokenIfLiveUser/);
   assert.doesNotMatch(middleware, /liveSessionUser|lookupLiveSessionUser|assertLiveSessionUser|getSql/);
+  assert.match(middleware, /\/login\/expired/);
   assert.match(page, /requireLiveSessionOrRedirect/);
   assert.match(page, /overlayTenantLabel/);
   assert.match(page, /tabAccessFromUser/);
+  const gate = readFileSync(new URL("./requireProductPage.ts", import.meta.url), "utf8");
+  assert.match(gate, /LOGIN_EXPIRED_PATH/);
+  assert.doesNotMatch(gate, /session as Session/);
+  const expired = readFileSync(new URL("../../login/expired/route.ts", import.meta.url), "utf8");
+  assert.match(expired, /setMarker:\s*true/);
+  assert.match(expired, /303/);
   assert.doesNotMatch(activity, /crmActivityTenantId/);
   assert.doesNotMatch(activity, /resolveCrmTenantId/);
   assert.match(live, /emptyAuthSession/);
