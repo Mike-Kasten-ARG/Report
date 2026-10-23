@@ -199,11 +199,19 @@ function simulateLookup(text: string, params: unknown[]): Record<string, unknown
     const value = String(params[i] == null ? "" : params[i]).trim().toLowerCase();
     if (value.indexOf("@") >= 0) emails.push(value);
   }
-  const hasJoin = /LEFT JOIN public\.nte_customer/i.test(text);
+  const hasJoin = /LEFT JOIN(?:\s+LATERAL)?[\s\S]*public\.nte_customer/i.test(text);
+  const hasLateral = /LEFT JOIN LATERAL/i.test(text);
   const hasCustNumOr = /TRIM\(cust\.cust_num::text\)/i.test(text);
   const hasBook = /string_to_array/i.test(text);
-  const onePerContact = /DISTINCT ON\s*\(\s*c\.id\s*\)/i.test(text);
+  const lateralStart = text.search(/LEFT JOIN LATERAL/i);
+  const lateralEnd = lateralStart >= 0 ? text.indexOf(") cust ON", lateralStart) : -1;
+  const lateralSql = lateralStart >= 0 && lateralEnd > lateralStart ? text.slice(lateralStart, lateralEnd) : "";
+  const bookAfterPick = hasLateral && hasBook && lateralSql && !/string_to_array/i.test(lateralSql);
+  const onePerContact = hasLateral
+    ? /LIMIT\s+1/i.test(lateralSql)
+    : /DISTINCT ON\s*\(\s*c\.id\s*\)/i.test(text);
   const preferIdMatch = /CASE WHEN\s+TRIM\(cust\.id::text\)\s*=/i.test(text);
+  const idTiebreak = /CASE WHEN[\s\S]+THEN 0 ELSE 1 END,\s*cust\.id/i.test(text);
   const projectCustId = /cust\.id::text AS nte_customer_id/i.test(text);
   if (hasBook) {
     for (let i = params.length - 1; i >= 0; i--) {
@@ -233,12 +241,17 @@ function simulateLookup(text: string, params: unknown[]): Record<string, unknown
         const idHit = String(cust.id || "").trim() === key;
         const numHit = hasCustNumOr && String(cust.cust_num || "").trim() === key;
         if (!(idHit || numHit)) continue;
-        if (hasBook) {
+        if (hasBook && !bookAfterPick) {
           const num = String(cust.cust_num || "").trim().toLowerCase();
           if (bookNums.indexOf(num) < 0) continue;
         }
         candidates.push({ cust: cust, idHit: idHit });
       }
+    }
+    function inBook(cust: CustomerFixture): boolean {
+      if (!hasBook) return true;
+      const num = String(cust.cust_num || "").trim().toLowerCase();
+      return bookNums.indexOf(num) >= 0;
     }
     if (hasBook && !candidates.length) continue;
     function linkFor(cust: CustomerFixture): string {
@@ -246,15 +259,21 @@ function simulateLookup(text: string, params: unknown[]): Record<string, unknown
     }
     if (hasJoin && candidates.length) {
       if (onePerContact) {
-        if (preferIdMatch) {
-          candidates.sort(function (a, b) {
+        candidates.sort(function (a, b) {
+          if (preferIdMatch && Number(b.idHit) !== Number(a.idHit)) {
             return Number(b.idHit) - Number(a.idHit);
-          });
-        }
+          }
+          if (idTiebreak) {
+            return String(a.cust.id || "").localeCompare(String(b.cust.id || ""));
+          }
+          return 0;
+        });
+        const picked = candidates[0];
+        if (bookAfterPick && !inBook(picked.cust)) continue;
         out.push({
           id: contact.id,
           email: contact.email,
-          nte_customer_id: linkFor(candidates[0].cust),
+          nte_customer_id: linkFor(picked.cust),
         });
       } else {
         for (let k = 0; k < candidates.length; k++) {
@@ -330,9 +349,12 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   assert.match(lookup, /TRIM\(cust\.\$\{ident\(custTenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /console\.warn\("\[crm-capture\] contacts tenant column missing; contact email lookup fail-closed"\)/);
   assert.match(lookup, /cust\.\$\{ident\(custIdCol\)\}::text/);
-  assert.match(lookup, /DISTINCT ON \(c\.\$\{ident\(idCol\)\}\)/);
-  assert.match(lookup, /ORDER BY c\.\$\{ident\(idCol\)\}, CASE WHEN \$\{idEq\} THEN 0 ELSE 1 END/);
+  assert.match(lookup, /LEFT JOIN LATERAL/);
+  assert.match(lookup, /ORDER BY CASE WHEN \$\{idEq\} THEN 0 ELSE 1 END, cust\.\$\{ident\(custIdCol\)\}/);
+  assert.match(lookup, /LIMIT 1/);
   assert.match(lookup, /OR TRIM\(cust\." \+ ident\(custInformCol\) \+ "::text\) = " \+ contactKey/);
+  assert.doesNotMatch(lookup, /DISTINCT ON \(c\.\$\{ident\(idCol\)\}\)/);
+  assert.doesNotMatch(lookup, /ORDER BY c\.\$\{ident\(idCol\)\}, CASE WHEN \$\{idEq\} THEN 0 ELSE 1 END/);
   assert.doesNotMatch(lookup, /CASE WHEN cust\.\$\{ident\(custIdCol\)\} IS NOT NULL THEN c\.\$\{ident\(customerCol\)\}::text END/);
   assert.doesNotMatch(lookup, /customerCol \? "c\." \+ ident\(customerCol\) \+ "::text" : "NULL"/);
   assert.doesNotMatch(lookup, /crmTenantMatchers/);
@@ -354,11 +376,13 @@ test("lookupContactsByEmails mock SQL binds ANY(tenantTags) and throws before SQ
   const select = lookupSelectCall();
   assert.ok(select, "scoped lookup must issue a contacts SELECT");
   assert.match(select.text, /TRIM\(c\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
-  assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
-  assert.match(select.text, /DISTINCT ON \(c\.id\)/);
+  assert.match(select.text, /LEFT JOIN LATERAL/);
+  assert.match(select.text, /FROM public\.nte_customer cust/);
   assert.match(select.text, /cust\.id::text AS nte_customer_id/);
   assert.match(select.text, /OR TRIM\(cust\.cust_num::text\) = TRIM\(c\.nte_customer_id::text\)/);
-  assert.match(select.text, /ORDER BY c\.id, CASE WHEN TRIM\(cust\.id::text\) = TRIM\(c\.nte_customer_id::text\) THEN 0 ELSE 1 END/);
+  assert.match(select.text, /ORDER BY CASE WHEN TRIM\(cust\.id::text\) = TRIM\(c\.nte_customer_id::text\) THEN 0 ELSE 1 END,\s*cust\.id/);
+  assert.match(select.text, /LIMIT 1/);
+  assert.doesNotMatch(select.text, /DISTINCT ON \(c\.id\)/);
   assert.doesNotMatch(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END/);
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   const boundTags = select.params.filter(function (value) {
@@ -416,10 +440,12 @@ test("lookupContactsByEmails respects rep book scope and does not widen", async 
   assert.ok(select);
   assert.match(select.text, /TRIM\(c\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
+  assert.match(select.text, /LEFT JOIN LATERAL/);
   assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
   assert.match(select.text, /string_to_array\(\$\d+::text, chr\(31\)\)/);
   assert.match(select.text, /cust\.id::text AS nte_customer_id/);
-  assert.match(select.text, /DISTINCT ON \(c\.id\)/);
+  const lateral = select.text.slice(select.text.search(/LEFT JOIN LATERAL/i), select.text.indexOf(") cust ON"));
+  assert.doesNotMatch(lateral, /string_to_array/);
   assert.equal(select.params.indexOf("1001") >= 0, true);
 });
 
@@ -500,6 +526,34 @@ test("lookupContactsByEmails keeps one row and prefers the id match when two cus
   assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "uuid-x" }]);
 });
 
+test("lookupContactsByEmails book filter only narrows after the tenant LATERAL pick", async function () {
+  const { lookupContactsByEmails } = await loadLookup();
+  resetLookupSql();
+  contactFixtures = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "uuid-x", tenant_id: LOOKUP_TENANT_ID }];
+  customerFixtures = [
+    { id: "uuid-x", cust_num: "9999", tenant_id: LOOKUP_TENANT_ID },
+    { id: "uuid-y", cust_num: "uuid-x", tenant_id: LOOKUP_TENANT_ID },
+  ];
+  const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID, {
+    role: "salesperson",
+    salesmanKeys: ["H"],
+    customerNums: ["uuid-x"],
+  });
+  assert.deepEqual(rows, []);
+});
+
+test("lookupContactsByEmails ties break on customer id after preferring an id match", async function () {
+  const { lookupContactsByEmails } = await loadLookup();
+  resetLookupSql();
+  contactFixtures = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "1001", tenant_id: LOOKUP_TENANT_ID }];
+  customerFixtures = [
+    { id: "uuid-z", cust_num: "1001", tenant_id: LOOKUP_TENANT_ID },
+    { id: "uuid-a", cust_num: "1001", tenant_id: LOOKUP_TENANT_ID },
+  ];
+  const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID);
+  assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "uuid-a" }]);
+});
+
 test("lookupContactsByEmails drops the contact when the customer join misses under a book", async function () {
   const { lookupContactsByEmails } = await loadLookup();
   resetLookupSql();
@@ -512,7 +566,7 @@ test("lookupContactsByEmails drops the contact when the customer join misses und
   assert.deepEqual(rows, []);
   const select = lookupSelectCall();
   assert.ok(select);
-  assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
+  assert.match(select.text, /LEFT JOIN LATERAL/);
   assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
   assert.match(select.text, /cust\.id::text AS nte_customer_id/);
 });
