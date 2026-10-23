@@ -1,3 +1,4 @@
+import { formatDate } from "../format/display";
 import { formatMomValue } from "./format";
 import { monthLabel } from "./clock";
 import { sectionTitle, type MomFrozenKpis, type MomSection } from "./types";
@@ -115,7 +116,7 @@ export function buildMomPreviewSvg(opts: {
     }
   }
 
-  const asOf = opts.kpis && opts.kpis.asOf ? "As of " + opts.kpis.asOf : "Live extract freeze";
+  const asOf = opts.kpis && opts.kpis.asOf ? "As of " + formatDate(opts.kpis.asOf) : "Live extract freeze";
   const kind = opts.captureKind === "backfill" ? "Backfill" : "Day-1 auto";
   const tenant = opts.tenantName ? xml(opts.tenantName) + "  ·  " : "";
 

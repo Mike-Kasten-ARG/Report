@@ -7,6 +7,7 @@
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../audit";
 import { newId } from "../askSaved/ids";
 import { tenantUiLabel } from "../auth/tenantFilter";
+import { formatDate } from "../format/display";
 import {
   CUSTOMER_EMAIL_XREF_LOADED,
   CUSTOMER_EMAIL_XREF_PATH,
@@ -317,7 +318,7 @@ export async function previewOrSendLetterBlast(opts: {
           disposition: decision.disposition,
           duplicateOf: decision.duplicateOf,
           sendMode: sendMode,
-          error: duplicate ? "Already recorded " + duplicate.when.slice(0, 10) : null,
+          error: duplicate ? "Already recorded " + formatDate(duplicate.when) : null,
         })
       );
       continue;

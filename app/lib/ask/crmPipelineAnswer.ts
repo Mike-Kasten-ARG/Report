@@ -16,6 +16,7 @@ import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney, parseOpportunityStage } from "../crm/opportunityModel";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "../crm/opportunityRoutes";
 import { buildOpenOpportunitiesDash, weightedAmount } from "../crm/opportunitiesDash";
+import { formatDate } from "../format/display";
 
 export const ASK_CRM_UNAVAILABLE = "CRM is not available for this login.";
 
@@ -543,7 +544,7 @@ export function renderAskCrmPipeline(book: AskCrmPipelineBook) {
       ".",
   ];
   if (book.asOf) {
-    lines[0] += " As of " + book.asOf + ".";
+    lines[0] += " As of " + formatDate(book.asOf) + ".";
   }
   const stageOrder = ["Lead", "Quote"];
   const stageKeys = Object.keys(book.openByStage);

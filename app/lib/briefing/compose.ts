@@ -5,7 +5,7 @@ import {
   internalBriefRequest,
   type InternalBriefActor,
 } from "../auth/sessionTenant";
-import { formatMoneyCompact } from "../format/display";
+import { formatDate, formatMoneyCompact } from "../format/display";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
 import { resolveSelectedScorecardIds } from "./scorecards";
@@ -344,7 +344,7 @@ function renderHtml(opts: {
     "<tr><td style=\"padding-bottom:16px;\">" +
     "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E90FF;font-weight:700;\">Morning Brief</div>" +
     "<div style=\"font-size:22px;color:#ffffff;font-weight:700;margin-top:6px;\">As of " +
-    esc(opts.asOf) +
+    esc(formatDate(opts.asOf)) +
     "</div>" +
     "<div style=\"margin-top:12px;\"><a href=\"" +
     esc(briefHref) +
@@ -391,7 +391,7 @@ function renderText(opts: {
   sections: BriefSection[];
 }) {
   const lines: string[] = [];
-  lines.push("Morning Brief · " + opts.asOf);
+  lines.push("Morning Brief · " + formatDate(opts.asOf));
   lines.push("Open Morning Brief: " + absoluteAppHref("/executive-overview"));
   lines.push("");
   if (opts.exec) {
@@ -506,7 +506,7 @@ export async function composeMorningBrief(opts: {
   const tailBits: string[] = [];
   if (gradeLetter) tailBits.push("Sales " + gradeLetter);
   if (exceptionCount) tailBits.push(String(exceptionCount) + " exception" + (exceptionCount === 1 ? "" : "s"));
-  const subject = "Morning Brief · " + asOf + (tailBits.length ? " · " + tailBits.join(" · ") : " · snapshot");
+  const subject = "Morning Brief · " + formatDate(asOf) + (tailBits.length ? " · " + tailBits.join(" · ") : " · snapshot");
   const payload = {
     asOf: asOf,
     exec: exec.ok ? exec.data : null,

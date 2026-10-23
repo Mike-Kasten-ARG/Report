@@ -10,7 +10,7 @@ import { EXPORT_ROW_MAX, formatDrilldownTotal, formatMoney, type DrilldownQuery 
 import { rowDrilldownQuery } from "../lib/rowDrilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
-import { datetimeEtColumnProps, formatDateTimeET, orderNumColumnProps } from "../lib/format/datetime";
+import { datetimeEtColumnProps, formatDateColumn, orderNumColumnProps } from "../lib/format/datetime";
 import { humanizeFieldLabel } from "../lib/format/labels";
 import { formatWithUnit } from "../lib/format/display";
 import { inventoryStickyKeys } from "../lib/tableLayout";
@@ -18,7 +18,7 @@ import { inventoryStickyKeys } from "../lib/tableLayout";
 function formatCell(format: string | undefined, value: any, unit?: unknown) {
   let text = "";
   if (format === "money") text = formatMoney(Number(value));
-  else if (format === "date") text = formatDateTimeET(value);
+  else if (format === "date") text = formatDateColumn(value);
   else if (format === "number") text = value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
   else text = value == null ? "" : String(value);
   return formatWithUnit(text, unit);

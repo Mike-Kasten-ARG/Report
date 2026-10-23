@@ -1,6 +1,6 @@
 import { displayCell } from "../displayCell";
 import { formatCellTimestamp } from "../format/datetime";
-import { formatMonth } from "../format/display";
+import { formatDate, formatMonth } from "../format/display";
 import { formatLevelPct, formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import { nyCalendarIso, nyCalendarParts } from "../years";
 import type { ValueFormat } from "./types";
@@ -150,4 +150,9 @@ export function asOfLabel(filters: { year: string; month: string }, now = new Da
 
 export function todayStamp(now = new Date()) {
   return nyCalendarIso(now);
+}
+
+/** User-facing print / mail date. Filenames and CSV keep todayStamp() ISO. */
+export function todayLabel(now = new Date()) {
+  return formatDate(todayStamp(now));
 }

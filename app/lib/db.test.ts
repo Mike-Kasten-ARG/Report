@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseYearMonth } from "./parseYearMonth";
+
+test("getSql registers the Postgres DATE string parser", function () {
+  const src = readFileSync("app/lib/db.ts", "utf8");
+  assert.match(src, /registerPgDateParser/);
+  assert.match(src, /from ["']\.\/pgDate["']/);
+});
 
 function req(qs = "") {
   return new Request("http://local.test/api/kpis" + (qs ? "?" + qs : ""));
