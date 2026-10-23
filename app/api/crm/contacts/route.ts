@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { crmAccountsTenantId, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
+import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { isContactCreateParseError, parseContactCreate } from "../../../lib/crm/contactCreate";
 import {
   ContactHygieneWriteError,
@@ -51,15 +51,9 @@ export async function POST(request: Request) {
     if (isContactCreateParseError(parsed)) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
-    let tenantId = "";
-    try {
-      tenantId = await crmAccountsTenantId();
-    } catch {
-      tenantId = "";
-    }
     const data = await createCrmContact({
       write: parsed,
-      tenantId: tenantId,
+      tenantId: gated.tenantId,
       actorId: gated.userId,
       actorLabel: gated.username,
     });

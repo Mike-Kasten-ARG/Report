@@ -7,6 +7,7 @@ import {
   polishPlace,
   polishStatus,
 } from "../format/quality";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,18 +51,59 @@ export function isCrmTenantUuid(value: unknown): boolean {
 /**
  * Resolve the nte_customer tenant_id to query.
  * Session UUID wins. YB company tag maps to the locked YB tenant.
- * v1 falls back to YB when master has not selected a tenant.
+ * Empty or unknown ids deny — never fall back to YB.
  */
 export function resolveCrmTenantId(opts?: {
   tenantId?: string | null;
   tenantCompanyTag?: string | null;
-}): string {
+}): string | null {
   const tenantId = textField(opts && opts.tenantId);
   if (isCrmTenantUuid(tenantId)) return tenantId;
   const tag = textField(opts && opts.tenantCompanyTag).toLowerCase();
   if (tag === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
   if (tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
-  return CRM_YB_TENANT_ID;
+  return null;
+}
+
+/**
+ * Combined "All my tenants" (null companyTag) is scoped to session tenantTags.
+ * Empty tags deny (`= ANY(tenantTags)` with an empty array). More than one
+ * resolved CRM tenant fail-closes — never fall back to YB.
+ */
+export function resolveCrmPredictTenants(opts?: {
+  companyTag?: string | null;
+  tenantId?: string | null;
+  tenantTags?: string[] | null;
+  tenantIds?: string[] | null;
+}): { ok: true; tenantId: string; tenantTags: string[] } | { ok: false; error: string } {
+  const companyTag = textField(opts && opts.companyTag);
+  if (companyTag) {
+    const tenantId = resolveCrmTenantId({
+      tenantId: opts && opts.tenantId,
+      tenantCompanyTag: companyTag,
+    });
+    if (!tenantId) return { ok: false, error: "Select a tenant" };
+    return { ok: true, tenantId: tenantId, tenantTags: [companyTag] };
+  }
+  const rawTags = (opts && opts.tenantTags) || [];
+  const rawIds = (opts && opts.tenantIds) || [];
+  const tenantTags: string[] = [];
+  for (let i = 0; i < rawTags.length; i++) {
+    const tag = textField(rawTags[i]);
+    if (tag && tenantTags.indexOf(tag) < 0) tenantTags.push(tag);
+  }
+  if (!tenantTags.length) return { ok: false, error: PICK_ONE_TENANT };
+  const resolved: string[] = [];
+  const n = Math.max(rawTags.length, rawIds.length);
+  for (let i = 0; i < n; i++) {
+    const tenantId = resolveCrmTenantId({
+      tenantId: rawIds[i],
+      tenantCompanyTag: rawTags[i],
+    });
+    if (tenantId && resolved.indexOf(tenantId) < 0) resolved.push(tenantId);
+  }
+  if (resolved.length !== 1) return { ok: false, error: PICK_ONE_TENANT };
+  return { ok: true, tenantId: resolved[0], tenantTags: tenantTags };
 }
 
 /** Values that may appear in nte_customer.tenant_id for the resolved tenant. */

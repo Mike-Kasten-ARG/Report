@@ -73,6 +73,8 @@ export type PredictContext = {
   request: Request;
   companyTag: string | null;
   tenantId?: string | null;
+  tenantTags?: string[] | null;
+  tenantIds?: string[] | null;
   year: string;
   month: string;
   salesman: string;

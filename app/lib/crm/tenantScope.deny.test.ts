@@ -1,0 +1,143 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { resolveCrmPredictTenants, resolveCrmTenantId } from "./accountsModel";
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
+import { crmAskPredictScope, crmAskRequireTenant } from "./askTools";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
+
+function read(rel: string) {
+  return readFileSync(join(process.cwd(), rel), "utf8");
+}
+
+const SUP_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const YB_SESSION = {
+  tenantId: CRM_YB_TENANT_ID,
+  tenantCompanyTag: "YB",
+};
+
+test("resolveCrmTenantId no longer falls back to the YB tenant", function () {
+  assert.equal(resolveCrmTenantId(), null);
+  assert.equal(resolveCrmTenantId({}), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "   " }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "not-a-uuid" }), null);
+  assert.equal(resolveCrmTenantId({ tenantCompanyTag: "sup" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "cpg", tenantCompanyTag: "cpg" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: CRM_YB_TENANT_ID }), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId({ tenantCompanyTag: CRM_YB_COMPANY_TAG }), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId(YB_SESSION), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId({ tenantId: SUP_ID, tenantCompanyTag: "sup" }), SUP_ID);
+  const model = read("app/lib/crm/accountsModel.ts");
+  assert.match(model, /if \(tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG\) return CRM_YB_TENANT_ID;\s*return null;/);
+});
+
+test("CRM API auth denies an empty or invalid tenant instead of defaulting to YB", function () {
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  assert.match(auth, /resolveCrmTenantId/);
+  assert.match(auth, /TenantAuthError/);
+  assert.match(auth, /Select a tenant/);
+  assert.match(auth, /status: 403/);
+  assert.doesNotMatch(auth, /CRM_YB_TENANT_ID/);
+  const activity = read("app/lib/crm/activityAuth.ts");
+  assert.match(activity, /if \(!tenantId\)/);
+  assert.match(activity, /Select a tenant/);
+});
+
+test("opportunity variance uses requireApiSessionTenant and never falls back to YB", function () {
+  const src = read("app/api/crm/opportunities/variance/route.ts");
+  assert.match(src, /requireApiSessionTenant/);
+  assert.match(src, /requireCrmAccountsApi/);
+  assert.match(src, /Select a tenant/);
+  assert.doesNotMatch(src, /companyTagFromSession/);
+  assert.doesNotMatch(src, /CRM_YB_COMPANY_TAG/);
+  assert.doesNotMatch(src, /from ["'].*auth["']/);
+});
+
+test("CRM Ask tools deny when no tenant resolves", function () {
+  const missing = crmAskRequireTenant({
+    companyTag: null,
+    tenantId: "",
+    scope: { role: "master", salesmanKeys: null, customerNums: null },
+    crmProductAllowed: true,
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.ok === false && missing.error, "Select a tenant");
+
+  const yb = crmAskRequireTenant({
+    companyTag: "yb",
+    tenantId: "t1",
+    scope: { role: "master", salesmanKeys: null, customerNums: null },
+    crmProductAllowed: true,
+  });
+  assert.equal(yb.ok, true);
+  assert.equal(yb.ok && yb.tenantId, CRM_YB_TENANT_ID);
+});
+
+test("get_crm_predictions is scoped in combined mode and empty tags deny", function () {
+  const empty = resolveCrmPredictTenants({ companyTag: null, tenantTags: [], tenantIds: [] });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.ok === false && empty.error, PICK_ONE_TENANT);
+
+  const missing = resolveCrmPredictTenants({ companyTag: null });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.ok === false && missing.error, PICK_ONE_TENANT);
+
+  const combinedMany = resolveCrmPredictTenants({
+    companyTag: null,
+    tenantTags: ["yb", "sup"],
+    tenantIds: [CRM_YB_TENANT_ID, SUP_ID],
+  });
+  assert.equal(combinedMany.ok, false);
+  assert.equal(combinedMany.ok === false && combinedMany.error, PICK_ONE_TENANT);
+
+  const combinedYb = resolveCrmPredictTenants({
+    companyTag: null,
+    tenantTags: ["yb"],
+    tenantIds: [CRM_YB_TENANT_ID],
+  });
+  assert.equal(combinedYb.ok, true);
+  assert.equal(combinedYb.ok && combinedYb.tenantId, CRM_YB_TENANT_ID);
+  assert.deepEqual(combinedYb.ok && combinedYb.tenantTags, ["yb"]);
+
+  const combinedSup = resolveCrmPredictTenants({
+    companyTag: null,
+    tenantTags: ["sup"],
+    tenantIds: [SUP_ID],
+  });
+  assert.equal(combinedSup.ok, true);
+  assert.equal(combinedSup.ok && combinedSup.tenantId, SUP_ID);
+  assert.notEqual(combinedSup.ok && combinedSup.tenantId, CRM_YB_TENANT_ID);
+
+  const askEmpty = crmAskPredictScope({
+    companyTag: null,
+    tenantId: CRM_YB_TENANT_ID,
+    tenantScope: {
+      mode: "combined",
+      tenants: [],
+      tenantIds: [],
+      tenantTags: [],
+      salesmanByTenant: {},
+      demo: false,
+      cacheKey: "empty",
+      primary: { id: "", tag: "", name: "" },
+    },
+    scope: { role: "master", salesmanKeys: null, customerNums: null },
+    crmProductAllowed: true,
+  });
+  assert.equal(askEmpty.ok, false);
+  assert.equal(askEmpty.ok === false && askEmpty.error, PICK_ONE_TENANT);
+
+  const tools = read("app/lib/crm/askTools.ts");
+  assert.match(tools, /crmAskPredictScope/);
+  assert.match(tools, /tenantTags: predictScope\.tenantTags/);
+  assert.doesNotMatch(tools, /companyTag:\s*ctx\.companyTag,\s*tenantId:\s*gated\.tenantId/);
+});
+
+test("tsx is pinned to 4.19.2 so test module mocks keep working", function () {
+  const pkg = JSON.parse(read("package.json"));
+  assert.equal(pkg.devDependencies.tsx, "4.19.2");
+  const pin = read("scripts/run-tests.mjs");
+  assert.match(pin, /export const TSX_PIN = "tsx@4.19.2"/);
+});

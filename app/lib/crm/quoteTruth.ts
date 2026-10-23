@@ -157,7 +157,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
 }
 
 function tenantIn(columnSql: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -224,12 +224,12 @@ function convertedJoin(matchers: string[], params: unknown[]): string {
   );
 }
 
-function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
+export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
   if (!cust) return "";
   const joinKey = cust.informCustomerId || cust.accountNumber;
   if (!joinKey) return "";
-  const tenant =
-    cust.tenantId && matchers.length ? " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+  if (!matchers.length || !cust.tenantId) throw new Error("Select a tenant");
+  const tenant = " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params);
   // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
   // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
   return (
