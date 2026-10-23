@@ -59,6 +59,7 @@ type OpportunityColumns = {
   createdAt: string | null;
   updatedAt: string | null;
   wonAt: string | null;
+  actualCloseDate: string | null;
   available: string[];
 };
 
@@ -97,6 +98,7 @@ const OPP_STAGE = ["stage", "pipeline_stage", "opp_stage", "status"];
 const OPP_AMOUNT = ["amount", "value", "expected_amount", "est_amount", "total", "expected_value"];
 const OPP_CLOSE = ["expected_close_date", "close_date", "close_dt", "expected_close", "target_close_date"];
 const OPP_WON_AT = ["won_at", "won_date", "actual_close_date", "actual_close", "closed_at", "closed_won_date"];
+const OPP_ACTUAL_CLOSE = ["actual_close_date", "actual_close"];
 const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
 const OPP_CREATED_BY = ["created_by", "createdby", "actor_label", "actor"];
@@ -224,6 +226,7 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     createdAt: pickColumn(available, OPP_CREATED),
     updatedAt: pickColumn(available, OPP_UPDATED),
     wonAt: pickColumn(available, OPP_WON_AT),
+    actualCloseDate: pickColumn(available, OPP_ACTUAL_CLOSE),
     available: Array.from(available),
   };
   return cachedOppCols;
@@ -419,6 +422,7 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
     wonAt: parseDateField(row.won_at),
+    actualCloseDate: parseDateField(row.actual_close_date),
   };
 }
 
@@ -464,6 +468,7 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
     sqlOrNull(cols.createdAt, "o", "created_at"),
     sqlOrNull(cols.updatedAt, "o", "updated_at"),
     sqlOrNull(cols.wonAt, "o", "won_at"),
+    sqlOrNull(cols.actualCloseDate, "o", "actual_close_date"),
   ];
   if (cust && cols.nteCustomerId) {
     parts.push("c." + ident(cust.name) + "::text AS account_name");

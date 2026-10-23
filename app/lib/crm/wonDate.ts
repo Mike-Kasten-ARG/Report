@@ -1,9 +1,9 @@
 /**
  * Win date for won-by-month / won-this-month KPIs.
  * Latest opportunity.won audit event, bucketed by calendar day in
- * America/New_York. That event wins over any won_at / closed_at /
- * actual_close_date column on the row. Falls back to expected close
- * (closeDate) only when no win event exists.
+ * America/New_York. That event wins over actual_close_date and expected
+ * close. Fallback: actual_close_date when set, otherwise expected close
+ * (closeDate).
  */
 
 import { crmNyDateKey } from "./activitiesMvpModel";
@@ -11,12 +11,13 @@ import { CRM_AUDIT_EVENT_TYPES, parseCrmAuditEventType } from "./auditModel";
 import { parseDateField, textField } from "./opportunityModel";
 
 export const OPPORTUNITY_WON_DATE_FALLBACK =
-  "When no opportunity.won audit event exists, monthly wins fall back to expected close (closeDate).";
+  "When no opportunity.won audit event exists, monthly wins fall back to actual_close_date if set, otherwise expected close (closeDate).";
 
 export type OpportunityWinDateInput = {
   id?: string;
   stage?: string | null;
   wonAt?: string | null;
+  actualCloseDate?: string | null;
   closeDate?: string | null;
 };
 
@@ -30,6 +31,12 @@ export function crmWonNyMonth(value: unknown): string {
   return day.length >= 7 ? day.slice(0, 7) : "";
 }
 
+function fallbackWonOn(opp: OpportunityWinDateInput): string {
+  const actual = crmWonNyDate(opp.actualCloseDate || "") || parseDateField(opp.actualCloseDate || "");
+  if (actual) return actual;
+  return crmWonNyDate(opp.closeDate || "") || parseDateField(opp.closeDate || "");
+}
+
 export function opportunityWonOn(
   opp: OpportunityWinDateInput,
   wonAtById?: Record<string, string> | null
@@ -37,11 +44,11 @@ export function opportunityWonOn(
   if (wonAtById) {
     const fromMap = opp.id ? wonAtById[opp.id] : "";
     if (fromMap) return crmWonNyDate(fromMap);
-    return crmWonNyDate(opp.closeDate || "") || parseDateField(opp.closeDate || "");
+    return fallbackWonOn(opp);
   }
   const attached = crmWonNyDate(opp.wonAt || "");
   if (attached) return attached;
-  return crmWonNyDate(opp.closeDate || "") || parseDateField(opp.closeDate || "");
+  return fallbackWonOn(opp);
 }
 
 export function opportunityWonMonth(
@@ -80,7 +87,7 @@ export function wonAtByOpportunityId(
   return out;
 }
 
-/** Overwrite any stale won_at/closed_at/actual_close_date with the latest event, or clear it. */
+/** Attach the latest event as wonAt. Leave actualCloseDate on the row for the no-event fallback. */
 export function applyOpportunityWonAt<T extends { id: string; wonAt?: string }>(
   opportunities: T[],
   wonAtById: Record<string, string>

@@ -51,6 +51,8 @@ export type CrmOpportunity = {
   updatedAt: string;
   /** Actual win date from opportunity.won audit or a probed won/closed column. */
   wonAt?: string;
+  /** Probed actual_close_date. Used only when no opportunity.won event exists. */
+  actualCloseDate?: string;
 };
 
 export type CrmQuoteDollars = {

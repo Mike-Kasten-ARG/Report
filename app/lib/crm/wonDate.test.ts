@@ -40,6 +40,7 @@ function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "sta
     createdAt: "2026-08-01",
     updatedAt: "2026-09-22",
     wonAt: "",
+    actualCloseDate: "",
     ...partial,
   } as CrmOpportunity;
 }
@@ -154,6 +155,81 @@ test("without a win event, monthly wins fall back to expected close", function (
   const dash = buildOpenOpportunitiesDash([noAudit], OCTOBER);
   assert.equal(dash.wonMtd.count, 1);
   assert.equal(dash.wonMtd.amount, 42000);
+});
+
+test("no event, with actual_close_date set: buckets by actual_close_date", function () {
+  const actual = opp({
+    id: "actual-close",
+    stage: "Won",
+    name: "Actual close",
+    wonAt: "",
+    actualCloseDate: "2026-09-05",
+    closeDate: "2026-10-18",
+  });
+  assert.equal(opportunityWonOn(actual), "2026-09-05");
+  assert.equal(opportunityWonMonth(actual), "2026-09");
+  assert.equal(opportunityWonOn(actual, {}), "2026-09-05");
+  const dash = buildOpenOpportunitiesDash([actual], new Date("2026-09-30T16:00:00.000Z"));
+  assert.equal(dash.wonMtd.count, 1);
+  assert.equal(dash.wonMtd.amount, 42000);
+  const oct = buildOpenOpportunitiesDash([actual], OCTOBER);
+  assert.equal(oct.wonMtd.count, 0);
+});
+
+test("no event and no actual_close_date: buckets by closeDate", function () {
+  const expected = opp({
+    id: "expected-close",
+    stage: "Won",
+    name: "Expected close",
+    wonAt: "",
+    actualCloseDate: "",
+    closeDate: "2026-10-18",
+  });
+  assert.equal(opportunityWonOn(expected), "2026-10-18");
+  assert.equal(opportunityWonMonth(expected), "2026-10");
+  assert.equal(opportunityWonOn(expected, {}), "2026-10-18");
+});
+
+test("an event present beats actual_close_date", function () {
+  const row = opp({
+    id: "event-beats-actual",
+    stage: "Won",
+    name: "Event wins",
+    wonAt: "2026-09-22",
+    actualCloseDate: "2026-08-01",
+    closeDate: "2026-10-18",
+  });
+  assert.equal(opportunityWonOn(row), "2026-09-22");
+  assert.equal(opportunityWonMonth(row), "2026-09");
+  assert.equal(opportunityWonOn(row, { "event-beats-actual": "2026-09-22" }), "2026-09-22");
+  const attached = applyOpportunityWonAt([row], { "event-beats-actual": "2026-09-22" })[0];
+  assert.equal(attached.wonAt, "2026-09-22");
+  assert.equal(attached.actualCloseDate, "2026-08-01");
+  assert.equal(opportunityWonMonth(attached), "2026-09");
+});
+
+/** Mutant: skip actual_close_date and jump to expected close. */
+function opportunityWonOnMutantSkipActualClose(row: {
+  wonAt?: string | null;
+  actualCloseDate?: string | null;
+  closeDate?: string | null;
+}): string {
+  if (row.wonAt) return String(row.wonAt).slice(0, 10);
+  return String(row.closeDate || "").slice(0, 10);
+}
+
+test("mutant: skipping actual_close_date puts a Sep actual close in October", function () {
+  const row = opp({
+    id: "skip-actual",
+    stage: "Won",
+    name: "Skip actual",
+    wonAt: "",
+    actualCloseDate: "2026-09-05",
+    closeDate: "2026-10-18",
+  });
+  assert.equal(opportunityWonOnMutantSkipActualClose(row).slice(0, 7), "2026-10");
+  assert.equal(opportunityWonMonth(row), "2026-09");
+  assert.notEqual(opportunityWonOnMutantSkipActualClose(row).slice(0, 7), opportunityWonMonth(row));
 });
 
 test("every won-by-month call site uses opportunityWonMonth from wonDate", function () {
