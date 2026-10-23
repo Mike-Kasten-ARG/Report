@@ -478,6 +478,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     };
   }
 
+  // Deterministic CRM pipeline answers run before the OpenAI key check so
+  // "What is my open pipeline?" still returns Manager Dashboard figures
+  // when no key / AI Gateway is configured.
   if (crmSurface && isAskCrmPipelineQuestion(question)) {
     const rawDash = await runAskTool("get_crm_open_opps_dash", ctx, {});
     if (isAskToolAuthDenied(rawDash)) {

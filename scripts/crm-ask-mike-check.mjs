@@ -187,6 +187,7 @@ check(
   /isAskCrmPipelineQuestion/.test(askRun) &&
     /get_crm_open_opps_dash/.test(askRun) &&
     /crmScope:\s*crmScope/.test(askRun) &&
+    /before the OpenAI key check/.test(askRun) &&
     /isAskCrmPipelineQuestion/.test(read("app/lib/ask/salesAnswer.ts")) &&
     /weightedPipeline:\s*true/.test(read("app/lib/ask/salesAnswer.ts")) &&
     /renderAskCrmPipeline/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&

@@ -21,6 +21,8 @@ import {
   answerUsesOnlyToolGrounding,
   answerUsesOnlyToolMoney,
   applyAskSalesFinalAnswer,
+  toolMoneyValues,
+  toolNameValues,
   askNamedRepMissingMessage,
   askSalesHrefRange,
   guardAskSalesAnswer,
@@ -371,6 +373,59 @@ test("get_sales cache key includes the tenant set", function () {
   assert.match(body, /ask-sales-book/);
   assert.doesNotMatch(body, /LIMIT 20/);
   assert.doesNotMatch(body, /\/api\/sales/);
+});
+
+const UNLISTED_WRAPPER_PAYLOAD = {
+  data: { rows: [{ revenue: 100, name: "Pat Lee" }] },
+  comparison: { otherTenant: { revenue: 98765.43, name: "Mark Fields" } },
+  deniedScope: { total: 55555, owner: "Other Owner" },
+  meta: { id: 4242, count: 17, pct: 12.5, custNum: 31337 },
+};
+
+test("#430 harvest rejects money under unlisted wrappers like comparison.otherTenant", function () {
+  const money = toolMoneyValues([UNLISTED_WRAPPER_PAYLOAD]);
+  assert.deepEqual(money, [100]);
+  const quoting = applyAskSalesFinalAnswer(
+    "sales today",
+    "Revenue is $98,765.43 plus $55,555.00 outside the book.",
+    null,
+    [UNLISTED_WRAPPER_PAYLOAD]
+  );
+  assert.equal(quoting, "I do not have a complete answer from the dashboards.");
+  assert.doesNotMatch(quoting, /98,765/);
+  assert.doesNotMatch(quoting, /55,555/);
+});
+
+test("#430 harvest rejects names under unlisted wrappers like deniedScope", function () {
+  const names = toolNameValues([UNLISTED_WRAPPER_PAYLOAD]);
+  assert.equal(
+    names.some(function (name) {
+      return /pat lee/i.test(name);
+    }),
+    true
+  );
+  assert.equal(
+    names.some(function (name) {
+      return /mark fields/i.test(name);
+    }),
+    false
+  );
+  assert.equal(
+    names.some(function (name) {
+      return /other owner/i.test(name);
+    }),
+    false
+  );
+  const quoting = applyAskSalesFinalAnswer(
+    "sales today",
+    "Mark Fields has $100.00 in the other tenant.",
+    null,
+    [UNLISTED_WRAPPER_PAYLOAD],
+    undefined,
+    { leak: { names: ["Mark Fields"], amounts: [98765.43] } }
+  );
+  assert.equal(quoting, "I do not have a complete answer from the dashboards.");
+  assert.doesNotMatch(quoting, /Mark Fields/);
 });
 
 test("verbatim guard catches unformatted numbers, compact millions, and foreign names", function () {

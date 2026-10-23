@@ -7,6 +7,7 @@ import {
   compactAccountsForAsk,
   compactAuditForAsk,
   compactContactsForAsk,
+  ASK_OPEN_DEALS_CAP,
   compactOpenOppsDashForAsk,
   compactOpportunitiesForAsk,
   compactProspectsForAsk,
@@ -247,6 +248,18 @@ test("compact opportunity / quote / dash / audit payloads", function () {
   assert.equal(dash.deals.length, 1);
   assert.equal(dash.deals[0].name, "Deal");
   assert.equal(dash.deals[0].amount, 400);
+
+  const many: Array<{ id: string; name: string; stage: string; amount: number }> = [];
+  for (let i = 0; i < ASK_OPEN_DEALS_CAP + 16; i++) {
+    many.push({ id: "o" + String(i), name: "Deal " + String(i), stage: "Lead", amount: 1 });
+  }
+  const capped = compactOpenOppsDashForAsk({
+    totalOpen: { count: many.length, amount: many.length },
+    openOpportunities: many,
+  });
+  assert.equal(capped.deals.length, ASK_OPEN_DEALS_CAP);
+  assert.ok(capped.deals.length < many.length);
+  assert.ok(capped.topOpen.length <= 8);
 
   const audit = compactAuditForAsk(
     [{ eventType: "opportunity.won", summary: "Won Deal", actorLabel: "Pat", createdAt: "2026-09-17T12:00:00Z", entityHref: "/crm/opportunities/o1" }],

@@ -580,6 +580,10 @@ export function compactQuotesForAsk(
   return { count: list.length, amount: amount, expiringSoon: expiringSoon, top: top };
 }
 
+/** Compact Ask payload — not the full 400-row tool load. */
+export const ASK_OPEN_DEALS_CAP = 24;
+const ASK_TOP_OPEN_CAP = 8;
+
 export function compactOpenOppsDashForAsk(dash: {
   asOf?: string;
   month?: string;
@@ -710,7 +714,7 @@ export function compactOpenOppsDashForAsk(dash: {
       href: crmOpportunityHref(id),
     });
   }
-  const topOpen = deals.slice(0, 8).map(function (row) {
+  const topOpen = deals.slice(0, ASK_TOP_OPEN_CAP).map(function (row) {
     return {
       id: row.id,
       name: row.name,
@@ -756,7 +760,7 @@ export function compactOpenOppsDashForAsk(dash: {
     aging: aging,
     byOwner: owners,
     topOpen: topOpen,
-    deals: deals,
+    deals: deals.slice(0, ASK_OPEN_DEALS_CAP),
   };
 }
 

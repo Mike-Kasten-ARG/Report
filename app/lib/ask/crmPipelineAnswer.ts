@@ -10,7 +10,7 @@ import {
   crmScopeSeesAll,
   type CrmBookScope,
 } from "../auth/crmAcl";
-import { compactOpenOppsDashForAsk } from "../crm/askMike";
+import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk } from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney, parseOpportunityStage } from "../crm/opportunityModel";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "../crm/opportunityRoutes";
@@ -79,15 +79,16 @@ export function isAskCrmPipelineQuestion(question: string) {
   }
   if (/\bpipeline\b/.test(q) && /\b(open|weighted|deals?|opportunit|forecast|dash)\b/.test(q)) return true;
   if (/open \$|open dollars/.test(q) && /\b(pipeline|opportunit|weighted|deals?)\b/.test(q)) return true;
+  if (/^(which|what|show|list)\b/.test(q) && /\b(deals?|opps?|opportunit|pipeline|weighted)\b/.test(q)) {
+    return true;
+  }
   if (
-    /^(which|what|show|list|break(?:\s*(?:it|that|this)?\s*down)?)\b/.test(q) &&
+    /\bbreak(?:\s*(?:it|that|this)?\s*down)\b/.test(q) &&
     /\b(deals?|opps?|opportunit|pipeline|weighted)\b/.test(q)
   ) {
     return true;
   }
-  if (/\b(those deals|those opps|the deals|the weighted|break(?:\s*(?:it|that|this)?\s*down))\b/.test(q)) {
-    return true;
-  }
+  if (/\b(those deals|those opps|the weighted pipeline)\b/.test(q)) return true;
   return false;
 }
 
@@ -315,7 +316,7 @@ export function renderAskCrmPipeline(book: AskCrmPipelineBook) {
     const deals = book.deals.slice().sort(function (a, b) {
       if (b.amount !== a.amount) return b.amount - a.amount;
       return a.name.localeCompare(b.name);
-    });
+    }).slice(0, ASK_OPEN_DEALS_CAP);
     lines.push("Open deals:");
     for (let i = 0; i < deals.length; i++) {
       const deal = deals[i];

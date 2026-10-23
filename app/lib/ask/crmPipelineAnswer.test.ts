@@ -128,8 +128,8 @@ test("pipeline detector covers open / weighted / follow-ups and leaves BI questi
     "weighted pipeline",
     "which deals are in the pipeline?",
     "show me the open deals",
-    "break that down",
-    "the weighted",
+    "break down the open deals",
+    "the weighted pipeline",
   ];
   for (let i = 0; i < hits.length; i++) {
     assert.equal(isAskCrmPipelineQuestion(hits[i]), true, hits[i]);
@@ -140,6 +140,10 @@ test("pipeline detector covers open / weighted / follow-ups and leaves BI questi
     "What is fill rate and the backorder picture?",
     "sales today",
     "How is follow-up compliance on coaching?",
+    "break that down",
+    "the deals",
+    "the weighted",
+    "which quotes expire?",
   ];
   for (let i = 0; i < misses.length; i++) {
     assert.equal(isAskCrmPipelineQuestion(misses[i]), false, misses[i]);
@@ -158,6 +162,8 @@ test("Ask Mike open/weighted figures match Manager Dashboard math for the same b
   const harvested = toolMoneyValues([compact]);
   assert.equal(harvested.indexOf(OPEN) >= 0, true, "open $ must be harvestable for #430");
   assert.equal(harvested.indexOf(WEIGHTED) >= 0, true, "weighted $ must be harvestable for #430");
+  assert.equal(harvested.indexOf(18500) >= 0, true, "Lead stage $ via openByStage");
+  assert.equal(harvested.indexOf(227900) >= 0, true, "Quote stage $ via openByStage");
 
   const answer = renderAskCrmPipelineFromPayloads([compact]);
   assert.ok(answer);
@@ -224,7 +230,7 @@ test("follow-up pipeline questions reuse the dash book, not chat history", funct
     buildOpenOpportunitiesDash(dashboardBookOpps(), new Date("2026-10-23T16:00:00.000Z"))
   );
   const extra = otherTenantLeak();
-  const followUps = ["which deals are in the pipeline?", "show me the open deals", "break that down"];
+  const followUps = ["which deals are in the pipeline?", "show me the open deals", "break down the open deals"];
   for (let i = 0; i < followUps.length; i++) {
     const answer = applyAskSalesFinalAnswer(followUps[i], "Mark Fields still has 2,146,770.07", null, [dash], undefined, extra);
     assert.match(answer, /\$246,400/, followUps[i]);
@@ -266,7 +272,36 @@ test("run.ts answers CRM pipeline from the dash tool without a model rewrite", f
   assert.match(src, /get_crm_open_opps_dash/);
   assert.match(src, /crmScope:\s*crmScope/);
   assert.match(src, /finishAskResult/);
+  assert.match(src, /before the OpenAI key check/);
+  const pipelineIdx = src.indexOf("crmSurface && isAskCrmPipelineQuestion");
+  const keyIdx = src.indexOf("if (!apiKey)");
+  assert.ok(pipelineIdx >= 0 && keyIdx >= 0 && pipelineIdx < keyIdx);
   const sales = readFileSync("app/lib/ask/salesAnswer.ts", "utf8");
   assert.match(sales, /weightedPipeline:\s*true/);
   assert.match(sales, /isAskCrmPipelineQuestion/);
+  assert.match(sales, /NEST_KEYS\[key\] \|\| Array\.isArray/);
+  assert.match(sales, /key === "openByStage"/);
+  assert.doesNotMatch(
+    sales,
+    /if \(row\[key\] != null && typeof row\[key\] === "object"\) collectMoneyValues/
+  );
+});
+
+test("salesperson scope drops deals with no owner or customer instead of leaking them", function () {
+  const now = new Date("2026-10-23T16:00:00.000Z");
+  const orphan = opp({
+    id: "orphan",
+    name: "Orphan Deal",
+    stage: "Quote",
+    amount: 50000,
+    owner: "",
+    nteCustomerId: "",
+  });
+  const compact = compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(dashboardBookOpps().concat([orphan]), now));
+  const answer = renderAskCrmPipelineFromPayloads([compact], { scope: salespersonScope() });
+  assert.ok(answer);
+  assert.match(answer, /\$246,400/);
+  assert.match(answer, /\$163,230/);
+  assert.doesNotMatch(answer, /Orphan Deal/);
+  assert.doesNotMatch(answer, /\$50,000/);
 });

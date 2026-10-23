@@ -744,6 +744,14 @@ const CHROME_NAMES: Record<string, true> = {
   "manager dashboard": true,
 };
 
+/** Stage mix is a dynamic-key map (Lead / Quote / …). Descend only those children. */
+function eachOpenByStageChild(value: unknown, visit: (child: unknown) => void) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return;
+  const stages = value as Record<string, unknown>;
+  const keys = Object.keys(stages);
+  for (let i = 0; i < keys.length; i++) visit(stages[keys[i]]);
+}
+
 function collectMoneyValues(value: unknown, out: number[], depth: number) {
   if (value == null || depth > 8) return;
   if (Array.isArray(value)) {
@@ -756,7 +764,14 @@ function collectMoneyValues(value: unknown, out: number[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (MONEY_KEYS[key] || (NEST_KEYS[key] && typeof row[key] === "number")) pushMoney(out, row[key]);
-    if (row[key] != null && typeof row[key] === "object") collectMoneyValues(row[key], out, depth + 1);
+    if (NEST_KEYS[key] || Array.isArray(row[key])) {
+      collectMoneyValues(row[key], out, depth + 1);
+      if (key === "openByStage") {
+        eachOpenByStageChild(row[key], function (child) {
+          collectMoneyValues(child, out, depth + 2);
+        });
+      }
+    }
   }
 }
 
@@ -782,7 +797,14 @@ function collectNameValues(value: unknown, out: string[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (NAME_KEYS[key]) pushName(out, row[key]);
-    else if (row[key] != null && typeof row[key] === "object") collectNameValues(row[key], out, depth + 1);
+    else if (NEST_KEYS[key] || Array.isArray(row[key])) {
+      collectNameValues(row[key], out, depth + 1);
+      if (key === "openByStage") {
+        eachOpenByStageChild(row[key], function (child) {
+          collectNameValues(child, out, depth + 2);
+        });
+      }
+    }
   }
 }
 
