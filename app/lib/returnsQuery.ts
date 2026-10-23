@@ -35,7 +35,7 @@ export function parseReturnsQuery(request: Request, scope?: SalesmanScope | null
     vsLabel: ytd.vsLabel,
     compareYear: ytd.compareYear,
     customer: emptyToNull(searchParams.get("customer") || searchParams.get("cust")),
-    product: emptyToNull(searchParams.get("product")),
+    product: base.product,
     q: emptyToNull(searchParams.get("q")),
     sort: emptyToNull(searchParams.get("sort")),
     page: Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 0,

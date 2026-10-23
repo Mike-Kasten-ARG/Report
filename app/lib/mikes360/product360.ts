@@ -1,5 +1,11 @@
 import { dashHref } from "../dashHref";
-import { product360SalesDrillHref } from "./productDrillHref";
+import {
+  product360InventoryHref,
+  product360MarginHref,
+  product360OrdersHref,
+  product360ReturnsHref,
+  product360SalesDrillHref,
+} from "./productDrillHref";
 import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
@@ -440,16 +446,17 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const vendor = text(t.vendor) || "Unknown";
   const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
 
+  const hrefSku = displayProduct || product;
   const hrefs = {
-    invoices: product360SalesDrillHref(filters, product, ytdStart, ytdEnd),
-    lytdInvoices: product360SalesDrillHref(filters, product, lytdStart, lytdEnd),
+    invoices: product360SalesDrillHref(filters, hrefSku, ytdStart, ytdEnd),
+    lytdInvoices: product360SalesDrillHref(filters, hrefSku, lytdStart, lytdEnd),
     topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
-    margin: dashHref("/invoice-dash/margin", filters, { from: ytdStart, to: ytdEnd }),
-    inventory: dashHref("/inventory-dash/overview", filters, { prod: product }),
-    gmroi: dashHref("/inventory-dash/gmroi", filters, { prod: product }),
-    shorts: dashHref("/inventory-dash/shorts", filters, { prod: product }),
-    returns: dashHref("/returns-dash/products", filters, { product: product }),
-    orders: dashHref("/open-order-dash/orders", filters, {}),
+    margin: product360MarginHref(filters, hrefSku, ytdStart, ytdEnd),
+    inventory: product360InventoryHref(filters, hrefSku, "/inventory-dash/overview"),
+    gmroi: product360InventoryHref(filters, hrefSku, "/inventory-dash/gmroi"),
+    shorts: product360InventoryHref(filters, hrefSku, "/inventory-dash/shorts"),
+    returns: product360ReturnsHref(filters, hrefSku),
+    orders: product360OrdersHref(filters, hrefSku),
     vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
   };
 

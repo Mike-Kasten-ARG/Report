@@ -23,6 +23,7 @@ import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import ProductFilterChip from "../../components/ProductFilterChip";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -180,7 +181,10 @@ export default function InvoiceMargin() {
   if (error)
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
+        <div className="flex flex-wrap items-center gap-3 mb-6">
+          <h1 className="text-2xl font-bold text-white">Margin Report</h1>
+          <ProductFilterChip />
+        </div>
         <UiError error={error} />
       </div>
     );
@@ -223,7 +227,10 @@ export default function InvoiceMargin() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <h1 className="text-2xl font-bold text-white">Margin Report</h1>
+        <ProductFilterChip />
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Sales $ YTD" value={compactMoney(data?.salesYtd)} exactValue={exactMoney(data?.salesYtd)} drilldown={{ metric: "totalRevenue" }} />

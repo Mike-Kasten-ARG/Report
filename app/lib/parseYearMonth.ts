@@ -1,5 +1,6 @@
 import { parseDimensionFilters } from "./dimensionFilters";
 import { applySalesmanScope, parseSalesmanParam, type SalesmanScope } from "./auth/salesmanFilter";
+import { parseProductFilter } from "./productFilter";
 import { capIsoToNyToday, explicitDateRange, nyCalendarIso, yoyYearWindow } from "./years";
 
 export function parseYearMonth(request: Request, now = new Date(), scope?: SalesmanScope | null) {
@@ -41,6 +42,7 @@ export function parseYearMonth(request: Request, now = new Date(), scope?: Sales
   const dims = parseDimensionFilters(searchParams);
   const productLines = dims.productLines;
   const priceGroups = dims.priceGroups;
+  const sku = parseProductFilter(searchParams);
 
   return {
     startDate,
@@ -54,5 +56,7 @@ export function parseYearMonth(request: Request, now = new Date(), scope?: Sales
     priceGroups: priceGroups,
     productLine: productLines.length ? productLines.join(",") : null,
     priceGroup: priceGroups.length ? priceGroups.join(",") : null,
+    product: sku.product,
+    productTenant: sku.productTenant,
   };
 }

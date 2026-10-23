@@ -18,6 +18,8 @@ export function parseOpenOrderQuery(request: Request, scope?: SalesmanScope | nu
   const shpviaParts = splitTenantQualifiedFilter(
     emptyToNull(searchParams.get("shpvia") || searchParams.get("shipvia"))
   );
+  const product = base.product;
+  const productTenant = base.productTenant || "";
   return {
     startDate: yearInUrl ? base.startDate : null,
     endDate: yearInUrl ? base.endDate : null,
@@ -34,6 +36,8 @@ export function parseOpenOrderQuery(request: Request, scope?: SalesmanScope | nu
     customerTenant: customerParts.tenant,
     shpvia: shpviaParts.value,
     shpviaTenant: shpviaParts.tenant,
+    product: product,
+    productTenant: productTenant,
     age: emptyToNull(searchParams.get("age")),
     status: emptyToNull(searchParams.get("status")),
     expireDays: emptyToNull(searchParams.get("expireDays")),

@@ -36,6 +36,7 @@ import {
 } from "../lib/auth/tenantFilter";
 import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { clearAllDashCache } from "../lib/format/dashCache";
+import { parseProductFilter, sidebarTenantFromSearch } from "../lib/productFilter";
 import { applyTenantToSearchParams } from "../lib/tenantScopeConstants";
 import { sidebarYears } from "../lib/years";
 import {
@@ -120,7 +121,9 @@ export default function Sidebar() {
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
   const whatIf = searchParams.get("whatIf") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
-  const urlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
+  const skuTenant = parseProductFilter(searchParams).productTenant;
+  const rawUrlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
+  const urlTenant = sidebarTenantFromSearch({ urlTenant: rawUrlTenant, productTenant: skuTenant });
   const currentTenantId = urlTenant && urlTenant.toLowerCase() !== "all"
     ? urlTenant
     : session && session.user && session.user.tenantSelection && session.user.tenantSelection !== "all"
