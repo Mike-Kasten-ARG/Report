@@ -26,7 +26,7 @@ export type AskSendLogRow = {
   surface: AskSendSurface;
   scopeKey: string;
   turnCount: number;
-  toEmailHash: string;
+  toEmailHash: string | null;
   resendId: string | null;
   status: AskSendStatus;
   createdAt: string;

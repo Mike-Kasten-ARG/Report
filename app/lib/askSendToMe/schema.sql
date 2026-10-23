@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
   surface text NOT NULL,
   scope_key text,
   turn_count integer NOT NULL DEFAULT 0,
-  to_email_hash text NOT NULL,
+  to_email_hash text,
   resend_id text,
   status text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -21,10 +21,15 @@ CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
 CREATE INDEX IF NOT EXISTS ask_mike_send_log_user_created_idx
   ON public.ask_mike_send_log (user_id, created_at DESC);
 
+-- Idempotent: NULL when no AUTH_SECRET / NEXTAUTH_SECRET is present.
+ALTER TABLE public.ask_mike_send_log ALTER COLUMN to_email_hash DROP NOT NULL;
+
 -- Idempotent status check so a table created before 'reserved' still accepts it.
+BEGIN;
 ALTER TABLE public.ask_mike_send_log DROP CONSTRAINT IF EXISTS ask_mike_send_log_status_ck;
 ALTER TABLE public.ask_mike_send_log ADD CONSTRAINT ask_mike_send_log_status_ck
   CHECK (status IN ('sent', 'failed', 'rate_limited', 'reserved'));
+COMMIT;
 
 -- Replace authenticator with the role in DATABASE_URL if different.
 GRANT SELECT, INSERT, UPDATE ON public.ask_mike_send_log TO authenticator;

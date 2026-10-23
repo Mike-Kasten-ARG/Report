@@ -70,7 +70,7 @@ export type ReserveAskSendInput = {
   surface: AskSendSurface;
   scopeKey: string;
   turnCount: number;
-  toEmailHash: string;
+  toEmailHash: string | null;
   now?: Date;
 };
 
@@ -123,7 +123,7 @@ export async function reserveAskSendSlot(input: ReserveAskSendInput): Promise<Re
             ${input.surface},
             ${String(input.scopeKey || "")},
             ${Math.max(0, Math.floor(Number(input.turnCount) || 0))},
-            ${String(input.toEmailHash || "")},
+            ${input.toEmailHash ? String(input.toEmailHash) : null},
             NULL,
             'reserved',
             ${now.toISOString()}::timestamptz

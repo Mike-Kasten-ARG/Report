@@ -228,22 +228,26 @@ export async function sendAskConversationToMe(request: Request) {
     } catch {
       // Email already left. Do not leak the finalize error.
     }
-    await writeAuditEvent({
-      request: request,
-      tenantId: tenantId,
-      actorUserId: userId,
-      actorUsername: actor.username || null,
-      action: AUDIT_ACTIONS.ASK_SEND_TO_ME,
-      entityType: "ask_send",
-      entityId: reserved.id,
-      summary: "Emailed Ask Mike conversation",
-      after: {
-        surface: surface,
-        turnCount: turnCount,
-        maskedEmail: maskUserEmail(recipient),
-        status: "sent",
-      },
-    });
+    try {
+      await writeAuditEvent({
+        request: request,
+        tenantId: tenantId,
+        actorUserId: userId,
+        actorUsername: actor.username || null,
+        action: AUDIT_ACTIONS.ASK_SEND_TO_ME,
+        entityType: "ask_send",
+        entityId: reserved.id,
+        summary: "Emailed Ask Mike conversation",
+        after: {
+          surface: surface,
+          turnCount: turnCount,
+          maskedEmail: maskUserEmail(recipient),
+          status: "sent",
+        },
+      });
+    } catch {
+      console.error("[ask-send-to-me] audit write failed after send", reserved.id);
+    }
     return NextResponse.json({
       ok: true,
       maskedEmail: maskUserEmail(recipient),

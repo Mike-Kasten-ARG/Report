@@ -293,7 +293,7 @@ test(
     }).filter(Boolean);
     for (let i = 0; i < chunks.length; i++) {
       try {
-        await sql(chunks[i]);
+        await sql.query(chunks[i], []);
       } catch (e: any) {
         const msg = String((e && e.message) || e || "");
         if (msg.toLowerCase().indexOf("authenticator") >= 0) continue;
@@ -316,6 +316,7 @@ test(
       `;
       assert.equal(Number(counted[0].n), ASK_SEND_RATE_WINDOW_MAX);
     } finally {
+      // Cleanup DELETE needs the owner URL (MCUBED_AR_TEST_DATABASE_URL), not the app role.
       await sql`DELETE FROM public.ask_mike_send_log WHERE user_id = ${userId}`;
     }
   }
