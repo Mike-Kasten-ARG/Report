@@ -16,6 +16,7 @@ import {
   crmFollowUpsApi,
   crmTodayFollowUpsApi,
   crmOpportunityActivitiesApi,
+  crmFollowUpsCompleteApi,
   crmOpportunityNextActionApi,
   fieldActivityFromNote,
   isMissingCoder4Route,
@@ -288,6 +289,41 @@ export async function patchFieldActivity(
     error: write.completed ? "Marked done on this phone. Completing in the book waits on the sales activity API." : "Edit waits on the sales activity API.",
     status: 200,
   };
+}
+
+export async function completeFieldFollowUp(
+  input: {
+    activityId?: string;
+    opportunityId?: string;
+    accountId?: string;
+    note?: string;
+    mode?: "complete" | "reschedule";
+    followUpAt?: string;
+    nextAction?: string;
+  },
+  fetcher: typeof fetch = fetch
+): Promise<{ ok: boolean; error: string; status: number; queued?: boolean }> {
+  const res = await fetcher(crmFollowUpsCompleteApi(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      activityId: text(input.activityId) || undefined,
+      opportunityId: text(input.opportunityId) || undefined,
+      accountId: text(input.accountId) || undefined,
+      note: text(input.note) || undefined,
+      mode: input.mode || "complete",
+      followUpAt: text(input.followUpAt) || undefined,
+      nextAction: text(input.nextAction) || undefined,
+    }),
+  });
+  const record = await readBody(res);
+  if (res.ok) {
+    return { ok: true, error: "", status: res.status };
+  }
+  if (isMissingCoder4Route(res.status)) {
+    return { ok: false, error: "Completing this follow-up waits on the sales follow-up API.", status: res.status };
+  }
+  return { ok: false, error: failMessage(record, "Failed to complete follow-up", false), status: res.status };
 }
 
 export async function patchOpportunityNextAction(

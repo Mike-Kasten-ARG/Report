@@ -22,6 +22,7 @@ export const CRM_AUDIT_EVENT_TYPES = {
   OPPORTUNITY_WON: "opportunity.won",
   OPPORTUNITY_LOST: "opportunity.lost",
   ACTIVITY_NOTE_CREATE: "activity.note.created",
+  FOLLOWUP_COMPLETED: "followup.completed",
 } as const;
 
 export type CrmAuditEventType = (typeof CRM_AUDIT_EVENT_TYPES)[keyof typeof CRM_AUDIT_EVENT_TYPES];
@@ -34,6 +35,7 @@ export const CRM_AUDIT_EVENT_LABELS: Record<string, string> = {
   "opportunity.won": "Opportunity won",
   "opportunity.lost": "Opportunity lost",
   "activity.note.created": "Activity note added",
+  "followup.completed": "Follow-up completed",
 };
 
 export const CRM_AUDIT_EVENT_OPTIONS: { value: CrmAuditEventType; label: string }[] = [
@@ -44,6 +46,7 @@ export const CRM_AUDIT_EVENT_OPTIONS: { value: CrmAuditEventType; label: string 
   { value: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON] },
   { value: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_LOST] },
   { value: CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE] },
+  { value: CRM_AUDIT_EVENT_TYPES.FOLLOWUP_COMPLETED, label: CRM_AUDIT_EVENT_LABELS[CRM_AUDIT_EVENT_TYPES.FOLLOWUP_COMPLETED] },
 ];
 
 export type CrmAuditEntityType = "opportunity" | "quote" | "contact" | "prospect" | "account" | "activity";
@@ -162,6 +165,14 @@ export function parseCrmAuditEventType(value: unknown): CrmAuditEventType | null
     raw === "note"
   ) {
     return CRM_AUDIT_EVENT_TYPES.ACTIVITY_NOTE_CREATE;
+  }
+  if (
+    raw === "followup.completed" ||
+    raw === "follow-up.completed" ||
+    raw === "follow_up.completed" ||
+    raw === "followup.complete"
+  ) {
+    return CRM_AUDIT_EVENT_TYPES.FOLLOWUP_COMPLETED;
   }
   return null;
 }

@@ -18,6 +18,7 @@ export type CrmVisitOutcomeSlotProps = {
   accountName?: string;
   opportunityId?: string;
   opportunityName?: string;
+  activityId?: string;
   nextAction?: string;
   onLogged?: () => void;
 };
@@ -27,6 +28,7 @@ export default function CrmVisitOutcomeSlot({
   accountName,
   opportunityId,
   opportunityName,
+  activityId,
   nextAction,
   onLogged,
 }: CrmVisitOutcomeSlotProps) {
@@ -61,18 +63,19 @@ export default function CrmVisitOutcomeSlot({
     setDue(nextFollowUpFromOutcome(id, localIsoDate()));
   }
 
-  async function submit() {
+  async function submit(nextDue?: string) {
     if (!canSubmit) return;
     setBusy(true);
     setError("");
     setSaved("");
-    const followUpAt = due || "";
+    const followUpAt = nextDue !== undefined ? nextDue : due || "";
     const result = await persistFieldSalesWrite({
-      kind: "outcome",
+      kind: followUpAt ? "reschedule" : "complete",
       accountId: accountId,
       accountName: accountName,
       opportunityId: opportunityId,
       opportunityName: opportunityName,
+      activityId: activityId,
       type: outcome.type,
       subject: visitOutcomeSubject(outcomeId),
       body: visitOutcomeBody(outcomeId, note),
@@ -99,7 +102,12 @@ export default function CrmVisitOutcomeSlot({
   }
 
   return (
-    <div data-crm-slot="field-visit-outcome" data-account-id={accountId || ""} data-opportunity-id={opportunityId || ""}>
+    <div
+      data-crm-slot="field-visit-outcome"
+      data-account-id={accountId || ""}
+      data-opportunity-id={opportunityId || ""}
+      data-activity-id={activityId || ""}
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -183,6 +191,17 @@ export default function CrmVisitOutcomeSlot({
             </label>
             <button type="submit" disabled={!canSubmit} className="ui-btn-primary mt-3 min-h-12 w-full text-base">
               {busy ? "Saving…" : saved ? saved : due ? "Log + schedule " + due : "Log outcome"}
+            </button>
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={function () {
+                setDue("");
+                void submit("");
+              }}
+              className="ui-btn mt-2 min-h-12 w-full text-base"
+            >
+              Complete (no further follow-up)
             </button>
             {error ? (
               <p className="mt-2 text-sm text-red-300" role="alert">
