@@ -19,10 +19,6 @@ type TenantBookScope = {
   tenantTags?: string[];
 };
 
-function uuidTenantInSql(alias: string, p: string): string {
-  return alias + ".tenant_id = ANY(" + p + "::uuid[])";
-}
-
 /** Bound when a selected tag is not in the session scope. Matches no warehouse row. */
 export const TENANT_SCOPE_MISMATCH = "__tenant_mismatch__";
 
@@ -156,16 +152,13 @@ export function withScopedTenantTags<T extends object>(
 /** Resolve app-table tenant UUIDs. Empty → throw. */
 export function resolveTenantIds(opts: ScopeIdOpts): string[] {
   if (opts.scope && opts.scope.tenantIds && opts.scope.tenantIds.length) {
-    uuidTenantInSql("t", "${scope.tenantIds}");
     return opts.scope.tenantIds.slice();
   }
   if (opts.tenantIds && opts.tenantIds.length) {
-    uuidTenantInSql("t", "${scope.tenantIds}");
     return opts.tenantIds.slice();
   }
   const id = trim(opts.tenantId);
   if (!id) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
-  uuidTenantInSql("t", "${scope.tenantIds}");
   return [id];
 }
 
