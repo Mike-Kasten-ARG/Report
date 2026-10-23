@@ -16,6 +16,7 @@ import {
   uniqueSalesmanKeys,
   type CrmBookScope,
 } from "../auth/crmAcl";
+import { quoteOwnerPredicate } from "./quoteOwnerSql";
 
 export const CRM_OWNER_PARAM = "owner";
 export const CRM_CANONICAL_OWNERS = ["H", "Ct", "Sb"] as const;
@@ -156,16 +157,7 @@ export function quoteMatchesOwnerFilter(
   filter?: string | null,
   assignedNums?: string[] | null
 ): boolean {
-  const key = parseOwnerFilterParam(filter);
-  if (!key) return true;
-  if (key === CRM_UNASSIGNED_OWNER) {
-    if (rawOwner(quote.salesman)) return isUnassignedCrmOwner(quote.salesman);
-    if (!assignedNums) return isUnassignedCrmOwner(quote.salesman);
-    return !customerNumsMatch(quote.custNum, assignedNums);
-  }
-  if (rawOwner(quote.salesman) && salesmanKeysMatch(quote.salesman, [key])) return true;
-  if (assignedNums) return customerNumsMatch(quote.custNum, assignedNums);
-  return salesmanKeysMatch(quote.salesman, [key]);
+  return quoteOwnerPredicate(quote, filter, assignedNums);
 }
 
 export function appendOwnerParam(params: URLSearchParams, owner?: string | null): void {

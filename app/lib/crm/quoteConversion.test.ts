@@ -136,7 +136,7 @@ test("quotes UI and SQL expose conversion without undoing Pipeline vs Manager", 
   assert.match(truth, /conversion: true/);
   assert.match(list, /QuotesConversionPanel/);
   assert.match(dash, /QuotesConversionPanel/);
-  assert.match(dash, /summarizeWarehouseQuotes/);
+  assert.match(dash, /loadDashQuoteOrderPanel|summarizeWarehouseQuotes/);
   assert.doesNotMatch(dash, /QuotesTable/);
   assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
   assert.doesNotMatch(pipeline, /QuotesConversionPanel/);

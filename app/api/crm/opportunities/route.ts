@@ -3,6 +3,7 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/account
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../lib/auth/crmRoles";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
+import { emitOpportunityClosedStageAudit, ignoreCrmAuditWriteError } from "../../../lib/crm/audit";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import {
   buildOpportunityPipeline,
@@ -121,21 +122,30 @@ export async function POST(request: Request) {
       actorId: gated.userId,
       actorLabel: gated.username,
     });
-    await writeCrmAuditEvent({
-      tenantId: gated.tenantId,
-      actorId: gated.userId,
-      actorLabel: gated.username,
-      eventType: CRM_AUDIT_EVENT_TYPES.opportunityCreated,
-      entityType: "opportunity",
-      entityId: data.opportunity.id,
-      entityHref: crmOpportunityHref(data.opportunity.id),
-      summary: "Created opportunity " + data.opportunity.name,
-      metadata: {
-        stage: data.opportunity.stage,
-        amount: data.opportunity.amount,
-        owner: data.opportunity.owner,
-        nteCustomerId: data.opportunity.nteCustomerId,
-      },
+    await ignoreCrmAuditWriteError("create-as-Won", async function () {
+      await writeCrmAuditEvent({
+        tenantId: gated.tenantId,
+        actorId: gated.userId,
+        actorLabel: gated.username,
+        eventType: CRM_AUDIT_EVENT_TYPES.opportunityCreated,
+        entityType: "opportunity",
+        entityId: data.opportunity.id,
+        entityHref: crmOpportunityHref(data.opportunity.id),
+        summary: "Created opportunity " + data.opportunity.name,
+        metadata: {
+          stage: data.opportunity.stage,
+          amount: data.opportunity.amount,
+          owner: data.opportunity.owner,
+          nteCustomerId: data.opportunity.nteCustomerId,
+        },
+      });
+      await emitOpportunityClosedStageAudit({
+        tenantId: gated.tenantId,
+        actorId: gated.userId,
+        actorLabel: gated.username,
+        previousStage: "",
+        opportunity: data.opportunity,
+      });
     });
     return NextResponse.json(
       { opportunity: data.opportunity, quotes: data.quotes, tenantId: gated.tenantId, source: data.source },

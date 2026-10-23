@@ -52,6 +52,10 @@ export type CrmOpportunity = {
   quoteCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Actual win date from opportunity.won audit or a probed won/closed column. */
+  wonAt?: string;
+  /** Probed actual_close_date. Used only when no opportunity.won event exists. */
+  actualCloseDate?: string;
 };
 
 export type CrmQuoteDollars = {
@@ -81,6 +85,7 @@ export type CrmQuote = {
   createdAt: string;
   href?: string;
   custNum?: string;
+  salesman?: string;
   quoteDate?: string;
   allStatus?: string;
   converted?: boolean;
@@ -103,6 +108,40 @@ export type OpportunityPipeline = {
 export function textField(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   return String(value == null ? "" : value).trim();
+}
+
+const ISO_UTC_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/;
+
+/** Neon DATE columns arrive as a JS Date at exact UTC midnight. */
+export function isUtcMidnightDate(value: unknown): boolean {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return false;
+  return (
+    value.getUTCHours() === 0 &&
+    value.getUTCMinutes() === 0 &&
+    value.getUTCSeconds() === 0 &&
+    value.getUTCMilliseconds() === 0
+  );
+}
+
+/**
+ * DATE columns only (actual_close_date, close_date / expected_close_date).
+ * DATE / JS Date at UTC midnight → YYYY-MM-DD (do not NY-shift).
+ * YYYY-MM-DD stays as written. timestamptz / ISO with a time stays full
+ * so America/New_York conversion still applies. Do not use on won_at.
+ */
+export function asCrmDateColumn(value: unknown): string {
+  if (value == null || value === "") return "";
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return "";
+    if (isUtcMidnightDate(value)) return value.toISOString().slice(0, 10);
+    return value.toISOString();
+  }
+  const raw = String(value).trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const midnight = raw.match(ISO_UTC_MIDNIGHT);
+  if (midnight) return midnight[1];
+  return raw;
 }
 
 export function parseAmount(value: unknown): number | null {

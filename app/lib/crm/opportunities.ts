@@ -6,6 +6,7 @@ import {
   filterOpportunitiesByAccountKeys,
   isRetiredQualifiedStage,
   opportunityMatchesQuery,
+  asCrmDateColumn,
   parseAmount,
   parseDateField,
   parseOpportunityStage,
@@ -22,6 +23,8 @@ import {
 } from "./opportunityModel";
 import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
+import { emitOpportunityClosedStageAudit, listCrmOpportunityWonDates } from "./audit";
+import { applyOpportunityWonAt } from "./wonDate";
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
 import {
   crmAuthenticatedActor,
@@ -57,6 +60,8 @@ type OpportunityColumns = {
   nextActionDue: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  wonAt: string | null;
+  actualCloseDate: string | null;
   available: string[];
 };
 
@@ -94,6 +99,8 @@ const OPP_NAME = ["name", "title", "opportunity_name", "opp_name", "subject"];
 const OPP_STAGE = ["stage", "pipeline_stage", "opp_stage", "status"];
 const OPP_AMOUNT = ["amount", "value", "expected_amount", "est_amount", "total", "expected_value"];
 const OPP_CLOSE = ["expected_close_date", "close_date", "close_dt", "expected_close", "target_close_date"];
+const OPP_WON_AT = ["won_at", "won_date", "actual_close_date", "actual_close", "closed_at", "closed_won_date"];
+const OPP_ACTUAL_CLOSE = ["actual_close_date", "actual_close"];
 const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
 const OPP_CREATED_BY = ["created_by", "createdby", "actor_label", "actor"];
@@ -220,6 +227,8 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     nextActionDue: pickColumn(available, OPP_NEXT_ACTION_DUE),
     createdAt: pickColumn(available, OPP_CREATED),
     updatedAt: pickColumn(available, OPP_UPDATED),
+    wonAt: pickColumn(available, OPP_WON_AT),
+    actualCloseDate: pickColumn(available, OPP_ACTUAL_CLOSE),
     available: Array.from(available),
   };
   return cachedOppCols;
@@ -419,6 +428,7 @@ function tenantWhere(col: string | null, matchers: string[], params: unknown[], 
   return "TRIM(" + prefix + ident(col) + "::text) IN (" + placeholders.join(", ") + ")";
 }
 
+/** DATE::text is YYYY-MM-DD; timestamptz::text keeps the offset for NY. */
 function sqlOrNull(col: string | null, alias: string, asName: string): string {
   if (!col) return "NULL::text AS " + asName;
   return alias + "." + ident(col) + "::text AS " + asName;
@@ -429,7 +439,7 @@ function sqlOrNullNum(col: string | null, alias: string, asName: string): string
   return alias + "." + ident(col) + " AS " + asName;
 }
 
-function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpportunity | null {
+export function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpportunity | null {
   const id = textField(row.id);
   if (!id) return null;
   const nteCustomerId = textField(row.nte_customer_id);
@@ -446,7 +456,7 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     stage: parseOpportunityStage(stageRaw),
     stageRaw: stageRaw || "Lead",
     amount: parseAmount(row.amount),
-    closeDate: parseDateField(row.close_date),
+    closeDate: asCrmDateColumn(row.close_date),
     probability: parseProbability(row.probability),
     owner: polishPersonName(row.owner),
     notes: textField(row.notes),
@@ -456,6 +466,8 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     quoteCount: quoteCount,
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
+    wonAt: textField(row.won_at),
+    actualCloseDate: asCrmDateColumn(row.actual_close_date),
   };
 }
 
@@ -500,6 +512,8 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
     sqlOrNull(cols.nextActionDue, "o", "next_action_due"),
     sqlOrNull(cols.createdAt, "o", "created_at"),
     sqlOrNull(cols.updatedAt, "o", "updated_at"),
+    sqlOrNull(cols.wonAt, "o", "won_at"),
+    sqlOrNull(cols.actualCloseDate, "o", "actual_close_date"),
   ];
   if (cust && cols.nteCustomerId) {
     parts.push("c." + ident(cust.name) + "::text AS account_name");
@@ -700,6 +714,17 @@ export async function listCrmOpportunities(opts: {
     opportunities = opportunities.filter(function (row) {
       return row.stage === canonical;
     });
+  }
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < opportunities.length; i++) {
+      if (opportunities[i].id) ids.push(opportunities[i].id);
+    }
+    opportunities = applyOpportunityWonAt(opportunities, await listCrmOpportunityWonDates(opts.tenantId, ids));
+  } catch (reason: unknown) {
+    const message =
+      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
+    console.error("[crm-won-dates] apply failed", message);
   }
   return {
     opportunities: opportunities,
@@ -905,6 +930,8 @@ export async function listCrmQuotes(opts: {
   limit?: number;
   skipSummary?: boolean;
   scope?: CrmBookScope | null;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<{
   quotes: CrmQuote[];
   source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & {
@@ -922,6 +949,8 @@ export async function listCrmQuotes(opts: {
       limit: opts.limit,
       skipSummary: opts.skipSummary,
       scope: opts.scope,
+      owner: opts.owner,
+      assignedNums: opts.assignedNums,
     });
     return {
       quotes: loaded.quotes.map(asCrmQuote),
@@ -1058,14 +1087,31 @@ export async function updateCrmOpportunityStage(opts: {
   opportunityId: string;
   stage: string;
   scope?: CrmBookScope | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
-  return updateCrmOpportunity({
+  const existing = await getCrmOpportunity({
+    tenantId: opts.tenantId,
+    opportunityId: opts.opportunityId,
+    scope: opts.scope,
+  });
+  const data = await updateCrmOpportunity({
     tenantId: opts.tenantId,
     opportunityId: opts.opportunityId,
     patch: { stage: parseOpportunityStage(opts.stage) },
     fields: ["stage"],
     scope: opts.scope,
   });
+  if (data) {
+    await emitOpportunityClosedStageAudit({
+      tenantId: opts.tenantId,
+      actorId: opts.actorId,
+      actorLabel: opts.actorLabel,
+      previousStage: existing && existing.opportunity ? existing.opportunity.stage : "",
+      opportunity: data.opportunity,
+    });
+  }
+  return data;
 }
 
 function pushAssign(cols: string[], params: unknown[], col: string | null, value: unknown) {

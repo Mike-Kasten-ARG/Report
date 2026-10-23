@@ -8,9 +8,8 @@ import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF, crmOpportunitiesDashHref, ownerFilterFromParams } from "../../../lib/crm/opportunityRoutes";
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
+import { loadDashQuoteOrderPanel } from "../../../lib/crm/dashQuoteOrder";
 import { emptyQuoteConversionIntel } from "../../../lib/crm/quoteConversion";
-import { summarizeWarehouseQuotes } from "../../../lib/crm/quoteTruth";
-import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import { staleDaysFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
@@ -46,18 +45,19 @@ export default async function CrmOpportunitiesDashPage({
   try {
     const ctx = await resolveCrmPageContext();
     bookScope = ctx.scope;
-    const narrowed = owner
-      ? await scopeForOwnerFilter(ctx.scope, owner, { tenantId: ctx.tenantId })
-      : { scope: ctx.scope };
-    const [listed, quoteSummary] = await Promise.all([
+    const [listed, quotePanel] = await Promise.all([
       listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
-      summarizeWarehouseQuotes({ tenantId: ctx.tenantId, scope: narrowed.scope, conversion: true }).catch(function (
-        reason: unknown
-      ) {
-        quoteConversionError = crmUserFacingError(reason, "Failed to load quote conversion");
-        return null;
+      loadDashQuoteOrderPanel({
+        tenantId: ctx.tenantId,
+        scope: ctx.scope,
+        owner: owner,
       }),
     ]);
+    if (quotePanel.error) quoteConversionError = quotePanel.error;
+    if (quotePanel.ready) {
+      quoteConversion = quotePanel.conversion;
+      quoteConversionReady = true;
+    }
     const listedRows = owner
       ? listed.opportunities.filter(function (row) {
           return opportunityMatchesOwnerFilter(row, owner, ctx.scope);
@@ -72,10 +72,6 @@ export default async function CrmOpportunitiesDashPage({
       return "stale" in row && row.stale;
     }).length;
     dash = await demoPayload(dash);
-    if (quoteSummary) {
-      quoteConversion = quoteSummary.conversion;
-      quoteConversionReady = true;
-    }
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load manager dashboard");
   }

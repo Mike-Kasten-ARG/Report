@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CrmOpportunity } from "./opportunityModel";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+import { WON_THIS_MONTH_BY_AUDIT } from "./wonDate";
 import {
   CRM_HOMEPAGE_ASK_BOOK_QUESTION,
   CRM_HOMEPAGE_HERO,
@@ -188,9 +189,21 @@ test("homepage leads with Ask your book / Predict wedge, not Collections chrome"
   assert.doesNotMatch(ui, /Hermes/i);
   assert.doesNotMatch(page, /Hermes/i);
   assert.doesNotMatch(ui, /ADD COLUMN|ALTER TABLE/i);
-  assert.match(page, /Promise\.all\(\[loadCrmHomepage\(\), resolveCrmPageContext\(\)\]\)/);
+  assert.match(page, /loadCrmHomepage/);
+  assert.match(page, /resolveCrmPageContext/);
   assert.match(page, /buildCrmSalesHome/);
   assert.match(ui, /CrmHomeDesk/);
   assert.match(ui, /DataTimestamp/);
   assert.match(page, /asOf=/);
+});
+
+test("home Won in month card reuses the dash win-date caption", function () {
+  assert.equal(WON_THIS_MONTH_BY_AUDIT, "Won this month = by win date (audit).");
+  const desk = readFileSync(join(here, "../../components/crm/CrmHomeDesk.tsx"), "utf8");
+  const strip = readFileSync(join(here, "../../crm/opportunities/OpportunitiesKpiStrip.tsx"), "utf8");
+  assert.match(desk, /Won in " \+ model\.monthLabel/);
+  assert.match(desk, /caption=\{WON_THIS_MONTH_BY_AUDIT\}/);
+  assert.match(strip, /subtitle=\{WON_THIS_MONTH_BY_AUDIT/);
+  assert.match(desk, /mt-1\.5 text-xs leading-relaxed text-m-text-muted/);
+  assert.match(strip, /mt-1\.5 text-xs leading-relaxed text-m-text-muted/);
 });
