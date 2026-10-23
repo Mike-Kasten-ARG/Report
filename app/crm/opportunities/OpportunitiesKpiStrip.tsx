@@ -60,7 +60,10 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
             "%. Row probability used when present."
           }
         />
-        <Card title="Won / Lost MTD" subtitle={"Closed this month (" + dash.month + ")."}>
+        <Card
+          title="Won / Lost MTD"
+          subtitle={"Won this month = by win date (audit). Closed this month (" + dash.month + ")."}
+        >
           <div className="mt-1 grid grid-cols-2 gap-3">
             <MiniStat
               label="Won"

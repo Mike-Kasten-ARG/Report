@@ -113,7 +113,7 @@ test("sales home puts past-due deals first and scores this month in New York", f
   assert.equal(home.touches && home.touches[0].meta, "mike · 2h ago");
 });
 
-test("home quote KPIs pass through converted / total for the selected owner", function () {
+test("home quote KPIs pass through converted / total when provided", function () {
   const home = buildCrmSalesHome({
     opportunities: [],
     now: MORNING,

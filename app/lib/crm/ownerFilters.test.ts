@@ -89,6 +89,8 @@ test("owner filter matches Inform codes and hides Unassigned from a salesperson 
   assert.equal(accountMatchesOwnerFilter({ salesman: "", informCustomerId: "1001" }, "Unassigned", ["1001"]), false);
   assert.equal(quoteMatchesOwnerFilter({ custNum: "1001" }, "H", ["1001"]), true);
   assert.equal(quoteMatchesOwnerFilter({ custNum: "9" }, "H", ["1001"]), false);
+  assert.equal(quoteMatchesOwnerFilter({ salesman: "Sb", custNum: "1001" }, "H", ["1001"]), false);
+  assert.equal(quoteMatchesOwnerFilter({ salesman: "Sb", custNum: "1001" }, "Sb", ["sb-1"]), true);
 });
 
 test("list hrefs keep owner=H|Ct|Sb|Unassigned", function () {
@@ -102,8 +104,6 @@ test("CRM mode screens wire owner chips and import crmAcl", function () {
   const accounts = read("app/crm/accounts/AccountsSearchForm.tsx");
   const opps = read("app/crm/opportunities/OpportunitySearchForm.tsx");
   const quotes = read("app/crm/quotes/QuotesSearchForm.tsx");
-  const home = read("app/crm/page.tsx");
-  const homeDesk = read("app/components/crm/CrmHomeDesk.tsx");
   const dash = read("app/crm/opportunities/dash/page.tsx");
   const table = read("app/crm/opportunities/OpenOpportunitiesTable.tsx");
   const chips = read("app/components/crm/CrmOwnerFilterChips.tsx");
@@ -112,8 +112,6 @@ test("CRM mode screens wire owner chips and import crmAcl", function () {
   assert.match(opps, /CrmOwnerFilterChips/);
   assert.match(quotes, /CrmOwnerFilterChips/);
   assert.match(dash, /CrmOwnerFilterChips/);
-  assert.match(home, /ownerFilterFromParams/);
-  assert.match(homeDesk, /CrmOwnerFilterChips/);
   assert.match(table, /displayCrmOwner/);
   assert.doesNotMatch(table, /displayPersonName/);
   assert.match(chips, /crm-owner-filter/);

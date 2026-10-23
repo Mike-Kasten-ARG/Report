@@ -28,8 +28,6 @@ function warningText(reason: unknown, label: string): string {
 export async function loadCrmHomepage(opts?: {
   tenantId?: string;
   scope?: CrmBookScope | null;
-  owner?: string | null;
-  assignedNums?: string[] | null;
 }): Promise<{
   kpis: CrmHomepageKpis;
   warnings: string[];
@@ -48,8 +46,6 @@ export async function loadCrmHomepage(opts?: {
       tenantId: tenantId,
       scope: scope,
       conversion: false,
-      owner: opts && opts.owner,
-      assignedNums: opts && opts.assignedNums,
     }),
     listCrmActivity({ tenantId: tenantId, limit: 8 }),
   ]);

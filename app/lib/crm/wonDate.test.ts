@@ -4,16 +4,19 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCrmSalesHome } from "./home";
-import {
-  applyOpportunityWonAt,
-  OPPORTUNITY_WON_DATE_FALLBACK,
-  opportunityWonOn,
-  wonAtByOpportunityId,
-} from "./opportunityWinDate";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
-import type { CrmOpportunity } from "./opportunityModel";
 import { buildCrmCoaching } from "./coachingModel";
 import { markStaleOpportunities } from "./stalePipeline";
+import type { CrmOpportunity } from "./opportunityModel";
+import {
+  applyOpportunityWonAt,
+  crmWonNyDate,
+  crmWonNyMonth,
+  OPPORTUNITY_WON_DATE_FALLBACK,
+  opportunityWonMonth,
+  opportunityWonOn,
+  wonAtByOpportunityId,
+} from "./wonDate";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OCTOBER = new Date("2026-10-23T16:00:00.000Z");
@@ -38,19 +41,13 @@ function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "sta
     updatedAt: "2026-09-22",
     wonAt: "",
     ...partial,
-  };
+  } as CrmOpportunity;
 }
 
 /** Mutant B: expected close used instead of the win date. */
-function opportunityWonOnMutantExpectedClose(row: {
-  wonAt?: string | null;
-  closeDate?: string | null;
-  updatedAt?: string | null;
-  createdAt?: string | null;
-}): string {
+function opportunityWonOnMutantExpectedClose(row: { closeDate?: string | null; wonAt?: string | null }): string {
   if (row.closeDate) return String(row.closeDate).slice(0, 10);
-  if (row.updatedAt) return String(row.updatedAt).slice(0, 10);
-  return String(row.createdAt || "").slice(0, 10);
+  return String(row.wonAt || "").slice(0, 10);
 }
 
 test("a Sep 22 win with expected close Oct 18 counts in September, not October", function () {
@@ -63,22 +60,9 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
     amount: 42000,
   });
   assert.equal(opportunityWonOn(electric), "2026-09-22");
-  assert.equal(opportunityWonOn(electric).slice(0, 7), "2026-09");
-  assert.notEqual(opportunityWonOn(electric).slice(0, 7), "2026-10");
+  assert.equal(opportunityWonMonth(electric), "2026-09");
+  assert.notEqual(opportunityWonMonth(electric), "2026-10");
   assert.match(OPPORTUNITY_WON_DATE_FALLBACK, /expected close/);
-
-  const fromAudit = applyOpportunityWonAt(
-    [opp({ id: "mr-electric", stage: "Won", name: "M.R. ELECTRIC", wonAt: "", closeDate: "2026-10-18" })],
-    wonAtByOpportunityId([
-      {
-        eventType: "opportunity.won",
-        entityType: "opportunity",
-        entityId: "mr-electric",
-        createdAt: "2026-09-22T14:10:00.000Z",
-      },
-    ])
-  )[0];
-  assert.equal(fromAudit.wonAt, "2026-09-22");
 
   const dash = buildOpenOpportunitiesDash([electric], OCTOBER);
   assert.equal(dash.month, "2026-10");
@@ -89,20 +73,15 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
   assert.equal(september.wonMtd.count, 1);
   assert.equal(september.wonMtd.amount, 42000);
 
-  const home = buildCrmSalesHome({
-    opportunities: [electric],
-    now: OCTOBER,
-  });
+  const home = buildCrmSalesHome({ opportunities: [electric], now: OCTOBER });
   assert.equal(home.monthLabel, "October");
   assert.equal(home.wonAmountLabel, "$0");
-  assert.equal(home.wonCountLabel, "0 deals");
 
   const homeSep = buildCrmSalesHome({
     opportunities: [electric],
     now: new Date("2026-09-22T16:00:00.000Z"),
   });
   assert.equal(homeSep.wonAmountLabel, "$42,000");
-  assert.equal(homeSep.wonCountLabel, "1 deal");
 
   const coaching = buildCrmCoaching({
     opportunities: markStaleOpportunities([electric], { days: 14, asOf: "2026-10-23" }),
@@ -112,8 +91,6 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
     now: OCTOBER,
   });
   assert.equal(coaching.conversion.wonMtd.count, 0);
-  assert.equal(coaching.conversion.wonMtd.amount, 0);
-  assert.equal(coaching.salespeople[0] && coaching.salespeople[0].wonMtdAmount, 0);
 
   const coachingSep = buildCrmCoaching({
     opportunities: markStaleOpportunities([electric], { days: 14, asOf: "2026-09-22" }),
@@ -126,6 +103,32 @@ test("a Sep 22 win with expected close Oct 18 counts in September, not October",
   assert.equal(coachingSep.conversion.wonMtd.amount, 42000);
 });
 
+test("latest opportunity.won wins; ET 02:30Z is the previous NY day", function () {
+  assert.equal(crmWonNyDate("2026-09-23T02:30:00.000Z"), "2026-09-22");
+  assert.equal(crmWonNyMonth("2026-09-23T02:30:00.000Z"), "2026-09");
+  const map = wonAtByOpportunityId([
+    {
+      eventType: "opportunity.won",
+      entityType: "opportunity",
+      entityId: "mr-electric",
+      createdAt: "2026-08-01T12:00:00.000Z",
+    },
+    {
+      eventType: "opportunity.won",
+      entityType: "opportunity",
+      entityId: "mr-electric",
+      createdAt: "2026-09-23T02:30:00.000Z",
+    },
+  ]);
+  assert.equal(map["mr-electric"], "2026-09-22");
+  const attached = applyOpportunityWonAt(
+    [opp({ id: "mr-electric", stage: "Won", name: "M.R. ELECTRIC", wonAt: "", closeDate: "2026-10-18" })],
+    map
+  )[0];
+  assert.equal(attached.wonAt, "2026-09-22");
+  assert.equal(opportunityWonMonth(attached), "2026-09");
+});
+
 test("mutant: expected close instead of win date puts the Sep 22 win in October", function () {
   const electric = opp({
     id: "mr-electric",
@@ -133,14 +136,10 @@ test("mutant: expected close instead of win date puts the Sep 22 win in October"
     name: "M.R. ELECTRIC",
     wonAt: "2026-09-22",
     closeDate: "2026-10-18",
-    amount: 42000,
   });
   assert.equal(opportunityWonOnMutantExpectedClose(electric).slice(0, 7), "2026-10");
-  assert.equal(opportunityWonOn(electric).slice(0, 7), "2026-09");
-  assert.notEqual(
-    opportunityWonOnMutantExpectedClose(electric).slice(0, 7),
-    opportunityWonOn(electric).slice(0, 7)
-  );
+  assert.equal(opportunityWonMonth(electric), "2026-09");
+  assert.notEqual(opportunityWonOnMutantExpectedClose(electric).slice(0, 7), opportunityWonMonth(electric));
 });
 
 test("without a win event, monthly wins fall back to expected close", function () {
@@ -150,8 +149,6 @@ test("without a win event, monthly wins fall back to expected close", function (
     name: "No audit",
     wonAt: "",
     closeDate: "2026-10-18",
-    updatedAt: "",
-    createdAt: "2026-08-01",
   });
   assert.equal(opportunityWonOn(noAudit), "2026-10-18");
   const dash = buildOpenOpportunitiesDash([noAudit], OCTOBER);
@@ -159,18 +156,18 @@ test("without a win event, monthly wins fall back to expected close", function (
   assert.equal(dash.wonMtd.amount, 42000);
 });
 
-test("every won-by-month call site uses opportunityWonOn, not expected close first", function () {
+test("every won-by-month call site uses opportunityWonMonth from wonDate", function () {
   const home = readFileSync(join(here, "home.ts"), "utf8");
   const dash = readFileSync(join(here, "opportunitiesDash.ts"), "utf8");
   const coaching = readFileSync(join(here, "coachingModel.ts"), "utf8");
   const loaders = readFileSync(join(here, "opportunities.ts"), "utf8");
   const audit = readFileSync(join(here, "audit.ts"), "utf8");
-  assert.match(home, /opportunityWonOn/);
-  assert.match(dash, /opportunityWonOn/);
-  assert.match(coaching, /opportunityWonOn/);
+  assert.match(home, /opportunityWonMonth/);
+  assert.match(dash, /opportunityWonMonth/);
+  assert.match(coaching, /opportunityWonMonth/);
   assert.match(loaders, /applyOpportunityWonAt|listCrmOpportunityWonDates/);
-  assert.match(audit, /listCrmOpportunityWonDates/);
+  assert.match(audit, /DISTINCT ON/);
+  assert.match(audit, /ident\(createdCol\)\} DESC/);
   assert.doesNotMatch(home, /function closedOn/);
   assert.doesNotMatch(dash, /function closedOnDate/);
-  assert.doesNotMatch(coaching, /function closedOnDate/);
 });

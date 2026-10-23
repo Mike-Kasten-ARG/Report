@@ -10,7 +10,6 @@ import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF, crmOpportunitiesDashHref, owne
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { emptyQuoteConversionIntel } from "../../../lib/crm/quoteConversion";
 import { summarizeWarehouseQuotes } from "../../../lib/crm/quoteTruth";
-import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import { staleDaysFromParams } from "../../../lib/crm/stalePipeline";
 import { OpportunityVarianceScope } from "../../../components/crm/OpportunityVarianceScope";
@@ -46,18 +45,9 @@ export default async function CrmOpportunitiesDashPage({
   try {
     const ctx = await resolveCrmPageContext();
     bookScope = ctx.scope;
-    const narrowed = owner
-      ? await scopeForOwnerFilter(ctx.scope, owner, { tenantId: ctx.tenantId })
-      : { scope: ctx.scope, assignedNums: null as string[] | null };
     const [listed, quoteSummary] = await Promise.all([
       listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
-      summarizeWarehouseQuotes({
-        tenantId: ctx.tenantId,
-        scope: narrowed.scope,
-        conversion: true,
-        owner: owner,
-        assignedNums: narrowed.assignedNums,
-      }).catch(function (
+      summarizeWarehouseQuotes({ tenantId: ctx.tenantId, scope: ctx.scope, conversion: true }).catch(function (
         reason: unknown
       ) {
         quoteConversionError = crmUserFacingError(reason, "Failed to load quote conversion");

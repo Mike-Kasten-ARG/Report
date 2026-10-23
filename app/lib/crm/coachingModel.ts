@@ -20,7 +20,7 @@ import {
 } from "./activitiesMvpModel";
 import type { CrmSalespersonException } from "./inactivityExceptionsModel";
 import { formatCrmMoney, isOpenOpportunityStage, parseDateField, textField } from "./opportunityModel";
-import { opportunityWonOn } from "./opportunityWinDate";
+import { opportunityWonMonth } from "./wonDate";
 import {
   buildOpenOpportunitiesDash,
   formatPct,
@@ -443,7 +443,7 @@ export function buildCrmCoaching(opts: {
     const who = person(opp.owner);
     if (opp.stage === "Won") {
       who.wonCount += 1;
-      if (inMonth(opportunityWonOn(opp), month)) {
+      if (opportunityWonMonth(opp) === month) {
         who.wonMtdCount += 1;
         who.wonMtdAmount += money(opp.amount);
       }

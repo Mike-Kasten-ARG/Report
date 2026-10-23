@@ -19,6 +19,7 @@ import {
   CRM_AUDIT_EVENT_TYPES,
   CRM_AUDIT_TABLE,
   clampCrmAuditLimit,
+  crmAuditClosedStageEvent,
   crmAuditEventTypeAliases,
   clampCrmAuditOffset,
   crmAuditEntityHref,
@@ -36,7 +37,7 @@ import {
   type WriteCrmAuditEventInput,
 } from "./auditModel";
 import { getCrmSql } from "./db";
-import { wonAtByOpportunityId } from "./opportunityWinDate";
+import { wonAtByOpportunityId } from "./wonDate";
 import { crmContactDetailHref } from "./routes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
@@ -208,6 +209,35 @@ export async function writeCrmAuditEvent(input: WriteCrmAuditEventInput): Promis
   } catch (e: unknown) {
     console.error("[crm-audit] write failed", e && (e as Error).message ? (e as Error).message : e);
   }
+}
+
+/** opportunity.won / opportunity.lost when stage becomes Won/Lost, including create-as-Won. */
+export async function emitOpportunityClosedStageAudit(opts: {
+  tenantId: string;
+  actorId?: string | null;
+  actorLabel?: string | null;
+  previousStage?: unknown;
+  opportunity: { id: string; name?: string; stage?: string; amount?: unknown; lostReason?: string };
+}): Promise<boolean> {
+  const closed = crmAuditClosedStageEvent(opts.previousStage, opts.opportunity.stage);
+  if (!closed || !opts.opportunity.id) return false;
+  await writeCrmAuditEvent({
+    tenantId: opts.tenantId,
+    actorId: opts.actorId,
+    actorLabel: opts.actorLabel,
+    eventType: closed.eventType,
+    entityType: "opportunity",
+    entityId: opts.opportunity.id,
+    entityHref: crmOpportunityHref(opts.opportunity.id),
+    summary: closed.summaryPrefix + (opts.opportunity.name || opts.opportunity.id),
+    metadata: {
+      stage: opts.opportunity.stage,
+      previousStage: opts.previousStage || "",
+      amount: opts.opportunity.amount,
+      lostReason: opts.opportunity.lostReason,
+    },
+  });
+  return true;
 }
 
 async function loadTableColumns(sql: NeonSql, tableName: string): Promise<Set<string>> {
@@ -509,7 +539,7 @@ async function listStoredCrmAuditEvents(opts: {
   return { events: events, total: total };
 }
 
-/** Earliest opportunity.won audit stamp per opportunity. Used for monthly win KPIs. */
+/** Latest opportunity.won audit stamp per opportunity. Used for monthly win KPIs. */
 export async function listCrmOpportunityWonDates(tenantId: string): Promise<Record<string, string>> {
   const sql = asSql(getCrmSql());
   const tid = tenantUuid(tenantId);
@@ -531,12 +561,14 @@ export async function listCrmOpportunityWonDates(tenantId: string): Promise<Reco
     }
     const rows = await queryRows(
       sql,
-      `SELECT ${ident(entityIdCol)}::text AS entity_id, MIN(${ident(createdCol)}) AS won_at
+      `SELECT DISTINCT ON (${ident(entityIdCol)})
+          ${ident(entityIdCol)}::text AS entity_id,
+          ${ident(createdCol)} AS won_at
        FROM ${CRM_AUDIT_TABLE}
        WHERE ${ident(tenantCol)} = $1::uuid
          AND ${ident(eventTypeCol)} IN (${placeholders.join(", ")})
          AND NULLIF(TRIM(${ident(entityIdCol)}::text), '') IS NOT NULL
-       GROUP BY ${ident(entityIdCol)}`,
+       ORDER BY ${ident(entityIdCol)}, ${ident(createdCol)} DESC`,
       params
     );
     const events: Array<{ eventType: string; entityType: string; entityId: string; createdAt: string }> = [];

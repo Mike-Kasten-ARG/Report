@@ -104,20 +104,16 @@ test("mutant: dropping the owner filter fails Sb KPI = Sb converted list", funct
   assert.equal(fixed.converted, sbList.length);
 });
 
-test("Manager Dashboard and Quotes pass the owner chip into quote KPI SQL", function () {
+test("Quotes list and summary SQL share the owner predicate; dashboard quote KPIs stay company-wide", function () {
   const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
   const api = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
   const truth = readFileSync(join(here, "quoteTruth.ts"), "utf8");
-  const home = readFileSync(join(here, "loadHomepage.ts"), "utf8");
   assert.match(dash, /summarizeWarehouseQuotes/);
-  assert.match(dash, /assignedNums/);
-  assert.match(dash, /owner:\s*owner/);
+  assert.doesNotMatch(dash, /assignedNums:\s*narrowed/);
   assert.match(api, /assignedNums/);
-  assert.match(api, /summarizeQuotesForOwner|quoteMatchesOwnerFilter/);
-  assert.match(truth, /parseOwnerFilterParam/);
-  assert.match(truth, /assignedNums/);
-  assert.match(home, /owner/);
-  assert.match(home, /assignedNums/);
+  assert.match(api, /owner:\s*owner/);
+  assert.match(truth, /warehouseOwnerWhere/);
+  assert.match(truth, /warehouseQuoteWhere/);
   assert.doesNotMatch(truth + dash + api, /ALTER TABLE/i);
   assert.doesNotMatch(truth, /ALTER TABLE public\.nte_/i);
 });

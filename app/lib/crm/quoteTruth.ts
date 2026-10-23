@@ -13,7 +13,7 @@
 
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { crmTenantMatchers } from "./accountsModel";
-import { CRM_UNASSIGNED_OWNER, parseOwnerFilterParam } from "./ownerFilters";
+import { warehouseOwnerWhere } from "./quoteOwnerSql";
 import { getCrmSql } from "./db";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityAccountHref } from "./opportunityRoutes";
@@ -189,6 +189,7 @@ function quoteHeaderSelect(cust: CustomerJoin | null): string {
     "NULLIF(TRIM(h.cust_name), '') AS cust_name",
     "NULLIF(TRIM(h.name), '') AS name",
     "NULLIF(TRIM(h.all_status), '') AS all_status",
+    "NULLIF(TRIM(h.slsman), '') AS salesman",
     "NULLIF(TRIM(h.quote_date), '') AS quote_date",
     "NULLIF(TRIM(h.exp_date), '') AS exp_date",
     moneySql("ord_val", "ord_val"),
@@ -294,41 +295,22 @@ function custNumInAssigned(params: unknown[], nums: string[]): string {
   );
 }
 
-function custNumNotInAssigned(params: unknown[], nums: string[]): string {
-  params.push(nums.join("\u001f"));
-  return (
-    "(NULLIF(TRIM(h.cust_num), '') IS NULL OR LOWER(TRIM(h.cust_num)) NOT IN (" +
-    "SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($" +
-    params.length +
-    "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL))"
-  );
-}
-
-/**
- * Owner chip (H / Ct / Sb / Unassigned) uses the same cust_num book as the
- * converted list. Applied even when the signed-in role is master — crmScopeSeesAll
- * must not wipe the chip. No owner → company-wide (today’s unfiltered totals).
- */
-function warehouseBookWhere(
-  scope: CrmBookScope | null | undefined,
-  params: unknown[],
-  owner?: string | null,
-  assignedNums?: string[] | null
-): string {
-  const key = parseOwnerFilterParam(owner);
-  if (key) {
-    const nums = assignedNums != null ? assignedNums : scope && scope.customerNums ? scope.customerNums : [];
-    if (key === CRM_UNASSIGNED_OWNER) {
-      if (!nums.length) return "TRUE";
-      return custNumNotInAssigned(params, nums);
-    }
-    if (!nums.length) return "FALSE";
-    return custNumInAssigned(params, nums);
-  }
+/** Signed-in book only. Owner chip is warehouseOwnerWhere — do not fold it in here. */
+function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
   if (crmScopeSeesAll(scope)) return "TRUE";
   const nums = scope && scope.customerNums ? scope.customerNums : [];
   if (!nums.length) return "FALSE";
   return custNumInAssigned(params, nums);
+}
+
+/** Book scope AND owner chip, owner applied before the list LIMIT. */
+function warehouseQuoteWhere(
+  scope: CrmBookScope | null | undefined,
+  owner: string | null | undefined,
+  assignedNums: string[] | null | undefined,
+  params: unknown[]
+): string {
+  return warehouseBookWhere(scope, params) + " AND " + warehouseOwnerWhere(owner, assignedNums, params);
 }
 
 async function ensureQuoteTables(sql: any): Promise<void> {
@@ -355,6 +337,7 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
     createdAt: row.createdAt,
     href: row.href,
     custNum: row.custNum,
+    salesman: row.salesman,
     quoteDate: row.quoteDate,
     allStatus: row.allStatus,
     converted: row.converted,
@@ -462,7 +445,7 @@ export async function summarizeWarehouseQuotes(opts: {
     const where =
       tenantIn("h.tenant_id", matchers, params) +
       " AND " +
-      warehouseBookWhere(opts.scope, params, opts.owner, opts.assignedNums);
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params);
     const status = statusSql();
     const amount = quoteAmountSql();
     const days = daysToConvertSql();
@@ -555,7 +538,7 @@ export async function listWarehouseQuotes(opts: {
     const custJoin = customerJoinSql(cust, matchers, params);
     const where = [
       tenantIn("h.tenant_id", matchers, params),
-      warehouseBookWhere(opts.scope, params, opts.owner, opts.assignedNums),
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params),
       searchSql(textField(opts.q), params),
     ];
     const status = parseQuoteStatusFilter(opts.status);

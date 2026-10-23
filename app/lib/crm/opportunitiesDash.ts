@@ -1,6 +1,7 @@
 import type { CrmOpportunity, CrmOpenOpportunityStage } from "./opportunityModel";
 import { CRM_OPEN_OPPORTUNITY_STAGES, isOpenOpportunityStage, parseDateField, textField } from "./opportunityModel";
-import { opportunityWonOn } from "./opportunityWinDate";
+import { crmNyDateKey } from "./activitiesMvpModel";
+import { opportunityWonMonth } from "./wonDate";
 
 /** Default weighted-pipeline mix after Qualified was retired. */
 export const DEFAULT_OPEN_STAGE_WEIGHTS: Record<CrmOpenOpportunityStage, number> = {
@@ -52,7 +53,7 @@ function ymd(value: Date): string {
 }
 
 function yearMonth(value: Date): string {
-  return value.toISOString().slice(0, 7);
+  return crmNyDateKey(value.toISOString()).slice(0, 7);
 }
 
 function dateKey(value: string): string {
@@ -172,7 +173,7 @@ export function buildOpenOpportunitiesDash(
     if (opp.stage === "Quote" || opp.stage === "Won") dash.conversion.quoteReached += 1;
     if (opp.stage === "Won") dash.conversion.won += 1;
 
-    if (opp.stage === "Won" && inMonth(opportunityWonOn(opp), month)) addCount(dash.wonMtd, amount);
+    if (opp.stage === "Won" && opportunityWonMonth(opp) === month) addCount(dash.wonMtd, amount);
     if (opp.stage === "Lost" && inMonth(lostOnDate(opp), month)) addCount(dash.lostMtd, amount);
 
     if (!isOpenOpportunityStage(opp.stage)) continue;

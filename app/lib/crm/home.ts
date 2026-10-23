@@ -7,7 +7,7 @@ import type { CrmActivityNote } from "./activityModel";
 import { crmActivityNoteTypeLabel } from "./activityModel";
 import { MOM_TIMEZONE, monthKeyFromParts, nyParts, type NyDateParts } from "../mom/clock";
 import { weightedAmount } from "./opportunitiesDash";
-import { opportunityWonOn } from "./opportunityWinDate";
+import { opportunityWonMonth } from "./wonDate";
 import {
   formatCrmMoney,
   isOpenOpportunityStage,
@@ -294,7 +294,7 @@ export function buildCrmSalesHome(input: BuildCrmSalesHomeInput): CrmSalesHome {
   for (let i = 0; i < input.opportunities.length; i++) {
     const opp = input.opportunities[i];
     const amount = opp.amount != null && Number.isFinite(opp.amount) ? opp.amount : 0;
-    if (opp.stage === "Won" && opportunityWonOn(opp).slice(0, 7) === month) {
+    if (opp.stage === "Won" && opportunityWonMonth(opp) === month) {
       wonCount += 1;
       wonAmount += amount;
     }

@@ -80,6 +80,7 @@ export type CrmQuote = {
   createdAt: string;
   href?: string;
   custNum?: string;
+  salesman?: string;
   quoteDate?: string;
   allStatus?: string;
   converted?: boolean;

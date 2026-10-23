@@ -97,9 +97,9 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.doesNotMatch(src, /moneySql\("gp_2"/);
   assert.doesNotMatch(src, /soMoneySql\("gp_pct"/);
   assert.match(src, /warehouseBookWhere/);
+  assert.match(src, /warehouseOwnerWhere/);
+  assert.match(src, /warehouseQuoteWhere/);
   assert.match(src, /crmScopeSeesAll/);
-  assert.match(src, /parseOwnerFilterParam/);
-  assert.match(src, /assignedNums/);
   assert.match(src, /h\.cust_num/);
   assert.match(src, /DISTINCT ON \(LOWER\(TRIM\(c\./);
   assert.match(src, /c\.cust_key = LOWER\(TRIM\(h\.cust_num\)\)/);

@@ -21,8 +21,8 @@ import {
 } from "./opportunityModel";
 import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
-import { listCrmOpportunityWonDates } from "./audit";
-import { applyOpportunityWonAt } from "./opportunityWinDate";
+import { emitOpportunityClosedStageAudit, listCrmOpportunityWonDates } from "./audit";
+import { applyOpportunityWonAt } from "./wonDate";
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
 import {
   crmAuthenticatedActor,
@@ -1013,14 +1013,31 @@ export async function updateCrmOpportunityStage(opts: {
   opportunityId: string;
   stage: string;
   scope?: CrmBookScope | null;
+  actorId?: string | null;
+  actorLabel?: string | null;
 }): Promise<{ opportunity: CrmOpportunity; quotes: CrmQuote[]; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> } | null> {
-  return updateCrmOpportunity({
+  const existing = await getCrmOpportunity({
+    tenantId: opts.tenantId,
+    opportunityId: opts.opportunityId,
+    scope: opts.scope,
+  });
+  const data = await updateCrmOpportunity({
     tenantId: opts.tenantId,
     opportunityId: opts.opportunityId,
     patch: { stage: parseOpportunityStage(opts.stage) },
     fields: ["stage"],
     scope: opts.scope,
   });
+  if (data) {
+    await emitOpportunityClosedStageAudit({
+      tenantId: opts.tenantId,
+      actorId: opts.actorId,
+      actorLabel: opts.actorLabel,
+      previousStage: existing && existing.opportunity ? existing.opportunity.stage : "",
+      opportunity: data.opportunity,
+    });
+  }
+  return data;
 }
 
 function pushAssign(cols: string[], params: unknown[], col: string | null, value: unknown) {
