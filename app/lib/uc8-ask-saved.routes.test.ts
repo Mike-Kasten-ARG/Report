@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, mock, test } from "node:test";
-import { PICK_ONE_TENANT } from "./tenantScopeConstants";
+import { PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS } from "./tenantScopeConstants";
 
 const sqlCalls: { text: string; values: unknown[] }[] = [];
 
@@ -511,7 +511,7 @@ test("combined POST write tenant uses the home tenant only if it is still a memb
   assert.equal(askSavedWriteTenantId(single, REVOKED_ID), CPG_ID);
 });
 
-test("All-tenants POST with a revoked login tenant stores on the first current membership", async function () {
+test("All-tenants POST with a revoked login tenant is 403 and does not insert", async function () {
   installReaders();
   authAs({
     ...combinedUser(),
@@ -529,14 +529,12 @@ test("All-tenants POST with a revoked login tenant stores on the first current m
       })
     )
   );
-  assert.equal(res.status, 200, String(res.body.error || ""));
+  assert.equal(res.status, 403);
+  assert.equal(res.body.error, TENANT_NOT_IN_MEMBERSHIPS);
   const insert = sqlCalls.filter(function (call) {
     return /INSERT INTO public\.ask_mike_saved_prompts/i.test(call.text);
   })[0];
-  assert.ok(insert, "create insert ran");
-  assert.ok(valuesHas(insert.values, BF_ID), "write tenant is the first live membership");
-  assert.equal(valuesHas(insert.values, REVOKED_ID), false, "revoked login tenant is not used");
-  assert.ok(valuesHas(insert.values, USER_A));
+  assert.equal(insert, undefined, "revoked login tenant must not write");
 });
 
 test("All-tenants user can list Ask Mike schedules, not Pick one tenant", async function () {
