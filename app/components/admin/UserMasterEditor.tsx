@@ -361,6 +361,7 @@ export default function UserMasterEditor(props: {
                   id="admin-user-email"
                   type="email"
                   value={email}
+                  maxLength={254}
                   autoComplete="off"
                   placeholder="Optional"
                   onChange={function (e) {

@@ -316,7 +316,8 @@ test("missing-prior banner is P&L trailing only; BS, CF, and default stay quiet"
   assert.equal(cfPage.indexOf("gl-statement-missing-prior") >= 0, false);
   assert.equal(cfActivity.indexOf("gl-statement-missing-prior") >= 0, false);
   assert.equal(bsPage.indexOf("gl-statement-missing-prior") >= 0, false);
-  assert.equal(bsPage.indexOf('kind="bs"') >= 0 || cfPage.indexOf('kind="cf"') >= 0, true);
+  assert.equal(bsPage.indexOf('kind="bs"') >= 0, true);
+  assert.equal(cfPage.indexOf('kind="cf"') >= 0, true);
 });
 
 test("trailing-layout drills keep only that column's fiscal range", function () {
