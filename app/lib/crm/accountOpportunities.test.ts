@@ -283,6 +283,10 @@ test("opportunity editor and account page wire contact picker plus account oppor
   const sectionAt = account.indexOf("<AccountOpportunitiesSection");
   assert.ok(prepAt >= 0 && sectionAt > prepAt);
   assert.match(section, /data-crm-slot="account-opportunities"/);
+  assert.match(section, /text-m-text/);
+  assert.doesNotMatch(section, /text-white/);
+  assert.match(picker, /text-m-text/);
+  assert.doesNotMatch(picker, /text-white/);
   assert.match(section, /CrmEmptyState/);
   assert.match(section, /crmOpportunityHref/);
   assert.doesNotMatch(section, /OpportunityEditor/);

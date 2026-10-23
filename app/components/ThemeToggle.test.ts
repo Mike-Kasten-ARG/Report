@@ -8,6 +8,9 @@ test("theme toggle lives in the user menu and header chrome", function () {
   assert.match(toggle, /role="switch"/);
   assert.match(toggle, /aria-checked=\{light\}/);
   assert.match(toggle, /aria-label="Light theme"/);
+  assert.match(toggle, /w-11/);
+  assert.match(toggle, /translate-x-\[1\.35rem\]/);
+  assert.match(toggle, /\{light \? "On" : "Off"\}/);
   assert.doesNotMatch(toggle, /Use dark theme/);
   const auth = readFileSync(join(process.cwd(), "app/components/SidebarAuth.tsx"), "utf8");
   assert.match(auth, /ThemeToggle/);

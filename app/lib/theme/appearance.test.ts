@@ -99,4 +99,5 @@ test("appearance stays client-only — no schema, NTE, or env writes", function 
   assert.match(toggle, /role="switch"/);
   assert.match(toggle, /setAppearance/);
   assert.match(toggle, /aria-label="Light theme"/);
+  assert.match(toggle, /\{light \? "On" : "Off"\}/);
 });

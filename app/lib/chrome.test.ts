@@ -43,6 +43,14 @@ test("key chrome files have no emoji", function () {
   }
 });
 
+test("Ask Mike overlay covers the full viewport", function () {
+  const src = readFileSync(join(root, "app/components/AskMike.tsx"), "utf8");
+  assert.match(src, /fixed inset-0/);
+  assert.match(src, /h-\[100dvh\]/);
+  assert.match(src, /absolute inset-0 h-full min-h-\[100dvh\] w-full/);
+  assert.doesNotMatch(src, /hidden sm:block flex-1/);
+});
+
 test("P0 can import chrome shells from the shared barrel", function () {
   const barrel = readFileSync(join(root, "app/components/chrome/index.ts"), "utf8");
   assert.match(barrel, /CardShell/);

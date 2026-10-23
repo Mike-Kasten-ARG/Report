@@ -126,9 +126,9 @@ export default function OpportunityContactPicker({
       ) : (
         <>
           {contactId ? (
-            <p className="mb-2 text-sm text-white">
+            <p className="mb-2 text-sm text-m-text">
               {crmDisplayLabel(selectedLabel, "", "Selected contact")}{" "}
-              <button type="button" className="text-xs text-m-text-muted hover:text-white" onClick={clear}>
+              <button type="button" className="text-xs text-m-text-muted hover:text-m-text" onClick={clear}>
                 Clear
               </button>
             </p>
@@ -147,7 +147,7 @@ export default function OpportunityContactPicker({
           <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-m-border">
             <button
               type="button"
-              className="block w-full truncate px-3 py-2 text-left text-sm text-m-text-muted hover:bg-m-dark/40 hover:text-white"
+              className="block w-full truncate px-3 py-2 text-left text-sm text-m-text-muted hover:bg-m-dark/40 hover:text-m-text"
               onClick={clear}
             >
               No contact
@@ -161,7 +161,7 @@ export default function OpportunityContactPicker({
                     type="button"
                     className={
                       "block w-full truncate px-3 py-2 text-left text-sm hover:bg-m-dark/40 " +
-                      (active ? "bg-m-dark/40 text-white" : "text-white")
+                      (active ? "bg-m-dark/40 text-m-text" : "text-m-text")
                     }
                     onClick={function () {
                       pick(contact);

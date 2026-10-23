@@ -432,10 +432,15 @@ export default function AskMike({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end">
-      <button className="hidden sm:block flex-1 bg-black/55 backdrop-blur-[2px]" onClick={onClose} aria-label="Close Ask Mike" />
+    <div className="fixed inset-0 z-[60] flex h-[100dvh] min-h-[100dvh] w-full justify-end">
+      <button
+        type="button"
+        className="absolute inset-0 h-full min-h-[100dvh] w-full bg-black/55 backdrop-blur-[2px]"
+        onClick={onClose}
+        aria-label="Close Ask Mike"
+      />
       <section
-        className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-sidebar border-l border-m-border flex flex-col"
+        className="relative z-[1] w-full sm:max-w-lg h-[100dvh] max-h-[100dvh] bg-m-sidebar border-l border-m-border flex flex-col"
         style={{
           paddingTop: "env(safe-area-inset-top, 0px)",
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
