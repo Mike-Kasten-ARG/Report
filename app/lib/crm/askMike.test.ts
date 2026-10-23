@@ -7,6 +7,7 @@ import {
   compactAccountsForAsk,
   compactAuditForAsk,
   compactContactsForAsk,
+  ASK_OPEN_DEALS_CAP,
   compactOpenOppsDashForAsk,
   compactOpportunitiesForAsk,
   compactProspectsForAsk,
@@ -244,6 +245,21 @@ test("compact opportunity / quote / dash / audit payloads", function () {
   assert.equal(dash.weightedPipeline, 430);
   assert.equal(dash.aging[0].id, "overdue");
   assert.equal(dash.topOpen[0].href.indexOf("/crm/opportunities/"), 0);
+  assert.equal(dash.deals.length, 1);
+  assert.equal(dash.deals[0].name, "Deal");
+  assert.equal(dash.deals[0].amount, 400);
+
+  const many: Array<{ id: string; name: string; stage: string; amount: number }> = [];
+  for (let i = 0; i < ASK_OPEN_DEALS_CAP + 16; i++) {
+    many.push({ id: "o" + String(i), name: "Deal " + String(i), stage: "Lead", amount: 1 });
+  }
+  const capped = compactOpenOppsDashForAsk({
+    totalOpen: { count: many.length, amount: many.length },
+    openOpportunities: many,
+  });
+  assert.equal(capped.deals.length, ASK_OPEN_DEALS_CAP);
+  assert.ok(capped.deals.length < many.length);
+  assert.ok(capped.topOpen.length <= 8);
 
   const audit = compactAuditForAsk(
     [{ eventType: "opportunity.won", summary: "Won Deal", actorLabel: "Pat", createdAt: "2026-09-17T12:00:00Z", entityHref: "/crm/opportunities/o1" }],
@@ -262,6 +278,9 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(names.indexOf("get_crm_accounts") >= 0);
   const pipeline = suggestCrmAskTools("What is on the open opportunities dash?");
   assert.ok(pipeline.indexOf("get_crm_open_opps_dash") >= 0);
+  const openPipeline = suggestCrmAskTools("What is my open pipeline?");
+  assert.ok(openPipeline.indexOf("get_crm_open_opps_dash") >= 0);
+  assert.equal(openPipeline.some(function (name) { return name.indexOf("get_crm_") !== 0; }), false);
   const coaching = suggestCrmAskTools("How is follow-up compliance and win rate on the coaching leaderboard?");
   assert.ok(coaching.indexOf("get_crm_coaching") >= 0);
   const quotes = suggestCrmAskTools("What quotes are open?");

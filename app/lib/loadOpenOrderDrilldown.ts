@@ -78,6 +78,8 @@ export async function loadOpenOrderDrilldown(
   const customerTenant = q.customerTenant;
   const shpvia = q.shpvia;
   const shpviaTenant = q.shpviaTenant;
+  const product = q.product;
+  const productTenant = q.productTenant || "";
   const state = q.state;
   const statusFilter = dash === "quotes" ? quoteStatus : q.status;
   const ageFilter = q.age;
@@ -104,6 +106,12 @@ export async function loadOpenOrderDrilldown(
   }
   const shpviaCaption = taggedFilterCaption("Ship via", shpvia, shpviaTenant);
   if (shpviaCaption) filters.push(shpviaCaption);
+  const productCaption = taggedFilterCaption(
+    "Product",
+    displayFilterLabel(incomingQ.product, product),
+    productTenant
+  );
+  if (productCaption) filters.push(productCaption);
   if (state) filters.push(`State: ${state}`);
   if (statusFilter) filters.push(`Status: ${statusFilter}`);
   if (ageFilter) filters.push(`Age: ${ageFilter}`);
@@ -122,6 +130,14 @@ export async function loadOpenOrderDrilldown(
             COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND (
+              ${product}::text IS NULL
+              OR (
+                (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+                AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+              )
+            )
           GROUP BY 1, 2
         ),
         parsed AS (
@@ -195,6 +211,7 @@ export async function loadOpenOrderDrilldown(
               )
             )
             AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
+            AND (${product}::text IS NULL OR bo.order_num IS NOT NULL)
         ),
         computed AS (
           SELECT
@@ -275,6 +292,13 @@ export async function loadOpenOrderDrilldown(
         FROM public.nte_so_d d
         INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND (
+            ${product}::text IS NULL
+            OR (
+              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+            )
+          )
           AND (
             ${backorderLines}::text = ''
             OR (
@@ -359,9 +383,20 @@ export async function loadOpenOrderDrilldown(
                 NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
                 0
               )
-          ), 0) as open_mdse
+          ), 0) as open_mdse,
+          COALESCE(SUM(
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          ), 0) as open_gp
         FROM public.nte_so_d d
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND (
+            ${product}::text IS NULL
+            OR (
+              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+              AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+            )
+          )
         GROUP BY 1, 2
       ),
       parsed AS (
@@ -377,12 +412,18 @@ export async function loadOpenOrderDrilldown(
           COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as shpvia,
           UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
           COALESCE(bo.open_mdse, 0) as sales,
-          COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
-            0
-          ) as order_amt,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+          CASE
+            WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_mdse, 0)
+            ELSE COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
+              0
+            )
+          END as order_amt,
+          CASE
+            WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_gp, 0)
+            ELSE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          END as gp,
           COALESCE(bo.bo_qty, 0) as bo_qty,
           CASE
             WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
@@ -447,6 +488,7 @@ export async function loadOpenOrderDrilldown(
               )
             )
           AND (${state}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) = LOWER(${state}))
+          AND (${product}::text IS NULL OR bo.order_num IS NOT NULL)
       ),
       computed AS (
         SELECT

@@ -15,12 +15,19 @@ import {
   loadCrmFollowUpOpportunity,
   requireCrmFollowUpAccount,
 } from "./activitiesMvp";
+import { crmFollowUpCompleteHttpStatus, parseCrmFollowUpCompleteWrite } from "./followUpComplete";
+import { applyCrmFollowUpWrite } from "./followUpCompleteStore";
 import { crmErrorText } from "./schemaErrors";
 import { demoPayload } from "../demo/session";
 
 function fail(error: unknown, fallback: string) {
   const msg = crmErrorText(error, fallback);
   return { ok: false as const, error: msg, status: crmFollowUpHttpStatus(msg) };
+}
+
+function failComplete(error: unknown, fallback: string) {
+  const msg = crmErrorText(error, fallback);
+  return { ok: false as const, error: msg, status: crmFollowUpCompleteHttpStatus(error) };
 }
 
 async function gate() {
@@ -121,6 +128,25 @@ export async function createOpportunityFollowUpAction(
     return demoPayload({ ok: true as const, activity: activity, tenantId: gated.tenantId });
   } catch (error) {
     return fail(error, "Failed to create opportunity activity");
+  }
+}
+
+export async function completeCrmFollowUpAction(input: unknown) {
+  const gated = await gate();
+  if (!gated.ok) return gated;
+  try {
+    const parsed = parseCrmFollowUpCompleteWrite(input);
+    if ("error" in parsed) return { ok: false as const, error: parsed.error, status: 400 };
+    const result = await applyCrmFollowUpWrite({
+      tenantId: gated.tenantId,
+      actorId: gated.userId,
+      actorLabel: gated.username,
+      scope: gated.scope,
+      write: parsed,
+    });
+    return demoPayload({ ok: true as const, ...result, tenantId: gated.tenantId });
+  } catch (error) {
+    return failComplete(error, "Failed to complete CRM follow-up");
   }
 }
 

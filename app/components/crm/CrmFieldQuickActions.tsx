@@ -22,6 +22,7 @@ export default function CrmFieldQuickActions({
   accountName,
   opportunityId,
   opportunityName,
+  activityId,
   nextAction,
   followUpAt,
   logType,
@@ -35,6 +36,7 @@ export default function CrmFieldQuickActions({
   accountName?: string;
   opportunityId?: string;
   opportunityName?: string;
+  activityId?: string;
   nextAction?: string;
   followUpAt?: string;
   logType?: CrmFieldActivityType;
@@ -71,6 +73,7 @@ export default function CrmFieldQuickActions({
         accountName={accountName}
         opportunityId={opportunityId}
         opportunityName={opportunityName}
+        activityId={activityId}
         nextAction={nextAction}
         followUpAt={followUpAt}
         onChanged={onChanged}

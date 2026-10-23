@@ -4,6 +4,7 @@ import { sessionDemoEnabled } from "./demo/session";
 import { displayFilterLabel, incomingDimensionLabels, incomingFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoSkuFilter, resolveDemoVendorFilter } from "./demo/resolveIdentityFilter";
 import { parseInvoiceYearMonth } from "./invoiceSalesmanResolve";
+import { parseProductFilter } from "./productFilter";
 import type { TenantScope } from "./tenant-scope";
 import {
   attachDrillTenant,
@@ -55,7 +56,7 @@ export async function loadInvoiceDrilldown(
   const metric = emptyToNull(searchParams.get("metric")) || "invoices";
   const state = emptyToNull(searchParams.get("state"));
   const shipVia = emptyToNull(searchParams.get("shipVia"));
-  const productRaw = emptyToNull(searchParams.get("product"));
+  const productRaw = parseProductFilter(searchParams).product;
   const product =
     productRaw && !(options && options.skuAlreadyDecoded)
       ? await resolveDemoSkuFilter(productRaw, companyTag)

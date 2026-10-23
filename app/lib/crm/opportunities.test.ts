@@ -8,8 +8,10 @@ import {
   formatCrmMoney,
   groupOpportunitiesByStage,
   isCrmOpportunityStage,
+  opportunityMatchesAccountKeys,
   opportunityMatchesQuery,
   parseAmount,
+  asCrmDateColumn,
   parseDateField,
   isWriteParseError,
   parseOpportunityStage,
@@ -43,8 +45,11 @@ import {
   CRM_WAREHOUSE_QUOTES_TABLE,
   crmOpportunitiesDashHref,
   crmOpportunitiesHref,
+  crmNewOpportunityHref,
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
+  accountKeysFromParams,
+  crmOpportunitiesApiHref,
   crmOpportunityHref,
   crmOpportunityNextActionApiHref,
   crmOpportunityStageHref,
@@ -96,6 +101,7 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunityAccountHref("cust-9"), "/crm/accounts/cust-9");
   assert.equal(crmOpportunityAccountHref("Acme / East"), "/crm/accounts/Acme%20%2F%20East");
   assert.equal(crmOpportunityAccountHref(""), null);
+  assert.equal(crmNewOpportunityHref("0000238"), "/crm/opportunities?new=1&nteCustomerId=0000238");
   assert.ok(String(crmOpportunityAccountHref("abc")).indexOf(CRM_ACCOUNTS_HREF) === 0);
   assert.equal(searchQueryFromParams({ q: "  beta  " }), "beta");
   assert.equal(stageQueryFromParams({ stage: ["Quote"] }), "Quote");
@@ -176,6 +182,11 @@ test("pipeline grouping and totals", function () {
   assert.equal(opportunityMatchesQuery(rows[0], "acme"), true);
   assert.equal(opportunityMatchesQuery(rows[0], "zzz"), false);
   assert.equal(quoteMatchesQuery({ quoteNumber: "Q-9", name: "Forklift", accountName: "Acme", opportunityName: "Forklift", status: "Open" }, "q-9"), true);
+  assert.equal(opportunityMatchesAccountKeys(rows[0], ["c1"]), true);
+  assert.equal(opportunityMatchesAccountKeys({ nteCustomerId: "uuid-1", informCustomerId: "0000238" }, ["0000238"]), true);
+  assert.equal(opportunityMatchesAccountKeys({ nteCustomerId: "uuid-1", accountName: "NET POWER" } as any, ["0000238"]), false);
+  assert.deepEqual(accountKeysFromParams({ accountKeys: "0000238,uuid-1,0000238" }), ["0000238", "uuid-1"]);
+  assert.equal(crmOpportunitiesApiHref({ accountKeys: ["0000238", "uuid-1"] }), "/api/crm/opportunities?accountKeys=0000238%2Cuuid-1");
 });
 
 test("column picker and parsers", function () {
@@ -190,6 +201,10 @@ test("column picker and parsers", function () {
   assert.equal(parseProbability(0.4), 40);
   assert.equal(parseProbability(40), 40);
   assert.equal(parseDateField("2026-09-16T12:00:00.000Z"), "2026-09-16");
+  assert.equal(asCrmDateColumn(new Date("2026-09-01T00:00:00Z")), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-09-01"), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-09-01T00:00:00.000Z"), "2026-09-01");
+  assert.equal(asCrmDateColumn("2026-11-01T03:30:00Z"), "2026-11-01T03:30:00Z");
   assert.equal(formatCrmMoney(1200), "$1,200");
   assert.equal(formatCrmMoney(-36.61), "-$36.61");
   assert.equal(String(formatCrmMoney(-36.61)).indexOf("$-"), -1);
@@ -311,9 +326,11 @@ test("opportunity book scope matches nte_customer cust_num or opportunity.owner 
   assert.match(src, /customerBookWhere/);
   assert.match(src, /ownerBookWhere/);
   assert.match(src, /opportunityBookWhere/);
+  assert.match(src, /accountKeysWhere/);
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
   assert.match(src, /listCrmOpportunityStages/);
+  assert.match(src, /opts\.nteCustomerId/);
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.match(src, /created_by/);
   assert.match(src, /created_by_id/);
@@ -377,7 +394,7 @@ test("pipeline and manager dash are split surfaces on the same book", function (
   assert.match(dash, /listCrmOpportunities/);
   assert.match(dash, /scope: ctx\.scope/);
   assert.match(dash, /QuotesConversionPanel/);
-  assert.match(dash, /summarizeWarehouseQuotes/);
+  assert.match(dash, /loadDashQuoteOrderPanel/);
   assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
   assert.doesNotMatch(dash, /OpportunityPipeline/);
   assert.doesNotMatch(dash, /OpportunityEditor/);

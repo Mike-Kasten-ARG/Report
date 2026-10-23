@@ -15,6 +15,7 @@ import {
   pipelineSlipScore,
   predictionSentence,
   prospectStallScore,
+  classifyQuoteExpiry,
   quoteExpiryScore,
   shortVsCover,
   supplierRiskScore,
@@ -269,7 +270,11 @@ test("CRM quote expiry skips closed quotes and scores near dates", function () {
   assert.equal(isOpenCrmQuoteStatus("Closed Won"), false);
   assert.equal(isOpenCrmQuoteStatus("Open"), true);
   assert.equal(quoteExpiryScore({ daysToExpiry: 3, status: "lost" }), 0);
-  assert.ok(quoteExpiryScore({ daysToExpiry: -2, status: "Open" }) >= 70);
+  assert.equal(classifyQuoteExpiry(-659), "expired");
+  assert.equal(classifyQuoteExpiry(0), "future_risk");
+  assert.equal(quoteExpiryScore({ daysToExpiry: -2, status: "Open" }), 0);
+  assert.equal(quoteExpiryScore({ daysToExpiry: -659, status: "Open" }), 0);
+  assert.ok(quoteExpiryScore({ daysToExpiry: 0, status: "Open" }) >= 50);
   assert.ok(quoteExpiryScore({ daysToExpiry: 10, status: "sent" }) >= 50);
   assert.equal(quoteExpiryScore({ daysToExpiry: 40, status: "Open" }), 0);
 });

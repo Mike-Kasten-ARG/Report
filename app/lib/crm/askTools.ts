@@ -1,5 +1,5 @@
 import type { CrmBookScope } from "../auth/crmRoles";
-import { canUseCrmAsk } from "../auth/crmAcl";
+import { canUseCrmAsk, scopeCrmOpportunities } from "../auth/crmAcl";
 import { canViewCrmCoaching, compactCrmCoachingForAsk } from "./coachingModel";
 import { loadCrmCoaching } from "./coachingLoad";
 import {
@@ -33,6 +33,7 @@ import {
   compactAuditForAsk,
   compactContactsForAsk,
   compactOpenOppsDashForAsk,
+  markAskCrmOpenOppsDash,
   compactOpportunitiesForAsk,
   compactProspectsForAsk,
   compactQuotesForAsk,
@@ -54,6 +55,7 @@ type CrmAskCtx = {
   customer?: string;
   isMaster?: boolean;
   scope?: CrmBookScope | null;
+  crmProductAllowed?: boolean;
   question?: string;
 };
 
@@ -76,10 +78,13 @@ export type CrmAskToolDef = {
   run: (ctx: CrmAskCtx, args: Record<string, unknown>) => Promise<CrmAskToolResult>;
 };
 
-function requireTenant(
+export function crmAskRequireTenant(
   ctx: CrmAskCtx
-): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope | null } {
-  if (ctx.scope && !canUseCrmAsk(ctx.scope)) {
+): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope } {
+  if (ctx.crmProductAllowed === false) {
+    return { ok: false, error: "CRM is not available for this login." };
+  }
+  if (!ctx.scope || !canUseCrmAsk(ctx.scope)) {
     return { ok: false, error: "CRM book is not available for this login." };
   }
   const tenantId = resolveCrmTenantId({
@@ -89,7 +94,11 @@ function requireTenant(
   if (!String(tenantId || "").trim()) {
     return { ok: false, error: "Select a tenant" };
   }
-  return { ok: true, tenantId: tenantId, scope: ctx.scope || null };
+  return { ok: true, tenantId: tenantId, scope: ctx.scope };
+}
+
+function requireTenant(ctx: CrmAskCtx) {
+  return crmAskRequireTenant(ctx);
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -418,10 +427,11 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
       const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
-      const dash = buildOpenOpportunitiesDash(loaded.opportunities);
+      const scoped = scopeCrmOpportunities(loaded.opportunities, gated.scope);
+      const dash = buildOpenOpportunitiesDash(scoped);
       return {
         ok: true,
-        data: compactOpenOppsDashForAsk(dash),
+        data: markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(dash)),
         sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
           step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),

@@ -370,9 +370,9 @@ export default function CollectionLettersClient({
         </button>
       </div>
       <p className="mb-5 max-w-xl text-xs text-m-text-muted">
-        Sorted by <code className="text-white/80">{WORKLIST_PRIORITY_FORMULA}</code>
+        Sorted by <code className="text-m-text/80">{WORKLIST_PRIORITY_FORMULA}</code>
         . Aging band 1–5 (0-30 → 120+). Broken PTP is
-        <code className="mx-1 text-white/80">(1 + brokenPromiseCount)</code>
+        <code className="mx-1 text-m-text/80">(1 + brokenPromiseCount)</code>
         from this tenant’s promise summary.
       </p>
 
@@ -403,19 +403,19 @@ export default function CollectionLettersClient({
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Bucket</p>
-          <p className="mt-1 text-lg font-semibold text-white">{collectionsBucketLabel(bucket)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{collectionsBucketLabel(bucket)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customers</p>
-          <p className="mt-1 text-lg font-semibold text-white">{compactCount(filtered.length)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(filtered.length)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Invoices</p>
-          <p className="mt-1 text-lg font-semibold text-white">{compactCount(invoiceCount)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(invoiceCount)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Open balance</p>
-          <p className="mt-1 text-lg font-semibold text-white">{compactMoney(balance)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactMoney(balance)}</p>
         </div>
       </div>
 
@@ -569,7 +569,7 @@ export default function CollectionLettersClient({
                       {expanded ? "▾" : "▸"}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-white">{customer.name}</span>
+                      <span className="block truncate font-medium text-m-text">{customer.name}</span>
                       <span className="block truncate text-xs text-m-text-muted">
                         {customer.id}
                         {picked ? " · " + picked + " selected" : ""}
@@ -577,7 +577,7 @@ export default function CollectionLettersClient({
                     </span>
                     <span className="hidden text-right text-xs text-m-text-muted sm:block">
                       {compactCount(customer.invoiceCount)} inv
-                      <span className="mt-0.5 block text-sm text-white">{compactMoney(customer.balance)}</span>
+                      <span className="mt-0.5 block text-sm text-m-text">{compactMoney(customer.balance)}</span>
                     </span>
                     <span
                       className="shrink-0 text-right"
@@ -589,7 +589,7 @@ export default function CollectionLettersClient({
                       })}
                     >
                       <span className="block text-[10px] uppercase tracking-wide text-m-accent">Priority</span>
-                      <span className="block text-sm font-semibold text-white">{formatPriorityScore(customer.priorityScore)}</span>
+                      <span className="block text-sm font-semibold text-m-text">{formatPriorityScore(customer.priorityScore)}</span>
                       <span className="hidden text-[10px] text-m-text-muted lg:block">
                         band {customer.agingBand}
                         {customer.brokenPtpSource === "coder5" ? " · " + customer.brokenPtp + " PTP" : ""}
@@ -656,11 +656,11 @@ export default function CollectionLettersClient({
                                     />
                                   </label>
                                 </td>
-                                <td className="px-3 py-2 text-white">{invoice.invoiceNum}</td>
+                                <td className="px-3 py-2 text-m-text">{invoice.invoiceNum}</td>
                                 <td className="px-3 py-2 text-m-text-muted">{fmtDate(invoice.invoiceDate)}</td>
                                 <td className="px-3 py-2 text-m-text-muted">{fmtDate(invoice.dueDate)}</td>
                                 <td className="px-3 py-2 text-m-text-muted">{invoice.bucket || "—"}</td>
-                                <td className="px-3 py-2 text-right text-white">{compactMoney(invoice.balance)}</td>
+                                <td className="px-3 py-2 text-right text-m-text">{compactMoney(invoice.balance)}</td>
                               </tr>
                             );
                           })}
@@ -678,7 +678,7 @@ export default function CollectionLettersClient({
       <LetterSendHistory refreshKey={historyRefresh} />
 
       <p className="mt-6 text-xs text-m-text-muted">
-        Drill URL: <code className="text-white/80">{collectionsBucketHref(bucket)}</code>
+        Drill URL: <code className="text-m-text/80">{collectionsBucketHref(bucket)}</code>
         {source ? " · invoices from " + source : ""}
         {" · sorted by " + WORKLIST_PRIORITY_FORMULA}
         {ptpLookup.source === "coder5" ? " · brokenPtpCount live" : " · brokenPtpCount hook ×1"}

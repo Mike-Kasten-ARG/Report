@@ -5,7 +5,7 @@
 
 import { crmAccountApiHref, crmAccountVarianceApiHref } from "./accountsRoutes";
 import { accountActivitiesApiHref } from "./activitiesMvpModel";
-import { CRM_OPPORTUNITIES_API_HREF } from "./opportunityRoutes";
+import { crmOpportunitiesApiHref } from "./opportunityRoutes";
 import {
   activitiesToTalkInput,
   buildAccountPrepContext,
@@ -52,7 +52,7 @@ export async function fetchCrmAccountPrepContext(accountId: string): Promise<Crm
 
   const settled = await Promise.allSettled([
     readJson(crmAccountVarianceApiHref(varianceAccountId)),
-    readJson(CRM_OPPORTUNITIES_API_HREF + "?q=" + encodeURIComponent(inform || id)),
+    readJson(crmOpportunitiesApiHref({ accountKeys: keys })),
     readJson(accountActivitiesApiHref(id) + "?limit=8"),
     inform && inform !== id ? readJson(accountActivitiesApiHref(inform) + "?limit=8") : Promise.resolve({ ok: false, data: {} }),
   ]);

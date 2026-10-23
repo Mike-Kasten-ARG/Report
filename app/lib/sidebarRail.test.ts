@@ -119,12 +119,14 @@ test("tenant label is not an active overlay filter", function () {
 
 test("stripSidebarFilterParams keeps unrelated URL keys", function () {
   const params = new URLSearchParams(
-    "year=2024&month=3&salesman=Ada&branch=Midwest&productLine=PIPE&priceGroup=A&line=Legacy&customer=Acme&vendor=V1"
+    "year=2024&month=3&salesman=Ada&branch=Midwest&productLine=PIPE&priceGroup=A&line=Legacy&product=BX122&prod=OLD&customer=Acme&vendor=V1"
   );
   stripSidebarFilterParams(params);
   assert.equal(params.get("year"), null);
   assert.equal(params.get("productLine"), null);
   assert.equal(params.get("line"), null);
+  assert.equal(params.get("product"), null);
+  assert.equal(params.get("prod"), null);
   assert.equal(params.get("customer"), "Acme");
   assert.equal(params.get("vendor"), "V1");
 });

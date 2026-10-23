@@ -25,7 +25,10 @@ function warningText(reason: unknown, label: string): string {
   return message ? label + ": " + message : "Could not load " + label + ".";
 }
 
-export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBookScope | null }): Promise<{
+export async function loadCrmHomepage(opts?: {
+  tenantId?: string;
+  scope?: CrmBookScope | null;
+}): Promise<{
   kpis: CrmHomepageKpis;
   warnings: string[];
   opportunities: CrmOpportunity[];
@@ -39,7 +42,11 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
   const settled = await Promise.allSettled([
     listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
-    summarizeWarehouseQuotes({ tenantId: tenantId, scope: scope, conversion: false }),
+    summarizeWarehouseQuotes({
+      tenantId: tenantId,
+      scope: scope,
+      conversion: false,
+    }),
     listCrmActivity({ tenantId: tenantId, limit: 8 }),
   ]);
 

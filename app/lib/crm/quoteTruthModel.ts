@@ -61,6 +61,7 @@ export type CrmWarehouseQuote = {
   accountName: string;
   accountHref: string | null;
   custNum: string;
+  salesman: string;
   opportunityId: string;
   opportunityName: string;
   opportunityHref: string;
@@ -215,6 +216,7 @@ export function mapWarehouseQuote(row: Record<string, unknown>): CrmWarehouseQuo
     accountName: textField(first(row, ["account_name", "accountName", "cust_name", "custName"])),
     accountHref: crmAccountHref(nteCustomerId) || null,
     custNum: textField(first(row, ["cust_num", "custNum"])),
+    salesman: textField(first(row, ["salesman", "slsman"])),
     opportunityId: "",
     opportunityName: "",
     opportunityHref: "",

@@ -28,6 +28,8 @@ export function useInvoiceQuery() {
   if (branch) params.set("branch", branch);
   if (dims.productLine) params.set("productLine", dims.productLine);
   if (dims.priceGroup) params.set("priceGroup", dims.priceGroup);
+  const product = searchParams.get("product") || searchParams.get("prod") || "";
+  if (product && product !== "all") params.set("product", product);
   const whatIf = searchParams.get("whatIf") || "";
   if (whatIf) params.set("whatIf", whatIf);
   return {
@@ -39,6 +41,7 @@ export function useInvoiceQuery() {
     branch,
     productLine: dims.productLine || "",
     priceGroup: dims.priceGroup || "",
+    product: product && product !== "all" ? product : "",
     productLines: dims.productLines,
     priceGroups: dims.priceGroups,
     tenantId: tenantId,

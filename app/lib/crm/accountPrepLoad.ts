@@ -13,7 +13,7 @@ import { crmCollectionsCustomerId } from "./collectionsBridge";
 import { listCrmFollowUps } from "./activitiesMvp";
 import { sortFollowUpsNewestFirst } from "./activitiesMvpModel";
 import { listCrmOpportunities } from "./opportunities";
-import { isOpenOpportunityStage } from "./opportunityModel";
+import { isOpenOpportunityStage, opportunityMatchesAccountKeys, parseOpportunityStage } from "./opportunityModel";
 import { loadCustomerVariance } from "../mikes360/loadCustomerVariance";
 import { filterVarianceRows } from "../mikes360/customerVariance";
 import {
@@ -116,17 +116,17 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
   try {
     const loaded = await listCrmOpportunities({
       tenantId: opts.tenantId,
-      q: inform || account.nteCustomerId || accountId,
+      accountKeys: keys,
       limit: 80,
       scope: opts.scope,
     });
     const scoped = loaded.opportunities.filter(function (row) {
-      return keys.indexOf(row.nteCustomerId) >= 0 || !row.nteCustomerId;
+      return opportunityMatchesAccountKeys(row, keys);
     });
     const open = scoped.filter(function (row) {
-      return isOpenOpportunityStage(row.stage);
+      return isOpenOpportunityStage(row.stage) || isOpenOpportunityStage(parseOpportunityStage(row.stageRaw));
     });
-    openOpps = opportunitiesToTalkInput(open.length ? open : scoped, []);
+    openOpps = opportunitiesToTalkInput(open, keys);
     oppStatus = sourceStatus(true, !openOpps.length);
   } catch {
     oppStatus = "error";

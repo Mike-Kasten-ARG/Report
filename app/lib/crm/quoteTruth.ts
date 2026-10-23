@@ -13,6 +13,7 @@
 
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { crmTenantMatchers } from "./accountsModel";
+import { warehouseOwnerWhere } from "./quoteOwnerSql";
 import { getCrmSql } from "./db";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityAccountHref } from "./opportunityRoutes";
@@ -188,6 +189,7 @@ function quoteHeaderSelect(cust: CustomerJoin | null): string {
     "NULLIF(TRIM(h.cust_name), '') AS cust_name",
     "NULLIF(TRIM(h.name), '') AS name",
     "NULLIF(TRIM(h.all_status), '') AS all_status",
+    "NULLIF(TRIM(h.slsman), '') AS salesman",
     "NULLIF(TRIM(h.quote_date), '') AS quote_date",
     "NULLIF(TRIM(h.exp_date), '') AS exp_date",
     moneySql("ord_val", "ord_val"),
@@ -283,11 +285,7 @@ function searchSql(q: string, params: unknown[]): string {
   );
 }
 
-/** Salesperson book = DISTINCT cust_num from nte_so_h, matched onto nte_quotes_h.cust_num. */
-function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
-  if (crmScopeSeesAll(scope)) return "TRUE";
-  const nums = scope && scope.customerNums ? scope.customerNums : [];
-  if (!nums.length) return "FALSE";
+function custNumInAssigned(params: unknown[], nums: string[]): string {
   params.push(nums.join("\u001f"));
   return (
     "LOWER(TRIM(COALESCE(h.cust_num, ''))) IN (" +
@@ -295,6 +293,24 @@ function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unkn
     params.length +
     "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)"
   );
+}
+
+/** Signed-in book only. Owner chip is warehouseOwnerWhere — do not fold it in here. */
+function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  return custNumInAssigned(params, nums);
+}
+
+/** Book scope AND owner chip, owner applied before the list LIMIT. */
+function warehouseQuoteWhere(
+  scope: CrmBookScope | null | undefined,
+  owner: string | null | undefined,
+  assignedNums: string[] | null | undefined,
+  params: unknown[]
+): string {
+  return warehouseBookWhere(scope, params) + " AND " + warehouseOwnerWhere(owner, assignedNums, params);
 }
 
 async function ensureQuoteTables(sql: any): Promise<void> {
@@ -321,6 +337,7 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
     createdAt: row.createdAt,
     href: row.href,
     custNum: row.custNum,
+    salesman: row.salesman,
     quoteDate: row.quoteDate,
     allStatus: row.allStatus,
     converted: row.converted,
@@ -411,6 +428,8 @@ export async function summarizeWarehouseQuotes(opts: {
   tenantId: string;
   scope?: CrmBookScope | null;
   conversion?: boolean;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<CrmWarehouseQuoteSummary> {
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
@@ -423,7 +442,10 @@ export async function summarizeWarehouseQuotes(opts: {
     const matchers = crmTenantMatchers(opts.tenantId);
     const convJoin = convertedJoin(matchers, params);
     const soJoin = includeConversion ? soValueJoin(matchers, params) : "";
-    const where = tenantIn("h.tenant_id", matchers, params) + " AND " + warehouseBookWhere(opts.scope, params);
+    const where =
+      tenantIn("h.tenant_id", matchers, params) +
+      " AND " +
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params);
     const status = statusSql();
     const amount = quoteAmountSql();
     const days = daysToConvertSql();
@@ -497,6 +519,8 @@ export async function listWarehouseQuotes(opts: {
   limit?: number;
   skipSummary?: boolean;
   scope?: CrmBookScope | null;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<{
   quotes: CrmWarehouseQuote[];
   summary: CrmWarehouseQuoteSummary;
@@ -514,7 +538,7 @@ export async function listWarehouseQuotes(opts: {
     const custJoin = customerJoinSql(cust, matchers, params);
     const where = [
       tenantIn("h.tenant_id", matchers, params),
-      warehouseBookWhere(opts.scope, params),
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params),
       searchSql(textField(opts.q), params),
     ];
     const status = parseQuoteStatusFilter(opts.status);
@@ -550,7 +574,13 @@ export async function listWarehouseQuotes(opts: {
     );
     const summaryP = opts.skipSummary
       ? Promise.resolve(emptyWarehouseQuoteSummary())
-      : summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope, conversion: true });
+      : summarizeWarehouseQuotes({
+          tenantId: opts.tenantId,
+          scope: opts.scope,
+          conversion: true,
+          owner: opts.owner,
+          assignedNums: opts.assignedNums,
+        });
     const [rows, summary] = await Promise.all([listP, summaryP]);
     const quotes: CrmWarehouseQuote[] = [];
     for (let i = 0; i < rows.length && quotes.length < limit; i++) {

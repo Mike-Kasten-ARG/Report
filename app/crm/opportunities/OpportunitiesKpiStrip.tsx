@@ -3,6 +3,7 @@ import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import type { OpenOpportunitiesDash } from "../../lib/crm/opportunitiesDash";
 import { formatPct } from "../../lib/crm/opportunitiesDash";
 import { displayCrmOwner } from "../../lib/crm/ownerFilters";
+import { WON_THIS_MONTH_BY_AUDIT } from "../../lib/crm/wonDate";
 
 function Card({
   title,
@@ -60,7 +61,10 @@ export default function OpportunitiesKpiStrip({ dash }: { dash: OpenOpportunitie
             "%. Row probability used when present."
           }
         />
-        <Card title="Won / Lost MTD" subtitle={"Closed this month (" + dash.month + ")."}>
+        <Card
+          title="Won / Lost MTD"
+          subtitle={WON_THIS_MONTH_BY_AUDIT + " Closed this month (" + dash.month + ")."}
+        >
           <div className="mt-1 grid grid-cols-2 gap-3">
             <MiniStat
               label="Won"

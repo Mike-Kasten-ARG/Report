@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { useTheme } from "./ThemeProvider";
+import { useChartTheme } from "./charts/useChartTheme";
 import { compactMoney } from "./OpenOrderControls";
 import { fmtGmPct, fmtTurns } from "../lib/inventoryRatios";
 import {
@@ -27,10 +28,8 @@ import {
 
 export { toSkuBarRows } from "../lib/gmroiChart";
 
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const HIGH_FILL = "#22c55e";
 const VAR_FILL = "#f97316";
-const AXIS_LABEL = { fill: "#9e8fb8", fontSize: 10 };
 
 function GmroiTooltip({ active, payload, tone }: { active?: boolean; payload?: any[]; tone?: "high" | "low" | "rank" }) {
   if (!active || !payload || !payload.length) return null;
@@ -118,7 +117,9 @@ export function GmroiSkuBars({
   tone: "high" | "low";
   onBar: (label: string) => void;
 }) {
-  const { scheme } = useTheme();
+  const { tokens, appearance, themeId } = useTheme();
+  const chart = useChartTheme();
+  const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const domain = gmroiDomain(rows);
   const hasNeg = rows.some((row) => row.chartGmroi < 0);
   const height = Math.max(280, rows.length * 36);
@@ -129,7 +130,7 @@ export function GmroiSkuBars({
 
   return (
     <div style={{ height: height }}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
         <BarChart
           data={rows}
           layout="vertical"
@@ -143,28 +144,28 @@ export function GmroiSkuBars({
             if (label) onBar(String(label));
           }}
         >
-          <CartesianGrid stroke={scheme.tokens.border} strokeDasharray="3 3" horizontal={false} />
+          <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" horizontal={false} />
           <XAxis
             type="number"
-            tick={TICK}
+            tick={chart.tick}
             domain={domain}
             tickFormatter={(v) => fmtTurns(Number(v), false)}
             tickCount={5}
-            axisLine={{ stroke: scheme.tokens.border }}
+            axisLine={{ stroke: chart.grid }}
             tickLine={false}
-            label={{ value: "Annualized GMROI", position: "insideBottomRight", offset: -8, ...AXIS_LABEL }}
+            label={{ value: "Annualized GMROI", position: "insideBottomRight", offset: -8, fill: chart.tick.fill, fontSize: 10 }}
           />
           <YAxis
             type="category"
             dataKey="axisLabel"
-            tick={TICK}
+            tick={chart.tick}
             width={108}
             interval={0}
-            axisLine={{ stroke: scheme.tokens.border }}
+            axisLine={{ stroke: chart.grid }}
             tickLine={false}
           />
-          <Tooltip content={<GmroiTooltip tone={tone} />} cursor={{ fill: "rgba(255,255,255,0.06)" }} />
-          {hasNeg ? <ReferenceLine x={0} stroke={scheme.tokens.muted} /> : null}
+          <Tooltip content={<GmroiTooltip tone={tone} />} cursor={{ fill: cursorFill }} />
+          {hasNeg ? <ReferenceLine x={0} stroke={tokens.muted} /> : null}
           <Bar dataKey="chartGmroi" name="GMROI" radius={[0, 5, 5, 0]} barSize={18} cursor="pointer">
             {rows.map((row, i) => {
               const paint = skuBarFill(tone, row.chartGmroi, i, rows.length);
@@ -185,7 +186,9 @@ export function GmroiRankGroupChart({
   rows: GmroiRankRow[];
   onRank: (rank: string, demand?: string) => void;
 }) {
-  const { scheme } = useTheme();
+  const { tokens, appearance, themeId } = useTheme();
+  const chart = useChartTheme();
+  const cursorFill = appearance === "light" ? chart.cursor : "rgba(255,255,255,0.06)";
   const data = toRankChartRows(rows);
   const domain = rankGmroiDomain(data);
   const height = Math.max(240, data.length * 52 + 36);
@@ -196,7 +199,7 @@ export function GmroiRankGroupChart({
 
   return (
     <div style={{ height: height }} className="min-h-[15rem]">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer key={appearance + "-" + themeId} width="100%" height="100%">
         <BarChart
           data={data}
           layout="vertical"
@@ -214,32 +217,32 @@ export function GmroiRankGroupChart({
             onRank(String(payload.rank), demand);
           }}
         >
-          <CartesianGrid stroke={scheme.tokens.border} strokeDasharray="3 3" horizontal={false} />
+          <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" horizontal={false} />
           <XAxis
             type="number"
-            tick={TICK}
+            tick={chart.tick}
             domain={domain}
             tickFormatter={(v) => fmtTurns(Number(v), false)}
             tickCount={5}
-            axisLine={{ stroke: scheme.tokens.border }}
+            axisLine={{ stroke: chart.grid }}
             tickLine={false}
-            label={{ value: "Annualized GMROI", position: "insideBottomRight", offset: -8, ...AXIS_LABEL }}
+            label={{ value: "Annualized GMROI", position: "insideBottomRight", offset: -8, fill: chart.tick.fill, fontSize: 10 }}
           />
           <YAxis
             type="category"
             dataKey="rank"
-            tick={TICK}
+            tick={chart.tick}
             width={78}
             interval={0}
-            axisLine={{ stroke: scheme.tokens.border }}
+            axisLine={{ stroke: chart.grid }}
             tickLine={false}
           />
-          <Tooltip content={<GmroiTooltip tone="rank" />} cursor={{ fill: "rgba(255,255,255,0.06)" }} />
+          <Tooltip content={<GmroiTooltip tone="rank" />} cursor={{ fill: cursorFill }} />
           <Legend
             verticalAlign="top"
             align="left"
             iconType="circle"
-            wrapperStyle={{ fontSize: 12, color: scheme.tokens.muted, paddingBottom: 4 }}
+            wrapperStyle={{ fontSize: 12, color: tokens.muted, paddingBottom: 4 }}
           />
           <Bar dataKey="uniform" name="Uniform Demand" fill={HIGH_FILL} radius={[0, 4, 4, 0]} cursor="pointer" maxBarSize={16}>
             <LabelList dataKey="uniformLabel" content={RankValueLabel} />

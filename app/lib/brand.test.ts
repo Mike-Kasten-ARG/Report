@@ -63,6 +63,7 @@ test("default theme uses the Ask Mike BI blue/cyan logo palette", function () {
 
 test("brand slots cover full, sidebar, favicon, and mono marks", function () {
   assert.equal(BRAND_SLOTS.full, "/brand/full.svg");
+  assert.equal(BRAND_SLOTS.fullLight, "/brand/full-light.svg");
   assert.equal(BRAND_SLOTS.sidebar, "/brand/sidebar.svg");
   assert.equal(BRAND_SLOTS.favicon, "/brand/favicon.svg");
   assert.equal(BRAND_SLOTS.mono, "/brand/mono.svg");
@@ -100,6 +101,22 @@ test("img-served brand SVGs bake light ink instead of currentColor", function ()
     assert.doesNotMatch(svg, /currentColor/, slots[i]);
     assert.match(svg, /#e8f4ff|#1E90FF|#5ea8ba/i, slots[i]);
   }
+});
+
+test("light full mark keeps the icon and tokenizes the suite title for AA", function () {
+  const light = readFileSync(join(process.cwd(), "public/brand/full-light.svg"), "utf8");
+  const dark = readFileSync(join(process.cwd(), "public/brand/full.svg"), "utf8");
+  const mark = readFileSync(join(process.cwd(), "app/components/BrandMark.tsx"), "utf8");
+  assert.doesNotMatch(light, /currentColor/);
+  assert.match(light, /Ask Mike AI Suite/);
+  assert.match(light, /#102033/);
+  assert.doesNotMatch(light, /#e8f4ff/);
+  assert.match(dark, /#e8f4ff/);
+  assert.match(mark, /brand-mark-full-on-dark/);
+  assert.match(mark, /brand-mark-full-on-light/);
+  assert.match(mark, /BRAND_SLOTS\.fullLight/);
+  assert.ok(contrastRatio("#102033", "#ffffff") >= 4.5);
+  assert.ok(contrastRatio("#102033", "#f3f6fa") >= 4.5);
 });
 
 test("BrandMark sizes the img itself and keeps the glossy raster off chrome", function () {

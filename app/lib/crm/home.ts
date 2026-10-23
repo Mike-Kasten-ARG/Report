@@ -7,6 +7,7 @@ import type { CrmActivityNote } from "./activityModel";
 import { crmActivityNoteTypeLabel } from "./activityModel";
 import { MOM_TIMEZONE, monthKeyFromParts, nyParts, type NyDateParts } from "../mom/clock";
 import { weightedAmount } from "./opportunitiesDash";
+import { opportunityWonMonth } from "./wonDate";
 import {
   formatCrmMoney,
   isOpenOpportunityStage,
@@ -66,6 +67,10 @@ export type CrmSalesHome = {
   deals: CrmHomeDeal[];
   openDealCount: number;
   touches: CrmHomeTouch[] | null;
+  quotesConverted: number | null;
+  quotesTotal: number | null;
+  quotesConvertedLabel: string;
+  quotesTotalLabel: string;
 };
 
 export type BuildCrmSalesHomeInput = {
@@ -76,6 +81,8 @@ export type BuildCrmSalesHomeInput = {
   prospects?: CrmProspect[] | null;
   prospectsTruncated?: boolean;
   now?: Date;
+  quotesConverted?: number | null;
+  quotesTotal?: number | null;
 };
 
 function pad2(n: number): string {
@@ -136,12 +143,6 @@ function displayName(username: string | null | undefined): string {
     titled.push(word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
   }
   return titled.join(" ");
-}
-
-function closedOn(opp: CrmOpportunity): string {
-  if (parseDateField(opp.closeDate)) return parseDateField(opp.closeDate);
-  if (parseDateField(opp.updatedAt)) return parseDateField(opp.updatedAt);
-  return parseDateField(opp.createdAt);
 }
 
 function shortDate(ymd: string, year: number): string {
@@ -293,7 +294,7 @@ export function buildCrmSalesHome(input: BuildCrmSalesHomeInput): CrmSalesHome {
   for (let i = 0; i < input.opportunities.length; i++) {
     const opp = input.opportunities[i];
     const amount = opp.amount != null && Number.isFinite(opp.amount) ? opp.amount : 0;
-    if (opp.stage === "Won" && closedOn(opp).slice(0, 7) === month) {
+    if (opp.stage === "Won" && opportunityWonMonth(opp) === month) {
       wonCount += 1;
       wonAmount += amount;
     }
@@ -394,5 +395,13 @@ export function buildCrmSalesHome(input: BuildCrmSalesHomeInput): CrmSalesHome {
     deals: deals,
     openDealCount: openCount,
     touches: buildTouches(input.notes, now),
+    quotesConverted: input.quotesConverted != null && Number.isFinite(input.quotesConverted) ? input.quotesConverted : null,
+    quotesTotal: input.quotesTotal != null && Number.isFinite(input.quotesTotal) ? input.quotesTotal : null,
+    quotesConvertedLabel:
+      input.quotesConverted != null && Number.isFinite(input.quotesConverted)
+        ? String(Math.round(input.quotesConverted))
+        : "—",
+    quotesTotalLabel:
+      input.quotesTotal != null && Number.isFinite(input.quotesTotal) ? String(Math.round(input.quotesTotal)) : "—",
   };
 }

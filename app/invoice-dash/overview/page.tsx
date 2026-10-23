@@ -8,6 +8,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
+import { useChartTheme } from "../../components/charts/useChartTheme";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
@@ -37,10 +38,9 @@ function SalesmanTooltip({ active, payload }: any) {
   );
 }
 
-const MONTH_TICK = { fill: "#9e8fb8", fontSize: 11 };
-
 export default function InvoiceOverview() {
   const monthDensity = useChartDensity();
+  const chartTheme = useChartTheme();
   const { year, month, suffix, hrefSuffix } = useInvoiceQuery();
   const { go } = useDrillMenu();
   const [kpis, setKpis] = useState<any>(null);
@@ -180,13 +180,13 @@ export default function InvoiceOverview() {
                   if (row && row.period) go({ metric: "invoices", period: row.period });
                 }}
               >
-                <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                <CartesianGrid stroke={chartTheme.grid} strokeDasharray="3 3" />
                 <XAxis
                   dataKey="label"
-                  tick={MONTH_TICK}
+                  tick={chartTheme.tick}
                   interval={monthDensity.tickInterval(monthlyRows.length, 84)}
                 />
-                <YAxis tick={MONTH_TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} width={64} />
+                <YAxis tick={chartTheme.tick} tickFormatter={function (v) { return compactMoney(Number(v)); }} width={64} />
                 <Tooltip formatter={function (v: any) { return exactMoney(Number(v || 0)); }} />
                 <Bar dataKey="revenue" name="Revenue" fill="#22c55e" radius={[4, 4, 0, 0]} cursor="pointer" />
               </BarChart>
@@ -199,13 +199,13 @@ export default function InvoiceOverview() {
         <p className="text-[10px] text-m-text-muted px-2 mb-2">Select a bar to open invoices.</p>
         <CategoryBarChart
           rows={salesmanRows}
-          bars={[{ dataKey: "total", name: "Sales", fill: "#c2185b" }]}
+          bars={[{ dataKey: "total", name: "Sales", fill: chartTheme.palette[0] }]}
           axisMax={420}
           fitLabels
           tickFormatter={compactMoney}
           tooltip={<SalesmanTooltip />}
           fillForRow={function (row) {
-            return combinedChartFill(row, "#c2185b");
+            return combinedChartFill(row, chartTheme.palette[0]);
           }}
           onSelect={function (row) {
             const drillSalesman = invoiceSalesmanDrillValue(row);

@@ -21,6 +21,21 @@ export {
   persistThemeLocally,
   readStoredThemeId,
 } from "./apply";
+export {
+  APPEARANCE_BOOTSTRAP_SCRIPT,
+  APPEARANCE_STORAGE_KEY,
+  DEFAULT_APPEARANCE,
+  DARK_THEME_TOKENS,
+  LIGHT_THEME_TOKENS,
+  appearanceTokens,
+  contrastRatio,
+  isAppearance,
+  lightTokensForScheme,
+  normalizeAppearance,
+  persistAppearance,
+  readStoredAppearance,
+  type Appearance,
+} from "./appearance";
 export { ensureThemeSchema, loadUserThemeId, saveUserThemeId, themeDbSetupError } from "./store";
 export {
   HIERARCHY_DEFAULTS,

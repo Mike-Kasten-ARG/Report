@@ -3,6 +3,10 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
+import {
+  assertOpportunityContactOnAccount,
+  nextOpportunityContactCheck,
+} from "../../../../lib/crm/opportunityContactGuard";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import {
   isWriteParseError,
@@ -106,6 +110,23 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       });
       if (!account) {
         return NextResponse.json({ error: "Account not in your book" }, { status: 404 });
+      }
+    }
+    const contactCheck = nextOpportunityContactCheck({
+      fields: fields,
+      parsedContactId: parsed.contactId,
+      parsedAccountId: parsed.nteCustomerId,
+      existingContactId: existing.opportunity ? existing.opportunity.contactId : "",
+      existingAccountId: existing.opportunity ? existing.opportunity.nteCustomerId : "",
+    });
+    if (contactCheck) {
+      const contactErr = await assertOpportunityContactOnAccount({
+        tenantId: gated.tenantId,
+        contactId: contactCheck.contactId,
+        nteCustomerId: contactCheck.nteCustomerId,
+      });
+      if (contactErr) {
+        return NextResponse.json({ error: contactErr.error }, { status: contactErr.status });
       }
     }
     const previousStage = existing.opportunity ? existing.opportunity.stage : "";

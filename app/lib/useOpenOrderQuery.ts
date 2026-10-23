@@ -21,6 +21,7 @@ export function useOpenOrderQuery() {
   if (base.month) params.set("month", base.month);
   if (base.salesman) params.set("salesman", base.salesman);
   if (base.branch) params.set("branch", base.branch);
+  if (base.product) params.set("product", base.product);
   if (warehouse) params.set("warehouse", warehouse);
   if (writer) params.set("writer", writer);
   if (customer) params.set("customer", customer);

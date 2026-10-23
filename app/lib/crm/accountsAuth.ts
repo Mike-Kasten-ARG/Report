@@ -18,6 +18,7 @@ export async function crmAccountsTenantId(): Promise<string> {
 
 export async function resolveSessionCrmScope(opts?: {
   isMaster?: boolean;
+  forceDemo?: boolean;
   userId?: string;
   username?: string;
   tenantId?: string;
@@ -27,7 +28,7 @@ export async function resolveSessionCrmScope(opts?: {
   const user = session && session.user;
   const tenantId = opts && opts.tenantId ? opts.tenantId : await crmAccountsTenantId();
   const isMaster = opts && opts.isMaster != null ? opts.isMaster : !!(user && user.isMaster);
-  const forceDemo = isForcedDemoUser(user);
+  const forceDemo = opts && opts.forceDemo != null ? !!opts.forceDemo : isForcedDemoUser(user);
   const companyTag = (opts && opts.companyTag) || (user && user.tenantCompanyTag) || "";
   const live = await resolveStoredCrmBookScope({
     isMaster: isMaster,
