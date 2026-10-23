@@ -22,6 +22,7 @@ import { useChartDensity } from "../../components/charts/useContainerWidth";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -35,9 +36,7 @@ function exactMoney(n: unknown) {
 }
 
 function pct(n: unknown) {
-  const value = Number(n);
-  if (n == null || Number.isNaN(value)) return "0.0%";
-  return value.toFixed(1) + "%";
+  return formatLevelPct(n, true);
 }
 
 function TrendTooltip({ active, payload, label }: any) {

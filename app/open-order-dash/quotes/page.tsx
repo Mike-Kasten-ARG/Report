@@ -18,6 +18,7 @@ import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { outstandingQuoteTotals } from "../../lib/quoteDashboardStatus";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
 import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -104,15 +105,15 @@ export default function OpenQuotesPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-4">
         <KPICard title="Quoted $" value={compactMoney(kpis.quoted || 0)} drilldown={{ dash: "quotes", metric: "quoted" }} />
         <KPICard title="Quoted Gross Profit $" value={compactMoney(kpis.gp || 0)} drilldown={{ dash: "quotes", metric: "quotedGp" }} />
-        <KPICard title="Quoted Gross Profit %" value={(kpis.gpPct || 0).toFixed(2)} drilldown={{ dash: "quotes", metric: "quotedGpPct" }} />
+        <KPICard title="Quoted Gross Profit %" value={formatLevelPct(kpis.gpPct, true)} drilldown={{ dash: "quotes", metric: "quotedGpPct" }} />
         <KPICard title="# of Quotes" value={compactCount(kpis.quotes || 0)} drilldown={{ dash: "quotes", metric: "quoteCount" }} />
         <KPICard title="Open $" value={compactMoney(open.sales)} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
         <KPICard title="Open #" value={compactCount(open.count)} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <KPICard title="% Quotes Fulfilled" value={(kpis.fulfilledPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
-        <KPICard title="% Quotes Expired" value={(kpis.expiredPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteExpired" }} />
-        <KPICard title="% Quotes Open" value={(kpis.openPct || 0).toFixed(2) + "%"} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
+        <KPICard title="% Quotes Fulfilled" value={formatLevelPct(kpis.fulfilledPct, true)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
+        <KPICard title="% Quotes Expired" value={formatLevelPct(kpis.expiredPct, true)} drilldown={{ dash: "quotes", metric: "quoteExpired" }} />
+        <KPICard title="% Quotes Open" value={formatLevelPct(kpis.openPct, true)} drilldown={{ dash: "quotes", metric: "quoteOpen" }} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">

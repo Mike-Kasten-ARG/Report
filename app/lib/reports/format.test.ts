@@ -13,12 +13,12 @@ test("level percents omit the plus; signed YoY deltas keep it", function () {
   assert.equal(formatScorecardMetric("sales", 1187248.53, -45.6), "$1.19M  -45.6%");
 });
 
-test("score compare caption says versus for LYTD / LY / budget windows", function () {
-  assert.equal(formatScoreCompareCaption(72.4, "LYTD"), "72.4 · versus LYTD");
-  assert.equal(formatScoreCompareCaption(72.4, "LMTD"), "72.4 · versus LMTD");
-  assert.equal(formatScoreCompareCaption(88, "LY"), "88.0 · versus LY");
-  assert.equal(formatScoreCompareCaption(64.2, "budget"), "64.2 · versus budget");
-  assert.equal(formatScoreCompareCaption(72.4, "Ada Cole"), "72.4 · Ada Cole");
+test("score compare caption names the score and says versus for LYTD / LY / budget windows", function () {
+  assert.equal(formatScoreCompareCaption(72.4, "LYTD"), "Score 72.4 · versus LYTD");
+  assert.equal(formatScoreCompareCaption(72.4, "LMTD"), "Score 72.4 · versus LMTD");
+  assert.equal(formatScoreCompareCaption(88, "LY"), "Score 88.0 · versus LY");
+  assert.equal(formatScoreCompareCaption(64.2, "budget"), "Score 64.2 · versus budget");
+  assert.equal(formatScoreCompareCaption(72.4, "Ada Cole"), "Score 72.4 · Ada Cole");
   assert.equal(formatScoreCompareCaption(null, "LYTD"), "LYTD");
   assert.equal(formatScoreCompareCaption(null, ""), "Sales scorecard");
 });

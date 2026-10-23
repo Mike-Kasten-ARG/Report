@@ -21,6 +21,7 @@ import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/
 import { AsOfStamp } from "../../components/LocalTimestamp";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import ExportButtons from "../../components/ExportButtons";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { fmtDio, fmtGmPct, fmtTurns } from "../../lib/inventoryRatios";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
@@ -263,7 +264,7 @@ export default function InventoryGmroiPage() {
         />
         <KPICard
           title="Gross margin %"
-          value={fmtGmPct(kpis.gmPct)}
+          value={formatLevelPct(kpis.gmPct)}
           subtitle="12-week gross profit ÷ sales"
           drilldown={{ dash: "inventory", metric: "invGmPct" }}
         />

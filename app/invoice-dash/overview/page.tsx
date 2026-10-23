@@ -12,6 +12,7 @@ import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import ProductExclusionNote from "../../components/ProductExclusionNote";
@@ -162,7 +163,7 @@ export default function InvoiceOverview() {
           drilldown={{ metric: "avgInvoiceValue" }}
         />
         <KPICard title="Active Customers" value={formatNumber(kpis?.activeCustomers, { empty: "0" })} drilldown={{ metric: "activeCustomers" }} />
-        <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
+        <KPICard title="Gross Profit %" value={formatLevelPct(kpis?.grossProfitPct, true)} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="mb-8">
       <ChartContainer title="Monthly revenue">

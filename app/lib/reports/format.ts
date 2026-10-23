@@ -103,16 +103,16 @@ function formatScorecardCurrent(id: string, current: unknown) {
 const COMPARE_WINDOW =
   /^(LYTD|LMTD|LY|PY|YTD|MTD|YoY|YOY|MoM|budget|prior period|last year|vs budget|vs prior year)$/i;
 
-/** Score caption: "72.4 · versus LYTD". Entity names stay "72.4 · Ada Cole". */
+/** Score caption: "Score 72.4 · versus LYTD". Entity names stay "Score 72.4 · Ada Cole". */
 export function formatScoreCompareCaption(score: unknown, label: unknown): string {
   const n = Number(score);
   const hasScore = score != null && score !== "" && Number.isFinite(n);
   const compare = String(label == null ? "" : label).trim();
   if (hasScore && compare && COMPARE_WINDOW.test(compare)) {
-    return n.toFixed(1) + " · versus " + compare;
+    return "Score " + n.toFixed(1) + " · versus " + compare;
   }
   if (hasScore) {
-    return n.toFixed(1) + (compare ? " · " + compare : " · Sales scorecard");
+    return "Score " + n.toFixed(1) + (compare ? " · " + compare : " · Sales scorecard");
   }
   return compare || "Sales scorecard";
 }
