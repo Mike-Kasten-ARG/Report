@@ -72,6 +72,11 @@ test("root layout applies appearance before first paint", function () {
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
   assert.match(css, /html\[data-theme="light"\]/);
   assert.match(css, /html\[data-theme="dark"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#8aa8c4"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#1E90FF"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ask-md pre/);
+  assert.match(css, /html\[data-theme="light"\] \.app-main table thead th/);
+  assert.doesNotMatch(css, /^\[fill="#8aa8c4"\]/m);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
@@ -84,4 +89,5 @@ test("appearance stays client-only — no schema, NTE, or env writes", function 
   const toggle = readFileSync(join(process.cwd(), "app/components/ThemeToggle.tsx"), "utf8");
   assert.match(toggle, /role="switch"/);
   assert.match(toggle, /setAppearance/);
+  assert.match(toggle, /aria-label="Light theme"/);
 });

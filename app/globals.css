@@ -152,8 +152,7 @@ body {
   }
 
   .ui-alert-critical {
-    @apply border-red-500/40;
-    background: rgb(var(--alert-critical) / 0.12);
+    @apply border-red-500/40 bg-red-950/20;
   }
 
   .ui-forecast {
@@ -504,22 +503,22 @@ input[type="range"].score-slider::-moz-range-thumb {
 [fill="#1a1024"] {
   fill: var(--m-dark-hex) !important;
 }
-[fill="#8aa8c4"] {
+html[data-theme="light"] [fill="#8aa8c4"] {
   fill: var(--m-text-muted-hex) !important;
 }
-[stroke="#8aa8c4"] {
+html[data-theme="light"] [stroke="#8aa8c4"] {
   stroke: var(--m-text-muted-hex) !important;
 }
-[fill="#1E90FF"],
-[fill="#1e90ff"] {
+html[data-theme="light"] [fill="#1E90FF"],
+html[data-theme="light"] [fill="#1e90ff"] {
   fill: var(--m-accent-hex) !important;
 }
-[stroke="#1E90FF"],
-[stroke="#1e90ff"] {
+html[data-theme="light"] [stroke="#1E90FF"],
+html[data-theme="light"] [stroke="#1e90ff"] {
   stroke: var(--m-accent-hex) !important;
 }
-[fill="rgba(194,24,91,0.12)"],
-[fill="rgba(30,144,255,0.12)"] {
+html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],
+html[data-theme="light"] [fill="rgba(30,144,255,0.12)"] {
   fill: rgb(var(--m-accent) / 0.12) !important;
 }
 
@@ -556,44 +555,52 @@ html[data-theme="light"] .hover\:border-white\/30:hover {
   border-color: rgb(var(--m-border));
 }
 
-.ask-md pre,
-.ask-md code,
-.ask-bubble pre,
-.ask-bubble code,
-.prose pre,
-.prose code {
+html[data-theme="light"] .ask-md pre,
+html[data-theme="light"] .ask-md code,
+html[data-theme="light"] .ask-bubble pre,
+html[data-theme="light"] .ask-bubble code,
+html[data-theme="light"] .prose pre,
+html[data-theme="light"] .prose code {
   background: rgb(var(--chat-code-bg));
   color: rgb(var(--m-text));
   border: 1px solid rgb(var(--m-border));
   border-radius: 0.4rem;
 }
-.ask-md pre,
-.ask-bubble pre,
-.prose pre {
+html[data-theme="light"] .ask-md pre,
+html[data-theme="light"] .ask-bubble pre,
+html[data-theme="light"] .prose pre {
   padding: 0.65rem 0.75rem;
   overflow-x: auto;
 }
-.ask-md code,
-.ask-bubble code,
-.prose code {
+html[data-theme="light"] .ask-md code,
+html[data-theme="light"] .ask-bubble code,
+html[data-theme="light"] .prose code {
   padding: 0.1rem 0.3rem;
   font-size: 0.85em;
 }
 .ask-bubble-error {
+  background: #3a1520;
+  color: #ffb4c6;
+  border: 1px solid rgb(var(--m-accent) / 0.7);
+}
+html[data-theme="light"] .ask-bubble-error {
   background: rgb(var(--chat-error-bg));
   color: rgb(var(--chat-error-text));
   border: 1px solid rgb(var(--alert-critical) / 0.45);
 }
+html[data-theme="light"] .ui-alert-critical {
+  background: rgb(var(--alert-critical) / 0.12);
+}
 
-.app-main table thead th,
-.table-scroll thead th,
-.overflow-x-auto table thead th {
+html[data-theme="light"] .app-main table thead th,
+html[data-theme="light"] .table-scroll thead th,
+html[data-theme="light"] .overflow-x-auto table thead th {
   background: rgb(var(--table-header-bg));
   color: rgb(var(--m-text-muted));
   border-bottom: 1px solid rgb(var(--m-border));
 }
-.app-main table tbody tr,
-.table-scroll tbody tr {
+html[data-theme="light"] .app-main table tbody tr,
+html[data-theme="light"] .table-scroll tbody tr {
   border-bottom: 1px solid rgb(var(--m-border) / 0.55);
 }
 html[data-theme="dark"] .app-main table tbody tr:nth-child(even),

@@ -392,7 +392,7 @@ export default function BriefingSettingsPage() {
           />
           <button
             type="submit"
-            className="min-h-11 px-3 py-2 rounded bg-m-border text-white text-sm hover:bg-[#3d2b5e]"
+            className="min-h-11 px-3 py-2 rounded bg-m-border text-m-text text-sm hover:bg-m-card"
           >
             Add
           </button>

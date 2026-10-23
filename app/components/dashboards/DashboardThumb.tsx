@@ -20,7 +20,7 @@ export default function DashboardThumb({
     <div
       className={
         "relative h-9 w-14 shrink-0 rounded-[3px] border overflow-hidden " +
-        (archived ? "border-m-border/60 opacity-60" : "border-m-border bg-[#1b2433]")
+        (archived ? "border-m-border/60 opacity-60" : "border-m-border bg-m-dark")
       }
       aria-hidden="true"
     >

@@ -18,8 +18,8 @@ export default function ThemeToggle({
       type="button"
       role="switch"
       aria-checked={light}
-      aria-label={light ? "Use dark theme" : "Use light theme"}
-      title={light ? "Switch to dark theme" : "Switch to light theme"}
+      aria-label="Light theme"
+      title="Light theme"
       onClick={function () {
         setAppearance(light ? "dark" : "light");
       }}
@@ -30,7 +30,7 @@ export default function ThemeToggle({
       }
     >
       <Icon name={light ? "moon" : "sun"} size={20} />
-      {compact ? <span className="sr-only">{light ? "Dark theme" : "Light theme"}</span> : <span>{light ? "Dark theme" : "Light theme"}</span>}
+      {compact ? <span className="sr-only">Light theme</span> : <span>Light theme</span>}
     </button>
   );
 }

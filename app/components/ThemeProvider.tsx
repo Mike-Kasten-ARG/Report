@@ -94,7 +94,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           if (!isThemeId(data && data.themeId)) return;
           const next = data.themeId;
           setThemeId(next);
-          applyThemeToDocument(next, appearance);
+          applyThemeToDocument(next);
           persistThemeLocally(next);
         })
         .catch(function () {

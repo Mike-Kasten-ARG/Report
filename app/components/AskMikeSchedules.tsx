@@ -534,7 +534,7 @@ export default function AskMikeSchedules({
                       onClick={function () {
                         void removeItem(item.id);
                       }}
-                      className="text-[11px] px-2 py-0.5 rounded border border-m-accent/70 text-[#ffb4c6]"
+                      className="text-[11px] px-2 py-0.5 rounded border border-m-accent/70 text-alert-critical"
                     >
                       Confirm
                     </button>
