@@ -5,19 +5,20 @@ import { test } from "node:test";
 import {
   applyVoiceFinalTranscript,
   detectSendToMeCommand,
+  shouldReplayVoiceRequest,
+  stepVoiceRequest,
 } from "../lib/askMikeVoice";
 import {
   ASK_MIKE_SEND_NO_ANSWER_HINT,
   ASK_MIKE_SEND_NO_EMAIL_HINT,
   applySendToMeVoiceRequest,
-  shouldReplayVoiceRequest,
-  stepVoiceRequest,
 } from "./AskMikeSendToMe";
 
 const root = process.cwd();
 const hookSrc = readFileSync(join(root, "app/components/AskMikeVoiceTalk.tsx"), "utf8");
 const askMike = readFileSync(join(root, "app/components/AskMike.tsx"), "utf8");
 const sendUi = readFileSync(join(root, "app/components/AskMikeSendToMe.tsx"), "utf8");
+const voiceLib = readFileSync(join(root, "app/lib/askMikeVoice.ts"), "utf8");
 
 test("voice button and idle hint stay visible on desktop", function () {
   assert.doesNotMatch(hookSrc, /sm:hidden/);
@@ -49,8 +50,8 @@ test("useAskMikeVoiceTalk treats a final command as open-dialog, not dictation",
 
 test("AskMike wires the voice command to the same Send to me confirm dialog", function () {
   assert.match(askMike, /onSendToMe:\s*function\s*\(\)\s*\{/);
-  assert.match(askMike, /setSendToMeOpenId/);
-  assert.match(askMike, /openRequestId=\{sendToMeOpenId\}/);
+  assert.match(askMike, /stepVoiceRequest\(state, "voice"\)/);
+  assert.match(askMike, /openRequestId=\{sendToMeVoice\.requestId\}/);
   assert.match(sendUi, /openRequestId\s*=\s*0/);
   assert.match(sendUi, /lastHandledRequestIdRef/);
   assert.match(sendUi, /emailLoadedRef/);
@@ -97,9 +98,9 @@ test("voice confirm does not reopen after cancel or panel close", function () {
   assert.equal(shouldReplayVoiceRequest(3, 3, true), false);
   assert.equal(shouldReplayVoiceRequest(0, 3, true), false);
   assert.equal(shouldReplayVoiceRequest(3, 0, false), false);
-  assert.doesNotMatch(askMike, /setSendToMeOpenId\(0\)/);
-  assert.match(askMike, /setSendToMeVoicePending\(false\)/);
-  assert.match(askMike, /voiceRequestPending=\{sendToMeVoicePending\}/);
+  assert.match(askMike, /stepVoiceRequest\(state, "close"\)/);
+  assert.match(askMike, /stepVoiceRequest\(state, "cancel"\)/);
+  assert.match(askMike, /voiceRequestPending=\{sendToMeVoice\.pending\}/);
   assert.match(askMike, /onVoiceRequestConsumed=/);
   assert.match(sendUi, /function consumeVoiceRequest/);
   assert.match(sendUi, /onVoiceRequestConsumed\?: \(\) => void/);
@@ -110,6 +111,15 @@ test("voice confirm does not reopen after cancel or panel close", function () {
   assert.match(sendUi, /max-w-\[calc\(100vw-2rem\)\]/);
   assert.match(sendUi, /max-sm:left-4/);
   assert.match(sendUi, /max-sm:right-4/);
+});
+
+test("stepVoiceRequest is a single shared helper", function () {
+  assert.match(voiceLib, /export function stepVoiceRequest/);
+  assert.equal((voiceLib.match(/export function stepVoiceRequest/g) || []).length, 1);
+  assert.doesNotMatch(askMike, /function stepVoiceRequest/);
+  assert.doesNotMatch(hookSrc, /function stepVoiceRequest/);
+  assert.doesNotMatch(sendUi, /function stepVoiceRequest/);
+  assert.match(askMike, /import \{ stepVoiceRequest, type VoiceRequestState \} from "\.\.\/lib\/askMikeVoice"/);
 });
 
 test("Cancel then voice again opens the confirm", function () {
