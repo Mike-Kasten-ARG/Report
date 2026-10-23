@@ -177,7 +177,11 @@ export function AskMikeVoiceStatus({
       ? "text-red-300"
       : "text-m-text-muted";
   return (
-    <p className={"sm:hidden mb-2 text-[11px] leading-snug " + tone} role="status" aria-live="polite">
+    <p
+      className={"mb-2 min-w-0 max-w-full text-[11px] leading-snug break-words line-clamp-2 " + tone}
+      role="status"
+      aria-live="polite"
+    >
       {hint}
     </p>
   );
@@ -206,12 +210,12 @@ export function AskMikeVoiceButton({
       aria-pressed={listening}
       title={hint}
       className={
-        "sm:hidden min-h-11 min-w-11 shrink-0 px-3 rounded border text-sm inline-flex items-center justify-center " +
+        "min-h-11 min-w-11 shrink-0 px-3 rounded border text-sm inline-flex items-center justify-center " +
         (listening
           ? "border-m-accent bg-m-accent text-m-on-accent animate-pulse"
           : state === "denied"
-          ? "border-red-400/70 text-red-200"
-          : "border-m-border text-m-text hover:text-white")
+          ? "border-red-400/70 text-red-300"
+          : "border-m-border text-m-text hover:border-m-accent/70 hover:text-m-text")
       }
     >
       <MicIcon listening={listening} />

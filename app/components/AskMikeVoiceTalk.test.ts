@@ -17,6 +17,16 @@ const hookSrc = readFileSync(join(root, "app/components/AskMikeVoiceTalk.tsx"), 
 const askMike = readFileSync(join(root, "app/components/AskMike.tsx"), "utf8");
 const sendUi = readFileSync(join(root, "app/components/AskMikeSendToMe.tsx"), "utf8");
 
+test("voice button and idle hint stay visible on desktop", function () {
+  assert.doesNotMatch(hookSrc, /sm:hidden/);
+  assert.match(hookSrc, /line-clamp-2/);
+  assert.match(hookSrc, /break-words/);
+  assert.match(hookSrc, /hover:text-m-text/);
+  assert.match(hookSrc, /text-m-text-muted/);
+  assert.match(askMike, /<AskMikeVoiceStatus/);
+  assert.match(askMike, /<AskMikeVoiceButton/);
+});
+
 test("useAskMikeVoiceTalk treats a final command as open-dialog, not dictation", function () {
   assert.match(hookSrc, /onSendToMe\?: \(\) => void/);
   assert.match(hookSrc, /onSendToMeRef\.current = onSendToMe/);
