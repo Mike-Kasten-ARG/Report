@@ -6,23 +6,33 @@ import { usePathname } from "next/navigation";
 import {
   applyLoginGateTheme,
   applyThemeToDocument,
+  appearanceTokens,
   COLOR_SCHEMES,
+  DEFAULT_APPEARANCE,
   DEFAULT_THEME_ID,
   getColorScheme,
   isLoginGatePath,
   isThemeId,
+  normalizeAppearance,
   normalizeThemeId,
+  persistAppearance,
   persistThemeLocally,
+  readStoredAppearance,
   readStoredThemeId,
+  type Appearance,
   type ColorScheme,
   type ThemeId,
+  type ThemeTokens,
 } from "../lib/theme";
 
 type ThemeContextValue = {
   themeId: ThemeId;
   scheme: ColorScheme;
   schemes: ColorScheme[];
+  appearance: Appearance;
+  tokens: ThemeTokens;
   setTheme: (themeId: string) => void;
+  setAppearance: (appearance: string) => void;
   saving: boolean;
 };
 
@@ -44,16 +54,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const onLoginGate = isLoginGatePath(pathname);
   const tenantId = session && session.user ? session.user.tenantId : null;
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
+  const [appearance, setAppearanceState] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [saving, setSaving] = useState(false);
 
   useEffect(function () {
     const stored = readStoredThemeId();
+    const storedAppearance = readStoredAppearance();
     setThemeId(stored);
+    setAppearanceState(storedAppearance);
     if (isLoginGatePath(typeof location !== "undefined" ? location.pathname : "")) {
       applyLoginGateTheme();
       return;
     }
-    applyThemeToDocument(stored);
+    applyThemeToDocument(stored, storedAppearance);
   }, []);
 
   useEffect(
@@ -62,9 +75,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         applyLoginGateTheme();
         return;
       }
-      applyThemeToDocument(themeId);
+      applyThemeToDocument(themeId, appearance);
     },
-    [onLoginGate, themeId]
+    [onLoginGate, themeId, appearance]
   );
 
   useEffect(
@@ -81,7 +94,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           if (!isThemeId(data && data.themeId)) return;
           const next = data.themeId;
           setThemeId(next);
-          applyThemeToDocument(next);
+          applyThemeToDocument(next, appearance);
           persistThemeLocally(next);
         })
         .catch(function () {
@@ -94,24 +107,41 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [status, tenantId, onLoginGate]
   );
 
-  const setTheme = useCallback(function (nextId: string) {
-    const next = normalizeThemeId(nextId);
-    setThemeId(next);
-    applyThemeToDocument(next);
-    persistThemeLocally(next);
-    setSaving(true);
-    fetch("/api/settings/theme", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ themeId: next }),
-    })
-      .catch(function () {
-        /* local persistence still holds */
+  const setTheme = useCallback(
+    function (nextId: string) {
+      const next = normalizeThemeId(nextId);
+      setThemeId(next);
+      applyThemeToDocument(next, appearance);
+      persistThemeLocally(next);
+      setSaving(true);
+      fetch("/api/settings/theme", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ themeId: next }),
       })
-      .finally(function () {
-        setSaving(false);
-      });
-  }, []);
+        .catch(function () {
+          /* local persistence still holds */
+        })
+        .finally(function () {
+          setSaving(false);
+        });
+    },
+    [appearance]
+  );
+
+  const setAppearance = useCallback(
+    function (nextAppearance: string) {
+      const next = normalizeAppearance(nextAppearance);
+      setAppearanceState(next);
+      persistAppearance(next);
+      if (isLoginGatePath(typeof location !== "undefined" ? location.pathname : "")) {
+        applyLoginGateTheme();
+        return;
+      }
+      applyThemeToDocument(themeId, next);
+    },
+    [themeId]
+  );
 
   const value = useMemo<ThemeContextValue>(
     function () {
@@ -119,11 +149,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         themeId: themeId,
         scheme: getColorScheme(themeId),
         schemes: COLOR_SCHEMES,
+        appearance: appearance,
+        tokens: appearanceTokens(appearance, getColorScheme(themeId).tokens),
         setTheme: setTheme,
+        setAppearance: setAppearance,
         saving: saving,
       };
     },
-    [themeId, setTheme, saving]
+    [themeId, appearance, setTheme, setAppearance, saving]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -37,7 +37,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="ui-card px-4 py-3">
       <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-white">{children}</dd>
+      <dd className="mt-1 break-words text-sm text-m-text">{children}</dd>
     </div>
   );
 }
@@ -102,7 +102,7 @@ export default async function CrmOpportunityDetailPage({
 
   return (
     <CrmOpportunitiesFrame>
-      <Link href={CRM_OPPORTUNITIES_HREF} className="text-sm text-m-text-muted hover:text-white">
+      <Link href={CRM_OPPORTUNITIES_HREF} className="text-sm text-m-text-muted hover:text-m-text">
         ← Opportunities
       </Link>
       {error ? (
@@ -112,7 +112,7 @@ export default async function CrmOpportunityDetailPage({
       ) : opportunity ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Opportunity</p>
-          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-white">{opportunity.name}</h1>
+          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-m-text">{opportunity.name}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}
           </p>
@@ -210,7 +210,7 @@ export default async function CrmOpportunityDetailPage({
             opportunityName={opportunity.name}
             nteCustomerId={opportunity.nteCustomerId}
           />
-          <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
+          <h2 className="mt-10 text-lg font-semibold text-m-text">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Pipeline notes on this opportunity. Warehouse quote → order truth lives on{" "}
             <Link href={CRM_QUOTES_HREF} className="text-m-accent hover:underline">

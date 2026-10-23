@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { useTheme } from "./ThemeProvider";
 import { useChartDensity } from "./charts/useContainerWidth";
+import { useChartTheme } from "./charts/useChartTheme";
 
 export type MikeChartSpec = {
   type: "bar" | "line" | "pie";
@@ -39,11 +40,12 @@ function chartData(spec: MikeChartSpec) {
 
 export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
   const { scheme } = useTheme();
+  const chartTheme = useChartTheme();
   const { ref, tickInterval } = useChartDensity();
-  const fill = scheme.tokens.accent;
-  const fill2 = scheme.tokens.accent2;
-  const tick = { fill: scheme.tokens.muted, fontSize: 11 };
-  const grid = scheme.tokens.border;
+  const fill = chartTheme.palette[0] || scheme.tokens.accent;
+  const fill2 = chartTheme.palette[1] || scheme.tokens.accent2;
+  const tick = chartTheme.tick;
+  const grid = chartTheme.grid;
   const data = chartData(chart);
   const xInterval = tickInterval(data.length);
   if (!chart.xKey || !chart.yKey || data.length === 0) {
@@ -52,7 +54,7 @@ export default function MikeChart({ chart }: { chart: MikeChartSpec }) {
 
   return (
     <div className="mt-3 rounded-lg border border-m-border bg-m-dark p-3">
-      <p className="text-sm font-medium text-white mb-2">{chart.title}</p>
+      <p className="text-sm font-medium text-m-text mb-2">{chart.title}</p>
       <div ref={ref} className="h-56 min-w-0 overflow-hidden">
         <ResponsiveContainer width="100%" height="100%">
           {chart.type === "line" ? (

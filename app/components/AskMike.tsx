@@ -527,11 +527,11 @@ export default function AskMike({
           {messages.map((m, i) => (
             <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
               <div
-                className={`inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
+                className={`ask-bubble inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
                   m.role === "user"
                     ? "bg-m-accent text-m-on-accent"
                     : m.error
-                    ? "bg-[#3a1520] text-[#ffb4c6] border border-m-accent/70"
+                    ? "ask-bubble-error"
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
@@ -548,7 +548,7 @@ export default function AskMike({
                   <button
                     type="button"
                     onClick={() => send(m.retryQuestion)}
-                    className="text-[11px] px-2 py-1 rounded border border-m-accent/60 text-[#ffb4c6] hover:text-white"
+                    className="text-[11px] px-2 py-1 rounded border border-m-accent/60 text-alert-critical hover:text-m-text"
                   >
                     Retry
                   </button>
@@ -715,7 +715,7 @@ export default function AskMike({
                 ? "e.g. which SKUs are forecast to stock out? which accounts look like churn?"
                 : "e.g. YTD GP%, top return customers, open PO $, AR overdue"
             }
-            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
+            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-m-text mb-3 focus:outline-none focus:border-m-accent"
           />
           <AskMikeVoiceStatus state={voice.state} hint={voice.hint} />
           <div className="flex gap-2">

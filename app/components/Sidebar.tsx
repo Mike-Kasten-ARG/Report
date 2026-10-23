@@ -10,6 +10,7 @@ import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
+import ThemeToggle from "./ThemeToggle";
 import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
 import {
   normalizeSalesmanOptions,
@@ -407,6 +408,7 @@ export default function Sidebar() {
         <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" isMaster={isMaster} />
         <AskMikeAdminEntry variant="chip" visible={isMaster} />
         <DemoChromeCluster compact />
+        <ThemeToggle compact />
         {canAskMike ? (
           <button
             type="button"

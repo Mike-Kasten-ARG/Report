@@ -13,8 +13,7 @@ import {
 } from "recharts";
 import { clipChartLabel } from "../../lib/charts/density";
 import { useChartDensity } from "./useContainerWidth";
-
-const TICK = { fill: "#9e8fb8", fontSize: 11 };
+import { useChartTheme } from "./useChartTheme";
 
 export type CategoryBarSpec = {
   dataKey: string;
@@ -68,6 +67,7 @@ export default function CategoryBarChart({
   }
   const fittedMin = fitLabels ? Math.min(axisMax, Math.max(140, Math.round(longest * 6.8 + 16))) : undefined;
   const { ref, yAxisWidth, maxChars } = useChartDensity({ max: axisMax, min: fittedMin });
+  const chart = useChartTheme();
   if (!rows.length) return <p className="text-sm text-m-text-muted px-1">{empty}</p>;
 
   const data = rows.map(function (row) {
@@ -92,15 +92,15 @@ export default function CategoryBarChart({
             if (row) onSelect(row);
           }}
         >
-          <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+          <CartesianGrid stroke={chart.grid} strokeDasharray="3 3" />
           <XAxis
             type="number"
-            tick={TICK}
+            tick={chart.tick}
             tickFormatter={tickFormatter ? function (v) { return tickFormatter(Number(v)); } : undefined}
           />
-          <YAxis type="category" dataKey={labelKey} tick={TICK} width={yAxisWidth} interval={0} />
-          {tooltip ? <Tooltip content={tooltip} cursor={{ fill: "rgba(194,24,91,0.12)" }} /> : <Tooltip cursor={{ fill: "rgba(194,24,91,0.12)" }} />}
-          {showLegend ? <Legend wrapperStyle={{ color: "#9e8fb8", fontSize: 11 }} /> : null}
+          <YAxis type="category" dataKey={labelKey} tick={chart.tick} width={yAxisWidth} interval={0} />
+          {tooltip ? <Tooltip content={tooltip} cursor={{ fill: chart.cursor }} /> : <Tooltip cursor={{ fill: chart.cursor }} />}
+          {showLegend ? <Legend wrapperStyle={chart.legend} /> : null}
           {bars.map(function (bar, barIndex) {
             const isLast = barIndex === bars.length - 1;
             return (

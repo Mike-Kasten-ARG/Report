@@ -1,0 +1,157 @@
+/**
+ * Light / dark appearance. Separate from Workspace color schemes
+ * (classic-teal, etc.). Client-only — localStorage, no DB / cookie / env.
+ */
+import { hexToRgbChannels, type ThemeTokens } from "./schemes";
+
+export const APPEARANCE_STORAGE_KEY = "askmike.theme";
+export type Appearance = "dark" | "light";
+export const DEFAULT_APPEARANCE: Appearance = "dark";
+
+export const DARK_THEME_TOKENS: ThemeTokens = {
+  dark: "#0a1018",
+  sidebar: "#070c12",
+  card: "#121a28",
+  border: "#1e3348",
+  text: "#ffffff",
+  muted: "#8aa8c4",
+  accent: "#1E90FF",
+  onAccent: "#ffffff",
+  accent2: "#00D4C8",
+};
+
+/** Light chrome. Accents are darkened vs the dark shell so body text stays WCAG AA. */
+export const LIGHT_THEME_TOKENS: ThemeTokens = {
+  dark: "#f3f6fa",
+  sidebar: "#ffffff",
+  card: "#ffffff",
+  border: "#8ea0b5",
+  text: "#102033",
+  muted: "#3a4f66",
+  accent: "#0b57d0",
+  onAccent: "#ffffff",
+  accent2: "#0f766e",
+};
+
+export const LIGHT_HIERARCHY = {
+  "alert-critical": { channels: "185 28 28", hex: "#b91c1c" },
+  forecast: { channels: "12 101 124", hex: "#0c657c" },
+} as const;
+
+export function isAppearance(value: unknown): value is Appearance {
+  return value === "dark" || value === "light";
+}
+
+export function normalizeAppearance(value: unknown): Appearance {
+  return value === "light" ? "light" : "dark";
+}
+
+export function readStoredAppearance(): Appearance {
+  try {
+    return normalizeAppearance(localStorage.getItem(APPEARANCE_STORAGE_KEY));
+  } catch {
+    return DEFAULT_APPEARANCE;
+  }
+}
+
+export function persistAppearance(appearance: Appearance) {
+  try {
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, normalizeAppearance(appearance));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const raw = String(hex || "").replace("#", "").trim();
+  const full =
+    raw.length === 3
+      ? raw.charAt(0) + raw.charAt(0) + raw.charAt(1) + raw.charAt(1) + raw.charAt(2) + raw.charAt(2)
+      : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return { r: 0, g: 0, b: 0 };
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function channelLum(v: number) {
+  const s = v / 255;
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+export function contrastRatio(foreground: string, background: string) {
+  const a = hexToRgb(foreground);
+  const b = hexToRgb(background);
+  const la = 0.2126 * channelLum(a.r) + 0.7152 * channelLum(a.g) + 0.0722 * channelLum(a.b);
+  const lb = 0.2126 * channelLum(b.r) + 0.7152 * channelLum(b.g) + 0.0722 * channelLum(b.b);
+  const lighter = Math.max(la, lb);
+  const darker = Math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function rgbToHex(r: number, g: number, b: number) {
+  function byte(n: number) {
+    const h = Math.max(0, Math.min(255, Math.round(n))).toString(16);
+    return h.length === 1 ? "0" + h : h;
+  }
+  return "#" + byte(r) + byte(g) + byte(b);
+}
+
+function darkenHex(hex: string, amount: number) {
+  const c = hexToRgb(hex);
+  return rgbToHex(c.r * (1 - amount), c.g * (1 - amount), c.b * (1 - amount));
+}
+
+/** Darken a color until it meets AA against the background, or return the last step. */
+export function contrastSafeOn(foreground: string, background: string, min = 4.5) {
+  let current = foreground;
+  if (contrastRatio(current, background) >= min) return current;
+  for (let i = 0; i < 14; i++) {
+    current = darkenHex(current, 0.1);
+    if (contrastRatio(current, background) >= min) return current;
+  }
+  return current;
+}
+
+export function lightTokensForScheme(scheme: ThemeTokens): ThemeTokens {
+  const bg = LIGHT_THEME_TOKENS.card;
+  const accent = contrastSafeOn(scheme.accent || LIGHT_THEME_TOKENS.accent, bg);
+  const accent2 = contrastSafeOn(scheme.accent2 || LIGHT_THEME_TOKENS.accent2, bg);
+  const onAccent = contrastRatio(scheme.onAccent || "#ffffff", accent) >= 4.5 ? scheme.onAccent : "#ffffff";
+  const onAccentSafe = contrastRatio(onAccent, accent) >= 4.5 ? onAccent : LIGHT_THEME_TOKENS.text;
+  return {
+    dark: LIGHT_THEME_TOKENS.dark,
+    sidebar: LIGHT_THEME_TOKENS.sidebar,
+    card: LIGHT_THEME_TOKENS.card,
+    border: LIGHT_THEME_TOKENS.border,
+    text: LIGHT_THEME_TOKENS.text,
+    muted: LIGHT_THEME_TOKENS.muted,
+    accent: accent,
+    onAccent: onAccentSafe,
+    accent2: accent2,
+  };
+}
+
+export function appearanceTokens(appearance: Appearance, scheme?: ThemeTokens): ThemeTokens {
+  if (normalizeAppearance(appearance) === "light") {
+    return scheme ? lightTokensForScheme(scheme) : LIGHT_THEME_TOKENS;
+  }
+  return scheme || DARK_THEME_TOKENS;
+}
+
+export function applyAppearanceAttribute(root: HTMLElement, appearance: Appearance) {
+  const mode = normalizeAppearance(appearance);
+  root.setAttribute("data-theme", mode);
+  root.style.colorScheme = mode;
+}
+
+/** Tiny first-paint script. Dark is the default; light is opt-in via askmike.theme. */
+export const APPEARANCE_BOOTSTRAP_SCRIPT =
+  "(function(){try{var k=" +
+  JSON.stringify(APPEARANCE_STORAGE_KEY) +
+  ";var t='dark';try{t=localStorage.getItem(k)||t}catch(e){}" +
+  "if(t!=='light')t='dark';var r=document.documentElement;r.setAttribute('data-theme',t);" +
+  "r.style.colorScheme=t;}catch(e){}})();";
+
+export function cssChannels(hex: string) {
+  return hexToRgbChannels(hex);
+}

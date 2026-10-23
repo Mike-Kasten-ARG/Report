@@ -127,11 +127,11 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
         x2={w - padR}
         y1={midY}
         y2={midY}
-        stroke="#2d2240"
+        stroke="var(--chart-grid-hex)"
         strokeDasharray="3 3"
       />
       {d ? (
-        <path d={d} fill="none" stroke="#c2185b" strokeWidth="2.25" strokeLinejoin="round" />
+        <path d={d} fill="none" stroke="var(--m-accent-hex)" strokeWidth="2.25" strokeLinejoin="round" />
       ) : null}
       {rows.map(function (row, i) {
         if (row.score == null) return null;
@@ -142,7 +142,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
             cx={xAt(i)}
             cy={yAt(Number(row.score))}
             r={lastPt ? 4 : 3}
-            fill={lastPt ? "#c2185b" : "#7c4dff"}
+            fill={lastPt ? "var(--m-accent-hex)" : "var(--m-accent-2-hex)"}
           />
         );
       })}
@@ -153,7 +153,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
             x={xAt(i)}
             y={h - 6}
             textAnchor="middle"
-            fill="#9e8fb8"
+            fill="var(--chart-tick-hex)"
             fontSize="9"
           >
             {row.label}
@@ -165,7 +165,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
           x={xAt(rows.length - 1)}
           y={Math.max(12, yAt(Number(last.score)) - 8)}
           textAnchor={rows.length > 1 ? "end" : "middle"}
-          fill="#ffffff"
+          fill="var(--m-text-hex)"
           fontSize="10"
           fontWeight="600"
         >

@@ -93,7 +93,7 @@ export default function OpenOpportunitiesTable({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <Link
                   href={crmOpportunityHref(opp.id)}
-                  className="min-w-0 break-words text-base font-semibold text-white hover:text-m-accent"
+                  className="min-w-0 break-words text-base font-semibold text-m-text hover:text-m-accent"
                 >
                   {displayCompanyName(opp.name, { empty: "Untitled opportunity" })}
                 </Link>
@@ -107,8 +107,8 @@ export default function OpenOpportunitiesTable({
                 <p className="mt-1 truncate text-sm text-m-text-muted">{displayCompanyName(opp.accountName)}</p>
               )}
               <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <p className="text-white/90">{opp.stage}</p>
-                <p className="text-right tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</p>
+                <p className="text-m-text/90">{opp.stage}</p>
+                <p className="text-right tabular-nums text-m-text/90">{formatCrmMoney(opp.amount)}</p>
                 <p className="text-m-text-muted">{displayCrmOwner(opp.owner)}</p>
                 <p className="text-right text-m-text-muted">{formatDate(opp.closeDate)}</p>
               </div>
@@ -179,7 +179,7 @@ export default function OpenOpportunitiesTable({
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={crmOpportunityHref(opp.id)}
-                        className="font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                        className="font-medium text-m-text hover:text-m-accent hover:underline underline-offset-2"
                       >
                         {displayCompanyName(opp.name, { empty: "Untitled opportunity" })}
                       </Link>
@@ -192,7 +192,7 @@ export default function OpenOpportunitiesTable({
                         {crmDisplayLabel(displayCompanyName(opp.accountName, { empty: "" }), opp.nteCustomerId, "—")}
                       </Link>
                     ) : (
-                      <span className="text-white/90">{displayCompanyName(opp.accountName)}</span>
+                      <span className="text-m-text/90">{displayCompanyName(opp.accountName)}</span>
                     )}
                   </td>
                   <td className="px-4 py-3">
@@ -202,10 +202,10 @@ export default function OpenOpportunitiesTable({
                       size="table"
                     />
                   </td>
-                  <td className="px-4 py-3 text-white/90">{opp.stage}</td>
-                  <td className="px-4 py-3 tabular-nums text-white/90">{formatCrmMoney(opp.amount)}</td>
-                  <td className="px-4 py-3 text-white/90">{displayCrmOwner(opp.owner)}</td>
-                  <td className="px-4 py-3 text-white/90">{formatDate(opp.closeDate)}</td>
+                  <td className="px-4 py-3 text-m-text/90">{opp.stage}</td>
+                  <td className="px-4 py-3 tabular-nums text-m-text/90">{formatCrmMoney(opp.amount)}</td>
+                  <td className="px-4 py-3 text-m-text/90">{displayCrmOwner(opp.owner)}</td>
+                  <td className="px-4 py-3 text-m-text/90">{formatDate(opp.closeDate)}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
                       <button

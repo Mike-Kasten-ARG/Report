@@ -12,6 +12,7 @@ import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
 import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
+import ThemeToggle from "./ThemeToggle";
 import Icon from "./icons/Icon";
 
 export default function CollectionsShell() {
@@ -61,6 +62,7 @@ export default function CollectionsShell() {
           <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1" />
           <AskMikeAdminEntry variant="chip" />
           <DemoChromeCluster compact />
+          <ThemeToggle compact />
           <CollectionsAskMikeMobileButton />
         </div>
       </header>

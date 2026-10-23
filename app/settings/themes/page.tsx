@@ -4,6 +4,7 @@ import { useTheme } from "../../components/ThemeProvider";
 import { CardEmpty, CardError, CardLoading, KpiCardSkeleton } from "../../components/chrome";
 import BrandMark from "../../components/BrandMark";
 import Icon, { IconWell } from "../../components/icons/Icon";
+import ThemeToggle from "../../components/ThemeToggle";
 import { DEFAULT_THEME_ID, HIERARCHY_TOKEN_KEYS, type ColorScheme } from "../../lib/theme";
 
 function Swatch({ scheme }: { scheme: ColorScheme }) {
@@ -24,10 +25,14 @@ export default function ThemesPage() {
   return (
     <div className="max-w-5xl">
       <p className="text-xs uppercase tracking-wide text-m-text-muted mb-1">Workspace</p>
-      <h1 className="text-2xl font-bold text-white mb-1">Themes</h1>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-m-text">Themes</h1>
+        <ThemeToggle className="w-auto" />
+      </div>
       <p className="text-sm text-m-text-muted mb-6">
-        Pick a color scheme for the dark BI shell. It applies immediately and is saved to your user
-        account so it comes back after refresh.
+        Pick a color scheme for the BI shell. It applies immediately and is saved to your user
+        account so it comes back after refresh. Light or dark appearance is a separate control in
+        the header and user menu — it stays on this device only.
         {saving ? <span className="ml-2 text-m-accent">Saving…</span> : null}
       </p>
 

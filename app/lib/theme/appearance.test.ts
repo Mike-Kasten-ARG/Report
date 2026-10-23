@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  APPEARANCE_BOOTSTRAP_SCRIPT,
+  APPEARANCE_STORAGE_KEY,
+  DEFAULT_APPEARANCE,
+  LIGHT_HIERARCHY,
+  LIGHT_THEME_TOKENS,
+  DARK_THEME_TOKENS,
+  appearanceTokens,
+  contrastRatio,
+  isAppearance,
+  lightTokensForScheme,
+  normalizeAppearance,
+} from "./appearance";
+import { LOGIN_GATE_TOKENS } from "./schemes";
+import { THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./apply";
+
+test("appearance storage key is askmike.theme and dark is the default", function () {
+  assert.equal(APPEARANCE_STORAGE_KEY, "askmike.theme");
+  assert.equal(DEFAULT_APPEARANCE, "dark");
+  assert.equal(normalizeAppearance("light"), "light");
+  assert.equal(normalizeAppearance("dark"), "dark");
+  assert.equal(normalizeAppearance("classic-teal"), "dark");
+  assert.equal(normalizeAppearance(null), "dark");
+  assert.equal(isAppearance("light"), true);
+  assert.equal(isAppearance("classic-teal"), false);
+  assert.equal(THEME_STORAGE_KEY, "mcubed-theme");
+});
+
+test("light and dark token sets meet WCAG AA for text and controls", function () {
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.text, LIGHT_THEME_TOKENS.dark) >= 4.5, "page text");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.text, LIGHT_THEME_TOKENS.card) >= 4.5, "card text");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.muted, LIGHT_THEME_TOKENS.card) >= 4.5, "muted on card");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.muted, LIGHT_THEME_TOKENS.dark) >= 4.5, "muted on page");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent, LIGHT_THEME_TOKENS.card) >= 4.5, "accent text");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent2, LIGHT_THEME_TOKENS.card) >= 4.5, "accent2 text");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.onAccent, LIGHT_THEME_TOKENS.accent) >= 4.5, "on accent");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "alert");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, LIGHT_THEME_TOKENS.card) >= 4.5, "forecast");
+  assert.ok(contrastRatio(DARK_THEME_TOKENS.text, DARK_THEME_TOKENS.dark) >= 4.5, "dark page text");
+  assert.ok(contrastRatio(DARK_THEME_TOKENS.muted, DARK_THEME_TOKENS.dark) >= 4.5, "dark muted");
+});
+
+test("lightTokensForScheme keeps light chrome and contrast-safe accents", function () {
+  const light = lightTokensForScheme(LOGIN_GATE_TOKENS);
+  assert.equal(light.dark, LIGHT_THEME_TOKENS.dark);
+  assert.equal(light.card, LIGHT_THEME_TOKENS.card);
+  assert.ok(contrastRatio(light.accent, light.card) >= 4.5);
+  assert.ok(contrastRatio(light.onAccent, light.accent) >= 4.5);
+  assert.deepEqual(appearanceTokens("dark", LOGIN_GATE_TOKENS), LOGIN_GATE_TOKENS);
+  assert.deepEqual(appearanceTokens("light"), LIGHT_THEME_TOKENS);
+});
+
+test("first-paint scripts use askmike.theme and do not flash light as default", function () {
+  assert.match(APPEARANCE_BOOTSTRAP_SCRIPT, /askmike\.theme/);
+  assert.match(APPEARANCE_BOOTSTRAP_SCRIPT, /data-theme/);
+  assert.match(APPEARANCE_BOOTSTRAP_SCRIPT, /if\(t!=='light'\)t='dark'/);
+  assert.match(THEME_BOOTSTRAP_SCRIPT, /askmike\.theme/);
+  assert.match(THEME_BOOTSTRAP_SCRIPT, /data-color-scheme/);
+  assert.match(THEME_BOOTSTRAP_SCRIPT, /mode==='light'/);
+});
+
+test("root layout applies appearance before first paint", function () {
+  const layout = readFileSync(join(process.cwd(), "app/layout.tsx"), "utf8");
+  assert.match(layout, /askmike-theme-bootstrap/);
+  assert.match(layout, /APPEARANCE_BOOTSTRAP_SCRIPT/);
+  assert.match(layout, /data-theme="dark"/);
+  assert.match(layout, /data-color-scheme=\{themeId\}/);
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  assert.match(css, /html\[data-theme="light"\]/);
+  assert.match(css, /html\[data-theme="dark"\]/);
+});
+
+test("appearance stays client-only — no schema, NTE, or env writes", function () {
+  const appear = readFileSync(join(process.cwd(), "app/lib/theme/appearance.ts"), "utf8");
+  assert.doesNotMatch(appear, /NTE_/);
+  assert.doesNotMatch(appear, /process\.env/);
+  assert.doesNotMatch(appear, /CREATE TABLE|ALTER TABLE|user_theme_preferences/);
+  const apply = readFileSync(join(process.cwd(), "app/lib/theme/apply.ts"), "utf8");
+  assert.doesNotMatch(apply, /NTE_/);
+  const toggle = readFileSync(join(process.cwd(), "app/components/ThemeToggle.tsx"), "utf8");
+  assert.match(toggle, /role="switch"/);
+  assert.match(toggle, /setAppearance/);
+});

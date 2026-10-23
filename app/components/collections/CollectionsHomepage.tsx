@@ -39,7 +39,7 @@ export default function CollectionsHomepage({
       <div className="relative mx-auto w-full max-w-6xl">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
         <BrandMark variant="full" size="lg" alt={COLLECTIONS_PRODUCT_NAME + " logo"} className="mb-4 mt-3" />
-        <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+        <h1 className="text-2xl font-semibold tracking-tight text-m-text sm:text-3xl">
           Collections is not on this tenant
         </h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-m-text-muted">
@@ -61,7 +61,7 @@ export default function CollectionsHomepage({
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Command center</p>
         <div className="mt-3">
           <BrandMark variant="full" size="lg" alt={COLLECTIONS_PRODUCT_NAME + " logo"} className="mb-4" />
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-m-text sm:text-3xl">
             {username ? "Welcome back, " + username : "Welcome back"}
           </h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-m-text-muted">
@@ -123,7 +123,7 @@ export default function CollectionsHomepage({
             <Link
               key={action.id}
               href={action.href || "/collections"}
-              className="inline-flex min-h-10 items-center rounded-full border border-m-accent/40 bg-m-dark/60 px-3.5 text-sm font-medium text-white hover:border-m-accent hover:bg-m-card"
+              className="inline-flex min-h-10 items-center rounded-full border border-m-accent/40 bg-m-dark/60 px-3.5 text-sm font-medium text-m-text hover:border-m-accent hover:bg-m-card"
             >
               {action.label}
             </Link>
@@ -140,7 +140,7 @@ export default function CollectionsHomepage({
       >
         <IconWell name="sparkles" size={24} className="h-12 w-12 bg-m-accent text-m-on-accent" />
         <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold text-white">Ask Mike Collections</span>
+          <span className="block text-base font-semibold text-m-text">Ask Mike Collections</span>
           <span className="mt-0.5 block text-sm text-m-text-muted">
             Ask who is past due, who broke PTP, letter status, or what to chase today.
           </span>
@@ -157,7 +157,7 @@ export default function CollectionsHomepage({
             <>
               <IconWell name={tile.icon} size={24} className="mb-4" />
               <span className="flex items-start justify-between gap-3">
-                <span className="text-lg font-semibold tracking-tight text-white">{tile.name}</span>
+                <span className="text-lg font-semibold tracking-tight text-m-text">{tile.name}</span>
                 {tile.metric ? (
                   <span className="shrink-0 text-right">
                     <span className="block text-lg font-semibold tabular-nums text-m-accent">{tile.metric}</span>

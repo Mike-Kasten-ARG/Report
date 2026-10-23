@@ -360,7 +360,7 @@ export default function DataTable({
                   const hit = views.filter(function (v) { return v.name === name; })[0];
                   if (hit) applyView(hit);
                 }}
-                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white max-w-[9rem]"
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-m-text max-w-[9rem]"
                 aria-label="Saved views"
               >
                 <option value="">Saved views</option>
@@ -419,7 +419,7 @@ export default function DataTable({
                       setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc");
                     }}
                     className={
-                      "sticky top-0 z-20 bg-m-card font-medium cursor-pointer hover:text-white " +
+                      "sticky top-0 z-20 bg-m-card font-medium cursor-pointer hover:text-m-text " +
                       columnClass(role, "text-m-text-muted")
                     }
                     title={displayLabel(col.label, col.key)}
@@ -438,7 +438,7 @@ export default function DataTable({
               return (
                 <tr
                   key={i}
-                  className={`border-b border-m-border/50 hover:bg-white/[0.03] ${query ? "cursor-pointer" : ""}`}
+                  className={`border-b border-m-border/50 hover:bg-m-accent/[0.06] ${query ? "cursor-pointer" : ""}`}
                   title={query ? "Tap for raw data" : undefined}
                   onClick={
                     query
@@ -461,7 +461,7 @@ export default function DataTable({
                     const role = columnRole(col);
                     const text = cellText(col, row);
                     return (
-                      <td key={col.key} className={columnClass(role, "text-white/90" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
+                      <td key={col.key} className={columnClass(role, "text-m-text" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
                         {text}
                       </td>
                     );
