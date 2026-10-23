@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTab } from "../../../../../lib/auth/sessionTenant";
-import { ASK_MIKE_TAB_ID } from "../../../../../lib/nav/tabs";
+import { requireAskSavedSession } from "../../../../../lib/askSaved/session";
 import { sendTestAskScheduleMail } from "../../../../../lib/askSchedules";
 
 export const runtime = "nodejs";
@@ -9,7 +8,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const result = await sendTestAskScheduleMail({
       request: request,

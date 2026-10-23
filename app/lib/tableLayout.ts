@@ -48,6 +48,10 @@ export function tableColumnMinWidthPx(key: string, label: string): number {
   const k = String(key || "").toLowerCase();
   const text = String(label || "").toLowerCase();
   if (k === "prod") return 128;
+  if (k === "ordernum") return 112;
+  if (k === "status") return 120;
+  if (k === "qtybo" || k === "qtyord" || k === "qtyopen" || /backordered quantity/.test(text)) return 168;
+  if (k === "openmdse" || text === "bo $") return 120;
   if (k === "warehouse" || k === "warehouses") return 112;
   if (k === "unitcost") return 144;
   if (k === "oh" || k === "value") return 136;
@@ -97,6 +101,29 @@ export function inventoryStickyKeys(columnKeys: string[]): string[] {
   if (keys.indexOf("warehouse") >= 0) sticky.push("warehouse");
   else if (keys.indexOf("warehouses") >= 0) sticky.push("warehouses");
   return sticky;
+}
+
+/** Backorder drill/detail: keep Order # and Product visible while scrolling. */
+export function backorderStickyKeys(columnKeys: string[]): string[] {
+  const keys = columnKeys || [];
+  const sticky: string[] = [];
+  if (keys.indexOf("orderNum") >= 0) sticky.push("orderNum");
+  if (keys.indexOf("prod") >= 0) sticky.push("prod");
+  return sticky;
+}
+
+/** Line-level backorder grain (`dash=orders`, `bo=1`, `grain=lines`). Headers stay table-fixed. */
+export function isBackorderWideTable(
+  data: { dash?: unknown; bo?: unknown; grain?: unknown; metric?: unknown } | null | undefined
+): boolean {
+  if (!data) return false;
+  if (String(data.dash || "") !== "orders") return false;
+  const bo = String(data.bo == null ? "" : data.bo).toLowerCase().trim();
+  if (bo !== "1" && bo !== "true") return false;
+  const grain = String(data.grain == null ? "" : data.grain).toLowerCase().trim();
+  if (grain === "headers") return false;
+  if (grain === "lines") return true;
+  return String(data.metric == null ? "" : data.metric).toLowerCase().trim() === "lines";
 }
 
 export function stickyColumnOffsets(

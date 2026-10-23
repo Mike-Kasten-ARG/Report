@@ -319,6 +319,7 @@ export async function loadOpenOrderDrilldown(
         subtitle: filters.length ? filters.join(" · ") : boMode ? "Live backorder line items" : "Open order line items",
         grain,
         dash,
+        bo: backorderLines,
         amountLabel: boMode ? "BO $" : "Open Merchandise $",
         gpLabel: "GP $",
         totals: {
@@ -538,6 +539,7 @@ export async function loadOpenOrderDrilldown(
       subtitle: filters.length ? filters.join(" · ") : "Open order headers",
       grain,
       dash,
+      bo: backorderLines,
       amountLabel: "Open Merchandise $",
       gpLabel: "Open GP $",
       totals: {

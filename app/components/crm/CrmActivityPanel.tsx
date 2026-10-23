@@ -8,13 +8,10 @@ import {
   type CrmActivityNoteType,
 } from "../../lib/crm/activityModel";
 import { fetchCrmActivity, postCrmActivity } from "../../lib/crm/activityClient";
+import { formatDateTimeET } from "../../lib/format/datetime";
 
 function fmtStamp(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "Never";
-  const date = raw.slice(0, 10);
-  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
-  return time ? date + " " + time : date;
+  return formatDateTimeET(value, "Never");
 }
 
 /**

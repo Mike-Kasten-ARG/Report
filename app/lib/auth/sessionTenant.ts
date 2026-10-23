@@ -533,7 +533,8 @@ async function getSessionTenantInner(request?: Request): Promise<SessionTenant> 
   if (request) {
     await scopeMod.assertRequestTenantParams(tenant, request);
   }
-  if (scopeMod.shouldBlockLegacyCombined(tenant, request)) {
+  const combinedSafe = scopeMod.isCombinedSafeLegacyPath(request);
+  if (scopeMod.shouldBlockLegacyCombined(tenant, request) && !combinedSafe) {
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
   const requested = scopeMod.requestedTenantFromRequest(request);
@@ -543,7 +544,10 @@ async function getSessionTenantInner(request?: Request): Promise<SessionTenant> 
     scope = await scopeMod.applyRequestSalesmanSelection(scope, request);
   }
   if (scope.mode === "combined") {
-    throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+    if (!combinedSafe) {
+      throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+    }
+    return tenant;
   }
   return overlayTenantFromScope(tenant, scope);
 }
@@ -788,9 +792,10 @@ async function requireApiSessionUserInner(request?: Request): Promise<
 }
 
 export async function requireApiSessionTab(
-  tabId: string
+  tabId: string,
+  request?: Request
 ): Promise<{ ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }> {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped;
   if (
     !canAccessTab(

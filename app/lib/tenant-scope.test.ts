@@ -39,6 +39,7 @@ import {
   sliceScopeToSingleTenant,
   setTenantScopeReadersForTests,
   shouldBlockLegacyCombined,
+  isCombinedSafeLegacyPath,
   tenantScopeCacheKey,
   tenantScopeHasProductAccess,
   narrowScopeByProductAccess,
@@ -651,6 +652,12 @@ test("legacy helpers fail-closed when combined; narrowed ?tenant= or jwt uuid is
     false,
     "jwt CPG selection is single-tenant even without ?tenant="
   );
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/saved")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/saved/abc")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/schedules")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/schedules/abc")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/kpis")), false);
+  assert.equal(isCombinedSafeLegacyPath(undefined), false);
 });
 
 test("legacy requireApiTenant fail-closed: combined returns 400 Pick one tenant", async function () {

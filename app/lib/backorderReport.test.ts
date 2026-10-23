@@ -209,6 +209,7 @@ test("backorder drill fixture keeps only the BO line and uses NET.PRICE", functi
   assert.match(drill, /TRIM\(d\."PROD"\) IS DISTINCT FROM 'SP'/);
   assert.match(drill, /REPLACE\(REPLACE\(TRIM\(d\."QTY\.BO"\), ',', ''\), ' ', ''\)/);
   assert.match(drill, /amountLabel: boMode \? "BO \$" : "Open Merchandise \$"/);
+  assert.match(drill, /bo: backorderLines/);
   assert.match(drill, /NULLIF\(REGEXP_REPLACE\(TRIM\(d\."PRICE"\)/);
   assert.match(drill, /WHEN \$\{backorderLines\}::text = '1' THEN/);
   const route = read(ROUTE);
@@ -275,6 +276,8 @@ test("stale writer or salesman selection clears when it is not in the new catalo
   assert.match(page, /value=\{currentSalesman\}/);
   assert.match(page, /whitespace-nowrap/);
   assert.match(page, /\\u00a0days/);
+  assert.equal(page.indexOf("scrollLayout"), -1);
+  assert.equal(page.indexOf("stickyKeys"), -1);
   const table = read("app/components/DataTable.tsx");
   assert.match(table, /col\.className \? " " \+ col\.className/);
 });
