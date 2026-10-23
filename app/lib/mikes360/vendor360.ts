@@ -22,6 +22,7 @@ import type { SalesmanScope } from "../auth/salesmanFilter";
 import { polish360Headline, text, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Vendor360Filters = {
   year: string;
@@ -135,6 +136,7 @@ function sliceOf<T>(value: T | null, error: string) {
 }
 
 export async function loadVendor360(opts: Vendor360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const filters: Vendor360Filters = {
     year: opts.year,
     month: opts.month,

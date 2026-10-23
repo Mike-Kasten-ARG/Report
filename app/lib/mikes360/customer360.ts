@@ -46,6 +46,7 @@ import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadS
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -70,6 +71,7 @@ async function polishBrief(request: Request, snap: Customer360Snap, brief: Custo
 }
 
 export async function loadCustomer360(opts: Customer360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const filters: Customer360Filters = {
     year: opts.year,
     month: opts.month,

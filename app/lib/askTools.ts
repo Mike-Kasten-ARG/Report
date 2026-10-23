@@ -60,7 +60,7 @@ import {
 import { defaultAskYear } from "./years";
 import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
-import { withScopedTenantTags } from "./tenantScopeQuery";
+import { resolveScopedTenantTags, withScopedTenantTags } from "./tenantScopeQuery";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { overlaySkuAlias, decodeSkuParam } from "./demo/skuAlias";
@@ -187,6 +187,10 @@ function askTenantOpts(ctx: AskContext) {
     tenantScope: ctx.tenantScope || null,
     tenantTags: ctx.tenantScope && ctx.tenantScope.tenantTags ? ctx.tenantScope.tenantTags : undefined,
   };
+}
+
+function denyEmptyAskScope(ctx: AskContext) {
+  resolveScopedTenantTags(askTenantOpts(ctx));
 }
 
 function askTenantParam(ctx: AskContext): string | undefined {
@@ -870,6 +874,7 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadCustomer360({
           request: scoped.request,
           companyTag: scoped.companyTag,
@@ -933,6 +938,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadSalesman360({
           request: scoped.request,
           companyTag: scoped.companyTag,
@@ -1030,6 +1036,7 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const vendor = scopedVendor(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadVendor360({
           request: scoped.request,
           companyTag: scoped.companyTag,
@@ -1168,6 +1175,7 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const productLine = scopedProductLine(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadProductLine360({
           request: scoped.request,
           companyTag: scoped.companyTag,
@@ -2027,6 +2035,7 @@ const ASK_TOOLS: AskToolDef[] = [
         request: scoped.request,
         companyTag: scoped.companyTag,
         tenantScope: scoped.tenantScope,
+        tenantTags: scoped.tenantScope && scoped.tenantScope.tenantTags,
         year: scoped.year,
         month: scoped.month,
         salesman: scoped.salesman,

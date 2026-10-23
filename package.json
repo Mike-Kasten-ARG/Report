@@ -14,6 +14,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:e2e:install": "npx playwright install chromium",
     "test:combined-sum": "node scripts/run-combined-sum.mjs",
+    "typecheck": "tsc --noEmit",
     "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
     "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",

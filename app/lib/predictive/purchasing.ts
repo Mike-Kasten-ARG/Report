@@ -7,7 +7,7 @@ import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
 import type { Prediction, PredictContext } from "./types";
-import { resolveScopedTenantTags } from "../tenantScopeQuery";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -76,7 +76,7 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
     Number.isInteger(monthRaw) ? monthRaw : null
   );
   const companyTag = ctx.companyTag;
-  const tenantTags = resolveScopedTenantTags(ctx);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const rows = await sql`
     SELECT
       x.vendor,
@@ -126,16 +126,9 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
     const dueCol = req || est;
     if (!recDate || !recPo || !hPo || !vendor || !dueCol) return {};
     const due = req && est ? "COALESCE(" + sqlDate(req) + ", " + sqlDate(est) + ")" : sqlDate(dueCol);
-    const tags = resolveScopedTenantTags(ctx);
-    const literals = tags.map(function (t) {
-      return "'" + String(t).replace(/'/g, "''") + "'";
-    }).join(",");
+    const tags = resolveScopedTenantTags(scopeTagOpts(ctx));
     const tenant =
-      " AND TRIM(h.tenant_id::text) = ANY(ARRAY[" +
-      literals +
-      "]::text[]) AND TRIM(r.tenant_id::text) = ANY(ARRAY[" +
-      literals +
-      "]::text[])";
+      " AND TRIM(h.tenant_id::text) = ANY($1::text[]) AND TRIM(r.tenant_id::text) = ANY($1::text[])";
     const rows = await runSql(
       "SELECT x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
         " SELECT " +
@@ -162,7 +155,7 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
         ", " +
         due +
         ") x GROUP BY 1) x WHERE x.n >= 3",
-      []
+      [tags]
     );
     const map: Record<string, number> = {};
     for (let i = 0; i < rows.length; i++) {

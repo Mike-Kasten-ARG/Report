@@ -4,7 +4,7 @@ import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../op
 import { makePrediction } from "./format";
 import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from "./rules";
 import type { Prediction, PredictContext } from "./types";
-import { resolveScopedTenantTags } from "../tenantScopeQuery";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -101,13 +101,21 @@ export async function predictCollections(
   preloaded?: { position?: OpenArPosition | null }
 ): Promise<Prediction[]> {
   const companyTag = ctx.companyTag;
-  const tenantTags = resolveScopedTenantTags(ctx);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ctx.salesman && ctx.salesman !== "all" ? ctx.salesman : null;
   const branch = ctx.branch && ctx.branch !== "all" ? ctx.branch : null;
   const openHref = href(ctx, "/ar-ap-dash/open", { overdue: "1" });
   let position = preloaded && preloaded.position ? preloaded.position : null;
   if (!position || !position.ready) {
-    position = await loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }));
+    position = await loadOpenArPosition(
+      sidebarArFilters({
+        companyTag: companyTag,
+        salesman: salesman,
+        branch: branch,
+        tenantScope: ctx.tenantScope,
+        tenantTags: ctx.tenantTags,
+      })
+    );
   }
   if (!position.ready) {
     throw new Error(position.error || "Collections overdue data unavailable");

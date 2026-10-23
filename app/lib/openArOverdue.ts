@@ -104,6 +104,7 @@ export type OpenArPosition = OpenArOverdueSummary | OpenArOverdueUnavailable;
 export type OpenArPositionFilters = {
   companyTag?: string | null;
   tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   scope?: import("./tenant-scope").TenantScope | null;
   salesman?: string | null;
   branch?: string | null;
@@ -308,11 +309,22 @@ export function sidebarArFilters(input: {
   companyTag?: string | null;
   salesman?: string | null;
   branch?: string | null;
-}): Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch"> {
+  tenantScope?: { tenantTags?: string[] | null } | null;
+  tenantTags?: string[] | null;
+  scope?: import("./tenant-scope").TenantScope | null;
+}): Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch" | "tenantScope" | "tenantTags" | "scope"> {
   const salesman = input && input.salesman && String(input.salesman).trim() !== "all" ? String(input.salesman).trim() : null;
   const branch = input && input.branch && String(input.branch).trim() !== "all" ? String(input.branch).trim() : null;
   const companyTag = input && input.companyTag ? String(input.companyTag).trim() || null : null;
-  return { companyTag: companyTag, salesman: salesman, branch: branch };
+  const out: Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch" | "tenantScope" | "tenantTags" | "scope"> = {
+    companyTag: companyTag,
+    salesman: salesman,
+    branch: branch,
+  };
+  if (input && input.tenantScope) out.tenantScope = input.tenantScope;
+  if (input && input.tenantTags) out.tenantTags = input.tenantTags;
+  if (input && input.scope) out.scope = input.scope;
+  return out;
 }
 
 /**
@@ -331,6 +343,7 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
   const tenantTags = resolveNteTags({
     companyTag: filters.companyTag,
     tenantTags: filters.tenantTags || undefined,
+    tenantScope: filters.tenantScope || undefined,
     scope: filters.scope || undefined,
   });
   const sm = filters.scope

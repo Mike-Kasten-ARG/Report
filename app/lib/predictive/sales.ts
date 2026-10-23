@@ -18,7 +18,7 @@ import {
   typicalGapDays,
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
-import { resolveScopedTenantTags } from "../tenantScopeQuery";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -46,7 +46,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
   const ym = yearMonth(ctx);
   const w = ytdLytdWindow(ym.year, ym.month);
   const companyTag = ctx.companyTag;
-  const tenantTags = resolveScopedTenantTags(ctx);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;
@@ -158,7 +158,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
   const sql = getSql();
   const ym = yearMonth(ctx);
   const companyTag = ctx.companyTag;
-  const tenantTags = resolveScopedTenantTags(ctx);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;
@@ -292,7 +292,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
   const ym = yearMonth(ctx);
   const w = ytdLytdWindow(ym.year, ym.month);
   const companyTag = ctx.companyTag;
-  const tenantTags = resolveScopedTenantTags(ctx);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;

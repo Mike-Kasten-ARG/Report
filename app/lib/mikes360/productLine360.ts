@@ -25,7 +25,7 @@ import {
 import { listProductLinesLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
-import { resolveScopedTenantTags } from "../tenantScopeQuery";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 import {
   buildProductLine360Brief,
   defaultProductLine360Sources,
@@ -269,6 +269,7 @@ async function loadLineCore(
 }
 
 export async function loadProductLine360(opts: ProductLine360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const selected = singleLine(opts.productLine);
   const incomingLine = incomingRequestLabels(opts.request, ["productLine", "line"]);
   const demoMode = await sessionDemoEnabled();

@@ -2,6 +2,7 @@ import { dashHref } from "../dashHref";
 import { canAccessTab } from "../nav/tabs";
 import { loadInventoryBundle, type InventoryBundle } from "../inventoryLib";
 import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../openArOverdue";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 import { companyCollectionsFromPosition, predictCollections } from "./cash";
 import {
   predictLocationImbalance,
@@ -53,6 +54,7 @@ export async function runPredictions(
 ): Promise<PredictResult> {
   const groups: PredictorGroup[] = [];
   const byId: Record<string, PredictorGroup> = {};
+  resolveScopedTenantTags(scopeTagOpts(ctx));
 
   const needInventory = tabAllowed(ctx, "inventory-dash");
   const needPurchasing = tabAllowed(ctx, "purchasing-dash");
@@ -78,7 +80,13 @@ export async function runPredictions(
   const openArP =
     needCash && !(preloaded && preloaded.openArPosition && preloaded.openArPosition.ready)
       ? loadOpenArPosition(
-          sidebarArFilters({ companyTag: ctx.companyTag, salesman: ctx.salesman, branch: ctx.branch })
+          sidebarArFilters({
+            companyTag: ctx.companyTag,
+            salesman: ctx.salesman,
+            branch: ctx.branch,
+            tenantScope: ctx.tenantScope,
+            tenantTags: ctx.tenantTags,
+          })
         ).catch(function () {
           return null;
         })

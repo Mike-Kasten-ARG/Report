@@ -4,7 +4,9 @@ import { TenantAuthError } from "./auth/sessionTenant";
 import { EMPTY_TENANT_SCOPE } from "./tenant-scope";
 import {
   TENANT_SCOPE_MISMATCH,
+  resolveNteTags,
   resolveScopedTenantTags,
+  scopeTagOpts,
   withScopedTenantTags,
 } from "./tenantScopeQuery";
 
@@ -68,6 +70,37 @@ test("resolveScopedTenantTags: empty scope denies", function () {
       return e instanceof TenantAuthError;
     }
   );
+});
+
+test("resolveNteTags treats 'all' as empty and denies before any tags are bound", function () {
+  assert.throws(
+    function () {
+      resolveNteTags({ companyTag: "all" });
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && (e as TenantAuthError).message === EMPTY_TENANT_SCOPE;
+    }
+  );
+  assert.throws(
+    function () {
+      resolveNteTags({ companyTag: "all", tenantScope: { tenantTags: ["", " "] } });
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError;
+    }
+  );
+  assert.deepEqual(resolveNteTags({ companyTag: "all", tenantScope: { tenantTags: ["bf", "cpg"] } }), ["bf", "cpg"]);
+});
+
+test("scopeTagOpts drops PredictContext.scope so tsc accepts the call", function () {
+  const opts = scopeTagOpts({
+    companyTag: "yb",
+    tenantScope: { tenantTags: ["yb"] },
+    tenantTags: ["yb"],
+  });
+  assert.equal(opts.companyTag, "yb");
+  assert.deepEqual(opts.tenantScope && opts.tenantScope.tenantTags, ["yb"]);
+  assert.equal(Object.prototype.hasOwnProperty.call(opts, "scope"), false);
 });
 
 test("withScopedTenantTags copies resolved tags onto a loader query", function () {

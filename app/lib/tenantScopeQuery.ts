@@ -12,7 +12,6 @@
 import { TenantAuthError } from "./auth/sessionTenant";
 import {
   EMPTY_TENANT_SCOPE,
-  nteTenantInSql,
   requireApiTenantScope,
   uuidTenantInSql,
   type TenantScope,
@@ -71,8 +70,20 @@ function tagInList(tags: string[], wanted: string): string | null {
 }
 
 function mismatchTags(): string[] {
-  nteTenantInSql("h", "${tenantTags}");
   return [TENANT_SCOPE_MISMATCH];
+}
+
+/** Pick companyTag / tenantScope / tenantTags only — never pass a richer ctx (PredictContext.scope is CrmBookScope). */
+export function scopeTagOpts(input: {
+  companyTag?: string | null;
+  tenantScope?: TenantTagScopeLike | null;
+  tenantTags?: string[] | null;
+}): ScopeTagOpts {
+  return {
+    companyTag: input.companyTag,
+    tenantScope: input.tenantScope || null,
+    tenantTags: input.tenantTags || null,
+  };
 }
 
 function membershipTags(opts: ScopeTagOpts): string[] {
@@ -83,16 +94,14 @@ function membershipTags(opts: ScopeTagOpts): string[] {
   return cleanTags(opts.tenantTags);
 }
 
-/** Resolve NTE company tags. Empty → throw (never all-tenants). */
+/** Resolve NTE company tags. Empty or 'all' → throw (never all-tenants). */
 export function resolveNteTags(opts: ScopeTagOpts): string[] {
   const scoped = membershipTags(opts);
   if (scoped.length) {
-    nteTenantInSql("h", "${scope.tenantTags}");
     return scoped.slice();
   }
-  const tag = trim(opts.companyTag);
+  const tag = selectedCompanyTag(opts.companyTag);
   if (!tag) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
-  nteTenantInSql("h", "${scope.tenantTags}");
   return [tag];
 }
 
@@ -113,6 +122,9 @@ export function resolveScopedTenantTags(opts: ScopeTagOpts): string[] {
       if (!match) return mismatchTags();
       allowed = [match];
     } else {
+      // Bind the selected tag when no session membership is attached. Safe only
+      // because every caller supplies a server-resolved companyTag, never a
+      // client-forged list.
       allowed = [selected];
     }
   } else if (scoped.length) {
@@ -121,7 +133,6 @@ export function resolveScopedTenantTags(opts: ScopeTagOpts): string[] {
   if (!allowed.length) {
     throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   }
-  nteTenantInSql("h", "${tenantTags}");
   return allowed;
 }
 

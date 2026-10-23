@@ -39,7 +39,7 @@ import {
   type Salesman360Source,
 } from "./salesmanBrief";
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
-import { resolveScopedTenantTags } from "../tenantScopeQuery";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
@@ -66,7 +66,7 @@ async function loadSalesmanYtdCustomers(opts: {
   const branchRaw = String(opts.branch || parsed.branch || "").trim();
   const branch = !branchRaw || branchRaw.toLowerCase() === "all" ? "" : branchRaw;
   const companyTag = opts.companyTag;
-  const tenantTags = resolveScopedTenantTags(opts);
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
   const ytdStart = ytd.ytdStart;
   const ytdEnd = ytd.ytdEnd;
   const lytdStart = ytd.lytdStart;
@@ -147,6 +147,7 @@ function emptySalesman360None() {
 }
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const selection = resolveSalesman360Selection(opts.salesman, opts.scope);
   if (selection.kind === "none") {
     return emptySalesman360None();
