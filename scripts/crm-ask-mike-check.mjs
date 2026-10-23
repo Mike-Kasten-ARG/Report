@@ -182,6 +182,28 @@ check("schema pack still probe-before-CREATE", /GRANT only|Do not CREATE|CREATE 
 check("useful desk prompts", /Open pipeline/.test(crmAsk) && /Quotes out/.test(crmAsk) && /Credit hold/.test(crmAsk) && /Open prospects/.test(crmAsk) && /What changed/.test(crmAsk));
 check("CRM system prompt is not BI sales or Collections", /crmAskSystemPrompt/.test(askRun) && /not Ask Mike BI sales/.test(crmAsk) && /not Collections/.test(crmAsk) && /get_crm_predictions/.test(crmAsk) && /get_customer_360/.test(crmAsk) === false && /get_collections_aging/.test(crmAsk) === false);
 check("ask fallback can call CRM Predict", /get_crm_predictions/.test(askRun) && /isCrmAskSurface\(surface\)/.test(askRun));
+check(
+  "CRM pipeline questions use Manager Dashboard figures without a model rewrite",
+  /isAskCrmPipelineQuestion/.test(askRun) &&
+    /get_crm_open_opps_dash/.test(askRun) &&
+    /crmScope:\s*crmScope/.test(askRun) &&
+    /before the OpenAI key check/.test(askRun) &&
+    /isAskCrmPipelineQuestion/.test(read("app/lib/ask/salesAnswer.ts")) &&
+    /weightedPipeline:\s*true/.test(read("app/lib/ask/salesAnswer.ts")) &&
+    /renderAskCrmPipeline/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
+    /buildOpenOpportunitiesDash/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
+    /scopeCrmOpportunities\(loaded\.opportunities/.test(crmAskTools) &&
+    /buildOpenOpportunitiesDash\(scoped\)/.test(crmAskTools) &&
+    /markAskCrmOpenOppsDash/.test(crmAskTools) &&
+    /markAskCrmOpenOppsDash/.test(askRun) &&
+    /hasAskCrmOpenOppsDashProvenance/.test(read("app/lib/ask/salesAnswer.ts")) &&
+    /resolveAskCrmActor/.test(askRun) &&
+    /resolveCrmTenantId/.test(askRun) &&
+    /crmPipelineIntent/.test(read("app/lib/ask/crmPipelineAnswer.ts")) &&
+    /get_crm_open_opps_dash/.test(askTools) &&
+    /get_crm_coaching/.test(askTools) &&
+    !/crmSurface && isAskCrmPipelineQuestion/.test(askRun)
+);
 check("openaiAskTools can filter CRM", /crmOnly/.test(askTools) && /get_crm_/.test(askTools));
 check("ask tools register CRM", /CRM_ASK_TOOLS/.test(askTools));
 check("ask API still passes tenant + surface", /tenantId/.test(askRoute) && /surface/.test(askRoute));
