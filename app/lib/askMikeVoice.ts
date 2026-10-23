@@ -179,3 +179,42 @@ export function voiceTalkCopy(state: VoiceTalkState): { label: string; hint: str
     aria: "Dictate with voice",
   };
 }
+
+export type VoiceRequestState = {
+  requestId: number;
+  lastHandledId: number;
+  pending: boolean;
+};
+
+export function shouldReplayVoiceRequest(
+  requestId: number,
+  lastHandledId: number,
+  pending: boolean
+): boolean {
+  return !!pending && requestId > 0 && requestId !== lastHandledId;
+}
+
+export function stepVoiceRequest(
+  state: VoiceRequestState,
+  action: "voice" | "cancel" | "close" | "remount"
+): VoiceRequestState & { openConfirm: boolean } {
+  const next = {
+    requestId: state.requestId,
+    lastHandledId: state.lastHandledId,
+    pending: state.pending,
+  };
+  if (action === "voice") {
+    next.requestId = state.requestId + 1;
+    next.pending = true;
+  } else if (action === "cancel") {
+    next.lastHandledId = state.requestId;
+    next.pending = false;
+  } else if (action === "close") {
+    next.pending = false;
+  } else {
+    next.lastHandledId = 0;
+  }
+  const openConfirm = shouldReplayVoiceRequest(next.requestId, next.lastHandledId, next.pending);
+  if (openConfirm) next.lastHandledId = next.requestId;
+  return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending, openConfirm: openConfirm };
+}

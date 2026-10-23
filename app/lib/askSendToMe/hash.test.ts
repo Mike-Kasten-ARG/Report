@@ -29,7 +29,7 @@ function withSecrets(secrets: { auth?: string | null; nextAuth?: string | null }
 }
 
 test("hashSendToMeEmail uses a derived HMAC key when AUTH_SECRET is set", function () {
-  withSecrets({ auth: "unit-test-auth-secret", nextAuth: null }, function () {
+  withSecrets({ auth: "  unit-test-auth-secret  ", nextAuth: null }, function () {
     const hash = hashSendToMeEmail("  Pat@Example.com ");
     const expected = derivedEmailHash("unit-test-auth-secret", SAMPLE);
     assert.equal(hash, expected);
@@ -39,6 +39,7 @@ test("hashSendToMeEmail uses a derived HMAC key when AUTH_SECRET is set", functi
     assert.equal(String(hash).indexOf(SAMPLE), -1);
     assert.notEqual(hash, createHash("sha256").update(SAMPLE, "utf8").digest("hex"));
     assert.notEqual(hash, createHmac("sha256", "unit-test-auth-secret").update(SAMPLE, "utf8").digest("hex"));
+    assert.notEqual(hash, derivedEmailHash("  unit-test-auth-secret  ", SAMPLE));
   });
 });
 
@@ -46,5 +47,22 @@ test("hashSendToMeEmail stores NULL when no server secret exists", function () {
   withSecrets({ auth: null, nextAuth: null }, function () {
     assert.equal(hashSendToMeEmail(SAMPLE), null);
     assert.equal(hashSendToMeEmail(""), null);
+  });
+});
+
+test("hashSendToMeEmail falls back to trimmed NEXTAUTH_SECRET when AUTH_SECRET is empty", function () {
+  withSecrets({ auth: "   ", nextAuth: "  unit-test-next-secret  " }, function () {
+    const hash = hashSendToMeEmail(SAMPLE);
+    assert.equal(hash, derivedEmailHash("unit-test-next-secret", SAMPLE));
+    assert.notEqual(hash, derivedEmailHash("unit-test-next-secret  ", SAMPLE));
+  });
+});
+
+test("hashSendToMeEmail never concatenates AUTH_SECRET and NEXTAUTH_SECRET", function () {
+  withSecrets({ auth: "unit-test-auth-secret", nextAuth: "unit-test-next-secret" }, function () {
+    const hash = hashSendToMeEmail(SAMPLE);
+    assert.equal(hash, derivedEmailHash("unit-test-auth-secret", SAMPLE));
+    assert.notEqual(hash, derivedEmailHash("unit-test-auth-secretunit-test-next-secret", SAMPLE));
+    assert.notEqual(hash, derivedEmailHash("unit-test-next-secret", SAMPLE));
   });
 });
