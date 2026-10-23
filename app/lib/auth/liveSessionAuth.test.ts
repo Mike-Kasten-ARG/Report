@@ -54,6 +54,7 @@ mock.module(new URL("../groupDefaultReport/index.ts", import.meta.url).href, {
 });
 
 let Home: typeof import("../../page").default;
+let BiLayout: typeof import("../../bi/layout").default;
 let requireLiveSessionOrRedirect: typeof import("./requireProductPage").requireLiveSessionOrRedirect;
 let requireProductPage: typeof import("./requireProductPage").requireProductPage;
 let expiredGET: typeof import("../../login/expired/route").GET;
@@ -96,6 +97,7 @@ before(async function () {
   SIGNED_OUT_COOKIE = cookies.SIGNED_OUT_COOKIE;
   LOGIN_EXPIRED_PATH = cookies.LOGIN_EXPIRED_PATH;
   Home = (await import("../../page")).default;
+  BiLayout = (await import("../../bi/layout")).default;
 });
 
 function sessionUser(partial?: Record<string, unknown>) {
@@ -111,7 +113,7 @@ function sessionUser(partial?: Record<string, unknown>) {
     tenantSelection: "all",
     allowedTenantIds: [CPG_ID, BF_ID],
     allowedTabs: ["invoice-dash"],
-    allowedProducts: ["bi"],
+    allowedProducts: ["bi", "crm", "collections"],
     userType: "tenant_admin",
     slsmanCodes: [],
     hasGlAccess: true,
@@ -138,7 +140,7 @@ function installMemberships(rows: { id: string; tag: string; name: string }[]) {
       return true;
     },
     productAccess: async function () {
-      return ["bi"];
+      return ["bi", "crm", "collections"];
     },
   });
 }
@@ -243,97 +245,111 @@ test("app/page redirects an inactive user to /login/expired and a revoked tenant
   assert.ok(redirects.indexOf("/login/select-tenant") >= 0);
 });
 
-test("inactive leftover JWT: page → /login/expired → cookie clear → /login, no loop", async function () {
-  const hops: string[] = [];
+test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login in ≤3 hops with no cycle", async function () {
   const leftoverJwt =
     "__Secure-authjs.session-token.0=chunk0; __Secure-authjs.session-token.1=chunk1; " +
     "__Secure-authjs.session-token.2=chunk2; authjs.session-token=plain";
 
-  installMemberships([CPG, BF]);
-  setSessionAuthForTests(async function () {
-    return { user: sessionUser() };
-  });
-  await runWithFindLiveSessionUserForTests(
-    async function () {
-      return { id: USER_ID, active: false };
-    },
-    async function () {
-      await assert.rejects(
-        function () {
-          return Home();
-        },
-        function (e: unknown) {
+  async function assertEntryClearsToLogin(entry: string, hit: () => Promise<unknown>) {
+    redirects.length = 0;
+    installMemberships([CPG, BF]);
+    setSessionAuthForTests(async function () {
+      return { user: sessionUser() };
+    });
+    await runWithFindLiveSessionUserForTests(
+      async function () {
+        return { id: USER_ID, active: false };
+      },
+      async function () {
+        await assert.rejects(hit, function (e: unknown) {
           return isRedirect(e, LOGIN_EXPIRED_PATH);
-        }
-      );
-      await assert.rejects(
-        function () {
-          return requireProductPage("crm");
-        },
-        function (e: unknown) {
-          return isRedirect(e, LOGIN_EXPIRED_PATH);
-        }
-      );
+        });
+      }
+    );
+
+    const hops = [entry, LOGIN_EXPIRED_PATH];
+    assert.equal(redirects.indexOf("/login") < 0, true, entry + " must not bounce to /login before cookies clear");
+    assert.equal(
+      loginGateRedirect({
+        path: "/login",
+        method: "GET",
+        loggedIn: true,
+        tenantId: CPG_ID,
+        tenantSelection: "all",
+        signedOut: false,
+      }),
+      "/",
+      entry + ": leftover JWT on /login still bounces to /"
+    );
+    assert.equal(
+      loginGateRedirect({
+        path: LOGIN_EXPIRED_PATH,
+        method: "GET",
+        loggedIn: true,
+        tenantId: CPG_ID,
+        tenantSelection: "all",
+        signedOut: false,
+      }),
+      null
+    );
+
+    const res = expiredGET(
+      new NextRequest("https://askmike.tools" + LOGIN_EXPIRED_PATH, {
+        method: "GET",
+        headers: { cookie: leftoverJwt, host: "askmike.tools" },
+      })
+    );
+    assert.equal(res.status, 303);
+    const location = String(res.headers.get("location") || "");
+    assert.ok(location.endsWith("/login"), entry + " expired location " + location);
+    hops.push("/login");
+
+    const setCookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : [String(res.headers.get("set-cookie") || "")];
+    const joined = setCookies.join("\n");
+    assert.match(joined, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
+    assert.match(joined, /__Secure-authjs\.session-token\.0=; Path=\/; Max-Age=0/);
+    assert.match(joined, /__Secure-authjs\.session-token\.1=; Path=\/; Max-Age=0/);
+    assert.match(joined, /__Secure-authjs\.session-token\.2=; Path=\/; Max-Age=0/);
+    assert.match(joined, /authjs\.session-token=; Path=\/; Max-Age=0/);
+    assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
+    assert.equal(leftoverSessionTokenAfterLogout(leftoverJwt + "; " + SIGNED_OUT_COOKIE + "=1"), "");
+
+    assert.equal(
+      loginGateRedirect({
+        path: "/login",
+        method: "GET",
+        loggedIn: true,
+        tenantId: CPG_ID,
+        tenantSelection: "all",
+        signedOut: true,
+      }),
+      null
+    );
+    assert.equal(signedOutBlocksPath({ path: entry, method: "GET", signedOut: true }), true);
+    assert.ok(hops.length <= 3, entry + " hops " + hops.join(" → "));
+    const seen: Record<string, boolean> = {};
+    for (let i = 0; i < hops.length; i++) {
+      assert.equal(seen[hops[i]], undefined, entry + " cycle at " + hops[i] + " (" + hops.join(" → ") + ")");
+      seen[hops[i]] = true;
     }
-  );
-  hops.push(LOGIN_EXPIRED_PATH);
-  assert.equal(redirects.indexOf("/") < 0, true);
-  assert.equal(redirects.indexOf("/login") < 0, true);
+    assert.equal(hops[hops.length - 1], "/login");
+  }
 
-  // Edge middleware still sees the leftover JWT as logged-in.
-  const bounceWithoutExpired = loginGateRedirect({
-    path: "/login",
-    method: "GET",
-    loggedIn: true,
-    tenantId: CPG_ID,
-    tenantSelection: "all",
-    signedOut: false,
+  await assertEntryClearsToLogin("/", function () {
+    return Home();
   });
-  assert.equal(bounceWithoutExpired, "/");
-
-  const expiredGate = loginGateRedirect({
-    path: LOGIN_EXPIRED_PATH,
-    method: "GET",
-    loggedIn: true,
-    tenantId: CPG_ID,
-    tenantSelection: "all",
-    signedOut: false,
+  await assertEntryClearsToLogin("/bi", function () {
+    return BiLayout({ children: null });
   });
-  assert.equal(expiredGate, null);
-
-  const req = new NextRequest("https://askmike.tools" + LOGIN_EXPIRED_PATH, {
-    method: "GET",
-    headers: { cookie: leftoverJwt, host: "askmike.tools" },
+  await assertEntryClearsToLogin("/crm", function () {
+    return requireProductPage("crm");
   });
-  const res = expiredGET(req);
-  assert.equal(res.status, 303);
-  const location = String(res.headers.get("location") || "");
-  assert.ok(location.endsWith("/login"), location);
-  hops.push("/login");
-
-  const setCookies =
-    typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [String(res.headers.get("set-cookie") || "")];
-  const joined = setCookies.join("\n");
-  assert.match(joined, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
-  assert.match(joined, /__Secure-authjs\.session-token\.0=; Path=\/; Max-Age=0/);
-  assert.match(joined, /__Secure-authjs\.session-token\.1=; Path=\/; Max-Age=0/);
-  assert.match(joined, /__Secure-authjs\.session-token\.2=; Path=\/; Max-Age=0/);
-  assert.match(joined, /authjs\.session-token=; Path=\/; Max-Age=0/);
-  assert.match(joined, new RegExp(SIGNED_OUT_COOKIE + "=1"));
-  assert.equal(leftoverSessionTokenAfterLogout(leftoverJwt + "; " + SIGNED_OUT_COOKIE + "=1"), "");
-
-  const loginAfterClear = loginGateRedirect({
-    path: "/login",
-    method: "GET",
-    loggedIn: true,
-    tenantId: CPG_ID,
-    tenantSelection: "all",
-    signedOut: true,
+  await assertEntryClearsToLogin("/collections", function () {
+    return requireProductPage("collections");
   });
-  assert.equal(loginAfterClear, null);
-  assert.equal(signedOutBlocksPath({ path: "/", method: "GET", signedOut: true }), true);
-  assert.equal(hops.join(" → "), LOGIN_EXPIRED_PATH + " → /login");
-  assert.equal(hops.indexOf("/") < 0, true);
 });
 
 test("app/page leaves an active user on Home; masters skip membership revoke", async function () {
@@ -372,7 +388,7 @@ test("app/page leaves an active user on Home; masters skip membership revoke", a
   assert.equal(master.user.username, "pat");
 });
 
-test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only", function () {
+test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only", async function () {
   const auth = readFileSync(new URL("../../../auth.ts", import.meta.url), "utf8");
   const authConfig = readFileSync(new URL("../../../auth.config.ts", import.meta.url), "utf8");
   const middleware = readFileSync(new URL("../../../middleware.ts", import.meta.url), "utf8");
@@ -393,6 +409,14 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   const gate = readFileSync(new URL("./requireProductPage.ts", import.meta.url), "utf8");
   assert.match(gate, /LOGIN_EXPIRED_PATH/);
   assert.doesNotMatch(gate, /session as Session/);
+  const { PRODUCT_ACCESS_IDS } = await import("./productAccess");
+  for (let i = 0; i < PRODUCT_ACCESS_IDS.length; i++) {
+    const id = PRODUCT_ACCESS_IDS[i];
+    assert.match(
+      readFileSync(new URL("../../" + id + "/layout.tsx", import.meta.url), "utf8"),
+      new RegExp("requireProductPage\\(\"" + id + "\"\\)")
+    );
+  }
   const expired = readFileSync(new URL("../../login/expired/route.ts", import.meta.url), "utf8");
   assert.match(expired, /setMarker:\s*true/);
   assert.match(expired, /303/);
