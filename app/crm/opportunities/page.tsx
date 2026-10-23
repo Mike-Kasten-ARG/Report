@@ -5,7 +5,8 @@ import CrmUiError from "../../components/crm/CrmUiError";
 import { crmUserFacingError } from "../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import {
   formatCrmMoney,
   isOpenOpportunityStage,
@@ -58,6 +59,13 @@ export default async function CrmOpportunitiesPage({
   const owner = ownerFilterFromParams(searchParams);
   const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Pipeline" />
+      </CrmOpportunitiesFrame>
+    );
+  }
   let error = "";
   let asOf = "";
   let pipeline = null;

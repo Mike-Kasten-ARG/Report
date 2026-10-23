@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import {
   crmDisplayLabel,
   crmLooksInternal,
@@ -59,6 +60,8 @@ test("crmUserFacingError strips table names, env vars, and GRANT leftovers", fun
     crmUserFacingError("public.nte_contacts was not found on CRM_DATABASE_URL"),
     "This list isn’t available yet. Try again later."
   );
+  assert.equal(crmUserFacingError(PICK_ONE_TENANT), PICK_ONE_COMPANY);
+  assert.equal(crmUserFacingError(PICK_ONE_COMPANY), PICK_ONE_COMPANY);
   assert.equal(crmUserFacingError("Company / account name is required."), "Company / account name is required.");
   assert.equal(crmUserFacingError("opportunityId is required"), "Something went wrong. Try again.");
   assert.equal(crmUserFacingError("relation does not exist"), "This list isn’t available yet. Try again later.");

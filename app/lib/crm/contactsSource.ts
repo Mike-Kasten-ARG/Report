@@ -3,6 +3,7 @@
  * Prefer that table via CRM_DATABASE_URL. Do not hard-depend on crm_contacts.
  */
 
+import { tenantIn } from "./accountsModel";
 import { parseLiteFlag } from "./chromeLoad";
 import { parseContactType } from "./contactHygiene";
 import { parseGeoSearchParams, type AccountGeoSelect, type GeoPoint } from "./geo";
@@ -169,11 +170,13 @@ export type CustomerAccountJoin = {
   table: string;
   id: string;
   name: string;
+  tenantId: string | null;
   columns?: string[];
 };
 
 const CUSTOMER_ID_ALIASES = ["id", "nte_customer_id", "customer_id"];
 const CUSTOMER_NAME_ALIASES = ["name", "customer_name", "cust_name", "cust_nm"];
+const CUSTOMER_TENANT_ALIASES = ["tenant_id"];
 
 /** Prefer public.nte_customer (Accounts / Opportunities), then nte_customers. */
 export function pickCustomerAccountTable(tables: ContactTableHit[]): ContactTableHit | null {
@@ -188,7 +191,11 @@ export function pickCustomerAccountTable(tables: ContactTableHit[]): ContactTabl
   return plural;
 }
 
-export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { id: string; name: string } | null {
+export function pickCustomerAccountColumns(columns: Array<{ name: string }>): {
+  id: string;
+  name: string;
+  tenantId: string | null;
+} | null {
   const byNorm: Record<string, string> = {};
   for (let i = 0; i < columns.length; i++) {
     const name = String(columns[i].name || "").trim();
@@ -199,6 +206,7 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { 
   }
   let id = "";
   let named = "";
+  let tenantId: string | null = null;
   for (let i = 0; i < CUSTOMER_ID_ALIASES.length; i++) {
     const hit = byNorm[normalizeIdent(CUSTOMER_ID_ALIASES[i])];
     if (hit) {
@@ -213,8 +221,21 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { 
       break;
     }
   }
+  for (let i = 0; i < CUSTOMER_TENANT_ALIASES.length; i++) {
+    const hit = byNorm[normalizeIdent(CUSTOMER_TENANT_ALIASES[i])];
+    if (hit) {
+      tenantId = hit;
+      break;
+    }
+  }
   if (!id || !named) return null;
-  return { id: id, name: named };
+  return { id: id, name: named, tenantId: tenantId };
+}
+
+function contactJoinTenantColumn(map: Pick<ContactColumnMap, "tenantId">): string | null {
+  const col = String((map && map.tenantId) || "").trim();
+  if (!col) return null;
+  return normalizeIdent(col) === "tenantid" ? col : null;
 }
 
 /** Join customer account name without aliasing contact WHERE/ORDER columns. */
@@ -226,6 +247,7 @@ export function wrapWithAccountName(
   extras?: AccountGeoSelect[]
 ): string {
   if (!join || !map.nteCustomerId) return innerSql;
+  const contactTenant = contactJoinTenantColumn(map);
   let extraSql = "";
   if (extras && extras.length) {
     for (let i = 0; i < extras.length; i++) {
@@ -237,7 +259,9 @@ export function wrapWithAccountName(
   const joinSql =
     " LEFT JOIN " +
     quoteRelation(join.schema, join.table) +
-    " c ON TRIM(c." +
+    " c ON " +
+    tenantIn("c", join.tenantId, "t", contactTenant) +
+    " AND TRIM(c." +
     quoteIdent(join.id) +
     "::text) = TRIM(t." +
     quoteIdent(map.nteCustomerId) +

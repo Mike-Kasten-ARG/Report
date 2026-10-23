@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import CrmManagerExceptionsPanel from "../../components/crm/CrmManagerExceptionsPanel";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { canViewCrmManagerExceptions } from "../../lib/auth/crmRoles";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { crmRouteHref } from "../../lib/crm/fieldSales";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
 import { loadCrmInactivityExceptionsSafe } from "../../lib/crm/inactivityExceptions";
@@ -45,6 +46,9 @@ export default async function CrmTodayPage({
   };
 }) {
   const date = parseIsoDateParam(firstParam(searchParams.date), localIsoDate());
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Today" />;
+  }
   const ctx = await resolveCrmPageContext();
   const showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
   let exceptions = null;

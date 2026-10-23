@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { searchQueryFromParams } from "../../lib/crm/accountsRoutes";
 import { ownerFilterFromParams } from "../../lib/crm/ownerFilters";
 import { prospectIdFromParams } from "../../lib/crm/prospectRoutes";
@@ -24,6 +25,9 @@ export default async function CrmAccountsPage({
   const q = searchQueryFromParams(searchParams);
   const owner = ownerFilterFromParams(searchParams);
   const prospectId = prospectIdFromParams(searchParams);
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Accounts" />;
+  }
   const ctx = await resolveCrmPageContext();
   return (
     <CrmAccountsFrame>

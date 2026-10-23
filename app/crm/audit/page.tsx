@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
 import { CRM_ACTIVITY_HREF } from "../../lib/crm/nav";
 import CrmAuditClient from "./CrmAuditClient";
 
@@ -12,7 +14,10 @@ export const metadata: Metadata = {
 };
 
 /** Chrome-first: header paints immediately; rows load from /api/crm/audit. */
-export default function CrmAuditPage() {
+export default async function CrmAuditPage() {
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Audit" />;
+  }
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
       <CrmPageHeader title="Audit">

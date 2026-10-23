@@ -9,7 +9,8 @@ import CustomerVarianceSection from "../../../components/mikes360/CustomerVarian
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
 import { opportunityContactDetailLines } from "../../../lib/crm/accountOpportunities";
 import { loadCrmContact } from "../../../lib/crm/contacts";
@@ -53,6 +54,14 @@ export default async function CrmOpportunityDetailPage({
   if (!opportunityId) notFound();
   const stageParam = searchParams && searchParams.stage;
   const requestedStageRaw = Array.isArray(stageParam) ? stageParam[0] : stageParam;
+
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Opportunity" />
+      </CrmOpportunitiesFrame>
+    );
+  }
 
   let error = "";
   let data = null;

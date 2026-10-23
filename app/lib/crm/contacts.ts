@@ -280,6 +280,7 @@ async function resolveCustomerAccountJoin(sql: NeonSql): Promise<CustomerAccount
     table: picked.name,
     id: mapped.id,
     name: mapped.name,
+    tenantId: mapped.tenantId,
     columns: columns.map(function (col) {
       return col.name;
     }),

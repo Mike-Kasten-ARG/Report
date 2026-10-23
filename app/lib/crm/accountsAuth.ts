@@ -12,17 +12,17 @@ import {
 } from "../auth/sessionTenant";
 import {
   ALL_TENANTS_SELECTION,
+  PICK_ONE_COMPANY,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_CODE,
   PICK_ONE_TENANT_STATUS,
   TENANT_NOT_IN_MEMBERSHIPS,
   TENANT_REQUEST_PARAM_KEYS,
 } from "../tenantScopeConstants";
+
+export { PICK_ONE_COMPANY };
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
-
-/** Combined-mode deny for /api/crm/* only. Do not reuse PICK_ONE_TENANT. */
-export const PICK_ONE_COMPANY = "Pick one company";
 
 export function denyCrmTenantResponse(error?: unknown): NextResponse {
   if (error instanceof TenantAuthError) {
@@ -82,11 +82,58 @@ export async function resolveSessionCrmScope(opts?: {
   return previewed.scope;
 }
 
+/**
+ * Combined/All mode for non-masters (companyTag conceptually null).
+ * JWT-only — no tenant or CRM SQL. Masters / demo / single-tenant stay open.
+ */
+export function shouldBlockLegacyCombined(
+  session: {
+    isMaster: boolean;
+    forceDemo: boolean;
+    demoMode: boolean;
+    username: string;
+    tenantSelection: string | null;
+    allowedTenantIds: string[];
+  },
+  request?: Request
+): boolean {
+  if (session.isMaster) return false;
+  if (isForcedDemoUser({ forceDemo: session.forceDemo, username: session.username })) return false;
+  if (session.demoMode) return false;
+  const selector = crmRequestTenantSelector(request);
+  if (selector.present && selector.raw && selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION) {
+    return false;
+  }
+  const jwtSel = String(session.tenantSelection || "").trim();
+  if (jwtSel && jwtSel.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
+  return session.allowedTenantIds.length > 1;
+}
+
+export async function crmPageCombinedDenied(request?: Request): Promise<boolean> {
+  const authSession = await getAuthSession();
+  const user = authSession && authSession.user;
+  if (!user) return false;
+  return shouldBlockLegacyCombined(
+    {
+      username: String(user.username || ""),
+      isMaster: !!user.isMaster,
+      forceDemo: !!user.forceDemo,
+      demoMode: !!user.demoMode,
+      allowedTenantIds: jwtAllowedTenantIds(user.allowedTenantIds),
+      tenantSelection: jwtTenantSelection(user.tenantSelection),
+    },
+    request
+  );
+}
+
 export async function resolveCrmPageContext(): Promise<{
   tenantId: string;
   companyTag: string;
   scope: CrmBookScope;
 }> {
+  if (await crmPageCombinedDenied()) {
+    throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  }
   const session = await auth();
   const user = session && session.user;
   const tenantId = await crmAccountsTenantId();
@@ -178,29 +225,6 @@ function jwtAllowedTenantIds(value: unknown): string[] {
 function jwtTenantSelection(value: unknown): string | null {
   const token = String(value == null ? "" : value).trim();
   return token || null;
-}
-
-function shouldBlockLegacyCombined(
-  session: {
-    isMaster: boolean;
-    forceDemo: boolean;
-    demoMode: boolean;
-    username: string;
-    tenantSelection: string | null;
-    allowedTenantIds: string[];
-  },
-  request?: Request
-): boolean {
-  if (session.isMaster) return false;
-  if (isForcedDemoUser({ forceDemo: session.forceDemo, username: session.username })) return false;
-  if (session.demoMode) return false;
-  const selector = crmRequestTenantSelector(request);
-  if (selector.present && selector.raw && selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION) {
-    return false;
-  }
-  const jwtSel = String(session.tenantSelection || "").trim();
-  if (jwtSel && jwtSel.toLowerCase() !== ALL_TENANTS_SELECTION) return false;
-  return session.allowedTenantIds.length > 1;
 }
 
 export async function requireCrmAccountsApi(request?: Request): Promise<

@@ -3,7 +3,8 @@ import Link from "next/link";
 import { DataTimestamp } from "../../../components/DashLoadStates";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmUserFacingError } from "../../../lib/crm/userFacing";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
 import { buildOpenOpportunitiesDash } from "../../../lib/crm/opportunitiesDash";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF, crmOpportunitiesDashHref, ownerFilterFromParams } from "../../../lib/crm/opportunityRoutes";
@@ -35,6 +36,13 @@ export default async function CrmOpportunitiesDashPage({
 }) {
   const staleDays = staleDaysFromParams(searchParams);
   const owner = ownerFilterFromParams(searchParams);
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Manager Dashboard" />
+      </CrmOpportunitiesFrame>
+    );
+  }
   let error = "";
   let dash = null;
   let staleCount = 0;

@@ -1,6 +1,6 @@
 import { polishCompanyName, polishPersonName, polishStatus } from "../format/quality";
 import { getCrmSql } from "./db";
-import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers, tenantIn } from "./accountsModel";
 import {
   buildOpportunityPipeline,
   filterOpportunitiesByAccountKeys,
@@ -87,6 +87,7 @@ type QuoteColumns = {
 type CustomerColumns = {
   id: string;
   name: string;
+  tenantId: string | null;
   informCustomerId: string | null;
   accountNumber: string | null;
 };
@@ -126,6 +127,7 @@ const QUOTE_CREATED = ["created_at", "createdon"];
 
 const CUST_ID = ["id", "nte_customer_id", "customer_id"];
 const CUST_NAME = ["name", "customer_name", "cust_name", "cust_nm"];
+const CUST_TENANT = ["tenant_id"];
 const CUST_INFORM = ["inform_customer_id", "inform_cust_id", "cust_num"];
 const CUST_ACCOUNT = ["account_number", "account_no", "acct_num", "cust_num"];
 
@@ -290,6 +292,7 @@ async function loadCustomerColumns(sql: any): Promise<CustomerColumns | null> {
         ? {
             id: id,
             name: name,
+            tenantId: pickColumn(available, CUST_TENANT),
             informCustomerId: pickColumn(available, CUST_INFORM),
             accountNumber: pickColumn(available, CUST_ACCOUNT),
           }
@@ -536,10 +539,12 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
   return parts.join(",\n        ");
 }
 
-function opportunityJoin(cols: OpportunityColumns, cust: CustomerColumns | null): string {
+export function opportunityJoin(cols: OpportunityColumns, cust: CustomerColumns | null): string {
   if (!cust || !cols.nteCustomerId) return "";
   return (
-    " LEFT JOIN public.nte_customer c ON TRIM(c." +
+    " LEFT JOIN public.nte_customer c ON " +
+    tenantIn("c", cust.tenantId, "o", cols.tenantId) +
+    " AND TRIM(c." +
     ident(cust.id) +
     "::text) = TRIM(o." +
     ident(cols.nteCustomerId) +
@@ -598,11 +603,13 @@ async function migrateQualifiedOpportunityStages(
   }
 }
 
-function quoteJoin(cols: QuoteColumns, opp: OpportunityColumns, cust: CustomerColumns | null): string {
+export function quoteJoin(cols: QuoteColumns, opp: OpportunityColumns, cust: CustomerColumns | null): string {
   let sql = "";
   if (cols.opportunityId) {
     sql +=
-      " LEFT JOIN public.crm_opportunities o ON TRIM(o." +
+      " LEFT JOIN public.crm_opportunities o ON " +
+      tenantIn("o", opp.tenantId, "q", cols.tenantId) +
+      " AND TRIM(o." +
       ident(opp.id) +
       "::text) = TRIM(q." +
       ident(cols.opportunityId) +
@@ -614,7 +621,14 @@ function quoteJoin(cols: QuoteColumns, opp: OpportunityColumns, cust: CustomerCo
       ? "o." + ident(opp.nteCustomerId)
       : "";
   if (cust && customerCol) {
-    sql += " LEFT JOIN public.nte_customer c ON TRIM(c." + ident(cust.id) + "::text) = TRIM(" + customerCol + "::text)";
+    sql +=
+      " LEFT JOIN public.nte_customer c ON " +
+      tenantIn("c", cust.tenantId, "q", cols.tenantId) +
+      " AND TRIM(c." +
+      ident(cust.id) +
+      "::text) = TRIM(" +
+      customerCol +
+      "::text)";
   }
   return sql;
 }

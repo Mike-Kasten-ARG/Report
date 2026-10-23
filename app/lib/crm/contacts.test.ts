@@ -216,6 +216,7 @@ test("pickCustomerAccountColumns matches Accounts name/id candidates", function 
   ]);
   assert.equal(mapped && mapped.id, "id");
   assert.equal(mapped && mapped.name, "name");
+  assert.equal(mapped && mapped.tenantId, null);
   const inform = pickCustomerAccountColumns([{ name: "NTE_CUSTOMER_ID" }, { name: "CUST_NM" }]);
   assert.equal(inform && inform.id, "NTE_CUSTOMER_ID");
   assert.equal(inform && inform.name, "CUST_NM");
@@ -223,19 +224,27 @@ test("pickCustomerAccountColumns matches Accounts name/id candidates", function 
 
 test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
   const inner = 'SELECT * FROM "public"."nte_contacts" WHERE TRUE LIMIT $1';
-  const join = { schema: "public", table: "nte_customer", id: "id", name: "name" };
-  const wrapped = wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join);
+  const join = { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: "tenant_id" };
+  const map = { nteCustomerId: "nte_customer_id", tenantId: "tenant_id" };
+  const wrapped = wrapWithAccountName(inner, map, join);
   assert.match(wrapped, /account_name/);
   assert.match(wrapped, /LEFT JOIN "public"\."nte_customer"/);
   assert.match(wrapped, /nte_customer_id/);
-  assert.equal(wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, null), inner);
-  const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", { nteCustomerId: "nte_customer_id" }, join, "cte");
+  assert.match(wrapped, /tenantIn\(|TRIM\(c\."tenant_id"::text\) = TRIM\(t\."tenant_id"::text\)/);
+  assert.equal(wrapWithAccountName(inner, map, null), inner);
+  const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", map, join, "cte");
   assert.match(cte, /^WITH t AS \(/);
-  const geo = wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join, "subquery", [
+  const geo = wrapWithAccountName(inner, map, join, "subquery", [
     { column: "ship_to_city", alias: "account_ship_to_city" },
   ]);
   assert.match(geo, /account_ship_to_city/);
   assert.match(geo, /ship_to_city/);
+  assert.throws(function () {
+    wrapWithAccountName(inner, { nteCustomerId: "nte_customer_id" }, join);
+  }, /Select a tenant/);
+  assert.throws(function () {
+    wrapWithAccountName(inner, map, { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: null });
+  }, /Select a tenant/);
 });
 
 test("contact primary line puts account name beside contact name", function () {

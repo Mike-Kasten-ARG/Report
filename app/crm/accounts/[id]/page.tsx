@@ -13,7 +13,8 @@ import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { getCrmAccount } from "../../../lib/crm/accounts";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import {
   CRM_ACCOUNTS_HREF,
   crmAccount360Href,
@@ -56,6 +57,14 @@ function Field({ label, value, href }: { label: string; value: string; href?: st
 export default async function CrmAccountDetailPage({ params }: { params: { id: string } }) {
   const nteCustomerId = decodeURIComponent(String(params.id || "")).trim();
   if (!nteCustomerId) notFound();
+
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmAccountsFrame>
+        <CrmPickOneCompany title="Account" />
+      </CrmAccountsFrame>
+    );
+  }
 
   let error = "";
   let account = null;

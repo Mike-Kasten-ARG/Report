@@ -26,7 +26,11 @@ function allowMissingTenantFilter(rel: string): boolean {
   if (rel.indexOf("app/lib/demo/") === 0) return true;
   if (rel === "app/lib/backorderReport.ts") return true;
   if (rel.indexOf("app/lib/crm/") === 0) {
-    return rel !== "app/lib/crm/quoteTruth.ts" && !/PrepLoad\.ts$/.test(rel);
+    if (rel === "app/lib/crm/quoteTruth.ts") return false;
+    if (rel === "app/lib/crm/opportunities.ts") return false;
+    if (rel === "app/lib/crm/contactsSource.ts") return false;
+    if (/PrepLoad\.ts$/.test(rel)) return false;
+    return true;
   }
   return false;
 }
@@ -731,6 +735,14 @@ test("one ANY() or resolveScopedTenantTags mention does not clear a sibling quer
   });
   assert.ok(verdicts.some(function (v) { return v.ok; }), "scoped query should pass");
   assert.ok(verdicts.some(function (v) { return !v.ok; }), "unscoped sibling must still fail");
+});
+
+test("CRM join files are off the missing-filter allowlist", function () {
+  assert.equal(allowMissingTenantFilter("app/lib/crm/opportunities.ts"), false);
+  assert.equal(allowMissingTenantFilter("app/lib/crm/contactsSource.ts"), false);
+  assert.equal(allowMissingTenantFilter("app/lib/crm/quoteTruth.ts"), false);
+  assert.equal(allowMissingTenantFilter("app/lib/crm/accountPrepLoad.ts"), false);
+  assert.equal(allowMissingTenantFilter("app/lib/crm/activity.ts"), true);
 });
 
 test("CRM account/meeting prep pass tenantScope into loadCustomerVariance", function () {

@@ -147,6 +147,39 @@ export function requireNteTenantMatchers(tenantId: string, companyTag?: string |
   return matchers;
 }
 
+function sqlIdent(name: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("Select a tenant");
+  return '"' + name.replace(/"/g, '""') + '"';
+}
+
+/**
+ * Join-side tenant lock: the joined row must share the same tenant_id UUID
+ * as the base table. Empty aliases or columns deny — no YB/BF fallback.
+ */
+export function tenantIn(
+  joinAlias: string,
+  joinCol: string | null | undefined,
+  baseAlias: string,
+  baseCol: string | null | undefined
+): string {
+  const alias = textField(joinAlias);
+  const col = textField(joinCol);
+  const base = textField(baseAlias);
+  const baseColumn = textField(baseCol);
+  if (!alias || !col || !base || !baseColumn) throw new Error("Select a tenant");
+  return (
+    "TRIM(" +
+    alias +
+    "." +
+    sqlIdent(col) +
+    "::text) = TRIM(" +
+    base +
+    "." +
+    sqlIdent(baseColumn) +
+    "::text)"
+  );
+}
+
 export function accountMatchesQuery(account: Pick<CrmAccount, "name" | "accountNumber">, q?: string | null): boolean {
   const needle = textField(q).toLowerCase();
   if (!needle) return true;

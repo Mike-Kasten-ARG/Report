@@ -63,6 +63,7 @@ import {
 } from "./opportunityRoutes";
 import { CRM_ACCOUNTS_HREF } from "./accountsRoutes";
 import { crmDatabaseUrlFromEnv } from "./accountsModel";
+import { opportunityJoin, quoteJoin } from "./opportunities";
 import { fetchCrmQuotes } from "./quotesClient";
 
 test("opportunity routes prefer /crm/opportunities and Account nteCustomerId links", function () {
@@ -444,6 +445,34 @@ test("quotes client maps warehouse rows and never hides an API failure", async f
   assert.equal(failed.quotes.length, 0);
   assert.equal(failed.error, "quote book timed out");
   assert.equal(failed.statusCode, 500);
+});
+
+test("opportunityJoin and quoteJoin lock joined rows to the base tenant_id UUID", function () {
+  const opp = {
+    nteCustomerId: "nte_customer_id",
+    tenantId: "tenant_id",
+    id: "id",
+  };
+  const quote = {
+    opportunityId: "opportunity_id",
+    nteCustomerId: "nte_customer_id",
+    tenantId: "tenant_id",
+  };
+  const cust = { id: "id", name: "name", tenantId: "tenant_id", informCustomerId: null, accountNumber: null };
+  const joined = opportunityJoin(opp as never, cust);
+  assert.match(joined, /LEFT JOIN public\.nte_customer c/);
+  assert.match(joined, /TRIM\(c\."tenant_id"::text\) = TRIM\(o\."tenant_id"::text\)/);
+  assert.equal(opportunityJoin({ nteCustomerId: null, tenantId: "tenant_id" } as never, cust), "");
+  assert.throws(function () {
+    opportunityJoin({ nteCustomerId: "nte_customer_id", tenantId: null } as never, cust);
+  }, /Select a tenant/);
+  const quotes = quoteJoin(quote as never, opp as never, cust);
+  assert.match(quotes, /LEFT JOIN public\.crm_opportunities o/);
+  assert.match(quotes, /TRIM\(o\."tenant_id"::text\) = TRIM\(q\."tenant_id"::text\)/);
+  assert.match(quotes, /TRIM\(c\."tenant_id"::text\) = TRIM\(q\."tenant_id"::text\)/);
+  assert.throws(function () {
+    quoteJoin({ opportunityId: "opportunity_id", nteCustomerId: null, tenantId: null } as never, opp as never, cust);
+  }, /Select a tenant/);
 });
 
 test("CRM_DATABASE_URL is required and must not equal BI DATABASE_URL", function () {

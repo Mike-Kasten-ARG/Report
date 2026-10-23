@@ -4,7 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { getBookedSalesOrder } from "../../../lib/crm/quoteTruth";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
@@ -30,6 +31,14 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 export default async function CrmBookedOrderPage({ params }: { params: { id: string } }) {
   const orderNum = decodeURIComponent(String(params.id || "")).trim();
   if (!orderNum) notFound();
+
+  if (await crmPageCombinedDenied()) {
+    return (
+      <CrmOpportunitiesFrame>
+        <CrmPickOneCompany title="Sales order" />
+      </CrmOpportunitiesFrame>
+    );
+  }
 
   let error = "";
   let order = null;
