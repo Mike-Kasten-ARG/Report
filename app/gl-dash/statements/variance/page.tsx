@@ -9,6 +9,7 @@ import { fmtAcct, fmtPct } from "../../../lib/glFormat";
 import {
   STATEMENT_MONEY_COLUMNS,
   statementColumnDrills,
+  statementColumnsFor,
   statementColumnValue,
   type StatementAccountRow,
   type StatementAsOf,
@@ -29,6 +30,8 @@ type DrillBody = {
   line: StatementLineRow | null;
   accounts: StatementAccountRow[];
   months: MonthRow[];
+  columnLayout?: string;
+  col?: string | null;
   error?: string;
 };
 
@@ -37,8 +40,12 @@ function moneyClass(n: number) {
   return "text-white tabular-nums";
 }
 
-function moneyText(money: StatementMoney, key: (typeof STATEMENT_MONEY_COLUMNS)[number]["key"]) {
-  const col = STATEMENT_MONEY_COLUMNS.find(function (c) {
+function moneyText(
+  money: StatementMoney,
+  key: (typeof STATEMENT_MONEY_COLUMNS)[number]["key"],
+  columns: typeof STATEMENT_MONEY_COLUMNS = STATEMENT_MONEY_COLUMNS
+) {
+  const col = columns.find(function (c) {
     return c.key === key;
   });
   const value = statementColumnValue(money, key);
@@ -67,6 +74,7 @@ export default function GlStatementVariancePage() {
       const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
       params.set("kind", kind);
       params.set("stmtLine", stmtLine);
+      if (col) params.set("col", col);
       setLoading(true);
       fetch("/api/gl/statements/variance?" + params.toString())
         .then(function (res) {
@@ -82,7 +90,7 @@ export default function GlStatementVariancePage() {
           setLoading(false);
         });
     },
-    [stmtLine, kind, query.suffix]
+    [stmtLine, kind, col, query.suffix]
   );
 
   if (loading && !data) return <DashPageSkeleton title="Variance drill-down" kpis={0} charts={0} tables={2} />;
@@ -90,7 +98,11 @@ export default function GlStatementVariancePage() {
   const back = "/gl-dash/statements/" + kind + (query.hrefSuffix || "");
   const scope = (data && data.scope) || defaultStatementScope();
   const line = data && data.line;
-  const colMeta = STATEMENT_MONEY_COLUMNS.find(function (c) {
+  const columns = statementColumnsFor({
+    kind: kind,
+    columnLayout: data && data.columnLayout ? data.columnLayout : undefined,
+  });
+  const colMeta = columns.find(function (c) {
     return c.key === col;
   });
 
@@ -98,6 +110,7 @@ export default function GlStatementVariancePage() {
     const params = new URLSearchParams(query.suffix && query.suffix.charAt(0) === "?" ? query.suffix.slice(1) : query.suffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
+    if (col) params.set("col", col);
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
@@ -126,7 +139,7 @@ export default function GlStatementVariancePage() {
           <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
             <tr>
               <th className="px-3 py-2 text-left font-medium">Account</th>
-              {STATEMENT_MONEY_COLUMNS.map(function (c) {
+              {columns.map(function (c) {
                 return (
                   <th key={c.key} className="px-3 py-2 text-right font-medium whitespace-nowrap">
                     {c.label}
@@ -139,7 +152,7 @@ export default function GlStatementVariancePage() {
             {line ? (
               <tr className="border-t border-m-border/60" data-testid="gl-variance-line-total">
                 <td className="px-3 py-2 font-semibold text-white">{line.label}</td>
-                {STATEMENT_MONEY_COLUMNS.map(function (c) {
+                {columns.map(function (c) {
                   const value = statementColumnValue(line.money, c.key);
                   return (
                     <td
@@ -148,7 +161,7 @@ export default function GlStatementVariancePage() {
                         "px-3 py-2 text-right " + (c.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value))
                       }
                     >
-                      {moneyText(line.money, c.key)}
+                      {moneyText(line.money, c.key, columns)}
                     </td>
                   );
                 })}
@@ -162,9 +175,9 @@ export default function GlStatementVariancePage() {
                       {acct.glNum} · {acct.glDesc || acct.groupCode}
                     </Link>
                   </td>
-                  {STATEMENT_MONEY_COLUMNS.map(function (c) {
+                  {columns.map(function (c) {
                     const value = statementColumnValue(acct.money, c.key);
-                    const text = moneyText(acct.money, c.key);
+                    const text = moneyText(acct.money, c.key, columns);
                     const cls =
                       "px-3 py-2 text-right text-xs " +
                       (c.format === "pct" ? "text-commentary" : moneyClass(value == null ? 0 : value));
@@ -188,7 +201,7 @@ export default function GlStatementVariancePage() {
             })}
             {data && !data.accounts.length ? (
               <tr>
-                <td className="px-3 py-4 text-sm text-m-text-muted" colSpan={STATEMENT_MONEY_COLUMNS.length + 1}>
+                <td className="px-3 py-4 text-sm text-m-text-muted" colSpan={columns.length + 1}>
                   No accounts map to this line.
                 </td>
               </tr>

@@ -186,13 +186,13 @@ export function statementPackageWorkbookSheets(input: {
     },
     {
       sheetName: "Profit & Loss",
-      columns: statementExportColumns(),
+      columns: statementExportColumns(input.pl),
       rows: statementExportRows(input.pl),
       note: input.pl.asOf.label + " · " + input.pl.recon.label,
     },
     {
       sheetName: "Balance Sheet",
-      columns: statementExportColumns(),
+      columns: statementExportColumns(input.bs),
       rows: statementExportRows(input.bs),
       note: input.bs.asOf.label + " · " + input.bs.recon.label,
     },

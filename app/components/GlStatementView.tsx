@@ -19,7 +19,9 @@ import { fmtAcct, fmtPct } from "../lib/glFormat";
 import {
   PL_ACTUAL_BUDGET_COLUMNS,
   STATEMENT_MONEY_COLUMNS,
+  parsePlColumnLayout,
   statementColumnDrills,
+  statementColumnsFor,
   statementColumnValue,
   type BuiltStatement,
   type StatementAccountRow,
@@ -148,17 +150,23 @@ export default function GlStatementView({
     return "/gl-dash/statements/variance?" + params.toString();
   }
 
-  function activityHref(glNum: string) {
+  function activityHref(glNum: string, col?: StatementMoneyColumn) {
     const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
     params.set("item", glNum);
     params.set("kind", kind);
+    if (col) params.set("col", col.key);
     return "/gl-dash/statements/activity?" + params.toString();
   }
 
   const scope = data.scope || defaultStatementScope();
+  const columns = statementColumnsFor(data);
+  const colLayout = parsePlColumnLayout(data.columnLayout);
   const exportParams = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   exportParams.set("kind", kind);
+  if (kind === "pl" && colLayout === "trailing") exportParams.set("colLayout", "trailing");
+  else exportParams.delete("colLayout");
   const exportBase = "/api/gl/statements?" + exportParams.toString();
+  void STATEMENT_MONEY_COLUMNS;
 
   return (
     <StatementChrome
@@ -216,6 +224,28 @@ export default function GlStatementView({
               )}
             </select>
           </label>
+          {kind === "pl" ? (
+            <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-commentary">
+              Column layout
+              <select
+                data-testid="gl-statement-col-layout"
+                className="bg-m-dark border border-m-border rounded px-2 py-1 text-sm text-white min-w-[220px]"
+                value={colLayout}
+                onChange={function (e) {
+                  const next = parsePlColumnLayout(e.target.value);
+                  const params = new URLSearchParams(
+                    querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || ""
+                  );
+                  if (next === "trailing") params.set("colLayout", "trailing");
+                  else params.delete("colLayout");
+                  router.push(pathname + (params.toString() ? "?" + params.toString() : ""));
+                }}
+              >
+                <option value="standard">Actual / YTD / Prior / Budget</option>
+                <option value="trailing">Month / YTD / Prior YTD / Last 12</option>
+              </select>
+            </label>
+          ) : null}
           <StatementLayoutPicker kind={kind} onActivated={onLayoutChange} dataReady={dataReady} />
           <Link href={"/gl-dash/statements/mapping?kind=" + kind} className="ui-btn">
             Mapping
@@ -264,10 +294,10 @@ export default function GlStatementView({
       <CardShell padded={false}>
         <div className="overflow-auto">
           <table className="w-full text-sm">
-            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns">
+            <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-commentary" data-testid="gl-statement-columns" data-col-layout={colLayout}>
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Line</th>
-                {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                {columns.map(function (col) {
                   return (
                     <th
                       key={col.key}
@@ -317,9 +347,9 @@ export default function GlStatementView({
                         )}
                       </td>
                       {line.kind === "header" ? (
-                        <td colSpan={STATEMENT_MONEY_COLUMNS.length} />
+                        <td colSpan={columns.length} />
                       ) : (
-                        STATEMENT_MONEY_COLUMNS.map(function (col) {
+                        columns.map(function (col) {
                           return (
                             <AmountCell
                               key={col.key}
@@ -340,7 +370,7 @@ export default function GlStatementView({
                                   {acct.glNum} · {acct.glDesc || acct.groupCode}
                                 </Link>
                               </td>
-                              {STATEMENT_MONEY_COLUMNS.map(function (col) {
+                              {columns.map(function (col) {
                                 const value = statementColumnValue(acct.money, col.key);
                                 const text = formatColumn(acct.money, col);
                                 const cls =
@@ -349,7 +379,7 @@ export default function GlStatementView({
                                 if (statementColumnDrills(col)) {
                                   return (
                                     <td key={col.key} className={cls}>
-                                      <Link href={activityHref(acct.glNum)} className={moneyClass(value == null ? 0 : value)}>
+                                      <Link href={activityHref(acct.glNum, col)} className={moneyClass(value == null ? 0 : value)}>
                                         {text}
                                       </Link>
                                     </td>

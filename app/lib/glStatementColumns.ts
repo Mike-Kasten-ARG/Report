@@ -1,0 +1,130 @@
+/**
+ * P&L column-layout option. The default "standard" view
+ * (Actual / YTD / Prior / Budget / variances) stays unchanged.
+ * "trailing" is Month / YTD / Prior YTD / Last 12 months.
+ */
+
+import type { StatementKind, StatementMoneyColumn } from "./glStatement";
+
+export const PL_COLUMN_LAYOUT_STANDARD = "standard";
+export const PL_COLUMN_LAYOUT_TRAILING = "trailing";
+
+export type PlColumnLayoutId = "standard" | "trailing";
+
+export type FiscalSlot = {
+  year: number;
+  period: number;
+};
+
+export type ActivityMonth = {
+  period: number;
+  year: number;
+  endDate: string;
+  amount: number;
+  endBal: number;
+};
+
+export const PL_TRAILING_COLUMNS: StatementMoneyColumn[] = [
+  { id: "current", key: "current", label: "Month", pdfLabel: "Month", format: "money" },
+  { id: "ytd", key: "ytd", label: "YTD", pdfLabel: "YTD", format: "money" },
+  { id: "priorYear", key: "priorYear", label: "Prior YTD", pdfLabel: "Prior YTD", format: "money" },
+  { id: "last12", key: "last12", label: "Last 12 months", pdfLabel: "Last 12", format: "money" },
+];
+
+export function parsePlColumnLayout(value: unknown): PlColumnLayoutId {
+  const t = String(value || "")
+    .trim()
+    .toLowerCase();
+  if (t === "trailing" || t === "trailing12" || t === "month-ytd" || t === "l12" || t === "last12") {
+    return "trailing";
+  }
+  return "standard";
+}
+
+export function isPlTrailingLayout(kind: StatementKind | undefined, layout?: PlColumnLayoutId | string | null) {
+  return kind === "pl" && parsePlColumnLayout(layout) === "trailing";
+}
+
+/** 12 fiscal periods ending at (year, period), crossing the FY boundary. */
+export function last12FiscalSlots(year: number, period: number): FiscalSlot[] {
+  const y0 = Number(year) || 0;
+  let p = Number(period) || 0;
+  if (y0 < 1 || p < 1) return [];
+  if (p > 12) p = 12;
+  const slots: FiscalSlot[] = [];
+  let y = y0;
+  let cur = p;
+  for (let i = 0; i < 12; i++) {
+    slots.unshift({ year: y, period: cur });
+    cur -= 1;
+    if (cur < 1) {
+      cur = 12;
+      y -= 1;
+    }
+  }
+  return slots;
+}
+
+export function ytdFiscalSlots(year: number, period: number): FiscalSlot[] {
+  const slots: FiscalSlot[] = [];
+  const pMax = Math.min(12, Math.max(0, Number(period) || 0));
+  for (let p = 1; p <= pMax; p++) slots.push({ year: year, period: p });
+  return slots;
+}
+
+export function fiscalSlotKey(year: number, period: number) {
+  return year + "-" + period;
+}
+
+export function periodInSlots(year: number, period: number, slots: FiscalSlot[]) {
+  for (let i = 0; i < slots.length; i++) {
+    if (slots[i].year === year && slots[i].period === period) return true;
+  }
+  return false;
+}
+
+/** Date range for a drillable money column. Null = do not filter (standard variances). */
+export function columnFiscalSlots(
+  col: string,
+  asOf: { year: number; period: number }
+): FiscalSlot[] | null {
+  const key = String(col || "").trim();
+  if (key === "current") return [{ year: asOf.year, period: asOf.period }];
+  if (key === "ytd") return ytdFiscalSlots(asOf.year, asOf.period);
+  if (key === "priorYear") return ytdFiscalSlots(asOf.year - 1, asOf.period);
+  if (key === "last12") return last12FiscalSlots(asOf.year, asOf.period);
+  return null;
+}
+
+export function filterMonthsBySlots<T extends { year: number; period: number }>(
+  months: T[],
+  slots: FiscalSlot[] | null
+): T[] {
+  if (!slots) return months;
+  const out: T[] = [];
+  for (let i = 0; i < months.length; i++) {
+    if (periodInSlots(months[i].year, months[i].period, slots)) out.push(months[i]);
+  }
+  return out;
+}
+
+/**
+ * Trailing-layout drills show only the column's fiscal range.
+ * Standard layout keeps the existing unfiltered monthly table.
+ */
+export function filterDrillMonths<T extends { year: number; period: number }>(
+  months: T[],
+  opts: {
+    kind?: StatementKind;
+    columnLayout?: PlColumnLayoutId | string | null;
+    col?: string | null;
+    asOf?: { year: number; period: number } | null;
+  }
+): T[] {
+  if (!isPlTrailingLayout(opts.kind, opts.columnLayout) || !opts.asOf) return months;
+  return filterMonthsBySlots(months, columnFiscalSlots(String(opts.col || ""), opts.asOf));
+}
+
+export function missingSlotAmount(): number {
+  return 0;
+}

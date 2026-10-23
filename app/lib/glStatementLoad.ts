@@ -12,11 +12,13 @@ import {
 import {
   accountActivity,
   buildStatement,
+  filterDrillMonths,
   lineActivity,
   emptyMapping,
   annotateMappingRows,
   layoutLineChoices,
   mappingCatalog,
+  parsePlColumnLayout,
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
@@ -196,6 +198,7 @@ export async function loadBuiltStatement(opts: {
       budgetName: budget.name,
       budgetId: budget.id,
       catalog: resolved.catalog,
+      columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
     }),
     saved,
     budget
@@ -304,6 +307,7 @@ export async function loadStatementPackage(opts: {
         budgetName: budget.name,
         budgetId: budget.id,
         catalog: resolved.catalog,
+        columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
       }),
       plLayout,
       budget
@@ -373,10 +377,20 @@ export async function loadAccountActivity(opts: {
 }) {
   const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
+  const url = new URL(opts.request.url);
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const months = filterDrillMonths(accountActivity(scoped.periods, opts.glNum), {
+    kind: parseStatementKind(url.searchParams.get("kind")),
+    columnLayout: url.searchParams.get("colLayout"),
+    col: url.searchParams.get("col"),
+    asOf: asOf,
+  });
   return {
     glNum: opts.glNum,
     scope: scoped.scope,
-    months: accountActivity(scoped.periods, opts.glNum),
+    months: months,
+    columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
+    col: String(url.searchParams.get("col") || "").trim() || null,
   };
 }
 
@@ -406,6 +420,8 @@ export async function loadStatementLineDrill(opts: {
   for (let i = 0; i < accounts.length; i++) {
     if (glNums.indexOf(accounts[i].glNum) < 0) glNums.push(accounts[i].glNum);
   }
+  const url = new URL(opts.request.url);
+  const col = String(url.searchParams.get("col") || "").trim();
   return {
     kind: built.kind,
     title: built.title,
@@ -414,6 +430,13 @@ export async function loadStatementLineDrill(opts: {
     scope: scoped.scope,
     line: line,
     accounts: accounts,
-    months: lineActivity(scoped.periods, glNums),
+    months: filterDrillMonths(lineActivity(scoped.periods, glNums), {
+      kind: built.kind,
+      columnLayout: built.columnLayout,
+      col: col,
+      asOf: built.asOf,
+    }),
+    columnLayout: built.columnLayout,
+    col: col || null,
   };
 }

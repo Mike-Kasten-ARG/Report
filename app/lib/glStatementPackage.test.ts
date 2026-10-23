@@ -201,6 +201,7 @@ test("single-statement PDF paginates instead of dropping overflow lines", functi
         variancePct: null,
         vsBudget: null,
         vsBudgetPct: null,
+        last12: 0,
       },
       accountCount: 0,
     });
