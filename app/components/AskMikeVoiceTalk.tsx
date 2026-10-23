@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  appendDictation,
+  applyVoiceFinalTranscript,
   isPermissionDeniedError,
   speechRecognitionCtor,
   transcriptFromResults,
@@ -16,21 +16,25 @@ export function useAskMikeVoiceTalk({
   value,
   onChange,
   enabled,
+  onSendToMe,
 }: {
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
+  onSendToMe?: () => void;
 }) {
   const [state, setState] = useState<VoiceTalkState>("idle");
   const [interim, setInterim] = useState("");
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
+  const onSendToMeRef = useRef(onSendToMe);
   const listeningRef = useRef(false);
   const wantListenRef = useRef(false);
 
   valueRef.current = value;
   onChangeRef.current = onChange;
+  onSendToMeRef.current = onSendToMe;
 
   useEffect(function () {
     const Ctor = speechRecognitionCtor(typeof window === "undefined" ? null : (window as unknown as SpeechWindow));
@@ -45,7 +49,7 @@ export function useAskMikeVoiceTalk({
     rec.onresult = function (event) {
       const out = transcriptFromResults(event.results, event.resultIndex);
       if (out.finalText) {
-        onChangeRef.current(appendDictation(valueRef.current, out.finalText));
+        onChangeRef.current(applyVoiceFinalTranscript(valueRef.current, out.finalText, onSendToMeRef.current));
       }
       setInterim(out.interimText);
     };
@@ -173,7 +177,11 @@ export function AskMikeVoiceStatus({
       ? "text-red-300"
       : "text-m-text-muted";
   return (
-    <p className={"sm:hidden mb-2 text-[11px] leading-snug " + tone} role="status" aria-live="polite">
+    <p
+      className={"mb-2 min-w-0 max-w-full text-[11px] leading-snug break-words line-clamp-2 " + tone}
+      role="status"
+      aria-live="polite"
+    >
       {hint}
     </p>
   );
@@ -202,12 +210,12 @@ export function AskMikeVoiceButton({
       aria-pressed={listening}
       title={hint}
       className={
-        "sm:hidden min-h-11 min-w-11 shrink-0 px-3 rounded border text-sm inline-flex items-center justify-center " +
+        "min-h-11 min-w-11 shrink-0 px-3 rounded border text-sm inline-flex items-center justify-center " +
         (listening
           ? "border-m-accent bg-m-accent text-m-on-accent animate-pulse"
           : state === "denied"
-          ? "border-red-400/70 text-red-200"
-          : "border-m-border text-m-text hover:text-white")
+          ? "border-red-400/70 text-red-300"
+          : "border-m-border text-m-text hover:border-m-accent/70 hover:text-m-text")
       }
     >
       <MicIcon listening={listening} />
@@ -220,12 +228,19 @@ export default function AskMikeVoiceTalk({
   value,
   onChange,
   enabled,
+  onSendToMe,
 }: {
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
+  onSendToMe?: () => void;
 }) {
-  const voice = useAskMikeVoiceTalk({ value: value, onChange: onChange, enabled: enabled });
+  const voice = useAskMikeVoiceTalk({
+    value: value,
+    onChange: onChange,
+    enabled: enabled,
+    onSendToMe: onSendToMe,
+  });
   return (
     <>
       <AskMikeVoiceStatus state={voice.state} hint={voice.hint} />

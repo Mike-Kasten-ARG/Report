@@ -54,10 +54,11 @@ export function askSessionScopeKey(
   return "tenants:" + tags.join(",") + "|lock:" + lockParts.join(",") + "|rep:" + repKey;
 }
 
-function parseTurns(value: unknown): AskChatMsg[] {
+function parseTurns(value: unknown, limit?: number): AskChatMsg[] {
   if (!Array.isArray(value)) return [];
   const out: AskChatMsg[] = [];
-  const slice = value.slice(-8);
+  const cap = Number.isFinite(limit) && (limit as number) > 0 ? Math.floor(limit as number) : 8;
+  const slice = value.slice(-cap);
   for (let i = 0; i < slice.length; i++) {
     const row = slice[i] as {
       role?: unknown;
@@ -200,9 +201,11 @@ export function selectAskHistory(
     scope?: TenantScope | null;
     salesman?: unknown;
     sessionKey?: string;
+    /** Default 8 (model context). Send-to-me passes 50. Does not change matching. */
+    limit?: number;
   }
 ): { forModel: AskChatMsg[]; leak: AskHistoryLeak; raw: AskChatMsg[] } {
-  const raw = parseTurns(value);
+  const raw = parseTurns(value, opts.limit);
   const leak = extractAskHistoryLeak(raw);
   if (opts.dataAnswer) return { forModel: [], leak: leak, raw: raw };
   const sessionKey = opts.sessionKey || askSessionScopeKey(opts.scope, opts.salesman);
