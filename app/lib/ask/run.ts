@@ -15,8 +15,13 @@ import {
   isCollectionsAskSurface,
   suggestCollectionsAskTools,
 } from "../collections/askMike";
-import { resolveSessionCrmScope } from "../crm/accountsAuth";
-import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
+import { resolveCrmTenantId } from "../crm/accountsModel";
+import {
+  ASK_CRM_UNAVAILABLE,
+  isAskCrmPipelineQuestion,
+  resolveAskCrmActor,
+} from "./crmPipelineAnswer";
+import { crmAskSystemPrompt, isCrmAskSurface, markAskCrmOpenOppsDash, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
 import {
@@ -92,6 +97,7 @@ export type AskQuestionInput = {
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
   hasGlAccess?: boolean;
+  briefOwnerUserId?: string | null;
 };
 
 export type AskQuestionOk = {
@@ -282,14 +288,20 @@ function fallbackToolCalls(
   productLine?: string,
   surface?: string,
   whyDownContext?: unknown,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  allowCrm?: boolean
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
     : isCollectionsAskSurface(surface)
       ? suggestCollectionsAskTools(question)
       : suggestAskTools(question);
-  if (predictMode && isCrmAskSurface(surface) && names.indexOf("get_crm_predictions") < 0) {
+  if (allowCrm === false) {
+    for (let i = names.length - 1; i >= 0; i--) {
+      if (names[i].indexOf("get_crm_") === 0) names.splice(i, 1);
+    }
+  }
+  if (predictMode && isCrmAskSurface(surface) && allowCrm !== false && names.indexOf("get_crm_predictions") < 0) {
     names.unshift("get_crm_predictions");
   }
   if (
@@ -340,15 +352,6 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
   }
-  const { key: apiKey, url, model } = openaiAskConfig(input.request);
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
-    };
-  }
 
   const question = String(input.question || "").trim();
   if (!question) {
@@ -375,14 +378,19 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       chart: null,
     };
   }
-  const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
-  const crmScope = crmSurface
-    ? await resolveSessionCrmScope({
-        isMaster: !!input.isMaster,
-        tenantId: input.tenantId != null ? String(input.tenantId) : "",
-        companyTag: input.companyTag || "",
-      })
-    : null;
+  const session = input.sessionTenant || null;
+  const crmTenantId = resolveCrmTenantId({
+    tenantId: session ? session.tenantId : input.tenantId,
+    tenantCompanyTag: session ? session.tenantCompanyTag : input.companyTag,
+  });
+  const crmCompanyTag = (session && session.tenantCompanyTag) || input.companyTag || "";
+  const actor = await resolveAskCrmActor({
+    sessionTenant: session,
+    briefOwnerUserId: input.briefOwnerUserId,
+    tenantId: crmTenantId,
+    companyTag: crmCompanyTag,
+  });
+  const crmScope = actor.crmScope;
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
@@ -447,9 +455,109 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     periodLabel: period.label,
     sortDesc: period.sortDesc,
     periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion || namedRepQuestion),
+    crmProductAllowed: actor.productAllowed,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
+
+  function finishAskResult(
+    rawAnswer: string,
+    sourcesIn: AskSource[],
+    nextStepsIn: AskNextStep[],
+    toolsIn: string[],
+    payloadsIn: unknown[],
+    book: AskSalesBook | null,
+    roster: AskSalesRow[] | null,
+    customers: unknown
+  ): AskQuestionOk {
+    const dataForAnswer = topCustomersQuestion ? customers : book;
+    const answer = applyAskSalesFinalAnswer(question, rawAnswer, dataForAnswer, payloadsIn, ctx.tenantScope, {
+      leak: selectedHistory.leak,
+      history: selectedHistory.raw,
+      roster: roster,
+      crmScope: crmScope,
+    });
+    let outAnswer = polishAskAnswer(answer);
+    let outSources = sanitizeAskLinkList(sourcesIn.slice(0, 6));
+    let outSteps = sanitizeAskLinkList(nextStepsIn.slice(0, 3));
+    if (overlayDemo) {
+      outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
+      outSources = overlayAskLinkList(outSources);
+      outSteps = overlayAskLinkList(outSteps);
+    }
+    return {
+      ok: true,
+      answer: outAnswer,
+      sources: outSources,
+      nextSteps: outSteps,
+      tools: toolsIn,
+      chart: null,
+    };
+  }
+
+  // Deterministic CRM pipeline answers run before the OpenAI key check so
+  // "What is my open pipeline?" still returns Manager Dashboard figures
+  // when no key / AI Gateway is configured. Main Ask and CRM Ask both
+  // resolve crmScope on the server (never from client input).
+  if (isAskCrmPipelineQuestion(question)) {
+    if (!actor.productAllowed) {
+      return {
+        ok: true,
+        answer: ASK_CRM_UNAVAILABLE,
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
+    if (!actor.allowCrmTools) {
+      return {
+        ok: true,
+        answer: actor.denyReason || "I do not have a complete answer from the dashboards.",
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
+    const rawDash = await runAskTool("get_crm_open_opps_dash", ctx, {});
+    if (isAskToolAuthDenied(rawDash)) {
+      const status = rawDash.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawDash.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let dashResult = overlayDemo ? applyDemoOverlay(rawDash, undefined, undefined, ctx.companyTag || null) : rawDash;
+    if (overlayDemo) {
+      dashResult = Object.assign({}, dashResult, {
+        sources: overlayAskLinkList(dashResult.sources),
+        nextSteps: overlayAskLinkList(dashResult.nextSteps),
+      });
+    }
+    const dashPayload = dashResult.data != null ? dashResult.data : dashResult;
+    return finishAskResult(
+      "",
+      dashResult.sources || [],
+      dashResult.nextSteps || [],
+      ["get_crm_open_opps_dash"],
+      [dashPayload && typeof dashPayload === "object" ? markAskCrmOpenOppsDash(dashPayload) : dashPayload],
+      null,
+      null,
+      null
+    );
+  }
+
+  const { key: apiKey, url, model } = openaiAskConfig(input.request);
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
+    };
+  }
 
   const messages: any[] = [
     {
@@ -503,7 +611,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     });
   }
 
-  const tools = openaiAskTools({ surface: surface });
+  const tools = openaiAskTools({ surface: surface, allowCrm: actor.allowCrmTools });
   let answer = "";
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
@@ -551,7 +659,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         productLine,
         surface,
         ctx.whyDownContext,
-        salesmanScope
+        salesmanScope,
+        actor.allowCrmTools
       );
       messages.push({
         role: "assistant",
@@ -568,7 +677,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         const name = String((call.function && call.function.name) || "");
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
-        const rawResult = await runAskTool(name, ctx, args);
+        const rawResult =
+          name.indexOf("get_crm_") === 0 && !actor.allowCrmTools
+            ? { ok: false, error: actor.denyReason || ASK_CRM_UNAVAILABLE }
+            : await runAskTool(name, ctx, args);
         if (isAskToolAuthDenied(rawResult)) {
           const status = rawResult.status === 403 ? 403 : 401;
           return {
@@ -700,28 +812,5 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
-  const dataForAnswer = topCustomersQuestion ? customerData : salesBook;
-  answer = applyAskSalesFinalAnswer(question, answer, dataForAnswer, toolPayloads, ctx.tenantScope, {
-    leak: selectedHistory.leak,
-    history: selectedHistory.raw,
-    roster: salesRoster,
-  });
-
-  let outAnswer = polishAskAnswer(answer);
-  let outSources = sanitizeAskLinkList(sources.slice(0, 6));
-  let outSteps = sanitizeAskLinkList(nextSteps.slice(0, 3));
-  if (overlayDemo) {
-    outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
-    outSources = overlayAskLinkList(outSources);
-    outSteps = overlayAskLinkList(outSteps);
-  }
-
-  return {
-    ok: true,
-    answer: outAnswer,
-    sources: outSources,
-    nextSteps: outSteps,
-    tools: toolsCalled,
-    chart: null,
-  };
+  return finishAskResult(answer, sources, nextSteps, toolsCalled, toolPayloads, salesBook, salesRoster, customerData);
 }

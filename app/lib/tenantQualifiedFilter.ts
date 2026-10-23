@@ -35,7 +35,7 @@ export function taggedFilterCaption(
   return kind + ": " + combinedChartLabel({ tenant: tenant }, text);
 }
 
-const IMPLIED_KEYS = ["writer", "customer", "warehouse", "branch", "shpvia", "shipVia", "salesman"];
+const IMPLIED_KEYS = ["writer", "customer", "warehouse", "branch", "shpvia", "shipVia", "salesman", "product"];
 
 export function impliedTenantFromFilters(q: Record<string, unknown>): string | null {
   const tags: string[] = [];

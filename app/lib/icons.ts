@@ -45,6 +45,8 @@ export const ICON_NAMES = [
   "download",
   "message-circle",
   "x",
+  "sun",
+  "moon",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

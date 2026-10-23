@@ -432,10 +432,15 @@ export default function AskMike({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end">
-      <button className="hidden sm:block flex-1 bg-black/55 backdrop-blur-[2px]" onClick={onClose} aria-label="Close Ask Mike" />
+    <div className="fixed inset-0 z-[60] flex h-[100dvh] min-h-[100dvh] w-full justify-end">
+      <button
+        type="button"
+        className="absolute inset-0 h-full min-h-[100dvh] w-full bg-black/55 backdrop-blur-[2px]"
+        onClick={onClose}
+        aria-label="Close Ask Mike"
+      />
       <section
-        className="w-full sm:max-w-lg h-dvh max-h-dvh bg-m-sidebar border-l border-m-border flex flex-col"
+        className="relative z-[1] w-full sm:max-w-lg h-[100dvh] max-h-[100dvh] bg-m-sidebar border-l border-m-border flex flex-col"
         style={{
           paddingTop: "env(safe-area-inset-top, 0px)",
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
@@ -527,11 +532,11 @@ export default function AskMike({
           {messages.map((m, i) => (
             <div key={i} className={m.role === "user" ? "text-right" : "text-left"}>
               <div
-                className={`inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
+                className={`ask-bubble inline-block max-w-[95%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
                   m.role === "user"
                     ? "bg-m-accent text-m-on-accent"
                     : m.error
-                    ? "bg-[#3a1520] text-[#ffb4c6] border border-m-accent/70"
+                    ? "ask-bubble-error"
                     : "bg-m-card text-m-text border border-m-border"
                 }`}
               >
@@ -715,7 +720,7 @@ export default function AskMike({
                 ? "e.g. which SKUs are forecast to stock out? which accounts look like churn?"
                 : "e.g. YTD GP%, top return customers, open PO $, AR overdue"
             }
-            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white mb-3 focus:outline-none focus:border-m-accent"
+            className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-m-text mb-3 focus:outline-none focus:border-m-accent"
           />
           <AskMikeVoiceStatus state={voice.state} hint={voice.hint} />
           <div className="flex gap-2">

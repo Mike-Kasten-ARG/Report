@@ -7,6 +7,7 @@ import { auth } from "../auth";
 import AppShell from "./components/AppShell";
 import { isForcedDemoUser } from "./lib/demo/forceFlag";
 import { DEMO_COOKIE, parseDemoFlag } from "./lib/demo/persist";
+import { APPEARANCE_BOOTSTRAP_SCRIPT } from "./lib/theme/appearance";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_COOKIE } from "./lib/theme/apply";
 import { normalizeThemeId } from "./lib/theme/schemes";
 
@@ -43,8 +44,11 @@ export default async function RootLayout({
     isForcedDemoUser(session && session.user) || parseDemoFlag(cookieStore.get(DEMO_COOKIE)?.value);
 
   return (
-    <html lang="en" data-theme={themeId} suppressHydrationWarning>
+    <html lang="en" data-theme="dark" data-color-scheme={themeId} suppressHydrationWarning>
       <body>
+        <Script id="askmike-theme-bootstrap" strategy="beforeInteractive">
+          {APPEARANCE_BOOTSTRAP_SCRIPT}
+        </Script>
         <Script id="mcubed-theme-bootstrap" strategy="beforeInteractive">
           {THEME_BOOTSTRAP_SCRIPT}
         </Script>

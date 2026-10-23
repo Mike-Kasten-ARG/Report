@@ -88,11 +88,11 @@ export default function OpportunityPipeline({
             >
               <header className="border-b border-m-border px-3 py-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-white">{stage}</h2>
+                  <h2 className="text-sm font-semibold text-m-text">{stage}</h2>
                   <p className="text-xs text-m-text-muted">{cards.length}</p>
                 </div>
                 <p className="mt-1 text-[11px] text-m-text-muted">{STAGE_HINT[stage]}</p>
-                <p className="mt-1 text-xs text-white/80">{formatCrmMoney(total)}</p>
+                <p className="mt-1 text-xs text-m-text/80">{formatCrmMoney(total)}</p>
               </header>
               <div className="flex flex-1 flex-col gap-2 p-2">
                 {cards.length ? (
@@ -102,7 +102,7 @@ export default function OpportunityPipeline({
                       <article key={opp.id} className="min-w-0 rounded-lg border border-m-border bg-m-dark/70 p-3">
                         <Link
                           href={crmOpportunityHref(opp.id)}
-                          className="block break-words text-sm font-medium text-white hover:text-m-accent hover:underline underline-offset-2"
+                          className="block break-words text-sm font-medium text-m-text hover:text-m-accent hover:underline underline-offset-2"
                         >
                           {opp.name}
                         </Link>
@@ -116,7 +116,7 @@ export default function OpportunityPipeline({
                         ) : (
                           <p className="mt-1 truncate text-xs text-m-text-muted">{opp.accountName || "No account"}</p>
                         )}
-                        <p className="mt-2 text-sm text-white">{formatCrmMoney(opp.amount)}</p>
+                        <p className="mt-2 text-sm text-m-text">{formatCrmMoney(opp.amount)}</p>
                         <div className="mt-2">
                           <OpportunitySoftnessChip
                             softness={opp.nteCustomerId ? variance.byId[opp.nteCustomerId] || null : null}

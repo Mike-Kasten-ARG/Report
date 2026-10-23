@@ -4,6 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CRM_PREP_MEETING_CHIP_LABEL, CRM_PREP_MEETING_QUESTION, formatMeetingBrief } from "./meetingBrief";
 import {
+  crmAccountPrepMatchKeys,
+  opportunitiesToTalkInput,
+} from "./accountPrep";
+import {
   buildMeetingPrepContext,
   isCrmMeetingPrepQuestion,
   meetingPrepSourceNote,
@@ -12,6 +16,7 @@ import {
   sanitizeMeetingPrepContext,
   varianceToBuySignal,
 } from "./meetingPrep";
+import { opportunityMatchesAccountKeys, opportunityMatchesQuery } from "./opportunityModel";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -100,6 +105,52 @@ test("sanitize remounts Brief and drops Collections leak copy", function () {
   assert.equal(CRM_PREP_MEETING_CHIP_LABEL, "Prep this meeting");
 });
 
+test("NET POWER meeting prep finds the $85k open opp by customer key, not name q", function () {
+  const uuid = "d98c92d9-ec93-42a4-a3bb-c63ccd608996";
+  const opp = {
+    id: "81b53037-6031-4dd0-b7ef-39bf10be035f",
+    name: "NET POWER — Q4 panel upgrade",
+    accountName: "NET POWER ELECTRIC CORP",
+    nteCustomerId: uuid,
+    informCustomerId: "0000238",
+    accountNumber: "0000238",
+    owner: "H",
+    stage: "Proposal",
+    stageRaw: "Proposal",
+    amount: 85000,
+  };
+  assert.equal(opportunityMatchesQuery(opp, "0000238"), false);
+  assert.equal(opportunityMatchesQuery(opp, "NET POWER"), true);
+  assert.equal(opportunityMatchesAccountKeys(opp, ["0000238", uuid]), true);
+  assert.equal(opportunityMatchesAccountKeys({ nteCustomerId: uuid, name: "NET POWER — Q4 panel upgrade" }, ["0000238"]), false);
+  const keys = crmAccountPrepMatchKeys(
+    {
+      nteCustomerId: uuid,
+      informCustomerId: "0000238",
+      accountNumber: "0000238",
+      name: "NET POWER ELECTRIC CORP",
+    },
+    uuid
+  );
+  assert.ok(keys.indexOf(uuid) >= 0);
+  assert.ok(keys.indexOf("0000238") >= 0);
+  const open = opportunitiesToTalkInput([opp, { name: "Won skip", stage: "Won", amount: 12, nteCustomerId: uuid }], keys);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].name, "NET POWER — Q4 panel upgrade");
+  assert.equal(open[0].amount, 85000);
+  assert.equal(open[0].stage, "Quote");
+  const context = buildMeetingPrepContext({
+    accountId: uuid,
+    account: { name: "NET POWER ELECTRIC CORP", informCustomerId: "0000238", nteCustomerId: uuid },
+    openOpps: open,
+    sources: { buy: "empty", variance: "empty", opportunities: "ok", activities: "empty" },
+  });
+  assert.doesNotMatch(context.sourceNote, /No open opps/);
+  assert.equal(context.input.openOpps[0].amount, 85000);
+  assert.match(context.hrefs.opportunities, /accountKeys=/);
+  assert.doesNotMatch(context.hrefs.opportunities, /[?&]q=/);
+});
+
 test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function () {
   const src =
     read("app/lib/crm/meetingPrep.ts") +
@@ -126,6 +177,15 @@ test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function (
   assert.match(resolve, /pickAccountByDemoOverlayName/);
   assert.match(resolve, /sessionDemoEnabled/);
   assert.match(resolve, /pickResolvedCrmPrepAccount/);
+  assert.match(resolve, /accountKeys: keys/);
+  assert.match(resolve, /opportunityMatchesAccountKeys/);
+  assert.doesNotMatch(read("app/lib/crm/accountPrepLoad.ts"), /q:\s*inform/);
+  const client = read("app/lib/crm/accountPrepClient.ts");
+  assert.match(client, /crmOpportunitiesApiHref\(\{ accountKeys: keys \}\)/);
+  assert.doesNotMatch(client, /\?q=/);
+  const hrefs = read("app/lib/crm/accountPrep.ts") + read("app/lib/crm/meetingPrep.ts");
+  assert.match(hrefs, /crmOpportunitiesApiHref\(\{[\s\S]*accountKeys:/);
+  assert.doesNotMatch(hrefs, /CRM_OPPORTUNITIES_API_HREF \+ .*q=/);
   const askRun = read("app/lib/ask/run.ts");
   assert.match(askRun, /applyDemoOverlay/);
   assert.match(askRun, /polishAskAnswer/);

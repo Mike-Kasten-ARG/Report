@@ -109,6 +109,9 @@ export async function GET(request: Request) {
       priceGroup: queryVal(request, "priceGroup"),
       allowedTabs: scoped.tenant.allowedTabs,
       isMaster: scoped.tenant.isMaster,
+      salesmanScope: scoped.tenant.salesmanScope,
+      sessionTenant: scoped.tenant,
+      ownerUserId: settings.customBriefUserId,
     });
     return demoJson({
       enabled: true,

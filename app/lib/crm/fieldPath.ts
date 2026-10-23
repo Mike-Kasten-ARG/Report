@@ -166,12 +166,22 @@ export function crmOpportunityNextActionApi(opportunityId: string): string {
   return "/api/crm/opportunities/" + encodeURIComponent(text(opportunityId)) + "/next-action";
 }
 
+export function crmFollowUpsCompleteApi(): string {
+  return "/api/crm/follow-ups/complete";
+}
+
 export function crmTodayFollowUpsApi(date: string): string {
   return CRM_TODAY_FOLLOW_UPS_API + "?date=" + encodeURIComponent(parseIsoDateParam(date, date));
 }
 
 export function crmFollowUpsApi(date: string): string {
   return CRM_FIELD_FOLLOW_UPS_API + "?date=" + encodeURIComponent(parseIsoDateParam(date, date));
+}
+
+function followUpActivityIdFromFieldId(id: string): string {
+  const raw = text(id);
+  if (!raw || /^(opp-next:|opp:|follow-up:|followup:)/i.test(raw)) return "";
+  return raw.replace(/^(act:|activity:)/i, "");
 }
 
 export function parseFollowUpAt(row: Record<string, unknown> | null | undefined, fallback = ""): string {
@@ -397,7 +407,7 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
     contactName: stamped.contactName,
     phone: stamped.phone,
     href: text(row.href, href),
-    activityId: firstText(row, ["activityId", "activity_id"]),
+    activityId: firstText(row, ["activityId", "activity_id"]) || followUpActivityIdFromFieldId(id),
   };
   if (rawDue && !isDateOnlyStamp(rawDue)) followUp.dueStamp = rawDue;
   if (Number.isFinite(miles)) followUp.distanceMiles = miles;

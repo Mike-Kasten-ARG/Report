@@ -9,6 +9,12 @@ import { overviewTenantInScope } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
+import type { CrmBookScope } from "../auth/crmAcl";
+import {
+  hasAskCrmOpenOppsDashProvenance,
+  isAskCrmPipelineQuestion,
+  renderAskCrmPipelineFromPayloads,
+} from "./crmPipelineAnswer";
 import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
 import {
   askDeniedTenantMessage,
@@ -672,6 +678,8 @@ const MONEY_KEYS: Record<string, true> = {
   previousRevenue: true,
   ytd: true,
   mtd: true,
+  weightedPipeline: true,
+  weighted: true,
 };
 
 const NEST_KEYS: Record<string, true> = {
@@ -683,6 +691,16 @@ const NEST_KEYS: Record<string, true> = {
   metrics: true,
   mtd: true,
   ytd: true,
+  totalOpen: true,
+  openByStage: true,
+  weightedPipeline: true,
+  wonMtd: true,
+  lostMtd: true,
+  aging: true,
+  byOwner: true,
+  topOpen: true,
+  deals: true,
+  openOpportunities: true,
 };
 
 const NAME_KEYS: Record<string, true> = {
@@ -697,6 +715,7 @@ const NAME_KEYS: Record<string, true> = {
   tenant: true,
   account: true,
   accountName: true,
+  owner: true,
 };
 
 const PERSON_NAME = /\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g;
@@ -726,7 +745,16 @@ const CHROME_NAMES: Record<string, true> = {
   "margin report": true,
   "invoice freight": true,
   "invoice margin leak": true,
+  "manager dashboard": true,
 };
+
+/** Stage mix is a dynamic-key map (Lead / Quote / …). Descend only those children. */
+function eachOpenByStageChild(value: unknown, visit: (child: unknown) => void) {
+  if (value == null || typeof value !== "object" || Array.isArray(value)) return;
+  const stages = value as Record<string, unknown>;
+  const keys = Object.keys(stages);
+  for (let i = 0; i < keys.length; i++) visit(stages[keys[i]]);
+}
 
 function collectMoneyValues(value: unknown, out: number[], depth: number) {
   if (value == null || depth > 8) return;
@@ -740,7 +768,14 @@ function collectMoneyValues(value: unknown, out: number[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (MONEY_KEYS[key] || (NEST_KEYS[key] && typeof row[key] === "number")) pushMoney(out, row[key]);
-    if (NEST_KEYS[key] || Array.isArray(row[key])) collectMoneyValues(row[key], out, depth + 1);
+    if (NEST_KEYS[key] || Array.isArray(row[key])) {
+      collectMoneyValues(row[key], out, depth + 1);
+      if (key === "openByStage") {
+        eachOpenByStageChild(row[key], function (child) {
+          collectMoneyValues(child, out, depth + 2);
+        });
+      }
+    }
   }
 }
 
@@ -766,7 +801,14 @@ function collectNameValues(value: unknown, out: string[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (NAME_KEYS[key]) pushName(out, row[key]);
-    else if (NEST_KEYS[key] || Array.isArray(row[key])) collectNameValues(row[key], out, depth + 1);
+    else if (NEST_KEYS[key] || Array.isArray(row[key])) {
+      collectNameValues(row[key], out, depth + 1);
+      if (key === "openByStage") {
+        eachOpenByStageChild(row[key], function (child) {
+          collectNameValues(child, out, depth + 2);
+        });
+      }
+    }
   }
 }
 
@@ -912,13 +954,31 @@ export function guardAskSalesAnswer(
   return { answer: text, replaced: false };
 }
 
+function crmPipelineHistoryLeakFree(
+  rendered: string,
+  payloads: unknown[],
+  extra?: { history?: unknown; leak?: AskHistoryLeak | null }
+) {
+  const leak = extra && extra.leak ? extra.leak : extractAskHistoryLeak(extra && extra.history);
+  if (!leak) return true;
+  const text = String(rendered || "");
+  const names = leak.names || [];
+  for (let i = 0; i < names.length; i++) {
+    const name = String(names[i] || "").trim();
+    if (!name) continue;
+    const re = new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+    if (re.test(text)) return false;
+  }
+  return leakAmountsAllowed(text, payloads, leak);
+}
+
 export function applyAskSalesFinalAnswer(
   question: string,
   modelAnswer: string,
   salesData: unknown,
   payloads?: unknown[],
   scope?: TenantScope,
-  extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null }
+  extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null; crmScope?: CrmBookScope | null }
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
   if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
@@ -949,6 +1009,14 @@ export function applyAskSalesFinalAnswer(
     return askNamedRepMissingMessage(named);
   }
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
+  if (isAskCrmPipelineQuestion(question) && extra && extra.crmScope) {
+    const list = payloads || [];
+    const crmScope = extra.crmScope;
+    const trusted = hasAskCrmOpenOppsDashProvenance(list) && !!crmScope;
+    const rendered = trusted ? renderAskCrmPipelineFromPayloads(list, { scope: crmScope }) : null;
+    if (rendered && crmPipelineHistoryLeakFree(rendered, list, extra)) return rendered;
+    return "I do not have a complete answer from the dashboards.";
+  }
   return guardAskSalesAnswer(modelAnswer, book, payloads || [], {
     question: question,
     history: extra && extra.history,

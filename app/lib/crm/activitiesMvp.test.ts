@@ -303,6 +303,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(actions, /^"use server";/);
   assert.match(actions, /createCrmFollowUp/);
   assert.match(actions, /listCrmTodayFollowUps/);
+  assert.match(actions, /completeCrmFollowUpAction/);
   assert.doesNotMatch(actions, /CREATE TABLE|ALTER TABLE/i);
   const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");
   assert.match(client, /activitiesMvpModel/);
@@ -359,6 +360,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(nextActionRoute, /NTE_/);
   const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
   assert.match(mvp, /kind: "next_action"/);
+  assert.match(mvp, /dedupeTodayFollowUps/);
   assert.match(mvp, /lastActivityAtByOpportunityIds/);
   assert.match(mvp, /MAX\(/);
   assert.match(mvp, /AS stage/);
@@ -372,6 +374,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(mvp, /listCrmOpportunityTodayLabels/);
   assert.match(todayRoute, /stage: row\.stage/);
   assert.match(todayRoute, /opp_stage: row\.stage/);
+  assert.match(todayRoute, /activityId: row\.activityId/);
   const hermes = readFileSync(join(here, "../../..", "docs/crm-hermes-sql.md"), "utf8");
   assert.match(hermes, /crm_activities_account_idx/);
   assert.match(hermes, /America\/New_York/);

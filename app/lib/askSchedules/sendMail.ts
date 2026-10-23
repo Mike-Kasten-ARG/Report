@@ -240,6 +240,7 @@ export async function sendAskScheduleMail(opts: {
     isMaster: scoped.salesmanScope.userType === "master",
     tenantId: job.tenantId,
     salesmanScope: scoped.salesmanScope,
+    briefOwnerUserId: job.userId,
   });
   if (!asked.ok) {
     await recordAskScheduleSend({

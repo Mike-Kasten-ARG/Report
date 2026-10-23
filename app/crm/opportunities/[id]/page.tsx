@@ -11,6 +11,8 @@ import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import { resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { crmAccountVarianceApiHref } from "../../../lib/crm/accountsRoutes";
+import { opportunityContactDetailLines } from "../../../lib/crm/accountOpportunities";
+import { loadCrmContact } from "../../../lib/crm/contacts";
 import { getCrmOpportunity } from "../../../lib/crm/opportunities";
 import { CRM_OPPORTUNITY_STAGES, formatCrmMoney, parseOpportunityStage } from "../../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_HREF, CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -35,7 +37,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="ui-card px-4 py-3">
       <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-white">{children}</dd>
+      <dd className="mt-1 break-words text-sm text-m-text">{children}</dd>
     </div>
   );
 }
@@ -55,20 +57,40 @@ export default async function CrmOpportunityDetailPage({
   let error = "";
   let data = null;
   let accounts: AccountOption[] = [];
+  let contactName = "";
+  let contactTitle = "";
+  let contactPhone = "";
+  let contactMissing = false;
   try {
     const ctx = await resolveCrmPageContext();
     const tenantId = ctx.tenantId;
     data = await getCrmOpportunity({ tenantId: tenantId, opportunityId: opportunityId, scope: ctx.scope });
-    try {
-      const listed = await listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope });
-      accounts = listed.map(function (account) {
-        return { nteCustomerId: account.nteCustomerId, name: account.name };
-      });
-    } catch {
-      accounts = [];
-    }
+    const contactId = data && data.opportunity ? data.opportunity.contactId : "";
+    const [listed, loadedContact] = await Promise.all([
+      listCrmAccounts({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
+        return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
+      }),
+      contactId
+        ? // Tenant-only lookup: the opportunity was already book-scoped above.
+          loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
+            return null;
+          })
+        : Promise.resolve(null),
+    ]);
+    accounts = listed.map(function (account) {
+      return { nteCustomerId: account.nteCustomerId, name: account.name };
+    });
     data = await demoPayload(data);
     accounts = await demoPayload(accounts);
+    const contact = loadedContact ? await demoPayload(loadedContact.contact) : null;
+    const lines = opportunityContactDetailLines(contact);
+    if (lines) {
+      contactName = lines.name;
+      contactTitle = lines.title;
+      contactPhone = lines.phone;
+    } else if (contactId) {
+      contactMissing = true;
+    }
   } catch (e: any) {
     error = crmUserFacingError(e, "Failed to load CRM opportunity");
   }
@@ -80,7 +102,7 @@ export default async function CrmOpportunityDetailPage({
 
   return (
     <CrmOpportunitiesFrame>
-      <Link href={CRM_OPPORTUNITIES_HREF} className="text-sm text-m-text-muted hover:text-white">
+      <Link href={CRM_OPPORTUNITIES_HREF} className="text-sm text-m-text-muted hover:text-m-text">
         ← Opportunities
       </Link>
       {error ? (
@@ -90,7 +112,7 @@ export default async function CrmOpportunityDetailPage({
       ) : opportunity ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Opportunity</p>
-          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-white">{opportunity.name}</h1>
+          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-m-text">{opportunity.name}</h1>
           <p className="mt-1 text-sm text-m-text-muted">
             {opportunity.quoteCount ? opportunity.quoteCount + (opportunity.quoteCount === 1 ? " quote" : " quotes") : "No quotes yet"}
           </p>
@@ -134,9 +156,13 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Owner">{displayCrmOwner(opportunity.owner)}</Field>
             <Field label="Contact">
               {opportunity.contactId ? (
-                <Link href={crmContactDetailHref(opportunity.contactId)} className="text-m-accent hover:underline">
-                  Open contact
-                </Link>
+                <span>
+                  <Link href={crmContactDetailHref(opportunity.contactId)} className="font-medium text-m-accent hover:underline">
+                    {contactName || (contactMissing ? "Contact not found" : "Open contact")}
+                  </Link>
+                  {contactTitle ? <span className="mt-1 block text-sm text-m-text-muted">{contactTitle}</span> : null}
+                  {contactPhone ? <span className="mt-1 block text-sm text-m-text-muted">{contactPhone}</span> : null}
+                </span>
               ) : (
                 "—"
               )}
@@ -147,7 +173,12 @@ export default async function CrmOpportunityDetailPage({
             <Field label="Notes">{opportunity.notes || "—"}</Field>
           </dl>
           <div className="mt-6">
-            <OpportunityEditor mode="edit" opportunity={opportunity} accounts={accounts} />
+            <OpportunityEditor
+              mode="edit"
+              opportunity={opportunity}
+              accounts={accounts}
+              initialContactName={contactName}
+            />
           </div>
           <div className="mt-6 flex flex-wrap gap-3">
             {opportunity.accountHref ? (
@@ -179,7 +210,7 @@ export default async function CrmOpportunityDetailPage({
             opportunityName={opportunity.name}
             nteCustomerId={opportunity.nteCustomerId}
           />
-          <h2 className="mt-10 text-lg font-semibold text-white">Quotes</h2>
+          <h2 className="mt-10 text-lg font-semibold text-m-text">Quotes</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Pipeline notes on this opportunity. Warehouse quote → order truth lives on{" "}
             <Link href={CRM_QUOTES_HREF} className="text-m-accent hover:underline">

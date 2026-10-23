@@ -388,7 +388,7 @@ export default function DataTable({
                   const hit = views.filter(function (v) { return v.name === name; })[0];
                   if (hit) applyView(hit);
                 }}
-                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white max-w-[9rem]"
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-m-text max-w-[9rem]"
                 aria-label="Saved views"
               >
                 <option value="">Saved views</option>
@@ -444,7 +444,7 @@ export default function DataTable({
             <tr className="border-b border-m-border">
               {visibleCols.map(function (col) {
                 const role = columnRole(col);
-                const layout = cellLayout(col, role, "text-m-text-muted font-medium cursor-pointer hover:text-white", true);
+                const layout = cellLayout(col, role, "text-m-text-muted font-medium cursor-pointer hover:text-m-text", true);
                 return (
                   <th
                     key={col.key}
@@ -493,7 +493,7 @@ export default function DataTable({
                     const role = columnRole(col);
                     const text = cellText(col, row);
                     const hint = col.hintKey ? String(row[col.hintKey] || "").trim() : "";
-                    const layout = cellLayout(col, role, "text-white/90" + (col.className ? " " + col.className : ""));
+                    const layout = cellLayout(col, role, "text-m-text/90" + (col.className ? " " + col.className : ""));
                     return (
                       <td key={col.key} className={layout.className} style={layout.style} title={role === "name" || wide ? text : undefined}>
                         {text}

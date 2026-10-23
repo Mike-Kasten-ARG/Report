@@ -481,7 +481,10 @@ export async function parseYearMonthForApi(
   companyTag: string | null,
   tenantScope?: { mode?: string } | null
 ) {
-  const parsed = await applyDemoProductLineDecode(parseYearMonth(request, now, scope), companyTag);
+  const parsed = await applyDemoSkuDecode(
+    await applyDemoProductLineDecode(parseYearMonth(request, now, scope), companyTag),
+    companyTag
+  );
   if (tenantScope && tenantScope.mode === "combined") {
     return Object.assign({}, parsed, { salesman: null, salesmen: [] });
   }
@@ -571,7 +574,12 @@ export async function resolveDemoReturnsQuery<
 }
 
 export async function resolveDemoOpenOrderQuery<
-  T extends { writer?: string | null; customer?: string | null; companyTag?: string | null },
+  T extends {
+    writer?: string | null;
+    customer?: string | null;
+    product?: string | null;
+    companyTag?: string | null;
+  },
 >(q: T): Promise<T> {
   const next = Object.assign({}, q);
   let changed = false;
@@ -586,6 +594,13 @@ export async function resolveDemoOpenOrderQuery<
     const customer = await resolveDemoCustomerFilter(q.customer, q.companyTag || null);
     if (customer !== q.customer) {
       next.customer = customer;
+      changed = true;
+    }
+  }
+  if (q.product && q.product !== "all") {
+    const product = await resolveDemoSkuFilter(q.product, q.companyTag || null);
+    if (product !== q.product) {
+      next.product = product;
       changed = true;
     }
   }

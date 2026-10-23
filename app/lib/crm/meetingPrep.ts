@@ -5,6 +5,7 @@
 
 import {
   activitiesToTalkInput,
+  crmAccountPrepMatchKeys,
   filterPrepActivities,
   opportunitiesToTalkInput,
   variancePayloadToTalkInput,
@@ -25,7 +26,7 @@ import {
   type MeetingBriefInput,
   type MeetingBuySignal,
 } from "./meetingBrief";
-import { CRM_OPPORTUNITIES_API_HREF, CRM_QUOTES_HREF } from "./opportunityRoutes";
+import { crmOpportunitiesApiHref, CRM_QUOTES_HREF } from "./opportunityRoutes";
 
 export {
   CRM_PREP_MEETING_CHIP_LABEL,
@@ -240,7 +241,9 @@ export function buildMeetingPrepContext(opts: {
       account: crmAccountHref(id),
       meetingPrep: crmAccountMeetingPrepApiHref(id),
       variance: crmAccountVarianceApiHref(id),
-      opportunities: CRM_OPPORTUNITIES_API_HREF + (id ? "?q=" + encodeURIComponent(id) : ""),
+      opportunities: crmOpportunitiesApiHref({
+        accountKeys: crmAccountPrepMatchKeys(opts.account, id),
+      }),
       activities: accountActivitiesApiHref(id),
       quotes: CRM_QUOTES_HREF,
     },

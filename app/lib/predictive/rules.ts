@@ -269,13 +269,25 @@ export function pipelineSlipScore(row: {
   return clampScore(score);
 }
 
+/** Future expiry-risk window: expiry date >= today and within this many days. */
+export const QUOTE_EXPIRY_RISK_WINDOW_DAYS = 21;
+
+export function classifyQuoteExpiry(
+  daysToExpiry: number | null
+): "future_risk" | "expired" | "none" {
+  if (daysToExpiry == null || !Number.isFinite(daysToExpiry)) return "none";
+  if (daysToExpiry < 0) return "expired";
+  if (daysToExpiry <= QUOTE_EXPIRY_RISK_WINDOW_DAYS) return "future_risk";
+  return "none";
+}
+
 export function quoteExpiryScore(row: { daysToExpiry: number | null; status: string }) {
   if (!isOpenCrmQuoteStatus(row.status)) return 0;
+  if (classifyQuoteExpiry(row.daysToExpiry) !== "future_risk") return 0;
   if (row.daysToExpiry == null) return 0;
-  if (row.daysToExpiry < 0) return clampScore(70 + Math.min(20, Math.abs(row.daysToExpiry)));
   if (row.daysToExpiry <= 7) return 65;
   if (row.daysToExpiry <= 14) return 55;
-  if (row.daysToExpiry <= 21) return 50;
+  if (row.daysToExpiry <= QUOTE_EXPIRY_RISK_WINDOW_DAYS) return 50;
   return 0;
 }
 
