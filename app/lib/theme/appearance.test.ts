@@ -76,6 +76,10 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \[fill="#1E90FF"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ask-md pre/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table thead th/);
+  assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:nth-child\(even\)/);
+  assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:hover/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:nth-child\(even\)/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:hover/);
   assert.doesNotMatch(css, /^\[fill="#8aa8c4"\]/m);
 });
 

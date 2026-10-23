@@ -603,10 +603,6 @@ html[data-theme="light"] .app-main table tbody tr,
 html[data-theme="light"] .table-scroll tbody tr {
   border-bottom: 1px solid rgb(var(--m-border) / 0.55);
 }
-html[data-theme="dark"] .app-main table tbody tr:nth-child(even),
-html[data-theme="dark"] .table-scroll tbody tr:nth-child(even) {
-  background: rgb(var(--table-stripe) / 0.03);
-}
 html[data-theme="light"] .app-main table tbody tr:nth-child(even),
 html[data-theme="light"] .table-scroll tbody tr:nth-child(even) {
   background: rgb(var(--table-stripe));
@@ -614,10 +610,6 @@ html[data-theme="light"] .table-scroll tbody tr:nth-child(even) {
 html[data-theme="light"] .app-main table tbody tr:hover,
 html[data-theme="light"] .table-scroll tbody tr:hover {
   background: rgb(var(--m-accent) / 0.06);
-}
-html[data-theme="dark"] .app-main table tbody tr:hover,
-html[data-theme="dark"] .table-scroll tbody tr:hover {
-  background: rgb(255 255 255 / 0.04);
 }
 
 .ui-badge {
