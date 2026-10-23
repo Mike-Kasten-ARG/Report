@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { CrmBookScope } from "../auth/crmAcl";
-import { compactOpenOppsDashForAsk } from "../crm/askMike";
+import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk } from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney } from "../crm/opportunityModel";
 import { buildOpenOpportunitiesDash } from "../crm/opportunitiesDash";
@@ -285,6 +285,50 @@ test("run.ts answers CRM pipeline from the dash tool without a model rewrite", f
     sales,
     /if \(row\[key\] != null && typeof row\[key\] === "object"\) collectMoneyValues/
   );
+});
+
+test("scope drop keeps full-book totals when more than 24 deals are open", function () {
+  const now = new Date("2026-10-23T16:00:00.000Z");
+  const extras: ReturnType<typeof dashboardBookOpps> = [];
+  for (let i = 0; i < ASK_OPEN_DEALS_CAP + 2; i++) {
+    extras.push(
+      opp({
+        id: "bulk-" + String(i),
+        name: "Bulk Deal " + String(i),
+        stage: "Quote",
+        amount: 1000,
+        owner: "H",
+        nteCustomerId: "1001",
+      })
+    );
+  }
+  const scopedOpps = dashboardBookOpps().concat(extras);
+  const mixedOpps = [otherOwnerOpp()].concat(scopedOpps);
+  const scopedDash = buildOpenOpportunitiesDash(scopedOpps, now);
+  const compact = compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(mixedOpps, now));
+  assert.equal(compact.deals.length, ASK_OPEN_DEALS_CAP);
+  assert.ok(compact.totalOpen.count > ASK_OPEN_DEALS_CAP);
+  assert.ok(compact.totalOpen.amount > scopedDash.totalOpen.amount);
+
+  const book = shapeAskCrmPipelineBook([compact], { scope: salespersonScope() });
+  assert.ok(book);
+  assert.equal(book.openCount, scopedDash.totalOpen.count);
+  assert.equal(book.openAmount, scopedDash.totalOpen.amount);
+  assert.equal(book.weightedAmount, scopedDash.weightedPipeline.amount);
+  assert.ok(book.deals.length <= ASK_OPEN_DEALS_CAP);
+  assert.equal(
+    book.deals.some(function (deal) {
+      return deal.name === "Secret Other Book Deal";
+    }),
+    false
+  );
+
+  const answer = renderAskCrmPipeline(book);
+  assert.match(answer, new RegExp(formatCrmMoney(scopedDash.totalOpen.amount).replace(/[$.]/g, "\\$&")));
+  assert.match(answer, new RegExp(formatCrmMoney(scopedDash.weightedPipeline.amount).replace(/[$.]/g, "\\$&")));
+  assert.match(answer, new RegExp(String(scopedDash.totalOpen.count) + " open deals"));
+  assert.doesNotMatch(answer, /Secret Other Book Deal/);
+  assert.doesNotMatch(answer, /\$999,999/);
 });
 
 test("salesperson scope drops deals with no owner or customer instead of leaking them", function () {

@@ -14,7 +14,7 @@ import { ASK_OPEN_DEALS_CAP, compactOpenOppsDashForAsk } from "../crm/askMike";
 import type { CrmOpportunity } from "../crm/opportunityModel";
 import { formatCrmMoney, parseOpportunityStage } from "../crm/opportunityModel";
 import { CRM_OPPORTUNITIES_DASH_HREF, crmOpportunityHref } from "../crm/opportunityRoutes";
-import { buildOpenOpportunitiesDash } from "../crm/opportunitiesDash";
+import { buildOpenOpportunitiesDash, weightedAmount } from "../crm/opportunitiesDash";
 
 export type AskCrmPipelineDeal = {
   id: string;
@@ -137,10 +137,10 @@ function dealFromRow(row: Record<string, unknown>): AskCrmPipelineDeal {
 }
 
 function collectDeals(found: Record<string, unknown>): AskCrmPipelineDeal[] {
-  const raw = Array.isArray(found.deals)
-    ? found.deals
-    : Array.isArray(found.openOpportunities)
-      ? found.openOpportunities
+  const raw = Array.isArray(found.openOpportunities)
+    ? found.openOpportunities
+    : Array.isArray(found.deals)
+      ? found.deals
       : Array.isArray(found.topOpen)
         ? found.topOpen
         : [];
@@ -194,12 +194,9 @@ function emptyOpp(deal: AskCrmPipelineDeal): CrmOpportunity {
 
 function bookFromDash(dash: ReturnType<typeof buildOpenOpportunitiesDash>, scope?: CrmBookScope | null): AskCrmPipelineBook {
   const compact = compactOpenOppsDashForAsk(dash);
-  const deals = collectDeals(
-    Object.assign({}, compact, {
-      openOpportunities: dash.openOpportunities,
-      deals: compact.deals,
-    })
-  );
+  const deals = collectDeals({
+    openOpportunities: dash.openOpportunities,
+  });
   return {
     asOf: compact.asOf,
     openCount: compact.totalOpen.count,
@@ -209,6 +206,38 @@ function bookFromDash(dash: ReturnType<typeof buildOpenOpportunitiesDash>, scope
     deals: deals.filter(function (deal) {
       return dealAllowed(deal, scope);
     }),
+  };
+}
+
+function subtractDroppedDeals(book: AskCrmPipelineBook, dropped: AskCrmPipelineDeal[]): AskCrmPipelineBook {
+  const openByStage: Record<string, { count: number; amount: number }> = {};
+  const keys = Object.keys(book.openByStage);
+  for (let i = 0; i < keys.length; i++) {
+    const row = book.openByStage[keys[i]];
+    openByStage[keys[i]] = { count: row.count, amount: row.amount };
+  }
+  let openCount = book.openCount;
+  let openAmount = book.openAmount;
+  let weighted = book.weightedAmount;
+  for (let i = 0; i < dropped.length; i++) {
+    const deal = dropped[i];
+    openCount = Math.max(0, openCount - 1);
+    openAmount = Math.max(0, openAmount - deal.amount);
+    weighted = Math.max(0, weighted - weightedAmount(emptyOpp(deal)));
+    const stage = parseOpportunityStage(deal.stage);
+    const row = openByStage[stage] || { count: 0, amount: 0 };
+    openByStage[stage] = {
+      count: Math.max(0, row.count - 1),
+      amount: Math.max(0, row.amount - deal.amount),
+    };
+  }
+  return {
+    asOf: book.asOf,
+    openCount: openCount,
+    openAmount: Math.round(openAmount * 100) / 100,
+    weightedAmount: Math.round(weighted * 100) / 100,
+    openByStage: openByStage,
+    deals: book.deals,
   };
 }
 
@@ -259,14 +288,14 @@ export function shapeAskCrmPipelineBook(
   }
   const deals = collectDeals(found);
   const allowed: AskCrmPipelineDeal[] = [];
+  const dropped: AskCrmPipelineDeal[] = [];
   for (let i = 0; i < deals.length; i++) {
     if (dealAllowed(deals[i], scope)) allowed.push(deals[i]);
+    else dropped.push(deals[i]);
   }
-  if (allowed.length !== deals.length) {
-    const opps = allowed.map(emptyOpp);
-    return bookFromDash(buildOpenOpportunitiesDash(opps), null);
-  }
-  const book = bookFromCompact(found, allowed, null);
+  const book = dropped.length
+    ? subtractDroppedDeals(bookFromCompact(found, allowed, null), dropped)
+    : bookFromCompact(found, allowed, null);
   if (!book.openCount && !book.openAmount && !book.weightedAmount && !book.deals.length) {
     if (found.totalOpen == null && found.weightedPipeline == null) return null;
   }
