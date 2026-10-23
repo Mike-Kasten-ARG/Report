@@ -156,7 +156,14 @@ export function isAskCrmPipelineQuestion(question: string) {
   return crmPipelineIntent(question) != null;
 }
 
-/** Per-user CRM product gate. No session (and not master) is a deny. */
+/** Locked empty book — never sees-all. Used when scope lookup fails. */
+export const LOCKED_EMPTY_CRM_SCOPE: CrmBookScope = {
+  role: "salesperson",
+  salesmanKeys: [],
+  customerNums: [],
+};
+
+/** Per-user CRM product gate. No resolved identity is a deny — never a naked isMaster. */
 export function askSessionHasCrmProduct(input: {
   sessionTenant?: {
     isMaster?: boolean;
@@ -167,16 +174,181 @@ export function askSessionHasCrmProduct(input: {
   isMaster?: boolean;
 }): boolean {
   const session = input.sessionTenant;
-  if (!session) return !!input.isMaster && canAccessProduct({ isMaster: true }, "crm");
+  if (!session) return false;
   return canAccessProduct(
     {
-      isMaster: !!(session && session.isMaster) || !!input.isMaster,
-      forceDemo: !!(session && session.forceDemo),
-      username: session && session.username ? String(session.username) : "",
+      isMaster: !!session.isMaster,
+      forceDemo: !!session.forceDemo,
+      username: session.username ? String(session.username) : "",
       allowedProducts: session.allowedProducts,
     },
     "crm"
   );
+}
+
+export type AskCrmIdentity = {
+  userId: string;
+  username: string;
+  isMaster: boolean;
+  forceDemo: boolean;
+  allowedProducts?: string[] | null;
+};
+
+export type AskCrmScopeResult = {
+  identity: AskCrmIdentity | null;
+  crmScope: CrmBookScope;
+  productAllowed: boolean;
+  allowCrmTools: boolean;
+  denyReason: string | null;
+};
+
+export type AskCrmScopeLoaders = {
+  resolveScope?: (opts: {
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    userId?: string;
+    username?: string;
+    tenantId?: string;
+    companyTag?: string;
+  }) => Promise<CrmBookScope>;
+  loadBriefOwner?: (opts: { userId: string; tenantId: string }) => Promise<AskCrmIdentity | null>;
+};
+
+let askCrmScopeLoadersForTests: AskCrmScopeLoaders | null = null;
+
+export function setAskCrmScopeLoadersForTests(loaders: AskCrmScopeLoaders | null) {
+  askCrmScopeLoadersForTests = loaders;
+}
+
+async function defaultLoadBriefOwner(opts: { userId: string; tenantId: string }): Promise<AskCrmIdentity | null> {
+  const { findUserById } = await import("../auth/users");
+  const { loadAllowedProductIds } = await import("../auth/productAccessStore");
+  const user = await findUserById(opts.userId);
+  if (!user || !user.active) return null;
+  let products: string[] | null = null;
+  try {
+    products = await loadAllowedProductIds(opts.tenantId);
+  } catch {
+    products = user.is_master ? null : [];
+  }
+  return {
+    userId: user.id,
+    username: user.username,
+    isMaster: !!user.is_master,
+    forceDemo: !!user.force_demo,
+    allowedProducts: products,
+  };
+}
+
+function deniedCrmActor(): AskCrmScopeResult {
+  return {
+    identity: null,
+    crmScope: LOCKED_EMPTY_CRM_SCOPE,
+    productAllowed: false,
+    allowCrmTools: false,
+    denyReason: ASK_CRM_UNAVAILABLE,
+  };
+}
+
+/** Session first; scheduled/custom briefs resolve the owner user. Fail closed on any miss. */
+export async function resolveAskCrmActor(input: {
+  sessionTenant?: {
+    userId?: string | null;
+    username?: string | null;
+    isMaster?: boolean;
+    forceDemo?: boolean;
+    allowedProducts?: string[] | null;
+    tenantId?: string | null;
+    tenantCompanyTag?: string | null;
+  } | null;
+  briefOwnerUserId?: string | null;
+  tenantId?: string | null;
+  companyTag?: string | null;
+}): Promise<AskCrmScopeResult> {
+  const session = input.sessionTenant;
+  let identity: AskCrmIdentity | null = null;
+  if (session && String(session.userId || "").trim()) {
+    identity = {
+      userId: String(session.userId),
+      username: String(session.username || ""),
+      isMaster: !!session.isMaster,
+      forceDemo: !!session.forceDemo,
+      allowedProducts: session.allowedProducts,
+    };
+  } else {
+    const ownerId = String(input.briefOwnerUserId || "").trim();
+    if (!ownerId) return deniedCrmActor();
+    try {
+      const load = (askCrmScopeLoadersForTests && askCrmScopeLoadersForTests.loadBriefOwner) || defaultLoadBriefOwner;
+      identity = await load({
+        userId: ownerId,
+        tenantId: String(input.tenantId || "").trim(),
+      });
+    } catch {
+      return deniedCrmActor();
+    }
+    if (!identity || !String(identity.userId || "").trim()) return deniedCrmActor();
+  }
+
+  const productAllowed = askSessionHasCrmProduct({
+    sessionTenant: {
+      isMaster: identity.isMaster,
+      forceDemo: identity.forceDemo,
+      username: identity.username,
+      allowedProducts: identity.allowedProducts,
+    },
+  });
+
+  const tenantId = String((session && session.tenantId) || input.tenantId || "").trim();
+  const companyTag = String((session && session.tenantCompanyTag) || input.companyTag || "").trim();
+
+  try {
+    const resolve =
+      (askCrmScopeLoadersForTests && askCrmScopeLoadersForTests.resolveScope) ||
+      async function (opts: {
+        isMaster?: boolean;
+        forceDemo?: boolean;
+        userId?: string;
+        username?: string;
+        tenantId?: string;
+        companyTag?: string;
+      }) {
+        const { resolveSessionCrmScope } = await import("../crm/accountsAuth");
+        return resolveSessionCrmScope(opts);
+      };
+    const crmScope = await resolve({
+      isMaster: identity.isMaster,
+      forceDemo: identity.forceDemo,
+      userId: identity.userId,
+      username: identity.username,
+      tenantId: tenantId,
+      companyTag: companyTag,
+    });
+    if (!crmScope) {
+      return {
+        identity: identity,
+        crmScope: LOCKED_EMPTY_CRM_SCOPE,
+        productAllowed: productAllowed,
+        allowCrmTools: false,
+        denyReason: productAllowed ? "I do not have a complete answer from the dashboards." : ASK_CRM_UNAVAILABLE,
+      };
+    }
+    return {
+      identity: identity,
+      crmScope: crmScope,
+      productAllowed: productAllowed,
+      allowCrmTools: productAllowed,
+      denyReason: productAllowed ? null : ASK_CRM_UNAVAILABLE,
+    };
+  } catch {
+    return {
+      identity: identity,
+      crmScope: LOCKED_EMPTY_CRM_SCOPE,
+      productAllowed: productAllowed,
+      allowCrmTools: false,
+      denyReason: productAllowed ? "I do not have a complete answer from the dashboards." : ASK_CRM_UNAVAILABLE,
+    };
+  }
 }
 
 function looksLikeDash(row: Record<string, unknown>) {

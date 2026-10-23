@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { CrmBookScope } from "../auth/crmAcl";
-import { scopeCrmOpportunities } from "../auth/crmAcl";
+import { crmScopeSeesAll, scopeCrmOpportunities } from "../auth/crmAcl";
 import {
   ASK_OPEN_DEALS_CAP,
   compactOpenOppsDashForAsk,
@@ -18,6 +18,7 @@ import {
   toolMoneyValues,
 } from "./salesAnswer";
 import { openaiAskTools } from "../askTools";
+import { crmAskRequireTenant } from "../crm/askTools";
 import { suggestAskTools } from "../askEval";
 import {
   ASK_CRM_UNAVAILABLE,
@@ -25,8 +26,11 @@ import {
   crmPipelineIntent,
   hasAskCrmOpenOppsDashProvenance,
   isAskCrmPipelineQuestion,
+  LOCKED_EMPTY_CRM_SCOPE,
   renderAskCrmPipeline,
   renderAskCrmPipelineFromPayloads,
+  resolveAskCrmActor,
+  setAskCrmScopeLoadersForTests,
   shapeAskCrmPipelineBook,
 } from "./crmPipelineAnswer";
 
@@ -367,9 +371,13 @@ test("run.ts answers CRM pipeline from the dash tool without a model rewrite", f
   assert.match(src, /before the OpenAI key check/);
   assert.match(src, /markAskCrmOpenOppsDash/);
   assert.match(src, /resolveCrmTenantId/);
-  assert.match(src, /askSessionHasCrmProduct/);
+  assert.match(src, /resolveAskCrmActor/);
+  assert.match(src, /briefOwnerUserId/);
+  assert.match(src, /allowCrm:\s*actor\.allowCrmTools/);
+  assert.match(src, /crmProductAllowed:\s*actor\.productAllowed/);
   assert.match(src, /ASK_CRM_UNAVAILABLE/);
   assert.match(src, /session \? session\.tenantId : input\.tenantId/);
+  assert.doesNotMatch(src, /crmScope = null/);
   assert.doesNotMatch(src, /crmSurface && isAskCrmPipelineQuestion/);
   const pipelineIdx = src.indexOf("if (isAskCrmPipelineQuestion(question))");
   const keyIdx = src.indexOf("if (!apiKey)");
@@ -559,7 +567,7 @@ test("CRM product entitlement denies no-session and BI-only logins", function ()
   assert.equal(askSessionHasCrmProduct({}), false);
   assert.equal(askSessionHasCrmProduct({ sessionTenant: null }), false);
   assert.equal(askSessionHasCrmProduct({ sessionTenant: null, isMaster: false }), false);
-  assert.equal(askSessionHasCrmProduct({ isMaster: true }), true);
+  assert.equal(askSessionHasCrmProduct({ isMaster: true }), false);
   assert.equal(
     askSessionHasCrmProduct({
       sessionTenant: { isMaster: false, username: "pat", allowedProducts: ["bi"] },
@@ -580,8 +588,222 @@ test("CRM product entitlement denies no-session and BI-only logins", function ()
   );
   assert.match(ASK_CRM_UNAVAILABLE, /CRM is not available for this login/);
   const src = readFileSync("app/lib/ask/run.ts", "utf8");
-  assert.match(src, /if \(!askSessionHasCrmProduct/);
+  assert.match(src, /if \(!actor\.productAllowed\)/);
   assert.match(src, /answer: ASK_CRM_UNAVAILABLE/);
   const access = readFileSync("app/lib/ask/crmPipelineAnswer.ts", "utf8");
-  assert.match(access, /if \(!session\) return !!input\.isMaster && canAccessProduct/);
+  assert.match(access, /if \(!session\) return false/);
+  assert.doesNotMatch(access, /return !!input\.isMaster/);
+  const sendMail = readFileSync("app/lib/askSchedules/sendMail.ts", "utf8");
+  assert.match(sendMail, /briefOwnerUserId:\s*job\.userId/);
+  const customBrief = readFileSync("app/lib/briefing/customBrief.ts", "utf8");
+  assert.match(customBrief, /briefOwnerUserId:\s*opts\.ownerUserId/);
+});
+
+test("scope lookup throw fails closed and never sees a teammate deal", async function () {
+  try {
+    setAskCrmScopeLoadersForTests({
+      resolveScope: async function () {
+        throw new Error("scope lookup failed");
+      },
+    });
+    const actor = await resolveAskCrmActor({
+      sessionTenant: {
+        userId: "u-sales",
+        username: "pat",
+        isMaster: false,
+        allowedProducts: ["bi", "crm"],
+        tenantId: "t1",
+      },
+    });
+    assert.deepEqual(actor.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+    assert.equal(actor.allowCrmTools, false);
+    assert.equal(actor.productAllowed, true);
+    assert.equal(crmScopeSeesAll(actor.crmScope), false);
+    assert.match(String(actor.denyReason || ""), /complete answer/);
+
+    const missing = crmAskRequireTenant({
+      companyTag: "yb",
+      tenantId: "t1",
+      scope: null,
+      crmProductAllowed: true,
+    });
+    assert.equal(missing.ok, false);
+    assert.match(String(missing.error || ""), /CRM book is not available/);
+
+    const now = new Date("2026-10-23T16:00:00.000Z");
+    const compact = markAskCrmOpenOppsDash(
+      compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(dashboardBookOpps().concat([otherOwnerOpp()]), now))
+    );
+    const answer = renderAskCrmPipelineFromPayloads([compact], { scope: actor.crmScope });
+    assert.ok(answer);
+    assert.doesNotMatch(answer, /Secret Other Book Deal/);
+    assert.doesNotMatch(answer, /999,999/);
+    assert.doesNotMatch(answer, /\$246,400/);
+    const leakAnswer = applyAskSalesFinalAnswer(
+      "What is my open pipeline?",
+      "Open pipeline is $500,000 from Other Rep.",
+      null,
+      [compact],
+      undefined,
+      { leak: { names: ["Other Rep"], amounts: [500000] }, crmScope: actor.crmScope }
+    );
+    assert.doesNotMatch(leakAnswer, /500,000/);
+    assert.doesNotMatch(leakAnswer, /Other Rep/);
+    assert.doesNotMatch(leakAnswer, /Secret Other Book Deal/);
+  } finally {
+    setAskCrmScopeLoadersForTests(null);
+  }
+});
+
+test("brief owner scope resolves from the owner user record", async function () {
+  try {
+    let seenUserId = "";
+    let seenMaster = false;
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function (opts) {
+        assert.equal(opts.userId, "owner-master");
+        return {
+          userId: "owner-master",
+          username: "boss",
+          isMaster: true,
+          forceDemo: false,
+          allowedProducts: null,
+        };
+      },
+      resolveScope: async function (opts) {
+        seenUserId = String(opts.userId || "");
+        seenMaster = !!opts.isMaster;
+        return { role: "master", salesmanKeys: null, customerNums: null };
+      },
+    });
+    const actor = await resolveAskCrmActor({
+      briefOwnerUserId: "owner-master",
+      tenantId: "t1",
+      companyTag: "yb",
+    });
+    assert.equal(seenUserId, "owner-master");
+    assert.equal(seenMaster, true);
+    assert.equal(actor.identity && actor.identity.userId, "owner-master");
+    assert.equal(actor.identity && actor.identity.isMaster, true);
+    assert.equal(actor.crmScope.role, "master");
+    assert.equal(actor.productAllowed, true);
+    assert.equal(actor.allowCrmTools, true);
+    assert.equal(crmScopeSeesAll(actor.crmScope), true);
+
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function () {
+        return {
+          userId: "owner-rep",
+          username: "pat",
+          isMaster: false,
+          forceDemo: false,
+          allowedProducts: ["crm"],
+        };
+      },
+      resolveScope: async function (opts) {
+        assert.equal(opts.userId, "owner-rep");
+        assert.equal(opts.isMaster, false);
+        return salespersonScope();
+      },
+    });
+    const rep = await resolveAskCrmActor({
+      briefOwnerUserId: "owner-rep",
+      tenantId: "t1",
+    });
+    assert.equal(rep.crmScope.role, "salesperson");
+    assert.deepEqual(rep.crmScope.salesmanKeys, ["H"]);
+    assert.equal(rep.allowCrmTools, true);
+    assert.equal(crmScopeSeesAll(rep.crmScope), false);
+  } finally {
+    setAskCrmScopeLoadersForTests(null);
+  }
+});
+
+test("brief owner lookup miss or throw denies CRM pipeline", async function () {
+  try {
+    const missing = await resolveAskCrmActor({ tenantId: "t1" });
+    assert.equal(missing.identity, null);
+    assert.deepEqual(missing.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+    assert.equal(missing.productAllowed, false);
+    assert.equal(missing.allowCrmTools, false);
+    assert.equal(missing.denyReason, ASK_CRM_UNAVAILABLE);
+    assert.equal(crmScopeSeesAll(missing.crmScope), false);
+
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function () {
+        throw new Error("owner lookup failed");
+      },
+    });
+    const threw = await resolveAskCrmActor({
+      briefOwnerUserId: "owner-missing",
+      tenantId: "t1",
+    });
+    assert.equal(threw.allowCrmTools, false);
+    assert.equal(threw.productAllowed, false);
+    assert.deepEqual(threw.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+    assert.equal(threw.denyReason, ASK_CRM_UNAVAILABLE);
+
+    setAskCrmScopeLoadersForTests({
+      loadBriefOwner: async function () {
+        return null;
+      },
+    });
+    const gone = await resolveAskCrmActor({
+      briefOwnerUserId: "owner-gone",
+      tenantId: "t1",
+    });
+    assert.equal(gone.allowCrmTools, false);
+    assert.equal(gone.productAllowed, false);
+    assert.deepEqual(gone.crmScope, LOCKED_EMPTY_CRM_SCOPE);
+  } finally {
+    setAskCrmScopeLoadersForTests(null);
+  }
+});
+
+test("non-CRM user model path drops and denies CRM tools", async function () {
+  try {
+    const denied = openaiAskTools({ allowCrm: false });
+    const deniedNames = denied.map(function (row) {
+      return row.function.name;
+    });
+    assert.equal(
+      deniedNames.filter(function (name) {
+        return name.indexOf("get_crm_") === 0;
+      }).length,
+      0
+    );
+    assert.equal(openaiAskTools({ surface: "crm", allowCrm: false }).length, 0);
+
+    const gated = crmAskRequireTenant({
+      companyTag: "yb",
+      tenantId: "t1",
+      scope: { role: "master", salesmanKeys: null, customerNums: null },
+      crmProductAllowed: false,
+    });
+    assert.equal(gated.ok, false);
+    assert.match(String(gated.error || ""), /CRM is not available for this login/);
+
+    setAskCrmScopeLoadersForTests({
+      resolveScope: async function () {
+        return { role: "master", salesmanKeys: null, customerNums: null };
+      },
+    });
+    const actor = await resolveAskCrmActor({
+      sessionTenant: {
+        userId: "u-bi",
+        username: "pat",
+        isMaster: false,
+        allowedProducts: ["bi"],
+        tenantId: "t1",
+      },
+    });
+    assert.equal(actor.productAllowed, false);
+    assert.equal(actor.allowCrmTools, false);
+    assert.equal(actor.denyReason, ASK_CRM_UNAVAILABLE);
+    const run = readFileSync("app/lib/ask/run.ts", "utf8");
+    assert.match(run, /allowCrm:\s*actor\.allowCrmTools/);
+    assert.match(run, /get_crm_.*&& !actor\.allowCrmTools/);
+  } finally {
+    setAskCrmScopeLoadersForTests(null);
+  }
 });

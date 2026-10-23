@@ -55,6 +55,7 @@ type CrmAskCtx = {
   customer?: string;
   isMaster?: boolean;
   scope?: CrmBookScope | null;
+  crmProductAllowed?: boolean;
   question?: string;
 };
 
@@ -77,10 +78,13 @@ export type CrmAskToolDef = {
   run: (ctx: CrmAskCtx, args: Record<string, unknown>) => Promise<CrmAskToolResult>;
 };
 
-function requireTenant(
+export function crmAskRequireTenant(
   ctx: CrmAskCtx
-): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope | null } {
-  if (ctx.scope && !canUseCrmAsk(ctx.scope)) {
+): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope } {
+  if (ctx.crmProductAllowed === false) {
+    return { ok: false, error: "CRM is not available for this login." };
+  }
+  if (!ctx.scope || !canUseCrmAsk(ctx.scope)) {
     return { ok: false, error: "CRM book is not available for this login." };
   }
   const tenantId = resolveCrmTenantId({
@@ -90,7 +94,11 @@ function requireTenant(
   if (!String(tenantId || "").trim()) {
     return { ok: false, error: "Select a tenant" };
   }
-  return { ok: true, tenantId: tenantId, scope: ctx.scope || null };
+  return { ok: true, tenantId: tenantId, scope: ctx.scope };
+}
+
+function requireTenant(ctx: CrmAskCtx) {
+  return crmAskRequireTenant(ctx);
 }
 
 function argText(args: Record<string, unknown>, key: string) {

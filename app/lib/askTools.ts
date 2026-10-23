@@ -124,6 +124,7 @@ export type AskContext = {
   periodLabel?: string;
   sortDesc?: boolean;
   periodLocked?: boolean;
+  crmProductAllowed?: boolean;
 };
 
 export type AskToolDef = {
@@ -236,6 +237,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     periodLabel: ctx.periodLabel,
     sortDesc: ctx.sortDesc,
     periodLocked: ctx.periodLocked,
+    crmProductAllowed: ctx.crmProductAllowed,
   };
 }
 
@@ -1997,10 +1999,11 @@ for (let i = 0; i < ASK_TOOLS.length; i++) {
   BY_NAME[ASK_TOOLS[i].name] = ASK_TOOLS[i];
 }
 
-export function openaiAskTools(opts?: { surface?: string }) {
+export function openaiAskTools(opts?: { surface?: string; allowCrm?: boolean }) {
   const surface = opts && String(opts.surface || "").trim();
   const collectionsOnly = surface === "collections";
   const crmOnly = surface === "crm";
+  const allowCrm = !opts || opts.allowCrm !== false;
   const out: {
     type: "function";
     function: { name: string; description: string; parameters: AskToolDef["parameters"] };
@@ -2009,6 +2012,7 @@ export function openaiAskTools(opts?: { surface?: string }) {
     const tool = ASK_TOOLS[i];
     if (collectionsOnly && tool.name.indexOf("get_collections_") !== 0) continue;
     if (crmOnly && tool.name.indexOf("get_crm_") !== 0) continue;
+    if (tool.name.indexOf("get_crm_") === 0 && !allowCrm) continue;
     if (
       !collectionsOnly &&
       !crmOnly &&

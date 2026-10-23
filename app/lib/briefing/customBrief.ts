@@ -102,6 +102,7 @@ export type RunCustomBriefOpts = {
   allowedTabs?: string[] | null;
   isMaster?: boolean;
   salesmanScope?: SalesmanScope | null;
+  ownerUserId?: string | null;
 };
 
 export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<CustomBriefSection[]> {
@@ -129,6 +130,7 @@ export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<
         tenantId: opts.tenantId,
         surface: "custom-brief",
         salesmanScope: opts.salesmanScope,
+        briefOwnerUserId: opts.ownerUserId,
       });
       if (!asked.ok) {
         sections.push(sectionFromAskError(meta, asked.error));
@@ -177,6 +179,7 @@ export async function loadCustomBriefEmailSections(opts: {
       allowedTabs: null,
       isMaster: opts.isMaster === true,
       salesmanScope: opts.salesmanScope,
+      ownerUserId: opts.ownerUserId,
     });
     return customBriefSectionsToEmail(sections) as BriefSection[];
   } catch (e: unknown) {

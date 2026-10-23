@@ -15,12 +15,11 @@ import {
   isCollectionsAskSurface,
   suggestCollectionsAskTools,
 } from "../collections/askMike";
-import { resolveSessionCrmScope } from "../crm/accountsAuth";
 import { resolveCrmTenantId } from "../crm/accountsModel";
 import {
   ASK_CRM_UNAVAILABLE,
-  askSessionHasCrmProduct,
   isAskCrmPipelineQuestion,
+  resolveAskCrmActor,
 } from "./crmPipelineAnswer";
 import { crmAskSystemPrompt, isCrmAskSurface, markAskCrmOpenOppsDash, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
@@ -98,6 +97,7 @@ export type AskQuestionInput = {
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
   hasGlAccess?: boolean;
+  briefOwnerUserId?: string | null;
 };
 
 export type AskQuestionOk = {
@@ -288,14 +288,20 @@ function fallbackToolCalls(
   productLine?: string,
   surface?: string,
   whyDownContext?: unknown,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  allowCrm?: boolean
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
     : isCollectionsAskSurface(surface)
       ? suggestCollectionsAskTools(question)
       : suggestAskTools(question);
-  if (predictMode && isCrmAskSurface(surface) && names.indexOf("get_crm_predictions") < 0) {
+  if (allowCrm === false) {
+    for (let i = names.length - 1; i >= 0; i--) {
+      if (names[i].indexOf("get_crm_") === 0) names.splice(i, 1);
+    }
+  }
+  if (predictMode && isCrmAskSurface(surface) && allowCrm !== false && names.indexOf("get_crm_predictions") < 0) {
     names.unshift("get_crm_predictions");
   }
   if (
@@ -372,25 +378,19 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       chart: null,
     };
   }
-  const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
   const session = input.sessionTenant || null;
   const crmTenantId = resolveCrmTenantId({
     tenantId: session ? session.tenantId : input.tenantId,
     tenantCompanyTag: session ? session.tenantCompanyTag : input.companyTag,
   });
   const crmCompanyTag = (session && session.tenantCompanyTag) || input.companyTag || "";
-  let crmScope = null as Awaited<ReturnType<typeof resolveSessionCrmScope>> | null;
-  try {
-    crmScope = await resolveSessionCrmScope({
-      isMaster: !!input.isMaster || !!(session && session.isMaster),
-      userId: session && session.userId ? String(session.userId) : "",
-      username: session && session.username ? String(session.username) : "",
-      tenantId: crmTenantId,
-      companyTag: crmCompanyTag,
-    });
-  } catch {
-    crmScope = null;
-  }
+  const actor = await resolveAskCrmActor({
+    sessionTenant: session,
+    briefOwnerUserId: input.briefOwnerUserId,
+    tenantId: crmTenantId,
+    companyTag: crmCompanyTag,
+  });
+  const crmScope = actor.crmScope;
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
@@ -455,6 +455,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     periodLabel: period.label,
     sortDesc: period.sortDesc,
     periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion || namedRepQuestion),
+    crmProductAllowed: actor.productAllowed,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
@@ -499,7 +500,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   // when no key / AI Gateway is configured. Main Ask and CRM Ask both
   // resolve crmScope on the server (never from client input).
   if (isAskCrmPipelineQuestion(question)) {
-    if (!askSessionHasCrmProduct({ sessionTenant: session, isMaster: !!input.isMaster })) {
+    if (!actor.productAllowed) {
       return {
         ok: true,
         answer: ASK_CRM_UNAVAILABLE,
@@ -509,10 +510,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         chart: null,
       };
     }
-    if (!crmScope) {
+    if (!actor.allowCrmTools) {
       return {
         ok: true,
-        answer: "I do not have a complete answer from the dashboards.",
+        answer: actor.denyReason || "I do not have a complete answer from the dashboards.",
         sources: [],
         nextSteps: [],
         tools: [],
@@ -610,7 +611,7 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     });
   }
 
-  const tools = openaiAskTools({ surface: surface });
+  const tools = openaiAskTools({ surface: surface, allowCrm: actor.allowCrmTools });
   let answer = "";
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
@@ -658,7 +659,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         productLine,
         surface,
         ctx.whyDownContext,
-        salesmanScope
+        salesmanScope,
+        actor.allowCrmTools
       );
       messages.push({
         role: "assistant",
@@ -675,7 +677,10 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         const name = String((call.function && call.function.name) || "");
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
-        const rawResult = await runAskTool(name, ctx, args);
+        const rawResult =
+          name.indexOf("get_crm_") === 0 && !actor.allowCrmTools
+            ? { ok: false, error: actor.denyReason || ASK_CRM_UNAVAILABLE }
+            : await runAskTool(name, ctx, args);
         if (isAskToolAuthDenied(rawResult)) {
           const status = rawResult.status === 403 ? 403 : 401;
           return {
