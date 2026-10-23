@@ -140,14 +140,28 @@ export function crmMasterMembershipTenantId(opts: {
 }): string | null {
   const raw = String(opts.raw || "").trim();
   if (!raw || raw.toLowerCase() === ALL_TENANTS_SELECTION) return null;
-  const allowed = Array.isArray(opts.allowedTenantIds) ? opts.allowedTenantIds : [];
+  const allowed = jwtAllowedTenantIds(opts.allowedTenantIds);
   const resolved = resolveCrmTenantId({ tenantId: raw, tenantCompanyTag: raw });
   for (let i = 0; i < allowed.length; i++) {
-    const id = String(allowed[i] || "").trim();
-    if (!id) continue;
+    const id = allowed[i];
     if (raw === id || (resolved && resolved === id)) return id;
   }
   return null;
+}
+
+function jwtAllowedTenantIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const id = String(value[i] || "").trim();
+    if (id) out.push(id);
+  }
+  return out;
+}
+
+function jwtTenantSelection(value: unknown): string | null {
+  const token = String(value == null ? "" : value).trim();
+  return token || null;
 }
 
 export async function requireCrmAccountsApi(request?: Request): Promise<
@@ -170,6 +184,7 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
   }
   const authSession = await getAuthSession();
   const authUser = authSession && authSession.user;
+  const allowedTenantIds = jwtAllowedTenantIds(authUser && authUser.allowedTenantIds);
   if (
     shouldBlockLegacyCombined(
       {
@@ -181,8 +196,8 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
         tenantId: String((authUser && authUser.tenantId) || ""),
         tenantCompanyTag: String((authUser && authUser.tenantCompanyTag) || ""),
         tenantName: String((authUser && authUser.tenantName) || ""),
-        allowedTenantIds: Array.isArray(authUser && authUser.allowedTenantIds) ? authUser.allowedTenantIds : [],
-        tenantSelection: authUser && authUser.tenantSelection,
+        allowedTenantIds: allowedTenantIds,
+        tenantSelection: jwtTenantSelection(authUser && authUser.tenantSelection),
       },
       request
     )
@@ -215,9 +230,8 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
     selector.raw.toLowerCase() !== ALL_TENANTS_SELECTION &&
     !crmExplicitTenantMatchesSession({ raw: selector.raw, tenantId: tenantId, companyTag: companyTag })
   ) {
-    const allowed = Array.isArray(authUser && authUser.allowedTenantIds) ? authUser.allowedTenantIds : [];
     const membershipId = gated.isMaster
-      ? crmMasterMembershipTenantId({ raw: selector.raw, allowedTenantIds: allowed })
+      ? crmMasterMembershipTenantId({ raw: selector.raw, allowedTenantIds: allowedTenantIds })
       : null;
     if (!membershipId) {
       return { ok: false, response: NextResponse.json({ error: TENANT_NOT_IN_MEMBERSHIPS }, { status: 403 }) };
