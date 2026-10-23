@@ -24,6 +24,25 @@ export function tableColumnRole(key: string, label: string): TableColumnRole {
   return "text";
 }
 
+export const TABLE_CHAR_PX = 8;
+export const TABLE_CELL_PAD_PX = 28;
+
+/** Pixel estimate for a nowrap table cell (text-sm + px-2). */
+export function measureTableTextPx(text: unknown): number {
+  const raw = String(text == null ? "" : text);
+  return Math.ceil(raw.length * TABLE_CHAR_PX) + TABLE_CELL_PAD_PX;
+}
+
+export function tableScrollCellClass(role: TableColumnRole): string {
+  const align = role === "money" ? "text-right tabular-nums " : "";
+  return align + "whitespace-nowrap overflow-visible";
+}
+
+export function tableFixedCellClass(role: TableColumnRole): string {
+  const align = role === "money" ? "text-right tabular-nums " : "";
+  return align + "truncate whitespace-nowrap";
+}
+
 /** Minimum pixels so inventory (and other wide) headings/values do not collapse to ellipses. */
 export function tableColumnMinWidthPx(key: string, label: string): number {
   const k = String(key || "").toLowerCase();
@@ -40,6 +59,17 @@ export function tableColumnMinWidthPx(key: string, label: string): number {
   if (role === "money") return 120;
   if (role === "date") return 104;
   return 108;
+}
+
+/** Min-width large enough for the header and the widest value on the opt-in scroll layout. */
+export function tableColumnFitWidthPx(key: string, label: string, values: unknown[]): number {
+  let widest = measureTableTextPx(String(label || "") + " ↑");
+  const rows = values || [];
+  for (let i = 0; i < rows.length; i++) {
+    const w = measureTableTextPx(rows[i]);
+    if (w > widest) widest = w;
+  }
+  return Math.max(widest, tableColumnMinWidthPx(key, label));
 }
 
 export function inventoryStickyKeys(columnKeys: string[]): string[] {

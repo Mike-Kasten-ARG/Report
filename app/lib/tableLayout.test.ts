@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { inventoryStickyKeys, stickyColumnOffsets, tableColumnMinWidthPx } from "./tableLayout";
+import {
+  inventoryStickyKeys,
+  measureTableTextPx,
+  stickyColumnOffsets,
+  tableColumnFitWidthPx,
+  tableColumnMinWidthPx,
+  tableFixedCellClass,
+  tableScrollCellClass,
+} from "./tableLayout";
 
 function read(rel: string) {
   return readFileSync(path.join(process.cwd(), rel), "utf8");
@@ -29,7 +37,8 @@ test("inventory raw table opts into horizontal scroll instead of table-fixed squ
   const drill = read("app/lib/loadInventoryDrilldown.ts");
   assert.match(table, /scrollLayout/);
   assert.match(table, /stickyKeys/);
-  assert.match(table, /tableColumnMinWidthPx/);
+  assert.match(table, /tableColumnFitWidthPx/);
+  assert.match(table, /tableScrollCellClass/);
   assert.match(table, /overflow-auto table-scroll/);
   assert.match(raw, /inventoryStickyKeys/);
   assert.match(raw, /scrollLayout=\{scrollLayout\}/);
@@ -64,4 +73,22 @@ test("inventory pages label on-hand as On hand, not OH", function () {
   assert.equal(overview.indexOf("warehouse OH"), -1);
   assert.match(lib, /0 weeks \(zero On hand\)/);
   assert.equal(lib.indexOf("zero OH"), -1);
+});
+
+test("inventory scroll layout applies no truncate or ellipsis classes", function () {
+  assert.equal(tableScrollCellClass("name").indexOf("truncate"), -1);
+  assert.equal(tableScrollCellClass("money").indexOf("truncate"), -1);
+  assert.equal(tableScrollCellClass("text").indexOf("ellipsis"), -1);
+  assert.equal(tableScrollCellClass("name").indexOf("overflow-hidden"), -1);
+  assert.match(tableScrollCellClass("name"), /overflow-visible/);
+  assert.match(tableScrollCellClass("money"), /whitespace-nowrap/);
+  assert.match(tableFixedCellClass("name"), /truncate/);
+  const table = read("app/components/DataTable.tsx");
+  const columnClass = table.slice(table.indexOf("function columnClass"), table.indexOf("export default function DataTable"));
+  assert.match(columnClass, /scrollLayout \? tableScrollCellClass\(role\) : tableFixedCellClass\(role\)/);
+  assert.equal(columnClass.indexOf("truncate"), -1);
+  const sku = "3M-1700-3/4X60FT-EXTRA";
+  assert.ok(tableColumnFitWidthPx("prod", "Product", [sku]) >= measureTableTextPx(sku));
+  assert.ok(tableColumnFitWidthPx("demandRule", "Demand rule", ["Variable Demand"]) >= measureTableTextPx("Demand rule ↑"));
+  assert.ok(tableColumnFitWidthPx("value", "Stock value", ["$57,897.99 cost per M"]) >= measureTableTextPx("$57,897.99 cost per M"));
 });

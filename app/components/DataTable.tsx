@@ -24,7 +24,14 @@ import {
   type TableSortDir,
 } from "../lib/tableViews";
 import { UiEmpty } from "./UiStates";
-import { stickyColumnOffsets, tableColumnMinWidthPx, tableColumnRole, type TableColumnRole } from "../lib/tableLayout";
+import {
+  stickyColumnOffsets,
+  tableColumnFitWidthPx,
+  tableColumnRole,
+  tableFixedCellClass,
+  tableScrollCellClass,
+  type TableColumnRole,
+} from "../lib/tableLayout";
 
 interface Column {
   key: string;
@@ -87,15 +94,8 @@ function columnWidth(role: ColumnRole): string {
 }
 
 function columnClass(role: ColumnRole, extra?: string, scrollLayout?: boolean): string {
-  const align =
-    role === "money"
-      ? "text-right tabular-nums whitespace-nowrap"
-      : scrollLayout
-        ? "whitespace-nowrap"
-        : role === "name"
-          ? "truncate whitespace-nowrap"
-          : "truncate whitespace-nowrap";
-  return "px-2 py-1.5 align-middle " + align + (extra ? " " + extra : "");
+  const clip = scrollLayout ? tableScrollCellClass(role) : tableFixedCellClass(role);
+  return "px-2 py-1.5 align-middle " + clip + (extra ? " " + extra : "");
 }
 
 export default function DataTable({
@@ -257,7 +257,19 @@ export default function DataTable({
   const stick = wide ? stickyKeys || [] : [];
   const minWidths: Record<string, number> = {};
   for (let i = 0; i < visibleCols.length; i++) {
-    minWidths[visibleCols[i].key] = tableColumnMinWidthPx(visibleCols[i].key, String(visibleCols[i].label || ""));
+    const col = visibleCols[i];
+    const header = displayLabel(col.label, col.key);
+    const values: string[] = [];
+    if (wide) {
+      for (let r = 0; r < filtered.length; r++) {
+        const text = cellText(col, filtered[r]);
+        const hint = col.hintKey ? String(filtered[r][col.hintKey] || "").trim() : "";
+        values.push(hint ? text + " " + hint : text);
+      }
+    }
+    minWidths[col.key] = wide
+      ? tableColumnFitWidthPx(col.key, header, values)
+      : tableColumnFitWidthPx(col.key, header, []);
   }
   const stickyLeft = stickyColumnOffsets(
     visibleCols.map(function (col) {
@@ -429,7 +441,7 @@ export default function DataTable({
       ) : null}
 
       <div className="overflow-auto table-scroll max-h-[32rem]">
-        <table className={wide ? "min-w-full text-sm whitespace-nowrap" : "w-full table-fixed text-sm"}>
+        <table className={wide ? "w-max min-w-full text-sm whitespace-nowrap" : "w-full table-fixed text-sm"}>
           <colgroup>
             {visibleCols.map(function (col) {
               return (
