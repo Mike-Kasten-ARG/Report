@@ -540,24 +540,20 @@ test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", as
   );
 });
 
-test("resolveAdminUserEmailWrite normalizes for Master and 403s cross-tenant", async function () {
+test("resolveAdminUserEmailWrite is Master-only", async function () {
   resetStore();
   assert.equal(
     await resolveAdminUserEmailWrite({
-      actorUserId: USER_ID,
       actorIsMaster: true,
       email: "  Pat@Example.com ",
-      targetUserId: "99999999-9999-9999-9999-999999999999",
     }),
     "pat@example.com"
   );
   await assert.rejects(
     function () {
       return resolveAdminUserEmailWrite({
-        actorUserId: USER_ID,
         actorIsMaster: false,
         email: "pat@example.com",
-        targetUserId: "99999999-9999-9999-9999-999999999999",
       });
     },
     function (err: unknown) {
@@ -565,14 +561,5 @@ test("resolveAdminUserEmailWrite normalizes for Master and 403s cross-tenant", a
         (err as { status?: number }).status === 403 &&
         (err as { message?: string }).message === "Forbidden");
     }
-  );
-  assert.equal(
-    await resolveAdminUserEmailWrite({
-      actorUserId: USER_ID,
-      actorIsMaster: false,
-      email: "pat@example.com",
-      targetUserId: USER_ID,
-    }),
-    "pat@example.com"
   );
 });

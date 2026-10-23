@@ -17,7 +17,7 @@ import {
 import { collectTenantIds } from "../../../lib/auth/sessionTenants";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../../../lib/auth/roles";
 import { displayAllowedTabs, GRANTABLE_TABS, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, writeAuditEvent } from "../../../lib/audit";
+import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../lib/audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -98,10 +98,8 @@ export async function POST(request: Request) {
     const allowedTabs = parseAllowedTabsBody(body.allowedTabs);
     const email = bodyHasEmail(body)
       ? await resolveAdminUserEmailWrite({
-          actorUserId: gated.userId,
-          actorIsMaster: await adminActorIsMaster(gated.userId),
+          actorIsMaster: await adminActorIsMaster(),
           email: body.email,
-          targetTenantIds: tenantIds,
         })
       : undefined;
     const user = await createEndUser({
@@ -132,6 +130,18 @@ export async function POST(request: Request) {
         allowedTabs: allowedTabs == null ? null : allowedTabs,
       },
     });
+    if (email !== undefined) {
+      await auditUserEmailChange({
+        request: request,
+        tenantId: tenantIds[0] || null,
+        actorUserId: gated.userId,
+        actorUsername: gated.username,
+        targetUserId: user.id,
+        targetUsername: user.username,
+        beforeEmail: null,
+        afterEmail: user.email,
+      });
+    }
     return NextResponse.json({
       ok: true,
       user: { id: user.id, username: user.username, active: user.active, isMaster: false, email: user.email },
@@ -153,17 +163,26 @@ export async function PATCH(request: Request) {
     let nextEmail: string | null | undefined;
     if (bodyHasEmail(body)) {
       nextEmail = await resolveAdminUserEmailWrite({
-        actorUserId: gated.userId,
-        actorIsMaster: await adminActorIsMaster(gated.userId),
+        actorIsMaster: await adminActorIsMaster(),
         email: body.email,
-        targetUserId: userId,
       });
     }
     const existing = await findUserById(userId);
     const memberships = existing ? await listMembershipTenants(existing.id) : [];
     const tenantId = memberships.length ? memberships[0].tenantId : null;
     if (nextEmail !== undefined) {
+      const beforeEmail = existing ? existing.email : null;
       await setUserEmail(userId, nextEmail);
+      await auditUserEmailChange({
+        request: request,
+        tenantId: tenantId,
+        actorUserId: gated.userId,
+        actorUsername: gated.username,
+        targetUserId: userId,
+        targetUsername: existing ? existing.username : userId,
+        beforeEmail: beforeEmail,
+        afterEmail: nextEmail,
+      });
     }
     if (typeof body.active === "boolean") {
       await setEndUserActive(userId, body.active);
