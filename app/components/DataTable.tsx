@@ -6,6 +6,7 @@ import { useDrillMenu } from "./ContextMenu";
 import { withRowTenant } from "../lib/combinedChartLabel";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { displayCell, displayLabel } from "../lib/displayCell";
+import { formatCellTimestamp } from "../lib/format/datetime";
 import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
 import DataStaleBadge from "./DataStaleBadge";
 import {
@@ -39,6 +40,8 @@ interface Column {
   format?: (value: any, row?: Record<string, unknown>) => string;
   total?: boolean;
   className?: string;
+  /** Column-level min width; does not change the default role percentages. */
+  minWidth?: string;
   uomKey?: string;
   hintKey?: string;
 }
@@ -71,6 +74,8 @@ function defaultCell(key: string, value: unknown): string {
     }
     return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
   }
+  const stamped = formatCellTimestamp(value);
+  if (stamped) return stamped;
   return displayCell(value);
 }
 
@@ -93,9 +98,18 @@ function columnWidth(role: ColumnRole): string {
   return "8%";
 }
 
-function columnClass(role: ColumnRole, extra?: string, scrollLayout?: boolean): string {
+function columnClass(role: ColumnRole, extra?: string, scrollLayout?: boolean, fit?: boolean): string {
+  if (fit && !scrollLayout) {
+    const align = role === "money" ? "text-right tabular-nums " : "";
+    return "px-2 py-1.5 align-middle " + align + "whitespace-nowrap" + (extra ? " " + extra : "");
+  }
   const clip = scrollLayout ? tableScrollCellClass(role) : tableFixedCellClass(role);
   return "px-2 py-1.5 align-middle " + clip + (extra ? " " + extra : "");
+}
+
+function colStyle(col: Column): { width: string; minWidth?: string } {
+  if (col.minWidth) return { width: col.minWidth, minWidth: col.minWidth };
+  return { width: columnWidth(columnRole(col)) };
 }
 
 export default function DataTable({
@@ -292,7 +306,7 @@ export default function DataTable({
         (isSticky ? "left-0 " : "") +
         z +
         " " +
-        columnClass(role, extra, wide) +
+        columnClass(role, extra, wide, !!col.minWidth) +
         edge,
       style: wide
         ? {
@@ -300,7 +314,9 @@ export default function DataTable({
             width: minWidths[col.key] + "px",
             left: isSticky ? (left || 0) + "px" : undefined,
           }
-        : undefined,
+        : col.minWidth
+          ? { width: col.minWidth, minWidth: col.minWidth }
+          : undefined,
     };
   }
 
@@ -448,7 +464,11 @@ export default function DataTable({
               return (
                 <col
                   key={col.key}
-                  style={wide ? { minWidth: minWidths[col.key] + "px", width: minWidths[col.key] + "px" } : { width: columnWidth(columnRole(col)) }}
+                  style={
+                    wide
+                      ? { minWidth: minWidths[col.key] + "px", width: minWidths[col.key] + "px" }
+                      : colStyle(col)
+                  }
                 />
               );
             })}

@@ -423,7 +423,7 @@ export default function Customer360Page() {
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
                   { key: "salesman", label: "Salesman" },
-                  { key: "mdseAmt", label: "MDSE", format: "money" },
+                  { key: "mdseAmt", label: "Merchandise amount", format: "money" },
                   { key: "gp", label: "GP $", format: "money" },
                 ]}
                 rows={(invoices && invoices.recent) || []}

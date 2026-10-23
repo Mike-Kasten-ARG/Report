@@ -19,6 +19,7 @@ import { invoiceRowDrill, withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
+import { datetimeEtColumnProps, formatDateTimeET } from "../../lib/format/datetime";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
 import { UiError } from "../../components/UiStates";
 
@@ -411,7 +412,7 @@ export default function InvoiceFreightPage() {
               <DataTable
                 columns={[
                   { key: "invoice", label: "Invoice" },
-                  { key: "invDate", label: "Date" },
+                  { key: "invDate", label: "Date", format: (v) => formatDateTimeET(v), ...datetimeEtColumnProps() },
                   { key: "name", label: "Customer" },
                   { key: "shipVia", label: "Ship Via" },
                   { key: "salesman", label: "Salesman" },

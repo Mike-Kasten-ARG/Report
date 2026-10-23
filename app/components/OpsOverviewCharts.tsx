@@ -31,7 +31,7 @@ export default function OpsOverviewCharts({
 }) {
   return (
     <>
-      <ChartContainer title="Fill & Back Order Rates" loading={!!filling && !(rates || []).length}>
+      <ChartContainer title="Fill and backorder rates" loading={!!filling && !(rates || []).length}>
         <p className="text-[10px] text-m-text-muted mb-2">Rates are shown from 0–100%.</p>
         <div className="h-64">
           {!(rates || []).length ? (

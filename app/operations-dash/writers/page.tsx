@@ -16,6 +16,7 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import OpsFilters from "../../components/OpsFilters";
 import { compactCount, clip } from "../../components/OpenOrderControls";
+import { formatMonth } from "../../lib/format/display";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
@@ -66,6 +67,12 @@ export default function OpsWritersPage() {
     writer: clip(row.label, 22),
     value: row.value,
   }));
+  const monthly = (data?.monthly || []).map((row: any) => ({
+    yearmonth: formatMonth(row.yearmonth),
+    orders: row.orders,
+    lines: row.lines,
+    bo: row.bo,
+  }));
 
   return (
     <div>
@@ -83,7 +90,7 @@ export default function OpsWritersPage() {
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-        <ChartContainer title="Orders Written by Writer">
+        <ChartContainer title="Orders by writer">
           <div style={{ height: Math.max(280, orders.length * 28) }}>
             {!orders.length ? (
               <p className="text-sm text-m-text-muted">No writers for this filter.</p>
@@ -100,7 +107,7 @@ export default function OpsWritersPage() {
             )}
           </div>
         </ChartContainer>
-        <ChartContainer title="Line Items Written by Writer">
+        <ChartContainer title="Lines by writer">
           <div style={{ height: Math.max(280, lines.length * 28) }}>
             {!lines.length ? (
               <p className="text-sm text-m-text-muted">No line items for this filter.</p>
@@ -120,13 +127,13 @@ export default function OpsWritersPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ChartContainer title="Orders & Lines Written by month">
+        <ChartContainer title="Orders and lines by month">
           <div className="h-72">
-            {!(data?.monthly || []).length ? (
+            {!monthly.length ? (
               <p className="text-sm text-m-text-muted">No monthly writer activity.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.monthly} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <LineChart data={monthly} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} tickFormatter={(v) => compactCount(Number(v))} />
@@ -139,18 +146,18 @@ export default function OpsWritersPage() {
             )}
           </div>
         </ChartContainer>
-        <ChartContainer title="Back Order Rate % by YearMonth">
+        <ChartContainer title="Backorder rate by month">
           <div className="h-72">
-            {!(data?.monthly || []).length ? (
+            {!monthly.length ? (
               <p className="text-sm text-m-text-muted">No monthly backorder rate.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.monthly} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <LineChart data={monthly} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                   <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
-                  <Line type="monotone" dataKey="bo" name="BO %" stroke="#93c5fd" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="bo" name="Backorder rate" stroke="#93c5fd" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             )}

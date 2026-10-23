@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { AUDIT_ACTION_LABELS } from "../lib/audit/actions";
+import { formatDateTimeET } from "../lib/format/datetime";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
@@ -49,15 +50,7 @@ function actionLabel(action: string) {
 }
 
 function formatWhen(iso: string) {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso || "—";
-  return d.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTimeET(iso, iso || "—");
 }
 
 function prettyJson(value: unknown) {
