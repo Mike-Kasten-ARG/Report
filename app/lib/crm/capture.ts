@@ -448,9 +448,7 @@ export async function lookupContactsByEmails(
     const bookSql = joinCustomer
       ? captureCustomerBookWhere({ inform: custInformCol, account: custAcctCol }, scope, params)
       : "";
-    const customerIdSql = joinCustomer
-      ? `CASE WHEN cust.${ident(custIdCol)} IS NOT NULL THEN c.${ident(customerCol)}::text END`
-      : "NULL";
+    const customerIdSql = joinCustomer ? `cust.${ident(custIdCol)}::text` : "NULL";
     const contactKey = joinCustomer ? "TRIM(c." + ident(customerCol) + "::text)" : "";
     const idEq = joinCustomer ? "TRIM(cust." + ident(custIdCol) + "::text) = " + contactKey : "";
     const matchSql =
@@ -463,14 +461,19 @@ export async function lookupContactsByEmails(
            AND TRIM(cust.${ident(custTenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])`
       : "";
     const bookClause = bookSql ? "\n         AND " + bookSql : "";
+    const distinctSql = joinCustomer && idCol ? `DISTINCT ON (c.${ident(idCol)}) ` : "";
+    const orderSql =
+      joinCustomer && idCol
+        ? `\n       ORDER BY c.${ident(idCol)}, CASE WHEN ${idEq} THEN 0 ELSE 1 END`
+        : "";
     const rows = await queryRows(
       sql,
-      `SELECT ${idCol ? "c." + ident(idCol) + "::text" : "NULL"} AS id,
+      `SELECT ${distinctSql}${idCol ? "c." + ident(idCol) + "::text" : "NULL"} AS id,
               LOWER(TRIM(c.${ident(emailCol)}::text)) AS email,
               ${customerIdSql} AS nte_customer_id
        FROM public.nte_contacts c${joinSql}
        WHERE LOWER(TRIM(c.${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
-         AND TRIM(c.${ident(tenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])${bookClause}
+         AND TRIM(c.${ident(tenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])${bookClause}${orderSql}
        LIMIT 200`,
       params
     );

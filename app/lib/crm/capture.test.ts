@@ -186,6 +186,7 @@ function lookupSchemaRows(): Record<string, unknown>[] {
 function simulateLookup(text: string, params: unknown[]): Record<string, unknown>[] {
   const emails: string[] = [];
   let tenantTags: string[] = [];
+  let bookNums: string[] = [];
   for (let i = 0; i < params.length; i++) {
     if (Array.isArray(params[i])) {
       tenantTags = (params[i] as unknown[]).map(function (tag) {
@@ -199,6 +200,20 @@ function simulateLookup(text: string, params: unknown[]): Record<string, unknown
   const hasJoin = /LEFT JOIN public\.nte_customer/i.test(text);
   const hasCustNumOr = /TRIM\(cust\.cust_num::text\)/i.test(text);
   const hasBook = /string_to_array/i.test(text);
+  const onePerContact = /DISTINCT ON\s*\(\s*c\.id\s*\)/i.test(text);
+  const preferIdMatch = /CASE WHEN\s+TRIM\(cust\.id::text\)\s*=/i.test(text);
+  const projectCustId = /cust\.id::text AS nte_customer_id/i.test(text);
+  if (hasBook) {
+    for (let i = params.length - 1; i >= 0; i--) {
+      if (Array.isArray(params[i])) continue;
+      const raw = String(params[i] == null ? "" : params[i]);
+      if (raw.indexOf("@") >= 0) continue;
+      bookNums = raw.split("\u001f").map(function (part) {
+        return String(part || "").trim().toLowerCase();
+      }).filter(Boolean);
+      break;
+    }
+  }
   const out: Record<string, unknown>[] = [];
   for (let i = 0; i < contactFixtures.length; i++) {
     const contact = contactFixtures[i];
@@ -206,27 +221,55 @@ function simulateLookup(text: string, params: unknown[]): Record<string, unknown
     if (emails.indexOf(email) < 0) continue;
     const contactTenant = String(contact.tenant_id || LOOKUP_TENANT_ID).trim().toLowerCase();
     if (tenantTags.length && tenantTags.indexOf(contactTenant) < 0) continue;
-    let matched: CustomerFixture | null = null;
+    const key = String(contact.nte_customer_id || "").trim();
+    const candidates: { cust: CustomerFixture; idHit: boolean }[] = [];
     if (hasJoin) {
-      const key = String(contact.nte_customer_id || "").trim();
       for (let j = 0; j < customerFixtures.length; j++) {
         const cust = customerFixtures[j];
         const custTenant = String(cust.tenant_id || "").trim().toLowerCase();
         if (tenantTags.length && tenantTags.indexOf(custTenant) < 0) continue;
         const idHit = String(cust.id || "").trim() === key;
         const numHit = hasCustNumOr && String(cust.cust_num || "").trim() === key;
-        if (idHit || numHit) {
-          matched = cust;
-          break;
+        if (!(idHit || numHit)) continue;
+        if (hasBook) {
+          const num = String(cust.cust_num || "").trim().toLowerCase();
+          if (bookNums.indexOf(num) < 0) continue;
         }
+        candidates.push({ cust: cust, idHit: idHit });
       }
     }
-    if (hasBook && !matched) continue;
-    out.push({
-      id: contact.id,
-      email: contact.email,
-      nte_customer_id: hasJoin && matched ? contact.nte_customer_id : null,
-    });
+    if (hasBook && !candidates.length) continue;
+    function linkFor(cust: CustomerFixture): string {
+      return projectCustId ? String(cust.id || "") : contact.nte_customer_id;
+    }
+    if (hasJoin && candidates.length) {
+      if (onePerContact) {
+        if (preferIdMatch) {
+          candidates.sort(function (a, b) {
+            return Number(b.idHit) - Number(a.idHit);
+          });
+        }
+        out.push({
+          id: contact.id,
+          email: contact.email,
+          nte_customer_id: linkFor(candidates[0].cust),
+        });
+      } else {
+        for (let k = 0; k < candidates.length; k++) {
+          out.push({
+            id: contact.id,
+            email: contact.email,
+            nte_customer_id: linkFor(candidates[k].cust),
+          });
+        }
+      }
+    } else {
+      out.push({
+        id: contact.id,
+        email: contact.email,
+        nte_customer_id: null,
+      });
+    }
   }
   return out;
 }
@@ -284,11 +327,11 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   assert.match(lookup, /TRIM\(c\.\$\{ident\(tenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /TRIM\(cust\.\$\{ident\(custTenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /console\.warn\("\[crm-capture\] contacts tenant column missing; contact email lookup fail-closed"\)/);
-  assert.match(
-    lookup,
-    /CASE WHEN cust\.\$\{ident\(custIdCol\)\} IS NOT NULL THEN c\.\$\{ident\(customerCol\)\}::text END/
-  );
+  assert.match(lookup, /cust\.\$\{ident\(custIdCol\)\}::text/);
+  assert.match(lookup, /DISTINCT ON \(c\.\$\{ident\(idCol\)\}\)/);
+  assert.match(lookup, /ORDER BY c\.\$\{ident\(idCol\)\}, CASE WHEN \$\{idEq\} THEN 0 ELSE 1 END/);
   assert.match(lookup, /OR TRIM\(cust\." \+ ident\(custInformCol\) \+ "::text\) = " \+ contactKey/);
+  assert.doesNotMatch(lookup, /CASE WHEN cust\.\$\{ident\(custIdCol\)\} IS NOT NULL THEN c\.\$\{ident\(customerCol\)\}::text END/);
   assert.doesNotMatch(lookup, /customerCol \? "c\." \+ ident\(customerCol\) \+ "::text" : "NULL"/);
   assert.doesNotMatch(lookup, /crmTenantMatchers/);
   assert.doesNotMatch(lookup, /CRM_YB_/);
@@ -310,9 +353,11 @@ test("lookupContactsByEmails mock SQL binds ANY(tenantTags) and throws before SQ
   assert.ok(select, "scoped lookup must issue a contacts SELECT");
   assert.match(select.text, /TRIM\(c\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
-  assert.match(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END AS nte_customer_id/);
+  assert.match(select.text, /DISTINCT ON \(c\.id\)/);
+  assert.match(select.text, /cust\.id::text AS nte_customer_id/);
   assert.match(select.text, /OR TRIM\(cust\.cust_num::text\) = TRIM\(c\.nte_customer_id::text\)/);
-  assert.doesNotMatch(select.text, /cust\.id::text AS nte_customer_id/);
+  assert.match(select.text, /ORDER BY c\.id, CASE WHEN TRIM\(cust\.id::text\) = TRIM\(c\.nte_customer_id::text\) THEN 0 ELSE 1 END/);
+  assert.doesNotMatch(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END/);
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   const boundTags = select.params.filter(function (value) {
     return Array.isArray(value);
@@ -367,7 +412,8 @@ test("lookupContactsByEmails respects rep book scope and does not widen", async 
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
   assert.match(select.text, /string_to_array\(\$\d+::text, chr\(31\)\)/);
-  assert.match(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END AS nte_customer_id/);
+  assert.match(select.text, /cust\.id::text AS nte_customer_id/);
+  assert.match(select.text, /DISTINCT ON \(c\.id\)/);
   assert.equal(select.params.indexOf("1001") >= 0, true);
 });
 
@@ -379,7 +425,7 @@ test("lookupContactsByEmails gives no link when the customer join misses under s
   assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "" }]);
   const select = lookupSelectCall();
   assert.ok(select);
-  assert.match(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END AS nte_customer_id/);
+  assert.match(select.text, /cust\.id::text AS nte_customer_id/);
   assert.doesNotMatch(select.text, /string_to_array/);
 });
 
@@ -433,11 +479,19 @@ test("lookupContactsByEmails links a same-tenant contact keyed by cust_num", asy
   contactFixtures = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "1001", tenant_id: LOOKUP_TENANT_ID }];
   customerFixtures = [{ id: "uuid-a", cust_num: "1001", tenant_id: LOOKUP_TENANT_ID }];
   const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID);
-  assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "1001" }]);
-  const select = lookupSelectCall();
-  assert.ok(select);
-  assert.match(select.text, /OR TRIM\(cust\.cust_num::text\) = TRIM\(c\.nte_customer_id::text\)/);
-  assert.match(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END AS nte_customer_id/);
+  assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "uuid-a" }]);
+});
+
+test("lookupContactsByEmails keeps one row and prefers the id match when two customers hit", async function () {
+  const { lookupContactsByEmails } = await loadLookup();
+  resetLookupSql();
+  contactFixtures = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "uuid-x", tenant_id: LOOKUP_TENANT_ID }];
+  customerFixtures = [
+    { id: "uuid-y", cust_num: "uuid-x", tenant_id: LOOKUP_TENANT_ID },
+    { id: "uuid-x", cust_num: "1001", tenant_id: LOOKUP_TENANT_ID },
+  ];
+  const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID);
+  assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "uuid-x" }]);
 });
 
 test("lookupContactsByEmails drops the contact when the customer join misses under a book", async function () {
@@ -454,7 +508,7 @@ test("lookupContactsByEmails drops the contact when the customer join misses und
   assert.ok(select);
   assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
   assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
-  assert.match(select.text, /CASE WHEN cust\.id IS NOT NULL THEN c\.nte_customer_id::text END AS nte_customer_id/);
+  assert.match(select.text, /cust\.id::text AS nte_customer_id/);
 });
 
 test("lookupContactsByEmails warns and fail-closes when the tenant column is missing", async function () {
