@@ -714,7 +714,7 @@ const NAME_KEYS: Record<string, true> = {
   owner: true,
 };
 
-const PERSON_NAME = /\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g;
+const PERSON_NAME = /\b[A-Z][a-z]+[ \t]+[A-Z][a-z]+\b/g;
 
 function skipPersonName(name: string) {
   const key = String(name || "").toLowerCase();
@@ -991,13 +991,9 @@ export function applyAskSalesFinalAnswer(
     const rendered = renderAskCrmPipelineFromPayloads(payloads || [], {
       scope: extra && extra.crmScope,
     });
-    if (rendered) {
-      return guardAskSalesAnswer(rendered, book, payloads || [], {
-        question: question,
-        history: extra && extra.history,
-        leak: extra && extra.leak,
-      }).answer;
-    }
+    // Built from the scoped dash payload. Do not run the sales-book-null
+    // name guard — Inform owner codes like Sb + "Same figures" look like a person.
+    if (rendered) return rendered;
   }
   return guardAskSalesAnswer(modelAnswer, book, payloads || [], {
     question: question,

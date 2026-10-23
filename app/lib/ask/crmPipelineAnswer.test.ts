@@ -343,6 +343,28 @@ test("server dash scope filter keeps full-book totals when the out-of-scope deal
   assert.doesNotMatch(answer, /999,999/);
 });
 
+test("Inform owner codes do not trip the sales name guard on a live pipeline answer", function () {
+  const now = new Date("2026-10-23T16:00:00.000Z");
+  const opps = dashboardBookOpps();
+  opps[opps.length - 1] = opp({
+    id: "d5",
+    name: "Epsilon Follow-up",
+    stage: "Lead",
+    amount: 8500,
+    owner: "Sb",
+    nteCustomerId: "1005",
+  });
+  const compact = compactOpenOppsDashForAsk(buildOpenOpportunitiesDash(opps, now));
+  const rendered = renderAskCrmPipelineFromPayloads([compact]);
+  assert.ok(rendered);
+  assert.match(rendered, / · Sb/);
+  assert.match(rendered, /Same figures as Manager Dashboard/);
+  const answer = applyAskSalesFinalAnswer("What is my open pipeline?", "", null, [compact]);
+  assert.match(answer, /\$246,400/);
+  assert.match(answer, /\$163,230/);
+  assert.doesNotMatch(answer, /I do not have a complete answer/);
+});
+
 test("salesperson scope drops deals with no owner or customer instead of leaking them", function () {
   const now = new Date("2026-10-23T16:00:00.000Z");
   const orphan = opp({
