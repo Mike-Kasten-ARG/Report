@@ -36,11 +36,19 @@ check("schema cadence + ny tz", /cadence text NOT NULL DEFAULT 'weekdays'/.test(
 check("schema owner email + extras", /owner_email text NOT NULL/.test(schemaSql) && /extra_recipients jsonb/.test(schemaSql));
 check("schema send log", /ask_mike_schedule_send_log/.test(schemaSql));
 check("probe before ddl", /SELECT 1 FROM public.ask_mike_schedules LIMIT 0/.test(store));
-check("store list scoped", /tenant_id = \$\{tenantId\}::uuid/.test(store) && /user_id = \$\{owner\}/.test(store));
+check(
+  "store list scoped",
+  (/tenant_id = \$\{tenantIds\[0\]\}::uuid/.test(store) || /tenant_id = \$\{tenantId\}::uuid/.test(store)) &&
+    /user_id = \$\{owner\}/.test(store)
+);
+check("store list combined memberships", /tenant_id = ANY\(\$\{tenantIds\}::uuid\[\]\)/.test(store));
 check("store join saved prompt", /INNER JOIN public.ask_mike_saved_prompts/.test(store));
 check("cadence daily|weekdays", /"daily"/.test(types) && /"weekdays"/.test(types));
 check("due uses NY clock", /America\/New_York/.test(types) && /isAskScheduleDue/.test(normalize));
-check("list API ask-mike gate", /requireApiSessionTab\(ASK_MIKE_TAB_ID\)/.test(listApi) && /createAskSchedule/.test(listApi));
+check(
+  "list API ask-mike gate",
+  /requireAskSavedSession\(request\)/.test(listApi) && /createAskSchedule/.test(listApi)
+);
 check("item API pause edit delete", /enabled/.test(itemApi) && /DELETE/.test(itemApi) && /updateAskSchedule/.test(itemApi));
 check("test send", /sendTestAskScheduleMail/.test(testApi));
 check("cron auth + runner", /CRON_SECRET/.test(cron) && /runScheduledAskMail/.test(cron));
