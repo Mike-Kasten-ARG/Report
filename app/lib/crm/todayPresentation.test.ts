@@ -126,8 +126,9 @@ test("Today UI cards show salesperson fields and one-tap actions", function () {
   assert.match(actions, /Open/);
 
   assert.match(reschedule, /data-crm-slot="today-reschedule"/);
-  assert.match(reschedule, /patchOpportunityNextAction/);
-  assert.match(reschedule, /logFieldActivity/);
+  assert.match(reschedule, /persistFieldSalesWrite/);
+  assert.match(reschedule, /kind: "reschedule"/);
+  assert.match(card, /CrmTodayCompleteSlot/);
   assert.doesNotMatch(reschedule, /commission/i);
 
   assert.match(field, /CrmTodaySalespersonCard/);

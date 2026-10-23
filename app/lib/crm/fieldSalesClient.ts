@@ -3,7 +3,7 @@
  * Writes reuse logFieldActivity / patchOpportunityNextAction. No second store.
  */
 
-import { logFieldActivity, patchOpportunityNextAction } from "./fieldPathClient";
+import { completeFieldFollowUp, logFieldActivity, patchOpportunityNextAction } from "./fieldPathClient";
 import {
   CRM_FIELD_SALES_QUEUE_KEY,
   dequeueFieldSalesWrite,
@@ -64,6 +64,7 @@ export async function persistFieldSalesWrite(
     accountName: write.accountName,
     opportunityId: write.opportunityId,
     opportunityName: write.opportunityName,
+    activityId: write.activityId,
     type: write.type,
     body: write.body,
     subject: write.subject,
@@ -74,6 +75,27 @@ export async function persistFieldSalesWrite(
     const next = enqueueFieldSalesWrite(readFieldSalesQueue(), row);
     writeFieldSalesQueue(next);
     return { queued: true, error: "", id: row.id };
+  }
+
+  if (row.kind === "complete" || row.kind === "reschedule") {
+    const completed = await completeFieldFollowUp(
+      {
+        activityId: row.activityId,
+        opportunityId: row.opportunityId,
+        accountId: row.accountId,
+        note: row.body,
+        mode: row.kind,
+        followUpAt: row.followUpAt,
+        nextAction: row.nextAction,
+      },
+      opts && opts.fetcher
+    );
+    if (completed.ok) return { queued: false, error: "", id: row.id };
+    if (completed.status >= 500 || completed.status === 0) {
+      writeFieldSalesQueue(enqueueFieldSalesWrite(readFieldSalesQueue(), row));
+      return { queued: true, error: "", id: row.id };
+    }
+    return { queued: false, error: completed.error || "Failed to save", id: row.id };
   }
 
   const logged = await logFieldActivity(

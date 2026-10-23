@@ -16,6 +16,7 @@ import {
   crmTodayFollowUpsApi,
   parseCrmFieldActivityType,
   crmOpportunityActivitiesApi,
+  crmFollowUpsCompleteApi,
   crmOpportunityNextActionApi,
   fieldActivityFromNote,
   fieldEmptyCopy,
@@ -101,6 +102,7 @@ test("Coder 4 field path URLs stay on the planned activity / follow-up shapes", 
   assert.equal(crmTodayFollowUpsApi("2026-09-18"), "/api/crm/today?date=2026-09-18");
   assert.equal(crmFollowUpsApi("2026-09-18"), "/api/crm/sales/follow-ups?date=2026-09-18");
   assert.equal(crmOpportunityNextActionApi("opp-9"), "/api/crm/opportunities/opp-9/next-action");
+  assert.equal(crmFollowUpsCompleteApi(), "/api/crm/follow-ups/complete");
   assert.equal(crmFieldHref({ date: "2026-09-18", log: true, accountId: "A1" }), "/crm/today?date=2026-09-18&log=1&account=A1");
   assert.equal(CRM_TODAY_HREF, "/crm/today");
   assert.equal(parseCrmFieldActivityType("meeting"), "note");

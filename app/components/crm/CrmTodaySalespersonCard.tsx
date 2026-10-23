@@ -3,6 +3,7 @@
 import PrepThisMeetingButton from "./PrepThisMeetingButton";
 import CrmFieldQuickActions from "./CrmFieldQuickActions";
 import CrmTodayStageSlot from "./CrmTodayStageSlot";
+import CrmTodayCompleteSlot from "./CrmTodayCompleteSlot";
 import CrmVisitOutcomeSlot from "./CrmVisitOutcomeSlot";
 import CrmVoiceNoteSlot from "./CrmVoiceNoteSlot";
 import type { CrmFieldActivityType, CrmFieldFollowUp } from "../../lib/crm/fieldPath";
@@ -58,6 +59,7 @@ export default function CrmTodaySalespersonCard({
       data-follow-up-id={row.id}
       data-account-id={row.accountId || ""}
       data-opportunity-id={row.opportunityId || ""}
+      data-activity-id={row.activityId || ""}
       data-contact-id={row.contactId || ""}
     >
       <div className="flex items-start justify-between gap-3">
@@ -96,6 +98,7 @@ export default function CrmTodaySalespersonCard({
           accountName={labels.customer || row.accountName}
           opportunityId={row.opportunityId}
           opportunityName={labels.opportunity || row.opportunityName}
+          activityId={row.activityId}
           nextAction={labels.reason || row.nextAction}
           followUpAt={row.followUpAt || date}
           logType={type}
@@ -125,8 +128,18 @@ export default function CrmTodaySalespersonCard({
                 accountName={labels.customer || row.accountName}
                 opportunityId={row.opportunityId}
                 opportunityName={labels.opportunity || row.opportunityName}
+                activityId={row.activityId}
                 nextAction={labels.reason || row.nextAction}
                 onLogged={onChanged}
+              />
+              <CrmTodayCompleteSlot
+                accountId={row.accountId}
+                accountName={labels.customer || row.accountName}
+                opportunityId={row.opportunityId}
+                opportunityName={labels.opportunity || row.opportunityName}
+                activityId={row.activityId}
+                nextAction={labels.reason || row.nextAction}
+                onChanged={onChanged}
               />
             </>
           }
