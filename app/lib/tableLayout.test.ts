@@ -174,18 +174,44 @@ test("backorder drill table opts into wide layout with no truncate or ellipsis",
   assert.match(tableFixedCellClass("name"), /truncate/);
 });
 
-test("headers-level orders drill with bo=1 stays table-fixed", function () {
-  assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "headers" }), false);
+test("headers-level backorder drill opts into wide layout with no truncate", function () {
+  const headerKeys = ["orderNum", "ordDate", "custNum", "customer", "salesman", "branch", "warehouse", "status"];
+  assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "headers" }), true);
+  assert.equal(isBackorderWideTable({ dash: "orders", bo: "true", grain: "headers" }), true);
+  assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "headers", metric: "openOrders" }), true);
+  assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "headers", metric: "lines" }), true);
   assert.equal(isBackorderWideTable({ dash: "orders", bo: "1" }), false);
   assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", metric: "openOrders" }), false);
-  assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "headers", metric: "lines" }), false);
   assert.equal(isBackorderWideTable({ dash: "orders", bo: "1", grain: "lines" }), true);
 
+  assert.deepEqual(backorderStickyKeys(headerKeys), ["orderNum", "customer"]);
+  assert.deepEqual(backorderStickyKeys(["orderNum", "ordDate", "status"]), ["orderNum"]);
+  assert.ok(tableColumnMinWidthPx("orderNum", "Order #") >= 112);
+  assert.ok(tableColumnMinWidthPx("customer", "Customer") >= 176);
+  assert.ok(tableColumnFitWidthPx("customer", "Customer", ["ACME INDUSTRIAL SUPPLY CO"]) >= measureTableTextPx("ACME INDUSTRIAL SUPPLY CO"));
+  assert.ok(tableColumnFitWidthPx("orderNum", "Order #", ["12345678"]) >= measureTableTextPx("Order # ↑"));
+  assert.equal(tableScrollCellClass("name").indexOf("truncate"), -1);
+  assert.equal(tableScrollCellClass("text").indexOf("ellipsis"), -1);
+  assert.equal(tableScrollCellClass("name").indexOf("overflow-hidden"), -1);
+  assert.match(tableScrollCellClass("name"), /overflow-visible/);
+  assert.match(tableFixedCellClass("name"), /truncate/);
+
   const raw = read("app/components/RawDataPage.tsx");
+  const table = read("app/components/DataTable.tsx");
   const drill = read("app/lib/loadOpenOrderDrilldown.ts");
   assert.equal(raw.indexOf('searchParams.get("bo")'), -1);
   assert.match(raw, /grain: data\?\.grain/);
   assert.match(raw, /bo: data\?\.bo/);
+  assert.match(raw, /isBackorderWideTable/);
+  assert.match(raw, /backorderStickyKeys/);
+  assert.match(raw, /scrollLayout=\{scrollLayout\}/);
+  assert.match(raw, /data\?\.dash === ["']inventory["'] \|\| isBackorderWideTable/);
+  assert.match(table, /tableScrollCellClass/);
+  assert.match(table, /tableStickyEdgeStyle/);
+  assert.match(table, /tableStickyFillClass/);
+  assert.match(table, /table-wide/);
+  assert.equal(tableStickyFillClass(true, true, false), "dt-sticky-fill");
+  assert.deepEqual(tableStickyEdgeStyle(true, true), { boxShadow: TABLE_STICKY_EDGE_SHADOW });
   const headersReturn = drill.indexOf('subtitle: filters.length ? filters.join(" · ") : "Open order headers"');
   assert.ok(headersReturn >= 0);
   const headersSlice = drill.slice(headersReturn, headersReturn + 400);
@@ -194,4 +220,41 @@ test("headers-level orders drill with bo=1 stays table-fixed", function () {
   const linesReturn = drill.indexOf('boMode ? "Live backorder line items" : "Open order line items"');
   assert.ok(linesReturn >= 0);
   assert.match(drill.slice(linesReturn, linesReturn + 250), /bo: backorderLines/);
+});
+
+test("headers-level backorder subtitle says Backorder orders; line-level keeps Backorder lines", function () {
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  assert.match(
+    drill,
+    /dash === ["']orders["'] && grain === ["']headers["'] \? ["']Backorder orders["'] : ["']Backorder lines["']/
+  );
+  assert.match(drill, /filters\.push\([\s\S]*Backorder orders[\s\S]*Backorder lines/);
+  assert.equal((drill.match(/"Backorder lines"/g) || []).length >= 2, true);
+  assert.match(drill, /boMode[\s\S]{0,80}\? "Backorder lines"/);
+  assert.match(drill, /: "Open order lines"/);
+  assert.match(drill, /: "Live backorder line items"/);
+  const filterPush = drill.slice(drill.indexOf("if (backorderLines)"), drill.indexOf("if (dash === \"orders\")"));
+  assert.match(filterPush, /Backorder orders/);
+  assert.match(filterPush, /Backorder lines/);
+  assert.doesNotMatch(filterPush, /filters\.push\(["']Backorder lines["']\)/);
+});
+
+test("non-backorder drills stay table-fixed and keep their subtitles", function () {
+  assert.equal(isBackorderWideTable({ dash: "orders", grain: "headers" }), false);
+  assert.equal(isBackorderWideTable({ dash: "orders", grain: "lines" }), false);
+  assert.equal(isBackorderWideTable({ dash: "quotes", bo: "1", grain: "headers" }), false);
+  assert.equal(isBackorderWideTable({ dash: "quotes", bo: "1", grain: "lines" }), false);
+  assert.equal(isBackorderWideTable({ dash: "inventory", bo: "1", grain: "headers" }), false);
+  assert.equal(isBackorderWideTable({ dash: "orders", bo: "" }), false);
+  assert.equal(isBackorderWideTable({ dash: "orders" }), false);
+  assert.equal(isBackorderWideTable(null), false);
+
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const raw = read("app/components/RawDataPage.tsx");
+  assert.match(drill, /subtitle: filters\.length \? filters\.join\(" · "\) : "Open order headers"/);
+  assert.match(drill, /subtitle: filters\.length \? filters\.join\(" · "\) : "Quote headers"/);
+  assert.match(drill, /subtitle: filters\.length \? filters\.join\(" · "\) : "Quote line items"/);
+  assert.match(drill, /: "Open order line items"/);
+  assert.equal(raw.indexOf('searchParams.get("bo")'), -1);
+  assert.match(raw, /data\?\.dash === ["']inventory["'] \|\| isBackorderWideTable/);
 });

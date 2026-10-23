@@ -103,16 +103,17 @@ export function inventoryStickyKeys(columnKeys: string[]): string[] {
   return sticky;
 }
 
-/** Backorder drill/detail: keep Order # and Product visible while scrolling. */
+/** Backorder drill/detail: keep Order # plus Product (lines) or Customer (headers) while scrolling. */
 export function backorderStickyKeys(columnKeys: string[]): string[] {
   const keys = columnKeys || [];
   const sticky: string[] = [];
   if (keys.indexOf("orderNum") >= 0) sticky.push("orderNum");
   if (keys.indexOf("prod") >= 0) sticky.push("prod");
+  else if (keys.indexOf("orderNum") >= 0 && keys.indexOf("customer") >= 0) sticky.push("customer");
   return sticky;
 }
 
-/** Line-level backorder grain (`dash=orders`, `bo=1`, `grain=lines`). Headers stay table-fixed. */
+/** Backorder drill (`dash=orders`, `bo=1`) at line or header grain. */
 export function isBackorderWideTable(
   data: { dash?: unknown; bo?: unknown; grain?: unknown; metric?: unknown } | null | undefined
 ): boolean {
@@ -121,8 +122,7 @@ export function isBackorderWideTable(
   const bo = String(data.bo == null ? "" : data.bo).toLowerCase().trim();
   if (bo !== "1" && bo !== "true") return false;
   const grain = String(data.grain == null ? "" : data.grain).toLowerCase().trim();
-  if (grain === "headers") return false;
-  if (grain === "lines") return true;
+  if (grain === "headers" || grain === "lines") return true;
   return String(data.metric == null ? "" : data.metric).toLowerCase().trim() === "lines";
 }
 
