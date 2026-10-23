@@ -106,6 +106,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         key: col.key,
         label: col.label,
         uomKey: col.uomKey,
+        hintKey: col.hintKey,
         format: (v: any, row?: Record<string, unknown>) =>
           formatCell(col.format, v, col.uomKey && row && !row.__total ? row[col.uomKey] : ""),
         total: col.total,

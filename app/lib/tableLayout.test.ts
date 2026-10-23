@@ -34,8 +34,16 @@ test("inventory raw table opts into horizontal scroll instead of table-fixed squ
   assert.match(raw, /inventoryStickyKeys/);
   assert.match(raw, /scrollLayout=\{scrollLayout\}/);
   assert.match(raw, /formatWithUnit/);
+  assert.match(raw, /hintKey: col.hintKey/);
   assert.match(drill, /uomKey: "pricingUom"/);
   assert.match(drill, /uomKey: "stockUom"/);
+  assert.match(drill, /hintKey: "costBasis"/);
+  assert.match(drill, /key: "value", label: "Stock value", format: "money", hintKey: "costBasis"/);
+  assert.equal(drill.indexOf('key: "value", label: "Stock value", format: "money", uomKey:'), -1);
+  assert.match(table, /hintKey/);
+  assert.match(table, /ml-1 text-\[10px\] font-normal text-m-text-muted/);
+  const exportSrc = read("app/lib/export/tableExport.ts");
+  assert.equal(exportSrc.indexOf("formatWithUnit"), -1);
   assert.match(drill, /loadInventoryUomMap/);
   assert.match(drill, /resolveDemoInventoryQuery/);
   assert.match(drill, /displayFilterLabel/);

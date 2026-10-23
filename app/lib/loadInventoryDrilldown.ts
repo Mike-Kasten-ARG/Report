@@ -7,7 +7,7 @@ import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
-import { loadInventoryUomMap, uomForProduct, type InventoryUom } from "./inventoryUom";
+import { inventoryCostBasisNote, loadInventoryUomMap, uomForProduct, type InventoryUom } from "./inventoryUom";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -115,7 +115,11 @@ function withUom<T extends { prod: string }>(
   numbers?: { oh?: number; value?: number; unitCost?: number }
 ) {
   const uom = uomForProduct(uoms, row.prod, numbers);
-  return Object.assign({}, row, { stockUom: uom.stockUom, pricingUom: uom.pricingUom });
+  return Object.assign({}, row, {
+    stockUom: uom.stockUom,
+    pricingUom: uom.pricingUom,
+    costBasis: inventoryCostBasisNote(uom.pricingUom, uom.stockUom),
+  });
 }
 
 function productView(row: RollupRow, pricedUnitCost?: number) {
@@ -197,7 +201,7 @@ function cellView(cell: {
   };
 }
 
-type DrillColumn = { key: string; label: string; format?: string; uomKey?: string; total?: boolean };
+type DrillColumn = { key: string; label: string; format?: string; uomKey?: string; hintKey?: string; total?: boolean };
 
 const DEMAND_COLUMNS: DrillColumn[] = [
   { key: "demandType", label: "Demand type" },
@@ -216,7 +220,7 @@ const CELL_COLUMNS: DrillColumn[] = [
   { key: "vendor", label: "Primary vendor" },
   ...DEMAND_COLUMNS,
   { key: "oh", label: "On hand", format: "number", uomKey: "stockUom" },
-  { key: "value", label: "Stock value", format: "money", uomKey: "pricingUom" },
+  { key: "value", label: "Stock value", format: "money", hintKey: "costBasis" },
   { key: "unitCost", label: "Unit cost", format: "money", uomKey: "pricingUom", total: false },
   { key: "onPo", label: "On PO", format: "number" },
   { key: "inbound", label: "Inbound transfer", format: "number" },
@@ -234,7 +238,7 @@ const PRODUCT_COLUMNS: DrillColumn[] = [
   { key: "productLine", label: "Product line" },
   ...DEMAND_COLUMNS,
   { key: "oh", label: "On hand", format: "number", uomKey: "stockUom" },
-  { key: "value", label: "Stock value", format: "money", uomKey: "pricingUom" },
+  { key: "value", label: "Stock value", format: "money", hintKey: "costBasis" },
   { key: "unitCost", label: "Unit cost", format: "money", uomKey: "pricingUom", total: false },
   { key: "onPo", label: "On PO", format: "number" },
   { key: "inbound", label: "Inbound transfer", format: "number" },

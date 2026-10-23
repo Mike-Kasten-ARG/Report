@@ -33,6 +33,7 @@ interface Column {
   total?: boolean;
   className?: string;
   uomKey?: string;
+  hintKey?: string;
 }
 
 interface DataTableProps {
@@ -491,10 +492,12 @@ export default function DataTable({
                   {visibleCols.map(function (col) {
                     const role = columnRole(col);
                     const text = cellText(col, row);
+                    const hint = col.hintKey ? String(row[col.hintKey] || "").trim() : "";
                     const layout = cellLayout(col, role, "text-white/90" + (col.className ? " " + col.className : ""));
                     return (
                       <td key={col.key} className={layout.className} style={layout.style} title={role === "name" || wide ? text : undefined}>
                         {text}
+                        {hint ? <span className="ml-1 text-[10px] font-normal text-m-text-muted">{hint}</span> : null}
                       </td>
                     );
                   })}
@@ -510,7 +513,7 @@ export default function DataTable({
                   const sum = canTotal ? sumColumn(filtered, col.key) : null;
                   const role = columnRole(col);
                   const layout = cellLayout(col, role, "text-xs text-m-text-muted font-medium");
-                  const footerRow = Object.assign({}, filtered[0] || {}, { [col.key]: sum, pricingUom: "", stockUom: "" });
+                  const footerRow = Object.assign({}, filtered[0] || {}, { [col.key]: sum, pricingUom: "", stockUom: "", costBasis: "" });
                   return (
                     <td key={col.key} className={layout.className} style={layout.style}>
                       {idx === 0 && !canTotal

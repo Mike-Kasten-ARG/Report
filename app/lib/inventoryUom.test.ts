@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { formatMoney, formatWithUnit } from "./format/display";
+import { buildCsvText } from "./export/tableExport";
 import {
   applyUomRows,
   inferPricingUom,
+  inventoryCostBasisNote,
   normalizeUom,
   pricingUnitFactor,
   resolveInventoryUom,
@@ -27,7 +29,10 @@ test("BX122 inventory identity is a per-1,000 (M) cost against EA quantity", fun
   assert.equal(inferPricingUom(BX122.oh, BX122.stockValue, BX122.unitCost), "M");
   assert.equal(formatWithUnit(formatMoney(BX122.unitCost), "M"), "$595.35 / M");
   assert.equal(formatWithUnit("97,250", "EA"), "97,250 / EA");
-  assert.equal(formatWithUnit(formatMoney(BX122.stockValue), "M"), "$57,897.99 / M");
+  assert.equal(formatMoney(BX122.stockValue), "$57,897.99");
+  assert.equal(inventoryCostBasisNote("M", "EA"), "cost per M");
+  assert.equal(inventoryCostBasisNote("EA", "EA"), "");
+  assert.equal(inventoryCostBasisNote("RL", "EA"), "cost per RL");
 });
 
 test("normalize and resolve prefer Inform PRICE.PER.UOM over inferred EA", function () {
@@ -50,6 +55,23 @@ test("later SO rows fill missing pricing UOM without wiping a quote M", function
   applyUomRows(map, [{ prod: "BX122", stockUom: "EA", pricingUom: "M" }]);
   applyUomRows(map, [{ prod: "BX122", stockUom: "EA", pricingUom: "" }]);
   assert.deepEqual(uomForProduct(map, "BX122", BX122), { stockUom: "EA", pricingUom: "M" });
+});
+
+test("stock-value CSV stays numeric and does not append a pricing unit", function () {
+  const csv = buildCsvText({
+    columns: [
+      { key: "oh", label: "On hand", format: "number", uomKey: "stockUom" },
+      { key: "value", label: "Stock value", format: "money", uomKey: "pricingUom" },
+      { key: "unitCost", label: "Unit cost", format: "money", uomKey: "pricingUom" },
+    ],
+    rows: [{ oh: BX122.oh, value: BX122.stockValue, unitCost: BX122.unitCost, stockUom: "EA", pricingUom: "M" }],
+  });
+  assert.match(csv, /97250/);
+  assert.match(csv, /57897\.9931/);
+  assert.match(csv, /595\.3521/);
+  assert.equal(csv.indexOf(" / M"), -1);
+  assert.equal(csv.indexOf(" / EA"), -1);
+  assert.equal(csv.indexOf("cost per"), -1);
 });
 
 test("inventory UOM SQL is read-only NTE with tenant equality and no product-master join", function () {

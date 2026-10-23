@@ -97,6 +97,14 @@ export function formatInventoryMeasure(text: unknown, unit: unknown): string {
   return formatWithUnit(text, unit);
 }
 
+/** Subtle note for a dollar total when unit cost is not per stock UOM. */
+export function inventoryCostBasisNote(pricingUom: unknown, stockUom: unknown): string {
+  const price = normalizeUom(pricingUom);
+  const stock = normalizeUom(stockUom);
+  if (!price || !stock || price === stock) return "";
+  return "cost per " + price;
+}
+
 export async function loadInventoryUomMap(companyTag?: string | null): Promise<Record<string, InventoryUom>> {
   const sql = getSql();
   const tag = companyTag == null ? null : String(companyTag);
