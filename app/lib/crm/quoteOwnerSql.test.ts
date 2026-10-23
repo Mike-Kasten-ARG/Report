@@ -83,7 +83,8 @@ test("list and summary SQL share warehouseOwnerWhere before the list LIMIT", fun
   assert.ok(listOwner >= 0 && listLimit > listOwner, "owner WHERE is applied before LIMIT");
   assert.match(api, /assignedNums/);
   assert.match(api, /owner:\s*owner/);
-  assert.doesNotMatch(dash, /assignedNums:\s*narrowed/);
+  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(dash, /owner:\s*owner/);
   assert.doesNotMatch(truth + api, /ALTER TABLE/i);
 });
 

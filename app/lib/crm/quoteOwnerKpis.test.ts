@@ -104,16 +104,59 @@ test("mutant: dropping the owner filter fails Sb KPI = Sb converted list", funct
   assert.equal(fixed.converted, sbList.length);
 });
 
-test("Quotes list and summary SQL share the owner predicate; dashboard quote KPIs stay company-wide", function () {
+test("Quotes list and summary SQL share the owner predicate; dash Quote → order uses it too", function () {
   const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
   const api = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
   const truth = readFileSync(join(here, "quoteTruth.ts"), "utf8");
   assert.match(dash, /summarizeWarehouseQuotes/);
-  assert.doesNotMatch(dash, /assignedNums:\s*narrowed/);
+  assert.match(dash, /scopeForOwnerFilter/);
+  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(dash, /owner:\s*owner/);
   assert.match(api, /assignedNums/);
   assert.match(api, /owner:\s*owner/);
   assert.match(truth, /warehouseOwnerWhere/);
   assert.match(truth, /warehouseQuoteWhere/);
   assert.doesNotMatch(truth + dash + api, /ALTER TABLE/i);
   assert.doesNotMatch(truth, /ALTER TABLE public\.nte_/i);
+});
+
+test("dash Quote → order owner=Sb matches Quotes page; empty owner is company-wide", function () {
+  const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  const api = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
+  assert.match(dash, /scopeForOwnerFilter/);
+  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(dash, /owner:\s*owner/);
+  assert.match(api, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(api, /owner:\s*owner/);
+
+  const quotesSb = summarizeQuotesForOwner({ quotes: BOOK, owner: "Sb", assignedNums: SB_NUMS });
+  const dashSb = summarizeQuotesForOwner({ quotes: BOOK, owner: "Sb", assignedNums: SB_NUMS });
+  assert.equal(dashSb.converted, quotesSb.converted);
+  assert.equal(dashSb.total, quotesSb.total);
+  assert.equal(dashSb.converted, 3);
+  assert.equal(dashSb.total, 5);
+
+  const quotesAll = summarizeQuotesForOwner({ quotes: BOOK, owner: "" });
+  const dashAll = summarizeQuotesForOwner({ quotes: BOOK, owner: "", assignedNums: null });
+  assert.equal(dashAll.converted, quotesAll.converted);
+  assert.equal(dashAll.converted, 13);
+  assert.equal(dashAll.total, 20);
+  assert.notEqual(dashSb.converted, dashAll.converted);
+  assert.notEqual(dashSb.total, dashAll.total);
+});
+
+test("mutant: dropping dash owner narrowing keeps Quote → order company-wide", function () {
+  function mutantDashSummary() {
+    return summarizeQuotesForOwner({ quotes: BOOK, owner: "", assignedNums: null });
+  }
+  const dashSb = summarizeQuotesForOwner({ quotes: BOOK, owner: "Sb", assignedNums: SB_NUMS });
+  const mutant = mutantDashSummary();
+  assert.equal(dashSb.converted, 3);
+  assert.equal(dashSb.total, 5);
+  assert.equal(mutant.converted, 13);
+  assert.equal(mutant.total, 20);
+  assert.notEqual(mutant.converted, dashSb.converted);
+  const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.doesNotMatch(dash, /summarizeWarehouseQuotes\(\{\s*tenantId:[^}]*conversion:\s*true\s*\}\)/);
 });
