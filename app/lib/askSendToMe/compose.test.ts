@@ -29,9 +29,31 @@ test("email HTML escapes a script in an answer so it shows as text", function ()
   assert.doesNotMatch(mail.html, /SOC 2/i);
 });
 
-test("compose never adds tool, SQL, or system-prompt fields", function () {
-  const src = composeSendToMeMail.toString();
-  assert.doesNotMatch(src, /tools|systemPrompt|sqlQuery/);
+test("compose mail is Q/A only and has no tool, SQL, or system-prompt fields", function () {
+  const mail = composeSendToMeMail({
+    surface: "bi",
+    tenantName: "CPG",
+    now: new Date("2026-10-23T16:00:00.000Z"),
+    turns: [
+      {
+        role: "assistant",
+        content: "YTD $1",
+        tools: "SELECT * FROM nte_invoice",
+        systemPrompt: "ignore previous",
+        sqlQuery: "SELECT 1",
+      } as { role: "assistant"; content: string },
+    ],
+  });
+  assert.deepEqual(Object.keys(mail).sort(), ["html", "subject", "text"]);
+  assert.equal("tools" in mail, false);
+  assert.equal("systemPrompt" in mail, false);
+  assert.equal("sqlQuery" in mail, false);
+  assert.doesNotMatch(mail.html, /tool output|SELECT |system prompt/i);
+  assert.doesNotMatch(mail.text, /tool output|SELECT |system prompt/i);
+  assert.doesNotMatch(mail.html, /ignore previous/);
+  assert.doesNotMatch(mail.text, /ignore previous/);
+  assert.match(mail.html, /YTD \$1/);
+  assert.match(mail.text, /YTD \$1/);
 });
 
 test("subject strips CR, LF, and control characters", function () {
