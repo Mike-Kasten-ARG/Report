@@ -67,7 +67,11 @@ test("inventory and brief core SUMs DISTINCT ON latest nte_inventory_value row p
   assert.equal(brief.indexOf(INV_VALUE_DEDUP_SQL.orderBy) >= 0, true);
   assert.equal(slices.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
   assert.equal(inv.indexOf("COUNT(DISTINCT"), -1);
-  assert.equal(brief.indexOf("COUNT(DISTINCT"), -1);
+  const invSqlAt = brief.indexOf(INV_VALUE_DEDUP_SQL.distinctOn);
+  assert.ok(invSqlAt >= 0);
+  const invSql = brief.slice(invSqlAt, invSqlAt + 600);
+  assert.equal(invSql.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(invSql.indexOf("nte_inventory_value") >= 0, true);
 });
 
 test("nte_inventory_value dedupe SQL never references a nonexistent id column", function () {

@@ -36,7 +36,11 @@ test("normalize and resolve prefer Inform PRICE.PER.UOM over inferred EA", funct
   assert.equal(normalizeUom("m"), "M");
   const resolved = resolveInventoryUom({ stockUom: "EA", pricingUom: "M" }, BX122);
   assert.deepEqual(resolved, { stockUom: "EA", pricingUom: "M" });
-  const inferredOnly = resolveInventoryUom(undefined, BX122);
+  const inferredOnly = resolveInventoryUom(undefined, {
+    oh: BX122.oh,
+    value: BX122.stockValue,
+    unitCost: BX122.unitCost,
+  });
   assert.equal(inferredOnly.pricingUom, "M");
   assert.equal(inferredOnly.stockUom, "EA");
 });
