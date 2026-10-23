@@ -506,6 +506,24 @@ export async function assertLiveLoginTenantMembership(user: {
   return ids;
 }
 
+/** Live user + login-tenant membership. Empty JWT tenant is a no-op (#456). */
+export async function assertLiveSessionTenant(user?: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+} | null): Promise<void> {
+  let next = user;
+  if (!next) {
+    const session = await getAuthSession();
+    next = session && session.user;
+  }
+  if (!next || !next.userId) return;
+  await assertLiveSessionUser(String(next.userId));
+  await assertLiveLoginTenantMembership(next);
+}
+
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
   return runWithActiveTenantRequestCache(function () {

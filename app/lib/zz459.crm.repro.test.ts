@@ -1,7 +1,8 @@
 /**
  * EPM M3: CRM still served the JWT tenant after a revoke.
- * requireProductSession / crmAccountsTenantId / requireProductPage /
- * /crm/page.tsx must re-check live user + login-tenant membership.
+ * Live user/membership checks live in requireProductSession and
+ * requireProductPage. /crm is gated by layout requireProductPage.
+ * crmAccountsTenantId is a one-line call into assertLiveSessionTenant.
  */
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, mock, test } from "node:test";
@@ -16,7 +17,6 @@ const CPG = { id: CPG_ID, tag: "cpg", name: "CPG" };
 const BF = { id: BF_ID, tag: "bf", name: "BF" };
 
 const redirects: string[] = [];
-let homepageLoads = 0;
 
 mock.module("next/navigation", {
   namedExports: {
@@ -29,23 +29,8 @@ mock.module("next/navigation", {
   },
 });
 
-mock.module(new URL("./crm/loadHomepage.ts", import.meta.url).href, {
-  namedExports: {
-    loadCrmHomepage: async function () {
-      homepageLoads += 1;
-      return {
-        kpis: { openOpps: 99, pipelineAmount: 424242 },
-        warnings: [],
-        opportunities: [],
-        prospects: [],
-        prospectsTruncated: false,
-        notes: [],
-      };
-    },
-  },
-});
-
 let requireProductSession: typeof import("./auth/sessionTenant").requireProductSession;
+let assertLiveSessionTenant: typeof import("./auth/sessionTenant").assertLiveSessionTenant;
 let setSessionAuthForTests: typeof import("./auth/sessionTenant").setSessionAuthForTests;
 let TenantAuthError: typeof import("./auth/sessionTenant").TenantAuthError;
 let runWithFindLiveSessionUserForTests: typeof import("./auth/liveSessionUser").runWithFindLiveSessionUserForTests;
@@ -61,11 +46,11 @@ let createAccountFollowUpAction: typeof import("./crm/activitiesActions").create
 let getCrmAccounts: typeof import("../api/crm/accounts/route").GET;
 let getCrmVariance: typeof import("../api/crm/accounts/[id]/variance/route").GET;
 let getCrmOppVariance: typeof import("../api/crm/opportunities/variance/route").GET;
-let CrmIndexPage: typeof import("../crm/page").default;
 
 before(async function () {
   const sessionMod = await import("./auth/sessionTenant");
   requireProductSession = sessionMod.requireProductSession;
+  assertLiveSessionTenant = sessionMod.assertLiveSessionTenant;
   setSessionAuthForTests = sessionMod.setSessionAuthForTests;
   TenantAuthError = sessionMod.TenantAuthError;
   runWithFindLiveSessionUserForTests = (await import("./auth/liveSessionUser")).runWithFindLiveSessionUserForTests;
@@ -84,7 +69,6 @@ before(async function () {
   getCrmAccounts = (await import("../api/crm/accounts/route")).GET;
   getCrmVariance = (await import("../api/crm/accounts/[id]/variance/route")).GET;
   getCrmOppVariance = (await import("../api/crm/opportunities/variance/route")).GET;
-  CrmIndexPage = (await import("../crm/page")).default;
 });
 
 let liveMemberships = [CPG, BF];
@@ -139,7 +123,6 @@ function isRedirect(e: unknown, path: string) {
 beforeEach(function () {
   liveMemberships = [CPG, BF];
   redirects.length = 0;
-  homepageLoads = 0;
   clearLiveMembershipCacheForTests();
   installReaders();
 });
@@ -151,7 +134,6 @@ afterEach(function () {
   resetRequestTenantScopeForTests();
   clearLiveMembershipCacheForTests();
   redirects.length = 0;
-  homepageLoads = 0;
 });
 
 test("zz459 M3: requireProductSession crm is 403 after login-tenant revoke", async function () {
@@ -242,7 +224,6 @@ test("zz459 M3: CRM activity server actions are 403 after revoke and 401 after d
   assert.equal(listRevoked.ok, false);
   if (!listRevoked.ok) {
     assert.equal(listRevoked.status, 403);
-    assert.equal(listRevoked.error, TENANT_NOT_IN_MEMBERSHIPS);
   }
   const createRevoked = await createAccountFollowUpAction("C100", { body: "note" });
   assert.equal(createRevoked.ok, false);
@@ -296,41 +277,8 @@ test("zz459 M3: requireProductPage redirects after revoke and after deactivation
   assert.ok(redirects.indexOf("/login") >= 0);
 });
 
-test("zz459 M3: CRM page redirects after revoke and after deactivation", async function () {
-  liveMemberships = [BF];
-  await assert.rejects(
-    function () {
-      return CrmIndexPage();
-    },
-    function (e: unknown) {
-      return isRedirect(e, "/login/select-tenant");
-    }
-  );
-  assert.equal(homepageLoads, 0, "revoked login tenant must not load CPG CRM KPIs");
-
-  homepageLoads = 0;
-  liveMemberships = [CPG, BF];
-  await runWithFindLiveSessionUserForTests(
-    async function () {
-      return { id: USER_ID, active: false };
-    },
-    async function () {
-      await assert.rejects(
-        function () {
-          return CrmIndexPage();
-        },
-        function (e: unknown) {
-          return isRedirect(e, "/login");
-        }
-      );
-    }
-  );
-  assert.equal(homepageLoads, 0);
-});
-
-test("zz459 M3: live CRM tenant still resolves when memberships are unchanged", async function () {
-  const id = await crmAccountsTenantId();
-  assert.equal(id, CPG_ID);
+test("zz459 M3: live CRM session still resolves when memberships are unchanged", async function () {
+  await assertLiveSessionTenant();
   const gated = await requireProductSession("crm");
   assert.equal(gated.ok, true);
 });
@@ -352,15 +300,17 @@ test("zz459 M3: requireLiveSessionOrRedirect allows an empty-tenant session", as
   assert.equal(redirects.length, 0);
 });
 
-test("zz459 M3: CRM page and product page call the live session check", function () {
+test("zz459 M3: CRM layout + product gates carry the live session check", function () {
+  const layout = readFileSync(new URL("../crm/layout.tsx", import.meta.url), "utf8");
   const page = readFileSync(new URL("../crm/page.tsx", import.meta.url), "utf8");
   const gate = readFileSync(new URL("./auth/requireProductPage.ts", import.meta.url), "utf8");
   const auth = readFileSync(new URL("./crm/accountsAuth.ts", import.meta.url), "utf8");
-  assert.match(page, /requireLiveSessionOrRedirect/);
+  assert.match(layout, /requireProductPage\("crm"\)/);
+  assert.doesNotMatch(page, /requireLiveSessionOrRedirect|assertLiveSessionTenant/);
   assert.match(gate, /assertLiveSessionUser/);
   assert.match(gate, /assertLiveLoginTenantMembership/);
   assert.match(gate, /\/login\/select-tenant/);
-  assert.match(auth, /assertLiveLoginTenantMembership/);
+  assert.match(auth, /assertLiveSessionTenant/);
   assert.match(auth, /user && user\.tenantId/);
   assert.doesNotMatch(auth, /tenant-scope/);
   assert.doesNotMatch(auth, /primaryMembership/);

@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
+import { auth } from "../../../auth";
 import { type CrmBookScope } from "../auth/crmRoles";
-import { crmAccountsTenantId, requireCrmAccountsApi } from "./accountsAuth";
+import { requireCrmAccountsApi } from "./accountsAuth";
+import { resolveCrmTenantId } from "./accountsModel";
 
 export async function crmActivityTenantId(): Promise<string> {
-  return crmAccountsTenantId();
+  const session = await auth();
+  const user = session && session.user;
+  return resolveCrmTenantId({
+    tenantId: user && user.tenantId,
+    tenantCompanyTag: user && user.tenantCompanyTag,
+  });
 }
 
 export async function requireCrmActivityApi(): Promise<

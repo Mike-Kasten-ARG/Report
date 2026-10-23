@@ -34,13 +34,7 @@ async function gate() {
   const gated = await requireCrmActivityApi();
   if (!gated.ok) {
     const status = gated.response.status || 401;
-    let error = status === 403 ? "Forbidden" : "Unauthorized";
-    try {
-      const body = (await gated.response.json()) as { error?: unknown };
-      if (body && body.error) error = String(body.error);
-    } catch {
-      /* keep status default */
-    }
+    const error = status === 403 ? "Forbidden" : "Unauthorized";
     return { ok: false as const, error: error, status: status };
   }
   return gated;
