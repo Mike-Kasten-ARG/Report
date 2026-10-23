@@ -64,7 +64,10 @@ export async function runPredictions(
     ? Promise.resolve(null)
     : hasPreloadedBundle
       ? Promise.resolve(preloaded && preloaded.inventoryBundle ? preloaded.inventoryBundle : null)
-      : loadInventoryBundle(ctx.companyTag).catch(function () {
+      : loadInventoryBundle(ctx.companyTag, {
+          tenantScope: ctx.tenantScope,
+          tenantTags: ctx.tenantTags,
+        }).catch(function () {
           return null;
         });
   const purchasingP = needPurchasing || needInventory

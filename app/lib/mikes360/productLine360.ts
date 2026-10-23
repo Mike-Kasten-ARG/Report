@@ -25,6 +25,7 @@ import {
 import { listProductLinesLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags } from "../tenantScopeQuery";
 import {
   buildProductLine360Brief,
   defaultProductLine360Sources,
@@ -44,6 +45,7 @@ export type ProductLine360LoadOpts = Mikes360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 function singleLine(value: string) {
@@ -66,8 +68,10 @@ async function loadLineYtdCustomers(
   companyTag: string | null,
   line: string,
   priceGroup: string | undefined,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: { tenantTags?: string[] | null } | null
 ) {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const extra = dimExtra(line, priceGroup);
   const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
   const sql = getSql();
@@ -100,13 +104,13 @@ async function loadLineYtdCustomers(
       FROM public.nte_invoice_d d
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
         AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
     ) line
     INNER JOIN public.nte_invoice_h h
       ON h.invoice_num = line.invoice_num
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE h.inv_date IS NOT NULL
       AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -149,8 +153,10 @@ async function loadLineCore(
   companyTag: string | null,
   line: string,
   priceGroup?: string,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: { tenantTags?: string[] | null } | null
 ) {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const extra = dimExtra(line, priceGroup);
   const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
   const sql = getSql();
@@ -190,13 +196,13 @@ async function loadLineCore(
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
       ) line
       INNER JOIN public.nte_invoice_h h
         ON h.invoice_num = line.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -220,13 +226,13 @@ async function loadLineCore(
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
       ) line
       INNER JOIN public.nte_invoice_h h
         ON h.invoice_num = line.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE h.inv_date IS NOT NULL
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -281,7 +287,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     let productLines: { id: string; name: string }[] = [];
     let listError = "";
     try {
-      productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope);
+      productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Product line list failed";
     }
@@ -333,12 +339,12 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   };
 
   const coreCall = function () {
-    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope);
+    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope, opts.tenantScope);
   };
   const sliceCalls = function () {
     return Promise.all([
       callGet(getTopProducts, opts.request, "/api/top-products", filters, Object.assign({ limit: "12" }, extra)),
-      loadLineYtdCustomers(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope)
+      loadLineYtdCustomers(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope, opts.tenantScope)
         .then(function (customers) {
           return { ok: true as const, error: "", data: { vsLabel: "YTD", customers: customers } };
         })
@@ -361,7 +367,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
           const q = Object.assign(
             {},
             parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, extra)),
-            { companyTag: opts.companyTag }
+            { companyTag: opts.companyTag, tenantScope: opts.tenantScope }
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {

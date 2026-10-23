@@ -17,11 +17,20 @@ import {
   uuidTenantInSql,
   type TenantScope,
 } from "./tenant-scope";
+import { ALL_TENANTS_SELECTION } from "./tenantScopeConstants";
 
 export { salesmanByTenantUnnest, type SalesmanUnnest } from "./tenant-scope";
 
+/** Bound when a selected tag is not in the session scope. Matches no warehouse row. */
+export const TENANT_SCOPE_MISMATCH = "__tenant_mismatch__";
+
+export type TenantTagScopeLike = {
+  tenantTags?: string[] | null;
+};
+
 export type ScopeTagOpts = {
   scope?: TenantScope | null;
+  tenantScope?: TenantTagScopeLike | null;
   tenantTags?: string[] | null;
   companyTag?: string | null;
 };
@@ -36,20 +45,98 @@ function trim(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }
 
+function cleanTags(raw?: string[] | null): string[] {
+  const out: string[] = [];
+  if (!raw || !Array.isArray(raw)) return out;
+  for (let i = 0; i < raw.length; i++) {
+    const tag = trim(raw[i]);
+    if (tag) out.push(tag);
+  }
+  return out;
+}
+
+function selectedCompanyTag(companyTag?: string | null): string {
+  const tag = trim(companyTag);
+  if (!tag || tag.toLowerCase() === ALL_TENANTS_SELECTION) return "";
+  return tag;
+}
+
+function tagInList(tags: string[], wanted: string): string | null {
+  const needle = trim(wanted).toLowerCase();
+  if (!needle) return null;
+  for (let i = 0; i < tags.length; i++) {
+    if (trim(tags[i]).toLowerCase() === needle) return tags[i];
+  }
+  return null;
+}
+
+function mismatchTags(): string[] {
+  nteTenantInSql("h", "${tenantTags}");
+  return [TENANT_SCOPE_MISMATCH];
+}
+
+function membershipTags(opts: ScopeTagOpts): string[] {
+  const fromScope = cleanTags(opts.tenantScope && opts.tenantScope.tenantTags);
+  if (fromScope.length) return fromScope;
+  const fromTenantScope = cleanTags(opts.scope && opts.scope.tenantTags);
+  if (fromTenantScope.length) return fromTenantScope;
+  return cleanTags(opts.tenantTags);
+}
+
 /** Resolve NTE company tags. Empty → throw (never all-tenants). */
 export function resolveNteTags(opts: ScopeTagOpts): string[] {
-  if (opts.scope && opts.scope.tenantTags && opts.scope.tenantTags.length) {
+  const scoped = membershipTags(opts);
+  if (scoped.length) {
     nteTenantInSql("h", "${scope.tenantTags}");
-    return opts.scope.tenantTags.slice();
-  }
-  if (opts.tenantTags && opts.tenantTags.length) {
-    nteTenantInSql("h", "${scope.tenantTags}");
-    return opts.tenantTags.slice();
+    return scoped.slice();
   }
   const tag = trim(opts.companyTag);
   if (!tag) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   nteTenantInSql("h", "${scope.tenantTags}");
   return [tag];
+}
+
+/**
+ * Ask / combined-scope lock (F2). Same rule as Product 360:
+ * selected companyTag narrows to that tag when it is in the session;
+ * combined with no selected tag uses every membership tag;
+ * empty scope throws; out-of-scope selected tag binds a mismatch sentinel.
+ * Never fall through unscoped.
+ */
+export function resolveScopedTenantTags(opts: ScopeTagOpts): string[] {
+  const scoped = membershipTags(opts);
+  const selected = selectedCompanyTag(opts.companyTag);
+  let allowed: string[] = [];
+  if (selected) {
+    if (scoped.length) {
+      const match = tagInList(scoped, selected);
+      if (!match) return mismatchTags();
+      allowed = [match];
+    } else {
+      allowed = [selected];
+    }
+  } else if (scoped.length) {
+    allowed = scoped.slice();
+  }
+  if (!allowed.length) {
+    throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
+  }
+  nteTenantInSql("h", "${tenantTags}");
+  return allowed;
+}
+
+/** Copy Ask session tags onto a loader query. */
+export function withScopedTenantTags<T extends object>(
+  query: T,
+  opts: ScopeTagOpts
+): T & { companyTag: string | null; tenantTags: string[]; tenantScope?: TenantTagScopeLike | null } {
+  const tenantTags = resolveScopedTenantTags(opts);
+  const selected = selectedCompanyTag(opts.companyTag);
+  return Object.assign({}, query, {
+    companyTag: selected || null,
+    tenantTags: tenantTags,
+    tenantScope: opts.tenantScope || opts.scope || null,
+  });
 }
 
 /** Resolve app-table tenant UUIDs. Empty → throw. */

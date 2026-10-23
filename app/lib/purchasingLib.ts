@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import { executiveWindows, trailingScoreMonths } from "./years";
 import {
   AGED_OPEN_DAYS,
@@ -122,22 +123,30 @@ function vendorMatchSql(nameExpr: string | null, numExpr: string | null, paramIn
   return "(" + parts.join(" OR ") + ")";
 }
 
+function purchasingTenantTags(q) {
+  return resolveScopedTenantTags({
+    companyTag: q && q.companyTag,
+    tenantTags: q && q.tenantTags,
+    tenantScope: q && (q.tenantScope || q.scope),
+  });
+}
+
 function tenantAnd(alias, q) {
-  if (!q || !q.companyTag) return "";
-  // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-  return " AND TRIM(" + alias + ".tenant_id::text) = '" + String(q.companyTag).replace(/'/g, "''") + "'";
+  const tags = purchasingTenantTags(q);
+  const literals = tags.map(function (t) {
+    return "'" + String(t).replace(/'/g, "''") + "'";
+  });
+  return " AND TRIM(" + alias + ".tenant_id::text) = ANY(ARRAY[" + literals.join(",") + "]::text[])";
 }
 
 function headerFilters(schema, q, startParam: number) {
   const parts: string[] = [];
   const params: any[] = [];
   let n = startParam;
-  if (q.companyTag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(h.tenant_id::text) = $" + n);
-    params.push(q.companyTag);
-    n += 1;
-  }
+  const tenantTags = purchasingTenantTags(q);
+  parts.push("TRIM(h.tenant_id::text) = ANY($" + n + "::text[])");
+  params.push(tenantTags);
+  n += 1;
   const branchCol = hIdent(schema, "branch");
   if (q.branch && branchCol) {
     parts.push("COALESCE(NULLIF(TRIM((" + branchCol + ")::text), ''), 'Unknown') = $" + n);
@@ -374,10 +383,9 @@ export async function loadPurchasingOverview(q, opts?) {
       recFilt.push(vendorMatchSql(recVendor, recVendorNum, receivedYtdParams.length + 1, "r"));
       receivedYtdParams.push(q.vendor);
     }
-    if (q.companyTag) {
-      recFilt.push("TRIM(r.tenant_id::text) = $" + (receivedYtdParams.length + 1));
-      receivedYtdParams.push(q.companyTag);
-    }
+    const recTags = purchasingTenantTags(q);
+    recFilt.push("TRIM(r.tenant_id::text) = ANY($" + (receivedYtdParams.length + 1) + "::text[])");
+    receivedYtdParams.push(recTags);
     receivedYtdSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_ytd FROM public.nte_po_receipts r WHERE " + recFilt.join(" AND ");
 
@@ -387,7 +395,7 @@ export async function loadPurchasingOverview(q, opts?) {
     if (q.branch && recBranch) receivedPrevParams.push(q.branch);
     if (q.warehouse && recWhse) receivedPrevParams.push(q.warehouse);
     if (q.vendor && (recVendor || recVendorNum)) receivedPrevParams.push(q.vendor);
-    if (q.companyTag) receivedPrevParams.push(q.companyTag);
+    receivedPrevParams.push(purchasingTenantTags(q));
     receivedPrevSql =
       "SELECT COALESCE(SUM(" + recAmt + "), 0) as received_prev FROM public.nte_po_receipts r WHERE " + recPrevFilt.join(" AND ");
 
@@ -400,10 +408,8 @@ export async function loadPurchasingOverview(q, opts?) {
       recMonthFilt.push("COALESCE(NULLIF(TRIM((" + recBranch + ")::text), ''), 'Unknown') = $" + (receivedMonthParams.length + 1));
       receivedMonthParams.push(q.branch);
     }
-    if (q.companyTag) {
-      recMonthFilt.push("TRIM(r.tenant_id::text) = $" + (receivedMonthParams.length + 1));
-      receivedMonthParams.push(q.companyTag);
-    }
+    recMonthFilt.push("TRIM(r.tenant_id::text) = ANY($" + (receivedMonthParams.length + 1) + "::text[])");
+    receivedMonthParams.push(purchasingTenantTags(q));
     receivedMonthSql =
       "SELECT TO_CHAR(" +
       sqlDate(recDate) +
@@ -923,12 +929,13 @@ async function loadReceiptRows(schema, opts) {
       }
     }
   }
-  const tag = (qq && qq.companyTag) || opts.companyTag;
-  if (tag) {
-    // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-    parts.push("TRIM(r.tenant_id::text) = $" + n);
-    params.push(tag);
-  }
+  const receiptTags = purchasingTenantTags({
+    companyTag: (qq && qq.companyTag) || opts.companyTag,
+    tenantTags: (qq && qq.tenantTags) || opts.tenantTags,
+    tenantScope: (qq && (qq.tenantScope || qq.scope)) || opts.tenantScope || opts.scope,
+  });
+  parts.push("TRIM(r.tenant_id::text) = ANY($" + n + "::text[])");
+  params.push(receiptTags);
   const selectList =
     (recDate ? sqlDate(recDate) + "::text" : "NULL") +
     " as rec_date, " +
@@ -1025,11 +1032,8 @@ export async function loadReceipts(q) {
       parts.push("LOWER(" + sqlWhse(whse) + ") = LOWER($" + (params.length + 1) + ")");
       params.push(q.warehouse);
     }
-    if (q.companyTag) {
-      // TODO(v2): later IN (selected company tags) for combined reporting. Do not implement IN lists in v1.
-      parts.push("TRIM(r.tenant_id::text) = $" + (params.length + 1));
-      params.push(q.companyTag);
-    }
+    parts.push("TRIM(r.tenant_id::text) = ANY($" + (params.length + 1) + "::text[])");
+    params.push(purchasingTenantTags(q));
     const sqlAgg =
       "SELECT COUNT(*)::int as n, " +
       (recAmt ? "COALESCE(SUM(" + recAmt + "), 0)" : "NULL") +

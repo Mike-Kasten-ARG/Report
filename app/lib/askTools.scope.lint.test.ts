@@ -61,5 +61,8 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(tools, /askSalesmanParam/);
   assert.match(tools, /salesmanUiFromTenantScope/);
   assert.match(tools, /querySalesmanScope/);
+  assert.match(tools, /tenantScope: scoped.tenantScope/, "F2 360 tools must pass the gated tenantScope");
+  assert.match(tools, /withScopedTenantTags/, "F2 dash loaders must attach resolved tenantTags");
+  assert.match(tools, /askTenantOpts/, "Ask combined queries resolve tags from the session scope");
   assert.deepEqual(hits, []);
 });

@@ -38,6 +38,7 @@ export type Vendor360LoadOpts = Vendor360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 function num(value: unknown) {
@@ -150,7 +151,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     let vendors: { vendor: string; name: string }[] = [];
     let listError = "";
     try {
-      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope);
+      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Vendor list failed";
     }

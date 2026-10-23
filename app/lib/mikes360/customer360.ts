@@ -56,6 +56,7 @@ export type Customer360LoadOpts = Customer360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 async function polishBrief(request: Request, snap: Customer360Snap, brief: Customer360Brief) {
@@ -175,7 +176,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
           const q = Object.assign(
             {},
             parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { customer: customer })),
-            { companyTag: opts.companyTag }
+            { companyTag: opts.companyTag, tenantScope: opts.tenantScope }
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {

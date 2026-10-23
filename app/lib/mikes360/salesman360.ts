@@ -39,6 +39,7 @@ import {
   type Salesman360Source,
 } from "./salesmanBrief";
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
+import { resolveScopedTenantTags } from "../tenantScopeQuery";
 
 export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
@@ -46,6 +47,7 @@ export type Salesman360LoadOpts = Mikes360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   scope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 /** Header merchandise in the calendar YTD window, same grain as the salesman YTD KPI. */
@@ -55,6 +57,7 @@ async function loadSalesmanYtdCustomers(opts: {
   salesman: string;
   branch: string;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 }) {
   const sql = getSql();
   const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
@@ -63,6 +66,7 @@ async function loadSalesmanYtdCustomers(opts: {
   const branchRaw = String(opts.branch || parsed.branch || "").trim();
   const branch = !branchRaw || branchRaw.toLowerCase() === "all" ? "" : branchRaw;
   const companyTag = opts.companyTag;
+  const tenantTags = resolveScopedTenantTags(opts);
   const ytdStart = ytd.ytdStart;
   const ytdEnd = ytd.ytdEnd;
   const lytdStart = ytd.lytdStart;
@@ -76,7 +80,7 @@ async function loadSalesmanYtdCustomers(opts: {
       COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
       AND LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)
@@ -223,6 +227,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
         salesman: filters.salesman,
         branch: filters.branch || "",
         salesmanScope: opts.scope,
+        tenantScope: opts.tenantScope,
       })
         .then(function (customers) {
           return { ok: true as const, error: "", data: { vsLabel: "YTD", customers: customers } };

@@ -9,6 +9,7 @@ import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { resolve360SalesmanScope } from "./assemble";
+import { resolveScopedTenantTags } from "../tenantScopeQuery";
 import {
   buildCustomerVariancePayload,
   buildVarianceSoftness,
@@ -27,6 +28,8 @@ export type LoadCustomerVarianceOpts = {
   customer: string;
   /** Session scope from requireApiTenantTab. 360 must pass this; missing/out-of-scope fail closed. */
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
+  tenantTags?: string[] | null;
   /** When true (Mike's 360), unbound peek is empty/0 — never the full book. */
   failClosed?: boolean;
 };
@@ -55,6 +58,8 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   }
 
   const companyTag = emptyToNull(opts.companyTag);
+
+  const tenantTags = resolveScopedTenantTags(opts);
   const salesman = parsed.salesman;
   const branch = parsed.branch;
   const productLine = parsed.productLine;
@@ -86,7 +91,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), ${customer}) as customer_name
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND (
           h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
@@ -108,7 +113,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
       FROM headers h
       INNER JOIN public.nte_invoice_d d
         ON NULLIF(TRIM(d."INVOICE#"), '') = h.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
         AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -147,7 +152,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.invoice_num), '') END)::numeric as header_lytd_invoices
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND (
           h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
@@ -164,7 +169,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
           NULLIF(TRIM(h.invoice_num), '') as invoice_num
         FROM public.nte_invoice_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           AND h.inv_date IS NOT NULL
           AND (
             h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
@@ -181,7 +186,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
       FROM headers h
       INNER JOIN public.nte_invoice_d d
         ON NULLIF(TRIM(d."INVOICE#"), '') = h.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
         AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
@@ -267,6 +272,8 @@ export async function loadCustomerVarianceSoftnessBatch(
   if (!customers.length) return {};
 
   const companyTag = emptyToNull(opts.companyTag);
+
+  const tenantTags = resolveScopedTenantTags(opts);
   const customerCsv = customers.join(",");
   const ytdStart = period.ytdStart;
   const ytdEnd = period.ytdEnd;
@@ -285,10 +292,10 @@ export async function loadCustomerVarianceSoftnessBatch(
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h
         ON h.invoice_num = d."INVOICE#"
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND (
           h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date
