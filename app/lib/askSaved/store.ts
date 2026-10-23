@@ -300,9 +300,9 @@ export async function deleteSavedPrompt(
   tenantId: string | string[],
   userId: string,
   id: string
-): Promise<boolean> {
+): Promise<SavedPrompt | null> {
   const existing = await getSavedPrompt(tenantId, userId, id);
-  if (!existing) return false;
+  if (!existing) return null;
   const owner = requireOwnerId(userId);
   const writeTenantId = existing.tenantId;
   const sql = getSql();
@@ -314,7 +314,7 @@ export async function deleteSavedPrompt(
         AND user_id = ${owner}
       RETURNING id
     `;
-    return !!(rows && rows[0]);
+    return rows && rows[0] ? existing : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(askSavedDbSetupError(e));

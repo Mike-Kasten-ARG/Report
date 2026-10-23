@@ -654,6 +654,8 @@ test("legacy helpers fail-closed when combined; narrowed ?tenant= or jwt uuid is
   );
   assert.equal(isCombinedSafeLegacyPath(req("/api/ask/saved")), true);
   assert.equal(isCombinedSafeLegacyPath(req("/api/ask/saved/abc")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/schedules")), true);
+  assert.equal(isCombinedSafeLegacyPath(req("/api/ask/schedules/abc")), true);
   assert.equal(isCombinedSafeLegacyPath(req("/api/kpis")), false);
   assert.equal(isCombinedSafeLegacyPath(undefined), false);
 });

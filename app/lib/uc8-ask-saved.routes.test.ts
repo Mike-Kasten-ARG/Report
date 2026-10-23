@@ -25,11 +25,15 @@ type SavedRow = {
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
+const REVOKED_ID = "99999999-9999-4999-8999-999999999999";
 const USER_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const USER_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
 const PROMPT_A_CPG = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
 const PROMPT_A_BF = "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa";
 const PROMPT_B_CPG = "bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb";
+const SCHED_A_CPG = "cccccccc-1111-4111-8111-aaaaaaaaaaaa";
+const SCHED_A_BF = "cccccccc-2222-4222-8222-aaaaaaaaaaaa";
+const SCHED_B_CPG = "cccccccc-1111-4111-8111-bbbbbbbbbbbb";
 
 const NOW = "2026-10-23T12:00:00.000Z";
 
@@ -85,12 +89,104 @@ function valuesHas(values: unknown[], needle: string): boolean {
   return false;
 }
 
+const SCHEDULE_ROWS = [
+  {
+    id: SCHED_A_CPG,
+    tenant_id: CPG_ID,
+    user_id: USER_A,
+    saved_prompt_id: PROMPT_A_CPG,
+    prompt_name: "A CPG prompt",
+    prompt: "CPG sales?",
+    mode: "normal",
+    cadence: "weekdays",
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: true,
+    owner_email: "a@example.com",
+    extra_recipients: [],
+    last_sent_at: null,
+    last_sent_local_date: null,
+    last_error: null,
+    created_at: NOW,
+    updated_at: NOW,
+  },
+  {
+    id: SCHED_A_BF,
+    tenant_id: BF_ID,
+    user_id: USER_A,
+    saved_prompt_id: PROMPT_A_BF,
+    prompt_name: "A BF prompt",
+    prompt: "BF sales?",
+    mode: "normal",
+    cadence: "weekdays",
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: true,
+    owner_email: "a@example.com",
+    extra_recipients: [],
+    last_sent_at: null,
+    last_sent_local_date: null,
+    last_error: null,
+    created_at: NOW,
+    updated_at: NOW,
+  },
+  {
+    id: SCHED_B_CPG,
+    tenant_id: CPG_ID,
+    user_id: USER_B,
+    saved_prompt_id: PROMPT_B_CPG,
+    prompt_name: "B leak prompt",
+    prompt: "secret",
+    mode: "normal",
+    cadence: "weekdays",
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: true,
+    owner_email: "b@example.com",
+    extra_recipients: [],
+    last_sent_at: null,
+    last_sent_local_date: null,
+    last_error: null,
+    created_at: NOW,
+    updated_at: NOW,
+  },
+];
+
 function createFixtureSql() {
   function sql(strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     const text = parts.join(" ");
     sqlCalls.push({ text: text, values: values });
     if (/LIMIT 0/i.test(text)) return Promise.resolve([]);
+    if (/COUNT/i.test(text) && /ask_mike_saved_prompts/i.test(text)) {
+      return Promise.resolve([{ n: 0 }]);
+    }
+    if (/INSERT INTO public\.ask_mike_saved_prompts/i.test(text)) {
+      return Promise.resolve([
+        {
+          id: values[0],
+          tenant_id: values[1],
+          user_id: values[2],
+          name: values[3],
+          prompt: values[4],
+          mode: values[5],
+          pinned: values[6],
+          created_at: NOW,
+          updated_at: NOW,
+          last_used_at: NOW,
+        },
+      ]);
+    }
+    if (/FROM\s+public\.ask_mike_schedules/i.test(text)) {
+      return Promise.resolve(
+        SCHEDULE_ROWS.filter(function (row) {
+          if (!valuesHas(values, row.user_id)) return false;
+          if (!valuesHas(values, row.tenant_id)) return false;
+          if (/\bs\.id\s*=/i.test(text) && !valuesHas(values, row.id)) return false;
+          return true;
+        })
+      );
+    }
     if (/FROM\s+public\.ask_mike_saved_prompts/i.test(text)) {
       return Promise.resolve(
         SAVED_ROWS.filter(function (row) {
@@ -185,7 +281,9 @@ let requireApiSessionTenant: typeof import("./auth/sessionTenant").requireApiSes
 let setSessionAuthForTests: typeof import("./auth/sessionTenant").setSessionAuthForTests;
 let setTenantScopeReadersForTests: typeof import("./tenant-scope").setTenantScopeReadersForTests;
 let savedGet: (request: Request) => Promise<Response>;
+let savedPost: (request: Request) => Promise<Response>;
 let savedItemGet: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
+let schedulesGet: (request: Request) => Promise<Response>;
 
 before(async function () {
   const sessionMod = await import("./auth/sessionTenant");
@@ -193,8 +291,11 @@ before(async function () {
   requireApiSessionTenant = sessionMod.requireApiSessionTenant;
   setSessionAuthForTests = sessionMod.setSessionAuthForTests;
   setTenantScopeReadersForTests = scopeMod.setTenantScopeReadersForTests;
-  savedGet = (await import("../api/ask/saved/route.ts")).GET;
+  const savedRoute = await import("../api/ask/saved/route.ts");
+  savedGet = savedRoute.GET;
+  savedPost = savedRoute.POST;
   savedItemGet = (await import("../api/ask/saved/[id]/route.ts")).GET;
+  schedulesGet = (await import("../api/ask/schedules/route.ts")).GET;
 });
 
 function installReaders() {
@@ -238,7 +339,9 @@ test("saved routes pass the request to requireApiSessionTenant", function () {
   const session = readFileSync("app/lib/askSaved/session.ts", "utf8");
   const listApi = readFileSync("app/api/ask/saved/route.ts", "utf8");
   const itemApi = readFileSync("app/api/ask/saved/[id]/route.ts", "utf8");
+  const scheduleApi = readFileSync("app/api/ask/schedules/route.ts", "utf8");
   const ui = readFileSync("app/components/AskMikeSaved.tsx", "utf8");
+  const scheduleUi = readFileSync("app/components/AskMikeSchedules.tsx", "utf8");
   const gate = readFileSync("app/lib/auth/sessionTenant.ts", "utf8");
   const scope = readFileSync("app/lib/tenant-scope.ts", "utf8");
   assert.match(session, /requireApiSessionTenant\(request\)/);
@@ -246,10 +349,15 @@ test("saved routes pass the request to requireApiSessionTenant", function () {
   assert.match(listApi, /requireAskSavedSession\(request\)/);
   assert.match(itemApi, /requireAskSavedSession\(request\)/);
   assert.match(itemApi, /DELETE\(request: Request/);
+  assert.match(itemApi, /deleteSavedPrompt/);
+  assert.doesNotMatch(itemApi, /const existing = await getSavedPrompt/);
   assert.match(ui, /askSavedCollectionUrl\(tenantId\)/);
   assert.match(ui, /useSelectedTenantId/);
+  assert.match(scheduleApi, /requireAskSavedSession\(request\)/);
+  assert.match(scheduleUi, /askScheduleCollectionUrl\(tenantId\)/);
   assert.match(gate, /isCombinedSafeLegacyPath\(request\)/);
   assert.match(scope, /\/api\/ask\/saved/);
+  assert.match(scope, /\/api\/ask\/schedules/);
 });
 
 test("requireApiSessionTenant needs the request to allow All-tenants on /api/ask/saved", async function () {
@@ -380,4 +488,71 @@ test("ask saved URLs stamp ?tenant= only when a tenant is set", async function (
   assert.equal(urls.askSavedCollectionUrl("cpg"), "/api/ask/saved?tenant=cpg");
   assert.equal(urls.askSavedItemUrl(PROMPT_A_CPG, "bf"), "/api/ask/saved/" + PROMPT_A_CPG + "?tenant=bf");
   assert.equal(urls.askSavedItemUrl(PROMPT_A_CPG, ""), "/api/ask/saved/" + PROMPT_A_CPG);
+  assert.equal(urls.askScheduleCollectionUrl("cpg"), "/api/ask/schedules?tenant=cpg");
+  assert.equal(urls.askScheduleSendTestUrl(SCHED_A_CPG, "bf"), "/api/ask/schedules/" + SCHED_A_CPG + "/send-test?tenant=bf");
+});
+
+test("combined POST write tenant uses the home tenant only if it is still a membership", async function () {
+  const { askSavedWriteTenantId } = await import("./askSaved/session");
+  const { buildTenantScope } = await import("./tenant-scope");
+  const combined = buildTenantScope({
+    tenants: [
+      { id: BF_ID, tag: "bf", name: "BF" },
+      { id: CPG_ID, tag: "cpg", name: "CPG" },
+    ],
+    mode: "combined",
+  });
+  assert.equal(askSavedWriteTenantId(combined, CPG_ID), CPG_ID);
+  assert.equal(askSavedWriteTenantId(combined, REVOKED_ID), BF_ID, "revoked home falls back to first live membership");
+  const single = buildTenantScope({
+    tenants: [{ id: CPG_ID, tag: "cpg", name: "CPG" }],
+    mode: "single",
+  });
+  assert.equal(askSavedWriteTenantId(single, REVOKED_ID), CPG_ID);
+});
+
+test("All-tenants POST with a revoked login tenant stores on the first current membership", async function () {
+  installReaders();
+  authAs({
+    ...combinedUser(),
+    tenantId: REVOKED_ID,
+    tenantCompanyTag: "old",
+    tenantName: "Old",
+    allowedTenantIds: [REVOKED_ID, CPG_ID, BF_ID],
+  });
+  const res = await readRes(
+    await savedPost(
+      new Request("http://local.test/api/ask/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "keep this save" }),
+      })
+    )
+  );
+  assert.equal(res.status, 200, String(res.body.error || ""));
+  const insert = sqlCalls.filter(function (call) {
+    return /INSERT INTO public\.ask_mike_saved_prompts/i.test(call.text);
+  })[0];
+  assert.ok(insert, "create insert ran");
+  assert.ok(valuesHas(insert.values, BF_ID), "write tenant is the first live membership");
+  assert.equal(valuesHas(insert.values, REVOKED_ID), false, "revoked login tenant is not used");
+  assert.ok(valuesHas(insert.values, USER_A));
+});
+
+test("All-tenants user can list Ask Mike schedules, not Pick one tenant", async function () {
+  installReaders();
+  authAs(combinedUser());
+  const blocked = await requireApiSessionTenant();
+  assert.equal(blocked.ok, false);
+  const gated = await requireApiSessionTenant(req("/api/ask/schedules"));
+  assert.equal(gated.ok, true, "combined /api/ask/schedules must not Pick one tenant");
+  const res = await readRes(await schedulesGet(req("/api/ask/schedules")));
+  assert.equal(res.status, 200, String(res.body.error || ""));
+  assert.notEqual(res.body.error, PICK_ONE_TENANT);
+  const ids = (Array.isArray(res.body.schedules) ? res.body.schedules : []).map(function (row: { id: string }) {
+    return row.id;
+  });
+  assert.ok(ids.indexOf(SCHED_A_CPG) >= 0);
+  assert.ok(ids.indexOf(SCHED_A_BF) >= 0);
+  assert.equal(ids.indexOf(SCHED_B_CPG), -1, "no cross-user schedule leak");
 });

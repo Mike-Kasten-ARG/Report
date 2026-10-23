@@ -70,9 +70,8 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const tenantIds = askSavedTenantIds(scoped.scope, scoped.tenant.tenantId);
-    const existing = await getSavedPrompt(tenantIds, scoped.tenant.userId, ctx.params.id);
-    const ok = await deleteSavedPrompt(tenantIds, scoped.tenant.userId, ctx.params.id);
-    if (!ok) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
+    const existing = await deleteSavedPrompt(tenantIds, scoped.tenant.userId, ctx.params.id);
+    if (!existing) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
       request: request,

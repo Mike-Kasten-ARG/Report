@@ -167,41 +167,84 @@ async function ownerCount(tenantId: string, userId: string): Promise<number> {
   return Number.isFinite(n) ? n : 0;
 }
 
-export async function listAskSchedules(tenantId: string, userId: string): Promise<AskSchedule[]> {
-  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+function normalizeTenantIds(tenantId: string | string[]): string[] {
+  const raw = Array.isArray(tenantId) ? tenantId : [tenantId];
+  const ids: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = String(raw[i] || "").trim();
+    if (!isUuid(id)) continue;
+    if (ids.indexOf(id) < 0) ids.push(id);
+  }
+  return ids;
+}
+
+export async function listAskSchedules(tenantId: string | string[], userId: string): Promise<AskSchedule[]> {
+  const tenantIds = normalizeTenantIds(tenantId);
+  if (!tenantIds.length) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
   await ensureAskScheduleSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT
-        s.id,
-        s.tenant_id,
-        s.user_id,
-        s.saved_prompt_id,
-        s.cadence,
-        s.send_time,
-        s.tz_name,
-        s.enabled,
-        s.owner_email,
-        s.extra_recipients,
-        s.last_sent_at,
-        s.last_sent_local_date,
-        s.last_error,
-        s.created_at,
-        s.updated_at,
-        p.name AS prompt_name,
-        p.prompt,
-        p.mode
-      FROM public.ask_mike_schedules s
-      INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
-      WHERE s.tenant_id = ${tenantId}::uuid
-        AND s.user_id = ${owner}
-        AND p.tenant_id = ${tenantId}::uuid
-        AND p.user_id = ${owner}
-      ORDER BY s.updated_at DESC
-      LIMIT ${ASK_SCHEDULE_LIST_MAX}
-    `;
+    const rows =
+      tenantIds.length === 1
+        ? await sql`
+            SELECT
+              s.id,
+              s.tenant_id,
+              s.user_id,
+              s.saved_prompt_id,
+              s.cadence,
+              s.send_time,
+              s.tz_name,
+              s.enabled,
+              s.owner_email,
+              s.extra_recipients,
+              s.last_sent_at,
+              s.last_sent_local_date,
+              s.last_error,
+              s.created_at,
+              s.updated_at,
+              p.name AS prompt_name,
+              p.prompt,
+              p.mode
+            FROM public.ask_mike_schedules s
+            INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
+            WHERE s.tenant_id = ${tenantIds[0]}::uuid
+              AND s.user_id = ${owner}
+              AND p.tenant_id = ${tenantIds[0]}::uuid
+              AND p.user_id = ${owner}
+            ORDER BY s.updated_at DESC
+            LIMIT ${ASK_SCHEDULE_LIST_MAX}
+          `
+        : await sql`
+            SELECT
+              s.id,
+              s.tenant_id,
+              s.user_id,
+              s.saved_prompt_id,
+              s.cadence,
+              s.send_time,
+              s.tz_name,
+              s.enabled,
+              s.owner_email,
+              s.extra_recipients,
+              s.last_sent_at,
+              s.last_sent_local_date,
+              s.last_error,
+              s.created_at,
+              s.updated_at,
+              p.name AS prompt_name,
+              p.prompt,
+              p.mode
+            FROM public.ask_mike_schedules s
+            INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
+            WHERE s.tenant_id = ANY(${tenantIds}::uuid[])
+              AND s.user_id = ${owner}
+              AND p.tenant_id = ANY(${tenantIds}::uuid[])
+              AND p.user_id = ${owner}
+            ORDER BY s.updated_at DESC
+            LIMIT ${ASK_SCHEDULE_LIST_MAX}
+          `;
     const out: AskSchedule[] = [];
     for (let i = 0; i < rows.length; i++) out.push(rowToSchedule(rows[i]));
     return out;
@@ -213,22 +256,35 @@ export async function listAskSchedules(tenantId: string, userId: string): Promis
   }
 }
 
-export async function lastOwnerEmail(tenantId: string, userId: string): Promise<string | null> {
-  if (!isUuid(tenantId)) return null;
+export async function lastOwnerEmail(tenantId: string | string[], userId: string): Promise<string | null> {
+  const tenantIds = normalizeTenantIds(tenantId);
+  if (!tenantIds.length) return null;
   const owner = requireOwnerId(userId);
   await ensureAskScheduleSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT owner_email
-      FROM public.ask_mike_schedules
-      WHERE tenant_id = ${tenantId}::uuid
-        AND user_id = ${owner}
-        AND owner_email IS NOT NULL
-        AND TRIM(owner_email) <> ''
-      ORDER BY updated_at DESC
-      LIMIT 1
-    `;
+    const rows =
+      tenantIds.length === 1
+        ? await sql`
+            SELECT owner_email
+            FROM public.ask_mike_schedules
+            WHERE tenant_id = ${tenantIds[0]}::uuid
+              AND user_id = ${owner}
+              AND owner_email IS NOT NULL
+              AND TRIM(owner_email) <> ''
+            ORDER BY updated_at DESC
+            LIMIT 1
+          `
+        : await sql`
+            SELECT owner_email
+            FROM public.ask_mike_schedules
+            WHERE tenant_id = ANY(${tenantIds}::uuid[])
+              AND user_id = ${owner}
+              AND owner_email IS NOT NULL
+              AND TRIM(owner_email) <> ''
+            ORDER BY updated_at DESC
+            LIMIT 1
+          `;
     const email = rows && rows[0] ? normalizeOwnerEmail((rows[0] as { owner_email?: unknown }).owner_email) : "";
     return email || null;
   } catch (e: any) {
@@ -239,41 +295,77 @@ export async function lastOwnerEmail(tenantId: string, userId: string): Promise<
   }
 }
 
-export async function getAskSchedule(tenantId: string, userId: string, id: string): Promise<AskSchedule | null> {
-  if (!isUuid(tenantId) || !isUuid(id)) return null;
+export async function getAskSchedule(
+  tenantId: string | string[],
+  userId: string,
+  id: string
+): Promise<AskSchedule | null> {
+  const tenantIds = normalizeTenantIds(tenantId);
+  if (!tenantIds.length || !isUuid(id)) return null;
   const owner = requireOwnerId(userId);
   await ensureAskScheduleSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT
-        s.id,
-        s.tenant_id,
-        s.user_id,
-        s.saved_prompt_id,
-        s.cadence,
-        s.send_time,
-        s.tz_name,
-        s.enabled,
-        s.owner_email,
-        s.extra_recipients,
-        s.last_sent_at,
-        s.last_sent_local_date,
-        s.last_error,
-        s.created_at,
-        s.updated_at,
-        p.name AS prompt_name,
-        p.prompt,
-        p.mode
-      FROM public.ask_mike_schedules s
-      INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
-      WHERE s.id = ${id}::uuid
-        AND s.tenant_id = ${tenantId}::uuid
-        AND s.user_id = ${owner}
-        AND p.tenant_id = ${tenantId}::uuid
-        AND p.user_id = ${owner}
-      LIMIT 1
-    `;
+    const rows =
+      tenantIds.length === 1
+        ? await sql`
+            SELECT
+              s.id,
+              s.tenant_id,
+              s.user_id,
+              s.saved_prompt_id,
+              s.cadence,
+              s.send_time,
+              s.tz_name,
+              s.enabled,
+              s.owner_email,
+              s.extra_recipients,
+              s.last_sent_at,
+              s.last_sent_local_date,
+              s.last_error,
+              s.created_at,
+              s.updated_at,
+              p.name AS prompt_name,
+              p.prompt,
+              p.mode
+            FROM public.ask_mike_schedules s
+            INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
+            WHERE s.id = ${id}::uuid
+              AND s.tenant_id = ${tenantIds[0]}::uuid
+              AND s.user_id = ${owner}
+              AND p.tenant_id = ${tenantIds[0]}::uuid
+              AND p.user_id = ${owner}
+            LIMIT 1
+          `
+        : await sql`
+            SELECT
+              s.id,
+              s.tenant_id,
+              s.user_id,
+              s.saved_prompt_id,
+              s.cadence,
+              s.send_time,
+              s.tz_name,
+              s.enabled,
+              s.owner_email,
+              s.extra_recipients,
+              s.last_sent_at,
+              s.last_sent_local_date,
+              s.last_error,
+              s.created_at,
+              s.updated_at,
+              p.name AS prompt_name,
+              p.prompt,
+              p.mode
+            FROM public.ask_mike_schedules s
+            INNER JOIN public.ask_mike_saved_prompts p ON p.id = s.saved_prompt_id
+            WHERE s.id = ${id}::uuid
+              AND s.tenant_id = ANY(${tenantIds}::uuid[])
+              AND s.user_id = ${owner}
+              AND p.tenant_id = ANY(${tenantIds}::uuid[])
+              AND p.user_id = ${owner}
+            LIMIT 1
+          `;
     return rows && rows[0] ? rowToSchedule(rows[0]) : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
@@ -284,7 +376,7 @@ export async function getAskSchedule(tenantId: string, userId: string, id: strin
 }
 
 export async function createAskSchedule(opts: {
-  tenantId: string;
+  tenantId: string | string[];
   userId: string;
   savedPromptId: unknown;
   cadence?: unknown;
@@ -293,12 +385,14 @@ export async function createAskSchedule(opts: {
   extraRecipients?: unknown;
   enabled?: unknown;
 }): Promise<AskSchedule> {
-  if (!isUuid(opts.tenantId)) throw new Error("Select a tenant");
+  const tenantIds = normalizeTenantIds(opts.tenantId);
+  if (!tenantIds.length) throw new Error("Select a tenant");
   const owner = requireOwnerId(opts.userId);
   const promptId = String(opts.savedPromptId || "").trim();
   if (!isUuid(promptId)) throw new Error("Pick a saved prompt");
-  const saved = await getSavedPrompt(opts.tenantId, owner, promptId);
+  const saved = await getSavedPrompt(tenantIds, owner, promptId);
   if (!saved) throw new Error("Saved prompt not found");
+  const writeTenantId = saved.tenantId;
   const ownerEmail = requireOwnerEmail(opts.ownerEmail);
   const extraRecipients = normalizeExtraRecipients(opts.extraRecipients);
   const cadence = normalizeCadence(opts.cadence);
@@ -309,7 +403,7 @@ export async function createAskSchedule(opts: {
     throw new Error("Add at least one recipient");
   }
   await ensureAskScheduleSchema();
-  const n = await ownerCount(opts.tenantId, owner);
+  const n = await ownerCount(writeTenantId, owner);
   if (n >= ASK_SCHEDULE_LIST_MAX) {
     throw new Error("Schedule list is full (" + ASK_SCHEDULE_LIST_MAX + "). Delete one before adding another.");
   }
@@ -323,7 +417,7 @@ export async function createAskSchedule(opts: {
         enabled, owner_email, extra_recipients, created_at, updated_at
       ) VALUES (
         ${id}::uuid,
-        ${opts.tenantId}::uuid,
+        ${writeTenantId}::uuid,
         ${owner},
         ${promptId}::uuid,
         ${cadence},
@@ -357,7 +451,7 @@ export async function createAskSchedule(opts: {
 }
 
 export async function updateAskSchedule(opts: {
-  tenantId: string;
+  tenantId: string | string[];
   userId: string;
   id: string;
   savedPromptId?: unknown;
@@ -377,7 +471,7 @@ export async function updateAskSchedule(opts: {
   if (opts.savedPromptId != null) {
     const nextId = String(opts.savedPromptId || "").trim();
     if (!isUuid(nextId)) throw new Error("Pick a saved prompt");
-    const saved = await getSavedPrompt(opts.tenantId, owner, nextId);
+    const saved = await getSavedPrompt(existing.tenantId, owner, nextId);
     if (!saved) throw new Error("Saved prompt not found");
     savedPromptId = saved.id;
     promptName = saved.name;
@@ -407,7 +501,7 @@ export async function updateAskSchedule(opts: {
           extra_recipients = ${extrasJson}::jsonb,
           updated_at = now()
       WHERE id = ${opts.id}::uuid
-        AND tenant_id = ${opts.tenantId}::uuid
+        AND tenant_id = ${existing.tenantId}::uuid
         AND user_id = ${owner}
       RETURNING
         id, tenant_id, user_id, saved_prompt_id, cadence, send_time, tz_name,
@@ -430,20 +524,24 @@ export async function updateAskSchedule(opts: {
   }
 }
 
-export async function deleteAskSchedule(tenantId: string, userId: string, id: string): Promise<boolean> {
-  if (!isUuid(tenantId) || !isUuid(id)) return false;
+export async function deleteAskSchedule(
+  tenantId: string | string[],
+  userId: string,
+  id: string
+): Promise<AskSchedule | null> {
+  const existing = await getAskSchedule(tenantId, userId, id);
+  if (!existing) return null;
   const owner = requireOwnerId(userId);
-  await ensureAskScheduleSchema();
   const sql = getSql();
   try {
     const rows = await sql`
       DELETE FROM public.ask_mike_schedules
       WHERE id = ${id}::uuid
-        AND tenant_id = ${tenantId}::uuid
+        AND tenant_id = ${existing.tenantId}::uuid
         AND user_id = ${owner}
       RETURNING id
     `;
-    return !!(rows && rows[0]);
+    return rows && rows[0] ? existing : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(askScheduleDbSetupError(e));

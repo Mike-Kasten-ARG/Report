@@ -14,3 +14,15 @@ export function askSavedCollectionUrl(tenantId?: string | null): string {
 export function askSavedItemUrl(id: string, tenantId?: string | null): string {
   return withTenantQuery("/api/ask/saved/" + String(id || "").trim(), tenantId);
 }
+
+export function askScheduleCollectionUrl(tenantId?: string | null): string {
+  return withTenantQuery("/api/ask/schedules", tenantId);
+}
+
+export function askScheduleItemUrl(id: string, tenantId?: string | null): string {
+  return withTenantQuery("/api/ask/schedules/" + String(id || "").trim(), tenantId);
+}
+
+export function askScheduleSendTestUrl(id: string, tenantId?: string | null): string {
+  return withTenantQuery("/api/ask/schedules/" + String(id || "").trim() + "/send-test", tenantId);
+}

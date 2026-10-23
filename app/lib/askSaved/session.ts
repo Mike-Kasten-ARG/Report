@@ -27,10 +27,22 @@ export function askSavedTenantIds(scope: TenantScope, fallbackTenantId: string):
   return fallback ? [fallback] : [];
 }
 
-/** Creates attach to the picked tenant, or the JWT home tenant when Combined. */
+/**
+ * Creates attach to the picked tenant, or the JWT home tenant when Combined
+ * if that home id is still a current membership. Otherwise the first live
+ * membership tenant (scope.tenantIds is tag-then-id sorted).
+ */
 export function askSavedWriteTenantId(scope: TenantScope, fallbackTenantId: string): string {
   if (scope && scope.mode === "single" && scope.primary && scope.primary.id) {
     return scope.primary.id;
   }
-  return String(fallbackTenantId || "").trim();
+  const ids = scope && scope.tenantIds ? scope.tenantIds : [];
+  const home = String(fallbackTenantId || "").trim();
+  if (home) {
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] === home) return home;
+    }
+  }
+  if (ids.length) return ids[0];
+  return home;
 }

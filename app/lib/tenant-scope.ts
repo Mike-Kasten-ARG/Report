@@ -943,7 +943,7 @@ export function jwtTenantSelection(session: TenantScopeSession): string | null {
  * Per-user surfaces that may list across the caller's memberships.
  * Combined ('All my tenants') must not 400 Pick one tenant here.
  */
-const COMBINED_SAFE_LEGACY_PATHS = ["/api/ask/saved"];
+const COMBINED_SAFE_LEGACY_PATHS = ["/api/ask/saved", "/api/ask/schedules"];
 
 export function isCombinedSafeLegacyPath(request?: Request | null): boolean {
   if (!request) return false;
