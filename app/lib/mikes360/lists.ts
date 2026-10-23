@@ -2,6 +2,7 @@ import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { filterCustomerSearchRows, isNumericIdentityQuery } from "../demo/nameSearch";
 import { resolve360SalesmanScope } from "./assemble";
+import { resolveScopedTenantTags, type TenantTagScopeLike } from "../tenantScopeQuery";
 import {
   CUSTOMER_TOP_LIMIT,
   clampCustomerSearchLimit,
@@ -26,8 +27,10 @@ function rowText(value: unknown) {
 export async function listCustomersLite(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<CustomerListRow[]> {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const sql = getSql();
   const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
@@ -36,7 +39,7 @@ export async function listCustomersLite(
       MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
       AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -80,20 +83,22 @@ export async function searchCustomersLite(
   query: string,
   limit?: unknown,
   salesmanScope?: SalesmanScope | null,
-  demoMode?: boolean
+  demoMode?: boolean,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<CustomerListRow[]> {
   const needle = customerSearchNeedle(query);
   if (!needle) return [];
   const cap = clampCustomerSearchLimit(limit);
   const demo = !!demoMode;
   if (demo && !isNumericIdentityQuery(needle)) {
-    const candidates = await listCustomersLite(request, companyTag, salesmanScope);
+    const candidates = await listCustomersLite(request, companyTag, salesmanScope, tenantScope);
     return filterCustomerSearchRows(candidates, needle, true, cap);
   }
   const sql = getSql();
   const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const like = "%" + escapeLikePattern(needle.replace(/[%_]/g, "")) + "%";
   if (like === "%%") return [];
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const scope = invoiceCustomerWhere(companyTag, startDate, endDate, salesman, branch, like, !demo);
   const rows = await sql`
     SELECT
@@ -101,7 +106,7 @@ export async function searchCustomersLite(
       MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${scope.companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${scope.companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND (${scope.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${scope.startDate}::date AND ${scope.endDate}::date)
       AND (${scope.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${scope.salesman}::text, ',')) AS x))
       AND (${scope.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${scope.branch})
@@ -129,8 +134,10 @@ export async function searchCustomersLite(
 export async function listTopCustomersLite(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<CustomerListRow[]> {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const sql = getSql();
   const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
@@ -140,7 +147,7 @@ export async function listTopCustomersLite(
       COALESCE(SUM(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric), 0) as sales
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.mdse_amt IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -162,8 +169,10 @@ export async function listTopCustomersLite(
 export async function listVendorsLite(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<VendorListRow[]> {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const sql = getSql();
   const { startDate, endDate, salesman, branch } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
@@ -173,10 +182,10 @@ export async function listVendorsLite(
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h
       ON h.invoice_num = d."INVOICE#"
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -198,8 +207,10 @@ export async function listVendorsLite(
 export async function listProductsLite(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<ProductListRow[]> {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const sql = getSql();
   const { startDate, endDate, salesman, branch, productLine, priceGroup } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
@@ -211,10 +222,10 @@ export async function listProductsLite(
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h
       ON h.invoice_num = d."INVOICE#"
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -243,8 +254,10 @@ export async function listProductsLite(
 export async function listProductLinesLite(
   request: Request,
   companyTag: string | null,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: TenantTagScopeLike | null
 ): Promise<ProductLineListRow[]> {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const sql = getSql();
   const { startDate, endDate, salesman, branch, priceGroup } = parseLiteYearMonth(request, salesmanScope);
   const rows = await sql`
@@ -252,10 +265,10 @@ export async function listProductLinesLite(
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h
       ON h.invoice_num = d."INVOICE#"
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))

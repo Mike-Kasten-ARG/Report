@@ -3,13 +3,9 @@ import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoArQuery } from "./demo/resolveIdentityFilter";
-import type { TenantScope } from "./tenant-scope";
-import {
-  attachDrillTenant,
-  requireScopeForRequest,
-  salesmanByTenantUnnest,
-  withTenantColumn,
-} from "./tenantScopeQuery";
+import { salesmanByTenantUnnest, type TenantScope } from "./tenant-scope";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";

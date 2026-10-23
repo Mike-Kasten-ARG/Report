@@ -49,6 +49,8 @@ export type OpsQuery = {
   vsLabel: string;
   kpiLabel: string;
   companyTag?: string | null;
+  tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 export function opsKpiWindow(year: number | null, month: number | null) {

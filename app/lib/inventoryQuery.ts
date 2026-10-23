@@ -48,6 +48,8 @@ export type InventoryQuery = {
   demand: string | null;
   valueAnalysis: string | null;
   companyTag?: string | null;
+  tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 export function parseInventoryQuery(request: Request): InventoryQuery {

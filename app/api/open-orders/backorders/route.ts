@@ -3,8 +3,7 @@ import { BACKORDERS_FAILED, presentWriterCatalog } from "../../../lib/backorderR
 import { tenantScopeFailedResponse } from "../../../lib/openOrderCombinedFilters";
 import { formatSeasonalSalesmanLabel } from "../../../lib/seasonalSalesmanLabel";
 import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
-import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../../lib/tenant-scope";
-import { salesmanByTenantUnnest } from "../../../lib/tenantScopeQuery";
+import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
 

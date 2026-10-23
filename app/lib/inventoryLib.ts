@@ -15,6 +15,7 @@ import {
   type InventoryQuery,
 } from "./inventoryQuery";
 import { skuInventoryRatios, annualizedTurns, annualizedGmroi } from "./inventoryRatios";
+import { resolveScopedTenantTags, type ScopeTagOpts } from "./tenantScopeQuery";
 import {
   compareNullableNumber,
   fillAndSortDemandSeries,
@@ -109,15 +110,19 @@ function rankOf(meta: ProductMeta | undefined, cell: WarehouseCell) {
 
 let bundleCache: { at: number; tag: string; data: InventoryBundle } | null = null;
 
-export async function loadInventoryBundle(companyTag?: string | null): Promise<InventoryBundle> {
-  const tag = companyTag == null ? "" : String(companyTag);
+export async function loadInventoryBundle(
+  companyTag?: string | null,
+  scopeOpts?: ScopeTagOpts | null
+): Promise<InventoryBundle> {
+  const tenantTags = resolveScopedTenantTags(Object.assign({ companyTag: companyTag }, scopeOpts || {}));
+  const tag = tenantTags.slice().sort().join(",");
   if (bundleCache && bundleCache.tag === tag && Date.now() - bundleCache.at < 30000) return bundleCache.data;
-  const data = await loadInventoryBundleFresh(companyTag == null ? null : tag);
+  const data = await loadInventoryBundleFresh(tenantTags);
   bundleCache = { at: Date.now(), tag: tag, data: data };
   return data;
 }
 
-async function loadInventoryBundleFresh(companyTag: string | null): Promise<InventoryBundle> {
+async function loadInventoryBundleFresh(tenantTags: string[]): Promise<InventoryBundle> {
   const sql = getSql();
   const [stockRows, statusRows, weeklyRows] = await Promise.all([
     sql`
@@ -132,7 +137,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
           v.*
         FROM public.nte_inventory_value v
-        WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        WHERE TRIM(v.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
       CROSS JOIN LATERAL (
@@ -146,7 +151,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
           ('07', v."07_oh", v."07_stock_value"),
           ('08', v."08_oh", v."08_stock_value")
       ) AS w(whse_raw, oh_raw, val_raw)
-      WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+      WHERE TRIM(v.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
           COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.val_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
@@ -172,7 +177,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
       FROM public.nte_inventory_status s
     
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        AND TRIM(s.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
           COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0) <> 0
@@ -192,10 +197,10 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
         MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
-      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')

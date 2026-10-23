@@ -4,7 +4,8 @@ import { num, parseArQuery } from "./arQuery";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoArQuery } from "./demo/resolveIdentityFilter";
 import type { TenantScope } from "./tenant-scope";
-import { attachDrillTenant, requireScopeForRequest, withTenantColumn } from "./tenantScopeQuery";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";

@@ -4,6 +4,7 @@ import { loadOpenArPosition, sidebarArFilters, type OpenArPosition } from "../op
 import { makePrediction } from "./format";
 import { collectionsAcceleration, limitPredictions, moneyLabel, pctLabel } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -100,12 +101,21 @@ export async function predictCollections(
   preloaded?: { position?: OpenArPosition | null }
 ): Promise<Prediction[]> {
   const companyTag = ctx.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ctx.salesman && ctx.salesman !== "all" ? ctx.salesman : null;
   const branch = ctx.branch && ctx.branch !== "all" ? ctx.branch : null;
   const openHref = href(ctx, "/ar-ap-dash/open", { overdue: "1" });
   let position = preloaded && preloaded.position ? preloaded.position : null;
   if (!position || !position.ready) {
-    position = await loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }));
+    position = await loadOpenArPosition(
+      sidebarArFilters({
+        companyTag: companyTag,
+        salesman: salesman,
+        branch: branch,
+        tenantScope: ctx.tenantScope,
+        tenantTags: ctx.tenantTags,
+      })
+    );
   }
   if (!position.ready) {
     throw new Error(position.error || "Collections overdue data unavailable");
@@ -177,11 +187,11 @@ export async function predictCollections(
           END as due_date
         FROM public.nte_accounting_open_ar ar
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+          AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ) ar
       LEFT JOIN public.nte_invoice_h h
         ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
         AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})

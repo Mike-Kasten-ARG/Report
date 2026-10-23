@@ -60,6 +60,7 @@ import {
 import { defaultAskYear } from "./years";
 import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
+import { resolveScopedTenantTags, withScopedTenantTags } from "./tenantScopeQuery";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
 import { overlaySkuAlias, decodeSkuParam } from "./demo/skuAlias";
@@ -178,6 +179,18 @@ function inboundAskTenant(ctx: AskContext): string | undefined {
     /* ignore */
   }
   return undefined;
+}
+
+function askTenantOpts(ctx: AskContext) {
+  return {
+    companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope || null,
+    tenantTags: ctx.tenantScope && ctx.tenantScope.tenantTags ? ctx.tenantScope.tenantTags : undefined,
+  };
+}
+
+function denyEmptyAskScope(ctx: AskContext) {
+  resolveScopedTenantTags(askTenantOpts(ctx));
 }
 
 function askTenantParam(ctx: AskContext): string | undefined {
@@ -861,9 +874,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadCustomer360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -923,9 +938,11 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadSalesman360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -1019,9 +1036,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const vendor = scopedVendor(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadVendor360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -1156,9 +1175,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const productLine = scopedProductLine(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadProductLine360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -1302,9 +1323,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), askTenantOpts(scoped));
         const data = await loadPurchasingOverview(q);
         return {
           ok: true,
@@ -1341,9 +1360,10 @@ const ASK_TOOLS: AskToolDef[] = [
       try {
         const customer = scopedCustomer(scoped, args);
         const extra = customer ? { customer: customer } : undefined;
-        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadReturnsOverview(q);
         return {
           ok: true,
@@ -1383,10 +1403,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/overview")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/overview")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildOverview(bundle, q);
         return {
           ok: true,
@@ -1417,9 +1435,10 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/overview"), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseOpsQuery(askRequest(scoped, "/api/ops/overview"), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadOpsOverview(q);
         return {
           ok: true,
@@ -1736,6 +1755,7 @@ const ASK_TOOLS: AskToolDef[] = [
           customer: scoped.customer,
           whyDownContext: scoped.whyDownContext as any,
           salesmanScope: scoped.salesmanScope,
+          tenantScope: scoped.tenantScope,
         }, scoped.salesmanScope);
         if (args.compare != null) input.compare = parseWhyDownCompare(args.compare);
         let data = await loadWhyDownDrivers(input);
@@ -1783,10 +1803,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildLacking(bundle, q);
         return {
           ok: true,
@@ -1817,10 +1835,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildGmroi(bundle, q);
         return {
           ok: true,
@@ -1855,9 +1871,10 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/backorders"), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseOpsQuery(askRequest(scoped, "/api/ops/backorders"), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadBackorders(q);
         const totals = data.totals || {};
         const previewLines = Array.isArray(data.openOrders) ? data.openOrders.length : 0;
@@ -1900,9 +1917,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parsePurchasingQuery(askRequest(scoped, "/api/purchasing/late-inbound")), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/late-inbound")), askTenantOpts(scoped));
         const data = await loadLateInbound(q);
         return {
           ok: true,
@@ -2019,6 +2034,8 @@ const ASK_TOOLS: AskToolDef[] = [
       const result = await runPredictions({
         request: scoped.request,
         companyTag: scoped.companyTag,
+        tenantScope: scoped.tenantScope,
+        tenantTags: scoped.tenantScope && scoped.tenantScope.tenantTags,
         year: scoped.year,
         month: scoped.month,
         salesman: scoped.salesman,
@@ -2200,8 +2217,8 @@ export async function runAskTool(
     }
     const demoOn = await sessionDemoEnabled();
     if (demoOn) {
-      const tag = ctx.companyTag == null ? null : ctx.companyTag;
-      if (!askProductCandidates(tag)) {
+      const tag = ctx.companyTag == null ? "" : String(ctx.companyTag).trim();
+      if (tag && !askProductCandidates(tag)) {
         await loadProductLineCandidates(tag);
       }
     }

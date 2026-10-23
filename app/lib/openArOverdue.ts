@@ -104,6 +104,7 @@ export type OpenArPosition = OpenArOverdueSummary | OpenArOverdueUnavailable;
 export type OpenArPositionFilters = {
   companyTag?: string | null;
   tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   scope?: import("./tenant-scope").TenantScope | null;
   salesman?: string | null;
   branch?: string | null;
@@ -308,11 +309,22 @@ export function sidebarArFilters(input: {
   companyTag?: string | null;
   salesman?: string | null;
   branch?: string | null;
-}): Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch"> {
+  tenantScope?: { tenantTags?: string[] | null } | null;
+  tenantTags?: string[] | null;
+  scope?: import("./tenant-scope").TenantScope | null;
+}): Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch" | "tenantScope" | "tenantTags" | "scope"> {
   const salesman = input && input.salesman && String(input.salesman).trim() !== "all" ? String(input.salesman).trim() : null;
   const branch = input && input.branch && String(input.branch).trim() !== "all" ? String(input.branch).trim() : null;
   const companyTag = input && input.companyTag ? String(input.companyTag).trim() || null : null;
-  return { companyTag: companyTag, salesman: salesman, branch: branch };
+  const out: Pick<OpenArPositionFilters, "companyTag" | "salesman" | "branch" | "tenantScope" | "tenantTags" | "scope"> = {
+    companyTag: companyTag,
+    salesman: salesman,
+    branch: branch,
+  };
+  if (input && input.tenantScope) out.tenantScope = input.tenantScope;
+  if (input && input.tenantTags) out.tenantTags = input.tenantTags;
+  if (input && input.scope) out.scope = input.scope;
+  return out;
 }
 
 /**
@@ -327,10 +339,12 @@ export function demoDoesNotChangeOverdue(live: OpenArOverdueSummary, demo: OpenA
 }
 
 export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): Promise<OpenArPosition> {
-  const { resolveNteTags, salesmanByTenantUnnest } = await import("./tenantScopeQuery");
+  const { resolveNteTags } = await import("./tenantScopeQuery");
+  const { salesmanByTenantUnnest } = await import("./tenant-scope");
   const tenantTags = resolveNteTags({
     companyTag: filters.companyTag,
     tenantTags: filters.tenantTags || undefined,
+    tenantScope: filters.tenantScope || undefined,
     scope: filters.scope || undefined,
   });
   const sm = filters.scope
@@ -359,6 +373,13 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
   const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
   const { getSql } = await import("./db");
   const sql = getSql();
+  const salesmanLock = sm.needed
+    ? sql`AND EXISTS (
+            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+            WHERE TRIM(ar.tenant_id::text) = s.tag
+              AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+          )`
+    : sql``;
 
   try {
     const rows = await sql`
@@ -391,11 +412,7 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
           AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
           AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
-          AND EXISTS (
-            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-            WHERE TRIM(ar.tenant_id::text) = s.tag
-              AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
-          )
+          ${salesmanLock}
           AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (
