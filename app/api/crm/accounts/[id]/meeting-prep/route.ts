@@ -29,6 +29,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       request: request,
       tenantId: gated.tenantId,
       companyTag: companyTag,
+      tenantScope: companyTag ? { tenantTags: [companyTag] } : null,
       accountId: nteCustomerId,
       opportunityName: firstParam(url.searchParams.get("opportunityName") || url.searchParams.get("opp")),
       followUpAt: firstParam(url.searchParams.get("followUpAt")),

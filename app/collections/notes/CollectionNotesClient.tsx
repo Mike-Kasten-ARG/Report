@@ -7,13 +7,10 @@ import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import { noteTypeLabel, parseNoteType, parseNoteTypeFilter, type CollectionNoteType } from "../../lib/collections/noteModel";
 import { collectionsNotesHref } from "../../lib/collections/routes";
 import type { CollectionNote } from "../../lib/collections/types";
+import { formatDateTimeET } from "../../lib/format/datetime";
 
 function fmtStamp(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "—";
-  const date = raw.slice(0, 10);
-  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
-  return time ? date + " " + time : date;
+  return formatDateTimeET(value);
 }
 
 function invoiceLabel(row: CollectionNote) {

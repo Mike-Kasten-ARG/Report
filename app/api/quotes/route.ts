@@ -9,11 +9,11 @@ import {
 import {
   querySalesmanScope,
   requireApiTenantScope,
+  salesmanByTenantUnnest,
   sliceScopeToSingleTenant,
   withProductExclusions,
   type TenantScope,
 } from "../../lib/tenant-scope";
-import { salesmanByTenantUnnest } from "../../lib/tenantScopeQuery";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../lib/demo/resolveIdentityFilter";
 import {

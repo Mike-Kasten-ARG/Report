@@ -18,6 +18,7 @@ import {
   typicalGapDays,
 } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -45,6 +46,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
   const ym = yearMonth(ctx);
   const w = ytdLytdWindow(ym.year, ym.month);
   const companyTag = ctx.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;
@@ -72,7 +74,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
         COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as lytd
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (${w.lytdStart}::date - 30)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -81,7 +83,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -156,6 +158,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
   const sql = getSql();
   const ym = yearMonth(ctx);
   const companyTag = ctx.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;
@@ -182,10 +185,10 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."LINE.EXT"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as line_sales
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - 365)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -200,7 +203,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
         MAX(h.inv_date::date) as last_any
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - 45)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -209,7 +212,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
@@ -289,6 +292,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
   const ym = yearMonth(ctx);
   const w = ytdLytdWindow(ym.year, ym.month);
   const companyTag = ctx.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const salesman = ym.salesman;
   const branch = ym.branch;
   const productLine = ym.productLine;
@@ -311,7 +315,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as gp_ly
         FROM public.nte_invoice_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -320,7 +324,7 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
             AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
@@ -355,10 +359,10 @@ export async function predictMarginErosion(ctx: PredictContext): Promise<Predict
           ) ELSE 0 END), 0) as gp_ly
         FROM public.nte_invoice_d d
         INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))

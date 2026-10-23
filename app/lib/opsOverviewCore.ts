@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, num, type OpsQuery } from "./opsQuery";
 import { emptyOpsOverviewChrome } from "./opsOverviewMode";
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
 export const OPS_QTY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -63,6 +64,7 @@ export function opsOverviewPayload(q: OpsQuery, kpis: Record<string, unknown>, e
 export async function loadOverviewCore(q: OpsQuery) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tenantTags = resolveScopedTenantTags(q);
   const salesman = q.salesman;
   const branch = q.branch;
   const productLine = q.productLine;
@@ -81,9 +83,9 @@ export async function loadOverviewCore(q: OpsQuery) {
     INNER JOIN public.nte_invoice_d d
       ON d."INVOICE#" = h.invoice_num
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${kpiStart}::date
       AND h.inv_date::date < (${kpiEnd}::date + INTERVAL '1 day')

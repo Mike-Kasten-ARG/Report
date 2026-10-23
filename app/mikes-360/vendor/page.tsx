@@ -31,6 +31,7 @@ import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../.
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
+import { formatDate } from "../../lib/format/display";
 import { formatLevelPct } from "../../lib/formatSigned";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -46,8 +47,7 @@ function trendText(pct: any, vs: any) {
 }
 
 function fmtDate(value: any) {
-  const text = String(value || "").slice(0, 10);
-  return text || "—";
+  return formatDate(value);
 }
 
 function KpiLink({ href, children }: { href: string; children: any }) {

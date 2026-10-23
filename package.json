@@ -14,6 +14,7 @@
     "test:e2e": "node scripts/run-e2e.mjs",
     "test:e2e:install": "npx playwright install chromium",
     "test:combined-sum": "node scripts/run-combined-sum.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json",
     "ask-eval": "node --experimental-strip-types scripts/ask-mike-eval.mjs",
     "report-check": "node --experimental-strip-types scripts/report-builder-check.mjs",
@@ -49,6 +50,7 @@
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
+    "tsx": "4.19.2",
     "typescript": "^5"
   }
 }

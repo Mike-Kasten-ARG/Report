@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { registerPgDateParser } from "../pgDate";
 import {
   accountMatchesQuery,
   accountTouchKeys,
@@ -44,6 +45,7 @@ export {
  * so we do not take ownership of app/lib/crm/db.ts.
  */
 export function getCrmAccountsSql() {
+  registerPgDateParser();
   return neon(crmDatabaseUrlFromEnv()) as any;
 }
 

@@ -57,6 +57,7 @@ import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
+  EMPTY_TENANT_SCOPE,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -69,6 +70,7 @@ import {
 export {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
+  EMPTY_TENANT_SCOPE,
   INVALID_SALESMAN,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
@@ -90,8 +92,6 @@ export type TenantScope = {
   cacheKey: string; // 'tenants=' + tenantTags.join(',') + '|s=' + hash(salesmanByTenant) + '|d=' + demo
   primary: TenantRef; // the single tenant, or tenants[0]; for single-tenant-only pages
 };
-
-export const EMPTY_TENANT_SCOPE = "Tenant scope is empty";
 
 export type TenantScopeSession = {
   userId: string;
@@ -937,6 +937,27 @@ export function jwtTenantSelection(session: TenantScopeSession): string | null {
   const allowed = Array.isArray(session.allowedTenantIds) ? session.allowedTenantIds.filter(Boolean) : [];
   if (!session.isMaster && allowed.length > 1) return ALL_TENANTS_SELECTION;
   return str(session.tenantId) || null;
+}
+
+/**
+ * Per-user surfaces that may list across the caller's memberships.
+ * Combined ('All my tenants') must not 400 Pick one tenant here.
+ */
+const COMBINED_SAFE_LEGACY_PATHS = ["/api/ask/saved", "/api/ask/schedules"];
+
+export function isCombinedSafeLegacyPath(request?: Request | null): boolean {
+  if (!request) return false;
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < COMBINED_SAFE_LEGACY_PATHS.length; i++) {
+    const prefix = COMBINED_SAFE_LEGACY_PATHS[i];
+    if (path === prefix || path.startsWith(prefix + "/")) return true;
+  }
+  return false;
 }
 
 /**

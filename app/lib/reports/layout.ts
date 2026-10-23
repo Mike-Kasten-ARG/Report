@@ -7,7 +7,7 @@ import {
   formatValue,
   getPath,
   scoreMetricLabel,
-  todayStamp,
+  todayLabel,
 } from "./format";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
@@ -203,7 +203,7 @@ function drawChrome(cur: Cursor, header: boolean) {
     });
     const subBits: string[] = [];
     if (cur.doc.header.subtitle) subBits.push(cur.doc.header.subtitle);
-    if (cur.doc.header.showDate) subBits.push("As of " + asOfLabel(cur.filters) + " · printed " + todayStamp());
+    if (cur.doc.header.showDate) subBits.push("As of " + asOfLabel(cur.filters) + " · printed " + todayLabel());
     if (subBits.length) {
       cur.items.push({
         kind: "text",

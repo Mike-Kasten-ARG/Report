@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
-import { ASK_MIKE_TAB_ID } from "../../../../lib/nav/tabs";
+import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
 import { deleteAskSchedule, getAskSchedule, updateAskSchedule } from "../../../../lib/askSchedules";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, ctx: { params: { id: string } }) {
+export async function GET(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
-    const saved = await getAskSchedule(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
+    const saved = await getAskSchedule(
+      askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
+      scoped.tenant.userId,
+      ctx.params.id
+    );
     if (!saved) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
@@ -21,7 +24,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
 
 export async function PATCH(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
@@ -41,7 +44,7 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (body && Object.prototype.hasOwnProperty.call(body, "extraRecipients")) patch.extraRecipients = body.extraRecipients;
     if (body && Object.prototype.hasOwnProperty.call(body, "enabled")) patch.enabled = body.enabled;
     const saved = await updateAskSchedule({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
       userId: scoped.tenant.userId,
       id: ctx.params.id,
       savedPromptId: patch.savedPromptId,
@@ -83,11 +86,14 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
 
 export async function DELETE(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
-    const existing = await getAskSchedule(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
-    const ok = await deleteAskSchedule(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
-    if (!ok) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
+    const existing = await deleteAskSchedule(
+      askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
+      scoped.tenant.userId,
+      ctx.params.id
+    );
+    if (!existing) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({
       request: request,
@@ -97,10 +103,8 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
       action: AUDIT_ACTIONS.ASK_SCHEDULE_DELETE,
       entityType: "ask_schedule",
       entityId: ctx.params.id,
-      summary: "Deleted Ask Mike schedule " + ((existing && existing.promptName) || ctx.params.id),
-      before: existing
-        ? { id: existing.id, savedPromptId: existing.savedPromptId, cadence: existing.cadence }
-        : { id: ctx.params.id },
+      summary: "Deleted Ask Mike schedule " + (existing.promptName || ctx.params.id),
+      before: { id: existing.id, savedPromptId: existing.savedPromptId, cadence: existing.cadence },
     });
     return NextResponse.json({ ok: true });
   } catch (e: any) {

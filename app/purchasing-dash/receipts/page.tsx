@@ -20,6 +20,7 @@ import { compactCount, compactMoney, compactQty } from "../../components/OpenOrd
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import { formatAsOf } from "../../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -147,7 +148,7 @@ export default function PurchasingReceiptsPage() {
         />
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        As of {windows.asOf || "—"}. Click a PO to open its lines and receipts.
+        {formatAsOf(windows.asOf)}. Click a PO to open its lines and receipts.
       </p>
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
