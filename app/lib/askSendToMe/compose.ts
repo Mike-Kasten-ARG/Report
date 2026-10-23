@@ -27,19 +27,23 @@ export function askSendEtDate(now: Date) {
   return (map.month || "") + " " + (map.day || "") + ", " + (map.year || "");
 }
 
+export function stripAskSendSubjectControls(value: unknown): string {
+  return String(value == null ? "" : value).replace(/[\u0000-\u001F\u007F]/g, "").trim();
+}
+
 export function askSendSubject(opts: {
   surface: AskSendSurface;
   tenantName: string;
   now?: Date;
 }) {
-  const tenant = String(opts.tenantName || "").trim() || "Ask Mike";
-  return (
+  const tenant = stripAskSendSubjectControls(opts.tenantName) || "Ask Mike";
+  return stripAskSendSubjectControls(
     "Ask Mike conversation: " +
-    askSendSurfaceLabel(opts.surface) +
-    " · " +
-    tenant +
-    " · " +
-    askSendEtDate(opts.now || new Date())
+      askSendSurfaceLabel(opts.surface) +
+      " · " +
+      tenant +
+      " · " +
+      askSendEtDate(opts.now || new Date())
   );
 }
 

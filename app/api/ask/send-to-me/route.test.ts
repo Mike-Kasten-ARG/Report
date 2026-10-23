@@ -54,6 +54,7 @@ let gateStatus = 401;
 let gateError = "Unauthorized";
 let windowCount = 0;
 let dayCount = 0;
+let storeShouldThrow = false;
 const logs: Record<string, unknown>[] = [];
 const mailCalls: Record<string, unknown>[] = [];
 const auditCalls: Record<string, unknown>[] = [];
@@ -112,14 +113,38 @@ mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
 
 mock.module(new URL("../../../lib/askSendToMe/store.ts", import.meta.url).href, {
   namedExports: {
-    countAskSendLogSince: async function (_userId: string, since: Date) {
-      const age = Date.now() - since.getTime();
-      if (age <= 10 * 60 * 1000 + 1000) return windowCount;
-      return dayCount;
-    },
-    insertAskSendLog: async function (row: Record<string, unknown>) {
+    reserveAskSendSlot: async function (input: Record<string, unknown>) {
+      if (storeShouldThrow) {
+        throw new Error("TODO(backend): permission denied for relation ask_mike_send_log");
+      }
+      if (windowCount >= 5 || dayCount >= 30) {
+        return { ok: false, reason: "rate_limited" };
+      }
+      const row = {
+        id: "log-1",
+        userId: input.userId,
+        tenantId: input.tenantId,
+        surface: input.surface,
+        scopeKey: input.scopeKey,
+        turnCount: input.turnCount,
+        toEmailHash: input.toEmailHash,
+        resendId: null,
+        status: "reserved",
+      };
       logs.push(row);
-      return "log-1";
+      return { ok: true, id: "log-1" };
+    },
+    finalizeAskSendLog: async function (opts: { id: string; status: "sent" | "failed"; resendId?: string | null }) {
+      if (storeShouldThrow) {
+        throw new Error("duplicate key value violates unique constraint");
+      }
+      const row = logs.find(function (item) {
+        return item.id === opts.id;
+      });
+      if (row) {
+        row.status = opts.status;
+        row.resendId = opts.resendId || null;
+      }
     },
     probeAskSendLogSchema: async function () {
       return true;
@@ -197,6 +222,7 @@ afterEach(function () {
   gateError = "Unauthorized";
   windowCount = 0;
   dayCount = 0;
+  storeShouldThrow = false;
   logs.length = 0;
   mailCalls.length = 0;
   auditCalls.length = 0;
@@ -268,7 +294,9 @@ test("POST /api/ask/send-to-me is 429 on the 31st send in a day", async function
   const res = await POST(req({ surface: "bi", history: matchingHistory() }));
   assert.equal(res.status, 429);
   assert.equal(mailCalls.length, 0);
-  assert.equal(logs[0].status, "rate_limited");
+  assert.equal(logs.length, 0);
+  const data = await res.json();
+  assert.equal(data.error, "Too many emails. Try again later.");
 });
 
 test("POST /api/ask/send-to-me is 429 on the sixth send in 10 minutes", async function () {
@@ -278,10 +306,9 @@ test("POST /api/ask/send-to-me is 429 on the sixth send in 10 minutes", async fu
   const res = await POST(req({ surface: "bi", history: matchingHistory() }));
   assert.equal(res.status, 429);
   assert.equal(mailCalls.length, 0);
-  assert.equal(logs.length, 1);
-  assert.equal(logs[0].status, "rate_limited");
-  assert.equal(logs[0].toEmailHash, hashSendToMeEmail(SAMPLE_EMAIL));
-  assert.equal(JSON.stringify(logs[0]).indexOf(SAMPLE_EMAIL), -1);
+  assert.equal(logs.length, 0);
+  const data = await res.json();
+  assert.equal(data.error, "Too many emails. Try again later.");
 });
 
 test("POST /api/ask/send-to-me drops cross-tenant, scopeKey, and rep-mismatch turns", async function () {
@@ -365,4 +392,71 @@ test("POST /api/ask/send-to-me sends only to the session user and writes a hashe
   const after = auditCalls[0].after as Record<string, unknown>;
   assert.equal(after.maskedEmail, "p***@example.com");
   assert.equal(JSON.stringify(auditCalls[0]).indexOf(SAMPLE_EMAIL), -1);
+});
+
+test("POST /api/ask/send-to-me is 415 unless Content-Type is application/json", async function () {
+  authed();
+  const missing = new Request("http://local.test/api/ask/send-to-me?tenant=" + TENANT_ID, {
+    method: "POST",
+    body: JSON.stringify({ surface: "bi", history: matchingHistory() }),
+  });
+  const missingRes = await POST(missing);
+  assert.equal(missingRes.status, 415);
+  const text = new Request("http://local.test/api/ask/send-to-me?tenant=" + TENANT_ID, {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ surface: "bi", history: matchingHistory() }),
+  });
+  const textRes = await POST(text);
+  assert.equal(textRes.status, 415);
+  const charset = new Request("http://local.test/api/ask/send-to-me?tenant=" + TENANT_ID, {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ surface: "bi", history: matchingHistory() }),
+  });
+  const charsetRes = await POST(charset);
+  assert.equal(charsetRes.status, 200);
+  assert.equal(mailCalls.length, 1);
+});
+
+test("POST /api/ask/send-to-me rejects a cross-origin Origin header", async function () {
+  authed();
+  const cross = new Request("http://local.test/api/ask/send-to-me?tenant=" + TENANT_ID, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://evil.example" },
+    body: JSON.stringify({ surface: "bi", history: matchingHistory() }),
+  });
+  const crossRes = await POST(cross);
+  assert.equal(crossRes.status, 403);
+  assert.equal(mailCalls.length, 0);
+  const same = new Request("http://local.test/api/ask/send-to-me?tenant=" + TENANT_ID, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "http://local.test" },
+    body: JSON.stringify({ surface: "bi", history: matchingHistory() }),
+  });
+  const sameRes = await POST(same);
+  assert.equal(sameRes.status, 200);
+  assert.equal(mailCalls.length, 1);
+});
+
+test("POST /api/ask/send-to-me returns generic Send failed on Resend or DB errors", async function () {
+  authed();
+  mailShouldFail = true;
+  const resendRes = await POST(req({ surface: "bi", history: matchingHistory() }));
+  assert.equal(resendRes.status, 500);
+  const resendData = await resendRes.json();
+  assert.equal(resendData.error, "Send failed");
+  assert.equal(JSON.stringify(resendData).indexOf("Resend"), -1);
+  assert.equal(logs[0].status, "failed");
+  mailShouldFail = false;
+  logs.length = 0;
+  mailCalls.length = 0;
+  storeShouldThrow = true;
+  const dbRes = await POST(req({ surface: "bi", history: matchingHistory() }));
+  assert.equal(dbRes.status, 500);
+  const dbData = await dbRes.json();
+  assert.equal(dbData.error, "Send failed");
+  assert.equal(JSON.stringify(dbData).indexOf("TODO(backend)"), -1);
+  assert.equal(JSON.stringify(dbData).indexOf("permission denied"), -1);
+  assert.equal(mailCalls.length, 0);
 });

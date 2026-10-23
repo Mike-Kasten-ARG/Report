@@ -10,23 +10,42 @@ import { querySalesmanScope, requireApiTenantScope, type TenantScope } from "../
 import { assertSendToMeSurfaceAccess, sendToMeDemoBlocked, type SendToMeActor } from "./access";
 import { composeSendToMeMail } from "./compose";
 import { hashSendToMeEmail } from "./hash";
-import { countAskSendLogSince, insertAskSendLog } from "./store";
+import { finalizeAskSendLog, reserveAskSendSlot } from "./store";
 import {
   ASK_SEND_FORBIDDEN_KEYS,
   ASK_SEND_MAX_BYTES,
   ASK_SEND_MAX_TURNS,
   ASK_SEND_NO_EMAIL_HINT,
-  ASK_SEND_RATE_DAY_MAX,
-  ASK_SEND_RATE_DAY_MS,
-  ASK_SEND_RATE_WINDOW_MAX,
-  ASK_SEND_RATE_WINDOW_MS,
   ASK_SEND_SURFACES,
   type AskSendSurface,
 } from "./types";
 
+export const ASK_SEND_FAILED_CLIENT = "Send failed";
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+export function askSendHasJsonContentType(request: Request): boolean {
+  const raw = String(request.headers.get("content-type") || "").trim().toLowerCase();
+  if (!raw) return false;
+  const media = raw.split(";")[0].trim();
+  return media === "application/json";
+}
+
+export function askSendOriginAllowed(request: Request): boolean {
+  const raw = String(request.headers.get("origin") || "").trim();
+  if (!raw) return true;
+  try {
+    return new URL(raw).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
+
+function sendFailed() {
+  return NextResponse.json({ error: ASK_SEND_FAILED_CLIENT }, { status: 500 });
 }
 
 export function parseAskSendSurface(value: unknown): AskSendSurface | null {
@@ -96,6 +115,12 @@ export async function sendAskConversationToMe(request: Request) {
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!askSendHasJsonContentType(request)) {
+    return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 415 });
+  }
+  if (!askSendOriginAllowed(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const body = await request.json().catch(function () {
     return null;
@@ -156,36 +181,30 @@ export async function sendAskConversationToMe(request: Request) {
   }
 
   const now = new Date();
-  const windowCount = await countAskSendLogSince(userId, new Date(now.getTime() - ASK_SEND_RATE_WINDOW_MS));
-  const dayCount = await countAskSendLogSince(userId, new Date(now.getTime() - ASK_SEND_RATE_DAY_MS));
   const emailHash = hashSendToMeEmail(recipient);
   const tenantId = tenantIdFromScope(gated.scope, gated.tenant);
   const turnCount = selected.forModel.length;
 
-  if (windowCount >= ASK_SEND_RATE_WINDOW_MAX || dayCount >= ASK_SEND_RATE_DAY_MAX) {
-    await insertAskSendLog({
-      userId: userId,
-      tenantId: tenantId,
-      surface: surface,
-      scopeKey: sessionKey,
-      turnCount: turnCount,
-      toEmailHash: emailHash,
-      status: "rate_limited",
-    });
-    return NextResponse.json({ error: "Too many emails. Try again later." }, { status: 429 });
+  if (!mailerConfigured()) {
+    return NextResponse.json({ error: "Email is not configured" }, { status: 503 });
   }
 
-  if (!mailerConfigured()) {
-    await insertAskSendLog({
+  let reserved: { ok: true; id: string } | { ok: false; reason: "rate_limited" };
+  try {
+    reserved = await reserveAskSendSlot({
       userId: userId,
       tenantId: tenantId,
       surface: surface,
       scopeKey: sessionKey,
       turnCount: turnCount,
       toEmailHash: emailHash,
-      status: "failed",
+      now: now,
     });
-    return NextResponse.json({ error: "Email is not configured" }, { status: 503 });
+  } catch {
+    return sendFailed();
+  }
+  if (!reserved.ok) {
+    return NextResponse.json({ error: "Too many emails. Try again later." }, { status: 429 });
   }
 
   const composed = composeSendToMeMail({
@@ -204,17 +223,11 @@ export async function sendAskConversationToMe(request: Request) {
     });
     const resendId = resendIdFromResult(sent);
     const sentAt = now.toISOString();
-    const logId = await insertAskSendLog({
-      userId: userId,
-      tenantId: tenantId,
-      surface: surface,
-      scopeKey: sessionKey,
-      turnCount: turnCount,
-      toEmailHash: emailHash,
-      resendId: resendId,
-      status: "sent",
-      createdAt: now,
-    });
+    try {
+      await finalizeAskSendLog({ id: reserved.id, status: "sent", resendId: resendId });
+    } catch {
+      // Email already left. Do not leak the finalize error.
+    }
     await writeAuditEvent({
       request: request,
       tenantId: tenantId,
@@ -222,7 +235,7 @@ export async function sendAskConversationToMe(request: Request) {
       actorUsername: actor.username || null,
       action: AUDIT_ACTIONS.ASK_SEND_TO_ME,
       entityType: "ask_send",
-      entityId: logId,
+      entityId: reserved.id,
       summary: "Emailed Ask Mike conversation",
       after: {
         surface: surface,
@@ -236,17 +249,12 @@ export async function sendAskConversationToMe(request: Request) {
       maskedEmail: maskUserEmail(recipient),
       sentAt: sentAt,
     });
-  } catch (e: any) {
-    await insertAskSendLog({
-      userId: userId,
-      tenantId: tenantId,
-      surface: surface,
-      scopeKey: sessionKey,
-      turnCount: turnCount,
-      toEmailHash: emailHash,
-      status: "failed",
-    });
-    const message = e && e.message ? String(e.message) : "Send failed";
-    return NextResponse.json({ error: message.indexOf("RESEND") >= 0 ? "Send failed" : message }, { status: 500 });
+  } catch {
+    try {
+      await finalizeAskSendLog({ id: reserved.id, status: "failed" });
+    } catch {
+      // Keep the client error generic.
+    }
+    return sendFailed();
   }
 }

@@ -1,6 +1,15 @@
 import { getSql } from "../db";
 import { isUuid, newId } from "../askSaved/ids";
-import type { AskSendStatus, AskSendSurface } from "./types";
+import {
+  ASK_SEND_RATE_DAY_MAX,
+  ASK_SEND_RATE_DAY_MS,
+  ASK_SEND_RATE_WINDOW_MAX,
+  ASK_SEND_RATE_WINDOW_MS,
+  type AskSendSurface,
+} from "./types";
+
+/** Two-key advisory lock namespace so per-user locks do not collide with AR. */
+export const ASK_SEND_LOCK_NS = 872011;
 
 function isPermissionError(e: any) {
   const msg = String((e && e.message) || e || "").toLowerCase();
@@ -16,18 +25,28 @@ export function askSendLogDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
   if (msg.indexOf("TODO(backend)") === 0) return msg;
   return (
-    "TODO(backend): create public.ask_mike_send_log as the database owner (see app/lib/askSendToMe/schema.sql), then GRANT SELECT/INSERT to the app role. " +
+    "TODO(backend): create public.ask_mike_send_log as the database owner (see app/lib/askSendToMe/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
     (msg || "table is missing")
   );
 }
 
 let probeState: "unknown" | "ok" | "missing" = "unknown";
+let sqlForTests: any = null;
+
+export function setAskSendSqlForTests(sql: unknown) {
+  sqlForTests = sql;
+  probeState = "unknown";
+}
+
+function askSendSql() {
+  return sqlForTests || getSql();
+}
 
 /** Probe-only. Owner SQL creates the table. The app role must not CREATE TABLE. */
 export async function probeAskSendLogSchema(): Promise<boolean> {
   if (probeState === "ok") return true;
   if (probeState === "missing") return false;
-  const sql = getSql();
+  const sql = askSendSql();
   try {
     await sql`SELECT 1 FROM public.ask_mike_send_log LIMIT 0`;
     probeState = "ok";
@@ -45,21 +64,82 @@ export function resetAskSendLogProbeForTests() {
   probeState = "unknown";
 }
 
-export async function countAskSendLogSince(userId: string, since: Date): Promise<number> {
-  const owner = String(userId || "").trim();
-  if (!owner) return 0;
+export type ReserveAskSendInput = {
+  userId: string;
+  tenantId?: string | null;
+  surface: AskSendSurface;
+  scopeKey: string;
+  turnCount: number;
+  toEmailHash: string;
+  now?: Date;
+};
+
+export type ReserveAskSendResult =
+  | { ok: true; id: string }
+  | { ok: false; reason: "rate_limited" };
+
+function requireTxn(sql: any) {
+  if (!sql || typeof sql.transaction !== "function") {
+    throw new Error(askSendLogDbSetupError(new Error("sql.transaction is required")));
+  }
+}
+
+/**
+ * One transaction: per-user xact lock, count reserved+sent, insert reserved or deny.
+ * Callers commit (transaction returns) before talking to Resend.
+ */
+export async function reserveAskSendSlot(input: ReserveAskSendInput): Promise<ReserveAskSendResult> {
   const present = await probeAskSendLogSchema();
   if (!present) throw new Error(askSendLogDbSetupError());
-  const sql = getSql();
+  const sql = askSendSql();
+  requireTxn(sql);
+  const userId = String(input.userId || "").trim();
+  if (!userId) throw new Error(askSendLogDbSetupError(new Error("user id required")));
+  const id = newId();
+  const tenantId = isUuid(input.tenantId) ? String(input.tenantId).trim() : null;
+  const now = input.now || new Date();
+  const windowSince = new Date(now.getTime() - ASK_SEND_RATE_WINDOW_MS).toISOString();
+  const daySince = new Date(now.getTime() - ASK_SEND_RATE_DAY_MS).toISOString();
   try {
-    const rows = await sql`
-      SELECT COUNT(*)::int AS n
-      FROM public.ask_mike_send_log
-      WHERE user_id = ${owner}
-        AND created_at >= ${since.toISOString()}::timestamptz
-    `;
-    const n = rows && rows[0] ? Number((rows[0] as { n?: unknown }).n) : 0;
-    return Number.isFinite(n) ? n : 0;
+    const results = await sql.transaction([
+      sql`SELECT pg_advisory_xact_lock(${ASK_SEND_LOCK_NS}::int, hashtext(${userId}))`,
+      sql`
+        WITH counted AS (
+          SELECT
+            COUNT(*) FILTER (WHERE created_at >= ${windowSince}::timestamptz)::int AS window_n,
+            COUNT(*) FILTER (WHERE created_at >= ${daySince}::timestamptz)::int AS day_n
+          FROM public.ask_mike_send_log
+          WHERE user_id = ${userId}
+            AND status IN ('reserved', 'sent')
+        ),
+        inserted AS (
+          INSERT INTO public.ask_mike_send_log (
+            id, user_id, tenant_id, surface, scope_key, turn_count, to_email_hash, resend_id, status, created_at
+          )
+          SELECT
+            ${id}::uuid,
+            ${userId},
+            ${tenantId},
+            ${input.surface},
+            ${String(input.scopeKey || "")},
+            ${Math.max(0, Math.floor(Number(input.turnCount) || 0))},
+            ${String(input.toEmailHash || "")},
+            NULL,
+            'reserved',
+            ${now.toISOString()}::timestamptz
+          FROM counted
+          WHERE counted.window_n < ${ASK_SEND_RATE_WINDOW_MAX}
+            AND counted.day_n < ${ASK_SEND_RATE_DAY_MAX}
+          RETURNING id
+        )
+        SELECT id FROM inserted
+      `,
+    ]);
+    const inserted = Array.isArray(results) ? results[1] : null;
+    const row = inserted && inserted[0] ? inserted[0] : null;
+    const reservedId = row && (row.id || row.ID) ? String(row.id || row.ID) : "";
+    if (!reservedId) return { ok: false, reason: "rate_limited" };
+    return { ok: true, id: reservedId };
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(askSendLogDbSetupError(e));
@@ -68,41 +148,24 @@ export async function countAskSendLogSince(userId: string, since: Date): Promise
   }
 }
 
-export async function insertAskSendLog(row: {
-  userId: string;
-  tenantId?: string | null;
-  surface: AskSendSurface;
-  scopeKey: string;
-  turnCount: number;
-  toEmailHash: string;
+export async function finalizeAskSendLog(opts: {
+  id: string;
+  status: "sent" | "failed";
   resendId?: string | null;
-  status: AskSendStatus;
-  createdAt?: Date;
-}): Promise<string> {
+}): Promise<void> {
   const present = await probeAskSendLogSchema();
   if (!present) throw new Error(askSendLogDbSetupError());
-  const id = newId();
-  const userId = String(row.userId || "").trim();
-  const tenantId = isUuid(row.tenantId) ? String(row.tenantId).trim() : null;
-  const sql = getSql();
+  const sql = askSendSql();
+  const id = String(opts.id || "").trim();
+  if (!id) return;
   try {
     await sql`
-      INSERT INTO public.ask_mike_send_log (
-        id, user_id, tenant_id, surface, scope_key, turn_count, to_email_hash, resend_id, status, created_at
-      ) VALUES (
-        ${id}::uuid,
-        ${userId},
-        ${tenantId},
-        ${row.surface},
-        ${String(row.scopeKey || "")},
-        ${Math.max(0, Math.floor(Number(row.turnCount) || 0))},
-        ${String(row.toEmailHash || "")},
-        ${row.resendId ? String(row.resendId) : null},
-        ${row.status},
-        ${ (row.createdAt || new Date()).toISOString() }::timestamptz
-      )
+      UPDATE public.ask_mike_send_log
+      SET status = ${opts.status},
+          resend_id = ${opts.resendId ? String(opts.resendId) : null}
+      WHERE id = ${id}::uuid
+        AND status = 'reserved'
     `;
-    return id;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
       throw new Error(askSendLogDbSetupError(e));

@@ -1,4 +1,9 @@
-export { sendAskConversationToMe, bodyHasForbiddenRecipientKey, parseAskSendSurface } from "./send";
+export {
+  ASK_SEND_FAILED_CLIENT,
+  sendAskConversationToMe,
+  bodyHasForbiddenRecipientKey,
+  parseAskSendSurface,
+} from "./send";
 export { composeSendToMeMail, askSendSubject, askSendSurfaceLabel } from "./compose";
 export { hashSendToMeEmail } from "./hash";
 export {

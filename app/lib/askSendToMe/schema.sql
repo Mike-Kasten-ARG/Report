@@ -1,6 +1,6 @@
--- Ask Mike Send-to-me log. Additive only. Never ALTER existing tables.
+-- Ask Mike Send-to-me log. Additive only. Never ALTER warehouse extracts.
 -- Apply as the database owner (neondb_owner). There is no migration runner.
--- The app role (authenticator) must not CREATE TABLE; GRANT SELECT, INSERT only.
+-- The app role (authenticator) must not CREATE TABLE; GRANT SELECT, INSERT, UPDATE only.
 -- Stores a hash of the recipient, never the plaintext address. Does not store the transcript.
 
 CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
@@ -15,11 +15,16 @@ CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
   status text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ask_mike_send_log_surface_ck CHECK (surface IN ('bi', 'crm', 'collections')),
-  CONSTRAINT ask_mike_send_log_status_ck CHECK (status IN ('sent', 'failed', 'rate_limited'))
+  CONSTRAINT ask_mike_send_log_status_ck CHECK (status IN ('sent', 'failed', 'rate_limited', 'reserved'))
 );
 
 CREATE INDEX IF NOT EXISTS ask_mike_send_log_user_created_idx
   ON public.ask_mike_send_log (user_id, created_at DESC);
 
+-- Idempotent status check so a table created before 'reserved' still accepts it.
+ALTER TABLE public.ask_mike_send_log DROP CONSTRAINT IF EXISTS ask_mike_send_log_status_ck;
+ALTER TABLE public.ask_mike_send_log ADD CONSTRAINT ask_mike_send_log_status_ck
+  CHECK (status IN ('sent', 'failed', 'rate_limited', 'reserved'));
+
 -- Replace authenticator with the role in DATABASE_URL if different.
-GRANT SELECT, INSERT ON public.ask_mike_send_log TO authenticator;
+GRANT SELECT, INSERT, UPDATE ON public.ask_mike_send_log TO authenticator;

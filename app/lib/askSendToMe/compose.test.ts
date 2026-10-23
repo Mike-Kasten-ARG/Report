@@ -33,3 +33,15 @@ test("compose never adds tool, SQL, or system-prompt fields", function () {
   const src = composeSendToMeMail.toString();
   assert.doesNotMatch(src, /tools|systemPrompt|sqlQuery/);
 });
+
+test("subject strips CR, LF, and control characters", function () {
+  const subject = askSendSubject({
+    surface: "bi",
+    tenantName: "CPG\r\nBcc: evil@example.com\u0000\u001f\u007f",
+    now: new Date("2026-10-23T16:00:00.000Z"),
+  });
+  assert.equal(subject.indexOf("\r"), -1);
+  assert.equal(subject.indexOf("\n"), -1);
+  assert.doesNotMatch(subject, /[\u0000-\u001F\u007F]/);
+  assert.equal(subject, "Ask Mike conversation: BI · CPGBcc: evil@example.com · Oct 23, 2026");
+});
