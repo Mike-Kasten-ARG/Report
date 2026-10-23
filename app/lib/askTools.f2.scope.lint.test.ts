@@ -40,15 +40,16 @@ const TENANT_ANY_BIND = /\$\{[^}]+\}|\$[0-9]+|ARRAY\s*\[/;
 /** Helpers that always emit a tenant_id predicate. Loose fragments are not proof. */
 const TENANT_HELPER =
   /\b(?:tenantAnd|nteTenantFrag|nteScopeFrag|nteTenantInSql|headerFilters|purchasingTenantTags|tenantIn|resolveScopedTenantTags|requireTenantScope|scopedSql|tenantPred)\s*\(/;
-const FILT_SQL = /\bfilt\.sql\b/;
+const FILT_SQL = /\b(?:[A-Za-z_][\w]*Filt|filt)\.sql\b/;
 const INDIRECT_WHERE =
   /\$\{where\b|\+\s*where\s*\+|\b[A-Za-z_][\w]*\.join\(\s*["'] AND ["']\s*\)/;
 const STRING_TENANT = /\+\s*tenant\s*\+/;
 const TENANT_COL = /tenant_id/i;
-/** purchasingLib vendorMatchSql: EXISTS (SELECT … iv.tenant_id = TRIM(alias.tenant_id)). */
+/** Inner purchasingLib vendorMatchSql only — never clears an outer FROM. */
 const TENANT_EXISTS_CORRELATED =
   /\bEXISTS\s*\(\s*SELECT\b[\s\S]{0,300}?FROM[\s\S]{0,80}?nte_[a-z0-9_]+[\s\S]{0,120}?\btenant_id[\s\S]{0,50}?=\s*TRIM\(/i;
 const SQL_TEMPLATE = /(?:sql|run)`([\s\S]*?)`/g;
+const CONTROL_WORDS = /^(?:if|for|while|switch|catch|else|do|with|function)$/;
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -212,15 +213,24 @@ function stripSqlComments(snippet: string): string {
 }
 
 function hasTenantAny(snippet: string): boolean {
-  const re = new RegExp(
-    "tenant_id(?:\\s*::\\s*[A-Za-z0-9_]+)?\\s*\\)?\\s*=\\s*ANY\\(\\s*(?:" + TENANT_ANY_BIND.source + ")",
-    "i"
-  );
-  return re.test(snippet);
+  const re = /tenant_id(?:\s*::\s*[A-Za-z0-9_]+)?\s*\)?\s*=\s*ANY\s*\(\s*/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(snippet))) {
+    const after = snippet.slice(match.index + match[0].length, match.index + match[0].length + 24);
+    if (/^ARRAY\s*\(\s*SELECT/i.test(after)) continue;
+    return true;
+  }
+  return false;
 }
 
-function hasTrueOrTenantAny(snippet: string): boolean {
-  return /\(\s*TRUE\s+OR[\s\S]{0,160}tenant_id[\s\S]{0,60}=\s*ANY\s*\(/i.test(snippet);
+function hasBypassedTenantAny(snippet: string): boolean {
+  if (/\(\s*(?:TRUE|1\s*=\s*1|1)\s+OR[\s\S]{0,160}tenant_id[\s\S]{0,80}=\s*ANY\s*\(/i.test(snippet)) {
+    return true;
+  }
+  if (/\bNOT\s*\(\s*[\s\S]{0,120}tenant_id[\s\S]{0,80}=\s*ANY\s*\(/i.test(snippet)) {
+    return true;
+  }
+  return false;
 }
 
 function matchingBrace(text: string, openIdx: number): number {
@@ -236,21 +246,154 @@ function matchingBrace(text: string, openIdx: number): number {
   return text.length;
 }
 
-function enclosingFunctionBody(body: string, index: number): string {
-  const fnRe = /(?:export\s+)?(?:async\s+)?function(?:\s+[A-Za-z_][\w]*)?\s*\([^)]*\)\s*\{/g;
-  const candidates: { start: number; end: number }[] = [];
+function matchingParen(text: string, openIdx: number): number {
+  let depth = 0;
+  let quote = "";
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "(") depth++;
+    else if (ch === ")") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return text.length;
+}
+
+function stripExistsClauses(sql: string): string {
+  let out = "";
+  let last = 0;
+  const re = /\b(?:NOT\s+)?EXISTS\s*\(/gi;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    out += sql.slice(last, match.index);
+    const open = match.index + match[0].length - 1;
+    const close = matchingParen(sql, open);
+    last = close + 1;
+    re.lastIndex = last;
+    out += " ";
+  }
+  out += sql.slice(last);
+  return out;
+}
+
+function stripSqlStrings(sql: string): string {
+  return sql.replace(/'(?:''|[^'])*'/g, " ").replace(/\$\$[\s\S]*?\$\$/g, " ");
+}
+
+function stripJsStrings(text: string): string {
+  return text.replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, " ");
+}
+
+function skipWs(text: string, i: number): number {
+  while (i < text.length && /\s/.test(text.charAt(i))) i++;
+  return i;
+}
+
+function skipTypeToBrace(text: string, i: number): number {
+  let angle = 0;
+  let brace = 0;
+  let paren = 0;
+  let quote = "";
+  for (; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "<") angle++;
+    else if (ch === ">") angle = Math.max(0, angle - 1);
+    else if (ch === "(") paren++;
+    else if (ch === ")") paren = Math.max(0, paren - 1);
+    else if (ch === "{") {
+      if (angle === 0 && brace === 0 && paren === 0) return i;
+      brace++;
+    } else if (ch === "}") {
+      brace = Math.max(0, brace - 1);
+    }
+  }
+  return i;
+}
+
+function addBodySpan(body: string, start: number, open: number, out: { start: number; end: number }[]) {
+  const close = matchingBrace(body, open);
+  out.push({ start: start, end: close + 1 });
+}
+
+function functionSpans(body: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  const fnKw = /(?:export\s+)?(?:async\s+)?function\b/g;
   let found: RegExpExecArray | null;
-  while ((found = fnRe.exec(body))) {
-    if (found.index >= index) break;
-    const open = found.index + found[0].length - 1;
-    const close = matchingBrace(body, open);
-    if (close > index) candidates.push({ start: found.index, end: close + 1 });
+  while ((found = fnKw.exec(body))) {
+    let i = skipWs(body, found.index + found[0].length);
+    if (/[A-Za-z_$]/.test(body.charAt(i))) {
+      while (i < body.length && /[A-Za-z_$0-9]/.test(body.charAt(i))) i++;
+      i = skipWs(body, i);
+    }
+    if (body.charAt(i) !== "(") continue;
+    i = matchingParen(body, i) + 1;
+    i = skipWs(body, i);
+    if (body.charAt(i) === ":") i = skipTypeToBrace(body, i + 1);
+    i = skipWs(body, i);
+    if (body.charAt(i) === "{") addBodySpan(body, found.index, i, out);
   }
-  if (!candidates.length) {
-    return body.slice(Math.max(0, index - 2000), Math.min(body.length, index + 400));
+  const arrowRe = /=>/g;
+  while ((found = arrowRe.exec(body))) {
+    let i = skipWs(body, found.index + 2);
+    if (body.charAt(i) !== "{") continue;
+    let start = found.index;
+    let j = found.index - 1;
+    while (j >= 0 && /\s/.test(body.charAt(j))) j--;
+    if (body.charAt(j) === ")") {
+      const open = body.lastIndexOf("(", j);
+      start = open >= 0 ? open : start;
+    } else {
+      while (j >= 0 && /[A-Za-z_$0-9]/.test(body.charAt(j))) j--;
+      start = j + 1;
+    }
+    const asyncAt = body.slice(Math.max(0, start - 8), start);
+    if (/async\s*$/.test(asyncAt)) start = Math.max(0, start - 6);
+    addBodySpan(body, start, i, out);
   }
-  const inner = candidates[candidates.length - 1];
-  return body.slice(inner.start, inner.end);
+  return out;
+}
+
+/** Innermost function/arrow/method containing index, or null (fail closed). */
+function enclosingFunctionAt(body: string, index: number): { text: string; start: number } | null {
+  const spans = functionSpans(body).filter(function (span) {
+    return span.start <= index && index < span.end;
+  });
+  if (!spans.length) return null;
+  let inner = spans[0];
+  for (let i = 1; i < spans.length; i++) {
+    if (spans[i].end - spans[i].start < inner.end - inner.start) inner = spans[i];
+  }
+  return { text: body.slice(inner.start, inner.end), start: inner.start };
+}
+
+function enclosingFunctionBody(body: string, index: number): string {
+  const found = enclosingFunctionAt(body, index);
+  return found ? found.text : "";
 }
 
 function readExpr(text: string, start: number): string {
@@ -269,36 +412,155 @@ function readExpr(text: string, start: number): string {
   return text.slice(start, lim);
 }
 
-function varWrites(fnText: string, varName: string): string {
-  const bits: string[] = [];
-  const assign = new RegExp("(?:const|let|var)\\s+" + varName + "(?:\\s*:\\s*[^=]+)?\\s*=\\s*", "g");
-  let match: RegExpExecArray | null;
-  while ((match = assign.exec(fnText))) bits.push(readExpr(fnText, match.index + match[0].length));
-  const reassign = new RegExp("(?:^|[^A-Za-z0-9_])" + varName + "\\s*=\\s*", "g");
-  while ((match = reassign.exec(fnText))) bits.push(readExpr(fnText, match.index + match[0].length));
-  const push = new RegExp("\\b" + varName + "\\.push\\s*\\(", "g");
-  while ((match = push.exec(fnText))) bits.push(readExpr(fnText, match.index + match[0].length));
-  return bits.join("\n");
+type VarWrite = { kind: string; expr: string; index: number; conditional: boolean };
+
+function looksBadConditional(fnText: string, index: number): boolean {
+  const before = fnText.slice(Math.max(0, index - 160), index);
+  if (/\bif\s*\(\s*[A-Za-z_][\w]*\.sql\s*\)\s*\{?\s*$/.test(before)) return false;
+  if (/\bif\s*\([^)]*\)\s*\{?\s*$/.test(before)) return true;
+  return false;
 }
 
-function writesAreTenantScoped(writes: string): boolean {
-  if (TENANT_HELPER.test(writes)) return true;
-  if (/tenant_id/i.test(writes) && /=\s*ANY\s*\(/.test(writes)) return true;
-  if (/\b(?:headerFilters|tenantPred)\s*\(/.test(writes)) return true;
+function isWordChar(ch: string): boolean {
+  return /[A-Za-z0-9_]/.test(ch);
+}
+
+function skipQuoted(text: string, i: number): number {
+  const q = text.charAt(i);
+  i += 1;
+  while (i < text.length) {
+    const ch = text.charAt(i);
+    if (ch === "\\") {
+      i += 2;
+      continue;
+    }
+    if (ch === q) return i + 1;
+    if (q === "`" && ch === "$" && text.charAt(i + 1) === "{") {
+      const close = matchingBrace(text, i + 1);
+      i = close + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+function collectWrites(fnText: string, varName: string): VarWrite[] {
+  const out: VarWrite[] = [];
+  let i = 0;
+  while (i < fnText.length) {
+    const ch = fnText.charAt(i);
+    if (ch === "'" || ch === '"' || ch === "`") {
+      i = skipQuoted(fnText, i);
+      continue;
+    }
+    if (ch === "/" && fnText.charAt(i + 1) === "/") {
+      while (i < fnText.length && fnText.charAt(i) !== "\n") i++;
+      continue;
+    }
+    const ident = fnText.slice(i, i + varName.length);
+    if (ident !== varName || (i > 0 && isWordChar(fnText.charAt(i - 1))) || isWordChar(fnText.charAt(i + varName.length))) {
+      i += 1;
+      continue;
+    }
+    let afterName = skipWs(fnText, i + varName.length);
+    if (fnText.charAt(afterName) === ":") {
+      let angle = 0;
+      let brace = 0;
+      let paren = 0;
+      let j = afterName + 1;
+      for (; j < fnText.length; j++) {
+        const tc = fnText.charAt(j);
+        if (tc === "<") angle++;
+        else if (tc === ">") angle = Math.max(0, angle - 1);
+        else if (tc === "(") paren++;
+        else if (tc === ")") paren = Math.max(0, paren - 1);
+        else if (tc === "{") brace++;
+        else if (tc === "}") brace = Math.max(0, brace - 1);
+        else if (tc === "=" && angle === 0 && brace === 0 && paren === 0) {
+          afterName = j;
+          break;
+        }
+      }
+    }
+    const before = fnText.slice(Math.max(0, i - 8), i);
+    const isDecl = /(?:const|let|var)\s+$/.test(before);
+    if (fnText.charAt(afterName) === "." && /^\.push\s*\(/.test(fnText.slice(afterName))) {
+      const open = fnText.indexOf("(", afterName);
+      const expr = readExpr(fnText, open + 1);
+      out.push({
+        kind: "push",
+        expr: expr,
+        index: i,
+        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i),
+      });
+      i = afterName + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "+" && fnText.charAt(skipWs(fnText, afterName + 1)) === "=") {
+      const eq = skipWs(fnText, afterName + 1);
+      const expr = readExpr(fnText, skipWs(fnText, eq + 1));
+      out.push({
+        kind: "pluseq",
+        expr: expr,
+        index: i,
+        conditional: looksBadConditional(fnText, i),
+      });
+      i = eq + 1;
+      continue;
+    }
+    if (fnText.charAt(afterName) === "=" && fnText.charAt(afterName + 1) !== "=") {
+      const expr = readExpr(fnText, skipWs(fnText, afterName + 1));
+      out.push({
+        kind: isDecl ? "decl" : "reassign",
+        expr: expr,
+        index: i,
+        conditional: hasUnsafeTernary(expr) || looksBadConditional(fnText, i),
+      });
+      i = afterName + 1;
+      continue;
+    }
+    i += 1;
+  }
+  return out;
+}
+
+function writeIsScoped(expr: string): boolean {
+  if (TENANT_HELPER.test(stripJsStrings(expr))) return true;
+  if (hasTenantAny(expr)) return true;
   return false;
+}
+
+function hasUnsafeTernary(expr: string): boolean {
+  if (!/\?/.test(expr)) return false;
+  return /(['"])(?:[^'"]*\b(?:1\s*=\s*1|TRUE)\b[^'"]*|(?:^|[^A-Za-z_.])(?:h|x|d)\.open[^'"]*)\1/i.test(expr);
 }
 
 function variableIsScoped(fnText: string, varName: string, seen?: Set<string>): boolean {
   if (!varName || !/^[A-Za-z_][\w]*$/.test(varName)) return false;
+  if (!fnText) return false;
   const used = seen || new Set<string>();
   if (used.has(varName)) return false;
   used.add(varName);
-  const writes = varWrites(fnText, varName);
-  if (writesAreTenantScoped(writes)) return true;
-  const filtRef = writes.match(/\b([A-Za-z_][\w]*Filt|filt)\.sql\b/);
-  if (filtRef && variableIsScoped(fnText, filtRef[1], used)) return true;
-  const slice = writes.match(/\b([A-Za-z_][\w]*)\.slice\s*\(/);
-  if (slice && variableIsScoped(fnText, slice[1], used)) return true;
+  const writes = collectWrites(fnText, varName);
+  if (!writes.length) return false;
+  if (writes.some(function (w) { return w.kind === "pluseq"; })) return false;
+  if (writes.some(function (w) { return w.kind === "reassign"; })) return false;
+  const decls = writes.filter(function (w) { return w.kind === "decl"; });
+  if (decls.length > 1) return false;
+  if (writes.some(function (w) { return hasUnsafeTernary(w.expr); })) return false;
+
+  const scoped = writes.filter(function (w) { return writeIsScoped(w.expr); });
+  if (scoped.length) {
+    return scoped.some(function (w) { return !w.conditional; });
+  }
+
+  for (let i = 0; i < writes.length; i++) {
+    const filtRef = writes[i].expr.match(/\b([A-Za-z_][\w]*Filt|filt)\.sql\b/);
+    if (filtRef && variableIsScoped(fnText, filtRef[1], used) && !writes[i].conditional) return true;
+    const slice = writes[i].expr.match(/\b([A-Za-z_][\w]*)\.slice\s*\(/);
+    if (slice && variableIsScoped(fnText, slice[1], used) && !writes[i].conditional) return true;
+  }
   return false;
 }
 
@@ -317,19 +579,56 @@ function scopedFragmentVars(snippet: string): string[] {
   return out;
 }
 
-function functionHasTenantFilt(fnText: string): boolean {
-  return /(?:const|let|var)\s+[A-Za-z_][\w]*\s*=\s*(?:tenantPred|headerFilters)\s*\(/.test(fnText);
-}
-
 function fragmentsAreScoped(snippet: string, src: string | undefined, index: number): boolean {
   const names = scopedFragmentVars(snippet);
   if (!names.length) return false;
   if (!src) return false;
   const fnText = enclosingFunctionBody(stripComments(src), index);
+  if (!fnText) return false;
   for (let i = 0; i < names.length; i++) {
     if (!variableIsScoped(fnText, names[i])) return false;
   }
   return true;
+}
+
+function builderHasTenantFilt(fnText: string, localIndex: number): boolean {
+  if (!fnText) return false;
+  const nameRe = /(?:const|let|var)\s+([A-Za-z_][\w]*)\s*=/g;
+  const names: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = nameRe.exec(fnText))) {
+    if (names.indexOf(match[1]) < 0) names.push(match[1]);
+  }
+  const used = /(?:^|[^A-Za-z0-9_])([A-Za-z_][\w]*)\s*\+=/g;
+  while ((match = used.exec(fnText))) {
+    if (names.indexOf(match[1]) < 0) names.push(match[1]);
+  }
+  for (let i = 0; i < names.length; i++) {
+    const writes = collectWrites(fnText, names[i]);
+    const covers = writes.some(function (w) {
+      return w.index <= localIndex && localIndex <= w.index + w.expr.length + 120;
+    });
+    if (!covers) continue;
+    const hasFilt = writes.some(function (w) {
+      return FILT_SQL.test(w.expr);
+    });
+    if (!hasFilt) continue;
+    const filtNames: string[] = [];
+    for (let w = 0; w < writes.length; w++) {
+      const filtRe = /\b([A-Za-z_][\w]*Filt|filt)\.sql\b/g;
+      let fm: RegExpExecArray | null;
+      while ((fm = filtRe.exec(writes[w].expr))) {
+        if (filtNames.indexOf(fm[1]) < 0) filtNames.push(fm[1]);
+      }
+    }
+    if (!filtNames.length) continue;
+    let allOk = true;
+    for (let f = 0; f < filtNames.length; f++) {
+      if (!variableIsScoped(fnText, filtNames[f])) allOk = false;
+    }
+    if (allOk) return true;
+  }
+  return false;
 }
 
 function queryScoped(snippet: string, src?: string, index?: number): { ok: boolean; reason: string } {
@@ -337,16 +636,22 @@ function queryScoped(snippet: string, src?: string, index?: number): { ok: boole
   if (hasNullEscape(sql) || hasNullEscape(snippet)) {
     return { ok: false, reason: "IS NULL OR tenant_id" };
   }
-  if (hasTrueOrTenantAny(sql)) {
-    return { ok: false, reason: "TRUE OR tenant_id ANY" };
+  if (hasBypassedTenantAny(sql)) {
+    return { ok: false, reason: "OR/NOT tenant_id ANY" };
   }
-  if (hasTenantAny(sql)) {
+  const outer = stripExistsClauses(sql);
+  const outerCode = stripSqlStrings(outer);
+  if (hasBypassedTenantAny(outer)) {
+    return { ok: false, reason: "OR/NOT tenant_id ANY" };
+  }
+  if (hasTenantAny(outer)) {
     return { ok: true, reason: "ANY(tenant)" };
   }
-  if (TENANT_HELPER.test(sql)) {
+  if (TENANT_HELPER.test(outerCode)) {
     return { ok: true, reason: "tenant helper" };
   }
-  if (TENANT_EXISTS_CORRELATED.test(sql)) {
+  const outerFrom = FROM_NTE.test(outer) || !!dynamicFromVar(outer);
+  if (!outerFrom && TENANT_EXISTS_CORRELATED.test(sql)) {
     return { ok: true, reason: "EXISTS correlated tenant_id" };
   }
   if (INDIRECT_WHERE.test(snippet) || STRING_TENANT.test(snippet) || FILT_SQL.test(snippet)) {
@@ -355,20 +660,24 @@ function queryScoped(snippet: string, src?: string, index?: number): { ok: boole
     }
     return { ok: false, reason: "where/tenant fragment is not tenant-scoped" };
   }
-  const dynVar = dynamicFromVar(snippet);
+  const dynVar = dynamicFromVar(snippet) || dynamicFromVar(outer);
   if (dynVar) {
-    if (hasTenantAny(sql) || TENANT_HELPER.test(sql)) {
+    if (hasTenantAny(outer) || TENANT_HELPER.test(outerCode)) {
       return { ok: true, reason: "dynamic table with tenant helper" };
     }
     if (fragmentsAreScoped(snippet, src, index || 0)) {
       return { ok: true, reason: "dynamic table with constructed where" };
     }
-    if (src && functionHasTenantFilt(enclosingFunctionBody(stripComments(src), index || 0))) {
-      return { ok: true, reason: "dynamic table in tenantPred function" };
+    if (src) {
+      const body = stripComments(src);
+      const found = enclosingFunctionAt(body, index || 0);
+      if (found && builderHasTenantFilt(found.text, (index || 0) - found.start)) {
+        return { ok: true, reason: "dynamic table with constructed where" };
+      }
     }
     return { ok: false, reason: "dynamic nte table has no tenant filter" };
   }
-  if (!FROM_NTE.test(snippet)) {
+  if (!FROM_NTE.test(outer) && !FROM_NTE.test(snippet)) {
     return { ok: true, reason: "name only" };
   }
   return { ok: false, reason: "nte query has no tenant filter" };
@@ -656,6 +965,151 @@ test("F2 lint still catches varchar / COALESCE / ANY(ARRAY(SELECT)) / unsafe / h
         return !v.ok;
       }),
       "probe still unscoped: " + probes[i].slice(0, 80)
+    );
+  }
+});
+
+const B = "`";
+const EPM_FAIL_PROBES: Record<string, string> = {
+  c1_plus_tenant: 'const tenant = "";\nconst q = "SELECT 1 FROM nte_invoice_h h WHERE 1=1 " + tenant + " ORDER BY 1";\n',
+  c2_where_tpl: "const where = \"h.open\";\nconst q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE ${where}" + B + ";\n",
+  c3_parts_join: 'const parts = ["x=1"];\nconst q = "SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ");\n',
+  c4_neighbor:
+    'const a = "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id::text) = ANY($1::text[])";\nconst b = "SELECT * FROM nte_ar_open o";\n',
+  c5_dynamic: 'const table = "nte_invoice_h";\nconst q = "SELECT 1 FROM " + table + " WHERE 1=1";\n',
+  n1_join_correlated:
+    "const q = sql" + B + "SELECT * FROM nte_invoice_h h JOIN nte_invoice_d d ON d.tenant_id = h.tenant_id WHERE h.open" + B + ";\n",
+  n2_select_tenant_twice:
+    "const q = sql" + B + "SELECT h.tenant_id, d.tenant_id FROM nte_invoice_h h, nte_invoice_d d" + B + ";\n",
+  n3_any_on_other_col:
+    "const q = sql" + B + "SELECT tenant_id FROM nte_invoice_h WHERE invoice_no = ANY(${nums})" + B + ";\n",
+  n4_where_helper_in_sibling_fn:
+    "function a(t){ return sql" +
+    B +
+    "SELECT 1 FROM nte_x x WHERE 1=1 ${tenantAnd(\"x\", t)}" +
+    B +
+    "; }\nfunction b(){ const where = \"x.open\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  n5_push_tenant_nearby:
+    "const cols = []; cols.push(\"h.tenant_id\");\nconst where = \"1=1\";\nconst q = sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    ";\n",
+  n6_dynamic_param: "function load(table: string){ return sql" + B + "SELECT * FROM ${table}" + B + "; }\nload(\"nte_invoice_h\");\n",
+  n7_helper_in_sql_comment: "const q = sql" + B + "SELECT * FROM nte_invoice_h -- tenantAnd( \n" + B + ";\n",
+  n8_helper_string_literal: 'const q = "SELECT * FROM nte_invoice_h h /* tenantIn( */";\n',
+  n9_other_join_name: 'const conds = ["x=1"];\nconst q = "SELECT 1 FROM nte_invoice_d d WHERE " + conds.join(" and ");\n',
+  n10_filters_var:
+    "const filters = \"1=1\";\nconst q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE ${filters}" + B + ";\n",
+  n11_tenant_or_true:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE (TRUE OR h.tenant_id = ANY(${tags}))" + B + ";\n",
+  n12_tenant_neq:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE h.tenant_id <> ALL(${x}) AND d.tenant_id IS NOT NULL" + B + ";\n",
+  n13_dyn_quoteRelation_param: 'function f(rel){ return db.unsafe("SELECT * FROM " + quoteRelation(rel)); }\n',
+  v1_reassign:
+    "function f(t){ let where = tenantAnd(\"h\", t); where = \"1=1\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  v2_shadow_block:
+    "function f(t){ const where = tenantAnd(\"h\", t); if (x) { const where = \"1=1\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; } }\n",
+  v3_conditional:
+    "function f(t, c){ const where = c ? tenantAnd(\"h\", t) : \"1=1\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  v4_conditional_push:
+    'function f(t, c){ const parts = ["x=1"]; if (c) parts.push(tenantAnd("d", t)); return db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  v5_helper_name_in_string:
+    "function f(){ const where = \"note <> 'tenantAnd('\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  v6_tenant_and_any_split:
+    'function f(n){ const parts = []; parts.push("h.inv = ANY($1)"); parts.push("h.tenant_id IS NOT NULL"); return db.unsafe("SELECT 1 FROM nte_invoice_h h WHERE " + parts.join(" AND ")); }\n',
+  v7_arrow_neighbor:
+    "const a = (t) => { const where = tenantAnd(\"h\", t); return sql" +
+    B +
+    "SELECT 1 FROM nte_x x WHERE ${where}" +
+    B +
+    "; };\nconst b = () => { const where = \"1=1\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; };\n",
+  v8_unused_tenantPred_dynamic:
+    'function f(table, t){ const filt = tenantPred(t); return db.unsafe("SELECT * FROM " + table); }\nf("nte_invoice_h");\nconst tbl = "nte_invoice_h";\nfunction g(t){ const filt = tenantPred(t); return db.unsafe("SELECT * FROM " + tbl); }\n',
+  v9_or_any:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE (1=1 OR h.tenant_id = ANY(${tags}))" + B + ";\n",
+  v10_not_any:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE NOT (h.tenant_id = ANY(${tags}))" + B + ";\n",
+  v11_helper_in_sql_literal:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE h.note <> 'tenantIn(x)'" + B + ";\n",
+  v12_exists_but_outer_unscoped:
+    'const q = "SELECT 1 FROM nte_po_h p WHERE EXISTS (SELECT 1 FROM public.nte_invoice_d iv WHERE TRIM(iv.tenant_id::text) = TRIM(p.tenant_id::text))";\n',
+  v13_where_mutate_plus:
+    "function f(t){ let where = tenantAnd(\"h\", t); where += \" OR 1=1\"; return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  v14_other_name_frag:
+    "function f(){ const cond = \"1=1\"; return sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE ${cond}" + B + "; }\n",
+};
+const EPM_OK_PROBES: Record<string, string> = {
+  ok_scoped_any:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE TRIM(h.tenant_id) = ANY(${tags}::text[])" + B + ";\n",
+  ok_tenantAnd:
+    "const q = sql" + B + "SELECT 1 FROM nte_invoice_h h WHERE 1=1 ${tenantAnd(\"h\", tags)}" + B + ";\n",
+  ok_where_traced:
+    "function f(t){ const where = tenantAnd(\"h\", t); return sql" +
+    B +
+    "SELECT 1 FROM nte_invoice_h h WHERE ${where}" +
+    B +
+    "; }\n",
+  ok_parts_traced:
+    'function f(t){ const parts = []; parts.push(tenantAnd("d", t)); return run' +
+    B +
+    "x" +
+    B +
+    ' || db.unsafe("SELECT 1 FROM nte_invoice_d d WHERE " + parts.join(" AND ")); }\n',
+  ok_exists:
+    'const q = "SELECT 1 FROM nte_po_h p WHERE TRIM(p.tenant_id) = ANY($1) AND EXISTS (SELECT 1 FROM public.nte_invoice_d iv WHERE TRIM(iv.tenant_id::text) = TRIM(p.tenant_id::text))";\n',
+};
+
+test("F2 lint catches every EPM #458 probe and keeps scoped controls passing", function () {
+  const failNames = Object.keys(EPM_FAIL_PROBES);
+  for (let i = 0; i < failNames.length; i++) {
+    const name = failNames[i];
+    const verdicts = probeVerdicts(EPM_FAIL_PROBES[name]);
+    assert.ok(
+      verdicts.some(function (v) {
+        return !v.ok;
+      }),
+      "EPM probe must fail: " + name + " " + JSON.stringify(verdicts)
+    );
+  }
+  const okNames = Object.keys(EPM_OK_PROBES);
+  for (let i = 0; i < okNames.length; i++) {
+    const name = okNames[i];
+    const verdicts = probeVerdicts(EPM_OK_PROBES[name]);
+    assert.ok(verdicts.length > 0, "EPM control must scan a query: " + name);
+    assert.ok(
+      verdicts.every(function (v) {
+        return v.ok;
+      }),
+      "EPM control must pass: " + name + " " + JSON.stringify(verdicts)
     );
   }
 });
