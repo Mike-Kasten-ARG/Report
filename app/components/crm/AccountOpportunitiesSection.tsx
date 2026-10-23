@@ -13,7 +13,7 @@ function OpportunityRow({ opportunity }: { opportunity: CrmOpportunity }) {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 lg:items-center lg:gap-4 lg:px-4 lg:py-3">
         <Link
           href={crmOpportunityHref(opportunity.id)}
-          className="min-w-0 break-words text-base font-semibold text-white hover:text-m-accent lg:text-sm lg:font-medium lg:hover:underline lg:underline-offset-2"
+          className="min-w-0 break-words text-base font-semibold text-m-text hover:text-m-accent lg:text-sm lg:font-medium lg:hover:underline lg:underline-offset-2"
         >
           {displayCompanyName(opportunity.name, { empty: "Untitled opportunity" })}
         </Link>
@@ -76,7 +76,7 @@ export default function AccountOpportunitiesSection({
     <section className="mt-10" data-crm-slot="account-opportunities">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-tight text-white">Opportunities</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-m-text">Opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Open deals on this account, plus recent closed ones. Each row opens the opportunity.
           </p>

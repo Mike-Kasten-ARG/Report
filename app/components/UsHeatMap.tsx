@@ -155,10 +155,10 @@ export default function UsHeatMap({
   unitLabel?: string;
 }) {
   const { go } = useDrillMenu();
-  const { scheme } = useTheme();
-  const emptyFill = scheme.tokens.card;
-  const accentFill = scheme.tokens.accent;
-  const darkStroke = scheme.tokens.dark;
+  const { tokens } = useTheme();
+  const emptyFill = tokens.card;
+  const accentFill = tokens.accent;
+  const darkStroke = tokens.dark;
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [viewBox, setViewBox] = useState("0 0 960 610");
   const [hover, setHover] = useState<{ abbr: string; x: number; y: number } | null>(null);
@@ -212,7 +212,7 @@ export default function UsHeatMap({
               key={shape.abbr}
               d={shape.d}
               fill={heatFill(row ? row.total : 0, stats.max, emptyFill, accentFill)}
-              stroke={active ? scheme.tokens.text : darkStroke}
+              stroke={active ? tokens.text : darkStroke}
               strokeWidth={active ? 1.6 : 0.6}
               className="cursor-pointer"
               onMouseEnter={(e) => setHover({ abbr: shape.abbr, x: e.clientX, y: e.clientY })}

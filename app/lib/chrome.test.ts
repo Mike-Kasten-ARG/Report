@@ -43,6 +43,26 @@ test("key chrome files have no emoji", function () {
   }
 });
 
+test("mobile header keeps the Light theme switch out of the brand row", function () {
+  const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
+  const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
+  const auth = readFileSync(join(root, "app/components/SidebarAuth.tsx"), "utf8");
+  const header = sidebar.slice(sidebar.indexOf("<header"), sidebar.indexOf("</header>"));
+  const collectionsHeader = collections.slice(collections.indexOf("<header"), collections.indexOf("</header>"));
+  assert.doesNotMatch(header, /ThemeToggle/);
+  assert.doesNotMatch(collectionsHeader, /ThemeToggle/);
+  assert.match(auth, /aria-label="Light theme"|ThemeToggle/);
+  assert.match(auth, /<ThemeToggle \/>/);
+});
+
+test("Ask Mike overlay covers the full viewport", function () {
+  const src = readFileSync(join(root, "app/components/AskMike.tsx"), "utf8");
+  assert.match(src, /fixed inset-0/);
+  assert.match(src, /h-\[100dvh\]/);
+  assert.match(src, /absolute inset-0 h-full min-h-\[100dvh\] w-full/);
+  assert.doesNotMatch(src, /hidden sm:block flex-1/);
+});
+
 test("P0 can import chrome shells from the shared barrel", function () {
   const barrel = readFileSync(join(root, "app/components/chrome/index.ts"), "utf8");
   assert.match(barrel, /CardShell/);

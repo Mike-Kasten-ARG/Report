@@ -45,3 +45,13 @@ test("ThemeProvider renders at /login when useSession() is undefined", async fun
   assert.match(src, /sess\?\.data \?\? null/);
   assert.match(src, /sess\?\.status \?\? "unauthenticated"/);
 });
+
+test("theme fetch applies color scheme without the first-render dark appearance", function () {
+  const src = readFileSync(join(process.cwd(), "app/components/ThemeProvider.tsx"), "utf8");
+  const start = src.indexOf('fetch("/api/settings/theme")');
+  const end = src.indexOf("const setTheme");
+  assert.ok(start >= 0 && end > start, "fetch effect is present");
+  const fetchBlock = src.slice(start, end);
+  assert.match(fetchBlock, /applyThemeToDocument\(next\)/);
+  assert.doesNotMatch(fetchBlock, /applyThemeToDocument\(next,\s*appearance\)/);
+});

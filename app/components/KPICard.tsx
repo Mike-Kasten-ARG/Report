@@ -25,6 +25,8 @@ interface KPICardProps {
   icon?: IconName;
   /** Short empty-state copy that must wrap inside a narrow card. */
   status?: boolean;
+  /** Both-theme size clamp for a value that already clipped in dark on main. */
+  fitValue?: boolean;
 }
 
 export default function KPICard({
@@ -41,6 +43,7 @@ export default function KPICard({
   tone = "secondary",
   icon,
   status = false,
+  fitValue = false,
 }: KPICardProps) {
   const { bind } = useDrillMenu();
   const handlers = drilldown ? bind(drilldown) : null;
@@ -61,7 +64,7 @@ export default function KPICard({
         className={
           status
             ? "max-w-full text-[13px] font-semibold leading-snug text-white"
-            : `font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`
+            : `kpi-card-value${fitValue ? " kpi-card-value-fit" : ""} font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`
         }
         style={status ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
         title={hoverExact || value}

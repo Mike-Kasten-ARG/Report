@@ -149,9 +149,9 @@ export default function OpportunityEditor({
   return (
     <form onSubmit={onSubmit} className="ui-card mt-4 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-white">{mode === "create" ? "New opportunity" : "Edit opportunity"}</h2>
+        <h2 className="text-sm font-semibold text-m-text">{mode === "create" ? "New opportunity" : "Edit opportunity"}</h2>
         {open ? (
-          <button type="button" className="text-sm text-m-text-muted hover:text-white" onClick={function () { setOpen(false); }}>
+          <button type="button" className="text-sm text-m-text-muted hover:text-m-text" onClick={function () { setOpen(false); }}>
             Cancel
           </button>
         ) : null}

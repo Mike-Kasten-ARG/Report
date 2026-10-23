@@ -109,7 +109,7 @@ export default async function CrmOpportunitiesPage({
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Ask Mike CRM</p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Pipeline</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-m-text">Pipeline</h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
             Work the book: open list, search, create, and the Lead → Quote → Won | Lost board. Account YTD
             softness sits on each deal — same variance as the account page. KPIs and owner scorecards live on{" "}
@@ -135,7 +135,7 @@ export default async function CrmOpportunitiesPage({
             pipeline ? pipeline.opportunities : []
           )}
         >
-          <h2 className="mt-8 text-lg font-semibold text-white">Open opportunities</h2>
+          <h2 className="mt-8 text-lg font-semibold text-m-text">Open opportunities</h2>
           <p className="mt-1 text-sm text-m-text-muted">
             Name, account, account YTD softness, stage, amount, owner, close date. Won / Lost marks the row in one
             click. A red Stale badge means no logged call, email, or note in {staleDays} days.
@@ -160,7 +160,7 @@ export default async function CrmOpportunitiesPage({
               initialNteCustomerId={prefillAccountId}
               initialOpen={openNew || !!prefillAccountId}
             />
-            <h2 className="mt-8 text-lg font-semibold text-white">Pipeline board</h2>
+            <h2 className="mt-8 text-lg font-semibold text-m-text">Pipeline board</h2>
             <p className="mt-1 mb-4 text-sm text-m-text-muted">
               Kanban board for Lead, Quote, Won, and Lost. On a phone the stages stack as cards — no sideways
               scroll. Softness on each card is the account’s YTD vs last year.

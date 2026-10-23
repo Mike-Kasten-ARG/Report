@@ -40,7 +40,7 @@ function Field({ label, value, href }: { label: string; value: string; href?: st
   return (
     <div className="ui-card px-4 py-3">
       <dt className="text-[11px] uppercase tracking-wide text-m-text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-white">
+      <dd className="mt-1 break-words text-sm text-m-text">
         {href && value ? (
           <a href={href} className="font-medium text-m-accent hover:underline">
             {value}
@@ -88,7 +88,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
 
   return (
     <CrmAccountsFrame>
-      <Link href={CRM_ACCOUNTS_HREF} className="text-sm text-m-text-muted hover:text-white">
+      <Link href={CRM_ACCOUNTS_HREF} className="text-sm text-m-text-muted hover:text-m-text">
         ← Accounts
       </Link>
       {error ? (
@@ -98,7 +98,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
       ) : account ? (
         <>
           <p className="mt-4 text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Account</p>
-          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-white">
+          <h1 className="mt-2 break-words text-2xl font-semibold tracking-tight text-m-text">
             {crmDisplayLabel(account.name, account.accountNumber, "Untitled account")}
           </h1>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
