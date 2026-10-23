@@ -30,6 +30,8 @@ import {
   tableColumnRole,
   tableFixedCellClass,
   tableScrollCellClass,
+  tableStickyEdgeClass,
+  tableStickyFillClass,
   type TableColumnRole,
 } from "../lib/tableLayout";
 
@@ -285,7 +287,8 @@ export default function DataTable({
     const left = stickyLeft[col.key];
     const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
     const stickyBg = wide ? "bg-[rgb(var(--m-card))] " : "bg-m-card ";
-    const edge = isSticky && col.key === lastSticky ? " border-r border-m-border" : "";
+    const edge = tableStickyEdgeClass(wide, isSticky && col.key === lastSticky);
+    const fill = tableStickyFillClass(wide, isSticky, header);
     return {
       className:
         (header ? "sticky top-0 " + stickyBg : isSticky ? "sticky " + stickyBg : "") +
@@ -293,7 +296,8 @@ export default function DataTable({
         z +
         " " +
         columnClass(role, extra, wide) +
-        edge,
+        (edge ? " " + edge : "") +
+        (fill ? " " + fill : ""),
       style: wide
         ? {
             minWidth: minWidths[col.key] + "px",

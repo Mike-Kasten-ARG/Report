@@ -10,6 +10,8 @@ import {
   tableColumnMinWidthPx,
   tableFixedCellClass,
   tableScrollCellClass,
+  tableStickyEdgeClass,
+  tableStickyFillClass,
 } from "./tableLayout";
 
 function read(rel: string) {
@@ -68,9 +70,24 @@ test("inventory sticky cells use the card token without the bg-m-card shadow cla
   const start = table.indexOf("function cellLayout");
   const layout = table.slice(start, table.indexOf("return (", start));
   assert.match(layout, /stickyBg = wide \? ["']bg-\[rgb\(var\(--m-card\)\)\] ["'] : ["']bg-m-card ["']/);
-  assert.match(layout, /border-r border-m-border/);
+  assert.match(layout, /tableStickyEdgeClass\(wide,/);
+  assert.match(layout, /tableStickyFillClass\(wide,/);
   assert.match(layout, /: ["']bg-m-card ["']/);
   assert.equal(layout.indexOf("rgba(255,255,255"), -1);
+  assert.equal(tableStickyEdgeClass(false, true), "");
+  assert.equal(tableStickyEdgeClass(true, false), "");
+  assert.match(tableStickyEdgeClass(true, true), /border-r border-m-border/);
+  assert.match(tableStickyEdgeClass(true, true), /dt-sticky-edge/);
+  assert.equal(tableStickyFillClass(false, true, false), "");
+  assert.equal(tableStickyFillClass(true, false, false), "");
+  assert.equal(tableStickyFillClass(true, true, true), "");
+  assert.equal(tableStickyFillClass(true, true, false), "dt-sticky-fill");
+  const css = read("app/globals.css");
+  assert.match(css, /td\.dt-sticky-edge[\s\S]*border-right-width: 1px/);
+  assert.match(css, /td\.dt-sticky-edge[\s\S]*box-shadow: 1px 0 0 rgb\(var\(--m-border\)\)/);
+  assert.match(css, /html\[data-theme="light"\][\s\S]*td\.dt-sticky-fill[\s\S]*--table-stripe/);
+  assert.match(css, /tr:hover td\.dt-sticky-fill/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*dt-sticky-fill/);
 });
 
 test("inventory scroll layout applies no truncate or ellipsis classes", function () {

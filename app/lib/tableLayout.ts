@@ -72,6 +72,20 @@ export function tableColumnFitWidthPx(key: string, label: string, values: unknow
   return Math.max(widest, tableColumnMinWidthPx(key, label));
 }
 
+/** Last sticky column: real 1px edge + box-shadow so the line survives border-collapse. */
+export const TABLE_STICKY_EDGE_CLASS = "dt-sticky-edge border-r border-m-border";
+
+/** Wide sticky body cells: stay opaque while following row zebra/hover. */
+export const TABLE_STICKY_FILL_CLASS = "dt-sticky-fill";
+
+export function tableStickyEdgeClass(wide: boolean, isLastSticky: boolean): string {
+  return wide && isLastSticky ? TABLE_STICKY_EDGE_CLASS : "";
+}
+
+export function tableStickyFillClass(wide: boolean, isSticky: boolean, header?: boolean): string {
+  return wide && isSticky && !header ? TABLE_STICKY_FILL_CLASS : "";
+}
+
 export function inventoryStickyKeys(columnKeys: string[]): string[] {
   const keys = columnKeys || [];
   const sticky: string[] = [];
