@@ -16,7 +16,7 @@ import KPICard from "../../components/KPICard";
 import ExportButtons from "../../components/ExportButtons";
 import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
-import { fmtPct } from "../../lib/glFormat";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -81,7 +81,7 @@ export default function OpsWarehousePage() {
         {showFill ? (
           <KPICard
             title="Fill from stock"
-            value={fmtPct(kpis.fillFromStock)}
+            value={formatLevelPct(kpis.fillFromStock)}
             subtitle="Available vs recent backorder qty"
           />
         ) : (

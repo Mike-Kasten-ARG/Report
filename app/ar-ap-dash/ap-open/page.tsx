@@ -19,6 +19,7 @@ import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
 import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { AP_AGE_OPTIONS, AR_DUE_OPTIONS } from "../../lib/arQuery";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useApQuery } from "../../lib/useApQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
@@ -115,7 +116,7 @@ export default function ApOpenInvoicesPage() {
           />
           <KPICard
             title="% Overdue"
-            value={(kpis.overduePct || 0).toFixed(2) + "%"}
+            value={formatLevelPct(kpis.overduePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })}
             valueClassName="text-orange-400"
             drilldown={{ dash: "ap-open", metric: "apOverduePct", overdue: "1" }}
           />

@@ -107,7 +107,7 @@ export default function DashboardWidgetCard({
       return (
         <div className={"grid gap-3 " + (kpis.length > 1 ? "grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
           {kpis.map(function (kpi) {
-            const value = formatValue(getPath(data, kpi.path), kpi.format);
+            const value = formatValue(getPath(data, kpi.path), kpi.format, { path: kpi.path, label: kpi.label });
             const hint = hintText(data, kpi.hintPath);
             return (
               <div key={kpi.path + kpi.label} className="bg-m-dark/60 border border-m-border rounded-lg p-3">
@@ -152,7 +152,7 @@ export default function DashboardWidgetCard({
               key: col.key,
               label: col.label,
               format: function (value: unknown) {
-                return formatValue(value, col.format);
+                return formatValue(value, col.format, { key: col.key, label: col.label });
               },
               total: col.format === "money" || col.format === "number" || col.format === "int",
             };
