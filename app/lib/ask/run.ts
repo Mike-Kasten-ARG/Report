@@ -4,11 +4,14 @@ import {
   type AskContext,
   type AskNextStep,
   type AskSource,
+  askToolAcceptsProduct,
+  hrefHasProductFilter,
   isAskToolAuthDenied,
   mergeAskNextSteps,
   mergeAskSources,
   openaiAskTools,
   runAskTool,
+  scopeAskSkuChipLinks,
 } from "../askTools";
 import {
   collectionsAskSystemPrompt,
@@ -35,6 +38,7 @@ import {
   overlayAskSalesmanMentions,
   polishAskAnswer,
   sanitizeAskLinkList,
+  scopeAskProseDashLinks,
 } from "./display";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import type { SessionTenant } from "../auth/sessionTenant";
@@ -116,6 +120,47 @@ export type AskQuestionErr = {
 };
 
 export type AskQuestionResult = AskQuestionOk | AskQuestionErr;
+
+export function applyAskSkuLinkGuard(
+  answer: string,
+  sources: AskSource[],
+  nextSteps: AskNextStep[],
+  opts?: { product?: string; tools?: string[] }
+): { answer: string; sources: AskSource[]; nextSteps: AskNextStep[] } {
+  const sku = String((opts && opts.product) || "").trim();
+  const tools = (opts && opts.tools) || [];
+  let skuTurn = !!(sku && sku.toLowerCase() !== "all") || tools.indexOf("get_product_360") >= 0;
+  if (!skuTurn) {
+    for (let i = 0; i < sources.length; i++) {
+      if (hrefHasProductFilter(String(sources[i] && sources[i].href ? sources[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  if (!skuTurn) {
+    for (let i = 0; i < nextSteps.length; i++) {
+      if (hrefHasProductFilter(String(nextSteps[i] && nextSteps[i].href ? nextSteps[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  let outSources = sources;
+  let outSteps = nextSteps;
+  let outAnswer = answer;
+  if (skuTurn) {
+    const pool = sources.concat(nextSteps);
+    outSources = scopeAskSkuChipLinks(sources, sku, pool);
+    outSteps = scopeAskSkuChipLinks(nextSteps, sku, pool).slice(0, 3);
+    outAnswer = scopeAskProseDashLinks(answer, outSteps, outSources);
+  }
+  return {
+    answer: outAnswer,
+    sources: outSources,
+    nextSteps: outSteps,
+  };
+}
 
 function parseArgs(raw: string) {
   try {
@@ -261,7 +306,7 @@ function fallbackArgs(
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
   if (customer && name.indexOf("get_crm_") === 0) args.nteCustomerId = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
-  if (product && name === "get_product_360") args.product = product;
+  if (product && askToolAcceptsProduct(name)) args.product = product;
   if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
   if (!args.nteCustomerId && (name === "get_crm_meeting_prep" || name === "get_crm_account_prep")) {
     const named = namedAccountFromPrepMeetingQuestion(String(question || ""));
@@ -480,6 +525,13 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     let outAnswer = polishAskAnswer(answer);
     let outSources = sanitizeAskLinkList(sourcesIn.slice(0, 6));
     let outSteps = sanitizeAskLinkList(nextStepsIn.slice(0, 3));
+    const guarded = applyAskSkuLinkGuard(outAnswer, outSources, outSteps, {
+      product: product,
+      tools: toolsIn,
+    });
+    outAnswer = guarded.answer;
+    outSources = guarded.sources;
+    outSteps = guarded.nextSteps;
     if (overlayDemo) {
       outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
       outSources = overlayAskLinkList(outSources);

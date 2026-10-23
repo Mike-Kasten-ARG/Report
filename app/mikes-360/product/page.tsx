@@ -114,6 +114,7 @@ export default function Product360Page() {
         ytd: Number(sales && sales.ytd) || 0,
         inventoryHref: hrefs.inventory || "",
         product: identity ? identity.product || identity.name : "",
+        hrefs: hrefs,
       });
     },
     [data, stockOnHand, sales, hrefs, identity]

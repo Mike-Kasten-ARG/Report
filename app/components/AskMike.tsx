@@ -10,6 +10,8 @@ import {
   overlayAskVisibleSalesmanLinks,
   polishAskAnswer,
   sanitizeAskHref,
+  isAskSkuLinkTurn,
+  scopeAskProseDashLinks,
 } from "../lib/ask/display";
 import { askMikeDemoEnabled, formatAskMikeScopeNote } from "../lib/ask/scopeNote";
 import { displayCrmPrepAccountPrompt, isPrepAccountQuestion } from "../lib/crm/accountTalkTrack";
@@ -542,9 +544,21 @@ export default function AskMike({
               >
                 {displayWhyDownPrompt(
                   crmSurface
-                    ? displayCrmPrepMeetingPrompt(displayCrmPrepAccountPrompt(polishAskAnswer(m.content)))
+                    ? displayCrmPrepMeetingPrompt(
+                        displayCrmPrepAccountPrompt(
+                          isAskSkuLinkTurn(m.sources, m.nextSteps)
+                            ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                            : polishAskAnswer(m.content)
+                        )
+                      )
                     : demoOn
-                    ? overlayAskVisibleSalesmanLinks(polishAskAnswer(m.content))
+                    ? overlayAskVisibleSalesmanLinks(
+                        isAskSkuLinkTurn(m.sources, m.nextSteps)
+                          ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
+                          : polishAskAnswer(m.content)
+                      )
+                    : isAskSkuLinkTurn(m.sources, m.nextSteps)
+                    ? scopeAskProseDashLinks(polishAskAnswer(m.content), m.nextSteps, m.sources)
                     : polishAskAnswer(m.content)
                 )}
               </div>

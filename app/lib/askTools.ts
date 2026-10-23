@@ -37,6 +37,7 @@ import { loadProductLine360 } from "./mikes360/productLine360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
+import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
@@ -61,8 +62,10 @@ import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
-import { decodeSkuParam } from "./demo/skuAlias";
+import { overlaySkuAlias, decodeSkuParam } from "./demo/skuAlias";
 import { loadProductLineCandidates, peekProductLineCandidates, peekSkuPrefixCandidates } from "./demo/resolveIdentityFilter";
+import { peekRememberedProductLineCandidates } from "./demo/productLineAlias";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -70,7 +73,7 @@ import {
   overlayWhyDownAskPayload,
   parseWhyDownCompare,
 } from "./bi/whyDown";
-import { overlayAskSalesmanHref } from "./ask/display";
+import { hrefHasProductFilter, overlayAskSalesmanHref } from "./ask/display";
 import { askTopN, namedRepFromQuestion, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
 import { askSalesHrefRange, matchAskSalesmanRow, shapeAskSalesBook } from "./ask/salesAnswer";
 import { getSql } from "./db";
@@ -125,6 +128,7 @@ export type AskContext = {
   sortDesc?: boolean;
   periodLocked?: boolean;
   crmProductAllowed?: boolean;
+  demo?: boolean;
 };
 
 export type AskToolDef = {
@@ -187,6 +191,36 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
+function askProductCandidates(companyTag?: string | null) {
+  return (
+    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
+    peekProductLineCandidates(companyTag == null ? null : companyTag) ||
+    peekRememberedProductLineCandidates(companyTag == null ? null : companyTag)
+  );
+}
+
+/** Decoded warehouse SKU for API / SQL. Never use this on visible chip hrefs. */
+export function askProductParam(ctx: AskContext): string | undefined {
+  const raw = String(ctx.product || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return undefined;
+  const decoded = decodeAskSku(raw, ctx.companyTag, ctx.demo);
+  if (!decoded || decoded.toLowerCase() === "all") return undefined;
+  return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, decoded);
+}
+
+/** Page / Demo alias for chip and source hrefs. Overlay a real SKU only in Demo. */
+export function askProductHrefParam(ctx: AskContext): string | undefined {
+  const raw = String(ctx.product || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return undefined;
+  if (!ctx.demo) return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, raw);
+  const parts = splitTenantQualifiedFilter(raw);
+  const code = parts.value || raw;
+  const cached = askProductCandidates(ctx.companyTag);
+  const visible = cached ? overlaySkuAlias(code, cached, ctx.companyTag) : code;
+  if (!visible || visible.toLowerCase() === "all") return undefined;
+  return tenantQualifiedSku({ tenant: parts.tenant || askTenantParam(ctx) }, visible);
+}
+
 export function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
   if (scope && scope.mode === "combined") {
@@ -223,7 +257,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
-    product: decodeAskSku(overrideFilter(ctx.product || "", args.product), ctx.companyTag),
+    product: overrideFilter(ctx.product || "", args.product),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
     scope: ctx.scope,
@@ -238,6 +272,7 @@ function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext
     sortDesc: ctx.sortDesc,
     periodLocked: ctx.periodLocked,
     crmProductAllowed: ctx.crmProductAllowed,
+    demo: ctx.demo,
   };
 }
 
@@ -253,15 +288,14 @@ function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
   const raw =
     argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
   if (!raw) return "";
-  return decodeAskSku(raw, ctx.companyTag);
+  return decodeAskSku(raw, ctx.companyTag, ctx.demo);
 }
 
-function decodeAskSku(value: string, companyTag?: string | null): string {
+function decodeAskSku(value: string, companyTag?: string | null, demoOn?: boolean): string {
   const raw = String(value || "").trim();
   if (!raw || raw.toLowerCase() === "all") return raw;
-  const cached =
-    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
-    peekProductLineCandidates(companyTag == null ? null : companyTag);
+  if (!demoOn) return raw;
+  const cached = askProductCandidates(companyTag);
   if (!cached) return raw;
   return decodeSkuParam(raw, cached);
 }
@@ -287,7 +321,7 @@ function argText(args: Record<string, unknown>, key: string) {
   return text && text !== "all" ? text : "";
 }
 
-function askSearchParams(
+export function askSearchParams(
   ctx: AskContext,
   extra?: Record<string, string | undefined>,
   opts?: { omitSalesman?: boolean }
@@ -350,6 +384,27 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     },
     extra
   );
+}
+
+export function askDashHref(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  return href(ctx, path, extra);
+}
+
+const PRODUCT_ARG = {
+  type: "string",
+  description: "Optional product/SKU; uses the page-selected product when omitted",
+};
+
+function askProductQueryExtra(ctx: AskContext, extra?: Record<string, string | undefined>) {
+  const product = askProductParam(ctx);
+  if (!product) return extra;
+  return Object.assign({}, extra || {}, { product: product });
+}
+
+function askProductHrefExtra(ctx: AskContext, extra?: Record<string, string | undefined>) {
+  const product = askProductHrefParam(ctx);
+  if (!product) return extra;
+  return Object.assign({}, extra || {}, { product: product });
 }
 
 function visibleHref(
@@ -1063,9 +1118,13 @@ const ASK_TOOLS: AskToolDef[] = [
           sources: data.sources && data.sources.length ? data.sources : [source("Product 360", selectedHref, "assembled tenant dashes")],
           nextSteps: withDefaultSteps(
             (data.mikeBrief && data.mikeBrief.actions
-              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
-                  return step(row.label, row.href);
-                })
+              ? data.mikeBrief.actions
+                  .filter(function (row: { label: string; href: string }) {
+                    return String(row && row.href ? row.href : "").trim();
+                  })
+                  .map(function (row: { label: string; href: string }) {
+                    return step(row.label, row.href);
+                  })
               : []) as AskNextStep[],
             [
               step("Open Product 360", selectedHref),
@@ -1218,7 +1277,10 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps: [
           step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
           step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
-          step("Margin Report", href(scoped, "/invoice-dash/margin")),
+          step(
+            askProductHrefParam(scoped) ? "Margin Report for this SKU" : "Margin Report",
+            href(scoped, "/invoice-dash/margin", askProductHrefExtra(scoped))
+          ),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
         ],
@@ -1374,14 +1436,17 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "Open sales-order $ / count / GP and quote $ / conversion / expired share.",
     parameters: schema({
       customer: { type: "string", description: "Optional customer number or name" },
+      product: PRODUCT_ARG,
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
-      const extra = customer ? { customer: customer } : undefined;
+      const customerExtra = customer ? { customer: customer } : undefined;
+      const ordersQueryExtra = askProductQueryExtra(scoped, customerExtra);
+      const ordersHrefExtra = askProductHrefExtra(scoped, customerExtra);
       const [orders, quotes] = await Promise.all([
-        callGet(getOpenOrders, scoped, "/api/open-orders", extra),
-        callGet(getQuotes, scoped, "/api/quotes", extra),
+        callGet(getOpenOrders, scoped, "/api/open-orders", ordersQueryExtra),
+        callGet(getQuotes, scoped, "/api/quotes", customerExtra),
       ]);
       if (!orders.ok && !quotes.ok) {
         return failed(orders.error || quotes.error || "Open orders and quotes failed");
@@ -1389,15 +1454,15 @@ const ASK_TOOLS: AskToolDef[] = [
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
       if (orders.ok) {
-        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders", extra), "open SO $ / aging"));
-        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", extra)));
+        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders", ordersHrefExtra), "open SO $ / aging"));
+        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", ordersHrefExtra)));
       }
       if (quotes.ok) {
-        sources.push(source("Quotes", href(scoped, "/open-order-dash/quotes", extra), "quote $ / conversion / expired"));
+        sources.push(source("Quotes", href(scoped, "/open-order-dash/quotes", customerExtra), "quote $ / conversion / expired"));
         nextSteps.push(
           step(
             "Quotes expiring in 14 days",
-            href(scoped, "/open-order-dash/quotes", Object.assign({ expireDays: "14" }, extra || {}))
+            href(scoped, "/open-order-dash/quotes", Object.assign({ expireDays: "14" }, customerExtra || {}))
           )
         );
       }
@@ -1499,10 +1564,14 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_invoice_margin",
     description: "Invoice Margin Report: YTD/MTD GP$, GP%, top/bottom customers and products, and the largest margin drops vs last year.",
-    parameters: schema(),
+    parameters: schema({
+      product: PRODUCT_ARG,
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin");
+      const queryExtra = askProductQueryExtra(scoped);
+      const hrefExtra = askProductHrefExtra(scoped);
+      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin", queryExtra);
       if (!result.ok) return result;
       const d = result.data || {};
       const drops = firstN(d.needsAttention, 8).map(function (row: any) {
@@ -1529,9 +1598,9 @@ const ASK_TOOLS: AskToolDef[] = [
           bottomProducts: firstN(d.bottomProducts, 5),
           largestDrops: drops,
         },
-        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin"), "YTD/MTD GP$ and GP%")],
+        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin", hrefExtra), "YTD/MTD GP$ and GP%")],
         nextSteps: [
-          step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Open Margin Report", href(scoped, "/invoice-dash/margin", hrefExtra)),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
@@ -2040,6 +2109,75 @@ export function askToolNames() {
   return out;
 }
 
+export function askToolAcceptsProduct(name: string) {
+  const tool = BY_NAME[name];
+  return !!(tool && tool.parameters && tool.parameters.properties && tool.parameters.properties.product);
+}
+
+export { hrefHasProductFilter };
+
+function hrefPathname(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  return q >= 0 ? raw.slice(0, q) : raw;
+}
+
+function isMarginOrOrdersHref(href: string) {
+  const path = hrefPathname(href);
+  return path === "/invoice-dash/margin" || path === "/open-order-dash/orders";
+}
+
+export function scopeAskSkuChipLinks<T extends { href?: string | null; label?: string | null }>(
+  rows?: T[] | null,
+  product?: string,
+  matchPool?: { href?: string | null }[] | null
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const sku = String(product || "").trim();
+  const pool = Array.isArray(matchPool) ? matchPool : list;
+  let skuTurn = !!(sku && sku.toLowerCase() !== "all");
+  if (!skuTurn) {
+    for (let i = 0; i < pool.length; i++) {
+      if (hrefHasProductFilter(String(pool[i] && pool[i].href ? pool[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  if (!skuTurn) return list.slice();
+
+  const scopedByPath: Record<string, string> = {};
+  for (let i = 0; i < pool.length; i++) {
+    const href = String(pool[i] && pool[i].href ? pool[i].href : "");
+    if (!hrefHasProductFilter(href)) continue;
+    const path = hrefPathname(href);
+    if (!scopedByPath[path]) scopedByPath[path] = href;
+  }
+
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row) continue;
+    const href = String(row.href || "");
+    if (!isMarginOrOrdersHref(href)) {
+      out.push(row);
+      continue;
+    }
+    if (hrefHasProductFilter(href)) {
+      out.push(row);
+      continue;
+    }
+    const match = scopedByPath[hrefPathname(href)];
+    if (match) {
+      out.push(Object.assign({}, row, { href: match }));
+      continue;
+    }
+    // Unscoped margin/orders on a SKU turn would reopen company-wide data
+    // ($27.18M / 540 orders). Prefer the scoped sibling; otherwise drop.
+  }
+  return out;
+}
+
 export async function runAskTool(
   name: string,
   ctx: AskContext,
@@ -2052,10 +2190,14 @@ export async function runAskTool(
       const denied = refuseGl(ctx);
       if (denied) return denied;
     }
-    if (await sessionDemoEnabled()) {
-      await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
+    const demoOn = await sessionDemoEnabled();
+    if (demoOn) {
+      const tag = ctx.companyTag == null ? null : ctx.companyTag;
+      if (!askProductCandidates(tag)) {
+        await loadProductLineCandidates(tag);
+      }
     }
-    return await tool.run(ctx, args || {});
+    return await tool.run(Object.assign({}, ctx, { demo: demoOn }), args || {});
   } catch (e: any) {
     return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
   }
@@ -2081,18 +2223,19 @@ export function mergeAskSources(existing: AskSource[], next?: AskSource[]) {
 
 export function mergeAskNextSteps(existing: AskNextStep[], next?: AskNextStep[]) {
   const out = existing.slice();
-  if (!next) return out;
-  for (let i = 0; i < next.length; i++) {
-    const stepRow = next[i];
-    if (!stepRow || !stepRow.href || !stepRow.label) continue;
-    let found = false;
-    for (let j = 0; j < out.length; j++) {
-      if (out[j].href === stepRow.href) {
-        found = true;
-        break;
+  if (next) {
+    for (let i = 0; i < next.length; i++) {
+      const stepRow = next[i];
+      if (!stepRow || !stepRow.href || !stepRow.label) continue;
+      let found = false;
+      for (let j = 0; j < out.length; j++) {
+        if (out[j].href === stepRow.href) {
+          found = true;
+          break;
+        }
       }
+      if (!found) out.push(stepRow);
     }
-    if (!found) out.push(stepRow);
   }
-  return out.slice(0, 3);
+  return scopeAskSkuChipLinks(out).slice(0, 3);
 }
