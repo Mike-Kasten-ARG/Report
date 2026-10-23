@@ -232,7 +232,9 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): {
   return { id: id, name: named, tenantId: tenantId };
 }
 
-function contactJoinTenantColumn(map: Pick<ContactColumnMap, "tenantId">): string | null {
+function contactJoinTenantColumn(
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">
+): string | null {
   const col = String((map && map.tenantId) || "").trim();
   if (!col) return null;
   return normalizeIdent(col) === "tenantid" ? col : null;
@@ -241,7 +243,7 @@ function contactJoinTenantColumn(map: Pick<ContactColumnMap, "tenantId">): strin
 /** Join customer account name without aliasing contact WHERE/ORDER columns. */
 export function wrapWithAccountName(
   innerSql: string,
-  map: Pick<ContactColumnMap, "nteCustomerId">,
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">,
   join: CustomerAccountJoin | null,
   mode: "subquery" | "cte" = "subquery",
   extras?: AccountGeoSelect[]
