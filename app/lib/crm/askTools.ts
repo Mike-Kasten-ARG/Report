@@ -255,7 +255,12 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       if (!gated.ok) return gated;
       const nteCustomerId = scopedAccount(ctx, args);
       if (nteCustomerId && !argText(args, "q")) {
-        const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId, scope: gated.scope });
+        const account = await getCrmAccount({
+          tenantId: gated.tenantId,
+          companyTag: ctx.companyTag,
+          nteCustomerId: nteCustomerId,
+          scope: gated.scope,
+        });
         const data = compactAccountsForAsk(account ? [account] : []);
         return {
           ok: true,
@@ -270,6 +275,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       }
       const listed = await listCrmAccounts({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q") || nteCustomerId,
         limit: 40,
         scope: gated.scope,

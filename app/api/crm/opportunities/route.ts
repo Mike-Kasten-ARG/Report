@@ -100,6 +100,7 @@ export async function POST(request: Request) {
       }
       const account = await getCrmAccount({
         tenantId: gated.tenantId,
+        companyTag: gated.companyTag,
         nteCustomerId: nteCustomerId,
         scope: gated.scope,
       });

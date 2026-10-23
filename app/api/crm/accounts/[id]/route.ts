@@ -16,6 +16,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     const account = await getCrmAccount({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       nteCustomerId: nteCustomerId,
       scope: gated.scope,
     });

@@ -12,14 +12,15 @@ import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 import {
   crmApiAuthErrorMessage,
   crmExplicitTenantMatchesSession,
+  crmMasterMembershipTenantId,
   crmRequestTenantSelector,
   PICK_ONE_COMPANY,
   requireCrmAccountsApi,
 } from "./accountsAuth";
 import { crmAskPredictScope, crmAskRequireTenant } from "./askTools";
-import { PICK_ONE_TENANT, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeConstants";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_CODE, TENANT_NOT_IN_MEMBERSHIPS } from "../tenantScopeConstants";
 import { setSessionAuthForTests, TenantAuthError } from "../auth/sessionTenant";
-import { runWithFindActiveTenantForTests } from "../auth/activeSessionTenant";
+import { runWithFindActiveTenantForTests, setFindActiveTenantForTests } from "../auth/activeSessionTenant";
 import { setTenantScopeReadersForTests } from "../tenant-scope";
 
 function read(rel: string) {
@@ -35,6 +36,7 @@ const YB_SESSION = {
 
 test.afterEach(function () {
   setSessionAuthForTests(null);
+  setFindActiveTenantForTests(null);
   setTenantScopeReadersForTests(null);
 });
 
@@ -51,7 +53,7 @@ test("resolveCrmTenantId no longer falls back to the YB tenant", function () {
   assert.equal(resolveCrmTenantId(YB_SESSION), CRM_YB_TENANT_ID);
   assert.equal(resolveCrmTenantId({ tenantId: SUP_ID, tenantCompanyTag: "sup" }), SUP_ID);
   const model = read("app/lib/crm/accountsModel.ts");
-  assert.match(model, /if \(tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG\) return CRM_YB_TENANT_ID;\s*return null;/);
+  assert.match(model, /tag === CRM_YB_COMPANY_TAG \|\| tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG/);
 });
 
 test("CRM API auth denies an empty or invalid tenant instead of defaulting to YB", function () {
@@ -168,9 +170,15 @@ test("crmTenantMatchers is UUID-only and empty denies; nte matchers may include 
   assert.deepEqual(crmTenantMatchers("yb"), []);
   assert.deepEqual(crmTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID]);
   assert.deepEqual(nteTenantMatchers(CRM_YB_TENANT_ID), [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]);
+  assert.deepEqual(nteTenantMatchers(BF_ID, "yb"), [BF_ID]);
+  assert.deepEqual(nteTenantMatchers(BF_ID, "bf"), [BF_ID, "bf"]);
+  assert.deepEqual(nteTenantMatchers(CRM_YB_TENANT_ID, "yb"), [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]);
   const model = read("app/lib/crm/accountsModel.ts");
   assert.match(model, /if \(!id \|\| !isCrmTenantUuid\(id\)\) return \[\];/);
   assert.match(model, /export function nteTenantMatchers/);
+  assert.match(model, /if \(resolved === CRM_YB_TENANT_ID && out\.indexOf\(CRM_YB_COMPANY_TAG\) < 0\)/);
+  const accounts = read("app/lib/crm/accounts.ts");
+  assert.match(accounts, /nteTenantMatchers\(opts\.tenantId, opts\.companyTag\)/);
 });
 
 test("account variance and meeting-prep use the session company tag and never YB fallback", function () {
@@ -208,6 +216,7 @@ test("assignment and contact override writers persist session tenant UUID, not c
   assert.match(store, /INSERT INTO public\.crm_account_assignment_history/);
   assert.doesNotMatch(store, /out\.push\(tag\)/);
   assert.match(store, /return crmTenantMatchers\(tenantId\)/);
+  assert.match(store, /if \(!matchers\.length\) throw new Error\("Select a tenant"\)/);
   assert.match(overrides, /const tenant = text\(opts\.tenantId\)/);
   assert.match(overrides, /INSERT INTO public\.crm_contact_overrides/);
   assert.doesNotMatch(overrides, /companyTag/);
@@ -245,7 +254,8 @@ test("CRM ?tenant= blank or garbage is 403, not 200 for the session tenant", asy
   });
   await runWithFindActiveTenantForTests(
     async function (id) {
-      return { id: id, name: "BF", slug: "bf", company_tag: "bf", active: true };
+      if (id !== BF_ID) return null;
+      return { id: BF_ID, name: "BF", slug: "bf", company_tag: "bf", active: true };
     },
     async function () {
       const emptyParam = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes?tenant="));
@@ -328,4 +338,69 @@ test("listWarehouseQuotes denies empty tenantId before getCrmSql", function () {
   const src = read("app/lib/crm/quoteTruth.ts");
   assert.match(src, /const matchers = requireNteTenantMatchers\(opts\.tenantId, opts\.companyTag\);/);
   assert.match(src, /export async function listWarehouseQuotes[\s\S]*requireNteTenantMatchers[\s\S]*wrapCrmDb/);
+});
+
+test("master ?tenant= is validated against JWT memberships, not only the session tenant", function () {
+  assert.equal(
+    crmMasterMembershipTenantId({ raw: CRM_YB_TENANT_ID, allowedTenantIds: [BF_ID] }),
+    null
+  );
+  assert.equal(
+    crmMasterMembershipTenantId({ raw: CRM_YB_TENANT_ID, allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID] }),
+    CRM_YB_TENANT_ID
+  );
+  assert.equal(crmMasterMembershipTenantId({ raw: "yb", allowedTenantIds: [CRM_YB_TENANT_ID] }), CRM_YB_TENANT_ID);
+  assert.equal(crmMasterMembershipTenantId({ raw: "not-a-tenant", allowedTenantIds: [BF_ID] }), null);
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  assert.match(auth, /crmMasterMembershipTenantId/);
+  assert.match(auth, /allowedTenantIds/);
+});
+
+test("requireCrmAccountsApi combined non-master is 400 with zero tenant SQL", async function () {
+  let lookups = 0;
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u-multi",
+        username: "pat",
+        isMaster: false,
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+        tenantName: "BF",
+        allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+        tenantSelection: "all",
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  setFindActiveTenantForTests(async function (id) {
+    lookups += 1;
+    return { id: id, name: "live", slug: null, company_tag: "x", active: true };
+  });
+  const gated = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes"));
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 400);
+    const body = await gated.response.json();
+    assert.equal(body.error, PICK_ONE_COMPANY);
+    assert.equal(body.code, PICK_ONE_TENANT_CODE);
+  }
+  assert.equal(lookups, 0);
+  const auth = read("app/lib/crm/accountsAuth.ts");
+  const fn = auth.slice(auth.indexOf("export async function requireCrmAccountsApi"));
+  const combinedIdx = fn.indexOf("shouldBlockLegacyCombined");
+  const sessionIdx = fn.indexOf("getSessionTenant");
+  assert.ok(combinedIdx >= 0 && sessionIdx >= 0 && combinedIdx < sessionIdx);
+});
+
+test("follow-up audit and book tag helpers only map the locked YB tenant", function () {
+  const store = read("app/lib/crm/followUpCompleteStore.ts");
+  assert.match(store, /const yb = resolveCrmTenantId\(\{ tenantId: resolved, tenantCompanyTag: resolved \}\)/);
+  assert.match(store, /if \(yb === CRM_YB_TENANT_ID\) return CRM_YB_TENANT_ID/);
+  const roles = read("app/lib/auth/crmRoles.ts");
+  assert.match(roles, /from "\.\.\/crm\/accountsRoutes"/);
+  assert.match(
+    roles,
+    /if \(tenantId === CRM_YB_TENANT_ID \|\| tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG\) return CRM_YB_COMPANY_TAG/
+  );
 });

@@ -105,6 +105,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       }
       const account = await getCrmAccount({
         tenantId: gated.tenantId,
+        companyTag: gated.companyTag,
         nteCustomerId: nextCustomerId,
         scope: gated.scope,
       });

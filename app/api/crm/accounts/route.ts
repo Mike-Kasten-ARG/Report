@@ -23,9 +23,13 @@ export async function GET(request: Request) {
     const lite = parseLiteFlag(searchParams.get("lite"));
     const geo = parseGeoSearchParams(searchParams);
     const demo = await sessionDemoEnabled();
-    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     const listOpts = {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: demo ? "" : q,
       lite: lite,
       origin: geo.origin,

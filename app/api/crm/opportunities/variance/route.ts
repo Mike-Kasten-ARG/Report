@@ -57,7 +57,12 @@ export async function GET(request: Request) {
 
     const accounts = await Promise.all(
       sliced.ids.map(function (id) {
-        return getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: id, scope: gated.scope }).catch(function () {
+        return getCrmAccount({
+          tenantId: gated.tenantId,
+          companyTag: gated.companyTag,
+          nteCustomerId: id,
+          scope: gated.scope,
+        }).catch(function () {
           return null;
         });
       })

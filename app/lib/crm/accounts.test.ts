@@ -75,6 +75,9 @@ test("YB tenant UUID resolves from the session tag or id — never as a silent d
     "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
     "sup",
   ]);
+  assert.deepEqual(nteTenantMatchers("aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", "yb"), [
+    "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+  ]);
 });
 
 test("account search matches name or account_number only", function () {

@@ -240,7 +240,7 @@ export async function loadAssignedCustomerNums(opts: {
   });
   if (!ok) return [];
   const matchers = tenantMatchers(opts.tenantId);
-  if (!matchers.length) return [];
+  if (!matchers.length) throw new Error("Select a tenant");
   const sql = getSql();
   try {
     const rows = await sql`

@@ -60,8 +60,8 @@ export function resolveCrmTenantId(opts?: {
   const tenantId = textField(opts && opts.tenantId);
   if (isCrmTenantUuid(tenantId)) return tenantId;
   const tag = textField(opts && opts.tenantCompanyTag).toLowerCase();
-  if (tag === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
-  if (tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  // Only the locked YB tag maps. Other tags / empty ids deny.
+  if (tag === CRM_YB_COMPANY_TAG || tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
   return null;
 }
 
@@ -128,7 +128,7 @@ export function nteTenantMatchers(tenantId: string, companyTag?: string | null):
   if (!resolved) return [];
   const out = [resolved];
   const tag = textField(companyTag).toLowerCase();
-  if (tag && out.indexOf(tag) < 0) out.push(tag);
+  if (tag && tag !== CRM_YB_COMPANY_TAG && out.indexOf(tag) < 0) out.push(tag);
   if (resolved === CRM_YB_TENANT_ID && out.indexOf(CRM_YB_COMPANY_TAG) < 0) {
     out.push(CRM_YB_COMPANY_TAG);
   }

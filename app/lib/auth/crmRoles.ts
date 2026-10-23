@@ -12,6 +12,8 @@
  * Coder 5 chrome should import helpers from ./crmAcl (re-exports this module).
  */
 
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "../crm/accountsRoutes";
+
 export const CRM_USER_ROLES = ["salesperson", "manager", "master"] as const;
 
 export type CrmUserRole = (typeof CRM_USER_ROLES)[number];
@@ -22,14 +24,11 @@ export const MASTER_SLSMAN_WILDCARD = "*";
 
 export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
 
-const YB_TENANT_ID = "57baba9b-11f3-4fb2-af43-a0354a48421b";
-const YB_COMPANY_TAG = "yb";
-
 export function nteCompanyTagForBook(opts: { companyTag?: string | null; tenantId?: string | null }): string | null {
   const tag = textKey(opts.companyTag).toLowerCase();
   if (tag) return tag;
   const tenantId = textKey(opts.tenantId);
-  if (tenantId === YB_TENANT_ID || tenantId.toLowerCase() === YB_COMPANY_TAG) return YB_COMPANY_TAG;
+  if (tenantId === CRM_YB_TENANT_ID || tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_COMPANY_TAG;
   return null;
 }
 
