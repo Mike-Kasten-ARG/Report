@@ -601,6 +601,16 @@ test("CRM product entitlement denies no-session and BI-only logins", function ()
   assert.match(access, /userCanActivateTenant/);
 });
 
+test("Ask Mike client matcher stays off server CRM auth", function () {
+  const evalSrc = readFileSync("app/lib/askEval.ts", "utf8");
+  assert.match(evalSrc, /from "\.\/ask\/crmPipelineIntent"/);
+  assert.doesNotMatch(evalSrc, /from "\.\/ask\/crmPipelineAnswer"/);
+  const intent = readFileSync("app/lib/ask/crmPipelineIntent.ts", "utf8");
+  assert.doesNotMatch(intent, /from ["'][^"']*accountsAuth["']/);
+  assert.doesNotMatch(intent, /from ["']next\/headers["']/);
+  assert.doesNotMatch(intent, /findUserById|userCanActivateTenant/);
+});
+
 test("on-screen custom brief passes the viewer session", function () {
   const route = readFileSync("app/api/executive-overview/custom/route.ts", "utf8");
   assert.match(route, /sessionTenant:\s*scoped\.tenant/);

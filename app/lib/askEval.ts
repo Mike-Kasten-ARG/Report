@@ -1,4 +1,4 @@
-import { isAskCrmPipelineQuestion } from "./ask/crmPipelineAnswer";
+import { isAskCrmPipelineQuestion } from "./ask/crmPipelineIntent";
 import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
 
 export type AskEvalCase = {
