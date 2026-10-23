@@ -1,3 +1,4 @@
+import { isAskCrmPipelineQuestion } from "./ask/crmAnswer";
 import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
 
 export type AskEvalCase = {
@@ -229,6 +230,12 @@ export function suggestAskTools(question: string): string[] {
   if (/\bgl\b|net sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
 
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
+
+  if (isAskCrmPipelineQuestion(question)) {
+    addTool(hits, "get_crm_open_opps_dash");
+    if (/follow-?up/.test(q)) addTool(hits, "get_crm_coaching");
+    return hits;
+  }
 
   if (
     /days[- ]past[- ]due|aging bucket|open ar aging|collection letter|collections (aging|task|kpi|follow-?up|calendar|collector)|promise[- ]to[- ]pay|\bptp\b|overdue follow-?up|exceed.*promise|over-promise|who('s| is) past due|broke (ptp|promise)|chase today|letter status|calendar follow|collector ownership|recovery by collector/.test(

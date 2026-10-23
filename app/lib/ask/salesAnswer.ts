@@ -10,6 +10,7 @@ import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
 import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
+import { isAskCrmPipelineQuestion, renderAskCrmPipelineFromPayloads } from "./crmAnswer";
 import {
   askDeniedTenantMessage,
   askTopN,
@@ -922,6 +923,7 @@ export function applyAskSalesFinalAnswer(
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
   if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
+  if (isAskCrmPipelineQuestion(question)) return renderAskCrmPipelineFromPayloads(question, payloads || []);
   const denied = deniedAskTenantFromQuestion(question, scope && scope.tenantTags);
   if (denied) return askDeniedTenantMessage(denied);
   if (isAskTopCustomersQuestion(question)) {

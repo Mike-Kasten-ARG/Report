@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import { listCrmOpportunities } from "../../../../lib/crm/opportunities";
-import { buildOpenOpportunitiesDash } from "../../../../lib/crm/opportunitiesDash";
+import { loadOpenOpportunitiesDash } from "../../../../lib/crm/opportunitiesDashLoad";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
 
@@ -12,11 +11,10 @@ export async function GET() {
   try {
     const gated = await requireCrmAccountsApi();
     if (!gated.ok) return gated.response;
-    const data = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 500, scope: gated.scope });
-    const dash = buildOpenOpportunitiesDash(data.opportunities);
+    const data = await loadOpenOpportunitiesDash({ tenantId: gated.tenantId, scope: gated.scope });
     return demoJson(
       {
-        dash: dash,
+        dash: data.dash,
         tenantId: gated.tenantId,
         source: data.source,
         crmScope: crmScopePayload(gated.scope),

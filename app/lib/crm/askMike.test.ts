@@ -262,6 +262,8 @@ test("suggestCrmAskTools never routes to BI sales or Collections", function () {
   assert.ok(names.indexOf("get_crm_accounts") >= 0);
   const pipeline = suggestCrmAskTools("What is on the open opportunities dash?");
   assert.ok(pipeline.indexOf("get_crm_open_opps_dash") >= 0);
+  const openPipeline = suggestCrmAskTools("What is my open pipeline?");
+  assert.ok(openPipeline.indexOf("get_crm_open_opps_dash") >= 0);
   const coaching = suggestCrmAskTools("How is follow-up compliance and win rate on the coaching leaderboard?");
   assert.ok(coaching.indexOf("get_crm_coaching") >= 0);
   const quotes = suggestCrmAskTools("What quotes are open?");

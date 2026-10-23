@@ -63,6 +63,14 @@ import {
   type AskSalesRow,
 } from "./salesAnswer";
 import { isAskFillBackorderQuestion } from "./opsAnswer";
+import {
+  askCrmPipelineNextSteps,
+  askCrmPipelineSources,
+  askCrmPipelineTools,
+  isAskCrmPipelineQuestion,
+  renderAskCrmPipeline,
+} from "./crmAnswer";
+import { loadAskCrmPipeline } from "./crmPipelineLoad";
 import { defaultAskYear } from "../years";
 
 export type { AskChatMsg } from "./history";
@@ -336,9 +344,106 @@ function rawSalesmanTokens(ctx: AskContext): string[] {
   return out;
 }
 
+async function runAskCrmPipelineQuestion(
+  input: AskQuestionInput,
+  question: string
+): Promise<AskQuestionResult> {
+  const deniedTenant = deniedAskTenantFromQuestion(question, input.tenantScope && input.tenantScope.tenantTags);
+  if (deniedTenant) {
+    return {
+      ok: true,
+      answer: askDeniedTenantMessage(deniedTenant),
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
+  let crmScope = null as Awaited<ReturnType<typeof resolveSessionCrmScope>> | null;
+  try {
+    crmScope = await resolveSessionCrmScope({
+      isMaster: !!input.isMaster,
+      tenantId: input.tenantId != null ? String(input.tenantId) : "",
+      companyTag: input.companyTag || "",
+    });
+  } catch {
+    crmScope = null;
+  }
+  let overlayDemo = false;
+  try {
+    overlayDemo = await sessionDemoEnabled();
+  } catch {
+    overlayDemo = false;
+  }
+  const includeFollowUps = /follow-?up/.test(question.toLowerCase());
+  const loaded = await loadAskCrmPipeline({
+    tenantScope: input.tenantScope,
+    tenantId: input.tenantId != null ? String(input.tenantId) : "",
+    companyTag: input.companyTag,
+    sessionTenant: input.sessionTenant || null,
+    isMaster: !!input.isMaster,
+    crmScope: crmScope,
+    includeFollowUps: includeFollowUps,
+    loaders: {
+      resolveBook: async function (opts) {
+        try {
+          return await resolveSessionCrmScope({
+            isMaster: opts.isMaster,
+            tenantId: opts.tenantId,
+            companyTag: opts.companyTag,
+          });
+        } catch {
+          return { role: "salesperson", salesmanKeys: [], customerNums: [] };
+        }
+      },
+    },
+  });
+  if (!loaded.ok) {
+    const notes = loaded.exclusions
+      .map(function (row) {
+        return row.note;
+      })
+      .filter(Boolean);
+    return {
+      ok: true,
+      answer: polishAskAnswer(
+        notes.length ? loaded.error + " " + notes.join(" ") : loaded.error
+      ),
+      sources: askCrmPipelineSources(includeFollowUps),
+      nextSteps: askCrmPipelineNextSteps(),
+      tools: askCrmPipelineTools(question),
+      chart: null,
+    };
+  }
+  let book = loaded.book;
+  if (overlayDemo) {
+    book = applyDemoOverlay(book, undefined, undefined, input.companyTag || null) as typeof book;
+  }
+  let answer = polishAskAnswer(renderAskCrmPipeline(question, book));
+  let sources = sanitizeAskLinkList(askCrmPipelineSources(includeFollowUps));
+  let nextSteps = sanitizeAskLinkList(askCrmPipelineNextSteps());
+  if (overlayDemo) {
+    answer = overlayAskSalesmanMentions(answer, []);
+    sources = overlayAskLinkList(sources);
+    nextSteps = overlayAskLinkList(nextSteps);
+  }
+  return {
+    ok: true,
+    answer: answer,
+    sources: sources,
+    nextSteps: nextSteps,
+    tools: askCrmPipelineTools(question),
+    chart: null,
+  };
+}
+
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
+  }
+  const questionEarly = String(input.question || "").trim();
+  if (questionEarly && isAskCrmPipelineQuestion(questionEarly)) {
+    return runAskCrmPipelineQuestion(input, questionEarly);
   }
   const { key: apiKey, url, model } = openaiAskConfig(input.request);
   if (!apiKey) {

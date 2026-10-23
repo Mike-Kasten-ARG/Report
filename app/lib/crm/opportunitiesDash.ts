@@ -216,4 +216,29 @@ export function formatPct(value: number | null | undefined): string {
   return value.toFixed(1) + "%";
 }
 
+export function mergeOpenOpportunityRows(
+  slices: Array<{ tenantLabel?: string; opportunities: CrmOpportunity[] }>,
+  now?: Date
+): OpenOpportunitiesDash {
+  const rows: CrmOpportunity[] = [];
+  for (let i = 0; i < slices.length; i++) {
+    const slice = slices[i];
+    const label = String(slice.tenantLabel || "").trim();
+    const list = Array.isArray(slice.opportunities) ? slice.opportunities : [];
+    for (let r = 0; r < list.length; r++) {
+      rows.push(label ? tagOpportunityTenant(list[r], label) : list[r]);
+    }
+  }
+  return buildOpenOpportunitiesDash(rows, now);
+}
+
+function tagOpportunityTenant(opp: CrmOpportunity, tenantLabel: string): CrmOpportunity {
+  const owner = textField(opp.owner) || "Unassigned";
+  const name = textField(opp.name) || opp.id;
+  return Object.assign({}, opp, {
+    owner: tenantLabel + " · " + owner,
+    name: tenantLabel + " · " + name,
+  });
+}
+
 export { CRM_OPEN_OPPORTUNITY_STAGES };

@@ -23,7 +23,7 @@ import { listCrmAuditEvents } from "./audit";
 import { loadCrmContacts } from "./contacts";
 import { compactQuoteConversionForAsk } from "./quoteConversion";
 import { listCrmOpportunities, listCrmQuotes } from "./opportunities";
-import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+import { loadOpenOpportunitiesDash } from "./opportunitiesDashLoad";
 import { listCrmProspects } from "./prospects";
 import { runCrmPredictions } from "../predictive/crm";
 import { askMikePrediction } from "../predictive/public";
@@ -417,11 +417,10 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
     run: async function (ctx) {
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
-      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
-      const dash = buildOpenOpportunitiesDash(loaded.opportunities);
+      const loaded = await loadOpenOpportunitiesDash({ tenantId: gated.tenantId, scope: gated.scope });
       return {
         ok: true,
-        data: compactOpenOppsDashForAsk(dash),
+        data: compactOpenOppsDashForAsk(loaded.dash),
         sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
           step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
