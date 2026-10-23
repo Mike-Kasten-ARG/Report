@@ -88,6 +88,7 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/collections/notes").id, "collections");
   assert.equal(productFromPath("/collections/queue").id, "collections");
   assert.equal(productFromPath("/").id, "bi");
+  assert.equal(productFromPath("/bi").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
   assert.equal(isBareProductPath("/crm"), true);

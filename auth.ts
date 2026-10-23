@@ -29,6 +29,7 @@ import {
   type LoginProductClaims,
 } from "./app/lib/auth/loginProductAccess";
 import { cookies } from "next/headers";
+import { jwtTokenIfLiveUser, sessionIfLiveUser } from "./app/lib/auth/liveSessionUser";
 
 function membershipRoleForTenant(memberships: MembershipTenant[], tenantId: string | null) {
   const id = String(tenantId || "").trim();
@@ -293,6 +294,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.hasGlAccess = user.hasGlAccess !== false;
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
       }
+      const liveToken = await jwtTokenIfLiveUser(token);
+      if (!liveToken) return null;
       token.forceDemo = isForcedDemoUser({
         // Auth.js JWT is Record<string, unknown> & JWT → forceDemo widens to unknown
         forceDemo: !!token.forceDemo,
@@ -478,6 +481,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       }
       return token;
+    },
+    async session(args) {
+      const built = authConfig.callbacks.session(args);
+      return sessionIfLiveUser(await Promise.resolve(built));
     },
   },
 });
