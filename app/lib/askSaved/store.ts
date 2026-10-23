@@ -94,6 +94,17 @@ export async function ensureAskSavedSchema() {
   }
 }
 
+function normalizeTenantIds(tenantId: string | string[]): string[] {
+  const raw = Array.isArray(tenantId) ? tenantId : [tenantId];
+  const ids: string[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = String(raw[i] || "").trim();
+    if (!isUuid(id)) continue;
+    if (ids.indexOf(id) < 0) ids.push(id);
+  }
+  return ids;
+}
+
 async function ownerCount(tenantId: string, userId: string): Promise<number> {
   const sql = getSql();
   const rows = await sql`
@@ -106,20 +117,31 @@ async function ownerCount(tenantId: string, userId: string): Promise<number> {
   return Number.isFinite(n) ? n : 0;
 }
 
-export async function listSavedPrompts(tenantId: string, userId: string): Promise<SavedPrompt[]> {
-  if (!isUuid(tenantId)) throw new Error("Select a tenant");
+export async function listSavedPrompts(tenantId: string | string[], userId: string): Promise<SavedPrompt[]> {
+  const tenantIds = normalizeTenantIds(tenantId);
+  if (!tenantIds.length) throw new Error("Select a tenant");
   const owner = requireOwnerId(userId);
   await ensureAskSavedSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
-      FROM public.ask_mike_saved_prompts
-      WHERE tenant_id = ${tenantId}::uuid
-        AND user_id = ${owner}
-      ORDER BY pinned DESC, last_used_at DESC, updated_at DESC
-      LIMIT ${ASK_SAVED_LIST_MAX}
-    `;
+    const rows =
+      tenantIds.length === 1
+        ? await sql`
+            SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
+            FROM public.ask_mike_saved_prompts
+            WHERE tenant_id = ${tenantIds[0]}::uuid
+              AND user_id = ${owner}
+            ORDER BY pinned DESC, last_used_at DESC, updated_at DESC
+            LIMIT ${ASK_SAVED_LIST_MAX}
+          `
+        : await sql`
+            SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
+            FROM public.ask_mike_saved_prompts
+            WHERE tenant_id = ANY(${tenantIds}::uuid[])
+              AND user_id = ${owner}
+            ORDER BY pinned DESC, last_used_at DESC, updated_at DESC
+            LIMIT ${ASK_SAVED_LIST_MAX}
+          `;
     const out: SavedPrompt[] = [];
     for (let i = 0; i < rows.length; i++) out.push(rowToSaved(rows[i]));
     return out;
@@ -131,20 +153,36 @@ export async function listSavedPrompts(tenantId: string, userId: string): Promis
   }
 }
 
-export async function getSavedPrompt(tenantId: string, userId: string, id: string): Promise<SavedPrompt | null> {
-  if (!isUuid(tenantId) || !isUuid(id)) return null;
+export async function getSavedPrompt(
+  tenantId: string | string[],
+  userId: string,
+  id: string
+): Promise<SavedPrompt | null> {
+  const tenantIds = normalizeTenantIds(tenantId);
+  if (!tenantIds.length || !isUuid(id)) return null;
   const owner = requireOwnerId(userId);
   await ensureAskSavedSchema();
   const sql = getSql();
   try {
-    const rows = await sql`
-      SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
-      FROM public.ask_mike_saved_prompts
-      WHERE id = ${id}::uuid
-        AND tenant_id = ${tenantId}::uuid
-        AND user_id = ${owner}
-      LIMIT 1
-    `;
+    const tenantId = tenantIds[0];
+    const rows =
+      tenantIds.length === 1
+        ? await sql`
+            SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
+            FROM public.ask_mike_saved_prompts
+            WHERE id = ${id}::uuid
+              AND tenant_id = ${tenantId}::uuid
+              AND user_id = ${owner}
+            LIMIT 1
+          `
+        : await sql`
+            SELECT id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
+            FROM public.ask_mike_saved_prompts
+            WHERE id = ${id}::uuid
+              AND tenant_id = ANY(${tenantIds}::uuid[])
+              AND user_id = ${owner}
+            LIMIT 1
+          `;
     return rows && rows[0] ? rowToSaved(rows[0]) : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
@@ -203,7 +241,7 @@ export async function createSavedPrompt(opts: {
 }
 
 export async function updateSavedPrompt(opts: {
-  tenantId: string;
+  tenantId: string | string[];
   userId: string;
   id: string;
   name?: unknown;
@@ -215,6 +253,7 @@ export async function updateSavedPrompt(opts: {
   const existing = await getSavedPrompt(opts.tenantId, opts.userId, opts.id);
   if (!existing) return null;
   const owner = requireOwnerId(opts.userId);
+  const tenantId = existing.tenantId;
   const prompt = opts.prompt != null ? requirePrompt(opts.prompt) : existing.prompt;
   const name = opts.name != null ? normalizeName(opts.name, prompt) : existing.name;
   const mode = opts.mode != null ? normalizeMode(opts.mode) : existing.mode;
@@ -232,7 +271,7 @@ export async function updateSavedPrompt(opts: {
               updated_at = now(),
               last_used_at = now()
           WHERE id = ${opts.id}::uuid
-            AND tenant_id = ${opts.tenantId}::uuid
+            AND tenant_id = ${tenantId}::uuid
             AND user_id = ${owner}
           RETURNING id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
         `
@@ -244,7 +283,7 @@ export async function updateSavedPrompt(opts: {
               pinned = ${pinned},
               updated_at = now()
           WHERE id = ${opts.id}::uuid
-            AND tenant_id = ${opts.tenantId}::uuid
+            AND tenant_id = ${tenantId}::uuid
             AND user_id = ${owner}
           RETURNING id, tenant_id, user_id, name, prompt, mode, pinned, created_at, updated_at, last_used_at
         `;
@@ -257,16 +296,21 @@ export async function updateSavedPrompt(opts: {
   }
 }
 
-export async function deleteSavedPrompt(tenantId: string, userId: string, id: string): Promise<boolean> {
-  if (!isUuid(tenantId) || !isUuid(id)) return false;
+export async function deleteSavedPrompt(
+  tenantId: string | string[],
+  userId: string,
+  id: string
+): Promise<boolean> {
+  const existing = await getSavedPrompt(tenantId, userId, id);
+  if (!existing) return false;
   const owner = requireOwnerId(userId);
-  await ensureAskSavedSchema();
+  const writeTenantId = existing.tenantId;
   const sql = getSql();
   try {
     const rows = await sql`
       DELETE FROM public.ask_mike_saved_prompts
       WHERE id = ${id}::uuid
-        AND tenant_id = ${tenantId}::uuid
+        AND tenant_id = ${writeTenantId}::uuid
         AND user_id = ${owner}
       RETURNING id
     `;

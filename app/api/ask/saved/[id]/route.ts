@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
-import { ASK_MIKE_TAB_ID } from "../../../../lib/nav/tabs";
+import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
 import { deleteSavedPrompt, getSavedPrompt, updateSavedPrompt } from "../../../../lib/askSaved";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, ctx: { params: { id: string } }) {
+export async function GET(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
-    const saved = await getSavedPrompt(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
+    const saved = await getSavedPrompt(
+      askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
+      scoped.tenant.userId,
+      ctx.params.id
+    );
     if (!saved) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
     return NextResponse.json({ prompt: saved });
   } catch (e: any) {
@@ -21,13 +24,13 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
 
 export async function PATCH(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
     });
     const saved = await updateSavedPrompt({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
       userId: scoped.tenant.userId,
       id: ctx.params.id,
       name: body && Object.prototype.hasOwnProperty.call(body, "name") ? body.name : undefined,
@@ -64,10 +67,11 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
 
 export async function DELETE(request: Request, ctx: { params: { id: string } }) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
-    const existing = await getSavedPrompt(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
-    const ok = await deleteSavedPrompt(scoped.tenant.tenantId, scoped.tenant.userId, ctx.params.id);
+    const tenantIds = askSavedTenantIds(scoped.scope, scoped.tenant.tenantId);
+    const existing = await getSavedPrompt(tenantIds, scoped.tenant.userId, ctx.params.id);
+    const ok = await deleteSavedPrompt(tenantIds, scoped.tenant.userId, ctx.params.id);
     if (!ok) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
     const actor = auditActorFromTenant(scoped.tenant);
     await writeAuditEvent({

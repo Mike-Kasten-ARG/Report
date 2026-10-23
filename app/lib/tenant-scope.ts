@@ -940,6 +940,27 @@ export function jwtTenantSelection(session: TenantScopeSession): string | null {
 }
 
 /**
+ * Per-user surfaces that may list across the caller's memberships.
+ * Combined ('All my tenants') must not 400 Pick one tenant here.
+ */
+const COMBINED_SAFE_LEGACY_PATHS = ["/api/ask/saved"];
+
+export function isCombinedSafeLegacyPath(request?: Request | null): boolean {
+  if (!request) return false;
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < COMBINED_SAFE_LEGACY_PATHS.length; i++) {
+    const prefix = COMBINED_SAFE_LEGACY_PATHS[i];
+    if (path === prefix || path.startsWith(prefix + "/")) return true;
+  }
+  return false;
+}
+
+/**
  * Legacy helpers refuse combined mode (400 Pick one tenant).
  * Master / Demo / forceDemo / single-tenant are never combined.
  */
