@@ -17,7 +17,12 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
-import { ALL_TENANTS_SELECTION, PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+} from "../tenantScopeConstants";
 import { TenantAuthError } from "./tenantAuthError";
 
 export { TenantAuthError };
@@ -496,7 +501,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
       }
     }
     if (!ok) {
-      throw new TenantAuthError(403, "Tenant is not in your memberships");
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
     }
   }
   let allowedTenantIds = jwtAllowed;
@@ -509,8 +514,13 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
         throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
       }
       allowedTenantIds = [];
+      let loginInLive = false;
       for (let i = 0; i < liveMemberships.length; i++) {
         allowedTenantIds.push(liveMemberships[i].id);
+        if (liveMemberships[i].id === tenantId) loginInLive = true;
+      }
+      if (!loginInLive) {
+        throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
       }
     }
   }
@@ -843,6 +853,20 @@ export function restrictedSalesmanResponse(tenant: Pick<SessionTenant, "salesman
   return null;
 }
 
+async function liveSessionUserOrResponse(
+  userId: string
+): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+  try {
+    await assertLiveSessionUser(userId);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
+}
+
 /**
  * Master-only gate that does not require an active tenant.
  * User Master (and similar admin APIs) must work before select-tenant.
@@ -855,6 +879,8 @@ export async function requireMasterSession(): Promise<
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
   if (!user.isMaster) {
     return { ok: false, response: NextResponse.json({ error: "Master only" }, { status: 403 }) };
   }
@@ -910,6 +936,8 @@ export async function requireProductSession(
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
   const access = {
     isMaster: !!user.isMaster,
     forceDemo: !!user.forceDemo,

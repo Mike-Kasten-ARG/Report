@@ -11,6 +11,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  getSessionTenant,
+  loadSessionTenant,
+  requireApiSessionUser,
+  requireMasterAdmin,
+  requireMasterSession,
+  requireProductSession,
   setSessionAuthForTests,
   TenantAuthError,
 } from "./auth/sessionTenant";
@@ -21,6 +27,7 @@ import {
   setLiveSessionTtlMsForTests,
   clearLiveSessionUserCacheForTests,
   isLiveSessionUserLookupSql,
+  SESSION_USER_UNAVAILABLE,
 } from "./auth/liveSessionUser";
 import { resetRequestSalesmanScopeForTests } from "./auth/salesmanRequestScope";
 import { resetRequestTenantScopeForTests } from "./auth/tenantRequestScope";
@@ -171,21 +178,22 @@ test("removing a partial membership drops only that tenant", async function () {
     assert.deepEqual(combined.scope.tenantTags, ["bf", "cpg"]);
   }
 
-  liveMemberships = [BF];
+  // Login tenant stays CPG; revoke the other membership (BF).
+  liveMemberships = [CPG];
   const remaining = await requireApiTenantScope(req("/api/filters"));
   assert.equal(remaining.ok, true, "remaining membership still serves data");
   if (remaining.ok) {
     assert.equal(remaining.scope.mode, "single");
-    assert.deepEqual(remaining.scope.tenantTags, ["bf"]);
+    assert.deepEqual(remaining.scope.tenantTags, ["cpg"]);
     assert.equal(
       remaining.scope.tenants.some(function (row) {
-        return row.tag === "cpg";
+        return row.tag === "bf";
       }),
       false
     );
   }
 
-  const revokedPick = await requireApiTenantScope(req("/api/kpis", "tenant=cpg"));
+  const revokedPick = await requireApiTenantScope(req("/api/kpis", "tenant=bf"));
   assert.equal(revokedPick.ok, false, "revoked tenant pick is 403");
   if (!revokedPick.ok) {
     assert.equal(revokedPick.response.status, 403);
@@ -193,11 +201,135 @@ test("removing a partial membership drops only that tenant", async function () {
     assert.equal(body.error, TENANT_NOT_IN_MEMBERSHIPS);
   }
 
-  const keptPick = await requireApiTenantScope(req("/api/ask", "tenant=bf"));
+  const keptPick = await requireApiTenantScope(req("/api/ask", "tenant=cpg"));
   assert.equal(keptPick.ok, true);
   if (keptPick.ok) {
-    assert.deepEqual(keptPick.scope.tenantTags, ["bf"]);
+    assert.deepEqual(keptPick.scope.tenantTags, ["cpg"]);
   }
+});
+
+function assertLoginTenantRevoked(e: unknown) {
+  assert.ok(e instanceof TenantAuthError);
+  assert.equal((e as TenantAuthError).status, 403);
+  assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
+  return true;
+}
+
+test("revoking the login tenant is 403 on loadSessionTenant / getSessionTenant / requireApiSessionUser", async function () {
+  liveMemberships = [BF];
+  await assert.rejects(function () {
+    return loadSessionTenant();
+  }, assertLoginTenantRevoked);
+  await assert.rejects(function () {
+    return getSessionTenant();
+  }, assertLoginTenantRevoked);
+  const gated = await requireApiSessionUser();
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    const body = await gated.response.json();
+    assert.equal(body.error, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+});
+
+test("revoking the login tenant does not show that tenant's Collections homepage KPIs", async function () {
+  const { loadCollectionsHomepage } = await import("./collections/loadHomepage");
+  liveMemberships = [BF];
+  const page = await loadCollectionsHomepage();
+  assert.equal(page.kpis.pastDueAmount, null);
+  assert.equal(page.kpis.openPtpAmount, null);
+  assert.deepEqual(page.warnings, [TENANT_NOT_IN_MEMBERSHIPS]);
+});
+
+test("deactivated master is 401 on requireMasterSession / requireMasterAdmin / requireProductSession", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        isMaster: true,
+        username: "master",
+        allowedProducts: ["bi", "collections", "crm"],
+      }),
+    };
+  });
+  await runWithFindLiveSessionUserForTests(
+    async function () {
+      return { id: USER_ID, active: false };
+    },
+    async function () {
+      const master = await requireMasterSession();
+      assert.equal(master.ok, false);
+      if (!master.ok) {
+        assert.equal(master.response.status, 401);
+        assert.deepEqual(await master.response.json(), { error: "Unauthorized" });
+      }
+      const admin = await requireMasterAdmin();
+      assert.equal(admin.ok, false);
+      if (!admin.ok) {
+        assert.equal(admin.response.status, 401);
+      }
+      const product = await requireProductSession("crm");
+      assert.equal(product.ok, false);
+      if (!product.ok) {
+        assert.equal(product.response.status, 401);
+      }
+    }
+  );
+});
+
+test("failed user lookup is 503 on master and product gates", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        isMaster: true,
+        username: "master",
+        allowedProducts: ["crm"],
+      }),
+    };
+  });
+  await runWithFindLiveSessionUserForTests(
+    async function () {
+      throw new TenantAuthError(503, SESSION_USER_UNAVAILABLE);
+    },
+    async function () {
+      const master = await requireMasterSession();
+      assert.equal(master.ok, false);
+      if (!master.ok) {
+        assert.equal(master.response.status, 503);
+        assert.deepEqual(await master.response.json(), { error: SESSION_USER_UNAVAILABLE });
+      }
+      const product = await requireProductSession("crm");
+      assert.equal(product.ok, false);
+      if (!product.ok) assert.equal(product.response.status, 503);
+    }
+  );
+});
+
+test("deleted master is 401 on requireMasterSession / requireMasterAdmin / requireProductSession", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: session({
+        isMaster: true,
+        username: "master",
+        allowedProducts: ["crm"],
+      }),
+    };
+  });
+  await runWithFindLiveSessionUserForTests(
+    async function () {
+      return null;
+    },
+    async function () {
+      const master = await requireMasterSession();
+      assert.equal(master.ok, false);
+      if (!master.ok) assert.equal(master.response.status, 401);
+      const admin = await requireMasterAdmin();
+      assert.equal(admin.ok, false);
+      if (!admin.ok) assert.equal(admin.response.status, 401);
+      const product = await requireProductSession("collections");
+      assert.equal(product.ok, false);
+      if (!product.ok) assert.equal(product.response.status, 401);
+    }
+  );
 });
 
 test("normal sessions are unaffected when memberships are unchanged", async function () {
@@ -319,11 +451,23 @@ test("loadAccessibleTenants never JWT-fallbacks after empty live memberships", f
   assert.ok(fallbackAt > hookAt, "JWT fallback after empty live set is test-hook only");
 });
 
-test("sessionTenant re-checks the live user and live memberships", function () {
+test("sessionTenant re-checks the live user, live memberships, and login tenant", function () {
   const src = readFileSync(new URL("./auth/sessionTenant.ts", import.meta.url), "utf8");
   assert.match(src, /assertLiveSessionUser/);
   assert.match(src, /listLiveMembershipTenants/);
   assert.match(src, /hasTenantScopeMembershipLoaderForTests/);
+  const innerStart = src.indexOf("async function loadSessionTenantInner");
+  const innerEnd = src.indexOf("export async function getSessionTenant", innerStart);
+  assert.ok(innerStart > 0 && innerEnd > innerStart);
+  const inner = src.slice(innerStart, innerEnd);
+  assert.match(inner, /TENANT_NOT_IN_MEMBERSHIPS/);
+  assert.match(inner, /loginInLive/);
+  assert.match(src, /function requireMasterSession/);
+  const masterAt = src.indexOf("export async function requireMasterSession");
+  const productAt = src.indexOf("export async function requireProductSession");
+  assert.ok(masterAt > 0 && productAt > masterAt);
+  assert.match(src.slice(masterAt, productAt), /assertLiveSessionUser|liveSessionUserOrResponse/);
+  assert.match(src.slice(productAt), /assertLiveSessionUser|liveSessionUserOrResponse/);
 });
 
 test("live user lookup SQL is a single users id + active read", function () {

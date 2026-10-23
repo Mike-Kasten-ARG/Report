@@ -55,7 +55,7 @@ import {
 import { bindRequestSalesmanScope } from "./auth/salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./auth/tenantRequestScope";
 import { assertLiveSessionUser, isLiveSessionUserTestHook } from "./auth/liveSessionUser";
-import { liveSessionTtlMs } from "./auth/liveSessionUserState";
+import { boundTtlCache, liveSessionTtlMs } from "./auth/liveSessionUserState";
 import {
   ALL_TENANTS_SELECTION,
   compareTenantTagThenId,
@@ -171,6 +171,22 @@ const membershipInflight = new Map<string, Promise<TenantRef[]>>();
 export function clearLiveMembershipCacheForTests() {
   membershipTtlCache.clear();
   membershipInflight.clear();
+}
+
+export function liveMembershipTtlCacheSizeForTests() {
+  return membershipTtlCache.size;
+}
+
+export function seedLiveMembershipTtlCacheForTests(count: number) {
+  for (let i = 0; i < count; i++) {
+    rememberLiveMemberships("seed-" + String(i), []);
+  }
+}
+
+function rememberLiveMemberships(userId: string, tenants: TenantRef[]) {
+  const now = Date.now();
+  boundTtlCache(membershipTtlCache, now, liveSessionTtlMs());
+  membershipTtlCache.set(userId, { at: now, tenants: tenants });
 }
 
 export function hasTenantScopeMembershipLoaderForTests() {
@@ -1068,7 +1084,7 @@ export async function listLiveMembershipTenants(userId: string): Promise<TenantR
   const pending = (async function () {
     try {
       const listed = await queryMembershipTenants(uid);
-      membershipTtlCache.set(uid, { at: Date.now(), tenants: listed });
+      rememberLiveMemberships(uid, listed);
       return listed;
     } catch (e) {
       console.error("[tenant-scope] memberships query failed", e);

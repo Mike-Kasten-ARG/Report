@@ -10,6 +10,7 @@
 import { getSql } from "../db";
 import { TenantAuthError } from "./tenantAuthError";
 import {
+  boundTtlCache,
   findLiveSessionUserOverrideFn,
   findLiveSessionUserTestFn,
   liveSessionTtlMs,
@@ -21,6 +22,8 @@ import {
 export type { LiveSessionUser, FindLiveSessionUserFn } from "./liveSessionUserState";
 export {
   DEFAULT_LIVE_SESSION_TTL_MS,
+  LIVE_SESSION_CACHE_MAX,
+  boundTtlCache,
   installLiveSessionUserForTests,
   isLiveSessionUserLookupSql,
   isLiveSessionUserTestHook,
@@ -32,8 +35,11 @@ export {
   setLiveSessionTtlMsForTests,
 } from "./liveSessionUserState";
 
+export const SESSION_USER_UNAVAILABLE = "Session user unavailable";
+
 const userTtlCache = new Map<string, { at: number; user: LiveSessionUser | null }>();
 const userInflight = new Map<string, Promise<LiveSessionUser | null>>();
+let queryFailureForTests: Error | null = null;
 
 function str(value: unknown) {
   return String(value == null ? "" : value).trim();
@@ -48,24 +54,56 @@ function boolish(value: unknown) {
 export function clearLiveSessionUserCacheForTests() {
   userTtlCache.clear();
   userInflight.clear();
+  queryFailureForTests = null;
+}
+
+export function setLiveSessionUserQueryFailureForTests(err: Error | null) {
+  queryFailureForTests = err;
+}
+
+export function liveSessionUserTtlCacheSizeForTests() {
+  return userTtlCache.size;
+}
+
+export function seedLiveSessionUserTtlCacheForTests(count: number) {
+  for (let i = 0; i < count; i++) {
+    rememberLiveSessionUser("seed-" + String(i), { id: "seed-" + String(i), active: true });
+  }
+}
+
+function rememberLiveSessionUser(userId: string, user: LiveSessionUser | null) {
+  const now = Date.now();
+  boundTtlCache(userTtlCache, now, liveSessionTtlMs());
+  userTtlCache.set(userId, { at: now, user: user });
 }
 
 async function queryLiveSessionUser(userId: string): Promise<LiveSessionUser | null> {
-  const sql = getSql();
-  const rows = await sql`
+  try {
+    if (queryFailureForTests) throw queryFailureForTests;
+    const sql = getSql();
+    const rows = await sql`
     SELECT id, active
     FROM public.users
     WHERE CAST(id AS text) = ${userId}
     LIMIT 1
   `;
-  const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
-  if (!row) return null;
-  const id = str(row.id);
-  if (!id) return null;
-  return {
-    id: id,
-    active: row.active == null ? true : boolish(row.active),
-  };
+    const row = rows && rows[0] ? (rows[0] as Record<string, unknown>) : null;
+    if (!row) return null;
+    const id = str(row.id);
+    if (!id) return null;
+    return {
+      id: id,
+      active: row.active == null ? true : boolish(row.active),
+    };
+  } catch (e) {
+    if (e instanceof TenantAuthError) throw e;
+    throw new TenantAuthError(503, SESSION_USER_UNAVAILABLE);
+  }
+}
+
+/** Hits the SQL lookup (bypasses test hooks) so 503 wrapping can be asserted. */
+export async function queryLiveSessionUserForTests(userId: string) {
+  return queryLiveSessionUser(userId);
 }
 
 async function resolveLiveSessionUser(userId: string): Promise<LiveSessionUser | null> {
@@ -80,7 +118,7 @@ async function resolveLiveSessionUser(userId: string): Promise<LiveSessionUser |
   if (existing) return existing;
   const pending = (async function () {
     const user = await queryLiveSessionUser(userId);
-    userTtlCache.set(userId, { at: Date.now(), user: user });
+    rememberLiveSessionUser(userId, user);
     return user;
   })();
   userInflight.set(userId, pending);

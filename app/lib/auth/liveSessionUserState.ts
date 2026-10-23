@@ -9,6 +9,25 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 export const DEFAULT_LIVE_SESSION_TTL_MS = 60 * 1000;
+/** Cap process TTL maps so they cannot grow without bound. */
+export const LIVE_SESSION_CACHE_MAX = 256;
+
+/** Drop expired entries, then oldest insertion order until size < max. */
+export function boundTtlCache<T extends { at: number }>(
+  cache: Map<string, T>,
+  now: number,
+  ttlMs: number,
+  max = LIVE_SESSION_CACHE_MAX
+) {
+  for (const entry of cache) {
+    if (now - entry[1].at > ttlMs) cache.delete(entry[0]);
+  }
+  while (cache.size >= max) {
+    const first = cache.keys().next();
+    if (first.done) break;
+    cache.delete(first.value);
+  }
+}
 
 export type LiveSessionUser = {
   id: string;
