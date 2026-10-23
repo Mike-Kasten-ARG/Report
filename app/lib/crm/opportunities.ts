@@ -21,6 +21,8 @@ import {
 } from "./opportunityModel";
 import { crmOpportunityAccountHref, crmOpportunityHref, crmQuoteHref } from "./opportunityRoutes";
 import { isCrmSchemaSetupError, requireCrmTable, crmTableSetupError } from "./schemaErrors";
+import { listCrmOpportunityWonDates } from "./audit";
+import { applyOpportunityWonAt } from "./opportunityWinDate";
 import { asCrmQuote, getWarehouseQuote, listWarehouseQuotes } from "./quoteTruth";
 import {
   crmAuthenticatedActor,
@@ -56,6 +58,7 @@ type OpportunityColumns = {
   nextActionDue: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  wonAt: string | null;
   available: string[];
 };
 
@@ -93,6 +96,7 @@ const OPP_NAME = ["name", "title", "opportunity_name", "opp_name", "subject"];
 const OPP_STAGE = ["stage", "pipeline_stage", "opp_stage", "status"];
 const OPP_AMOUNT = ["amount", "value", "expected_amount", "est_amount", "total", "expected_value"];
 const OPP_CLOSE = ["expected_close_date", "close_date", "close_dt", "expected_close", "target_close_date"];
+const OPP_WON_AT = ["won_at", "won_date", "actual_close_date", "actual_close", "closed_at", "closed_won_date"];
 const OPP_PROB = ["probability", "win_probability", "win_pct"];
 const OPP_OWNER = ["owner", "owner_name", "assigned_to", "salesperson", "salesman"];
 const OPP_CREATED_BY = ["created_by", "createdby", "actor_label", "actor"];
@@ -219,6 +223,7 @@ async function loadOpportunityColumns(sql: any): Promise<OpportunityColumns> {
     nextActionDue: pickColumn(available, OPP_NEXT_ACTION_DUE),
     createdAt: pickColumn(available, OPP_CREATED),
     updatedAt: pickColumn(available, OPP_UPDATED),
+    wonAt: pickColumn(available, OPP_WON_AT),
     available: Array.from(available),
   };
   return cachedOppCols;
@@ -413,6 +418,7 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     quoteCount: quoteCount,
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
+    wonAt: parseDateField(row.won_at),
   };
 }
 
@@ -457,6 +463,7 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
     sqlOrNull(cols.nextActionDue, "o", "next_action_due"),
     sqlOrNull(cols.createdAt, "o", "created_at"),
     sqlOrNull(cols.updatedAt, "o", "updated_at"),
+    sqlOrNull(cols.wonAt, "o", "won_at"),
   ];
   if (cust && cols.nteCustomerId) {
     parts.push("c." + ident(cust.name) + "::text AS account_name");
@@ -639,6 +646,11 @@ export async function listCrmOpportunities(opts: {
     opportunities = opportunities.filter(function (row) {
       return row.stage === canonical;
     });
+  }
+  try {
+    opportunities = applyOpportunityWonAt(opportunities, await listCrmOpportunityWonDates(opts.tenantId));
+  } catch {
+    opportunities = opportunities;
   }
   return {
     opportunities: opportunities,
@@ -844,6 +856,8 @@ export async function listCrmQuotes(opts: {
   limit?: number;
   skipSummary?: boolean;
   scope?: CrmBookScope | null;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<{
   quotes: CrmQuote[];
   source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> & {
@@ -861,6 +875,8 @@ export async function listCrmQuotes(opts: {
       limit: opts.limit,
       skipSummary: opts.skipSummary,
       scope: opts.scope,
+      owner: opts.owner,
+      assignedNums: opts.assignedNums,
     });
     return {
       quotes: loaded.quotes.map(asCrmQuote),

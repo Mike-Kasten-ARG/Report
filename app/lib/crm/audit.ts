@@ -36,6 +36,7 @@ import {
   type WriteCrmAuditEventInput,
 } from "./auditModel";
 import { getCrmSql } from "./db";
+import { wonAtByOpportunityId } from "./opportunityWinDate";
 import { crmContactDetailHref } from "./routes";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
@@ -506,6 +507,51 @@ async function listStoredCrmAuditEvents(opts: {
     if (mapped) events.push(mapped);
   }
   return { events: events, total: total };
+}
+
+/** Earliest opportunity.won audit stamp per opportunity. Used for monthly win KPIs. */
+export async function listCrmOpportunityWonDates(tenantId: string): Promise<Record<string, string>> {
+  const sql = asSql(getCrmSql());
+  const tid = tenantUuid(tenantId);
+  if (!tid) return {};
+  try {
+    const available = await loadTableColumns(sql, "crm_audit_events");
+    if (!available.size) return {};
+    const tenantCol = pickCol(available, ["tenant_id"]);
+    const eventTypeCol = pickCol(available, ["event_type", "action"]);
+    const entityIdCol = pickCol(available, ["entity_id"]);
+    const createdCol = pickCol(available, ["created_at"]);
+    if (!tenantCol || !eventTypeCol || !entityIdCol || !createdCol) return {};
+    const aliases = crmAuditEventTypeAliases(CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON);
+    const params: unknown[] = [tid];
+    const placeholders: string[] = [];
+    for (let i = 0; i < aliases.length; i++) {
+      params.push(aliases[i]);
+      placeholders.push("$" + params.length);
+    }
+    const rows = await queryRows(
+      sql,
+      `SELECT ${ident(entityIdCol)}::text AS entity_id, MIN(${ident(createdCol)}) AS won_at
+       FROM ${CRM_AUDIT_TABLE}
+       WHERE ${ident(tenantCol)} = $1::uuid
+         AND ${ident(eventTypeCol)} IN (${placeholders.join(", ")})
+         AND NULLIF(TRIM(${ident(entityIdCol)}::text), '') IS NOT NULL
+       GROUP BY ${ident(entityIdCol)}`,
+      params
+    );
+    const events: Array<{ eventType: string; entityType: string; entityId: string; createdAt: string }> = [];
+    for (let i = 0; i < rows.length; i++) {
+      events.push({
+        eventType: CRM_AUDIT_EVENT_TYPES.OPPORTUNITY_WON,
+        entityType: "opportunity",
+        entityId: textField(rows[i].entity_id),
+        createdAt: isoAuditStamp(rows[i].won_at),
+      });
+    }
+    return wonAtByOpportunityId(events);
+  } catch {
+    return {};
+  }
 }
 
 export async function listCrmAuditEvents(opts: {

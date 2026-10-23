@@ -49,6 +49,8 @@ export type CrmOpportunity = {
   quoteCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Actual win date from opportunity.won audit or a probed won/closed column. */
+  wonAt?: string;
 };
 
 export type CrmQuoteDollars = {

@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import type { CrmBookScope } from "../../lib/auth/crmRoles";
 import type { CrmHomeDeal, CrmHomeStageMix, CrmSalesHome } from "../../lib/crm/home";
-import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
+import { CRM_ACCOUNTS_HREF, CRM_ACTIVITY_HREF, CRM_CONTACTS_HREF, CRM_HOME_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { CRM_QUOTES_HREF } from "../../lib/crm/opportunityRoutes";
+import { appendOwnerParam } from "../../lib/crm/ownerFilters";
+import CrmOwnerFilterChips from "./CrmOwnerFilterChips";
 
 const ACTIONS = [
   { href: CRM_OPPORTUNITIES_HREF, label: "Open pipeline", primary: true },
@@ -102,7 +105,24 @@ function DealRow({ deal }: { deal: CrmHomeDeal }) {
   );
 }
 
-export default function CrmHomeDesk({ model, children }: { model: CrmSalesHome; children?: ReactNode }) {
+function homeHref(owner: string): string {
+  const params = new URLSearchParams();
+  appendOwnerParam(params, owner);
+  const qs = params.toString();
+  return qs ? CRM_HOME_HREF + "?" + qs : CRM_HOME_HREF;
+}
+
+export default function CrmHomeDesk({
+  model,
+  children,
+  owner,
+  scope,
+}: {
+  model: CrmSalesHome;
+  children?: ReactNode;
+  owner?: string;
+  scope?: CrmBookScope | null;
+}) {
   const moreDeals = model.openDealCount > model.deals.length;
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
@@ -119,7 +139,15 @@ export default function CrmHomeDesk({ model, children }: { model: CrmSalesHome; 
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{model.greeting}</h1>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-m-text-muted sm:text-base">{model.summary}</p>
 
-          <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6 border-t border-white/10 pt-6 sm:grid-cols-4">
+          <CrmOwnerFilterChips
+            scope={scope}
+            owner={owner || ""}
+            hrefFor={function (chip) {
+              return homeHref(chip.key);
+            }}
+          />
+
+          <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6 border-t border-white/10 pt-6 sm:grid-cols-3 lg:grid-cols-5">
             <Stat label="Open pipeline" value={model.openAmountLabel} detail={model.openCountLabel} />
             <Stat
               label="Weighted"
@@ -132,6 +160,11 @@ export default function CrmHomeDesk({ model, children }: { model: CrmSalesHome; 
               value={String(model.pastDueCount)}
               detail={model.pastDueCount > 0 ? "Close date already passed." : "Nothing slipped."}
               alert={model.pastDueCount > 0}
+            />
+            <Stat
+              label="Quotes"
+              value={model.quotesConvertedLabel + " / " + model.quotesTotalLabel}
+              detail="Converted / total warehouse quotes"
             />
           </div>
 

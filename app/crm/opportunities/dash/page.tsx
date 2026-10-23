@@ -51,7 +51,13 @@ export default async function CrmOpportunitiesDashPage({
       : { scope: ctx.scope };
     const [listed, quoteSummary] = await Promise.all([
       listCrmOpportunities({ tenantId: ctx.tenantId, scope: ctx.scope }),
-      summarizeWarehouseQuotes({ tenantId: ctx.tenantId, scope: narrowed.scope, conversion: true }).catch(function (
+      summarizeWarehouseQuotes({
+        tenantId: ctx.tenantId,
+        scope: narrowed.scope,
+        conversion: true,
+        owner: owner,
+        assignedNums: narrowed.assignedNums,
+      }).catch(function (
         reason: unknown
       ) {
         quoteConversionError = crmUserFacingError(reason, "Failed to load quote conversion");

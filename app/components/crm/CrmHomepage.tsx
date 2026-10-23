@@ -2,6 +2,7 @@
 
 import { CRM_PRODUCT_NAME } from "../../lib/brand";
 import { openAskMike } from "../../lib/askMikeOpen";
+import type { CrmBookScope } from "../../lib/auth/crmRoles";
 import type { CrmSalesHome } from "../../lib/crm/home";
 import { CRM_HOMEPAGE_HERO, type CrmHomepageWedge } from "../../lib/crm/homepage";
 import type { CrmInactivityPayload } from "../../lib/crm/inactivityExceptionsModel";
@@ -21,6 +22,9 @@ type CrmHomepageProps = {
   exceptions?: CrmInactivityPayload | null;
   exceptionsError?: string;
   asOf?: string | null;
+  owner?: string;
+  scope?: CrmBookScope | null;
+  showCoaching?: boolean;
 };
 
 function launchAskMike(question?: string, predict?: boolean) {
@@ -36,6 +40,8 @@ export default function CrmHomepage({
   exceptions,
   exceptionsError,
   asOf,
+  owner,
+  scope,
 }: CrmHomepageProps) {
   if (!canAccess) {
     return (
@@ -53,7 +59,7 @@ export default function CrmHomepage({
   return (
     <div className="relative">
       {model ? (
-        <CrmHomeDesk model={model}>
+        <CrmHomeDesk model={model} owner={owner} scope={scope}>
           <button
             type="button"
             onClick={function () {

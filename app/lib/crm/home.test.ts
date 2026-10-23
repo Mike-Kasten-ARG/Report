@@ -85,6 +85,8 @@ test("sales home puts past-due deals first and scores this month in New York", f
   assert.equal(home.weightedAmountLabel, "$262");
   assert.equal(home.wonAmountLabel, "$500");
   assert.equal(home.wonCountLabel, "1 deal");
+  assert.equal(home.quotesConvertedLabel, "—");
+  assert.equal(home.quotesTotalLabel, "—");
   assert.equal(home.pastDueCount, 2);
   assert.match(home.summary, /^2 deals are past their close date\./);
   assert.match(home.summary, /2 prospects are still waiting on an account\.$/);
@@ -107,6 +109,19 @@ test("sales home puts past-due deals first and scores this month in New York", f
   assert.equal(home.touches && home.touches[0].typeLabel, "Call");
   assert.equal(home.touches && home.touches[0].title, "Left a voicemail");
   assert.equal(home.touches && home.touches[0].meta, "mike · 2h ago");
+});
+
+test("home quote KPIs pass through converted / total for the selected owner", function () {
+  const home = buildCrmSalesHome({
+    opportunities: [],
+    now: MORNING,
+    quotesConverted: 3,
+    quotesTotal: 5,
+  });
+  assert.equal(home.quotesConverted, 3);
+  assert.equal(home.quotesTotal, 5);
+  assert.equal(home.quotesConvertedLabel, "3");
+  assert.equal(home.quotesTotalLabel, "5");
 });
 
 test("a clear pipeline and a missing activity feed stay quiet", function () {

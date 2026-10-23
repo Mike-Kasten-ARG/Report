@@ -188,7 +188,10 @@ test("homepage leads with Ask your book / Predict wedge, not Collections chrome"
   assert.doesNotMatch(ui, /Hermes/i);
   assert.doesNotMatch(page, /Hermes/i);
   assert.doesNotMatch(ui, /ADD COLUMN|ALTER TABLE/i);
-  assert.match(page, /Promise\.all\(\[loadCrmHomepage\(\), resolveCrmPageContext\(\)\]\)/);
+  assert.match(page, /loadCrmHomepage/);
+  assert.match(page, /resolveCrmPageContext/);
+  assert.match(page, /ownerFilterFromParams/);
+  assert.match(page, /scopeForOwnerFilter/);
   assert.match(page, /buildCrmSalesHome/);
   assert.match(ui, /CrmHomeDesk/);
   assert.match(ui, /DataTimestamp/);
