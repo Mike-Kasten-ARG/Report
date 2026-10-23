@@ -42,6 +42,8 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(cashFlow, /requireGlRead/);
   assert.match(cashFlow, /alignmentBanner/);
   const ask = readFileSync(join(ROOT, "app/api/ask/route.ts"), "utf8");
+  assert.match(ask, /companyTag: companyTag/);
+  assert.match(ask, /scope\.mode === "single" \? scope\.primary\.tag : null/);
   assert.match(ask, /bindRequestTenantScope/);
   assert.match(ask, /applySalesmanSelectionToScope/);
   assert.match(ask, /tenantScope: scope/);
@@ -58,6 +60,7 @@ test("Ask tool sources never call session or tenant resolvers", function () {
   assert.match(run, /askPeriodLocked\(period,\s*salesBookQuestion\s*\|\|\s*topCustomersQuestion\s*\|\|\s*namedRepQuestion\)/);
   assert.doesNotMatch(run, /periodLocked:\s*true/);
   assert.match(run, /dataAnswer:\s*needsGrounding\(question\)/);
+  assert.match(tools, /name: "get_product_360"[\s\S]*?tenantScope: scoped\.tenantScope/);
   assert.match(tools, /askSalesmanParam/);
   assert.match(tools, /salesmanUiFromTenantScope/);
   assert.match(tools, /querySalesmanScope/);
