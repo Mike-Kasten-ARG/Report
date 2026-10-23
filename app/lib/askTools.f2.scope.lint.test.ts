@@ -39,9 +39,9 @@ function allowMissingTenantFilter(rel: string): boolean {
  * join (`cust.tenantId ? " WHERE " + tenantIn(...) : ""`). Real leak: if
  * nte_customer has no tenant column the join can attach another tenant's
  * customer on matching cust_num. Product SQL is not changed in this PR;
- * the fix is #475 (NTE join tenant_id lock). Remove this entry when that
- * lands. The real-tree scan still prints the loc — this only keeps CI
- * from failing on current main code.
+ * the fail-closed fix is #479. Remove this entry when that lands. The
+ * real-tree scan still prints the loc — this only keeps CI from failing
+ * on current main code.
  */
 const ALLOW_UNSCOPED_QUERY_LOCS = new Set(["app/lib/crm/quoteTruth.ts:239"]);
 
