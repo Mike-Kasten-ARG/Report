@@ -162,7 +162,7 @@ export default function InventoryShortsPage() {
         <KPICard
           title="SKUs at risk"
           value={Number(kpis.atRiskSkus || 0).toLocaleString("en-US")}
-          subtitle="Short, zero OH with demand, or unavailable"
+          subtitle="Short, zero On hand with demand, or unavailable"
           drilldown={{ dash: "inventory", metric: "atRiskSkus" }}
         />
         <KPICard
@@ -174,7 +174,7 @@ export default function InventoryShortsPage() {
         <KPICard
           title="Units short"
           value={compactQty(kpis.shortQty || 0)}
-          subtitle="Need − OH − on PO − inbound"
+          subtitle="Need − On hand − on PO − inbound"
           drilldown={{ dash: "inventory", metric: "shortQty" }}
         />
         <KPICard
@@ -249,7 +249,7 @@ export default function InventoryShortsPage() {
             { key: "warehouses", label: "Warehouse" },
             { key: "rank", label: "Overall Rank" },
             { key: "vendor", label: "Vendor" },
-            { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
+            { key: "oh", label: "On hand", format: (v) => compactQty(Number(v || 0)) },
             { key: "onPo", label: "On PO", format: (v) => compactQty(Number(v || 0)) },
             { key: "need", label: "Need", format: (v) => compactQty(Number(v || 0)) },
             { key: "shortQty", label: "Short", format: (v) => compactQty(Number(v || 0)) },
@@ -287,7 +287,7 @@ export default function InventoryShortsPage() {
             columns={[
               { key: "prod", label: "Product" },
               { key: "rank", label: "Overall Rank" },
-              { key: "oh", label: "OH", format: (v) => compactQty(Number(v || 0)) },
+              { key: "oh", label: "On hand", format: (v) => compactQty(Number(v || 0)) },
               {
                 key: "weeksCover",
                 label: "Wks cover",

@@ -14,7 +14,7 @@ import {
   toDemandChartSeries,
   warehouseMatches,
 } from "./inventoryPresent";
-import { buildOverview, gmroiExportRows } from "./inventoryLib";
+import { buildOverview, coverBucketOf, gmroiExportRows } from "./inventoryLib";
 import { fmtTurns, ratioOrInfinite, skuInventoryRatios } from "./inventoryRatios";
 import { mergeCoreSlices } from "./useCoreThenSlices";
 import type { InventoryBundle, WarehouseCell } from "./inventoryLib";
@@ -444,4 +444,10 @@ test("gmroiExportRows keeps turns and GMROI numeric or null, not an em dash", fu
   assert.equal(zero.gmroi, null);
   assert.notEqual(zero.turns, "—");
   assert.notEqual(zero.gmroi, "Infinity");
+});
+
+test("cover buckets label zero quantity as On hand, not OH", function () {
+  assert.equal(coverBucketOf({ weeksCover: null, avgWeekly: 4, oh: 0 }), "0 weeks (zero On hand)");
+  assert.equal(coverBucketOf({ weeksCover: 3, avgWeekly: 4, oh: 0 }), "0 weeks (zero On hand)");
+  assert.equal(coverBucketOf({ weeksCover: 3, avgWeekly: 4, oh: 12 }), "2–4 weeks");
 });

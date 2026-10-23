@@ -509,7 +509,7 @@ function fmtAsOf(asOf: string | null) {
 
 export function coverBucketOf(row: { weeksCover: number | null; avgWeekly: number; oh: number }) {
   if (!(row.avgWeekly > 0)) return "No demand";
-  if (row.oh <= 0 || row.weeksCover == null) return "0 weeks (zero OH)";
+  if (row.oh <= 0 || row.weeksCover == null) return "0 weeks (zero On hand)";
   if (row.weeksCover < 2) return "< 2 weeks";
   if (row.weeksCover < 4) return "2–4 weeks";
   if (row.weeksCover < 8) return "4–8 weeks";
@@ -520,7 +520,7 @@ export function coverBucketOf(row: { weeksCover: number | null; avgWeekly: numbe
 function coverBuckets(rows: { weeksCover: number | null; avgWeekly: number; oh: number }[]) {
   const buckets = [
     { label: "No demand", value: 0 },
-    { label: "0 weeks (zero OH)", value: 0 },
+    { label: "0 weeks (zero On hand)", value: 0 },
     { label: "< 2 weeks", value: 0 },
     { label: "2–4 weeks", value: 0 },
     { label: "4–8 weeks", value: 0 },

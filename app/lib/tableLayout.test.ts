@@ -45,3 +45,15 @@ test("inventory raw table opts into horizontal scroll instead of table-fixed squ
   assert.equal(drill.indexOf("/api/ops/backorders"), -1);
   assert.equal(drill.indexOf("users.ts"), -1);
 });
+
+test("inventory pages label on-hand as On hand, not OH", function () {
+  const shorts = read("app/inventory-dash/shorts/page.tsx");
+  const overview = read("app/inventory-dash/overview/page.tsx");
+  const lib = read("app/lib/inventoryLib.ts");
+  assert.match(shorts, /key: "oh", label: "On hand"/);
+  assert.equal(shorts.indexOf('label: "OH"'), -1);
+  assert.match(overview, /subtitle="Sum of warehouse On hand"/);
+  assert.equal(overview.indexOf("warehouse OH"), -1);
+  assert.match(lib, /0 weeks \(zero On hand\)/);
+  assert.equal(lib.indexOf("zero OH"), -1);
+});
