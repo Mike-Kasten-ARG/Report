@@ -55,3 +55,16 @@ test("theme fetch applies color scheme without the first-render dark appearance"
   assert.match(fetchBlock, /applyThemeToDocument\(next\)/);
   assert.doesNotMatch(fetchBlock, /applyThemeToDocument\(next,\s*appearance\)/);
 });
+
+test("setTheme returns the shell to dark appearance", function () {
+  const src = readFileSync(join(process.cwd(), "app/components/ThemeProvider.tsx"), "utf8");
+  const start = src.indexOf("const setTheme = useCallback");
+  const end = src.indexOf("const setAppearance = useCallback");
+  assert.ok(start >= 0 && end > start, "setTheme is present");
+  const block = src.slice(start, end);
+  assert.match(block, /setAppearanceState\("dark"\)/);
+  assert.match(block, /persistAppearance\("dark"\)/);
+  assert.match(block, /applyThemeToDocument\(next,\s*"dark"\)/);
+  assert.match(block, /persistThemeLocally\(next\)/);
+  assert.match(block, /JSON\.stringify\(\{ themeId: next \}\)/);
+});
