@@ -291,6 +291,9 @@ test(
     const chunks = withoutComments.split(";").map(function (part) {
       return part.trim();
     }).filter(Boolean);
+    function runSql(text: string, params?: unknown[]) {
+      return typeof sql.query === "function" ? sql.query(text, params || []) : sql(text, params || []);
+    }
     function asQuery(text: string) {
       const strings = Object.assign([text], { raw: [text] }) as TemplateStringsArray;
       return sql(strings);
@@ -322,7 +325,7 @@ test(
         continue;
       }
       try {
-        await sql.query(chunk, []);
+        await runSql(chunk, []);
       } catch (e: any) {
         const msg = String((e && e.message) || e || "");
         if (msg.toLowerCase().indexOf("authenticator") >= 0) continue;
