@@ -10,7 +10,14 @@ import {
   serializeTenants,
 } from "../../../lib/admin/userMasterLoad";
 import { parseStringIds } from "../../../lib/admin/userMaster";
-import { AUDIT_ACTIONS, auditTabPermissionsSave, auditUserEmailChange, writeAuditEvent } from "../../../lib/audit";
+import {
+  AUDIT_ACTIONS,
+  auditTabPermissionsSave,
+  auditUserActiveChange,
+  auditUserEmailChange,
+  auditUserMembershipChange,
+  writeAuditEvent,
+} from "../../../lib/audit";
 import { adminActorIsMaster, adminUserWriteErrorResponse, bodyHasEmail } from "../../../lib/admin/userEmailWrite";
 import {
   createUser,
@@ -189,7 +196,8 @@ export async function PATCH(request: Request) {
       });
     }
     const existing = await findUserById(userId);
-    const beforeMemberships = existing ? await listMembershipTenants(existing.id) : [];
+    if (!existing) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const beforeMemberships = await listMembershipTenants(existing.id);
     if (nextEmail !== undefined) {
       const beforeEmail = existing ? existing.email : null;
       await setUserEmail(userId, nextEmail);
@@ -206,19 +214,15 @@ export async function PATCH(request: Request) {
     }
     if (typeof body.active === "boolean") {
       await setUserActive(userId, body.active);
-      await writeAuditEvent({
+      await auditUserActiveChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
         actorUserId: scoped.userId,
         actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.USER_ACTIVE_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary:
-          (existing && existing.username ? existing.username : userId) +
-          (body.active ? " reactivated" : " deactivated"),
-        before: { active: existing ? existing.active : null },
-        after: { active: body.active },
+        targetUserId: userId,
+        targetUsername: existing && existing.username ? existing.username : userId,
+        beforeActive: existing ? existing.active : null,
+        afterActive: body.active,
       });
     }
     if (body.password != null) {
@@ -240,33 +244,15 @@ export async function PATCH(request: Request) {
       const tenantIds = parseStringIds(body.tenantIds);
       await replaceMemberships(userId, tenantIds, body.role ? String(body.role) : undefined);
       const afterMemberships = await listMembershipTenants(userId);
-      const beforeSnap: { tenantId: string; tenantName: string; role: string }[] = [];
-      for (let i = 0; i < beforeMemberships.length; i++) {
-        beforeSnap.push({
-          tenantId: beforeMemberships[i].tenantId,
-          tenantName: beforeMemberships[i].tenantName,
-          role: beforeMemberships[i].role,
-        });
-      }
-      const afterSnap: { tenantId: string; tenantName: string; role: string }[] = [];
-      for (let i = 0; i < afterMemberships.length; i++) {
-        afterSnap.push({
-          tenantId: afterMemberships[i].tenantId,
-          tenantName: afterMemberships[i].tenantName,
-          role: afterMemberships[i].role,
-        });
-      }
-      await writeAuditEvent({
+      await auditUserMembershipChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
         actorUserId: scoped.userId,
         actorUsername: scoped.username,
-        action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
-        entityType: "user",
-        entityId: userId,
-        summary: "Updated tenant memberships for " + (existing && existing.username ? existing.username : userId),
-        before: { memberships: beforeSnap },
-        after: { memberships: afterSnap },
+        targetUserId: userId,
+        targetUsername: existing && existing.username ? existing.username : userId,
+        beforeMemberships: beforeMemberships,
+        afterMemberships: afterMemberships,
       });
     }
     if (Array.isArray(body.allowedTabs) && body.tenantId) {

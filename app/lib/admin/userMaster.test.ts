@@ -173,6 +173,11 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.match(emailHelpers, /INVALID_EMAIL_FIELD_ERROR/);
   assert.match(listApi, /auditUserEmailChange/);
   assert.match(detailApi, /auditUserEmailChange/);
+  assert.match(detailApi, /auditUserMasterChange/);
+  assert.match(detailApi, /auditUserActiveChange/);
+  assert.match(detailApi, /auditUserMembershipChange/);
+  assert.match(listApi, /auditUserActiveChange/);
+  assert.match(listApi, /auditUserMembershipChange/);
   const list = read("app/components/admin/UserMasterList.tsx");
   assert.match(list, />Email</);
   assert.doesNotMatch(listApi, /ALTER TABLE nte_/i);
