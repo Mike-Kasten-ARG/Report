@@ -300,8 +300,7 @@ test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login i
       })
     );
     assert.equal(res.status, 303);
-    const location = String(res.headers.get("location") || "");
-    assert.ok(location.endsWith("/login"), entry + " expired location " + location);
+    assert.equal(res.headers.get("location"), "https://askmike.tools/login");
     hops.push("/login");
 
     const setCookies =
@@ -350,6 +349,48 @@ test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login i
   await assertEntryClearsToLogin("/collections", function () {
     return requireProductPage("collections");
   });
+});
+
+test("/login/expired only clears cookies when a session-token is present; Location uses request.url", function () {
+  const leftoverJwt =
+    "__Secure-authjs.session-token.0=chunk0; __Secure-authjs.session-token.1=chunk1; " +
+    "__Secure-authjs.session-token.2=chunk2; authjs.session-token=plain";
+
+  function setCookieLines(res: Response) {
+    const lines =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : [String(res.headers.get("set-cookie") || "")];
+    return lines.join("\n");
+  }
+
+  const withToken = expiredGET(
+    new NextRequest("https://askmike.tools" + LOGIN_EXPIRED_PATH + "?next=https://evil.example", {
+      method: "GET",
+      headers: { cookie: leftoverJwt, host: "evil.example" },
+    })
+  );
+  assert.equal(withToken.status, 303);
+  assert.equal(withToken.headers.get("location"), "https://askmike.tools/login");
+  const cleared = setCookieLines(withToken);
+  assert.match(cleared, /__Secure-authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(cleared, /authjs\.session-token=; Path=\/; Max-Age=0/);
+  assert.match(cleared, new RegExp(SIGNED_OUT_COOKIE + "=1"));
+
+  const noToken = expiredGET(
+    new NextRequest("https://askmike.tools" + LOGIN_EXPIRED_PATH, {
+      method: "GET",
+      headers: { cookie: "theme=dark", host: "evil.example" },
+    })
+  );
+  assert.equal(noToken.status, 303);
+  assert.equal(noToken.headers.get("location"), "https://askmike.tools/login");
+  assert.equal(setCookieLines(noToken).trim(), "");
+
+  const bare = expiredGET(new NextRequest("https://preview.example" + LOGIN_EXPIRED_PATH, { method: "GET" }));
+  assert.equal(bare.status, 303);
+  assert.equal(bare.headers.get("location"), "https://preview.example/login");
+  assert.equal(setCookieLines(bare).trim(), "");
 });
 
 test("app/page leaves an active user on Home; masters skip membership revoke", async function () {
@@ -418,7 +459,9 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   }
   const expired = readFileSync(new URL("../../login/expired/route.ts", import.meta.url), "utf8");
   assert.match(expired, /setMarker:\s*true/);
+  assert.match(expired, /requestSessionTokenCookieNames/);
   assert.match(expired, /303/);
+  assert.doesNotMatch(expired, /url\.host\s*=/);
   assert.match(live, /emptyAuthSession/);
   assert.match(live, /GET \/api\/auth\/session/);
 });
