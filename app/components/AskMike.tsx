@@ -213,11 +213,27 @@ export default function AskMike({
       };
     });
   const predictOn = !hidePredict && mode === "predict";
+  const [sendToMeOpenId, setSendToMeOpenId] = useState(0);
+  const [sendToMeVoicePending, setSendToMeVoicePending] = useState(false);
   const voice = useAskMikeVoiceTalk({
     value: input,
     onChange: setInput,
     enabled: open && !loading,
+    onSendToMe: function () {
+      setSendToMeOpenId(function (n) {
+        return n + 1;
+      });
+      setSendToMeVoicePending(true);
+    },
   });
+
+  useEffect(
+    function () {
+      if (open) return;
+      setSendToMeVoicePending(false);
+    },
+    [open]
+  );
 
   useEffect(() => {
     setPredictGroups(null);
@@ -473,7 +489,7 @@ export default function AskMike({
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
         }}
       >
-        <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
+        <header className="relative p-4 border-b border-m-border flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold tracking-tight text-white">
               {collectionsSurface ? "Ask Mike · Collections" : crmSurface ? "Ask Mike · CRM" : "Ask Mike"}
@@ -531,6 +547,11 @@ export default function AskMike({
               salesman={salesman}
               history={sendHistory}
               hasAnswer={hasSendAnswer}
+              openRequestId={sendToMeOpenId}
+              voiceRequestPending={sendToMeVoicePending}
+              onVoiceRequestConsumed={function () {
+                setSendToMeVoicePending(false);
+              }}
             />
             <button
               type="button"
