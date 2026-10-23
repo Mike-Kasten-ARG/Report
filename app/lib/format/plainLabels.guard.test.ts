@@ -49,6 +49,13 @@ test("customer UI does not ship raw dotted warehouse labels", function () {
       if (text.indexOf("Total Backorder Qty") >= 0) hits.push(rel + " → Total Backorder Qty");
       if (text.indexOf("Back Order Rate %") >= 0) hits.push(rel + " → Back Order Rate %");
     }
+    if (
+      rel.indexOf("app/operations-dash/") === 0 ||
+      rel.indexOf("app/inventory-dash/") === 0 ||
+      rel.indexOf("app/invoice-dash/") === 0
+    ) {
+      if (/function\s+fmtDate\s*\(/.test(text)) hits.push(rel + " → local fmtDate");
+    }
     const lines = text.split(/\n/);
     for (let n = 0; n < lines.length; n++) {
       if (RAW_LABEL.test(lines[n])) hits.push(rel + ":" + (n + 1) + " → " + lines[n].trim());

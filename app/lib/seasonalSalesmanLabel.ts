@@ -4,6 +4,8 @@
  * formatSalesmanOptionLabel (`Name (code)` / pair labels).
  */
 
+import { formatDateTimeET } from "./format/datetime";
+
 export const SEASONAL_SALESMAN_NOTE =
   "Counts only seasons sold under the selected salesman code. Customers recently moved from another rep may not appear until they have two seasons under this code.";
 
@@ -26,7 +28,8 @@ export function seasonalSalesmanNoteText(input: {
 export function formatSeasonalInvoiceThisSeason(value: unknown): string {
   if (value == null || value === "") return "None";
   const text = String(value).trim();
-  return text || "None";
+  if (!text) return "None";
+  return formatDateTimeET(text, "None");
 }
 
 function str(value: unknown): string {

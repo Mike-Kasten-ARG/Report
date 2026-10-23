@@ -13,6 +13,13 @@ test("formatDateTimeET prints America/New_York with an ET suffix", function () {
   assert.equal(formatDateTimeET("2026-01-15T20:42:00Z").indexOf("EST"), -1);
 });
 
+test("formatDateTimeET keeps date-only values off the clock and stamps clock values ET", function () {
+  assert.equal(formatDateTimeET("2026-10-23"), "Oct 23, 2026");
+  assert.equal(formatDateTimeET("10/23/2026"), "Oct 23, 2026");
+  assert.equal(formatDateTimeET("2026-10-23T19:42:00Z"), "Oct 23, 2026 3:42 PM ET");
+  assert.equal(formatDateTimeET("2026-10-23T19:42:00Z").indexOf("EDT"), -1);
+});
+
 test("formatDateTimeET stays on ET across DST edges", function () {
   // 2026-11-01 02:00 EDT → 01:00 EST. 05:30Z is still 1:30 AM EDT.
   assert.equal(formatDateTimeET("2026-11-01T05:30:00Z"), "Nov 1, 2026 1:30 AM ET");

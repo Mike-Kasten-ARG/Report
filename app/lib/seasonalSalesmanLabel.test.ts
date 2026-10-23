@@ -72,7 +72,8 @@ test("Invoice this season UI shows None for a null or blank date", function () {
   assert.equal(formatSeasonalInvoiceThisSeason(undefined), "None");
   assert.equal(formatSeasonalInvoiceThisSeason(""), "None");
   assert.equal(formatSeasonalInvoiceThisSeason("   "), "None");
-  assert.equal(formatSeasonalInvoiceThisSeason("2026-10-08"), "2026-10-08");
+  assert.equal(formatSeasonalInvoiceThisSeason("2026-10-08"), "Oct 8, 2026");
+  assert.equal(formatSeasonalInvoiceThisSeason("2026-10-08T19:42:00Z"), "Oct 8, 2026 3:42 PM ET");
 });
 
 test("salesman note renders for a filter or restricted scope, not for unfiltered unrestricted", function () {
