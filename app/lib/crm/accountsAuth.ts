@@ -3,13 +3,28 @@ import { auth } from "../../../auth";
 import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
-import { requireProductSession } from "../auth/sessionTenant";
+import { assertLiveSessionUser } from "../auth/liveSessionUser";
+import {
+  assertLiveLoginTenantMembership,
+  getAuthSession,
+  requireProductSession,
+} from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
 
 export async function crmAccountsTenantId(): Promise<string> {
-  const session = await auth();
+  const session = await getAuthSession();
   const user = session && session.user;
+  if (user && user.userId) {
+    await assertLiveSessionUser(String(user.userId));
+    await assertLiveLoginTenantMembership({
+      userId: user.userId,
+      isMaster: user.isMaster,
+      forceDemo: user.forceDemo,
+      demoMode: user.demoMode,
+      tenantId: user.tenantId,
+    });
+  }
   return resolveCrmTenantId({
     tenantId: user && user.tenantId,
     tenantCompanyTag: user && user.tenantCompanyTag,

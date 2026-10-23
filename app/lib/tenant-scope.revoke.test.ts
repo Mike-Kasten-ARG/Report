@@ -215,6 +215,16 @@ function assertLoginTenantRevoked(e: unknown) {
   return true;
 }
 
+test("revoking the login tenant is 403 on requireProductSession", async function () {
+  liveMemberships = [BF];
+  const gated = await requireProductSession("crm");
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    assert.deepEqual(await gated.response.json(), { error: TENANT_NOT_IN_MEMBERSHIPS });
+  }
+});
+
 test("revoking the login tenant is 403 on loadSessionTenant / getSessionTenant / requireApiSessionUser", async function () {
   liveMemberships = [BF];
   await assert.rejects(function () {
@@ -456,18 +466,19 @@ test("sessionTenant re-checks the live user, live memberships, and login tenant"
   assert.match(src, /assertLiveSessionUser/);
   assert.match(src, /listLiveMembershipTenants/);
   assert.match(src, /hasTenantScopeMembershipLoaderForTests/);
+  assert.match(src, /export async function assertLiveLoginTenantMembership/);
+  assert.match(src, /loginInLive/);
   const innerStart = src.indexOf("async function loadSessionTenantInner");
   const innerEnd = src.indexOf("export async function getSessionTenant", innerStart);
   assert.ok(innerStart > 0 && innerEnd > innerStart);
   const inner = src.slice(innerStart, innerEnd);
-  assert.match(inner, /TENANT_NOT_IN_MEMBERSHIPS/);
-  assert.match(inner, /loginInLive/);
+  assert.match(inner, /assertLiveLoginTenantMembership/);
   assert.match(src, /function requireMasterSession/);
   const masterAt = src.indexOf("export async function requireMasterSession");
   const productAt = src.indexOf("export async function requireProductSession");
   assert.ok(masterAt > 0 && productAt > masterAt);
   assert.match(src.slice(masterAt, productAt), /assertLiveSessionUser|liveSessionUserOrResponse/);
-  assert.match(src.slice(productAt), /assertLiveSessionUser|liveSessionUserOrResponse/);
+  assert.match(src.slice(productAt), /assertLiveLoginTenantMembership/);
 });
 
 test("live user lookup SQL is a single users id + active read", function () {

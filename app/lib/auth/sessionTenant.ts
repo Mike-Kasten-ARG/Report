@@ -465,6 +465,47 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
   return tenant.tenantCompanyTag;
 }
 
+/**
+ * Cached live-membership check for the JWT login tenant.
+ * Masters / Demo / empty tenant skip (CRM #456 empty-tenant fallback stays).
+ * Non-masters: login tenant must still be in the live list.
+ * Returns live ids when the check ran; null when skipped.
+ */
+export async function assertLiveLoginTenantMembership(user: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+}): Promise<string[] | null> {
+  if (user.isMaster) return null;
+  if (user.forceDemo || user.demoMode) return null;
+  const tenantId = String(user.tenantId || "").trim();
+  if (!tenantId) return null;
+  const userId = String(user.userId || "").trim();
+  if (!userId) {
+    throw new TenantAuthError(401, "Unauthorized");
+  }
+  const scopeMod = await import("../tenant-scope");
+  if (!scopeMod.hasTenantScopeMembershipLoaderForTests() && isLiveSessionUserTestHook()) {
+    return null;
+  }
+  const liveMemberships = await scopeMod.listLiveMembershipTenants(userId);
+  if (!liveMemberships.length) {
+    throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
+  }
+  const ids: string[] = [];
+  let loginInLive = false;
+  for (let i = 0; i < liveMemberships.length; i++) {
+    ids.push(liveMemberships[i].id);
+    if (liveMemberships[i].id === tenantId) loginInLive = true;
+  }
+  if (!loginInLive) {
+    throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  return ids;
+}
+
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
   return runWithActiveTenantRequestCache(function () {
@@ -505,25 +546,8 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
     }
   }
   let allowedTenantIds = jwtAllowed;
-  const demoSession = !!user.forceDemo || !!user.demoMode;
-  if (!user.isMaster && !demoSession) {
-    const scopeMod = await import("../tenant-scope");
-    if (scopeMod.hasTenantScopeMembershipLoaderForTests() || !isLiveSessionUserTestHook()) {
-      const liveMemberships = await scopeMod.listLiveMembershipTenants(String(user.userId));
-      if (!liveMemberships.length) {
-        throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
-      }
-      allowedTenantIds = [];
-      let loginInLive = false;
-      for (let i = 0; i < liveMemberships.length; i++) {
-        allowedTenantIds.push(liveMemberships[i].id);
-        if (liveMemberships[i].id === tenantId) loginInLive = true;
-      }
-      if (!loginInLive) {
-        throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
-      }
-    }
-  }
+  const liveIds = await assertLiveLoginTenantMembership(user);
+  if (liveIds) allowedTenantIds = liveIds;
   const tenant: SessionTenant = {
     userId: String(user.userId),
     username: String(user.username || ""),
@@ -938,6 +962,14 @@ export async function requireProductSession(
   }
   const live = await liveSessionUserOrResponse(String(user.userId));
   if (!live.ok) return live;
+  try {
+    await assertLiveLoginTenantMembership(user);
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
   const access = {
     isMaster: !!user.isMaster,
     forceDemo: !!user.forceDemo,
