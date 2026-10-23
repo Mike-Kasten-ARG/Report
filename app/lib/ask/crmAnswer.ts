@@ -147,14 +147,14 @@ export function renderAskCrmPipeline(
   }
 
   if (intent === "by_stage" || intent === "full") {
-    const stages = dash.openByStage || {};
+    const stages = dash.openByStage;
     const stageBits: string[] = [];
-    const keys = Object.keys(stages);
+    const keys = (Object.keys(stages) as Array<keyof typeof stages>);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const row = stages[key];
       if (!row || (!row.count && !row.amount)) continue;
-      stageBits.push(key + " " + money(row.amount) + " (" + String(row.count) + ")");
+      stageBits.push(String(key) + " " + money(row.amount) + " (" + String(row.count) + ")");
     }
     if (stageBits.length) parts.push("By stage: " + stageBits.join(", ") + ".");
   }

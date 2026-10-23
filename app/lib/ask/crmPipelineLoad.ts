@@ -97,7 +97,10 @@ export async function loadAskCrmPipeline(
         isMaster: !!(input.sessionTenant && input.sessionTenant.isMaster) || !!input.isMaster,
         forceDemo: !!(input.sessionTenant && input.sessionTenant.forceDemo),
         username: input.sessionTenant && input.sessionTenant.username ? String(input.sessionTenant.username) : "",
-        productsByTenant: input.sessionTenant && input.sessionTenant.productsByTenant,
+        productsByTenant:
+          input.sessionTenant && input.sessionTenant.productsByTenant
+            ? input.sessionTenant.productsByTenant
+            : undefined,
         tenantId: input.sessionTenant && input.sessionTenant.tenantId ? String(input.sessionTenant.tenantId) : "",
       },
       scope,
