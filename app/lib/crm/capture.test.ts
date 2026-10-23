@@ -163,6 +163,7 @@ const lookupSqlCalls: SqlCall[] = [];
 let getCrmSqlCount = 0;
 let mockContactColumns = true;
 let mockCustomerTenantColumn = true;
+let lookupSelectRows: Record<string, unknown>[] = [];
 
 function lookupSchemaRows(): Record<string, unknown>[] {
   const rows: Record<string, unknown>[] = [
@@ -182,7 +183,8 @@ function createLookupMockSql() {
   async function query(text: string, params: unknown[] = []) {
     lookupSqlCalls.push({ text: text, params: params });
     if (/information_schema\.columns/i.test(text)) return lookupSchemaRows();
-    return [];
+    if (/FROM public\.nte_contacts/i.test(text) && /string_to_array/i.test(text)) return [];
+    return lookupSelectRows.slice();
   }
   const sql = function (text: string, params?: unknown[]) {
     return query(text, params || []);
@@ -205,6 +207,7 @@ function resetLookupSql() {
   getCrmSqlCount = 0;
   mockContactColumns = true;
   mockCustomerTenantColumn = true;
+  lookupSelectRows = [];
 }
 
 function lookupSelectCall(): SqlCall | undefined {
@@ -228,6 +231,8 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   assert.match(lookup, /TRIM\(c\.\$\{ident\(tenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /TRIM\(cust\.\$\{ident\(custTenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /console\.warn\("\[crm-capture\] contacts tenant column missing; contact email lookup fail-closed"\)/);
+  assert.match(lookup, /customerCol \? "c\." \+ ident\(customerCol\) \+ "::text" : "NULL"/);
+  assert.doesNotMatch(lookup, /cust\." \+ ident\(custIdCol\) \+ "::text"/);
   assert.doesNotMatch(lookup, /crmTenantMatchers/);
   assert.doesNotMatch(lookup, /CRM_YB_/);
   assert.match(ingest, /lookupContactsByEmails\(uniqueCaptureEmails\(emails\), opts\.tenantId,\s*opts\.scope\)/);
@@ -248,6 +253,8 @@ test("lookupContactsByEmails mock SQL binds ANY(tenantTags) and throws before SQ
   assert.ok(select, "scoped lookup must issue a contacts SELECT");
   assert.match(select.text, /TRIM\(c\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
+  assert.match(select.text, /c\.nte_customer_id::text AS nte_customer_id/);
+  assert.doesNotMatch(select.text, /cust\.id::text AS nte_customer_id/);
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   const boundTags = select.params.filter(function (value) {
     return Array.isArray(value);
@@ -302,7 +309,38 @@ test("lookupContactsByEmails respects rep book scope and does not widen", async 
   assert.match(select.text, /TRIM\(cust\.tenant_id::text\) = ANY\(\$\d+::text\[\]\)/);
   assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
   assert.match(select.text, /string_to_array\(\$\d+::text, chr\(31\)\)/);
+  assert.match(select.text, /c\.nte_customer_id::text AS nte_customer_id/);
   assert.equal(select.params.indexOf("1001") >= 0, true);
+});
+
+test("lookupContactsByEmails keeps the contact nte_customer_id when the customer join misses", async function () {
+  const { lookupContactsByEmails } = await loadLookup();
+  resetLookupSql();
+  lookupSelectRows = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "acct-inform" }];
+  const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID);
+  assert.deepEqual(rows, [{ id: "contact-1", email: LOOKUP_EMAIL, nteCustomerId: "acct-inform" }]);
+  const select = lookupSelectCall();
+  assert.ok(select);
+  assert.match(select.text, /c\.nte_customer_id::text AS nte_customer_id/);
+  assert.doesNotMatch(select.text, /cust\.id::text AS nte_customer_id/);
+  assert.doesNotMatch(select.text, /string_to_array/);
+});
+
+test("lookupContactsByEmails drops the contact when the customer join misses under a book", async function () {
+  const { lookupContactsByEmails } = await loadLookup();
+  resetLookupSql();
+  lookupSelectRows = [{ id: "contact-1", email: LOOKUP_EMAIL, nte_customer_id: "acct-inform" }];
+  const rows = await lookupContactsByEmails([LOOKUP_EMAIL], LOOKUP_TENANT_ID, {
+    role: "salesperson",
+    salesmanKeys: ["H"],
+    customerNums: ["1001"],
+  });
+  assert.deepEqual(rows, []);
+  const select = lookupSelectCall();
+  assert.ok(select);
+  assert.match(select.text, /LEFT JOIN public\.nte_customer cust/);
+  assert.match(select.text, /LOWER\(TRIM\(COALESCE\(cust\.cust_num::text, ''\)\)\) IN /);
+  assert.match(select.text, /c\.nte_customer_id::text AS nte_customer_id/);
 });
 
 test("lookupContactsByEmails warns and fail-closes when the tenant column is missing", async function () {

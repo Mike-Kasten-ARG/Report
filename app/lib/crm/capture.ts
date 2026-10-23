@@ -448,7 +448,7 @@ export async function lookupContactsByEmails(
     const bookSql = joinCustomer
       ? captureCustomerBookWhere({ inform: custInformCol, account: custAcctCol }, scope, params)
       : "";
-    const customerIdSql = joinCustomer ? "cust." + ident(custIdCol) + "::text" : "NULL";
+    const customerIdSql = customerCol ? "c." + ident(customerCol) + "::text" : "NULL";
     const joinSql = joinCustomer
       ? ` LEFT JOIN public.nte_customer cust
             ON TRIM(cust.${ident(custIdCol)}::text) = TRIM(c.${ident(customerCol)}::text)
