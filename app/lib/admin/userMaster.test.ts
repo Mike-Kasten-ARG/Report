@@ -149,6 +149,7 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   const detailApi = read("app/api/admin/users/[id]/route.ts");
   const usersStore = read("app/lib/auth/users.ts");
   const editor = read("app/components/admin/UserMasterEditor.tsx");
+  const emailHelpers = read("app/lib/auth/userEmail.ts");
   assert.match(layout, /requireAskMikeAdminPage/);
   assert.match(layout, /AskMikeAdminChrome/);
   assert.match(listApi, /requireAskMikeAdminApi/);
@@ -166,8 +167,10 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.doesNotMatch(editor, /crmBooks/);
   assert.match(editor, /CRM User Master/);
   assert.match(editor, /admin-user-email/);
-  assert.match(editor, /Couldn't save: invalid email/);
+  assert.match(editor, /admin-user-email-error/);
   assert.match(editor, /adminUserEmailFieldError/);
+  assert.match(emailHelpers, /Couldn't save: invalid email/);
+  assert.match(emailHelpers, /INVALID_EMAIL_FIELD_ERROR/);
   assert.match(listApi, /auditUserEmailChange/);
   assert.match(detailApi, /auditUserEmailChange/);
   const list = read("app/components/admin/UserMasterList.tsx");
