@@ -63,4 +63,8 @@ test("Margin Report binds a product SKU filter and uses line dollars when set", 
   assert.equal(/product\s*\?/.test(source), true);
   assert.ok((source.match(/product\s*\?/g) || []).length >= 5, "totals, monthly, and customer tables switch on SKU");
   assert.match(source, /x\.cust[\s\S]+?d\."LINE\.EXT"/);
+  const skuCustomerDrops = sqlTemplatesFromSource(source).filter(function (sql) {
+    return /x\.cust/.test(sql) && /LINE\.NET\.GP\$/.test(sql) && /LIMIT 8/.test(sql);
+  });
+  assert.equal(skuCustomerDrops.length, 1, "Biggest GP$ drops customers use line GP under a SKU");
 });

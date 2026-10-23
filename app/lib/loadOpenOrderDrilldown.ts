@@ -379,7 +379,10 @@ export async function loadOpenOrderDrilldown(
                 NULLIF(REGEXP_REPLACE(TRIM(d."PRICE"), '[,[:space:]]', '', 'g'), '')::numeric,
                 0
               )
-          ), 0) as open_mdse
+          ), 0) as open_mdse,
+          COALESCE(SUM(
+            COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."GP.DOLLARS"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          ), 0) as open_gp
         FROM public.nte_so_d d
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND (
@@ -405,12 +408,18 @@ export async function loadOpenOrderDrilldown(
           COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown') as shpvia,
           UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
           COALESCE(bo.open_mdse, 0) as sales,
-          COALESCE(
-            NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
-            NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
-            0
-          ) as order_amt,
-          COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0) as gp,
+          CASE
+            WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_mdse, 0)
+            ELSE COALESCE(
+              NULLIF(REGEXP_REPLACE(TRIM(h.open_amt), '[,[:space:]]', '', 'g'), '')::numeric,
+              NULLIF(REGEXP_REPLACE(TRIM(h.ord_val), '[,[:space:]]', '', 'g'), '')::numeric,
+              0
+            )
+          END as order_amt,
+          CASE
+            WHEN ${product}::text IS NOT NULL THEN COALESCE(bo.open_gp, 0)
+            ELSE COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+          END as gp,
           COALESCE(bo.bo_qty, 0) as bo_qty,
           CASE
             WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL

@@ -38,3 +38,18 @@ export function clearProductFilterParams(params: URLSearchParams) {
   params.delete("prod");
   return params;
 }
+
+/**
+ * When a `tag:SKU` token is the only tenant hint (URL tenant is All / empty),
+ * the destination sidebar should show that tenant.
+ */
+export function sidebarTenantFromSearch(opts: {
+  urlTenant?: string | null;
+  productTenant?: string | null;
+}): string {
+  const url = String((opts && opts.urlTenant) || "").trim();
+  if (url && url.toLowerCase() !== "all") return url;
+  const skuTenant = String((opts && opts.productTenant) || "").trim();
+  if (skuTenant) return skuTenant;
+  return url;
+}

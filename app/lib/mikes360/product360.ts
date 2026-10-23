@@ -1,5 +1,11 @@
 import { dashHref } from "../dashHref";
-import { product360MarginHref, product360OrdersHref, product360SalesDrillHref } from "./productDrillHref";
+import {
+  product360InventoryHref,
+  product360MarginHref,
+  product360OrdersHref,
+  product360ReturnsHref,
+  product360SalesDrillHref,
+} from "./productDrillHref";
 import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
@@ -445,10 +451,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     lytdInvoices: product360SalesDrillHref(filters, product, lytdStart, lytdEnd),
     topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
     margin: product360MarginHref(filters, product, ytdStart, ytdEnd),
-    inventory: dashHref("/inventory-dash/overview", filters, { prod: product }),
-    gmroi: dashHref("/inventory-dash/gmroi", filters, { prod: product }),
-    shorts: dashHref("/inventory-dash/shorts", filters, { prod: product }),
-    returns: dashHref("/returns-dash/products", filters, { product: product }),
+    inventory: product360InventoryHref(filters, product, "/inventory-dash/overview"),
+    gmroi: product360InventoryHref(filters, product, "/inventory-dash/gmroi"),
+    shorts: product360InventoryHref(filters, product, "/inventory-dash/shorts"),
+    returns: product360ReturnsHref(filters, product),
     orders: product360OrdersHref(filters, product),
     vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
   };

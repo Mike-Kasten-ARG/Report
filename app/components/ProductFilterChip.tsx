@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { combinedChartLabel } from "../lib/combinedChartLabel";
+import { tenantDisplayLabel } from "../lib/auth/tenantFilter";
 import { clearProductFilterParams, parseProductFilter } from "../lib/productFilter";
 
 export default function ProductFilterChip() {
@@ -21,7 +21,10 @@ export default function ProductFilterChip() {
   );
 
   if (!product) return null;
-  const value = combinedChartLabel({ tenant: parsed.productTenant }, product);
+  const tenantLabel = parsed.productTenant
+    ? tenantDisplayLabel({ companyTag: parsed.productTenant })
+    : "";
+  const value = tenantLabel ? tenantLabel + " · " + product : product;
 
   return (
     <span

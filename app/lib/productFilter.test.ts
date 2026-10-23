@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SALESMAN_NONE_SENTINEL } from "./auth/userTypes";
+import { mergeProductParams } from "./inventoryQuery";
 import { parseOpenOrderQuery } from "./openOrderQuery";
 import { parseYearMonth } from "./parseYearMonth";
-import { clearProductFilterParams, parseProductFilter, parseProductFilterFromRequest } from "./productFilter";
+import { parseReturnsQuery } from "./returnsQuery";
+import {
+  clearProductFilterParams,
+  parseProductFilter,
+  parseProductFilterFromRequest,
+  sidebarTenantFromSearch,
+} from "./productFilter";
 
 const REP = { mode: "forced" as const, userType: "salesman" as const, assignedCodes: ["CT", "H"] };
 
@@ -35,6 +42,20 @@ test("parseProductFilter reads product or prod and skips empty/all", function ()
     parseProductFilterFromRequest(new Request("http://local/invoice-dash/margin?product=BX122")).product,
     "BX122"
   );
+});
+
+test("inventory and returns parse a tenant-qualified SKU down to the code", function () {
+  assert.deepEqual(mergeProductParams([], "yb:BX122"), ["BX122"]);
+  assert.deepEqual(mergeProductParams(["cpg:BX122"], null), ["BX122"]);
+  const returns = parseReturnsQuery(new Request("http://local/returns-dash/products?product=yb:BX122"));
+  assert.equal(returns.product, "BX122");
+});
+
+test("sidebarTenantFromSearch uses a tag:SKU tenant when the URL is All", function () {
+  assert.equal(sidebarTenantFromSearch({ urlTenant: "all", productTenant: "yb" }), "yb");
+  assert.equal(sidebarTenantFromSearch({ urlTenant: "", productTenant: "yb" }), "yb");
+  assert.equal(sidebarTenantFromSearch({ urlTenant: "all", productTenant: "" }), "all");
+  assert.equal(sidebarTenantFromSearch({ urlTenant: "cpg", productTenant: "yb" }), "cpg");
 });
 
 test("clearProductFilterParams drops product and prod", function () {
@@ -85,6 +106,19 @@ test("rep lock still intersects salesman on top of the SKU filter", function () 
   assert.equal(foreign.salesman, SALESMAN_NONE_SENTINEL);
 });
 
+test("SKU open-order drill rows use line dollars, not header totals", function () {
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const firstBoAt = drill.indexOf("WITH bo AS");
+  const secondBoAt = drill.indexOf("WITH bo AS", firstBoAt + 1);
+  const headerQuery = drill.slice(secondBoAt);
+  assert.match(headerQuery, /d\."GP\.DOLLARS"/);
+  assert.match(headerQuery, /as open_gp/);
+  assert.match(headerQuery, /WHEN \$\{product\}::text IS NOT NULL THEN COALESCE\(bo\.open_mdse, 0\)/);
+  assert.match(headerQuery, /WHEN \$\{product\}::text IS NOT NULL THEN COALESCE\(bo\.open_gp, 0\)/);
+  assert.match(headerQuery, /h\.open_amt/);
+  assert.match(headerQuery, /h\.gp_dollar/);
+});
+
 test("SKU open-order KPIs and state map use line dollars, not header totals", function () {
   const src = read("app/api/open-orders/route.ts");
   assert.match(src, /d\."GP\.DOLLARS"/);
@@ -119,11 +153,14 @@ test("Product 360 href builders and both destinations read the product filter", 
   const marginApi = read("app/api/invoice/margin/route.ts");
   const ordersApi = read("app/api/open-orders/route.ts");
   const chip = read("app/components/ProductFilterChip.tsx");
+  const sidebar = read("app/components/Sidebar.tsx");
 
   assert.match(builders, /export function product360MarginHref/);
   assert.match(builders, /export function product360OrdersHref/);
   assert.match(load, /product360MarginHref\(filters, product/);
   assert.match(load, /product360OrdersHref\(filters, product\)/);
+  assert.match(load, /product360InventoryHref\(filters, product/);
+  assert.match(load, /product360ReturnsHref\(filters, product\)/);
   assert.match(invoiceHook, /searchParams.get\("product"\) \|\| searchParams.get\("prod"\)/);
   assert.match(invoiceHook, /params.set\("product", product\)/);
   assert.match(orderHook, /if \(base.product\) params.set\("product", base.product\)/);
@@ -131,6 +168,8 @@ test("Product 360 href builders and both destinations read the product filter", 
   assert.match(ordersPage, /ProductFilterChip/);
   assert.match(chip, /data-testid="product-filter-chip"/);
   assert.match(chip, /clearProductFilterParams/);
+  assert.match(chip, /tenantDisplayLabel/);
+  assert.match(sidebar, /sidebarTenantFromSearch/);
   assert.match(marginApi, /\$\{product\}/);
   assert.match(marginApi, /LINE\.EXT/);
   assert.match(ordersApi, /\$\{product\}/);

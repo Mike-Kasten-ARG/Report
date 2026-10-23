@@ -3,8 +3,10 @@ import { test } from "node:test";
 import { parseYearMonth } from "../parseYearMonth";
 import { ytdLytdWindow } from "../years";
 import {
+  product360InventoryHref,
   product360MarginHref,
   product360OrdersHref,
+  product360ReturnsHref,
   product360SalesDrillHref,
   tenantQualifiedSku,
 } from "./productDrillHref";
@@ -77,4 +79,14 @@ test("product 360 SKU links keep All tenant-agnostic and a rep lock on top", fun
   const ybHref = product360MarginHref({ tenant: "yb" }, "BX122", period.ytdStart, period.ytdEnd);
   assert.equal(ybHref.indexOf("product=yb%3ABX122") >= 0, true);
   assert.equal(parseYearMonth(new Request("http://local" + ybHref), NOW).productTenant, "yb");
+
+  const inv = product360InventoryHref({ tenant: "yb" }, "BX122", "/inventory-dash/overview");
+  const gmroi = product360InventoryHref({ tenant: "yb" }, "BX122", "/inventory-dash/gmroi");
+  const shorts = product360InventoryHref({ tenant: "yb" }, "BX122", "/inventory-dash/shorts");
+  const returns = product360ReturnsHref({ tenant: "yb" }, "BX122");
+  assert.equal(inv.indexOf("prod=yb%3ABX122") >= 0, true);
+  assert.equal(gmroi.indexOf("prod=yb%3ABX122") >= 0, true);
+  assert.equal(shorts.indexOf("prod=yb%3ABX122") >= 0, true);
+  assert.equal(returns.indexOf("product=yb%3ABX122") >= 0, true);
+  assert.equal(product360InventoryHref({ tenant: "all" }, "BX122", "/inventory-dash/overview").indexOf("prod=BX122") >= 0, true);
 });

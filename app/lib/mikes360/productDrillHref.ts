@@ -55,3 +55,21 @@ export function product360OrdersHref(filters: Product360HrefFilters, product: st
     product: tenantQualifiedSku(filters, product),
   });
 }
+
+/** Inventory pages read `prod`. Combined / selected-tenant pages send `tag:SKU`. */
+export function product360InventoryHref(
+  filters: Product360HrefFilters,
+  product: string,
+  path: "/inventory-dash/overview" | "/inventory-dash/gmroi" | "/inventory-dash/shorts"
+) {
+  return dashHref(path, filters, {
+    prod: tenantQualifiedSku(filters, product),
+  });
+}
+
+/** Returns products page for one SKU. */
+export function product360ReturnsHref(filters: Product360HrefFilters, product: string) {
+  return dashHref("/returns-dash/products", filters, {
+    product: tenantQualifiedSku(filters, product),
+  });
+}
