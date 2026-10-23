@@ -106,42 +106,46 @@ export function inventoryCostBasisNote(pricingUom: unknown, stockUom: unknown): 
 }
 
 export async function loadInventoryUomMap(companyTag?: string | null): Promise<Record<string, InventoryUom>> {
-  const sql = getSql();
-  const tag = companyTag == null ? null : String(companyTag);
-  const [quoteRows, soRows] = await Promise.all([
-    sql`
-      SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d.prod))
-        TRIM(d.prod) as prod,
-        NULLIF(TRIM(d.uom), '') as stock_uom,
-        NULLIF(TRIM(d.price_per_uom), '') as pricing_uom
-      FROM public.nte_quotes_d d
-      WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
-        AND NULLIF(TRIM(d.prod), '') IS NOT NULL
-      ORDER BY TRIM(d.tenant_id::text), TRIM(d.prod), d.loaded_at DESC NULLS LAST
-    `,
-    sql`
-      SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d."PROD"))
-        TRIM(d."PROD") as prod,
-        NULLIF(TRIM(d."UOM"), '') as stock_uom,
-        NULLIF(TRIM(d."PRICE.PER.UOM"), '') as pricing_uom
-      FROM public.nte_so_d d
-      WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
-        AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
-      ORDER BY TRIM(d.tenant_id::text), TRIM(d."PROD"), d.loaded_at DESC NULLS LAST
-    `,
-  ]);
-  const map: Record<string, InventoryUom> = {};
-  applyUomRows(
-    map,
-    (quoteRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
-      return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
-    })
-  );
-  applyUomRows(
-    map,
-    (soRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
-      return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
-    })
-  );
-  return map;
+  try {
+    const sql = getSql();
+    const tag = companyTag == null ? null : String(companyTag);
+    const [quoteRows, soRows] = await Promise.all([
+      sql`
+        SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d.prod))
+          TRIM(d.prod) as prod,
+          NULLIF(TRIM(d.uom), '') as stock_uom,
+          NULLIF(TRIM(d.price_per_uom), '') as pricing_uom
+        FROM public.nte_quotes_d d
+        WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+          AND NULLIF(TRIM(d.prod), '') IS NOT NULL
+        ORDER BY TRIM(d.tenant_id::text), TRIM(d.prod), d.loaded_at DESC NULLS LAST
+      `,
+      sql`
+        SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d."PROD"))
+          TRIM(d."PROD") as prod,
+          NULLIF(TRIM(d."UOM"), '') as stock_uom,
+          NULLIF(TRIM(d."PRICE.PER.UOM"), '') as pricing_uom
+        FROM public.nte_so_d d
+        WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+          AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
+        ORDER BY TRIM(d.tenant_id::text), TRIM(d."PROD"), d.loaded_at DESC NULLS LAST
+      `,
+    ]);
+    const map: Record<string, InventoryUom> = {};
+    applyUomRows(
+      map,
+      (quoteRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+        return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+      })
+    );
+    applyUomRows(
+      map,
+      (soRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+        return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+      })
+    );
+    return map;
+  } catch {
+    return {};
+  }
 }

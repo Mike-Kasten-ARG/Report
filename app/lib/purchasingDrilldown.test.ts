@@ -66,7 +66,7 @@ test("drilldown GET stays on the explicit salesmanScope path and demoJson", func
   const route = read("app/api/drilldown/route.ts");
   assert.match(route, /requireApiTenant/);
   assert.match(route, /querySalesmanScope\(scoped\.scope\)/);
-  assert.match(route, /return demoJson\(/);
+  assert.match(route, /return demoJson\(data\)/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /parsePurchasingQuery\(request,\s*options && options\.salesmanScope\)/);
   assert.match(loader, /resolveDemoPurchasingQuery/);

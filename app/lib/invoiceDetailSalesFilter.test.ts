@@ -41,7 +41,7 @@ function walk(dir: string, out: string[]) {
 
 /** Import recon / schema / indexes are not sales-returns UI reads. */
 const SKIP_SALES_SCAN =
-  /(?:^|\/)(?:.*\.test\.ts|importRecon\.ts|importDollarRecon\.ts|importHealth\.ts|importHealth\/|nteReadIndexes\.ts|schema\/route\.ts|invoiceDetailSalesFilter\.ts|loadCustomerVariance\.ts)$/;
+  /(?:^|\/)(?:.*\.test\.ts|importRecon\.ts|importDollarRecon\.ts|importHealth\.ts|importHealth\/|nteReadIndexes\.ts|schema\/route\.ts|invoiceDetailSalesFilter\.ts)$/;
 
 test("NON_SALES_INVOICE_PROD is exact SP, not a contains fragment", function () {
   assert.equal(NON_SALES_INVOICE_PROD, "SP");

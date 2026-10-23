@@ -14,6 +14,7 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("purchasingLib"), -1);
   assert.equal(src.indexOf("predictive"), -1);
   assert.equal(src.indexOf("polish360Headline"), -1);
+  assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
   assert.equal(src.indexOf("REGEXP_REPLACE("), -1);
   assert.equal(src.indexOf("ensureNteReadIndexes"), -1);
   assert.equal(src.indexOf("CREATE INDEX"), -1);

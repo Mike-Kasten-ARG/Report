@@ -284,10 +284,11 @@ export default function DataTable({
     const isSticky = stick.indexOf(col.key) >= 0;
     const left = stickyLeft[col.key];
     const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
-    const edge = isSticky && col.key === lastSticky ? " shadow-[1px_0_0_0_rgba(255,255,255,0.08)]" : "";
+    const stickyBg = "bg-[rgb(var(--m-card))] ";
+    const edge = isSticky && col.key === lastSticky ? " border-r border-m-border" : "";
     return {
       className:
-        (header ? "sticky top-0 bg-m-card " : isSticky ? "sticky bg-m-card " : "") +
+        (header ? "sticky top-0 " + stickyBg : isSticky ? "sticky " + stickyBg : "") +
         (isSticky ? "left-0 " : "") +
         z +
         " " +

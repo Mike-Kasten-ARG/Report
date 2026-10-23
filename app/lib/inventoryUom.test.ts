@@ -89,4 +89,6 @@ test("inventory UOM SQL is read-only NTE with tenant equality and no product-mas
   assert.equal(src.indexOf("nte_product"), -1);
   assert.equal(src.indexOf("item_number"), -1);
   assert.equal(src.indexOf("JOIN public.nte_"), -1);
+  assert.match(src, /catch\s*\{/);
+  assert.match(src, /return \{\}/);
 });

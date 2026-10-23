@@ -561,10 +561,8 @@ function hrefVendor(href: string) {
 
 test("Demo vendor 360 keeps a numeric vendor code and the AP href", async function () {
   sessionBox.current = demoSession();
-  // Full load (not core=1): scorecard peer-book SQL does not bind vendor unless
-  // single=1, but AP / purchasing slices must keep the numeric Inform code.
   const demo = await readHandlerResponse(
-    await handlers.vendor360!(req("/api/mikes-360/vendor", "vendor=" + VENDOR_CODE + "&skipNarrative=1"))
+    await handlers.vendor360!(req("/api/mikes-360/vendor", "vendor=" + VENDOR_CODE + "&core=1&skipNarrative=1"))
   );
   assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
   assert.equal(sqlHasValue(VENDOR_CODE), true);

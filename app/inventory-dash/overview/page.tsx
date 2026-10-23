@@ -238,7 +238,7 @@ export default function InventoryOverviewPage() {
         <KPICard
           title="Total On Hand"
           value={compactQty(kpis.totalOnHand || 0)}
-          subtitle="Sum of warehouse On hand"
+          subtitle="Sum of warehouse OH"
           drilldown={{ dash: "inventory", metric: "invOnHand" }}
         />
         <KPICard

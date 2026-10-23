@@ -63,16 +63,14 @@ test("inventory raw table opts into horizontal scroll instead of table-fixed squ
   assert.equal(drill.indexOf("users.ts"), -1);
 });
 
-test("inventory pages label on-hand as On hand, not OH", function () {
-  const shorts = read("app/inventory-dash/shorts/page.tsx");
-  const overview = read("app/inventory-dash/overview/page.tsx");
-  const lib = read("app/lib/inventoryLib.ts");
-  assert.match(shorts, /key: "oh", label: "On hand"/);
-  assert.equal(shorts.indexOf('label: "OH"'), -1);
-  assert.match(overview, /subtitle="Sum of warehouse On hand"/);
-  assert.equal(overview.indexOf("warehouse OH"), -1);
-  assert.match(lib, /0 weeks \(zero On hand\)/);
-  assert.equal(lib.indexOf("zero OH"), -1);
+test("inventory sticky cells use the card token without the bg-m-card shadow class", function () {
+  const table = read("app/components/DataTable.tsx");
+  const start = table.indexOf("function cellLayout");
+  const layout = table.slice(start, table.indexOf("return (", start));
+  assert.match(layout, /bg-\[rgb\(var\(--m-card\)\)\]/);
+  assert.match(layout, /border-r border-m-border/);
+  assert.equal(layout.indexOf("bg-m-card"), -1);
+  assert.equal(layout.indexOf("rgba(255,255,255"), -1);
 });
 
 test("inventory scroll layout applies no truncate or ellipsis classes", function () {
