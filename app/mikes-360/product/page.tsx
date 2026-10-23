@@ -37,6 +37,8 @@ import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { formatDate } from "../../lib/format/display";
+import { tenantQualifiedSku } from "../../lib/mikes360/productDrillHref";
+import { parseProductFilter } from "../../lib/productFilter";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -60,18 +62,27 @@ export default function Product360Page() {
     },
     ASK_MIKE_TAB_ID
   );
-  const product = searchParams.get("product") || searchParams.get("prod") || "";
+  const parsedProduct = parseProductFilter(searchParams);
+  const productToken = searchParams.get("product") || searchParams.get("prod") || "";
+  const productSku = parsedProduct.product || "";
 
   const setProduct = useCallback(
     function (next: string) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("prod");
       if (!next) params.delete("product");
-      else params.set("product", next);
+      else {
+        const current = parseProductFilter(searchParams);
+        const tenantTag =
+          current.productTenant ||
+          (session && session.user && session.user.tenantCompanyTag) ||
+          "";
+        params.set("product", tenantQualifiedSku({ tenant: tenantTag }, next));
+      }
       const qs = params.toString();
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, session]
   );
 
   const suffix = useMemo(
@@ -83,10 +94,10 @@ export default function Product360Page() {
       if (query.branch) params.set("branch", query.branch);
       if (query.productLine) params.set("productLine", query.productLine);
       if (query.priceGroup) params.set("priceGroup", query.priceGroup);
-      if (product) params.set("product", product);
+      if (productToken) params.set("product", productToken);
       return withSkipNarrative(querySuffix(params, query.tenantId));
     },
-    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, product]
+    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, productToken]
   );
   const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
     "/api/mikes-360/product" + suffix
@@ -94,8 +105,8 @@ export default function Product360Page() {
 
   const identity =
     (data && data.identity) ||
-    (product
-      ? { product: product, name: product, productLine: "", priceGroup: "", vendor: "", letter: "", letterLabel: "" }
+    (productSku
+      ? { product: productSku, name: productSku, productLine: "", priceGroup: "", vendor: "", letter: "", letterLabel: "" }
       : null);
   const sales = data && data.sales;
   const hrefs = (data && data.hrefs) || {};
@@ -155,7 +166,7 @@ export default function Product360Page() {
           emptyLabel="No matching products"
           noneLabel="Choose a product to open the 360"
           options={chooserOptions}
-          value={(identity && identity.product) || product}
+          value={(identity && identity.product) || productSku}
           selectedName={identity && (identity.name || identity.product)}
           onChange={setProduct}
         />

@@ -3,7 +3,8 @@ import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mikes360/assemble";
 import { loadProduct360 } from "../../../lib/mikes360/product360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
-import { resolveDemoProductLineFilter, resolveDemoSkuFilter } from "../../../lib/demo/resolveIdentityFilter";
+import { resolveDemoProductLineFilter } from "../../../lib/demo/resolveIdentityFilter";
+import { parseProductFilter } from "../../../lib/productFilter";
 import { demoJson } from "../../../lib/demo/session";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenantTab(request, MIKES_360_TAB_ID);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
+    const skuFilter = parseProductFilter(searchParams);
     const data = await loadProduct360({
       request: request,
       companyTag: scoped.companyTag,
@@ -29,10 +31,8 @@ export async function GET(request: Request) {
       branch: filterText(searchParams.get("branch")),
       productLine: String(await resolveDemoProductLineFilter(filterText(searchParams.get("productLine")), scoped.companyTag) || "all"),
       priceGroup: String(await resolveDemoProductLineFilter(filterText(searchParams.get("priceGroup")), scoped.companyTag) || "all"),
-      product: String(
-        (await resolveDemoSkuFilter(searchParams.get("product") || searchParams.get("prod") || "", scoped.companyTag)) ||
-          ""
-      ).trim(),
+      product: String(skuFilter.product || ""),
+      productTenant: skuFilter.productTenant,
       skipNarrative: searchParams.get("skipNarrative") !== "0",
       mode: mikes360LoadMode(searchParams),
     });

@@ -250,9 +250,9 @@ function buildActions(snap: Product360Snap, risks: Product360Risk[]): Product360
     else if (row.id === "shorts" || row.id === "zero-oh") label = "Work inventory shorts and inbound.";
     else if (row.id === "returns") label = "Open return lines for this SKU.";
     else if (row.id === "turns") label = "Check GMROI and turns on Inventory Dash.";
-    actions.push({ label: label, href: row.href });
+    if (String(row.href || "").trim()) actions.push({ label: label, href: row.href });
   }
-  if (!actions.length) {
+  if (!actions.length && String(snap.hrefs.inventory || "").trim()) {
     actions.push({ label: "Stay on billed mix, stock, and inbound for this SKU.", href: snap.hrefs.inventory });
   }
   while (actions.length < 3) {

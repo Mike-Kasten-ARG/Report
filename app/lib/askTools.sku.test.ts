@@ -212,4 +212,7 @@ test("Ask product helpers stay on the tool and run wiring", function () {
   assert.doesNotMatch(tools, /name: "get_returns_overview"[\s\S]{0,220}product: PRODUCT_ARG/);
   assert.doesNotMatch(tools, /name: "get_inventory_shorts"[\s\S]{0,180}product: PRODUCT_ARG/);
   assert.doesNotMatch(tools, /name: "get_inventory_gmroi"[\s\S]{0,220}product: PRODUCT_ARG/);
+  assert.match(tools, /parseProductToken\(raw\)/);
+  assert.match(tools, /productTenant: sku\.productTenant/);
+  assert.match(tools, /askProductHrefParam\(scoped\)/);
 });
