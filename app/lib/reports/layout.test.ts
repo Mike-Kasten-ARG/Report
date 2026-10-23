@@ -43,3 +43,23 @@ test("executive one-pager KPI labels keep YTD GP and AR", function () {
   assert.equal(texts.indexOf("Ytd Gp") >= 0, false);
   assert.equal(texts.indexOf("Ar") >= 0, false);
 });
+
+test("print header uses a plain printed date, not ISO", function () {
+  const doc = buildTemplateDoc("executive-one-pager");
+  assert.ok(doc);
+  const pages = layoutReport(doc, {}, FILTERS);
+  const texts: string[] = [];
+  for (let p = 0; p < pages.length; p++) {
+    const items = pages[p].items;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === "text") texts.push(item.text);
+    }
+  }
+  const header = texts.find(function (text) {
+    return text.indexOf("printed ") >= 0;
+  });
+  assert.ok(header, "expected a printed-date header line");
+  assert.match(String(header), /As of [A-Z][a-z]{2} \d{4} · printed [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  assert.doesNotMatch(String(header), /printed \d{4}-\d{2}-\d{2}/);
+});

@@ -14,6 +14,7 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
+import { formatDate } from "../../lib/format/display";
 import { fmtAcct, fmtCard, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -73,7 +74,7 @@ export default function GlRatiosPage() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-1">Financial Ratios</h1>
       <p className="text-sm text-m-text-muted mb-2">
-        Wholesale distribution metrics from GL actuals as of {data?.asOf || "—"}. Future / budget months after as-of are excluded from KPIs, YTD, and variance. Inventory, AR, AP, and sales drive cash conversion.
+        Wholesale distribution metrics from GL actuals as of {formatDate(data?.asOf) || "—"}. Future / budget months after as-of are excluded from KPIs, YTD, and variance. Inventory, AR, AP, and sales drive cash conversion.
       </p>
       {futureNote ? <p className="text-xs text-m-text-muted mb-6">{futureNote}</p> : <div className="mb-6" />}
 
