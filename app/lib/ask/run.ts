@@ -16,6 +16,7 @@ import {
   suggestCollectionsAskTools,
 } from "../collections/askMike";
 import { resolveSessionCrmScope } from "../crm/accountsAuth";
+import { isAskCrmPipelineQuestion } from "./crmPipelineAnswer";
 import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
@@ -340,15 +341,6 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
   }
-  const { key: apiKey, url, model } = openaiAskConfig(input.request);
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
-    };
-  }
 
   const question = String(input.question || "").trim();
   if (!question) {
@@ -450,6 +442,80 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
+
+  function finishAskResult(
+    rawAnswer: string,
+    sourcesIn: AskSource[],
+    nextStepsIn: AskNextStep[],
+    toolsIn: string[],
+    payloadsIn: unknown[],
+    book: AskSalesBook | null,
+    roster: AskSalesRow[] | null,
+    customers: unknown
+  ): AskQuestionOk {
+    const dataForAnswer = topCustomersQuestion ? customers : book;
+    const answer = applyAskSalesFinalAnswer(question, rawAnswer, dataForAnswer, payloadsIn, ctx.tenantScope, {
+      leak: selectedHistory.leak,
+      history: selectedHistory.raw,
+      roster: roster,
+      crmScope: crmScope,
+    });
+    let outAnswer = polishAskAnswer(answer);
+    let outSources = sanitizeAskLinkList(sourcesIn.slice(0, 6));
+    let outSteps = sanitizeAskLinkList(nextStepsIn.slice(0, 3));
+    if (overlayDemo) {
+      outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
+      outSources = overlayAskLinkList(outSources);
+      outSteps = overlayAskLinkList(outSteps);
+    }
+    return {
+      ok: true,
+      answer: outAnswer,
+      sources: outSources,
+      nextSteps: outSteps,
+      tools: toolsIn,
+      chart: null,
+    };
+  }
+
+  if (crmSurface && isAskCrmPipelineQuestion(question)) {
+    const rawDash = await runAskTool("get_crm_open_opps_dash", ctx, {});
+    if (isAskToolAuthDenied(rawDash)) {
+      const status = rawDash.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawDash.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let dashResult = overlayDemo ? applyDemoOverlay(rawDash, undefined, undefined, ctx.companyTag || null) : rawDash;
+    if (overlayDemo) {
+      dashResult = Object.assign({}, dashResult, {
+        sources: overlayAskLinkList(dashResult.sources),
+        nextSteps: overlayAskLinkList(dashResult.nextSteps),
+      });
+    }
+    return finishAskResult(
+      "",
+      dashResult.sources || [],
+      dashResult.nextSteps || [],
+      ["get_crm_open_opps_dash"],
+      [dashResult.data != null ? dashResult.data : dashResult],
+      null,
+      null,
+      null
+    );
+  }
+
+  const { key: apiKey, url, model } = openaiAskConfig(input.request);
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
+    };
+  }
 
   const messages: any[] = [
     {
@@ -700,28 +766,5 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
-  const dataForAnswer = topCustomersQuestion ? customerData : salesBook;
-  answer = applyAskSalesFinalAnswer(question, answer, dataForAnswer, toolPayloads, ctx.tenantScope, {
-    leak: selectedHistory.leak,
-    history: selectedHistory.raw,
-    roster: salesRoster,
-  });
-
-  let outAnswer = polishAskAnswer(answer);
-  let outSources = sanitizeAskLinkList(sources.slice(0, 6));
-  let outSteps = sanitizeAskLinkList(nextSteps.slice(0, 3));
-  if (overlayDemo) {
-    outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
-    outSources = overlayAskLinkList(outSources);
-    outSteps = overlayAskLinkList(outSteps);
-  }
-
-  return {
-    ok: true,
-    answer: outAnswer,
-    sources: outSources,
-    nextSteps: outSteps,
-    tools: toolsCalled,
-    chart: null,
-  };
+  return finishAskResult(answer, sources, nextSteps, toolsCalled, toolPayloads, salesBook, salesRoster, customerData);
 }

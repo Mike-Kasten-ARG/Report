@@ -9,6 +9,8 @@ import { overviewTenantInScope } from "../invoiceOverviewSales";
 import type { TenantScope } from "../tenant-scope";
 import { extractAskHistoryLeak, type AskHistoryLeak } from "./history";
 import { calendarIsoDay } from "../years";
+import type { CrmBookScope } from "../auth/crmAcl";
+import { isAskCrmPipelineQuestion, renderAskCrmPipelineFromPayloads } from "./crmPipelineAnswer";
 import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
 import {
   askDeniedTenantMessage,
@@ -672,6 +674,8 @@ const MONEY_KEYS: Record<string, true> = {
   previousRevenue: true,
   ytd: true,
   mtd: true,
+  weightedPipeline: true,
+  weighted: true,
 };
 
 const NEST_KEYS: Record<string, true> = {
@@ -683,6 +687,16 @@ const NEST_KEYS: Record<string, true> = {
   metrics: true,
   mtd: true,
   ytd: true,
+  totalOpen: true,
+  openByStage: true,
+  weightedPipeline: true,
+  wonMtd: true,
+  lostMtd: true,
+  aging: true,
+  byOwner: true,
+  topOpen: true,
+  deals: true,
+  openOpportunities: true,
 };
 
 const NAME_KEYS: Record<string, true> = {
@@ -697,6 +711,7 @@ const NAME_KEYS: Record<string, true> = {
   tenant: true,
   account: true,
   accountName: true,
+  owner: true,
 };
 
 const PERSON_NAME = /\b[A-Z][a-z]+\s+[A-Z][a-z]+\b/g;
@@ -726,6 +741,7 @@ const CHROME_NAMES: Record<string, true> = {
   "margin report": true,
   "invoice freight": true,
   "invoice margin leak": true,
+  "manager dashboard": true,
 };
 
 function collectMoneyValues(value: unknown, out: number[], depth: number) {
@@ -740,7 +756,7 @@ function collectMoneyValues(value: unknown, out: number[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (MONEY_KEYS[key] || (NEST_KEYS[key] && typeof row[key] === "number")) pushMoney(out, row[key]);
-    if (NEST_KEYS[key] || Array.isArray(row[key])) collectMoneyValues(row[key], out, depth + 1);
+    if (row[key] != null && typeof row[key] === "object") collectMoneyValues(row[key], out, depth + 1);
   }
 }
 
@@ -766,7 +782,7 @@ function collectNameValues(value: unknown, out: string[], depth: number) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
     if (NAME_KEYS[key]) pushName(out, row[key]);
-    else if (NEST_KEYS[key] || Array.isArray(row[key])) collectNameValues(row[key], out, depth + 1);
+    else if (row[key] != null && typeof row[key] === "object") collectNameValues(row[key], out, depth + 1);
   }
 }
 
@@ -918,7 +934,7 @@ export function applyAskSalesFinalAnswer(
   salesData: unknown,
   payloads?: unknown[],
   scope?: TenantScope,
-  extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null }
+  extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null; crmScope?: CrmBookScope | null }
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
   if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
@@ -949,6 +965,18 @@ export function applyAskSalesFinalAnswer(
     return askNamedRepMissingMessage(named);
   }
   if (isAskSalesBookQuestion(question) && book) return renderAskSalesTable(book);
+  if (isAskCrmPipelineQuestion(question)) {
+    const rendered = renderAskCrmPipelineFromPayloads(payloads || [], {
+      scope: extra && extra.crmScope,
+    });
+    if (rendered) {
+      return guardAskSalesAnswer(rendered, book, payloads || [], {
+        question: question,
+        history: extra && extra.history,
+        leak: extra && extra.leak,
+      }).answer;
+    }
+  }
   return guardAskSalesAnswer(modelAnswer, book, payloads || [], {
     question: question,
     history: extra && extra.history,
