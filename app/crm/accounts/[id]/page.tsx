@@ -61,12 +61,15 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   let account = null;
   let tenantId = "";
   let accountOpportunities: CrmOpportunity[] = [];
+  let opportunitiesError = "";
   try {
     const ctx = await resolveCrmPageContext();
     tenantId = ctx.tenantId;
     const [loadedAccount, listed] = await Promise.all([
       getCrmAccount({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }),
-      listCrmOpportunities({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }).catch(function () {
+      listCrmOpportunities({ tenantId: tenantId, nteCustomerId: nteCustomerId, scope: ctx.scope }).catch(function (e) {
+        console.error("CrmAccountDetailPage: failed to load opportunities", e);
+        opportunitiesError = crmUserFacingError(e, "Failed to load opportunities");
         return { opportunities: [] as CrmOpportunity[] };
       }),
     ]);
@@ -153,6 +156,7 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
             nteCustomerId={account.nteCustomerId}
             open={opportunityLists.open}
             recentClosed={opportunityLists.recentClosed}
+            loadError={opportunitiesError}
           />
         </>
       ) : null}

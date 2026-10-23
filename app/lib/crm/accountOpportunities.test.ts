@@ -7,6 +7,7 @@ import {
   contactIdAfterAccountChange,
   CRM_ACCOUNT_RECENT_CLOSED_LIMIT,
   OPPORTUNITY_CONTACT_ACCOUNT_ERROR,
+  OPPORTUNITY_CONTACT_LOAD_ERROR,
   OPPORTUNITY_CONTACT_MISSING_ERROR,
   OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR,
   opportunityContactAccountError,
@@ -26,6 +27,10 @@ import {
   crmNewOpportunityHref,
   newOpportunityFromParams,
 } from "./opportunityRoutes";
+import {
+  assertOpportunityContactOnAccount,
+  nextOpportunityContactCheck,
+} from "./opportunityContactGuard";
 
 function opp(partial: Partial<CrmOpportunity> & Pick<CrmOpportunity, "id" | "name" | "stage">): CrmOpportunity {
   return {
@@ -86,12 +91,14 @@ test("new opportunity href prefills the selected account on the pipeline form", 
   assert.equal(CRM_OPPORTUNITIES_ACCOUNT_PARAM, "nteCustomerId");
   assert.equal(CRM_OPPORTUNITIES_NEW_PARAM, "new");
   assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "  0000238  " }), "0000238");
-  assert.equal(accountIdFromOpportunityParams({ nte_customer_id: "cust-1" }), "cust-1");
-  assert.equal(accountIdFromOpportunityParams({ account: ["acct-9"] }), "acct-9");
   assert.equal(accountIdFromOpportunityParams({}), "");
-  assert.equal(accountIdFromOpportunityParams({ account: "undefined" }), "");
-  assert.equal(accountIdFromOpportunityParams({ account: "null" }), "");
+  assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "undefined" }), "");
+  assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "null" }), "");
   assert.equal(accountIdFromOpportunityParams({ nteCustomerId: "x".repeat(201) }), "");
+  assert.doesNotMatch(
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "opportunityRoutes.ts"), "utf8"),
+    /searchParams\.nte_customer_id|searchParams\.account/
+  );
   assert.equal(newOpportunityFromParams({ new: "1" }), true);
   assert.equal(newOpportunityFromParams({ new: ["true"] }), true);
   assert.equal(newOpportunityFromParams({ new: "0" }), false);
@@ -175,6 +182,62 @@ test("parseOpportunityWrite saves and clears contactId on create and edit bodies
   if (!isWriteParseError(cleared)) assert.equal(cleared.contactId, "");
 });
 
+test("contact guard returns 400s and a logged 500, including account-only PATCH", async function () {
+  const ada = { contact: { id: "c-ada", nteCustomerId: "net" } };
+  const accountOnly = nextOpportunityContactCheck({
+    fields: ["nteCustomerId"],
+    parsedAccountId: "other",
+    existingContactId: "c-ada",
+    existingAccountId: "net",
+  });
+  assert.deepEqual(accountOnly, { contactId: "c-ada", nteCustomerId: "other" });
+  const mismatch = await assertOpportunityContactOnAccount({
+    tenantId: "t1",
+    contactId: accountOnly && accountOnly.contactId,
+    nteCustomerId: accountOnly && accountOnly.nteCustomerId,
+    loadContact: async function () {
+      return ada;
+    },
+  });
+  assert.deepEqual(mismatch, { error: OPPORTUNITY_CONTACT_ACCOUNT_ERROR, status: 400 });
+  const missing = await assertOpportunityContactOnAccount({
+    tenantId: "t1",
+    contactId: "c-gone",
+    nteCustomerId: "net",
+    loadContact: async function () {
+      return null;
+    },
+  });
+  assert.deepEqual(missing, { error: OPPORTUNITY_CONTACT_MISSING_ERROR, status: 400 });
+  const needsAccount = await assertOpportunityContactOnAccount({
+    tenantId: "t1",
+    contactId: "c-ada",
+    nteCustomerId: "",
+    loadContact: async function () {
+      throw new Error("should not load");
+    },
+  });
+  assert.deepEqual(needsAccount, { error: OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR, status: 400 });
+  const loadFail = await assertOpportunityContactOnAccount({
+    tenantId: "t1",
+    contactId: "c-ada",
+    nteCustomerId: "net",
+    loadContact: async function () {
+      throw new Error("crm db down");
+    },
+  });
+  assert.deepEqual(loadFail, { error: OPPORTUNITY_CONTACT_LOAD_ERROR, status: 500 });
+  const ok = await assertOpportunityContactOnAccount({
+    tenantId: "t1",
+    contactId: "c-ada",
+    nteCustomerId: "net",
+    loadContact: async function () {
+      return ada;
+    },
+  });
+  assert.equal(ok, null);
+});
+
 test("opportunity editor and account page wire contact picker plus account opportunities", function () {
   const here = dirname(fileURLToPath(import.meta.url));
   const editor = readFileSync(join(here, "../../crm/opportunities/OpportunityEditor.tsx"), "utf8");
@@ -186,6 +249,7 @@ test("opportunity editor and account page wire contact picker plus account oppor
   const loader = readFileSync(join(here, "opportunities.ts"), "utf8");
   const createApi = readFileSync(join(here, "../../api/crm/opportunities/route.ts"), "utf8");
   const patchApi = readFileSync(join(here, "../../api/crm/opportunities/[id]/route.ts"), "utf8");
+  const guard = readFileSync(join(here, "opportunityContactGuard.ts"), "utf8");
 
   assert.match(editor, /OpportunityContactPicker/);
   assert.match(editor, /contactId: contactId/);
@@ -193,6 +257,8 @@ test("opportunity editor and account page wire contact picker plus account oppor
   assert.match(editor, /initialNteCustomerId/);
   assert.match(picker, /fetchCrmContacts/);
   assert.match(picker, /nteCustomerId: nteCustomerId/);
+  assert.match(picker, /q: debounced/);
+  assert.doesNotMatch(picker, /opportunityContactMatchesQuery/);
   assert.match(picker, /pageSize: CRM_OPPORTUNITY_CONTACT_PAGE_SIZE/);
   assert.match(picker, /Clear/);
   assert.match(picker, /data-crm-slot="opportunity-contact-picker"/);
@@ -205,7 +271,11 @@ test("opportunity editor and account page wire contact picker plus account oppor
   assert.match(account, /selectAccountOpportunities/);
   assert.match(account, /listCrmOpportunities/);
   assert.match(account, /nteCustomerId: nteCustomerId/);
+  assert.match(account, /failed to load opportunities/);
+  assert.match(account, /loadError=\{opportunitiesError\}/);
   assert.match(account, /PrepThisMeetingButton/);
+  assert.match(section, /loadError/);
+  assert.match(section, /CrmUiError/);
   assert.match(editor, /New opportunity/);
   assert.match(section, /crmNewOpportunityHref/);
   assert.match(section, /New opportunity/);
@@ -221,7 +291,13 @@ test("opportunity editor and account page wire contact picker plus account oppor
   assert.match(loader, /if \(cols\.contactId && opts\.write\.contactId\)/);
   assert.match(loader, /opts\.nteCustomerId/);
   assert.match(createApi, /assertOpportunityContactOnAccount/);
+  assert.match(createApi, /status: contactErr\.status/);
   assert.match(patchApi, /assertOpportunityContactOnAccount/);
+  assert.match(patchApi, /status: contactErr\.status/);
+  const scopeAt = patchApi.indexOf("Account not in your book");
+  const guardAt = patchApi.indexOf("const contactErr = await assertOpportunityContactOnAccount");
+  assert.ok(scopeAt >= 0 && guardAt > scopeAt);
+  assert.match(guard, /tenant-scoped, not book-scoped/);
   assert.match(picker, /No contact/);
   assert.doesNotMatch(editor + picker + section, /ALTER TABLE/i);
   assert.doesNotMatch(account, /ALTER TABLE public\.nte_/i);

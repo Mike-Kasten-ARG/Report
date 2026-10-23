@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CrmEmptyState from "./CrmEmptyState";
+import CrmUiError from "./CrmUiError";
 import type { CrmOpportunity } from "../../lib/crm/opportunityModel";
 import { formatCrmMoney } from "../../lib/crm/opportunityModel";
 import { crmNewOpportunityHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
@@ -56,10 +57,12 @@ export default function AccountOpportunitiesSection({
   nteCustomerId,
   open,
   recentClosed,
+  loadError,
 }: {
   nteCustomerId: string;
   open: CrmOpportunity[];
   recentClosed: CrmOpportunity[];
+  loadError?: string;
 }) {
   const empty = !open.length && !recentClosed.length;
   const newHref = crmNewOpportunityHref(nteCustomerId);
@@ -78,9 +81,14 @@ export default function AccountOpportunitiesSection({
             Open deals on this account, plus recent closed ones. Each row opens the opportunity.
           </p>
         </div>
-        {empty ? null : newButton}
+        {empty || loadError ? null : newButton}
       </div>
-      {empty ? (
+      {loadError ? (
+        <div className="mt-4">
+          <CrmUiError title="Opportunities" error={loadError} />
+          <div className="mt-3">{newButton}</div>
+        </div>
+      ) : empty ? (
         <div className="mt-4">
           <CrmEmptyState
             title="No opportunities yet"

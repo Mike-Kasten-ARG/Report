@@ -49,8 +49,6 @@ export default async function CrmOpportunitiesPage({
     staleDays?: string | string[];
     owner?: string | string[];
     nteCustomerId?: string | string[];
-    nte_customer_id?: string | string[];
-    account?: string | string[];
     new?: string | string[];
   };
 }) {

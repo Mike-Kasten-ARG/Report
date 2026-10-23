@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   CRM_OPPORTUNITY_CONTACT_PAGE_SIZE,
   opportunityContactLabel,
-  opportunityContactMatchesQuery,
   opportunityContactOnAccount,
   type OpportunityContactChoice,
 } from "../../lib/crm/accountOpportunities";
@@ -72,6 +71,7 @@ export default function OpportunityContactPicker({
       }
       let cancelled = false;
       setLoading(true);
+      // Server-side q + nteCustomerId. Debounce keeps us from refetching on every key.
       fetchCrmContacts({
         nteCustomerId: nteCustomerId,
         q: debounced,
@@ -83,7 +83,6 @@ export default function OpportunityContactPicker({
         for (let i = 0; i < data.contacts.length; i++) {
           const row = data.contacts[i];
           if (!opportunityContactOnAccount(row, nteCustomerId)) continue;
-          if (!opportunityContactMatchesQuery(row, debounced)) continue;
           next.push({
             id: row.id,
             name: row.name,

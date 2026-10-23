@@ -122,7 +122,7 @@ export async function POST(request: Request) {
       nteCustomerId: parsed.nteCustomerId,
     });
     if (contactErr) {
-      return NextResponse.json({ error: contactErr }, { status: 400 });
+      return NextResponse.json({ error: contactErr.error }, { status: contactErr.status });
     }
     const data = await createCrmOpportunity({
       tenantId: gated.tenantId,

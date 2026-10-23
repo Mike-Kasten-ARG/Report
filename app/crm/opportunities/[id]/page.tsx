@@ -71,7 +71,8 @@ export default async function CrmOpportunityDetailPage({
         return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
       }),
       contactId
-        ? loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
+        ? // Tenant-only lookup: the opportunity was already book-scoped above.
+          loadCrmContact(contactId, { tenantId: tenantId }).catch(function () {
             return null;
           })
         : Promise.resolve(null),

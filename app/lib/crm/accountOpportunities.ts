@@ -129,6 +129,7 @@ export function opportunityContactLabel(contact: OpportunityContactChoice | null
 export const OPPORTUNITY_CONTACT_ACCOUNT_ERROR = "That contact does not belong to this account.";
 export const OPPORTUNITY_CONTACT_MISSING_ERROR = "That contact was not found.";
 export const OPPORTUNITY_CONTACT_NEEDS_ACCOUNT_ERROR = "Choose an account before saving a contact.";
+export const OPPORTUNITY_CONTACT_LOAD_ERROR = "Failed to verify the contact.";
 
 /** Pure create/update guard. Empty contactId is allowed (clear / omit). */
 export function opportunityContactAccountError(opts: {

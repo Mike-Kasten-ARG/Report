@@ -217,18 +217,10 @@ export function newOpportunityFromParams(
 }
 
 export function accountIdFromOpportunityParams(
-  searchParams:
-    | { nteCustomerId?: string | string[]; nte_customer_id?: string | string[]; account?: string | string[] }
-    | null
-    | undefined
+  searchParams: { nteCustomerId?: string | string[] } | null | undefined
 ): string {
   if (!searchParams) return "";
-  const raw =
-    searchParams.nteCustomerId != null
-      ? searchParams.nteCustomerId
-      : searchParams.nte_customer_id != null
-        ? searchParams.nte_customer_id
-        : searchParams.account;
+  const raw = searchParams.nteCustomerId;
   const value = Array.isArray(raw) ? raw[0] : raw;
   const id = String(value == null ? "" : value).trim();
   if (!id || id === "undefined" || id === "null" || id.length > 200) return "";

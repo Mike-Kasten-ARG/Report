@@ -3,7 +3,10 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
-import { assertOpportunityContactOnAccount } from "../../../../lib/crm/opportunityContactGuard";
+import {
+  assertOpportunityContactOnAccount,
+  nextOpportunityContactCheck,
+} from "../../../../lib/crm/opportunityContactGuard";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import {
   isWriteParseError,
@@ -95,28 +98,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       parsed.nextAction = nextAction;
       parsed.nextActionDue = nextActionDue;
     }
-    if (fields.indexOf("contactId") >= 0 || fields.indexOf("nteCustomerId") >= 0) {
-      const nextAccountId =
-        fields.indexOf("nteCustomerId") >= 0
-          ? parsed.nteCustomerId
-          : existing.opportunity
-            ? existing.opportunity.nteCustomerId
-            : "";
-      const nextContactId =
-        fields.indexOf("contactId") >= 0
-          ? parsed.contactId
-          : existing.opportunity
-            ? existing.opportunity.contactId
-            : "";
-      const contactErr = await assertOpportunityContactOnAccount({
-        tenantId: gated.tenantId,
-        contactId: nextContactId,
-        nteCustomerId: nextAccountId,
-      });
-      if (contactErr) {
-        return NextResponse.json({ error: contactErr }, { status: 400 });
-      }
-    }
     if (fields.indexOf("nteCustomerId") >= 0 && !crmScopeSeesAll(gated.scope)) {
       const nextCustomerId = String(parsed.nteCustomerId || "").trim();
       if (!nextCustomerId) {
@@ -129,6 +110,23 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       });
       if (!account) {
         return NextResponse.json({ error: "Account not in your book" }, { status: 404 });
+      }
+    }
+    const contactCheck = nextOpportunityContactCheck({
+      fields: fields,
+      parsedContactId: parsed.contactId,
+      parsedAccountId: parsed.nteCustomerId,
+      existingContactId: existing.opportunity ? existing.opportunity.contactId : "",
+      existingAccountId: existing.opportunity ? existing.opportunity.nteCustomerId : "",
+    });
+    if (contactCheck) {
+      const contactErr = await assertOpportunityContactOnAccount({
+        tenantId: gated.tenantId,
+        contactId: contactCheck.contactId,
+        nteCustomerId: contactCheck.nteCustomerId,
+      });
+      if (contactErr) {
+        return NextResponse.json({ error: contactErr.error }, { status: contactErr.status });
       }
     }
     const previousStage = existing.opportunity ? existing.opportunity.stage : "";
