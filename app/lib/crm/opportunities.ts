@@ -3,6 +3,7 @@ import { getCrmSql } from "./db";
 import { crmTenantMatchers, isCrmTenantUuid } from "./accountsModel";
 import {
   buildOpportunityPipeline,
+  filterOpportunitiesByAccountKeys,
   isRetiredQualifiedStage,
   opportunityMatchesQuery,
   parseAmount,
@@ -337,6 +338,46 @@ function customerBookWhere(
   return "(" + parts.join(" OR ") + ")";
 }
 
+function normalizeAccountKeys(keys?: string[] | null): string[] {
+  const out: string[] = [];
+  const seen: Record<string, true> = {};
+  const list = Array.isArray(keys) ? keys : [];
+  for (let i = 0; i < list.length; i++) {
+    const key = textField(list[i]);
+    if (!key) continue;
+    const folded = key.toLowerCase();
+    if (seen[folded]) continue;
+    seen[folded] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+/** Match crm_opportunities onto nte_customer by UUID / Inform cust_num / account number — not name. */
+function accountKeysWhere(
+  cust: CustomerColumns | null,
+  oppCustomerCol: string | null,
+  keys: string[],
+  params: unknown[]
+): string {
+  if (!keys.length) return "TRUE";
+  const inList = salesmanKeysInSql(keys, params);
+  const parts: string[] = [];
+  if (oppCustomerCol) {
+    parts.push("LOWER(TRIM(COALESCE(o." + ident(oppCustomerCol) + "::text, ''))) IN " + inList);
+  }
+  if (cust) {
+    if (cust.id) parts.push("LOWER(TRIM(COALESCE(c." + ident(cust.id) + "::text, ''))) IN " + inList);
+    if (cust.informCustomerId) {
+      parts.push("LOWER(TRIM(COALESCE(c." + ident(cust.informCustomerId) + "::text, ''))) IN " + inList);
+    }
+    if (cust.accountNumber && cust.accountNumber !== cust.informCustomerId) {
+      parts.push("LOWER(TRIM(COALESCE(c." + ident(cust.accountNumber) + "::text, ''))) IN " + inList);
+    }
+  }
+  return parts.length ? "(" + parts.join(" OR ") + ")" : "TRUE";
+}
+
 /** Assigned opps also match owner codes (H, Ct, Sb). Unassigned is not a team code. */
 function ownerBookWhere(
   ownerCol: string | null,
@@ -396,6 +437,8 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
   return {
     id: id,
     nteCustomerId: nteCustomerId,
+    informCustomerId: textField(row.inform_customer_id),
+    accountNumber: textField(row.account_number),
     accountName: polishCompanyName(row.account_name),
     accountHref: crmOpportunityAccountHref(nteCustomerId),
     contactId: textField(row.contact_id),
@@ -460,8 +503,20 @@ function opportunitySelect(cols: OpportunityColumns, cust: CustomerColumns | nul
   ];
   if (cust && cols.nteCustomerId) {
     parts.push("c." + ident(cust.name) + "::text AS account_name");
+    parts.push(
+      cust.informCustomerId
+        ? "c." + ident(cust.informCustomerId) + "::text AS inform_customer_id"
+        : "NULL::text AS inform_customer_id"
+    );
+    parts.push(
+      cust.accountNumber
+        ? "c." + ident(cust.accountNumber) + "::text AS account_number"
+        : "NULL::text AS account_number"
+    );
   } else {
     parts.push("NULL::text AS account_name");
+    parts.push("NULL::text AS inform_customer_id");
+    parts.push("NULL::text AS account_number");
   }
   return parts.join(",\n        ");
 }
@@ -575,6 +630,7 @@ export async function inspectCrmOpportunityTables(): Promise<{
 export async function listCrmOpportunities(opts: {
   tenantId: string;
   q?: string | null;
+  accountKeys?: string[] | null;
   stage?: string | null;
   limit?: number;
   scope?: CrmBookScope | null;
@@ -584,10 +640,12 @@ export async function listCrmOpportunities(opts: {
   const quoteCols = await loadQuoteColumnsMaybe(sql);
   const cust = await loadCustomerColumns(sql);
   await migrateQualifiedOpportunityStages(sql, cols, opts.tenantId);
+  const accountKeys = normalizeAccountKeys(opts.accountKeys);
   const params: unknown[] = [];
   const where = [
     tenantWhere(cols.tenantId, crmTenantMatchers(opts.tenantId), params, "o"),
     opportunityBookWhere(cust, cols.nteCustomerId, cols.owner, opts.scope, params),
+    accountKeysWhere(cust, cols.nteCustomerId, accountKeys, params),
   ];
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
   params.push(limit);
@@ -632,6 +690,9 @@ export async function listCrmOpportunities(opts: {
     opportunities = opportunities.filter(function (row) {
       return opportunityMatchesQuery(row, q);
     });
+  }
+  if (accountKeys.length) {
+    opportunities = filterOpportunitiesByAccountKeys(opportunities, accountKeys);
   }
   const stageFilter = textField(opts.stage);
   if (stageFilter) {

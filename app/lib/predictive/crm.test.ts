@@ -50,6 +50,38 @@ test("predictCrmPipelineSlip labels overdue and dateless aging opps", function (
   assert.ok(rows[0].confidencePct >= 50);
 });
 
+test("predictCrmQuoteExpiry excludes quotes that expired 659 days ago from future risk", function () {
+  const asOf = "2026-10-23";
+  const rows = predictCrmQuoteExpiry(
+    [
+      {
+        id: "q-old",
+        quoteNumber: "Q006077",
+        name: "G.A. WEST",
+        amount: 176,
+        status: "Open",
+        validUntil: "2025-01-02",
+        opportunityName: "stale",
+      },
+      {
+        id: "q-soon",
+        quoteNumber: "Q-NEW",
+        name: "Panel",
+        amount: 4000,
+        status: "Open",
+        validUntil: "2026-10-30",
+        opportunityId: "o1",
+        opportunityName: "Panel",
+      },
+    ],
+    asOf
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].subject && rows[0].subject.key, "q-soon");
+  assert.equal(rows[0].typeLabel, "Quote expiry risk");
+  assert.doesNotMatch(JSON.stringify(rows), /Q006077|659 days|expired 659/);
+});
+
 test("predictCrmQuoteExpiry and predictCrmAccountHold stay on CRM routes", function () {
   const quotes = predictCrmQuoteExpiry(
     [

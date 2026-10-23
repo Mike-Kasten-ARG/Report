@@ -8,6 +8,7 @@ import {
   formatCrmMoney,
   groupOpportunitiesByStage,
   isCrmOpportunityStage,
+  opportunityMatchesAccountKeys,
   opportunityMatchesQuery,
   parseAmount,
   parseDateField,
@@ -45,6 +46,8 @@ import {
   crmOpportunitiesHref,
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
+  accountKeysFromParams,
+  crmOpportunitiesApiHref,
   crmOpportunityHref,
   crmOpportunityNextActionApiHref,
   crmOpportunityStageHref,
@@ -176,6 +179,11 @@ test("pipeline grouping and totals", function () {
   assert.equal(opportunityMatchesQuery(rows[0], "acme"), true);
   assert.equal(opportunityMatchesQuery(rows[0], "zzz"), false);
   assert.equal(quoteMatchesQuery({ quoteNumber: "Q-9", name: "Forklift", accountName: "Acme", opportunityName: "Forklift", status: "Open" }, "q-9"), true);
+  assert.equal(opportunityMatchesAccountKeys(rows[0], ["c1"]), true);
+  assert.equal(opportunityMatchesAccountKeys({ nteCustomerId: "uuid-1", informCustomerId: "0000238" }, ["0000238"]), true);
+  assert.equal(opportunityMatchesAccountKeys({ nteCustomerId: "uuid-1", accountName: "NET POWER" } as any, ["0000238"]), false);
+  assert.deepEqual(accountKeysFromParams({ accountKeys: "0000238,uuid-1,0000238" }), ["0000238", "uuid-1"]);
+  assert.equal(crmOpportunitiesApiHref({ accountKeys: ["0000238", "uuid-1"] }), "/api/crm/opportunities?accountKeys=0000238%2Cuuid-1");
 });
 
 test("column picker and parsers", function () {
@@ -311,6 +319,7 @@ test("opportunity book scope matches nte_customer cust_num or opportunity.owner 
   assert.match(src, /customerBookWhere/);
   assert.match(src, /ownerBookWhere/);
   assert.match(src, /opportunityBookWhere/);
+  assert.match(src, /accountKeysWhere/);
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
   assert.match(src, /listCrmOpportunityStages/);
