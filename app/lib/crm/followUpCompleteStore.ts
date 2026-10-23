@@ -16,6 +16,7 @@ import {
   followUpCompleteAuditSummary,
   followUpCompleteNote,
   followUpRescheduleNote,
+  preferCrmFollowUpAccountId,
   CRM_FOLLOWUP_COMPLETED_EVENT,
   type CrmFollowUpCompleteTarget,
   type CrmFollowUpCompleteWrite,
@@ -244,11 +245,16 @@ export async function resolveCrmFollowUpCompleteTarget(opts: {
   let opportunityId = text(opts.write.opportunityId);
   let accountCustNum = text(opts.write.accountId);
 
+  let activityAccount = "";
   if (activityId) {
     const activity = await getCrmFollowUp({ tenantId: opts.tenantId, activityId: activityId });
     if (!activity) throw new Error("Activity not found");
-    accountCustNum = accountCustNum || activity.accountCustNum;
+    activityAccount = text(activity.accountCustNum);
+    accountCustNum = accountCustNum || activityAccount;
     opportunityId = opportunityId || activity.opportunityId;
+    if (opportunityId && activity.opportunityId && activity.opportunityId !== opportunityId) {
+      throw new Error("Activity does not belong to this opportunity");
+    }
   }
 
   if (opportunityId) {
@@ -258,7 +264,11 @@ export async function resolveCrmFollowUpCompleteTarget(opts: {
       scope: opts.scope,
     });
     if (!existing || !existing.opportunity) throw new Error("Opportunity not found");
-    accountCustNum = accountCustNum || text(existing.opportunity.nteCustomerId);
+    accountCustNum = preferCrmFollowUpAccountId({
+      opportunityAccount: existing.opportunity.nteCustomerId,
+      writeAccount: accountCustNum,
+      activityAccount: activityAccount,
+    });
     const parents = await requireCrmFollowUpParents({
       tenantId: opts.tenantId,
       accountCustNum: accountCustNum,

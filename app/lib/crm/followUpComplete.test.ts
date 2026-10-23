@@ -18,6 +18,7 @@ import {
   followUpCompleteAllowed,
   followUpCompleteNote,
   parseCrmFollowUpCompleteWrite,
+  preferCrmFollowUpAccountId,
   todayDedupeKey,
 } from "./followUpComplete";
 import { buildCrmFollowUpWriteStatements } from "./followUpCompleteStore";
@@ -104,6 +105,34 @@ test("complete write parses ids and refuses an empty reschedule date", function 
   assert.deepEqual(missingDate, { error: "followUpAt is required to reschedule" });
   assert.equal(followUpActivityIdFromRow({ id: "opp-next:opp-9" }), "");
   assert.equal(followUpActivityIdFromRow({ id: "act:act-1" }), "act-1");
+});
+
+test("complete parent account prefers the opportunity uuid over a customer number", function () {
+  const oppAccount = "848acde8-6a3c-4c49-9891-a7260a48ba19";
+  assert.equal(
+    preferCrmFollowUpAccountId({
+      opportunityAccount: oppAccount,
+      writeAccount: "0004399",
+      activityAccount: "0004399",
+    }),
+    oppAccount
+  );
+  assert.equal(
+    preferCrmFollowUpAccountId({
+      opportunityAccount: "",
+      writeAccount: "0004399",
+      activityAccount: "4fb0bd11-e638-4331-830b-224475e03238",
+    }),
+    "4fb0bd11-e638-4331-830b-224475e03238"
+  );
+  assert.equal(
+    preferCrmFollowUpAccountId({
+      opportunityAccount: "",
+      writeAccount: "0004399",
+      activityAccount: "0004399",
+    }),
+    "0004399"
+  );
 });
 
 test("Today dedupe merges an activity reminder and opp-next on the same due day", function () {

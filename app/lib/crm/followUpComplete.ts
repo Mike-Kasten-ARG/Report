@@ -150,6 +150,29 @@ export function followUpCompleteAllowed(opts: {
   return crmScopeAllowsCustomer(opts.scope, opts.accountCustNum);
 }
 
+/** nte_customer.id is uuid on Hermes; activity.account_cust_num may be a padded cust num. */
+export function isCrmAccountLookupId(value: unknown): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text(value));
+}
+
+/**
+ * Parent checks look up nte_customer.id. Prefer the opportunity uuid over a
+ * customer-number stamped on the activity so Complete does not 404.
+ */
+export function preferCrmFollowUpAccountId(opts: {
+  opportunityAccount?: string | null;
+  writeAccount?: string | null;
+  activityAccount?: string | null;
+}): string {
+  const opportunityAccount = text(opts.opportunityAccount);
+  const writeAccount = text(opts.writeAccount);
+  const activityAccount = text(opts.activityAccount);
+  if (isCrmAccountLookupId(opportunityAccount)) return opportunityAccount;
+  if (isCrmAccountLookupId(writeAccount)) return writeAccount;
+  if (isCrmAccountLookupId(activityAccount)) return activityAccount;
+  return opportunityAccount || writeAccount || activityAccount;
+}
+
 export function todayDedupeKey(row: Pick<CrmTodayItem, "id" | "opportunityId" | "followUpAt">): string {
   const opportunityId = text(row.opportunityId).toLowerCase();
   const day = crmNyDateKey(row.followUpAt);
