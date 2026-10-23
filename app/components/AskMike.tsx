@@ -213,10 +213,16 @@ export default function AskMike({
       };
     });
   const predictOn = !hidePredict && mode === "predict";
+  const [sendToMeOpenId, setSendToMeOpenId] = useState(0);
   const voice = useAskMikeVoiceTalk({
     value: input,
     onChange: setInput,
     enabled: open && !loading,
+    onSendToMe: function () {
+      setSendToMeOpenId(function (n) {
+        return n + 1;
+      });
+    },
   });
 
   useEffect(() => {
@@ -531,6 +537,7 @@ export default function AskMike({
               salesman={salesman}
               history={sendHistory}
               hasAnswer={hasSendAnswer}
+              openRequestId={sendToMeOpenId}
             />
             <button
               type="button"

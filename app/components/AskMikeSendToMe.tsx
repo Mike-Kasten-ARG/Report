@@ -22,12 +22,14 @@ export default function AskMikeSendToMe({
   salesman,
   history,
   hasAnswer,
+  openRequestId = 0,
 }: {
   surface: "bi" | "crm" | "collections";
   tenantId?: string;
   salesman?: string;
   history: AskMikeSendHistoryTurn[];
   hasAnswer: boolean;
+  openRequestId?: number;
 }) {
   const [hasEmail, setHasEmail] = useState(false);
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
@@ -64,6 +66,16 @@ export default function AskMikeSendToMe({
       cancelled = true;
     };
   }, []);
+
+  useEffect(
+    function () {
+      if (!openRequestId) return;
+      setError("");
+      setToast("");
+      setOpen(true);
+    },
+    [openRequestId]
+  );
 
   const ready = conversationHasAnswer(hasAnswer) && hasEmail;
   const hint = !hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : !hasAnswer ? "Ask a question first" : "";

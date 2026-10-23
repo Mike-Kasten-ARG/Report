@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  appendDictation,
+  applyVoiceFinalTranscript,
   isPermissionDeniedError,
   speechRecognitionCtor,
   transcriptFromResults,
@@ -16,21 +16,25 @@ export function useAskMikeVoiceTalk({
   value,
   onChange,
   enabled,
+  onSendToMe,
 }: {
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
+  onSendToMe?: () => void;
 }) {
   const [state, setState] = useState<VoiceTalkState>("idle");
   const [interim, setInterim] = useState("");
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const valueRef = useRef(value);
   const onChangeRef = useRef(onChange);
+  const onSendToMeRef = useRef(onSendToMe);
   const listeningRef = useRef(false);
   const wantListenRef = useRef(false);
 
   valueRef.current = value;
   onChangeRef.current = onChange;
+  onSendToMeRef.current = onSendToMe;
 
   useEffect(function () {
     const Ctor = speechRecognitionCtor(typeof window === "undefined" ? null : (window as unknown as SpeechWindow));
@@ -45,7 +49,7 @@ export function useAskMikeVoiceTalk({
     rec.onresult = function (event) {
       const out = transcriptFromResults(event.results, event.resultIndex);
       if (out.finalText) {
-        onChangeRef.current(appendDictation(valueRef.current, out.finalText));
+        onChangeRef.current(applyVoiceFinalTranscript(valueRef.current, out.finalText, onSendToMeRef.current));
       }
       setInterim(out.interimText);
     };
@@ -220,12 +224,19 @@ export default function AskMikeVoiceTalk({
   value,
   onChange,
   enabled,
+  onSendToMe,
 }: {
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
+  onSendToMe?: () => void;
 }) {
-  const voice = useAskMikeVoiceTalk({ value: value, onChange: onChange, enabled: enabled });
+  const voice = useAskMikeVoiceTalk({
+    value: value,
+    onChange: onChange,
+    enabled: enabled,
+    onSendToMe: onSendToMe,
+  });
   return (
     <>
       <AskMikeVoiceStatus state={voice.state} hint={voice.hint} />
