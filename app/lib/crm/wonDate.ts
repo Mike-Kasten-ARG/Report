@@ -4,8 +4,9 @@
  * America/New_York. That event wins over actual_close_date and expected
  * close. Fallback: actual_close_date when set, otherwise expected close
  * (closeDate). actual_close_date is not in schema.sql (probed optional
- * column). DATE / JS Date at UTC midnight is date-only (YYYY-MM-DD) so a
- * Sep 1 win stays in September; timestamptz still buckets in NY.
+ * column). DATE columns (actual_close_date, close_date) treat a JS Date at
+ * UTC midnight as YYYY-MM-DD so a Sep 1 win stays in September. won_at and
+ * other timestamptz values still bucket in America/New_York.
  */
 
 import { crmNyDateKey } from "./activitiesMvpModel";

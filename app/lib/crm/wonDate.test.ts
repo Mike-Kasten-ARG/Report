@@ -272,7 +272,8 @@ test("every won-by-month call site uses opportunityWonMonth from wonDate", funct
   assert.match(loaders, /sqlOrNull\(cols\.actualCloseDate, "o", "actual_close_date"\)/);
   assert.match(loaders, /actualCloseDate:\s*asCrmDateColumn\(row\.actual_close_date\)/);
   assert.match(loaders, /closeDate:\s*asCrmDateColumn\(row\.close_date\)/);
-  assert.match(loaders, /wonAt:\s*asCrmDateColumn\(row\.won_at\)/);
+  assert.match(loaders, /wonAt:\s*textField\(row\.won_at\)/);
+  assert.doesNotMatch(loaders, /wonAt:\s*asCrmDateColumn\(row\.won_at\)/);
   assert.match(audit, /DISTINCT ON/);
   assert.match(audit, /ident\(createdCol\)\} DESC/);
   assert.match(audit, /ANY\(\$/);
@@ -383,15 +384,18 @@ test("Neon DATE at UTC midnight through mapOpportunity stays in September", func
   });
   assert.equal(closeMidnight.closeDate, "2026-09-01");
   assert.equal(opportunityWonMonth(closeMidnight), "2026-09");
+});
 
-  const wonAtMidnight = mappedWin({
+test("won_at timestamptz at UTC midnight buckets in New York, not as a DATE", function () {
+  const fromWonAt = mappedWin({
     id: "won-at-midnight",
     stage: "Won",
-    won_at: new Date("2026-09-01T00:00:00Z"),
-    close_date: "2026-10-18",
+    won_at: new Date("2026-11-01T00:00:00Z"),
+    close_date: "2026-11-18",
   });
-  assert.equal(wonAtMidnight.wonAt, "2026-09-01");
-  assert.equal(opportunityWonMonth(wonAtMidnight), "2026-09");
+  assert.equal(fromWonAt.wonAt, "2026-11-01T00:00:00.000Z");
+  assert.equal(opportunityWonOn(fromWonAt), "2026-10-31");
+  assert.equal(opportunityWonMonth(fromWonAt), "2026-10");
 });
 
 /** Mutant: textField(Date) → ISO Z, then crmWonNyDate NY-shifts to the previous day. */

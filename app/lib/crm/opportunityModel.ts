@@ -121,10 +121,10 @@ export function isUtcMidnightDate(value: unknown): boolean {
 }
 
 /**
- * Date-column values fed into crmWonNyDate.
+ * DATE columns only (actual_close_date, close_date / expected_close_date).
  * DATE / JS Date at UTC midnight → YYYY-MM-DD (do not NY-shift).
  * YYYY-MM-DD stays as written. timestamptz / ISO with a time stays full
- * so America/New_York conversion still applies.
+ * so America/New_York conversion still applies. Do not use on won_at.
  */
 export function asCrmDateColumn(value: unknown): string {
   if (value == null || value === "") return "";

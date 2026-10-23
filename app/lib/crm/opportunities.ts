@@ -423,7 +423,7 @@ export function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): Cr
     quoteCount: quoteCount,
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
-    wonAt: asCrmDateColumn(row.won_at),
+    wonAt: textField(row.won_at),
     actualCloseDate: asCrmDateColumn(row.actual_close_date),
   };
 }
