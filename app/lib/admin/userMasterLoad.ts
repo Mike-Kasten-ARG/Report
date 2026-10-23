@@ -143,6 +143,7 @@ export function listedToMasterRows(users: ListedUser[]) {
       username: u.username,
       active: u.active,
       isMaster: u.isMaster,
+      email: u.email || null,
       memberships: u.memberships,
     };
   });

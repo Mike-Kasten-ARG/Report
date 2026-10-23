@@ -15,6 +15,7 @@ import {
   pruneMembershipAllowedTabs,
   setMembershipAllowedTabs,
 } from "./tabPermissions";
+import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail } from "./userEmail";
 
 export type AuthUserRow = {
   id: string;
@@ -23,6 +24,7 @@ export type AuthUserRow = {
   is_master: boolean;
   force_demo: boolean;
   active: boolean;
+  email: string | null;
 };
 
 export type TenantRow = {
@@ -64,6 +66,7 @@ function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow |
     is_master: boolish(row.is_master) || boolish(row.isMaster),
     force_demo: boolish(row.force_demo) || boolish(row.forceDemo) || isForcedDemoUsername(username),
     active: row.active == null && row.is_active == null ? true : boolish(row.active) || boolish(row.is_active),
+    email: storedUserEmail(row.email),
   };
 }
 
@@ -297,6 +300,7 @@ export type ListedUser = {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email: string | null;
   memberships: MembershipTenant[];
 };
 
@@ -339,6 +343,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
       username: user.username,
       active: user.active,
       isMaster: user.is_master,
+      email: user.email,
       memberships: byUser[user.id] || [],
     });
   }
@@ -384,10 +389,12 @@ export async function createUser(opts: {
   tenantIds: string[];
   role?: string;
   allowedTabs?: string[] | null;
+  email?: unknown;
 }) {
   const username = str(opts.username);
   if (!username) throw new Error("Username is required");
   if (!str(opts.password)) throw new Error("Password is required");
+  const email = opts.email === undefined ? null : normalizeUserEmail(opts.email);
   const existing = await findUserByUsername(username);
   if (existing) throw new Error("Username already exists");
   const passwordHash = await hashPassword(opts.password);
@@ -395,8 +402,8 @@ export async function createUser(opts: {
   let rows: Record<string, unknown>[];
   try {
     rows = (await sql`
-      INSERT INTO public.users (username, password_hash, is_master, active)
-      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE)
+      INSERT INTO public.users (username, password_hash, is_master, active, email)
+      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE, ${email})
       RETURNING *
     `) as Record<string, unknown>[];
   } catch (e: any) {
@@ -420,6 +427,7 @@ export async function createEndUser(opts: {
   tenantIds?: string[];
   role?: string;
   allowedTabs?: string[] | null;
+  email?: unknown;
 }) {
   const tenantIds = await requireActiveTenantIds(
     collectTenantIds({ tenantId: opts.tenantId, tenantIds: opts.tenantIds })
@@ -437,6 +445,29 @@ export async function createEndUser(opts: {
     tenantIds: tenantIds,
     role: role,
     allowedTabs: opts.allowedTabs,
+    email: opts.email,
+  });
+}
+
+/** Ask Mike Admin / user master — write users.email (already on prod; no DDL). */
+export async function setUserEmail(userId: string, email: unknown) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  const normalized = normalizeUserEmail(email);
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET email = ${normalized}
+    WHERE id = ${user.id}::uuid
+  `;
+  return findUserById(user.id);
+}
+
+/** Master-only email write. Non-master is 403. */
+export async function resolveAdminUserEmailWrite(opts: { actorIsMaster: boolean; email: unknown }) {
+  return decideUserEmailWrite({
+    actorIsMaster: !!opts.actorIsMaster,
+    email: opts.email,
   });
 }
 

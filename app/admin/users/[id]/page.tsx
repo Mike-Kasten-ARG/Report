@@ -13,6 +13,7 @@ type DetailPayload = {
     username: string;
     active: boolean;
     isMaster: boolean;
+    email?: string | null;
     seededMaster?: boolean;
     memberships: {
       tenantId: string;
