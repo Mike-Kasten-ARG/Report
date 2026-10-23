@@ -147,6 +147,8 @@ test("NET POWER meeting prep finds the $85k open opp by customer key, not name q
   });
   assert.doesNotMatch(context.sourceNote, /No open opps/);
   assert.equal(context.input.openOpps[0].amount, 85000);
+  assert.match(context.hrefs.opportunities, /accountKeys=/);
+  assert.doesNotMatch(context.hrefs.opportunities, /[?&]q=/);
 });
 
 test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function () {
@@ -181,6 +183,9 @@ test("meeting prep wiring stays on CRM reads and does not ALTER NTE", function (
   const client = read("app/lib/crm/accountPrepClient.ts");
   assert.match(client, /crmOpportunitiesApiHref\(\{ accountKeys: keys \}\)/);
   assert.doesNotMatch(client, /\?q=/);
+  const hrefs = read("app/lib/crm/accountPrep.ts") + read("app/lib/crm/meetingPrep.ts");
+  assert.match(hrefs, /crmOpportunitiesApiHref\(\{[\s\S]*accountKeys:/);
+  assert.doesNotMatch(hrefs, /CRM_OPPORTUNITIES_API_HREF \+ .*q=/);
   const askRun = read("app/lib/ask/run.ts");
   assert.match(askRun, /applyDemoOverlay/);
   assert.match(askRun, /polishAskAnswer/);

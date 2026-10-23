@@ -22,7 +22,7 @@ import {
 } from "./accountTalkTrack";
 import { crmAccountHref, crmAccountVarianceApiHref } from "./accountsRoutes";
 import { accountActivitiesApiHref } from "./activitiesMvpModel";
-import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityHref } from "./opportunityRoutes";
+import { crmOpportunitiesApiHref, crmOpportunityHref } from "./opportunityRoutes";
 
 export {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
@@ -356,7 +356,7 @@ export function buildAccountPrepContext(opts: {
     hrefs: {
       account: crmAccountHref(id),
       variance: crmAccountVarianceApiHref(id),
-      opportunities: CRM_OPPORTUNITIES_API_HREF + (id ? "?q=" + encodeURIComponent(id) : ""),
+      opportunities: crmOpportunitiesApiHref({ accountKeys: crmAccountPrepMatchKeys(opts.account, id) }),
       activities: accountActivitiesApiHref(id),
     },
   };
