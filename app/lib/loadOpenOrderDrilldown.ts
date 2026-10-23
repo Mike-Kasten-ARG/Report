@@ -114,7 +114,9 @@ export async function loadOpenOrderDrilldown(
   if (expireDays) filters.push(expireDays === "expired" ? "Expired quotes" : `Expiring in ${expireDays} days`);
   if (period) filters.push(`Period: ${period}`);
   if (orderNum) filters.push(dash === "quotes" ? `Quote: ${orderNum}` : `Order: ${orderNum}`);
-  if (backorderLines) filters.push("Backorder lines");
+  if (backorderLines) {
+    filters.push(dash === "orders" && grain === "headers" ? "Backorder orders" : "Backorder lines");
+  }
 
   if (dash === "orders") {
     if (grain === "lines") {
