@@ -225,6 +225,14 @@ export default function AskMike({
     },
   });
 
+  useEffect(
+    function () {
+      if (open) return;
+      setSendToMeOpenId(0);
+    },
+    [open]
+  );
+
   useEffect(() => {
     setPredictGroups(null);
     setPredictError(null);
@@ -479,7 +487,7 @@ export default function AskMike({
           paddingBottom: "env(safe-area-inset-bottom, 0px)",
         }}
       >
-        <header className="p-4 border-b border-m-border flex items-center justify-between gap-3">
+        <header className="relative p-4 border-b border-m-border flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold tracking-tight text-white">
               {collectionsSurface ? "Ask Mike · Collections" : crmSurface ? "Ask Mike · CRM" : "Ask Mike"}
@@ -538,6 +546,9 @@ export default function AskMike({
               history={sendHistory}
               hasAnswer={hasSendAnswer}
               openRequestId={sendToMeOpenId}
+              onVoiceRequestConsumed={function () {
+                setSendToMeOpenId(0);
+              }}
             />
             <button
               type="button"

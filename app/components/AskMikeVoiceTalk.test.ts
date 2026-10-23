@@ -10,6 +10,7 @@ import {
   ASK_MIKE_SEND_NO_ANSWER_HINT,
   ASK_MIKE_SEND_NO_EMAIL_HINT,
   applySendToMeVoiceRequest,
+  shouldReplayVoiceRequest,
 } from "./AskMikeSendToMe";
 
 const root = process.cwd();
@@ -88,6 +89,23 @@ test("voice command does not open the dialog when hasEmail is false", function (
   const ready = applySendToMeVoiceRequest({ hasAnswer: true, hasEmail: true });
   assert.equal(ready.openDialog, true);
   assert.equal(ready.hint, "");
+});
+
+test("voice confirm does not reopen after cancel or panel close", function () {
+  assert.equal(shouldReplayVoiceRequest(3, 0), true);
+  assert.equal(shouldReplayVoiceRequest(3, 3), false);
+  assert.equal(shouldReplayVoiceRequest(0, 3), false);
+  assert.match(askMike, /setSendToMeOpenId\(0\)/);
+  assert.match(askMike, /onVoiceRequestConsumed=/);
+  assert.match(sendUi, /function consumeVoiceRequest/);
+  assert.match(sendUi, /onVoiceRequestConsumed\?: \(\) => void/);
+  assert.match(sendUi, /consumeVoiceRequest\(\)/);
+  const cancelAt = sendUi.indexOf("Cancel");
+  const cancelBlock = sendUi.slice(Math.max(0, cancelAt - 220), cancelAt);
+  assert.match(cancelBlock, /consumeVoiceRequest\(\)/);
+  assert.match(sendUi, /max-w-\[calc\(100vw-2rem\)\]/);
+  assert.match(sendUi, /max-sm:left-4/);
+  assert.match(sendUi, /max-sm:right-4/);
 });
 
 test("speech never supplies a recipient address to Send to me", function () {

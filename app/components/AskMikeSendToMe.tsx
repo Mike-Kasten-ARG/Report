@@ -29,6 +29,10 @@ export function applySendToMeVoiceRequest(opts: {
   };
 }
 
+export function shouldReplayVoiceRequest(requestId: number, lastHandledId: number): boolean {
+  return requestId > 0 && requestId !== lastHandledId;
+}
+
 export default function AskMikeSendToMe({
   surface,
   tenantId,
@@ -36,6 +40,7 @@ export default function AskMikeSendToMe({
   history,
   hasAnswer,
   openRequestId = 0,
+  onVoiceRequestConsumed,
 }: {
   surface: "bi" | "crm" | "collections";
   tenantId?: string;
@@ -43,6 +48,7 @@ export default function AskMikeSendToMe({
   history: AskMikeSendHistoryTurn[];
   hasAnswer: boolean;
   openRequestId?: number;
+  onVoiceRequestConsumed?: () => void;
 }) {
   const [hasEmail, setHasEmail] = useState(false);
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
@@ -56,15 +62,21 @@ export default function AskMikeSendToMe({
   const hasEmailRef = useRef(false);
   const hasAnswerRef = useRef(hasAnswer);
   const openRequestIdRef = useRef(openRequestId);
+  const onVoiceRequestConsumedRef = useRef(onVoiceRequestConsumed);
   hasAnswerRef.current = hasAnswer;
   hasEmailRef.current = hasEmail;
   openRequestIdRef.current = openRequestId;
+  onVoiceRequestConsumedRef.current = onVoiceRequestConsumed;
+
+  function consumeVoiceRequest() {
+    lastHandledRequestIdRef.current = openRequestIdRef.current;
+    if (onVoiceRequestConsumedRef.current) onVoiceRequestConsumedRef.current();
+  }
 
   function applyPendingVoiceRequest() {
     const requestId = openRequestIdRef.current;
-    if (!requestId) return;
     if (!emailLoadedRef.current) return;
-    if (requestId === lastHandledRequestIdRef.current) return;
+    if (!shouldReplayVoiceRequest(requestId, lastHandledRequestIdRef.current)) return;
     lastHandledRequestIdRef.current = requestId;
     setError("");
     setToast("");
@@ -116,6 +128,12 @@ export default function AskMikeSendToMe({
       });
     return function () {
       cancelled = true;
+    };
+  }, []);
+
+  useEffect(function () {
+    return function () {
+      consumeVoiceRequest();
     };
   }, []);
 
@@ -184,7 +202,7 @@ export default function AskMikeSendToMe({
   }
 
   return (
-    <div className="relative">
+    <div className="relative max-sm:static">
       <button
         type="button"
         data-testid="ask-mike-send-to-me"
@@ -216,7 +234,7 @@ export default function AskMikeSendToMe({
       ) : null}
       {open ? (
         <div
-          className="absolute right-0 top-full z-20 mt-2 w-72 rounded border border-m-border bg-m-card p-3 shadow-none"
+          className="absolute right-0 top-full z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded border border-m-border bg-m-card p-3 shadow-none max-sm:left-4 max-sm:right-4 max-sm:w-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Send conversation to your email"
@@ -234,7 +252,10 @@ export default function AskMikeSendToMe({
             <button
               type="button"
               disabled={sending}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                consumeVoiceRequest();
+              }}
               className="min-h-9 rounded border border-m-border px-3 text-[11px] text-m-text hover:text-white"
             >
               Cancel
