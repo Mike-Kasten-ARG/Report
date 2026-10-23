@@ -85,6 +85,30 @@ test("rep lock still intersects salesman on top of the SKU filter", function () 
   assert.equal(foreign.salesman, SALESMAN_NONE_SENTINEL);
 });
 
+test("SKU open-order KPIs and state map use line dollars, not header totals", function () {
+  const src = read("app/api/open-orders/route.ts");
+  assert.match(src, /d\."GP\.DOLLARS"/);
+  assert.match(src, /as open_gp/);
+  assert.match(src, /WHEN \$\{product\}::text IS NOT NULL THEN COALESCE\(bo\.open_mdse, 0\)/);
+  assert.match(src, /WHEN \$\{product\}::text IS NOT NULL THEN COALESCE\(bo\.open_gp, 0\)/);
+  assert.match(
+    src,
+    /SELECT 'state', state, COUNT\(\*\)::numeric, COALESCE\(SUM\(order_amt\), 0\), COALESCE\(SUM\(order_amt\), 0\), COALESCE\(SUM\(gp\), 0\)/
+  );
+  assert.match(src, /h\.open_amt/);
+  assert.match(src, /h\.gp_dollar/);
+});
+
+test("open-order drill first query requires open qty when a SKU is set", function () {
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  const firstBoAt = drill.indexOf("WITH bo AS");
+  const secondBoAt = drill.indexOf("WITH bo AS", firstBoAt + 1);
+  const firstBo = drill.slice(firstBoAt, secondBoAt);
+  assert.match(firstBo, /QTY\.OPEN/);
+  assert.match(firstBo, /> 0/);
+  assert.ok((drill.match(/QTY\.OPEN[\s\S]{0,160}> 0/g) || []).length >= 2);
+});
+
 test("Product 360 href builders and both destinations read the product filter", function () {
   const builders = read("app/lib/mikes360/productDrillHref.ts");
   const load = read("app/lib/mikes360/product360.ts");

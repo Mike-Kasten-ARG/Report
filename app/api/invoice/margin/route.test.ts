@@ -61,4 +61,6 @@ test("Margin Report binds a product SKU filter and uses line dollars when set", 
   assert.equal(source.indexOf("product360") >= 0, false);
   assert.equal(source.indexOf('d."LINE.EXT"') >= 0, true);
   assert.equal(/product\s*\?/.test(source), true);
+  assert.ok((source.match(/product\s*\?/g) || []).length >= 5, "totals, monthly, and customer tables switch on SKU");
+  assert.match(source, /x\.cust[\s\S]+?d\."LINE\.EXT"/);
 });

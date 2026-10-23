@@ -131,6 +131,7 @@ export async function loadOpenOrderDrilldown(
               OR (
                 (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
                 AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+                AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
               )
             )
           GROUP BY 1, 2

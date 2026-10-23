@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseYearMonth } from "../parseYearMonth";
 import { ytdLytdWindow } from "../years";
-import { product360MarginHref, product360OrdersHref, product360SalesDrillHref } from "./productDrillHref";
+import {
+  product360MarginHref,
+  product360OrdersHref,
+  product360SalesDrillHref,
+  tenantQualifiedSku,
+} from "./productDrillHref";
 
 const NOW = new Date("2026-10-22T15:00:00Z");
 
@@ -56,7 +61,7 @@ test("product 360 SKU links keep All tenant-agnostic and a rep lock on top", fun
   assert.equal(allParsed.salesman, null);
 
   const lockedHref = product360OrdersHref({ salesman: "CT", tenant: "cpg" }, "BX122");
-  assert.equal(lockedHref.indexOf("product=BX122") >= 0, true);
+  assert.equal(lockedHref.indexOf("product=cpg%3ABX122") >= 0, true);
   assert.equal(lockedHref.indexOf("salesman=CT") >= 0, true);
   const locked = parseYearMonth(new Request("http://local" + lockedHref), NOW, {
     mode: "forced",
@@ -64,5 +69,12 @@ test("product 360 SKU links keep All tenant-agnostic and a rep lock on top", fun
     assignedCodes: ["CT", "H"],
   });
   assert.equal(locked.product, "BX122");
+  assert.equal(locked.productTenant, "cpg");
   assert.equal(locked.salesman, "CT");
+
+  assert.equal(tenantQualifiedSku({ tenant: "all" }, "BX122"), "BX122");
+  assert.equal(tenantQualifiedSku({ tenant: "yb" }, "BX122"), "yb:BX122");
+  const ybHref = product360MarginHref({ tenant: "yb" }, "BX122", period.ytdStart, period.ytdEnd);
+  assert.equal(ybHref.indexOf("product=yb%3ABX122") >= 0, true);
+  assert.equal(parseYearMonth(new Request("http://local" + ybHref), NOW).productTenant, "yb");
 });
