@@ -116,7 +116,7 @@ export default function ApOpenInvoicesPage() {
           />
           <KPICard
             title="% Overdue"
-            value={formatLevelPct(kpis.overduePct, true)}
+            value={formatLevelPct(kpis.overduePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })}
             valueClassName="text-orange-400"
             drilldown={{ dash: "ap-open", metric: "apOverduePct", overdue: "1" }}
           />

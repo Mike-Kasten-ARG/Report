@@ -1,6 +1,6 @@
 import { displayCell } from "../displayCell";
 import { formatMonth } from "../format/display";
-import { formatLevelPct, formatSignedInt, formatSignedMoney, formatSignedNumber } from "../formatSigned";
+import { formatLevelPct, formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import { nyCalendarIso, nyCalendarParts } from "../years";
 import type { ValueFormat } from "./types";
 
@@ -22,12 +22,24 @@ export function int(value: unknown) {
   return formatSignedInt(value);
 }
 
-export function formatValue(value: unknown, format?: ValueFormat) {
+export type FormatValueHint = { path?: string; label?: string; key?: string };
+
+/** User widgets often bind format "pct" to a growth/delta path or label. */
+export function isPctDeltaField(hint?: FormatValueHint | string): boolean {
+  const text =
+    typeof hint === "string"
+      ? hint
+      : [hint && hint.path, hint && hint.label, hint && hint.key].filter(Boolean).join(" ");
+  return /(^|[^a-z])(growth|yoy|mom|delta|change|vsly|vslytd|vslmtd)([^a-z]|$)/i.test(text);
+}
+
+export function formatValue(value: unknown, format?: ValueFormat, hint?: FormatValueHint) {
   if (format === "money") return money(value);
   if (format === "pct") {
     const n = Number(value);
     if (!Number.isFinite(n)) return "—";
     const already = Math.abs(n) > 1.5;
+    if (isPctDeltaField(hint)) return formatSignedPct(n, already);
     return pct(n, already);
   }
   if (format === "int") return int(value);

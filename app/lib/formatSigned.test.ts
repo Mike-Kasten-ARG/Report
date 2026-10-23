@@ -51,6 +51,13 @@ test("level pct drops the plus on rates and keeps a minus on negatives", functio
   assert.equal(formatLevelPct(0, true), "0.0%");
   assert.notEqual(formatLevelPct(0.562, false)[0], "+");
   assert.notEqual(formatLevelPct(56.2, true), formatSignedPct(56.2, true));
+  assert.equal(formatLevelPct(12.345, { alreadyPercent: true, digits: 2 }), "12.35%");
+  assert.equal(formatLevelPct(12.34, { alreadyPercent: true, digits: 2, empty: "0.00%", suffix: "" }), "12.34");
+  assert.equal(formatLevelPct(null, { alreadyPercent: true, digits: 2, empty: "0.00%" }), "0.00%");
+  assert.equal(formatLevelPct(0, { alreadyPercent: true, digits: 2, empty: "0.00%" }), "0.00%");
+  assert.equal(formatLevelPct("", { alreadyPercent: true, digits: 2, empty: "0.00", suffix: "" }), "0.00");
+  assert.equal(formatLevelPct(0, { alreadyPercent: true, digits: 2, empty: "0.00", suffix: "" }), "0.00");
+  assert.notEqual(String(formatLevelPct(12.34, { alreadyPercent: true, digits: 2 }))[0], "+");
 });
 
 test("snappedZero collapses signed zero", function () {

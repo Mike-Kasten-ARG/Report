@@ -316,7 +316,9 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
       size: 7,
       color: PAPER_THEME.muted,
     });
-    const value = ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format) : "—";
+    const value = ok
+      ? formatValue(getPath(data, kpis[i].path), kpis[i].format, { path: kpis[i].path, label: kpis[i].label })
+      : "—";
     cur.items.push({
       kind: "text",
       x: x + 6,
@@ -403,7 +405,7 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
         x: cur.x + c * colW + 4,
         y: cur.y + 3,
         w: colW - 8,
-        text: formatValue(rows[r][col.key], col.format),
+        text: formatValue(rows[r][col.key], col.format, { key: col.key, label: col.label }),
         size: 8,
         color: PAPER_THEME.ink,
       });

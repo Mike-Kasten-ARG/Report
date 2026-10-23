@@ -39,4 +39,17 @@ test("fill rate and other level KPI cards use formatLevelPct, never formatSigned
   assert.equal(ops.indexOf("formatLevelPct(kpis.fillRate)") >= 0, true);
   assert.equal(ops.indexOf("formatLevelPct(kpis.backorderRate)") >= 0, true);
   assert.equal(ops.indexOf("fmtPct("), -1);
+
+  const twoDigit = [
+    read("app/ar-ap-dash/open/page.tsx"),
+    read("app/ar-ap-dash/ap-open/page.tsx"),
+    read("app/ar-ap-dash/paid/page.tsx"),
+    read("app/open-order-dash/quotes/page.tsx"),
+  ];
+  for (let i = 0; i < twoDigit.length; i++) {
+    assert.equal(twoDigit[i].indexOf("digits: 2") >= 0, true, "2-decimal KPI cards must pass digits: 2");
+    assert.equal(twoDigit[i].indexOf('empty: "0.00') >= 0, true, "2-decimal KPI cards keep 0.00 empty/zero");
+  }
+  assert.equal(formatLevelPct(null, { alreadyPercent: true, digits: 2, empty: "0.00%" }), "0.00%");
+  assert.equal(formatLevelPct(12.34, { alreadyPercent: true, digits: 2, empty: "0.00", suffix: "" }), "12.34");
 });

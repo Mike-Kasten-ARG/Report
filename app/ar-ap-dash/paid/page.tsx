@@ -145,7 +145,7 @@ export default function ArPaidInvoicesPage() {
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Invoices Paid" value={compactCount(kpis.invoices || 0)} drilldown={{ dash: "ar-paid", metric: "arPaid" }} />
         <KPICard title="$ Paid" value={compactMoney(kpis.paid || 0)} drilldown={{ dash: "ar-paid", metric: "arPaidAmt" }} />
-        <KPICard title="AR % Paid on Time" value={formatLevelPct(kpis.onTimePct, true)} drilldown={{ dash: "ar-paid", metric: "arPaidOnTime", paidOnTime: "1" }} />
+        <KPICard title="AR % Paid on Time" value={formatLevelPct(kpis.onTimePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })} drilldown={{ dash: "ar-paid", metric: "arPaidOnTime", paidOnTime: "1" }} />
         <KPICard title="Discounts Applied" value={compactMoney(kpis.discount || 0)} drilldown={{ dash: "ar-paid", metric: "arDiscTaken" }} />
         <KPICard title="DPO" value={Number(kpis.dpo || 0).toFixed(2)} drilldown={{ dash: "ar-paid", metric: "arDpo" }} />
       </div>

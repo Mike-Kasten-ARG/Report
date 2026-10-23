@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOfLabel, formatScorecardMetric, formatScoreCompareCaption, formatValue, scoreMetricLabel, todayStamp } from "./format";
+import { asOfLabel, formatScorecardMetric, formatScoreCompareCaption, formatValue, isPctDeltaField, scoreMetricLabel, todayStamp } from "./format";
 
 test("level percents omit the plus; signed YoY deltas keep it", function () {
   assert.equal(formatValue(0.562, "pct"), "56.2%");
@@ -11,6 +11,10 @@ test("level percents omit the plus; signed YoY deltas keep it", function () {
   assert.notEqual(String(formatValue(0.562, "pct"))[0], "+");
   assert.equal(formatScorecardMetric("customers", 584, 2.4), "584  +2.4%");
   assert.equal(formatScorecardMetric("sales", 1187248.53, -45.6), "$1.19M  -45.6%");
+  assert.equal(isPctDeltaField({ path: "growthPct", label: "YoY" }), true);
+  assert.equal(isPctDeltaField({ path: "fillRate", label: "Fill rate" }), false);
+  assert.equal(formatValue(0.024, "pct", { path: "ytdVsLytdPct", label: "Growth" }), "+2.4%");
+  assert.equal(formatValue(0.562, "pct", { path: "fillRate", label: "Fill rate" }), "56.2%");
 });
 
 test("score compare caption names the score and says versus for LYTD / LY / budget windows", function () {

@@ -135,7 +135,7 @@ export default function ArOpenInvoicesPage() {
         />
         <KPICard
           title="Percent overdue"
-          value={formatLevelPct(kpis.overduePct, true)}
+          value={formatLevelPct(kpis.overduePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })}
           valueClassName="text-orange-400"
           drilldown={{ dash: "ar-open", metric: "arOverduePct", overdue: "1" }}
         />
