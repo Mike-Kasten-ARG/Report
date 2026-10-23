@@ -72,6 +72,24 @@ export function tableColumnFitWidthPx(key: string, label: string, values: unknow
   return Math.max(widest, tableColumnMinWidthPx(key, label));
 }
 
+/**
+ * One mechanism: inset box-shadow. Table border-collapse drops border-right
+ * from computed style, and an outset shadow is painted outside the cell (clipped
+ * or covered). Inline inset stays on the element and shows in both themes.
+ */
+export const TABLE_STICKY_EDGE_SHADOW = "inset -1px 0 0 rgb(var(--m-border))";
+
+/** Wide sticky body cells: stay opaque while following row zebra/hover. */
+export const TABLE_STICKY_FILL_CLASS = "dt-sticky-fill";
+
+export function tableStickyEdgeStyle(wide: boolean, isLastSticky: boolean): { boxShadow?: string } {
+  return wide && isLastSticky ? { boxShadow: TABLE_STICKY_EDGE_SHADOW } : {};
+}
+
+export function tableStickyFillClass(wide: boolean, isSticky: boolean, header?: boolean): string {
+  return wide && isSticky && !header ? TABLE_STICKY_FILL_CLASS : "";
+}
+
 export function inventoryStickyKeys(columnKeys: string[]): string[] {
   const keys = columnKeys || [];
   const sticky: string[] = [];
