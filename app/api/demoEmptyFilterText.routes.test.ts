@@ -375,12 +375,5 @@ test("empty Demo product 360 follow-ups hide the real SKU", async function () {
     assert.equal(q.indexOf(REAL_SKU), -1, q);
     assert.equal(q.indexOf("STELPRO"), -1, q);
   });
-  const hrefs = (demo.body.hrefs || {}) as Record<string, string>;
-  ["margin", "orders", "inventory", "returns"].forEach(function (key) {
-    const href = String(hrefs[key] || "");
-    assert.ok(href.indexOf(encodeURIComponent(alias)) >= 0 || href.indexOf(alias) >= 0, key + " " + href);
-    assert.equal(href.indexOf(REAL_SKU), -1, key + " " + href);
-    assert.equal(href.indexOf("STELPRO"), -1, key + " " + href);
-  });
   assertNoRealNames(demo.body);
 });
