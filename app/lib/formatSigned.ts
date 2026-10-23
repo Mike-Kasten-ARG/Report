@@ -88,6 +88,20 @@ export function formatSignedPct(value: unknown, alreadyPercent = false): string 
   return sign + Math.abs(z).toFixed(1) + "%";
 }
 
+/**
+ * Level / rate percents (fill rate, margin %, share, utilization).
+ * No leading plus — a 56.2% fill rate is not a +56.2% change.
+ */
+export function formatLevelPct(value: unknown, alreadyPercent = false): string {
+  const n = finiteNumber(value);
+  if (n == null) return "—";
+  const raw = alreadyPercent ? n : n * 100;
+  const z = snappedZero(raw, 1);
+  if (z === 0) return "0.0%";
+  const sign = z < 0 ? "−" : "";
+  return sign + Math.abs(z).toFixed(1) + "%";
+}
+
 /** True when a formatted string still has the ugly double-minus / -$0 shapes. */
 export function hasUglyNegative(text: string): boolean {
   return /--0|--\$|-\$0|\$\-0|-\-/.test(String(text || ""));

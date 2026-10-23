@@ -1,5 +1,14 @@
 import { displayLabel } from "../displayCell";
-import { asOfLabel, asRows, formatScorecardMetric, formatValue, getPath, scoreMetricLabel, todayStamp } from "./format";
+import {
+  asOfLabel,
+  asRows,
+  formatScorecardMetric,
+  formatScoreCompareCaption,
+  formatValue,
+  getPath,
+  scoreMetricLabel,
+  todayStamp,
+} from "./format";
 import { normalizeMargins, pageBoxFromDoc } from "./geometry";
 import type {
   ReportBlock,
@@ -572,7 +581,7 @@ function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
     x: cur.x + 74,
     y: cur.y + 16,
     w: cur.width - 90,
-    text: (score != null && Number.isFinite(Number(score)) ? Number(score).toFixed(1) + "  ·  " : "") + (label || "Sales scorecard"),
+    text: formatScoreCompareCaption(score, label),
     size: 11,
     bold: true,
     color: PAPER_THEME.ink,

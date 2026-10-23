@@ -1,6 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOfLabel, formatScorecardMetric, scoreMetricLabel, todayStamp } from "./format";
+import { asOfLabel, formatScorecardMetric, formatScoreCompareCaption, formatValue, scoreMetricLabel, todayStamp } from "./format";
+
+test("level percents omit the plus; signed YoY deltas keep it", function () {
+  assert.equal(formatValue(0.562, "pct"), "56.2%");
+  assert.equal(formatValue(56.2, "pct"), "56.2%");
+  assert.equal(formatValue(0.183, "pct"), "18.3%");
+  assert.equal(formatValue(19.5, "pct"), "19.5%");
+  assert.equal(formatValue(0.4, "pct"), "40.0%");
+  assert.notEqual(String(formatValue(0.562, "pct"))[0], "+");
+  assert.equal(formatScorecardMetric("customers", 584, 2.4), "584  +2.4%");
+  assert.equal(formatScorecardMetric("sales", 1187248.53, -45.6), "$1.19M  -45.6%");
+});
+
+test("score compare caption says versus for LYTD / LY / budget windows", function () {
+  assert.equal(formatScoreCompareCaption(72.4, "LYTD"), "72.4 · versus LYTD");
+  assert.equal(formatScoreCompareCaption(72.4, "LMTD"), "72.4 · versus LMTD");
+  assert.equal(formatScoreCompareCaption(88, "LY"), "88.0 · versus LY");
+  assert.equal(formatScoreCompareCaption(64.2, "budget"), "64.2 · versus budget");
+  assert.equal(formatScoreCompareCaption(72.4, "Ada Cole"), "72.4 · Ada Cole");
+  assert.equal(formatScoreCompareCaption(null, "LYTD"), "LYTD");
+  assert.equal(formatScoreCompareCaption(null, ""), "Sales scorecard");
+});
 
 test("sales scorecard report keeps GP% points and customer counts", function () {
   assert.equal(formatScorecardMetric("gpPct", 19.5, -0.5), "19.5%  -0.5 pts");

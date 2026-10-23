@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatLevelPct,
   formatSignedInt,
   formatSignedMoney,
   formatSignedNumber,
@@ -39,6 +40,16 @@ test("pct snaps tiny negatives to 0.0%", function () {
   assert.equal(formatSignedPct(-0.0004, true), "0.0%");
   assert.equal(formatSignedPct(-0.082, false), "−8.2%");
   assert.equal(formatSignedPct(8.2, true), "+8.2%");
+});
+
+test("level pct drops the plus on rates and keeps a minus on negatives", function () {
+  assert.equal(formatLevelPct(0.562, false), "56.2%");
+  assert.equal(formatLevelPct(56.2, true), "56.2%");
+  assert.equal(formatLevelPct(0.724, false), "72.4%");
+  assert.equal(formatLevelPct(-0.0004, true), "0.0%");
+  assert.equal(formatLevelPct(-0.082, false), "−8.2%");
+  assert.equal(formatLevelPct(0, true), "0.0%");
+  assert.notEqual(formatLevelPct(0.562, false)[0], "+");
 });
 
 test("snappedZero collapses signed zero", function () {
