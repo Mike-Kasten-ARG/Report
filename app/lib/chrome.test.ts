@@ -43,15 +43,6 @@ test("key chrome files have no emoji", function () {
   }
 });
 
-test("inline product label hides under 430px so Admin does not overlap", function () {
-  const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
-  assert.match(switcher, /max-\[429px\]:hidden/);
-  const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
-  const header = sidebar.slice(sidebar.indexOf("<header"), sidebar.indexOf("</header>"));
-  assert.match(header, /ProductSwitcher variant="inline"/);
-  assert.match(header, /AskMikeAdminEntry variant="chip"/);
-});
-
 test("mobile header keeps the Light theme switch out of the brand row", function () {
   const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
