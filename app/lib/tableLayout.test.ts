@@ -10,7 +10,8 @@ import {
   tableColumnMinWidthPx,
   tableFixedCellClass,
   tableScrollCellClass,
-  tableStickyEdgeClass,
+  TABLE_STICKY_EDGE_SHADOW,
+  tableStickyEdgeStyle,
   tableStickyFillClass,
 } from "./tableLayout";
 
@@ -59,6 +60,7 @@ test("inventory raw table opts into horizontal scroll instead of table-fixed squ
   assert.match(drill, /resolveDemoInventoryQuery/);
   assert.match(drill, /displayFilterLabel/);
   assert.match(table, /min-w-full/);
+  assert.match(table, /table-wide/);
   assert.equal(raw.indexOf("tenant-scope"), -1);
   assert.equal(drill.indexOf("app/lib/tenant-scope"), -1);
   assert.equal(drill.indexOf("/api/ops/backorders"), -1);
@@ -70,23 +72,25 @@ test("inventory sticky cells use the card token without the bg-m-card shadow cla
   const start = table.indexOf("function cellLayout");
   const layout = table.slice(start, table.indexOf("return (", start));
   assert.match(layout, /stickyBg = wide \? ["']bg-\[rgb\(var\(--m-card\)\)\] ["'] : ["']bg-m-card ["']/);
-  assert.match(layout, /tableStickyEdgeClass\(wide,/);
+  assert.match(layout, /tableStickyEdgeStyle\(wide,/);
   assert.match(layout, /tableStickyFillClass\(wide,/);
+  assert.match(layout, /boxShadow: edgeStyle\.boxShadow/);
   assert.match(layout, /: ["']bg-m-card ["']/);
   assert.equal(layout.indexOf("rgba(255,255,255"), -1);
-  assert.equal(tableStickyEdgeClass(false, true), "");
-  assert.equal(tableStickyEdgeClass(true, false), "");
-  assert.match(tableStickyEdgeClass(true, true), /border-r border-m-border/);
-  assert.match(tableStickyEdgeClass(true, true), /dt-sticky-edge/);
+  assert.deepEqual(tableStickyEdgeStyle(false, true), {});
+  assert.deepEqual(tableStickyEdgeStyle(true, false), {});
+  assert.deepEqual(tableStickyEdgeStyle(true, true), { boxShadow: TABLE_STICKY_EDGE_SHADOW });
+  assert.match(TABLE_STICKY_EDGE_SHADOW, /^inset -1px 0 0 rgb\(var\(--m-border\)\)$/);
   assert.equal(tableStickyFillClass(false, true, false), "");
   assert.equal(tableStickyFillClass(true, false, false), "");
   assert.equal(tableStickyFillClass(true, true, true), "");
   assert.equal(tableStickyFillClass(true, true, false), "dt-sticky-fill");
   const css = read("app/globals.css");
-  assert.match(css, /td\.dt-sticky-edge[\s\S]*border-right-width: 1px/);
-  assert.match(css, /td\.dt-sticky-edge[\s\S]*box-shadow: 1px 0 0 rgb\(var\(--m-border\)\)/);
+  assert.equal(css.indexOf("dt-sticky-edge"), -1);
   assert.match(css, /html\[data-theme="light"\][\s\S]*td\.dt-sticky-fill[\s\S]*--table-stripe/);
-  assert.match(css, /tr:hover td\.dt-sticky-fill/);
+  assert.match(css, /tr:nth-child\(even\):hover td\.dt-sticky-fill/);
+  assert.match(css, /color-mix\(in srgb, rgb\(var\(--m-accent\)\) 6%, rgb\(var\(--m-card\)\)\)/);
+  assert.doesNotMatch(css, /even\):hover td\.dt-sticky-fill[\s\S]{0,80}--table-stripe/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*dt-sticky-fill/);
 });
 

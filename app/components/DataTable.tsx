@@ -30,7 +30,7 @@ import {
   tableColumnRole,
   tableFixedCellClass,
   tableScrollCellClass,
-  tableStickyEdgeClass,
+  tableStickyEdgeStyle,
   tableStickyFillClass,
   type TableColumnRole,
 } from "../lib/tableLayout";
@@ -287,8 +287,8 @@ export default function DataTable({
     const left = stickyLeft[col.key];
     const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
     const stickyBg = wide ? "bg-[rgb(var(--m-card))] " : "bg-m-card ";
-    const edge = tableStickyEdgeClass(wide, isSticky && col.key === lastSticky);
     const fill = tableStickyFillClass(wide, isSticky, header);
+    const edgeStyle = tableStickyEdgeStyle(wide, isSticky && col.key === lastSticky);
     return {
       className:
         (header ? "sticky top-0 " + stickyBg : isSticky ? "sticky " + stickyBg : "") +
@@ -296,13 +296,13 @@ export default function DataTable({
         z +
         " " +
         columnClass(role, extra, wide) +
-        (edge ? " " + edge : "") +
         (fill ? " " + fill : ""),
       style: wide
         ? {
             minWidth: minWidths[col.key] + "px",
             width: minWidths[col.key] + "px",
             left: isSticky ? (left || 0) + "px" : undefined,
+            boxShadow: edgeStyle.boxShadow,
           }
         : undefined,
     };
@@ -446,7 +446,7 @@ export default function DataTable({
       ) : null}
 
       <div className="overflow-auto table-scroll max-h-[32rem]">
-        <table className={wide ? "w-max min-w-full text-sm whitespace-nowrap" : "w-full table-fixed text-sm"}>
+        <table className={wide ? "w-max min-w-full text-sm whitespace-nowrap table-wide" : "w-full table-fixed text-sm"}>
           <colgroup>
             {visibleCols.map(function (col) {
               return (

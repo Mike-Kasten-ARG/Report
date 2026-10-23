@@ -82,6 +82,8 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:hover/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:nth-child\(even\) td\.dt-sticky-fill/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:hover td\.dt-sticky-fill/);
+  assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:nth-child\(even\):hover td\.dt-sticky-fill/);
+  assert.match(css, /html\[data-theme="light"\] \.app-main table\.table-wide tbody tr:hover/);
   assert.match(css, /html\[data-theme="light"\] \.text-green-200/);
   assert.match(css, /html\[data-theme="light"\] \.bg-green-500\\\/10/);
   assert.match(css, /html\[data-theme="light"\] \.bg-red-500\\\/10/);
