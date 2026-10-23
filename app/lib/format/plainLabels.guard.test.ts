@@ -44,6 +44,11 @@ test("customer UI does not ship raw dotted warehouse labels", function () {
     const rel = relative(ROOT, files[i]).replace(/\\/g, "/");
     const text = readFileSync(files[i], "utf8");
     if (text.indexOf("Sum of QTY") >= 0) hits.push(rel + " → Sum of QTY");
+    if (rel.indexOf("app/operations-dash/") === 0 || rel === "app/components/OpsOverviewCharts.tsx") {
+      if (/title=["'][^"']*YearMonth/.test(text)) hits.push(rel + " → YearMonth title");
+      if (text.indexOf("Total Backorder Qty") >= 0) hits.push(rel + " → Total Backorder Qty");
+      if (text.indexOf("Back Order Rate %") >= 0) hits.push(rel + " → Back Order Rate %");
+    }
     const lines = text.split(/\n/);
     for (let n = 0; n < lines.length; n++) {
       if (RAW_LABEL.test(lines[n])) hits.push(rel + ":" + (n + 1) + " → " + lines[n].trim());
