@@ -47,7 +47,7 @@ export async function GET(request: Request) {
         entityId: kind,
         filenameBase: kind === "bs" ? "balance-sheet" : "profit-and-loss",
         sheetName: built.title,
-        columns: statementExportColumns(),
+        columns: statementExportColumns(built),
         rows: statementExportRows(built),
         note: built.asOf.label + " · " + built.scope.label + " · " + built.recon.label,
       });

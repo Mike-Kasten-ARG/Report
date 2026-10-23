@@ -33,6 +33,17 @@ import {
 } from "./glLib";
 import { periodizeBudgetLines } from "./glBudget/allocate";
 import { GL_INSUFFICIENT_DATA } from "./glCopy";
+import {
+  fiscalSlotKey,
+  last12FiscalSlots,
+  missingPriorBanner,
+  missingPriorFiscalSlots,
+  parsePlColumnLayout,
+  periodInSlots,
+  PL_TRAILING_COLUMNS,
+  type FiscalSlot,
+  type PlColumnLayoutId,
+} from "./glStatementColumns";
 import { defaultStatementScope, type StatementScope } from "./glStatementScope";
 
 export type StatementKind = "pl" | "bs";
@@ -81,6 +92,25 @@ export type StatementMoney = {
   /** YTD vs YTD budget. Null when budget is not in play. */
   vsBudget: number | null;
   vsBudgetPct: number | null;
+  /**
+   * P&L: rolling 12 fiscal periods ending at the as-of period.
+   * Balance-sheet (useBal) rows: the as-of ending balance, not a 12-period sum.
+   * Always computed; shown only on the P&L trailing layout.
+   */
+  last12: number;
+};
+
+export type StatementColumnTie = {
+  netIncome: number;
+  incomeSummary: number;
+  difference: number;
+};
+
+export type StatementColumnTies = {
+  current: StatementColumnTie;
+  ytd: StatementColumnTie;
+  priorYear: StatementColumnTie;
+  last12: StatementColumnTie;
 };
 
 /** Coder 1 FINANCIAL_REPORT_COLUMNS ids plus this lane's budget / vs-budget pair. */
@@ -109,6 +139,29 @@ export const STATEMENT_MONEY_COLUMNS: StatementMoneyColumn[] = [
   { id: "vsBudget", key: "vsBudget", label: "Var $", pdfLabel: "vs Bud", format: "money" },
   { id: "vsBudgetPct", key: "vsBudgetPct", label: "Var %", pdfLabel: "vs Bud%", format: "pct" },
 ];
+
+export {
+  last12FiscalSlots,
+  parsePlColumnLayout,
+  PL_COLUMN_LAYOUT_STANDARD,
+  PL_COLUMN_LAYOUT_TRAILING,
+  PL_TRAILING_COLUMNS,
+  columnFiscalSlots,
+  filterDrillMonths,
+  isPlTrailingLayout,
+} from "./glStatementColumns";
+export type { FiscalSlot, PlColumnLayoutId } from "./glStatementColumns";
+
+/** Default standard columns, or Month / YTD / Prior YTD / Last 12 on P&L trailing. */
+export function statementColumnsFor(built?: {
+  kind?: StatementKind;
+  columnLayout?: PlColumnLayoutId | string | null;
+}): StatementMoneyColumn[] {
+  if (built && built.kind === "pl" && parsePlColumnLayout(built.columnLayout) === "trailing") {
+    return PL_TRAILING_COLUMNS;
+  }
+  return STATEMENT_MONEY_COLUMNS;
+}
 
 /** Focused P&L compare: Actual / Budget / Var$ / Var%. Reuses the #285 keys + fmt layer. */
 export const PL_ACTUAL_BUDGET_COLUMNS: StatementMoneyColumn[] = [
@@ -199,6 +252,17 @@ export type BuiltStatement = {
   reconcilingGroups: string[];
   scope: StatementScope;
   isMaster?: boolean;
+  /** Default "standard" keeps the existing column set. */
+  columnLayout?: PlColumnLayoutId;
+  /**
+   * Leftover Income Summary math when catch-all IS rows are present on the
+   * builder input. The real loader drops those copies (dedupeGlBalanceRows),
+   * so these ties are n/a on the live path — same as recon.
+   */
+  columnTies?: StatementColumnTies;
+  /** Prior-FY slots needed by Prior YTD / Last 12 that have no rows. */
+  missingPriorPeriods?: boolean;
+  missingPriorBanner?: string | null;
 };
 
 function normGroup(code: string) {
@@ -218,6 +282,7 @@ function emptyMoney(): StatementMoney {
     variancePct: null,
     vsBudget: null,
     vsBudgetPct: null,
+    last12: 0,
   };
 }
 
@@ -236,7 +301,8 @@ export function finishMoney(
   current: number,
   ytd: number,
   priorYear: number,
-  budget: number | null = null
+  budget: number | null = null,
+  last12 = 0
 ): StatementMoney {
   const vsPrior = ratioVariance(ytd, priorYear);
   const vsBudget = budget == null ? null : ratioVariance(ytd, budget);
@@ -249,6 +315,7 @@ export function finishMoney(
     variancePct: vsPrior.pct,
     vsBudget: vsBudget ? vsBudget.delta : null,
     vsBudgetPct: vsBudget ? vsBudget.pct : null,
+    last12: last12,
   };
 }
 
@@ -257,7 +324,8 @@ function addMoney(a: StatementMoney, b: StatementMoney, sign: number): Statement
     a.current + b.current * sign,
     a.ytd + b.ytd * sign,
     a.priorYear + b.priorYear * sign,
-    addNullable(a.budget, b.budget, sign)
+    addNullable(a.budget, b.budget, sign),
+    (a.last12 || 0) + (b.last12 || 0) * sign
   );
 }
 
@@ -651,6 +719,7 @@ type StatementAcc = StatementAccountRow & {
   cur: number;
   ytd: number;
   py: number;
+  last12: number;
   budgetCur: number;
   budgetYtd: number | null;
 };
@@ -670,6 +739,7 @@ function emptyAcc(partial: {
     cur: 0,
     ytd: 0,
     py: 0,
+    last12: 0,
     budgetCur: 0,
     budgetYtd: null,
   };
@@ -772,15 +842,19 @@ export function buildStatement(opts: {
   budgetId?: string | null;
   /** Coder 1 reporting catalog — allocation overlays these fiscal keys when present. */
   catalog?: Array<{ fiscalYear: number; fiscalPeriod: number; key: string }>;
+  columnLayout?: PlColumnLayoutId | string | null;
 }): BuiltStatement {
   const kind = opts.kind;
   const layout = opts.layout && opts.layout.lines && opts.layout.lines.length ? opts.layout : defaultLayoutFor(kind);
   const mapping = opts.mapping || emptyMapping();
   const asOf = resolveStatementAsOf(opts.periods, opts.year, opts.month);
   const priorYear = asOf.year - 1;
+  const columnLayout = parsePlColumnLayout(opts.columnLayout);
+  const last12Slots = last12FiscalSlots(asOf.year, asOf.period);
 
   const acc: Record<AccKey, StatementAcc> = {};
   const unmapped: string[] = [];
+  const isEndBal: Record<string, number> = {};
   let leftoverIncomeSummaryYtd = 0;
   let tbPlYtd = 0;
   let tbPlPrior = 0;
@@ -791,8 +865,13 @@ export function buildStatement(opts: {
     const isCurrentYear = y === asOf.year;
     const isPrior = y === priorYear;
     if (!isCurrentYear && !isPrior) continue;
+    const inLast12 = periodInSlots(y, row.period, last12Slots);
 
     const catchAll = isGlCatchAllGroup(row.groupCode);
+    if (catchAll && (isCurrentYear || isPrior)) {
+      const slotKey = fiscalSlotKey(y, row.period);
+      isEndBal[slotKey] = (isEndBal[slotKey] || 0) + row.endBal;
+    }
     if (catchAll && isCurrentYear && row.period === asOf.period) {
       leftoverIncomeSummaryYtd += row.endBal;
     }
@@ -837,6 +916,14 @@ export function buildStatement(opts: {
         acc[key].py += value;
       }
     }
+    if (inLast12) {
+      if (useBal) {
+        // Balance-sheet Last 12 is the as-of ending balance, not a rolling sum.
+        if (isCurrentYear && row.period === asOf.period) acc[key].last12 += value;
+      } else {
+        acc[key].last12 += value;
+      }
+    }
   }
 
   const periodized = periodizeBudgetLines(opts.budgetLines || [], asOf.year, opts.catalog);
@@ -848,7 +935,7 @@ export function buildStatement(opts: {
   const keys = Object.keys(acc);
   for (let i = 0; i < keys.length; i++) {
     const row = acc[keys[i]];
-    row.money = finishMoney(row.cur, row.ytd, row.py, row.budgetYtd);
+    row.money = finishMoney(row.cur, row.ytd, row.py, row.budgetYtd, row.last12);
     accounts.push({
       glNum: row.glNum,
       glDesc: row.glDesc,
@@ -867,11 +954,17 @@ export function buildStatement(opts: {
     const def = layout.lines[i];
     let money = emptyMoney();
     if (def.id === "current-year-ni") {
-      money = finishMoney(tbPlYtd, tbPlYtd, tbPlPrior, null);
+      money = finishMoney(tbPlYtd, tbPlYtd, tbPlPrior, null, tbPlYtd);
     } else if (def.kind === "line") {
       money = byLine[def.id] || emptyMoney();
       if (def.sign === -1) {
-        money = finishMoney(-money.current, -money.ytd, -money.priorYear, money.budget == null ? null : -money.budget);
+        money = finishMoney(
+          -money.current,
+          -money.ytd,
+          -money.priorYear,
+          money.budget == null ? null : -money.budget,
+          -money.last12
+        );
       }
     } else if (def.kind === "subtotal" || def.kind === "total") {
       const ids = def.sumIds || [];
@@ -901,10 +994,31 @@ export function buildStatement(opts: {
     });
   }
 
+  const isEnd = function (year: number, period: number) {
+    return isEndBal[fiscalSlotKey(year, period)] || 0;
+  };
+  const leftoverIncomeSummaryPriorYtd = isEnd(priorYear, asOf.period);
+  const leftoverIncomeSummaryMonth =
+    asOf.period <= 1 ? leftoverIncomeSummaryYtd : leftoverIncomeSummaryYtd - isEnd(asOf.year, asOf.period - 1);
+  const leftoverIncomeSummaryLast12 = leftoverIncomeSummaryYtd + isEnd(priorYear, 12) - leftoverIncomeSummaryPriorYtd;
   const recon =
     kind === "bs"
       ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
       : plRecon(computed["net-income"], leftoverIncomeSummaryYtd);
+  const columnTies = kind === "pl" ? plColumnTies(computed["net-income"], leftoverIncomeSummaryMonth, leftoverIncomeSummaryYtd, leftoverIncomeSummaryPriorYtd, leftoverIncomeSummaryLast12) : undefined;
+  const presentSlots: FiscalSlot[] = [];
+  const seenSlot: Record<string, boolean> = {};
+  for (let i = 0; i < opts.periods.length; i++) {
+    const row = opts.periods[i];
+    const y = periodYear(row);
+    if (!y) continue;
+    const key = fiscalSlotKey(y, row.period);
+    if (seenSlot[key]) continue;
+    seenSlot[key] = true;
+    presentSlots.push({ year: y, period: row.period });
+  }
+  const missingPrior = missingPriorFiscalSlots(presentSlots, { year: asOf.year, period: asOf.period });
+  const priorBanner = missingPriorBanner(missingPrior);
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
   if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && leftoverIncomeSummaryYtd) {
@@ -941,6 +1055,7 @@ export function buildStatement(opts: {
         budgetId: opts.budgetId,
         catalog: opts.catalog,
         scope: opts.scope,
+        columnLayout: columnLayout,
       });
     }
   }
@@ -959,6 +1074,10 @@ export function buildStatement(opts: {
     unmappedGroups: unmapped.sort(),
     reconcilingGroups: reconcilingGroups.sort(),
     scope: opts.scope || defaultStatementScope(),
+    columnLayout: columnLayout,
+    columnTies: columnTies,
+    missingPriorPeriods: missingPrior.length > 0,
+    missingPriorBanner: priorBanner,
   };
 }
 
@@ -1006,6 +1125,30 @@ function bsRecon(
   };
 }
 
+function columnTie(netIncome: number, incomeSummary: number): StatementColumnTie {
+  return {
+    netIncome: netIncome,
+    incomeSummary: incomeSummary,
+    difference: centsMoney(netIncome - incomeSummary),
+  };
+}
+
+function plColumnTies(
+  net: StatementMoney | undefined,
+  incomeSummaryMonth: number,
+  incomeSummaryYtd: number,
+  incomeSummaryPriorYtd: number,
+  incomeSummaryLast12: number
+): StatementColumnTies {
+  const money = net || emptyMoney();
+  return {
+    current: columnTie(money.current, incomeSummaryMonth),
+    ytd: columnTie(money.ytd, incomeSummaryYtd),
+    priorYear: columnTie(money.priorYear, incomeSummaryPriorYtd),
+    last12: columnTie(money.last12, incomeSummaryLast12),
+  };
+}
+
 function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): StatementRecon {
   const ni = net ? net.ytd : 0;
   if (!incomeSummaryYtd) {
@@ -1036,6 +1179,7 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
 }
 
 export function statementExportRows(built: BuiltStatement) {
+  const moneyCols = statementColumnsFor(built);
   const rows: Array<Record<string, unknown>> = [];
   for (let i = 0; i < built.lines.length; i++) {
     const line = built.lines[i];
@@ -1045,8 +1189,8 @@ export function statementExportRows(built: BuiltStatement) {
       line: pad + line.label,
       kind: line.kind,
     };
-    for (let c = 0; c < STATEMENT_MONEY_COLUMNS.length; c++) {
-      const col = STATEMENT_MONEY_COLUMNS[c];
+    for (let c = 0; c < moneyCols.length; c++) {
+      const col = moneyCols[c];
       row[col.key] = line.kind === "header" ? "" : statementColumnValue(line.money, col.key);
     }
     rows.push(row);
@@ -1054,13 +1198,14 @@ export function statementExportRows(built: BuiltStatement) {
   return rows;
 }
 
-export function statementExportColumns() {
+export function statementExportColumns(built?: BuiltStatement) {
+  const moneyCols = statementColumnsFor(built);
   const cols: Array<{ key: string; label: string; format?: string }> = [
     { key: "line", label: "Line" },
     { key: "kind", label: "Kind" },
   ];
-  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
-    const col = STATEMENT_MONEY_COLUMNS[i];
+  for (let i = 0; i < moneyCols.length; i++) {
+    const col = moneyCols[i];
     cols.push({
       key: col.key,
       label: col.label,
