@@ -12,6 +12,10 @@ const ISO_UTC_MIDNIGHT =
 const ZONELESS_DATE_TIME = /^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
 const ZONELESS_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})[T\s]00:00:00(?:\.\d+)?$/;
 
+function pad2(n: number) {
+  return n < 10 ? "0" + n : String(n);
+}
+
 function isUtcMidnightInstant(value: Date): boolean {
   return (
     value.getUTCHours() === 0 &&
@@ -21,12 +25,71 @@ function isUtcMidnightInstant(value: Date): boolean {
   );
 }
 
-/** Exact UTC midnight (string or Date) or a plain YYYY-MM-DD calendar day. */
+/** node-postgres DATE when the host TZ is America/New_York (or any local zone). */
+function isLocalMidnightInstant(value: Date): boolean {
+  return (
+    value.getHours() === 0 &&
+    value.getMinutes() === 0 &&
+    value.getSeconds() === 0 &&
+    value.getMilliseconds() === 0
+  );
+}
+
+function zoneParts(value: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(value);
+  const map: Record<string, string> = {};
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].type !== "literal") map[parts[i].type] = parts[i].value;
+  }
+  const hour = Number(map.hour);
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    hour: hour === 24 ? 0 : hour,
+    minute: Number(map.minute),
+    second: Number(map.second),
+  };
+}
+
+/** Exact midnight on the America/New_York wall clock (04:00Z EDT / 05:00Z EST). */
+function isEtMidnightInstant(value: Date): boolean {
+  if (value.getUTCMilliseconds() !== 0) return false;
+  const clock = zoneParts(value, DISPLAY_TZ);
+  return clock.hour === 0 && clock.minute === 0 && clock.second === 0;
+}
+
+function isMidnightCalendarInstant(value: Date): boolean {
+  return isUtcMidnightInstant(value) || isLocalMidnightInstant(value) || isEtMidnightInstant(value);
+}
+
+function calendarYmdFromDate(value: Date): string | null {
+  if (isUtcMidnightInstant(value)) return value.toISOString().slice(0, 10);
+  if (isLocalMidnightInstant(value)) {
+    return value.getFullYear() + "-" + pad2(value.getMonth() + 1) + "-" + pad2(value.getDate());
+  }
+  if (isEtMidnightInstant(value)) {
+    const clock = zoneParts(value, DISPLAY_TZ);
+    return clock.year + "-" + pad2(clock.month) + "-" + pad2(clock.day);
+  }
+  return null;
+}
+
+/** Exact UTC midnight, local midnight, midnight ET, or a plain YYYY-MM-DD calendar day. */
 export function isCalendarDate(value: unknown): boolean {
   if (value == null || value === "") return false;
   if (value instanceof Date) {
     if (isNaN(value.getTime())) return false;
-    return isUtcMidnightInstant(value);
+    return isMidnightCalendarInstant(value);
   }
   const text = String(value).trim();
   if (!text) return false;
@@ -35,9 +98,10 @@ export function isCalendarDate(value: unknown): boolean {
   if (ZONELESS_MIDNIGHT.test(text)) return true;
   if (/\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/i.test(text) && /GMT|UTC/i.test(text)) {
     const dumped = new Date(text);
-    return !isNaN(dumped.getTime()) && isUtcMidnightInstant(dumped);
+    return !isNaN(dumped.getTime()) && isMidnightCalendarInstant(dumped);
   }
-  return false;
+  const instant = toInstant(text);
+  return !!(instant && isMidnightCalendarInstant(instant));
 }
 
 function toInstant(value: unknown): Date | null {
@@ -72,6 +136,13 @@ function normalizeClockLabel(formatted: string): string {
 }
 
 function formatCalendarDate(value: unknown, empty: string): string {
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    const ymd = calendarYmdFromDate(value);
+    if (ymd) {
+      const dateOnly = formatDate(ymd, "");
+      return dateOnly || empty;
+    }
+  }
   const dateOnly = formatDate(value, "");
   return dateOnly || empty;
 }
@@ -86,7 +157,7 @@ export function formatDateTimeET(value: unknown, empty = "—"): string {
   }
   const instant = toInstant(value);
   if (!instant) return formatDate(value, empty);
-  if (isUtcMidnightInstant(instant)) return formatCalendarDate(instant, empty);
+  if (isMidnightCalendarInstant(instant)) return formatCalendarDate(instant, empty);
   const formatted = new Intl.DateTimeFormat(DISPLAY_LOCALE, {
     timeZone: DISPLAY_TZ,
     month: "short",

@@ -51,6 +51,7 @@ test("shared CRM helper uses CRM_DATABASE_URL and rejects DATABASE_URL", functio
 test("shared CRM helper source stays server-only", function () {
   const src = readFileSync(join(here, "db.ts"), "utf8");
   assert.match(src, /CRM_DATABASE_URL/);
+  assert.match(src, /registerPgDateParser/);
   assert.doesNotMatch(src, /process\.env\.NEXT_PUBLIC_CRM_DATABASE_URL/);
   assert.match(src, /Never NEXT_PUBLIC_/);
   assert.equal(CRM_ACCOUNTS_TABLE, "public.nte_customer");

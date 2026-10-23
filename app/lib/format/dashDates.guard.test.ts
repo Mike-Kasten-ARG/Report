@@ -41,6 +41,7 @@ test("open-order drilldown date and Order # cells get a no-wrap min width", func
   assert.match(backorders, /datetimeEtColumnProps\(\)/);
   assert.match(backorders, /orderNumColumnProps\(\)/);
   assert.equal(formatDateTimeET("2026-10-16"), "Oct 16, 2026");
+  assert.equal(formatDateTimeET("2026-10-16T04:00:00.000Z"), "Oct 16, 2026");
   assert.ok(Number(String(DATETIME_ET_MIN_WIDTH).replace(/rem$/, "")) >= 12);
   assert.ok(Number(String(ORDER_NUM_MIN_WIDTH).replace(/rem$/, "")) >= 7);
 });
