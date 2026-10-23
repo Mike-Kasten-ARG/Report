@@ -48,6 +48,10 @@ export function tableColumnMinWidthPx(key: string, label: string): number {
   const k = String(key || "").toLowerCase();
   const text = String(label || "").toLowerCase();
   if (k === "prod") return 128;
+  if (k === "ordernum") return 112;
+  if (k === "status") return 120;
+  if (k === "qtybo" || k === "qtyord" || k === "qtyopen" || /backordered quantity/.test(text)) return 168;
+  if (k === "openmdse" || text === "bo $") return 120;
   if (k === "warehouse" || k === "warehouses") return 112;
   if (k === "unitcost") return 144;
   if (k === "oh" || k === "value") return 136;
@@ -72,6 +76,24 @@ export function tableColumnFitWidthPx(key: string, label: string, values: unknow
   return Math.max(widest, tableColumnMinWidthPx(key, label));
 }
 
+/**
+ * One mechanism: inset box-shadow. Table border-collapse drops border-right
+ * from computed style, and an outset shadow is painted outside the cell (clipped
+ * or covered). Inline inset stays on the element and shows in both themes.
+ */
+export const TABLE_STICKY_EDGE_SHADOW = "inset -1px 0 0 rgb(var(--m-border))";
+
+/** Wide sticky body cells: stay opaque while following row zebra/hover. */
+export const TABLE_STICKY_FILL_CLASS = "dt-sticky-fill";
+
+export function tableStickyEdgeStyle(wide: boolean, isLastSticky: boolean): { boxShadow?: string } {
+  return wide && isLastSticky ? { boxShadow: TABLE_STICKY_EDGE_SHADOW } : {};
+}
+
+export function tableStickyFillClass(wide: boolean, isSticky: boolean, header?: boolean): string {
+  return wide && isSticky && !header ? TABLE_STICKY_FILL_CLASS : "";
+}
+
 export function inventoryStickyKeys(columnKeys: string[]): string[] {
   const keys = columnKeys || [];
   const sticky: string[] = [];
@@ -79,6 +101,23 @@ export function inventoryStickyKeys(columnKeys: string[]): string[] {
   if (keys.indexOf("warehouse") >= 0) sticky.push("warehouse");
   else if (keys.indexOf("warehouses") >= 0) sticky.push("warehouses");
   return sticky;
+}
+
+/** Backorder drill/detail: keep Order # and Product visible while scrolling. */
+export function backorderStickyKeys(columnKeys: string[]): string[] {
+  const keys = columnKeys || [];
+  const sticky: string[] = [];
+  if (keys.indexOf("orderNum") >= 0) sticky.push("orderNum");
+  if (keys.indexOf("prod") >= 0) sticky.push("prod");
+  return sticky;
+}
+
+/** Orders-line backorder grain (`bo=1`), not regular open-order or quote tables. */
+export function isBackorderWideTable(data: { dash?: unknown; bo?: unknown } | null | undefined): boolean {
+  if (!data) return false;
+  if (String(data.dash || "") !== "orders") return false;
+  const bo = String(data.bo == null ? "" : data.bo).toLowerCase().trim();
+  return bo === "1" || bo === "true";
 }
 
 export function stickyColumnOffsets(
