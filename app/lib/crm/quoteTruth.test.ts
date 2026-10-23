@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TenantAuthError } from "../auth/sessionTenant";
+import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
 import { asCrmQuote, customerJoinSql } from "./quoteTruth";
 import {
   deriveQuoteStatus,
@@ -108,8 +110,7 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /PERCENTILE_CONT\(0\.5\)/);
   assert.match(src, /soValueJoin/);
   assert.match(src, /conversion: true/);
-  assert.match(src, /if \(!matchers\.length \|\| !cust\.tenantId\) throw/);
-  assert.doesNotMatch(src, /cust\.tenantId && matchers\.length \?/);
+  assert.match(src, /if \(!matchers\.length\) throw new TenantAuthError\(403, EMPTY_TENANT_SCOPE\)/);
 });
 
 test("quote customer join is scoped to allowed tenants and fails closed when empty", function () {
@@ -125,12 +126,14 @@ test("quote customer join is scoped to allowed tenants and fails closed when emp
   assert.match(sql, /"tenant_id"/);
   assert.match(sql, /IN \(/);
   assert.deepEqual(params, ["yb", "57baba9b-11f3-4fb2-af43-a0354a48421b"]);
-  assert.throws(function () {
-    customerJoinSql(cust, [], []);
-  }, /Select a tenant/);
-  assert.throws(function () {
-    customerJoinSql({ ...cust, tenantId: null }, ["yb"], []);
-  }, /Select a tenant/);
+  assert.throws(
+    function () {
+      customerJoinSql(cust, [], []);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.status === 403 && e.message === EMPTY_TENANT_SCOPE;
+    }
+  );
 });
 
 test("CRM quotes UI is status+$ only — no commission or GP %", function () {

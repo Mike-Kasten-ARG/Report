@@ -576,6 +576,7 @@ export function whyDownLoadInputFromContext(
     customer?: string | null;
     whyDownContext?: WhyDownContext | null;
     salesmanScope?: SalesmanScope | null;
+    tenantScope?: { tenantTags?: string[] | null } | null;
   },
   scope?: SalesmanScope | null
 ) {
@@ -594,6 +595,7 @@ export function whyDownLoadInputFromContext(
   );
   return {
     companyTag: companyTag,
+    tenantScope: ctx.tenantScope || null,
     year: Number.isInteger(yearN) ? yearN : null,
     month: Number.isInteger(monthN) ? monthN : null,
     compare: extra ? extra.compare : ("mom" as VarianceCompare),

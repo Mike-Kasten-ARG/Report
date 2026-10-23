@@ -32,6 +32,7 @@ export type LoadCrmAccountPrepOpts = {
   request: Request;
   tenantId: string;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   accountId: string;
   scope?: CrmBookScope | null;
 };
@@ -116,6 +117,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
       const payload = await loadCustomerVariance({
         request: opts.request,
         companyTag: opts.companyTag,
+        tenantScope: opts.tenantScope || null,
         customer: inform,
       });
       if (payload && Array.isArray(payload.products) && payload.products.length) {

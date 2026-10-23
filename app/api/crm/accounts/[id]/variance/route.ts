@@ -48,6 +48,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     const data = await loadCustomerVariance({
       request: request,
       companyTag: companyTag,
+      tenantScope: companyTag ? { tenantTags: [companyTag] } : null,
       customer: customer,
     });
     if (account.name && !data.customerName) {

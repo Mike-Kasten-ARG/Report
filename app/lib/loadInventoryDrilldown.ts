@@ -8,6 +8,7 @@ import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
 import { inventoryCostBasisNote, loadInventoryUomMap, uomForProduct, type InventoryUom } from "./inventoryUom";
+import { formatAsOf } from "./format/display";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -377,7 +378,7 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
   if (belowCoverFlag) filters.push("Below " + COVER_WEEKS + " weeks of cover");
   if (bundle.asOf) {
     const stamp = String(bundle.asOf);
-    filters.push("As of " + (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(stamp) ? stamp.slice(0, 10) : stamp));
+    filters.push(formatAsOf(stamp, stamp));
   }
 
   const subtitle = filters.length ? filters.join(" · ") : "All inventory";

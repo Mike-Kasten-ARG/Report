@@ -11,6 +11,7 @@ import {
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 import {
   crmApiAuthErrorMessage,
+  crmCompanyTagForOverride,
   crmExplicitTenantMatchesSession,
   crmMasterMembershipTenantId,
   crmRequestTenantSelector,
@@ -353,7 +354,9 @@ test("master ?tenant= is validated against JWT memberships, not only the session
   assert.equal(crmMasterMembershipTenantId({ raw: "not-a-tenant", allowedTenantIds: [BF_ID] }), null);
   const auth = read("app/lib/crm/accountsAuth.ts");
   assert.match(auth, /crmMasterMembershipTenantId/);
+  assert.match(auth, /crmCompanyTagForOverride/);
   assert.match(auth, /allowedTenantIds/);
+  assert.doesNotMatch(auth, /companyTag = ""/);
 });
 
 test("requireCrmAccountsApi combined non-master is 400 with zero tenant SQL", async function () {
@@ -391,6 +394,44 @@ test("requireCrmAccountsApi combined non-master is 400 with zero tenant SQL", as
   const combinedIdx = fn.indexOf("shouldBlockLegacyCombined");
   const sessionIdx = fn.indexOf("getSessionTenant");
   assert.ok(combinedIdx >= 0 && sessionIdx >= 0 && combinedIdx < sessionIdx);
+});
+
+test("master ?tenant= override resolves the live company tag or fail-closes", async function () {
+  setFindActiveTenantForTests(async function (id) {
+    if (id !== BF_ID) return null;
+    return { id: BF_ID, name: "BF", slug: "bf", company_tag: "bf", active: true };
+  });
+  assert.equal(await crmCompanyTagForOverride(""), null);
+  assert.equal(await crmCompanyTagForOverride(BF_ID), "bf");
+  assert.equal(await crmCompanyTagForOverride(CRM_YB_TENANT_ID), null);
+
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "u-master",
+        username: "pat",
+        isMaster: true,
+        tenantId: BF_ID,
+        tenantCompanyTag: "bf",
+        tenantName: "BF",
+        allowedTenantIds: [BF_ID, CRM_YB_TENANT_ID],
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  setFindActiveTenantForTests(async function (id) {
+    if (id !== BF_ID) return null;
+    return { id: BF_ID, name: "BF", slug: "bf", company_tag: "bf", active: true };
+  });
+  const missingLive = await requireCrmAccountsApi(
+    new Request("http://local.test/api/crm/quotes?tenant=" + CRM_YB_TENANT_ID)
+  );
+  assert.equal(missingLive.ok, false);
+  if (!missingLive.ok) {
+    assert.equal(missingLive.response.status, 403);
+    const body = await missingLive.response.json();
+    assert.equal(body.error, "Select a tenant");
+  }
 });
 
 test("follow-up audit and book tag helpers only map the locked YB tenant", function () {

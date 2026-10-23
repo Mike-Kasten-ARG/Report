@@ -1,5 +1,6 @@
 import { getSql } from "./db";
 import { formatWithUnit } from "./format/display";
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 export type InventoryUom = {
   stockUom: string;
@@ -105,9 +106,13 @@ export function inventoryCostBasisNote(pricingUom: unknown, stockUom: unknown): 
   return "cost per " + price;
 }
 
-export async function loadInventoryUomMap(companyTag?: string | null): Promise<Record<string, InventoryUom>> {
+export async function loadInventoryUomMap(
+  companyTag?: string | null,
+  scopeOpts?: { companyTag?: string | null; tenantTags?: string[] | null; tenantScope?: { tenantTags?: string[] | null } | null } | null
+): Promise<Record<string, InventoryUom>> {
   try {
     const sql = getSql();
+    const tenantTags = resolveScopedTenantTags(Object.assign({ companyTag: companyTag }, scopeOpts || {}));
     const tag = companyTag == null ? null : String(companyTag);
     const [quoteRows, soRows] = await Promise.all([
       sql`
@@ -116,7 +121,7 @@ export async function loadInventoryUomMap(companyTag?: string | null): Promise<R
           NULLIF(TRIM(d.uom), '') as stock_uom,
           NULLIF(TRIM(d.price_per_uom), '') as pricing_uom
         FROM public.nte_quotes_d d
-        WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND NULLIF(TRIM(d.prod), '') IS NOT NULL
         ORDER BY TRIM(d.tenant_id::text), TRIM(d.prod), d.loaded_at DESC NULLS LAST
       `,
@@ -126,7 +131,7 @@ export async function loadInventoryUomMap(companyTag?: string | null): Promise<R
           NULLIF(TRIM(d."UOM"), '') as stock_uom,
           NULLIF(TRIM(d."PRICE.PER.UOM"), '') as pricing_uom
         FROM public.nte_so_d d
-        WHERE (${tag}::text IS NULL OR TRIM(d.tenant_id::text) = ${tag})
+        WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND NULLIF(TRIM(d."PROD"), '') IS NOT NULL
         ORDER BY TRIM(d.tenant_id::text), TRIM(d."PROD"), d.loaded_at DESC NULLS LAST
       `,

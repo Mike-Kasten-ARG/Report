@@ -20,6 +20,7 @@ import KPICard from "../../components/KPICard";
 import { UiError } from "../../components/UiStates";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { formatLevelPct } from "../../lib/formatSigned";
+import { formatDate } from "../../lib/format/display";
 import { fmtAcct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
@@ -146,7 +147,7 @@ export default function GlOverviewPage() {
         </div>
       </div>
       <p className="text-lg text-m-text-muted mb-2">
-        {query.groupLabel} · as of {kpis.asOf || "—"} (actuals)
+        {query.groupLabel} · as of {formatDate(kpis.asOf) || "—"} (actuals)
       </p>
       {futureNote ? (
         <p className="text-xs text-m-text-muted mb-6">{futureNote}</p>

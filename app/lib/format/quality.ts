@@ -7,7 +7,6 @@
  * fictional labels. Warehouse NTE_* columns are not altered.
  */
 
-import { ACRONYM_LOOKUP } from "./acronyms";
 import { DISPLAY_LOCALE } from "./display";
 
 export const QUALITY_EMPTY = "—";
@@ -59,26 +58,19 @@ const SMALL_WORDS: Record<string, true> = {
   by: true,
 };
 
-const COMPANY_NAME_SKIP: Record<string, true> = { id: true, so: true, oh: true };
-
-const COMPANY_ACRONYMS: Record<string, true> = Object.assign(
-  {
-    inc: true,
-    co: true,
-    uk: true,
-    ny: true,
-    nj: true,
-    pa: true,
-    ct: true,
-    ma: true,
-    dc: true,
-  },
-  ACRONYM_LOOKUP
-);
-const COMPANY_SKIP_KEYS = Object.keys(COMPANY_NAME_SKIP);
-for (let i = 0; i < COMPANY_SKIP_KEYS.length; i++) {
-  delete COMPANY_ACRONYMS[COMPANY_SKIP_KEYS[i]];
-}
+/** Legal / geo tokens only. Ltd, Inc, and Co title-case. LLC stays uppercase. */
+const COMPANY_ACRONYMS: Record<string, true> = {
+  llc: true,
+  usa: true,
+  us: true,
+  uk: true,
+  ny: true,
+  nj: true,
+  pa: true,
+  ct: true,
+  ma: true,
+  dc: true,
+};
 
 const STATUS_MAP: Record<string, string> = {
   a: "Active",

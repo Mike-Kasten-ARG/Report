@@ -7,7 +7,7 @@ import {
 } from "../auth/sessionTenant";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
-import { todayStamp } from "./format";
+import { todayLabel, todayStamp } from "./format";
 import { emptyReportFilters, renderLiveReport } from "./render";
 import {
   getReportSchedule,
@@ -157,8 +157,9 @@ export async function sendSavedReportMail(opts: {
     internal: true,
     salesmanActor: salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   });
-  const asOf = todayStamp();
-  const stamp = safeName(opts.name) + "-" + asOf;
+  const asOfIso = todayStamp();
+  const asOf = todayLabel();
+  const stamp = safeName(opts.name) + "-" + asOfIso;
   const composed = composeMail({
     name: opts.name,
     reportId: opts.reportId,

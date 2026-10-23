@@ -17,6 +17,7 @@ import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 import {
   SCORECARD_PEER_CACHE_TTL_MS,
   SCORECARD_PEER_REVALIDATE_SECONDS,
@@ -89,6 +90,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request, undefined, scoped.salesmanScope);
@@ -213,7 +215,7 @@ export async function GET(request: Request) {
               COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
             FROM public.nte_invoice_h h
             WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
               AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
               AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -260,9 +262,9 @@ export async function GET(request: Request) {
           FROM public.nte_accounting_invoice_paid p
           LEFT JOIN public.nte_invoice_h h
             ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(p.tenant_id::text) = ${companyTag})
+        AND TRIM(p.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(p.paid_date), '') IS NULL THEN NULL
@@ -299,10 +301,10 @@ export async function GET(request: Request) {
           LEFT JOIN (
             SELECT DISTINCT NULLIF(TRIM(quote_num), '') as quote_num
             FROM public.nte_quotes_converted
-            WHERE (${companyTag}::text IS NULL OR TRIM(tenant_id::text) = ${companyTag})
+            WHERE TRIM(tenant_id::text) = ANY(${tenantTags}::text[])
           ) c ON c.quote_num = NULLIF(TRIM(h.order_num), '')
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
             CASE
               WHEN NULLIF(TRIM(h.quote_date), '') IS NULL THEN NULL

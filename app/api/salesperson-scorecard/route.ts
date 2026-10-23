@@ -14,6 +14,7 @@ import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import { gpPctFromSums } from "../../lib/askToolShape";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request, undefined, scoped.salesmanScope);
@@ -184,7 +186,7 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) as gp
           FROM public.nte_invoice_h h
           WHERE 1=1
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})

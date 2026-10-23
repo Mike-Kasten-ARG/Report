@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asOfLabel, formatScorecardMetric, formatScoreCompareCaption, formatValue, isPctDeltaField, scoreMetricLabel, todayStamp } from "./format";
+import { asOfLabel, formatScorecardMetric, formatScoreCompareCaption, formatValue, isPctDeltaField, scoreMetricLabel, todayLabel, todayStamp } from "./format";
 
 test("level percents omit the plus; signed YoY deltas keep it", function () {
   assert.equal(formatValue(0.562, "pct"), "56.2%");
@@ -44,7 +44,7 @@ test("score details use business labels", function () {
 
 test("report text values format ISO timestamps in ET", function () {
   assert.equal(formatValue("2026-10-21T19:42:00Z"), "Oct 21, 2026 3:42 PM ET");
-  assert.equal(formatValue("2026-10-23T00:00:00.000Z"), "Oct 23, 2026");
+  assert.equal(formatValue("2026-10-23T00:00:00.000Z"), "Oct 22, 2026 8:00 PM ET");
   assert.equal(formatValue("2026-10-23"), "Oct 23, 2026");
   assert.equal(formatValue("Acme"), "Acme");
 });
@@ -52,6 +52,7 @@ test("report text values format ISO timestamps in ET", function () {
 test("report stamps use the New York calendar day", function () {
   const lateUtc = new Date("2026-10-22T01:30:00Z");
   assert.equal(todayStamp(lateUtc), "2026-10-21");
+  assert.equal(todayLabel(lateUtc), "Oct 21, 2026");
   assert.equal(asOfLabel({ year: "all", month: "all" }, lateUtc), "Oct 2026");
   assert.equal(asOfLabel({ year: "2025", month: "3" }, lateUtc), "Mar 2025");
 });

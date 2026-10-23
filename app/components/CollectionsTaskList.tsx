@@ -9,6 +9,7 @@ import Customer360Link from "./Customer360Link";
 import KPICard from "./KPICard";
 import { FilterSelect, compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty } from "./UiStates";
+import { formatDate } from "../lib/format/display";
 import {
   localIsoDate,
   normalizeFollowUpAt,
@@ -50,8 +51,7 @@ type TaskListResponse = {
 };
 
 function fmtDate(value: string | null) {
-  if (!value) return "—";
-  return String(value).slice(0, 10);
+  return formatDate(value);
 }
 
 function PriorityBadge({ priority }: { priority: CollectionTask["priority"] }) {

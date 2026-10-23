@@ -28,6 +28,7 @@ type UserRow = {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email?: string | null;
   seededMaster?: boolean;
   memberships: Membership[];
   roleLabels: string[];
@@ -153,7 +154,7 @@ export default function UserMasterList() {
               onChange={function (e) {
                 setQ(e.target.value);
               }}
-              placeholder="Username, tenant, role"
+              placeholder="Username, email, tenant, role"
               className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-white focus:outline-none focus:border-m-accent"
             />
           </div>
@@ -267,6 +268,7 @@ export default function UserMasterList() {
             <thead>
               <tr className="text-left text-xs uppercase tracking-wide text-m-text-muted border-b border-m-border">
                 <th className="px-4 py-3 font-medium">User</th>
+                <th className="px-4 py-3 font-medium">Email</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Tenants</th>
                 <th className="px-4 py-3 font-medium">Roles</th>
@@ -290,6 +292,7 @@ export default function UserMasterList() {
                         <span className="ml-2 text-[11px] uppercase tracking-wide text-m-accent">master</span>
                       ) : null}
                     </td>
+                    <td className="px-4 py-3 text-m-text-muted">{u.email || "—"}</td>
                     <td className="px-4 py-3 text-m-text-muted">{u.active ? "Active" : "Inactive"}</td>
                     <td className="px-4 py-3 text-m-text-muted">
                       {tenantNames || (u.isMaster ? "All tenants" : "None")}

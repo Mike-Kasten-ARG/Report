@@ -133,6 +133,16 @@ export function crmExplicitTenantMatchesSession(opts: {
 }
 
 /** Master ?tenant= may name any JWT membership, not only the active JWT tenant. */
+export async function crmCompanyTagForOverride(tenantId: string): Promise<string | null> {
+  const id = String(tenantId || "").trim();
+  if (!id) return null;
+  const { lookupActiveSessionTenant } = await import("../auth/activeSessionTenant");
+  const live = await lookupActiveSessionTenant(id);
+  const tag = String((live && live.company_tag) || "").trim();
+  if (!live || !tag) return null;
+  return tag;
+}
+
 export function crmMasterMembershipTenantId(opts: {
   raw: string;
   allowedTenantIds?: unknown;
@@ -254,8 +264,12 @@ export async function requireCrmAccountsApi(request?: Request): Promise<
     if (!membershipId) {
       return { ok: false, response: NextResponse.json({ error: TENANT_NOT_IN_MEMBERSHIPS }, { status: 403 }) };
     }
+    const overrideTag = await crmCompanyTagForOverride(membershipId);
+    if (!overrideTag) {
+      return { ok: false, response: denyCrmTenantResponse() };
+    }
     tenantId = membershipId;
-    companyTag = "";
+    companyTag = overrideTag;
   }
   const scope = await resolveSessionCrmScope({
     isMaster: gated.isMaster,

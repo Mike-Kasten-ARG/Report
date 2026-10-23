@@ -158,6 +158,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });
@@ -213,6 +214,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });

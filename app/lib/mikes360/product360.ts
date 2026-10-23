@@ -30,7 +30,7 @@ import { resolveDemoSkuFilter } from "../demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "../demo/session";
 import { parseProductToken, product360SkuHrefsAllowed, resolveProductCompanyTag } from "../productFilter";
 import { PICK_ONE_TENANT } from "../tenantScopeConstants";
-import { requireScopeForRequest } from "../tenantScopeQuery";
+import { requireScopeForRequest } from "../tenantScopeRequest";
 import type { TenantScope } from "../tenant-scope";
 import {
   resolveProduct360TenantQuery,

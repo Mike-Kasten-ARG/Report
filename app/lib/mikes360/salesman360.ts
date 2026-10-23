@@ -39,6 +39,7 @@ import {
   type Salesman360Source,
 } from "./salesmanBrief";
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Salesman360LoadOpts = Mikes360Filters & {
   request: Request;
@@ -46,6 +47,7 @@ export type Salesman360LoadOpts = Mikes360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   scope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 /** Header merchandise in the calendar YTD window, same grain as the salesman YTD KPI. */
@@ -55,6 +57,7 @@ async function loadSalesmanYtdCustomers(opts: {
   salesman: string;
   branch: string;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 }) {
   const sql = getSql();
   const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
@@ -63,6 +66,7 @@ async function loadSalesmanYtdCustomers(opts: {
   const branchRaw = String(opts.branch || parsed.branch || "").trim();
   const branch = !branchRaw || branchRaw.toLowerCase() === "all" ? "" : branchRaw;
   const companyTag = opts.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
   const ytdStart = ytd.ytdStart;
   const ytdEnd = ytd.ytdEnd;
   const lytdStart = ytd.lytdStart;
@@ -76,7 +80,7 @@ async function loadSalesmanYtdCustomers(opts: {
       COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
       AND LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)
@@ -143,6 +147,7 @@ function emptySalesman360None() {
 }
 
 export async function loadSalesman360(opts: Salesman360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const selection = resolveSalesman360Selection(opts.salesman, opts.scope);
   if (selection.kind === "none") {
     return emptySalesman360None();
@@ -170,8 +175,28 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   };
 
   if (!filters.salesman) {
-    const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
-    const salesmen = Array.isArray(filterList.data && filterList.data.salesmen) ? filterList.data.salesmen : [];
+    const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
+    const sql = getSql();
+    let salesmen: { salesman: string; name: string }[] = [];
+    try {
+      const rows = await sql`
+        SELECT
+          COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+          MAX(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) as name
+        FROM public.nte_invoice_h h
+        WHERE TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
+        GROUP BY 1
+        ORDER BY 1
+        LIMIT 2000
+      `;
+      for (let i = 0; i < rows.length; i++) {
+        const code = text(rows[i].salesman);
+        if (code) salesmen.push({ salesman: code, name: text(rows[i].name) || code });
+      }
+    } catch {
+      salesmen = [];
+    }
     return {
       salesmen: salesmen,
       selectedSalesman: "",
@@ -189,8 +214,8 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: filterList.ok ? [] : [filterList.error],
-      error: filterList.ok ? undefined : filterList.error,
+      errors: [],
+      error: undefined,
     };
   }
 
@@ -223,6 +248,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
         salesman: filters.salesman,
         branch: filters.branch || "",
         salesmanScope: opts.scope,
+        tenantScope: opts.tenantScope,
       })
         .then(function (customers) {
           return { ok: true as const, error: "", data: { vsLabel: "YTD", customers: customers } };

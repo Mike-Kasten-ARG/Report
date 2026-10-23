@@ -102,7 +102,22 @@ export function applyPurchasingOrderedScope(rows, scope) {
     }
     if (buyer && text(row.buyer).toLowerCase() !== buyer) continue;
     if (warehouse && text(row.whse || row.warehouse, "Unknown").toLowerCase() !== warehouse) continue;
-    if (companyTag && String(row.companyTag || row.tenant_id || "").trim() !== String(companyTag).trim()) continue;
+    const tags = scope && Array.isArray(scope.tenantTags) && scope.tenantTags.length
+      ? scope.tenantTags
+      : companyTag
+        ? [companyTag]
+        : [];
+    if (tags.length) {
+      const rowTag = String(row.companyTag || row.tenant_id || "").trim().toLowerCase();
+      let allowed = false;
+      for (let t = 0; t < tags.length; t++) {
+        if (String(tags[t] || "").trim().toLowerCase() === rowTag) {
+          allowed = true;
+          break;
+        }
+      }
+      if (!allowed) continue;
+    }
     out.push(row);
   }
   return out;

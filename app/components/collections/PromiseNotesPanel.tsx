@@ -5,6 +5,7 @@ import CollectionsCreateTaskForm from "../CollectionsCreateTaskForm";
 import { noteTypeLabel, parseNoteType, type CollectionNoteType } from "../../lib/collections/noteModel";
 import { promiseStatusLabel } from "../../lib/collections/ptpWorkflow";
 import type { CollectionException, CollectionNote, CollectionPromise } from "../../lib/collections/types";
+import { formatDateTimeET } from "../../lib/format/datetime";
 import { formatMoneyExact } from "../../lib/format/display";
 import ExceptionsPanel from "./ExceptionsPanel";
 
@@ -36,16 +37,12 @@ function compactMoney(n: number) {
 }
 
 function fmtStamp(value: string) {
-  const raw = String(value || "");
-  if (!raw) return "—";
-  const date = raw.slice(0, 10);
-  const time = raw.length >= 16 ? raw.slice(11, 16) : "";
-  return time ? date + " " + time : date;
+  return formatDateTimeET(value);
 }
 
 function promiseLinkLabel(row: CollectionPromise) {
   const due = row.promisedAt || row.followUpAt;
-  return compactMoney(row.remainingAmount != null ? row.remainingAmount : row.amount) + " promised " + due + (row.broken ? " · broken" : "");
+  return compactMoney(row.remainingAmount != null ? row.remainingAmount : row.amount) + " promised " + formatDateTimeET(due) + (row.broken ? " · broken" : "");
 }
 
 function notePromiseLabel(note: CollectionNote, promises: CollectionPromise[]) {

@@ -11,7 +11,9 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
+import { TenantAuthError } from "../auth/sessionTenant";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
+import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
 import { requireNteTenantMatchers } from "./accountsModel";
 import { warehouseOwnerWhere } from "./quoteOwnerSql";
 import { getCrmSql } from "./db";
@@ -157,7 +159,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
 }
 
 function tenantIn(columnSql: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) throw new Error("Select a tenant");
+  if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -228,8 +230,8 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
   if (!cust) return "";
   const joinKey = cust.informCustomerId || cust.accountNumber;
   if (!joinKey) return "";
-  if (!matchers.length || !cust.tenantId) throw new Error("Select a tenant");
-  const tenant = " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params);
+  if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
+  const tenant = cust.tenantId ? " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
   // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
   // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
   return (

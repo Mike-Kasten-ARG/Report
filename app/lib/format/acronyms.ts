@@ -1,7 +1,7 @@
 /**
- * Shared known-acronym list for every title-caser.
- * Field labels, company names, and report KPIs must keep these uppercase
- * (YTD GP, AR) instead of turning them into "Ytd Gp" / "Ar".
+ * Shared known-acronym list for field labels and report KPIs.
+ * Company names use a short legal/geo list in quality.ts so BI, GL, ET,
+ * AP, AR, and BO are not uppercased inside names.
  */
 
 export const KNOWN_ACRONYMS = [

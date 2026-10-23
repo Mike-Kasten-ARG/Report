@@ -46,6 +46,8 @@ import { presentCustomerScorecard, presentCustomerSales } from "./scorecardLoadS
 import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } from "../quoteDashboardStatus";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { getSql } from "../db";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -56,6 +58,7 @@ export type Customer360LoadOpts = Customer360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 async function polishBrief(request: Request, snap: Customer360Snap, brief: Customer360Brief) {
@@ -69,6 +72,7 @@ async function polishBrief(request: Request, snap: Customer360Snap, brief: Custo
 }
 
 export async function loadCustomer360(opts: Customer360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const filters: Customer360Filters = {
     year: opts.year,
     month: opts.month,
@@ -84,6 +88,13 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const period = customer360Period(opts.year, opts.month);
   const windowAsOf = period.ytdEnd;
   if (!customer) {
+    const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
+    await getSql()`
+      SELECT 1
+      FROM public.nte_invoice_h h
+      WHERE TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      LIMIT 1
+    `;
     return {
       customers: [],
       selectedCustomer: "",
@@ -175,7 +186,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
           const q = Object.assign(
             {},
             parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { customer: customer })),
-            { companyTag: opts.companyTag }
+            { companyTag: opts.companyTag, tenantScope: opts.tenantScope }
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {
