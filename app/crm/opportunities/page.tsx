@@ -13,8 +13,10 @@ import {
   buildOpportunityPipeline,
 } from "../../lib/crm/opportunityModel";
 import {
+  accountIdFromOpportunityParams,
   CRM_OPPORTUNITIES_DASH_HREF,
   CRM_QUOTES_HREF,
+  newOpportunityFromParams,
   ownerFilterFromParams,
   searchQueryFromParams,
 } from "../../lib/crm/opportunityRoutes";
@@ -40,9 +42,19 @@ export const metadata: Metadata = {
 export default async function CrmOpportunitiesPage({
   searchParams,
 }: {
-  searchParams: { q?: string | string[]; stage?: string | string[]; stale?: string | string[]; staleDays?: string | string[]; owner?: string | string[] };
+  searchParams: {
+    q?: string | string[];
+    stage?: string | string[];
+    stale?: string | string[];
+    staleDays?: string | string[];
+    owner?: string | string[];
+    nteCustomerId?: string | string[];
+    new?: string | string[];
+  };
 }) {
   const q = searchQueryFromParams(searchParams);
+  const prefillAccountId = accountIdFromOpportunityParams(searchParams);
+  const openNew = newOpportunityFromParams(searchParams);
   const owner = ownerFilterFromParams(searchParams);
   const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
@@ -142,7 +154,12 @@ export default async function CrmOpportunitiesPage({
                 {pipeline ? " · " + formatCrmMoney(pipeline.totals.amount) : ""}
               </p>
             </div>
-            <OpportunityEditor mode="create" accounts={accounts} />
+            <OpportunityEditor
+              mode="create"
+              accounts={accounts}
+              initialNteCustomerId={prefillAccountId}
+              initialOpen={openNew || !!prefillAccountId}
+            />
             <h2 className="mt-8 text-lg font-semibold text-white">Pipeline board</h2>
             <p className="mt-1 mb-4 text-sm text-m-text-muted">
               Kanban board for Lead, Quote, Won, and Lost. On a phone the stages stack as cards — no sideways

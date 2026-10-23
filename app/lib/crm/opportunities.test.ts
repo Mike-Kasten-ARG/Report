@@ -45,6 +45,7 @@ import {
   CRM_WAREHOUSE_QUOTES_TABLE,
   crmOpportunitiesDashHref,
   crmOpportunitiesHref,
+  crmNewOpportunityHref,
   crmOpportunityAccountHref,
   crmOpportunityApiHref,
   accountKeysFromParams,
@@ -100,6 +101,7 @@ test("opportunity routes prefer /crm/opportunities and Account nteCustomerId lin
   assert.equal(crmOpportunityAccountHref("cust-9"), "/crm/accounts/cust-9");
   assert.equal(crmOpportunityAccountHref("Acme / East"), "/crm/accounts/Acme%20%2F%20East");
   assert.equal(crmOpportunityAccountHref(""), null);
+  assert.equal(crmNewOpportunityHref("0000238"), "/crm/opportunities?new=1&nteCustomerId=0000238");
   assert.ok(String(crmOpportunityAccountHref("abc")).indexOf(CRM_ACCOUNTS_HREF) === 0);
   assert.equal(searchQueryFromParams({ q: "  beta  " }), "beta");
   assert.equal(stageQueryFromParams({ stage: ["Quote"] }), "Quote");
@@ -328,6 +330,7 @@ test("opportunity book scope matches nte_customer cust_num or opportunity.owner 
   assert.match(src, /customerNums/);
   assert.match(src, /scope: opts\.scope/);
   assert.match(src, /listCrmOpportunityStages/);
+  assert.match(src, /opts\.nteCustomerId/);
   assert.match(src, /o\.\$\{ident\(cols\.stage\)\}::text AS stage/);
   assert.match(src, /created_by/);
   assert.match(src, /created_by_id/);

@@ -646,6 +646,7 @@ export async function listCrmOpportunities(opts: {
   q?: string | null;
   accountKeys?: string[] | null;
   stage?: string | null;
+  nteCustomerId?: string | null;
   limit?: number;
   scope?: CrmBookScope | null;
 }): Promise<{ opportunities: CrmOpportunity[]; pipeline: OpportunityPipeline; source: Awaited<ReturnType<typeof inspectCrmOpportunityTables>> }> {
@@ -661,6 +662,11 @@ export async function listCrmOpportunities(opts: {
     opportunityBookWhere(cust, cols.nteCustomerId, cols.owner, opts.scope, params),
     accountKeysWhere(cust, cols.nteCustomerId, accountKeys, params),
   ];
+  const accountId = textField(opts.nteCustomerId);
+  if (accountId && cols.nteCustomerId) {
+    params.push(accountId);
+    where.push("TRIM(COALESCE(o." + ident(cols.nteCustomerId) + "::text, '')) = $" + params.length);
+  }
   const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 400;
   params.push(limit);
   const rows = await queryRows(
