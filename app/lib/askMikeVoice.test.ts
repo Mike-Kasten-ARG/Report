@@ -120,6 +120,10 @@ test("detectSendToMeCommand rejects question-word and question-mark utterances",
   assert.equal(detectSendToMeCommand("do send this to me").isCommand, false);
   assert.equal(detectSendToMeCommand("what should we send this to me").isCommand, false);
   assert.equal(detectSendToMeCommand("how do I send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("who should send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("when can you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("where did we send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("which one should send this to me").isCommand, false);
 });
 
 test("detectSendToMeCommand strips a slash-separated trailing command", function () {

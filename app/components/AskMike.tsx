@@ -27,6 +27,7 @@ import { useSession } from "next-auth/react";
 import { COPY } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
 import AskMikeSendToMe from "./AskMikeSendToMe";
+import { stepVoiceRequest, type VoiceRequestState } from "../lib/askMikeVoice";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 import { PredictionCredibility } from "./PredictionCredibility";
@@ -213,24 +214,30 @@ export default function AskMike({
       };
     });
   const predictOn = !hidePredict && mode === "predict";
-  const [sendToMeOpenId, setSendToMeOpenId] = useState(0);
-  const [sendToMeVoicePending, setSendToMeVoicePending] = useState(false);
+  const [sendToMeVoice, setSendToMeVoice] = useState<VoiceRequestState>({
+    requestId: 0,
+    lastHandledId: 0,
+    pending: false,
+  });
   const voice = useAskMikeVoiceTalk({
     value: input,
     onChange: setInput,
     enabled: open && !loading,
     onSendToMe: function () {
-      setSendToMeOpenId(function (n) {
-        return n + 1;
+      setSendToMeVoice(function (state) {
+        const next = stepVoiceRequest(state, "voice");
+        return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending };
       });
-      setSendToMeVoicePending(true);
     },
   });
 
   useEffect(
     function () {
       if (open) return;
-      setSendToMeVoicePending(false);
+      setSendToMeVoice(function (state) {
+        const next = stepVoiceRequest(state, "close");
+        return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending };
+      });
     },
     [open]
   );
@@ -547,10 +554,13 @@ export default function AskMike({
               salesman={salesman}
               history={sendHistory}
               hasAnswer={hasSendAnswer}
-              openRequestId={sendToMeOpenId}
-              voiceRequestPending={sendToMeVoicePending}
+              openRequestId={sendToMeVoice.requestId}
+              voiceRequestPending={sendToMeVoice.pending}
               onVoiceRequestConsumed={function () {
-                setSendToMeVoicePending(false);
+                setSendToMeVoice(function (state) {
+                  const next = stepVoiceRequest(state, "cancel");
+                  return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending };
+                });
               }}
             />
             <button

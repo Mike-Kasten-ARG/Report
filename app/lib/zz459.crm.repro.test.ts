@@ -269,12 +269,12 @@ test("zz459 M3: requireProductPage redirects after revoke and after deactivation
           return requireProductPage("crm");
         },
         function (e: unknown) {
-          return isRedirect(e, "/login");
+          return isRedirect(e, "/login/expired");
         }
       );
     }
   );
-  assert.ok(redirects.indexOf("/login") >= 0);
+  assert.ok(redirects.indexOf("/login/expired") >= 0);
 });
 
 test("zz459 M3: live CRM session still resolves when memberships are unchanged", async function () {
@@ -310,6 +310,7 @@ test("zz459 M3: CRM layout + product gates carry the live session check", functi
   assert.match(gate, /assertLiveSessionUser/);
   assert.match(gate, /assertLiveLoginTenantMembership/);
   assert.match(gate, /\/login\/select-tenant/);
+  assert.match(gate, /LOGIN_EXPIRED_PATH|\/login\/expired/);
   assert.match(auth, /assertLiveSessionTenant/);
   assert.match(auth, /user && user\.tenantId/);
   assert.doesNotMatch(auth, /tenant-scope/);

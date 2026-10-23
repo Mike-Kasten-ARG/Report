@@ -60,6 +60,7 @@ const mailCalls: Record<string, unknown>[] = [];
 const auditCalls: Record<string, unknown>[] = [];
 let mailerOn = true;
 let mailShouldFail = false;
+let auditShouldThrow = false;
 let crmAllowed = true;
 
 const tenant = {
@@ -169,6 +170,7 @@ mock.module(new URL("../../../lib/audit/index.ts", import.meta.url).href, {
   namedExports: {
     AUDIT_ACTIONS: { ASK_SEND_TO_ME: "ask.send_to_me" },
     writeAuditEvent: async function (input: Record<string, unknown>) {
+      if (auditShouldThrow) throw new Error("audit write failed: pat@example.com");
       auditCalls.push(input);
     },
   },
@@ -228,6 +230,7 @@ afterEach(function () {
   auditCalls.length = 0;
   mailerOn = true;
   mailShouldFail = false;
+  auditShouldThrow = false;
   crmAllowed = true;
 });
 
@@ -459,4 +462,18 @@ test("POST /api/ask/send-to-me returns generic Send failed on Resend or DB error
   assert.equal(JSON.stringify(dbData).indexOf("TODO(backend)"), -1);
   assert.equal(JSON.stringify(dbData).indexOf("permission denied"), -1);
   assert.equal(mailCalls.length, 0);
+});
+
+test("POST /api/ask/send-to-me stays 200 when the audit write fails after a successful send", async function () {
+  authed();
+  auditShouldThrow = true;
+  const res = await POST(req({ surface: "bi", history: matchingHistory() }));
+  const data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(mailCalls.length, 1);
+  assert.equal(logs[0].status, "sent");
+  assert.equal(auditCalls.length, 0);
+  assert.equal(JSON.stringify(data).indexOf("audit write failed"), -1);
+  assert.equal(JSON.stringify(data).indexOf(SAMPLE_EMAIL), -1);
 });
