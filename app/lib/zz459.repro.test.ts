@@ -10,7 +10,7 @@
  * /api/master-settings and master-only CRM routes.
  */
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, mock, test } from "node:test";
+import { afterEach, before, beforeEach, mock, test } from "node:test";
 import { emptyManagerStrip } from "./collections/managerStrip";
 import { TENANT_NOT_IN_MEMBERSHIPS } from "./tenantScopeConstants";
 
@@ -44,28 +44,47 @@ mock.module(new URL("./collections/loadManagerStrip.ts", import.meta.url).href, 
   },
 });
 
-const {
-  getSessionTenant,
-  loadSessionTenant,
-  requireApiSessionUser,
-  requireMasterAdmin,
-  requireMasterSession,
-  requireProductSession,
-  setSessionAuthForTests,
-  TenantAuthError,
-} = await import("./auth/sessionTenant");
-const { runWithFindLiveSessionUserForTests } = await import("./auth/liveSessionUser");
-const { resetRequestSalesmanScopeForTests } = await import("./auth/salesmanRequestScope");
-const { resetRequestTenantScopeForTests } = await import("./auth/tenantRequestScope");
-const {
-  clearLiveMembershipCacheForTests,
-  setTenantScopeReadersForTests,
-} = await import("./tenant-scope");
-const { loadCollectionsHomepage } = await import("./collections/loadHomepage");
-const { emptyCollectionsHomepageKpis } = await import("./collections/homepage");
-const { GET: getMasterSettingsUsers } = await import("../api/master-settings/users/route");
-const { GET: getCrmMeetingPrep } = await import("../api/crm/accounts/[id]/meeting-prep/route");
-const { GET: getCrmVariance } = await import("../api/crm/accounts/[id]/variance/route");
+let getSessionTenant: typeof import("./auth/sessionTenant").getSessionTenant;
+let loadSessionTenant: typeof import("./auth/sessionTenant").loadSessionTenant;
+let requireApiSessionUser: typeof import("./auth/sessionTenant").requireApiSessionUser;
+let requireMasterAdmin: typeof import("./auth/sessionTenant").requireMasterAdmin;
+let requireMasterSession: typeof import("./auth/sessionTenant").requireMasterSession;
+let requireProductSession: typeof import("./auth/sessionTenant").requireProductSession;
+let setSessionAuthForTests: typeof import("./auth/sessionTenant").setSessionAuthForTests;
+let TenantAuthError: typeof import("./auth/sessionTenant").TenantAuthError;
+let runWithFindLiveSessionUserForTests: typeof import("./auth/liveSessionUser").runWithFindLiveSessionUserForTests;
+let resetRequestSalesmanScopeForTests: typeof import("./auth/salesmanRequestScope").resetRequestSalesmanScopeForTests;
+let resetRequestTenantScopeForTests: typeof import("./auth/tenantRequestScope").resetRequestTenantScopeForTests;
+let clearLiveMembershipCacheForTests: typeof import("./tenant-scope").clearLiveMembershipCacheForTests;
+let setTenantScopeReadersForTests: typeof import("./tenant-scope").setTenantScopeReadersForTests;
+let loadCollectionsHomepage: typeof import("./collections/loadHomepage").loadCollectionsHomepage;
+let emptyCollectionsHomepageKpis: typeof import("./collections/homepage").emptyCollectionsHomepageKpis;
+let getMasterSettingsUsers: typeof import("../api/master-settings/users/route").GET;
+let getCrmMeetingPrep: typeof import("../api/crm/accounts/[id]/meeting-prep/route").GET;
+let getCrmVariance: typeof import("../api/crm/accounts/[id]/variance/route").GET;
+
+before(async function () {
+  const sessionMod = await import("./auth/sessionTenant");
+  getSessionTenant = sessionMod.getSessionTenant;
+  loadSessionTenant = sessionMod.loadSessionTenant;
+  requireApiSessionUser = sessionMod.requireApiSessionUser;
+  requireMasterAdmin = sessionMod.requireMasterAdmin;
+  requireMasterSession = sessionMod.requireMasterSession;
+  requireProductSession = sessionMod.requireProductSession;
+  setSessionAuthForTests = sessionMod.setSessionAuthForTests;
+  TenantAuthError = sessionMod.TenantAuthError;
+  runWithFindLiveSessionUserForTests = (await import("./auth/liveSessionUser")).runWithFindLiveSessionUserForTests;
+  resetRequestSalesmanScopeForTests = (await import("./auth/salesmanRequestScope")).resetRequestSalesmanScopeForTests;
+  resetRequestTenantScopeForTests = (await import("./auth/tenantRequestScope")).resetRequestTenantScopeForTests;
+  const scopeMod = await import("./tenant-scope");
+  clearLiveMembershipCacheForTests = scopeMod.clearLiveMembershipCacheForTests;
+  setTenantScopeReadersForTests = scopeMod.setTenantScopeReadersForTests;
+  loadCollectionsHomepage = (await import("./collections/loadHomepage")).loadCollectionsHomepage;
+  emptyCollectionsHomepageKpis = (await import("./collections/homepage")).emptyCollectionsHomepageKpis;
+  getMasterSettingsUsers = (await import("../api/master-settings/users/route")).GET;
+  getCrmMeetingPrep = (await import("../api/crm/accounts/[id]/meeting-prep/route")).GET;
+  getCrmVariance = (await import("../api/crm/accounts/[id]/variance/route")).GET;
+});
 
 let liveMemberships = [CPG, BF];
 
@@ -112,8 +131,8 @@ function installReaders() {
 
 function assertLoginTenantRevoked(e: unknown) {
   assert.ok(e instanceof TenantAuthError);
-  assert.equal((e as TenantAuthError).status, 403);
-  assert.equal((e as TenantAuthError).message, TENANT_NOT_IN_MEMBERSHIPS);
+  assert.equal((e as InstanceType<typeof TenantAuthError>).status, 403);
+  assert.equal((e as InstanceType<typeof TenantAuthError>).message, TENANT_NOT_IN_MEMBERSHIPS);
   return true;
 }
 

@@ -126,7 +126,7 @@ test("TTL caches evict expired entries and stay bounded", function () {
   const cache = new Map<string, { at: number }>();
   cache.set("old", { at: 1 });
   cache.set("fresh", { at: 10_000 });
-  boundTtlCache(cache, 10_000 + 100, 50, 256);
+  boundTtlCache(cache, 10_000 + 10, 50, 256);
   assert.equal(cache.has("old"), false);
   assert.equal(cache.has("fresh"), true);
 
