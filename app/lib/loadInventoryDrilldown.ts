@@ -7,6 +7,7 @@ import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoInventoryQuery } from "./demo/resolveIdentityFilter";
+import { inventoryCostBasisNote, loadInventoryUomMap, uomForProduct, type InventoryUom } from "./inventoryUom";
 
 const PAGE_SIZE_MAX = 100;
 
@@ -97,7 +98,31 @@ function demandFields(product: { demandType: string; avgWeekly: number; peakWeek
   };
 }
 
-function productView(row: RollupRow) {
+function pricedUnitCostByProd(cells: { prod: string; warehouse: string; unitCost: number }[]) {
+  const map: Record<string, number> = {};
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i];
+    if (!(cell.unitCost > 0)) continue;
+    const prev = map[cell.prod];
+    if (cell.warehouse === "1" || prev == null) map[cell.prod] = cell.unitCost;
+  }
+  return map;
+}
+
+function withUom<T extends { prod: string }>(
+  row: T,
+  uoms: Record<string, InventoryUom>,
+  numbers?: { oh?: number; value?: number; unitCost?: number }
+) {
+  const uom = uomForProduct(uoms, row.prod, numbers);
+  return Object.assign({}, row, {
+    stockUom: uom.stockUom,
+    pricingUom: uom.pricingUom,
+    costBasis: inventoryCostBasisNote(uom.pricingUom, uom.stockUom),
+  });
+}
+
+function productView(row: RollupRow, pricedUnitCost?: number) {
   const demand = demandFields(row);
   const ratios = skuInventoryRatios({ sales12w: row.revenue12w, gp12w: row.gp12w, inventoryValue: row.value });
   return {
@@ -113,6 +138,7 @@ function productView(row: RollupRow) {
     demandRule: demand.demandRule,
     oh: row.oh,
     value: row.value,
+    unitCost: pricedUnitCost != null && pricedUnitCost > 0 ? pricedUnitCost : row.unitCost,
     onPo: row.onPo,
     inbound: row.inbound,
     avail: row.avail,
@@ -175,7 +201,7 @@ function cellView(cell: {
   };
 }
 
-type DrillColumn = { key: string; label: string; format?: string };
+type DrillColumn = { key: string; label: string; format?: string; uomKey?: string; hintKey?: string; total?: boolean };
 
 const DEMAND_COLUMNS: DrillColumn[] = [
   { key: "demandType", label: "Demand type" },
@@ -193,9 +219,9 @@ const CELL_COLUMNS: DrillColumn[] = [
   { key: "productLine", label: "Product line" },
   { key: "vendor", label: "Primary vendor" },
   ...DEMAND_COLUMNS,
-  { key: "oh", label: "On hand", format: "number" },
-  { key: "value", label: "Stock value", format: "money" },
-  { key: "unitCost", label: "Unit cost", format: "money" },
+  { key: "oh", label: "On hand", format: "number", uomKey: "stockUom" },
+  { key: "value", label: "Stock value", format: "money", hintKey: "costBasis" },
+  { key: "unitCost", label: "Unit cost", format: "money", uomKey: "pricingUom", total: false },
   { key: "onPo", label: "On PO", format: "number" },
   { key: "inbound", label: "Inbound transfer", format: "number" },
   { key: "outbound", label: "Outbound transfer", format: "number" },
@@ -211,8 +237,9 @@ const PRODUCT_COLUMNS: DrillColumn[] = [
   { key: "vendor", label: "Primary vendor" },
   { key: "productLine", label: "Product line" },
   ...DEMAND_COLUMNS,
-  { key: "oh", label: "On hand", format: "number" },
-  { key: "value", label: "Stock value", format: "money" },
+  { key: "oh", label: "On hand", format: "number", uomKey: "stockUom" },
+  { key: "value", label: "Stock value", format: "money", hintKey: "costBasis" },
+  { key: "unitCost", label: "Unit cost", format: "money", uomKey: "pricingUom", total: false },
   { key: "onPo", label: "On PO", format: "number" },
   { key: "inbound", label: "Inbound transfer", format: "number" },
   { key: "avail", label: "Available", format: "number" },
@@ -285,7 +312,8 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     : Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, PAGE_SIZE_MAX));
   const offset = page * pageSize;
 
-  const bundle = await loadInventoryBundle(companyTag);
+  const [bundle, uoms] = await Promise.all([loadInventoryBundle(companyTag), loadInventoryUomMap(companyTag)]);
+  const pricedCosts = pricedUnitCostByProd(bundle.cells);
   const demandOnly = grain === "shorts";
   const filtered = filterCells(bundle, q, demandOnly ? { demandOnly: true } : undefined);
   let rolled = productRollup(filtered.cells, filtered.products);
@@ -412,7 +440,11 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     for (let i = 0; i < filtered.cells.length; i++) {
       const cell = filtered.cells[i];
       if (!prodSet[cell.prod]) continue;
-      const view = cellView(cell, meta[cell.prod]);
+      const view = withUom(cellView(cell, meta[cell.prod]), uoms, {
+        oh: cell.oh,
+        value: cell.value,
+        unitCost: cell.unitCost,
+      });
       cellRows.push(view);
       value += view.value;
       oh += view.oh;
@@ -438,7 +470,14 @@ export async function loadInventoryDrilldown(request: Request, options?: { allRo
     };
   }
 
-  const views = rolled.map(productView);
+  const views = rolled.map(function (row) {
+    const unitCost = pricedCosts[row.prod];
+    return withUom(productView(row, unitCost), uoms, {
+      oh: row.oh,
+      value: row.value,
+      unitCost: unitCost != null && unitCost > 0 ? unitCost : row.unitCost,
+    });
+  });
   const gmroiMetric =
     metric === "gmroi" ||
     metric === "periodGmroi" ||

@@ -24,13 +24,23 @@ import {
   type TableSortDir,
 } from "../lib/tableViews";
 import { UiEmpty } from "./UiStates";
+import {
+  stickyColumnOffsets,
+  tableColumnFitWidthPx,
+  tableColumnRole,
+  tableFixedCellClass,
+  tableScrollCellClass,
+  type TableColumnRole,
+} from "../lib/tableLayout";
 
 interface Column {
   key: string;
   label: string;
-  format?: (value: any) => string;
+  format?: (value: any, row?: Record<string, unknown>) => string;
   total?: boolean;
   className?: string;
+  uomKey?: string;
+  hintKey?: string;
 }
 
 interface DataTableProps {
@@ -46,6 +56,10 @@ interface DataTableProps {
   totalScope?: "page";
   /** Client-side Export view / Export all. Drilldowns use the page toolbar instead. */
   showExports?: boolean;
+  /** Keep these keys visible while the table scrolls horizontally. */
+  stickyKeys?: string[];
+  /** Min-width columns + horizontal scroll instead of table-fixed squeeze. */
+  scrollLayout?: boolean;
 }
 
 function defaultCell(key: string, value: unknown): string {
@@ -62,34 +76,14 @@ function defaultCell(key: string, value: unknown): string {
 
 function cellText(col: Column, row: Record<string, unknown>): string {
   const raw = row[col.key];
-  if (col.format) return displayCell(raw, col.format(raw));
+  if (col.format) return displayCell(raw, col.format(raw, row));
   return defaultCell(col.key, raw);
 }
 
-type ColumnRole = "name" | "money" | "date" | "text";
+type ColumnRole = TableColumnRole;
 
 function columnRole(col: Column): ColumnRole {
-  const key = col.key.toLowerCase();
-  const label = String(col.label || "").toLowerCase().trim();
-  if (/date|due/.test(key) || label.indexOf("date") >= 0) return "date";
-  if (
-    /(amt|amount|revenue|mdse|price|cost|freight|balance|money)/.test(key) ||
-    /^(sales|gp|value|total|damage)$/.test(key) ||
-    /(leak|damage|amount|amt|sales|gp|value|total)$/.test(key) ||
-    /pct$/.test(key) ||
-    /\$|%$/.test(label)
-  ) {
-    return "money";
-  }
-  if (
-    /^(custnm|custname|customer|name|vendor|vendorname|description|shipto|shipname|salesman)$/.test(key) ||
-    label === "customer" ||
-    label === "name" ||
-    label === "vendor"
-  ) {
-    return "name";
-  }
-  return "text";
+  return tableColumnRole(col.key, String(col.label || ""));
 }
 
 function columnWidth(role: ColumnRole): string {
@@ -99,14 +93,9 @@ function columnWidth(role: ColumnRole): string {
   return "8%";
 }
 
-function columnClass(role: ColumnRole, extra?: string): string {
-  const align =
-    role === "money"
-      ? "text-right tabular-nums whitespace-nowrap"
-      : role === "name"
-        ? "truncate whitespace-nowrap"
-        : "truncate whitespace-nowrap";
-  return "px-2 py-1.5 align-middle " + align + (extra ? " " + extra : "");
+function columnClass(role: ColumnRole, extra?: string, scrollLayout?: boolean): string {
+  const clip = scrollLayout ? tableScrollCellClass(role) : tableFixedCellClass(role);
+  return "px-2 py-1.5 align-middle " + clip + (extra ? " " + extra : "");
 }
 
 export default function DataTable({
@@ -120,6 +109,8 @@ export default function DataTable({
   filename,
   totalScope,
   showExports = true,
+  stickyKeys,
+  scrollLayout = false,
 }: DataTableProps) {
   const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -262,6 +253,56 @@ export default function DataTable({
   }
 
   const sizes = pageSizeOptions(pageSize);
+  const wide = scrollLayout || Boolean(stickyKeys && stickyKeys.length);
+  const stick = wide ? stickyKeys || [] : [];
+  const minWidths: Record<string, number> = {};
+  for (let i = 0; i < visibleCols.length; i++) {
+    const col = visibleCols[i];
+    const header = displayLabel(col.label, col.key);
+    const values: string[] = [];
+    if (wide) {
+      for (let r = 0; r < filtered.length; r++) {
+        const text = cellText(col, filtered[r]);
+        const hint = col.hintKey ? String(filtered[r][col.hintKey] || "").trim() : "";
+        values.push(hint ? text + " " + hint : text);
+      }
+    }
+    minWidths[col.key] = wide
+      ? tableColumnFitWidthPx(col.key, header, values)
+      : tableColumnFitWidthPx(col.key, header, []);
+  }
+  const stickyLeft = stickyColumnOffsets(
+    visibleCols.map(function (col) {
+      return col.key;
+    }),
+    stick,
+    minWidths
+  );
+  const lastSticky = stick.length ? stick[stick.length - 1] : "";
+
+  function cellLayout(col: Column, role: ColumnRole, extra?: string, header?: boolean) {
+    const isSticky = stick.indexOf(col.key) >= 0;
+    const left = stickyLeft[col.key];
+    const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
+    const stickyBg = wide ? "bg-[rgb(var(--m-card))] " : "bg-m-card ";
+    const edge = isSticky && col.key === lastSticky ? " border-r border-m-border" : "";
+    return {
+      className:
+        (header ? "sticky top-0 " + stickyBg : isSticky ? "sticky " + stickyBg : "") +
+        (isSticky ? "left-0 " : "") +
+        z +
+        " " +
+        columnClass(role, extra, wide) +
+        edge,
+      style: wide
+        ? {
+            minWidth: minWidths[col.key] + "px",
+            width: minWidths[col.key] + "px",
+            left: isSticky ? (left || 0) + "px" : undefined,
+          }
+        : undefined,
+    };
+  }
 
   return (
     <div>
@@ -401,16 +442,22 @@ export default function DataTable({
       ) : null}
 
       <div className="overflow-auto table-scroll max-h-[32rem]">
-        <table className="w-full table-fixed text-sm">
+        <table className={wide ? "w-max min-w-full text-sm whitespace-nowrap" : "w-full table-fixed text-sm"}>
           <colgroup>
             {visibleCols.map(function (col) {
-              return <col key={col.key} style={{ width: columnWidth(columnRole(col)) }} />;
+              return (
+                <col
+                  key={col.key}
+                  style={wide ? { minWidth: minWidths[col.key] + "px", width: minWidths[col.key] + "px" } : { width: columnWidth(columnRole(col)) }}
+                />
+              );
             })}
           </colgroup>
           <thead>
             <tr className="border-b border-m-border">
               {visibleCols.map(function (col) {
                 const role = columnRole(col);
+                const layout = cellLayout(col, role, "text-m-text-muted font-medium cursor-pointer hover:text-m-text", true);
                 return (
                   <th
                     key={col.key}
@@ -418,10 +465,8 @@ export default function DataTable({
                       setSortKey(col.key);
                       setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc");
                     }}
-                    className={
-                      "sticky top-0 z-20 bg-m-card font-medium cursor-pointer hover:text-m-text " +
-                      columnClass(role, "text-m-text-muted")
-                    }
+                    className={layout.className}
+                    style={layout.style}
                     title={displayLabel(col.label, col.key)}
                   >
                     {displayLabel(col.label, col.key)} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
@@ -460,9 +505,12 @@ export default function DataTable({
                   {visibleCols.map(function (col) {
                     const role = columnRole(col);
                     const text = cellText(col, row);
+                    const hint = col.hintKey ? String(row[col.hintKey] || "").trim() : "";
+                    const layout = cellLayout(col, role, "text-m-text/90" + (col.className ? " " + col.className : ""));
                     return (
-                      <td key={col.key} className={columnClass(role, "text-m-text/90" + (col.className ? " " + col.className : ""))} title={role === "name" ? text : undefined}>
+                      <td key={col.key} className={layout.className} style={layout.style} title={role === "name" || wide ? text : undefined}>
                         {text}
+                        {hint ? <span className="ml-1 text-[10px] font-normal text-m-text-muted">{hint}</span> : null}
                       </td>
                     );
                   })}
@@ -477,15 +525,17 @@ export default function DataTable({
                   const canTotal = totalable[col.key];
                   const sum = canTotal ? sumColumn(filtered, col.key) : null;
                   const role = columnRole(col);
+                  const layout = cellLayout(col, role, "text-xs text-m-text-muted font-medium");
+                  const footerRow = Object.assign({}, filtered[0] || {}, { [col.key]: sum, pricingUom: "", stockUom: "", costBasis: "" });
                   return (
-                    <td key={col.key} className={columnClass(role, "text-xs text-m-text-muted font-medium")}>
+                    <td key={col.key} className={layout.className} style={layout.style}>
                       {idx === 0 && !canTotal
                         ? totalScope === "page"
                           ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
                           : "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
                         : sum == null
                           ? ""
-                          : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: sum }))}
+                          : cellText(col, footerRow)}
                     </td>
                   );
                 })}

@@ -11,6 +11,7 @@ export type ExportColumn = {
   key: string;
   label: string;
   format?: string;
+  uomKey?: string;
 };
 
 export type TableExportInput = {
@@ -47,12 +48,12 @@ export function csvEscape(value: string) {
 function cellText(value: any, format?: string) {
   if (value == null || value === "") return "";
   if (format === "date") {
-    const text = String(value);
-    return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : text;
+    const raw = String(value);
+    return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw;
   }
   if (format === "money" || format === "number") {
     const n = Number(value);
-    if (Number.isFinite(n)) return String(n);
+    return Number.isFinite(n) ? String(n) : String(value);
   }
   return String(value);
 }

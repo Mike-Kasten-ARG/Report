@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatPct,
   formatShortDate,
+  formatWithUnit,
   parseDateParts,
   pickAsOfStamp,
   sanitizeCalendarYear,
@@ -38,6 +39,14 @@ test("currency and check diffs round to cents and never print ($0.00) for a tiny
   assert.equal(formatMoneyExact(-36.61, "accounting"), "($36.61)");
   assert.doesNotMatch(formatMoneyExact(-0.001, "accounting"), /\(\$0\.00\)/);
   assert.doesNotMatch(formatMoneyExact(-1e-12), /-\$0\.00/);
+});
+
+test("formatWithUnit labels a money figure without rewriting blanks", function () {
+  assert.equal(formatWithUnit("$595.35", "M"), "$595.35 / M");
+  assert.equal(formatWithUnit("97,250", "EA"), "97,250 / EA");
+  assert.equal(formatWithUnit("—", "M"), "—");
+  assert.equal(formatWithUnit("$595.35 / M", "M"), "$595.35 / M");
+  assert.equal(formatWithUnit("$10.00", ""), "$10.00");
 });
 
 test("money never emits $- and supports signed vs accounting", function () {
