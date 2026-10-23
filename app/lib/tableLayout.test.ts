@@ -232,7 +232,7 @@ test("headers-level backorder subtitle says Backorder orders; line-level keeps B
   assert.equal((drill.match(/"Backorder lines"/g) || []).length >= 2, true);
   assert.match(drill, /boMode[\s\S]{0,80}\? "Backorder lines"/);
   assert.match(drill, /: "Open order lines"/);
-  assert.match(drill, /: "Live backorder line items"/);
+  assert.match(drill, /boMode \? "Live backorder line items" : "Open order line items"/);
   const filterPush = drill.slice(drill.indexOf("if (backorderLines)"), drill.indexOf("if (dash === \"orders\")"));
   assert.match(filterPush, /Backorder orders/);
   assert.match(filterPush, /Backorder lines/);
