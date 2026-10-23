@@ -26,7 +26,9 @@ import {
 } from "./assemble";
 import { listProductsLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
+import { resolveDemoSkuFilter } from "../demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "../demo/session";
+import { parseProductToken, resolveProductCompanyTag } from "../productFilter";
 import {
   buildProduct360Brief,
   defaultProduct360Sources,
@@ -42,6 +44,8 @@ export type Product360LoadOpts = Mikes360Filters & {
   request: Request;
   companyTag: string | null;
   product: string;
+  /** Tenant tag from `tag:SKU` when the caller already parsed the token. */
+  productTenant?: string;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
@@ -200,6 +204,15 @@ async function loadTopCustomersForProduct(opts: {
 
 export async function loadProduct360(opts: Product360LoadOpts) {
   const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
+  const token = parseProductToken(opts.product);
+  const productTenant = String(opts.productTenant || token.productTenant || "").trim();
+  const rawSku = text(token.product);
+  const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
+  const incomingSku = text(parseProductToken(incomingProduct).product);
+  const demoMode = await sessionDemoEnabled();
+  const product = demoMode ? text(await resolveDemoSkuFilter(rawSku, opts.companyTag)) : rawSku;
+  const displayProduct = demoMode ? displayFilterLabel(incomingSku || rawSku, null) : null;
+  const sqlCompanyTag = resolveProductCompanyTag(opts.companyTag, productTenant);
   const filters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,
@@ -207,12 +220,11 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     branch: opts.branch,
     productLine: opts.productLine || parsed.productLine || "",
     priceGroup: opts.priceGroup || parsed.priceGroup || "",
-    tenant: text(opts.companyTag),
+    tenant: text(opts.companyTag) || productTenant,
   };
-  const product = text(opts.product);
-  const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
-  const demoMode = await sessionDemoEnabled();
-  const displayProduct = demoMode ? displayFilterLabel(incomingProduct, product) : null;
+  const sliceFilters: Mikes360Filters = Object.assign({}, filters, {
+    tenant: sqlCompanyTag == null ? filters.tenant : sqlCompanyTag,
+  });
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
 
   if (!product) {
@@ -249,7 +261,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const lytdStart = ytd.lytdStart;
   const lytdEnd = ytd.lytdEnd;
   const vsLabel = ytd.vsLabel || "LYTD";
-  const companyTag = opts.companyTag;
+  const companyTag = sqlCompanyTag;
   const salesman = parsed.salesman;
   const branch = parsed.branch;
   const productLine = parsed.productLine;
@@ -328,7 +340,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     return { totals: totals[0] || {}, monthly: monthly };
   };
 
-  const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
+  const invoiceReq = scopedRequest(opts.request, "/api/drilldown", sliceFilters, {
     dash: "invoice",
     metric: "lines",
     product: product,
@@ -336,7 +348,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   });
 
   const sliceCalls = async function () {
-    const invReq = scopedRequest(opts.request, "/api/inventory/overview", filters, { prod: product });
+    const invReq = scopedRequest(opts.request, "/api/inventory/overview", sliceFilters, { prod: product });
     return Promise.all([
       loadInvoiceDrilldown(invoiceReq, {
         salesmanScope: resolve360SalesmanScope(opts.salesmanScope),
@@ -346,8 +358,8 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       }),
       (async function () {
         try {
-          const q = Object.assign({}, parseInventoryQuery(invReq), { companyTag: opts.companyTag });
-          const bundle = await loadInventoryBundle(opts.companyTag);
+          const q = Object.assign({}, parseInventoryQuery(invReq), { companyTag: sqlCompanyTag });
+          const bundle = await loadInventoryBundle(sqlCompanyTag);
           return {
             ok: true,
             error: "",
@@ -363,8 +375,8 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         try {
           const q = Object.assign(
             {},
-            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { product: product })),
-            { companyTag: opts.companyTag }
+            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", sliceFilters, { product: product })),
+            { companyTag: sqlCompanyTag }
           );
           return { ok: true, error: "", data: await loadReturnsOverview(q) };
         } catch (e: any) {
@@ -372,7 +384,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         }
       })(),
       loadOpenOrdersForProduct({
-        companyTag: opts.companyTag,
+        companyTag: sqlCompanyTag,
         product: product,
         salesman: parsed.salesman,
         branch: parsed.branch,
@@ -386,7 +398,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       ),
       loadTopCustomersForProduct({
         request: opts.request,
-        companyTag: opts.companyTag,
+        companyTag: sqlCompanyTag,
         product: product,
         ytdStart: ytdStart,
         ytdEnd: ytdEnd,

@@ -7,9 +7,12 @@ import { parseOpenOrderQuery } from "./openOrderQuery";
 import { parseYearMonth } from "./parseYearMonth";
 import { parseReturnsQuery } from "./returnsQuery";
 import {
+  PRODUCT_TENANT_MISMATCH,
   clearProductFilterParams,
   parseProductFilter,
   parseProductFilterFromRequest,
+  parseProductToken,
+  resolveProductCompanyTag,
   sidebarTenantFromSearch,
 } from "./productFilter";
 
@@ -42,6 +45,28 @@ test("parseProductFilter reads product or prod and skips empty/all", function ()
     parseProductFilterFromRequest(new Request("http://local/invoice-dash/margin?product=BX122")).product,
     "BX122"
   );
+  assert.deepEqual(parseProductToken("yb:BX122"), { product: "BX122", productTenant: "yb" });
+  assert.deepEqual(parseProductToken("YB:BX122"), { product: "BX122", productTenant: "YB" });
+  assert.deepEqual(parseProductToken("BX122"), { product: "BX122", productTenant: "" });
+  assert.deepEqual(parseProductFilter(new URLSearchParams("product=YB%3ABX122")), {
+    product: "BX122",
+    productTenant: "YB",
+  });
+});
+
+test("resolveProductCompanyTag matches tags case-insensitively and never widens a mismatch", function () {
+  assert.equal(resolveProductCompanyTag("yb", "yb"), "yb");
+  assert.equal(resolveProductCompanyTag("yb", "YB"), "yb");
+  assert.equal(resolveProductCompanyTag("yb", ""), "yb");
+  assert.equal(resolveProductCompanyTag("yb", null), "yb");
+  assert.equal(resolveProductCompanyTag(null, "YB"), "yb");
+  assert.equal(resolveProductCompanyTag("all", "yb"), "yb");
+  assert.equal(resolveProductCompanyTag(null, ""), null);
+  assert.equal(resolveProductCompanyTag("yb", "cpg"), PRODUCT_TENANT_MISMATCH);
+  assert.equal(resolveProductCompanyTag("yb", "CPG"), PRODUCT_TENANT_MISMATCH);
+  assert.notEqual(PRODUCT_TENANT_MISMATCH, "yb");
+  assert.notEqual(PRODUCT_TENANT_MISMATCH, "cpg");
+  assert.notEqual(PRODUCT_TENANT_MISMATCH, null);
 });
 
 test("inventory and returns parse a tenant-qualified SKU down to the code", function () {
@@ -162,6 +187,12 @@ test("Product 360 href builders and both destinations read the product filter", 
   assert.match(load, /product360InventoryHref\(filters, hrefSku/);
   assert.match(load, /product360ReturnsHref\(filters, hrefSku\)/);
   assert.match(load, /const hrefSku = displayProduct \|\| product/);
+  assert.match(load, /parseProductToken/);
+  assert.match(load, /resolveProductCompanyTag/);
+  assert.match(read("app/mikes-360/product/page.tsx"), /parseProductFilter\(searchParams\)/);
+  assert.match(read("app/api/mikes-360/product/route.ts"), /parseProductFilter\(searchParams\)/);
+  assert.match(read("app/lib/askTools.ts"), /parseProductToken/);
+  assert.match(read("app/lib/askTools.ts"), /productTenant: sku\.productTenant/);
   assert.match(invoiceHook, /searchParams.get\("product"\) \|\| searchParams.get\("prod"\)/);
   assert.match(invoiceHook, /params.set\("product", product\)/);
   assert.match(orderHook, /if \(base.product\) params.set\("product", base.product\)/);

@@ -65,6 +65,7 @@ import { decodeProductLineParam } from "./demo/productLineAlias";
 import { overlaySkuAlias, decodeSkuParam } from "./demo/skuAlias";
 import { loadProductLineCandidates, peekProductLineCandidates, peekSkuPrefixCandidates } from "./demo/resolveIdentityFilter";
 import { peekRememberedProductLineCandidates } from "./demo/productLineAlias";
+import { parseProductToken } from "./productFilter";
 import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
@@ -284,11 +285,11 @@ function scopedVendor(ctx: AskContext, args: Record<string, unknown>) {
   return argText(args, "vendor") || (ctx.vendor && ctx.vendor !== "all" ? String(ctx.vendor).trim() : "");
 }
 
-function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
+function scopedProductFilter(ctx: AskContext, args: Record<string, unknown>) {
   const raw =
     argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
-  if (!raw) return "";
-  return decodeAskSku(raw, ctx.companyTag, ctx.demo);
+  const parsed = parseProductToken(raw);
+  return { product: parsed.product || "", productTenant: parsed.productTenant };
 }
 
 function decodeAskSku(value: string, companyTag?: string | null, demoOn?: boolean): string {
@@ -1078,7 +1079,7 @@ const ASK_TOOLS: AskToolDef[] = [
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const product = scopedProduct(scoped, args);
+      const sku = scopedProductFilter(scoped, args);
       try {
         const data = await loadProduct360({
           request: scoped.request,
@@ -1089,11 +1090,17 @@ const ASK_TOOLS: AskToolDef[] = [
           branch: scoped.branch,
           productLine: scoped.productLine,
           priceGroup: scoped.priceGroup,
-          product: product,
+          product: sku.product,
+          productTenant: sku.productTenant,
           skipNarrative: true,
         });
-        const selectedHref = data.identity
-          ? href(scoped, "/mikes-360/product", { product: data.identity.product })
+        const hrefProduct =
+          askProductHrefParam(scoped) ||
+          (data.identity
+            ? tenantQualifiedSku({ tenant: askTenantParam(scoped) || sku.productTenant }, data.identity.product)
+            : undefined);
+        const selectedHref = hrefProduct
+          ? href(scoped, "/mikes-360/product", { product: hrefProduct })
           : href(scoped, "/mikes-360/product");
         return {
           ok: true,
@@ -1128,7 +1135,7 @@ const ASK_TOOLS: AskToolDef[] = [
               : []) as AskNextStep[],
             [
               step("Open Product 360", selectedHref),
-              step("Inventory Overview", href(scoped, "/inventory-dash/overview", data.identity ? { prod: data.identity.product } : undefined)),
+              step("Inventory Overview", href(scoped, "/inventory-dash/overview", hrefProduct ? { prod: hrefProduct } : undefined)),
             ]
           ),
         };
