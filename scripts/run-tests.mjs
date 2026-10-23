@@ -73,17 +73,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const inject = join(root, "scripts/inject-live-session-tenant-for-tests.ts");
   const tsxArgs = ["--import", inject, "--test", "--experimental-test-module-mocks"].concat(files, extra);
   const result = runTsx(tsxArgs);
-  if (result.status) process.exit(result.status == null ? 1 : result.status);
-
   const nyFiles = files.filter(function (file) {
     return file.endsWith("datetime.nytz.test.ts");
   });
+  let nyStatus = 0;
   if (nyFiles.length) {
     const ny = runTsx(
       ["--import", inject, "--test", "--experimental-test-module-mocks"].concat(nyFiles),
       Object.assign({}, process.env, { TZ: NY })
     );
-    process.exit(ny.status == null ? 1 : ny.status);
+    nyStatus = ny.status == null ? 1 : ny.status;
   }
-  process.exit(0);
+  const mainStatus = result.status == null ? 1 : result.status;
+  process.exit(mainStatus || nyStatus);
 }
