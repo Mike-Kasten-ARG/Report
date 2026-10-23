@@ -66,10 +66,17 @@ export async function resolveSessionCrmScope(opts?: {
   return previewed.scope;
 }
 
-export async function resolveCrmPageContext(): Promise<{ tenantId: string; scope: CrmBookScope }> {
+export async function resolveCrmPageContext(): Promise<{
+  tenantId: string;
+  companyTag: string;
+  scope: CrmBookScope;
+}> {
+  const session = await auth();
+  const user = session && session.user;
   const tenantId = await crmAccountsTenantId();
-  const scope = await resolveSessionCrmScope({ tenantId: tenantId });
-  return { tenantId: tenantId, scope: scope };
+  const companyTag = String((user && user.tenantCompanyTag) || "").trim();
+  const scope = await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
+  return { tenantId: tenantId, companyTag: companyTag, scope: scope };
 }
 
 export async function requireCrmAccountsApi(request?: Request): Promise<

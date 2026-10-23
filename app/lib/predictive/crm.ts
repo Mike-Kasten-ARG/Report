@@ -66,7 +66,7 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
     listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "opportunities failed", opportunities: [] as any[] };
     }),
-    listCrmQuotes({ tenantId: tenantId, limit: 200, scope: ctx.scope }).catch(function (e: any) {
+    listCrmQuotes({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "quotes failed", quotes: [] as any[] };
     }),
     listCrmAccounts({ tenantId: tenantId, limit: 200, lite: true, scope: ctx.scope }).catch(function (e: any) {

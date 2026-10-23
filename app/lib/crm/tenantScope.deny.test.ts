@@ -201,6 +201,6 @@ test("assignment and contact override writers persist session tenant UUID, not c
 
 test("listWarehouseQuotes denies empty tenantId before getCrmSql", function () {
   const src = read("app/lib/crm/quoteTruth.ts");
-  assert.match(src, /const matchers = requireNteTenantMatchers\(opts\.tenantId\);/);
+  assert.match(src, /const matchers = requireNteTenantMatchers\(opts\.tenantId, opts\.companyTag\);/);
   assert.match(src, /export async function listWarehouseQuotes[\s\S]*requireNteTenantMatchers[\s\S]*wrapCrmDb/);
 });

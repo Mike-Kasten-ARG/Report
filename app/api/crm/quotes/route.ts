@@ -25,9 +25,13 @@ export async function GET(request: Request) {
     const owner = ownerFilterFromParams(searchParams);
     const opportunityId = String(searchParams.get("opportunityId") || searchParams.get("opportunity_id") || "").trim();
     const lite = parseLiteFlag(searchParams.get("lite"));
-    const narrowed = await scopeForOwnerFilter(gated.scope, owner, { tenantId: gated.tenantId });
+    const narrowed = await scopeForOwnerFilter(gated.scope, owner, {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     const listOpts = {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: q,
       status: status || null,
       opportunityId: opportunityId || null,

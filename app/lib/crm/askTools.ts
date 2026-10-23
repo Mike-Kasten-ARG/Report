@@ -406,6 +406,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       if (!gated.ok) return gated;
       const loaded = await listCrmQuotes({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q"),
         status: argText(args, "status") || null,
         opportunityId: argText(args, "opportunityId"),

@@ -41,6 +41,7 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
 
   const quotesP = listCrmQuotes({
     tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
     q: accountId,
     status: "converted",
     limit: 40,
@@ -77,6 +78,7 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
     try {
       const loaded = await listCrmQuotes({
         tenantId: opts.tenantId,
+        companyTag: opts.companyTag,
         q: inform,
         status: "converted",
         limit: 40,

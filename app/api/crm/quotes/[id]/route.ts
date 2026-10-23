@@ -40,7 +40,12 @@ export async function GET(request: Request, context: { params: { id: string } })
     if (!quoteId) {
       return NextResponse.json({ error: "quoteId is required" }, { status: 400 });
     }
-    const data = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
+    const data = await getCrmQuote({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      quoteId: quoteId,
+      scope: gated.scope,
+    });
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
@@ -80,7 +85,12 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
-    const existing = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
+    const existing = await getCrmQuote({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      quoteId: quoteId,
+      scope: gated.scope,
+    });
     if (!existing) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }

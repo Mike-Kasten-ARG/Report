@@ -17,6 +17,7 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     const order = await getBookedSalesOrder({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       orderNum: orderNum,
       includeLines: true,
     });

@@ -1,6 +1,6 @@
 import { polishCompanyName, polishPersonName, polishStatus } from "../format/quality";
 import { getCrmSql } from "./db";
-import { crmTenantMatchers, isCrmTenantUuid } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers } from "./accountsModel";
 import {
   buildOpportunityPipeline,
   filterOpportunitiesByAccountKeys,
@@ -931,6 +931,7 @@ async function listQuotesForOpportunity(opts: {
 
 export async function listCrmQuotes(opts: {
   tenantId: string;
+  companyTag?: string | null;
   q?: string | null;
   opportunityId?: string | null;
   status?: string | null;
@@ -951,6 +952,7 @@ export async function listCrmQuotes(opts: {
   if (!textField(opts.opportunityId)) {
     const loaded = await listWarehouseQuotes({
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
       q: opts.q,
       status: opts.status,
       limit: opts.limit,
@@ -974,6 +976,7 @@ export async function listCrmQuotes(opts: {
       },
     };
   }
+  requireCrmTenantMatchers(opts.tenantId);
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);
@@ -1026,6 +1029,7 @@ export async function listCrmQuotes(opts: {
 
 export async function getCrmQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   quoteId: string;
   scope?: CrmBookScope | null;
 }): Promise<{
@@ -1036,7 +1040,12 @@ export async function getCrmQuote(opts: {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
   if (!isCrmTenantUuid(quoteId)) {
-    const warehouse = await getWarehouseQuote({ tenantId: opts.tenantId, quoteId: quoteId, scope: opts.scope });
+    const warehouse = await getWarehouseQuote({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      quoteId: quoteId,
+      scope: opts.scope,
+    });
     if (warehouse) {
       if (!crmScopeAllowsCustomer(opts.scope, warehouse.custNum)) return null;
       return {
@@ -1054,6 +1063,7 @@ export async function getCrmQuote(opts: {
       };
     }
   }
+  requireCrmTenantMatchers(opts.tenantId);
   const sql = getCrmSql() as any;
   const quoteCols = await loadQuoteColumns(sql);
   const oppCols = await loadOpportunityColumns(sql);
