@@ -11,9 +11,22 @@ export type AskMikeSendHistoryTurn = {
 };
 
 export const ASK_MIKE_SEND_NO_EMAIL_HINT = "Add your email in your profile / ask your admin";
+export const ASK_MIKE_SEND_NO_ANSWER_HINT = "Ask a question first";
 
 function conversationHasAnswer(hasAnswer: boolean) {
   return !!hasAnswer;
+}
+
+export function applySendToMeVoiceRequest(opts: {
+  hasAnswer: boolean;
+  hasEmail: boolean;
+}): { openDialog: boolean; hint: string } {
+  const ready = conversationHasAnswer(opts.hasAnswer) && !!opts.hasEmail;
+  if (ready) return { openDialog: true, hint: "" };
+  return {
+    openDialog: false,
+    hint: !opts.hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : ASK_MIKE_SEND_NO_ANSWER_HINT,
+  };
 }
 
 export default function AskMikeSendToMe({
@@ -37,6 +50,7 @@ export default function AskMikeSendToMe({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [voiceGateHint, setVoiceGateHint] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +86,14 @@ export default function AskMikeSendToMe({
       if (!openRequestId) return;
       setError("");
       setToast("");
-      setOpen(true);
+      const gate = applySendToMeVoiceRequest({ hasAnswer: hasAnswer, hasEmail: hasEmail });
+      if (gate.openDialog) {
+        setVoiceGateHint("");
+        setOpen(true);
+        return;
+      }
+      setOpen(false);
+      setVoiceGateHint(gate.hint);
     },
     [openRequestId]
   );
@@ -149,6 +170,15 @@ export default function AskMikeSendToMe({
       {toast ? (
         <p className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap text-[11px] text-m-accent" data-testid="ask-mike-send-to-me-toast">
           {toast}
+        </p>
+      ) : null}
+      {voiceGateHint && !open ? (
+        <p
+          className="absolute right-0 top-full z-10 mt-1 max-w-[16rem] text-[11px] leading-snug text-m-text-muted"
+          data-testid="ask-mike-send-to-me-hint"
+          role="status"
+        >
+          {voiceGateHint}
         </p>
       ) : null}
       {open ? (

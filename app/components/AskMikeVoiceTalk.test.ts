@@ -6,6 +6,11 @@ import {
   applyVoiceFinalTranscript,
   detectSendToMeCommand,
 } from "../lib/askMikeVoice";
+import {
+  ASK_MIKE_SEND_NO_ANSWER_HINT,
+  ASK_MIKE_SEND_NO_EMAIL_HINT,
+  applySendToMeVoiceRequest,
+} from "./AskMikeSendToMe";
 
 const root = process.cwd();
 const hookSrc = readFileSync(join(root, "app/components/AskMikeVoiceTalk.tsx"), "utf8");
@@ -35,12 +40,42 @@ test("AskMike wires the voice command to the same Send to me confirm dialog", fu
   assert.match(askMike, /setSendToMeOpenId/);
   assert.match(askMike, /openRequestId=\{sendToMeOpenId\}/);
   assert.match(sendUi, /openRequestId\s*=\s*0/);
-  assert.match(sendUi, /if \(!openRequestId\) return;/);
+  assert.match(sendUi, /applySendToMeVoiceRequest\(\{ hasAnswer: hasAnswer, hasEmail: hasEmail \}\)/);
+  assert.match(sendUi, /if \(gate\.openDialog\)/);
   assert.match(sendUi, /setOpen\(true\)/);
   assert.match(sendUi, /data-testid="ask-mike-send-to-me-confirm"/);
+  assert.match(sendUi, /data-testid="ask-mike-send-to-me-hint"/);
   const sendFn = sendUi.slice(sendUi.indexOf("async function send"), sendUi.indexOf("return ("));
   assert.match(sendFn, /\/api\/ask\/send-to-me/);
   assert.doesNotMatch(hookSrc, /\/api\/ask\/send-to-me/);
+});
+
+test("voice command does not open the dialog when there is no answer yet", function () {
+  const gate = applySendToMeVoiceRequest({ hasAnswer: false, hasEmail: true });
+  assert.equal(gate.openDialog, false);
+  assert.equal(gate.hint, ASK_MIKE_SEND_NO_ANSWER_HINT);
+  assert.equal(gate.hint, "Ask a question first");
+  let input = "YTD GP%";
+  input = applyVoiceFinalTranscript(input, "send this to me", function () {});
+  assert.equal(input, "YTD GP%");
+  assert.match(sendUi, /setVoiceGateHint\(gate\.hint\)/);
+  assert.match(sendUi, /setOpen\(false\)/);
+});
+
+test("voice command does not open the dialog when hasEmail is false", function () {
+  const gate = applySendToMeVoiceRequest({ hasAnswer: true, hasEmail: false });
+  assert.equal(gate.openDialog, false);
+  assert.equal(gate.hint, ASK_MIKE_SEND_NO_EMAIL_HINT);
+  assert.equal(gate.hint, "Add your email in your profile / ask your admin");
+  let input = "open AR";
+  input = applyVoiceFinalTranscript(input, "email this to me", function () {});
+  assert.equal(input, "open AR");
+  const bothMissing = applySendToMeVoiceRequest({ hasAnswer: false, hasEmail: false });
+  assert.equal(bothMissing.openDialog, false);
+  assert.equal(bothMissing.hint, ASK_MIKE_SEND_NO_EMAIL_HINT);
+  const ready = applySendToMeVoiceRequest({ hasAnswer: true, hasEmail: true });
+  assert.equal(ready.openDialog, true);
+  assert.equal(ready.hint, "");
 });
 
 test("speech never supplies a recipient address to Send to me", function () {
