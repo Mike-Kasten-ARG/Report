@@ -26,8 +26,8 @@ export async function crmAccountsTenantId(): Promise<string> {
     });
   }
   return resolveCrmTenantId({
-    tenantId: user && user.tenantId,
-    tenantCompanyTag: user && user.tenantCompanyTag,
+    tenantId: user && user.tenantId != null ? String(user.tenantId) : null,
+    tenantCompanyTag: user && user.tenantCompanyTag != null ? String(user.tenantCompanyTag) : null,
   });
 }
 

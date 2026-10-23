@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { auth } from "../../auth";
 import CrmHomepage from "../components/crm/CrmHomepage";
 import { requireLiveSessionOrRedirect } from "../lib/auth/requireProductPage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
@@ -20,7 +21,8 @@ export const metadata: Metadata = {
 };
 
 export default async function CrmIndexPage() {
-  const session = await requireLiveSessionOrRedirect();
+  await requireLiveSessionOrRedirect();
+  const session = await auth();
   const user = session && session.user;
   const tenantFlags = readTenantProductFlags(user);
   const canAccess = canAccessCrmProduct({

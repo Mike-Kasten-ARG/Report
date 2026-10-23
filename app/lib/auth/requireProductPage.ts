@@ -49,8 +49,8 @@ export async function requireProductPage(productId: ProductAccessId) {
   const access = {
     isMaster: !!(user && user.isMaster),
     forceDemo: !!(user && user.forceDemo),
-    username: user && user.username,
-    allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts : null,
+    username: user && user.username ? String(user.username) : "",
+    allowedProducts: user && Array.isArray(user.allowedProducts) ? user.allowedProducts.map(String) : null,
   };
   if (canAccessProduct(access, productId)) return;
   const next = firstAllowedProductHref(access);
