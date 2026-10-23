@@ -142,7 +142,7 @@ export function ScoreSparkline({ points }: { points: ScoreTrendPoint[] }) {
             cx={xAt(i)}
             cy={yAt(Number(row.score))}
             r={lastPt ? 4 : 3}
-            fill={lastPt ? "var(--m-accent-hex)" : "var(--m-accent-2-hex)"}
+            fill={lastPt ? "var(--m-accent-hex)" : "#7c4dff"}
           />
         );
       })}

@@ -507,13 +507,6 @@ input[type="range"].score-slider::-moz-range-thumb {
 [fill="#6d2b78"] {
   fill: var(--m-accent-2-hex) !important;
 }
-/* Executive Overview span-vs-prior keeps original magenta/purple in dark. */
-html[data-theme="dark"] .brief-compare-chart [fill="#c2185b"] {
-  fill: #c2185b !important;
-}
-html[data-theme="dark"] .brief-compare-chart [fill="#6d2b78"] {
-  fill: #6d2b78 !important;
-}
 [stroke="#2d2240"] {
   stroke: var(--m-border-hex) !important;
 }
@@ -600,6 +593,21 @@ html[data-theme="light"] .bg-red-500\/10,
 html[data-theme="light"] .bg-red-500\/15,
 html[data-theme="light"] .bg-red-500\/20 {
   background-color: #fee2e2;
+}
+html[data-theme="light"] .text-\[\#ffb4c6\] {
+  color: rgb(var(--alert-critical));
+}
+html[data-theme="light"] [fill="#7c4dff"] {
+  fill: var(--m-accent-2-hex) !important;
+}
+html[data-theme="light"] .bg-\[\#1a1226\] {
+  background-color: rgb(var(--m-dark));
+}
+html[data-theme="light"] .bg-\[\#1b2433\] {
+  background-color: rgb(var(--m-dark));
+}
+html[data-theme="light"] .hover\:bg-\[\#3d2b5e\]:hover {
+  background-color: rgb(var(--m-card));
 }
 
 /* Light-only KPI/Collections shrink. Dark keeps main text-2xl/3xl sizes. */

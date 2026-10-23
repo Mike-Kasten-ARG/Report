@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-test("span-vs-prior uses original magenta/purple in dark and themes light only", function () {
+test("span-vs-prior uses main magenta fills in dark so the scheme remap applies", function () {
   const src = readFileSync(join(process.cwd(), "app/components/BriefCompareChart.tsx"), "utf8");
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
   assert.match(src, /useChartTheme/);
@@ -15,7 +15,6 @@ test("span-vs-prior uses original magenta/purple in dark and themes light only",
   assert.match(src, /payload=\{\[/);
   assert.match(src, /fill=\{thisColor\}/);
   assert.match(src, /fill=\{priorColor\}/);
-  assert.match(src, /brief-compare-chart/);
-  assert.match(css, /html\[data-theme="dark"\] \.brief-compare-chart \[fill="#c2185b"\]/);
-  assert.match(css, /html\[data-theme="dark"\] \.brief-compare-chart \[fill="#6d2b78"\]/);
+  assert.doesNotMatch(src, /brief-compare-chart/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\] \.brief-compare-chart/);
 });

@@ -88,7 +88,7 @@ function FlowRow({
           {compactMoney(amount)}
         </button>
       </div>
-      <div className="h-2.5 rounded-full bg-m-dark relative">
+      <div className="h-2.5 rounded-full bg-[#1a1226] relative">
         <div className="absolute left-1/2 top-0 h-full w-px bg-white/25" />
         {amount >= 0 ? (
           <div className="absolute top-0 h-full rounded-r-full" style={{ left: "50%", width: pct + "%", background: COLORS.in }} />

@@ -29,11 +29,12 @@ export default function DonutChart({
   drilldownFor?: (row: any) => DrilldownQuery | null | undefined;
 }) {
   const { go } = useDrillMenu();
-  const { scheme } = useTheme();
+  const { scheme, appearance } = useTheme();
   const chartTheme = useChartTheme();
-  const COLORS = chartTheme.palette.length
-    ? chartTheme.palette
-    : [scheme.tokens.accent, scheme.tokens.accent2, scheme.tokens.muted, "#22c55e", "#3b82f6"];
+  const COLORS =
+    appearance === "light" && chartTheme.palette.length
+      ? chartTheme.palette
+      : [scheme.tokens.accent, scheme.tokens.accent2, scheme.tokens.muted, "#22c55e", "#3b82f6"];
   const data = (rows || []).map((row) => ({
     ...row,
     label: String(row[nameKey] || row.label || "Unknown"),

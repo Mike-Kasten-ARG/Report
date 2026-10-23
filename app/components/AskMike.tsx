@@ -553,7 +553,7 @@ export default function AskMike({
                   <button
                     type="button"
                     onClick={() => send(m.retryQuestion)}
-                    className="text-[11px] px-2 py-1 rounded border border-m-accent/60 text-alert-critical hover:text-m-text"
+                    className="text-[11px] px-2 py-1 rounded border border-m-accent/60 text-[#ffb4c6] hover:text-white"
                   >
                     Retry
                   </button>

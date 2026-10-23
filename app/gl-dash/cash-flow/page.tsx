@@ -80,7 +80,7 @@ function Waterfall({ rows }: { rows: any[] }) {
             <p className="col-span-3 text-sm text-white truncate" title={row.name}>
               {row.name}
             </p>
-            <div className="col-span-6 h-7 rounded-md bg-m-dark relative overflow-hidden">
+            <div className="col-span-6 h-7 rounded-md bg-[#1a1226] relative overflow-hidden">
               <div
                 className="absolute top-0 h-full rounded-md"
                 style={{ left: left + "%", width: width + "%", background: fill, opacity: 0.92 }}

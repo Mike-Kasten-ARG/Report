@@ -84,7 +84,7 @@ export default function MeetingPrepDrawer({
           {loading ? (
             <p className="text-sm text-m-text-muted">Assembling the Brief…</p>
           ) : error ? (
-            <p className="text-sm text-alert-critical">{error}</p>
+            <p className="text-sm text-[#ffb4c6]">{error}</p>
           ) : context ? (
             <>
               {context.text ? (
