@@ -3,11 +3,12 @@ import { auth } from "../../../auth";
 import { crmAuthenticatedActor, type CrmBookScope, serializeCrmBookScope } from "../auth/crmAcl";
 import { resolveStoredCrmBookScope } from "../auth/crmRolesStore";
 import { isForcedDemoUser } from "../demo/forceFlag";
-import { requireProductSession } from "../auth/sessionTenant";
+import { assertLiveSessionTenant, requireProductSession } from "../auth/sessionTenant";
 import { resolveCrmTenantId } from "./accountsModel";
 import { applyStoredCrmPreview } from "./rolePreviewApply";
 
 export async function crmAccountsTenantId(): Promise<string> {
+  await assertLiveSessionTenant();
   const session = await auth();
   const user = session && session.user;
   return resolveCrmTenantId({

@@ -17,7 +17,12 @@ import {
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
-import { ALL_TENANTS_SELECTION, PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+} from "../tenantScopeConstants";
 import { TenantAuthError } from "./tenantAuthError";
 
 export { TenantAuthError };
@@ -25,6 +30,12 @@ import {
   installLiveSessionTenantForTests,
   runWithActiveTenantRequestCache,
 } from "./activeSessionTenantState";
+import {
+  assertLiveSessionUser,
+  installLiveSessionUserForTests,
+  isLiveSessionUserTestHook,
+  runWithLiveSessionUserRequestCache,
+} from "./liveSessionUser";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -302,7 +313,10 @@ let authReaderForTests: AuthReader | null = null;
 /** Test hook so regression tests can call the real getSessionTenant without NextAuth. */
 export function setSessionAuthForTests(reader: AuthReader | null) {
   authReaderForTests = reader;
-  if (reader) installLiveSessionTenantForTests();
+  if (reader) {
+    installLiveSessionTenantForTests();
+    installLiveSessionUserForTests();
+  }
 }
 
 async function readAuth(): Promise<AuthSession> {
@@ -451,10 +465,71 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
   return tenant.tenantCompanyTag;
 }
 
+/**
+ * Cached live-membership check for the JWT login tenant.
+ * Masters / Demo / empty tenant skip (CRM #456 empty-tenant fallback stays).
+ * Non-masters: login tenant must still be in the live list.
+ * Returns live ids when the check ran; null when skipped.
+ */
+export async function assertLiveLoginTenantMembership(user: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+}): Promise<string[] | null> {
+  if (user.isMaster) return null;
+  if (user.forceDemo || user.demoMode) return null;
+  const tenantId = String(user.tenantId || "").trim();
+  if (!tenantId) return null;
+  const userId = String(user.userId || "").trim();
+  if (!userId) {
+    throw new TenantAuthError(401, "Unauthorized");
+  }
+  const scopeMod = await import("../tenant-scope");
+  if (!scopeMod.hasTenantScopeMembershipLoaderForTests() && isLiveSessionUserTestHook()) {
+    return null;
+  }
+  const liveMemberships = await scopeMod.listLiveMembershipTenants(userId);
+  if (!liveMemberships.length) {
+    throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
+  }
+  const ids: string[] = [];
+  let loginInLive = false;
+  for (let i = 0; i < liveMemberships.length; i++) {
+    ids.push(liveMemberships[i].id);
+    if (liveMemberships[i].id === tenantId) loginInLive = true;
+  }
+  if (!loginInLive) {
+    throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  return ids;
+}
+
+/** Live user + login-tenant membership. Empty JWT tenant is a no-op (#456). */
+export async function assertLiveSessionTenant(user?: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+} | null): Promise<void> {
+  let next = user;
+  if (!next) {
+    const session = await getAuthSession();
+    next = session && session.user;
+  }
+  if (!next || !next.userId) return;
+  await assertLiveSessionUser(String(next.userId));
+  await assertLiveLoginTenantMembership(next);
+}
+
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
   return runWithActiveTenantRequestCache(function () {
-    return loadSessionTenantInner();
+    return runWithLiveSessionUserRequestCache(function () {
+      return loadSessionTenantInner();
+    });
   });
 }
 
@@ -464,6 +539,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
   if (!user || !user.userId) {
     throw new TenantAuthError(401, "Unauthorized");
   }
+  await assertLiveSessionUser(String(user.userId));
   const tenantId = String(user.tenantId || "").trim();
   const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
   if (!tenantId || !tenantCompanyTag) {
@@ -474,19 +550,22 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
   if (!live) {
     throw new TenantAuthError(403, "Select a tenant");
   }
+  const jwtAllowed = allowedIds(user.allowedTenantIds);
   if (!user.isMaster) {
-    const allowed = allowedIds(user.allowedTenantIds);
     let ok = false;
-    for (let i = 0; i < allowed.length; i++) {
-      if (allowed[i] === tenantId) {
+    for (let i = 0; i < jwtAllowed.length; i++) {
+      if (jwtAllowed[i] === tenantId) {
         ok = true;
         break;
       }
     }
     if (!ok) {
-      throw new TenantAuthError(403, "Tenant is not in your memberships");
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
     }
   }
+  let allowedTenantIds = jwtAllowed;
+  const liveIds = await assertLiveLoginTenantMembership(user);
+  if (liveIds) allowedTenantIds = liveIds;
   const tenant: SessionTenant = {
     userId: String(user.userId),
     username: String(user.username || ""),
@@ -497,7 +576,7 @@ async function loadSessionTenantInner(): Promise<SessionTenant> {
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
     tenantSelection: String(user.tenantSelection || "").trim() || null,
-    allowedTenantIds: allowedIds(user.allowedTenantIds),
+    allowedTenantIds: allowedTenantIds,
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
     productsByTenant: sessionProductsByTenant(user.productsByTenant),
@@ -816,6 +895,20 @@ export function restrictedSalesmanResponse(tenant: Pick<SessionTenant, "salesman
   return null;
 }
 
+async function liveSessionUserOrResponse(
+  userId: string
+): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+  try {
+    await assertLiveSessionUser(userId);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
+}
+
 /**
  * Master-only gate that does not require an active tenant.
  * User Master (and similar admin APIs) must work before select-tenant.
@@ -828,6 +921,8 @@ export async function requireMasterSession(): Promise<
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
   if (!user.isMaster) {
     return { ok: false, response: NextResponse.json({ error: "Master only" }, { status: 403 }) };
   }
@@ -882,6 +977,16 @@ export async function requireProductSession(
   const user = session && session.user;
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
+  try {
+    await assertLiveLoginTenantMembership(user);
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
   }
   const access = {
     isMaster: !!user.isMaster,
