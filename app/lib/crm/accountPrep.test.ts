@@ -110,6 +110,7 @@ test("prep notes map CRM activity body and list path expands Inform aliases", fu
   const client = read("app/lib/crm/accountPrepClient.ts");
   assert.match(client, /nteCustomerId/);
   assert.match(client, /crmAccountVarianceApiHref/);
+  assert.match(client, /accountKeys: keys/);
 });
 
 test("fail-soft source note names independent misses and skips those beats", function () {

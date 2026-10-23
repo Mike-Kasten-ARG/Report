@@ -32,6 +32,7 @@ export const CRM_ORDERS_API_HREF = "/api/crm/orders";
 export const CRM_WAREHOUSE_QUOTES_TABLE = "public.nte_quotes_h";
 export const CRM_QUOTE_STATUS_PARAM = "status";
 export const CRM_OPPORTUNITIES_SEARCH_PARAM = "q";
+export const CRM_OPPORTUNITIES_ACCOUNT_KEYS_PARAM = "accountKeys";
 export const CRM_OPPORTUNITIES_STAGE_PARAM = "stage";
 export const CRM_STALE_PARAM = "stale";
 export const CRM_STALE_DAYS_PARAM = "staleDays";
@@ -197,6 +198,42 @@ export function searchQueryFromParams(searchParams: { q?: string | string[] } | 
   const raw = searchParams.q;
   const value = Array.isArray(raw) ? raw[0] : raw;
   return String(value || "").trim();
+}
+
+export function accountKeysFromParams(
+  searchParams: { accountKeys?: string | string[] } | null | undefined
+): string[] {
+  if (!searchParams) return [];
+  const raw = searchParams.accountKeys;
+  const value = Array.isArray(raw) ? raw.join(",") : raw;
+  const parts = String(value || "").split(",");
+  const out: string[] = [];
+  const seen: Record<string, true> = {};
+  for (let i = 0; i < parts.length; i++) {
+    const key = String(parts[i] || "").trim();
+    if (!key) continue;
+    const folded = key.toLowerCase();
+    if (seen[folded]) continue;
+    seen[folded] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+export function crmOpportunitiesApiHref(opts?: {
+  q?: string | null;
+  accountKeys?: string[] | null;
+  stage?: string | null;
+}): string {
+  const params = new URLSearchParams();
+  const q = String(opts && opts.q != null ? opts.q : "").trim();
+  const stage = String(opts && opts.stage != null ? opts.stage : "").trim();
+  const keys = opts && Array.isArray(opts.accountKeys) ? opts.accountKeys : [];
+  if (q) params.set(CRM_OPPORTUNITIES_SEARCH_PARAM, q);
+  if (keys.length) params.set(CRM_OPPORTUNITIES_ACCOUNT_KEYS_PARAM, keys.join(","));
+  if (stage) params.set(CRM_OPPORTUNITIES_STAGE_PARAM, stage);
+  const qs = params.toString();
+  return qs ? CRM_OPPORTUNITIES_API_HREF + "?" + qs : CRM_OPPORTUNITIES_API_HREF;
 }
 
 export function stageQueryFromParams(searchParams: { stage?: string | string[] } | null | undefined): string {

@@ -5,6 +5,7 @@
  */
 
 import { pickAccountByDemoOverlayName } from "../demo/overlay";
+import { isOpenOpportunityStage, opportunityMatchesAccountKeys, parseOpportunityStage } from "./opportunityModel";
 import {
   CRM_PREP_ACCOUNT_CHIP_LABEL,
   CRM_PREP_ACCOUNT_GUIDANCE,
@@ -201,22 +202,22 @@ export function opportunitiesToTalkInput(
     stage?: string | null;
     amount?: number | null;
     nteCustomerId?: string | null;
+    informCustomerId?: string | null;
+    accountNumber?: string | null;
   }> | null,
   keys: string[]
 ): AccountTalkTrackOpp[] {
   const list = Array.isArray(rows) ? rows : [];
   const open: AccountTalkTrackOpp[] = [];
-  const keySet: Record<string, boolean> = {};
-  for (let i = 0; i < keys.length; i++) keySet[keys[i]] = true;
+  const accountKeys = Array.isArray(keys) ? keys : [];
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
-    const stage = text(row.stage);
-    if (stage && stage !== "Lead" && stage !== "Quote") continue;
-    const nte = text(row.nteCustomerId);
-    if (keys.length && nte && !keySet[nte]) continue;
+    const stage = parseOpportunityStage(row.stage);
+    if (!isOpenOpportunityStage(stage)) continue;
+    if (accountKeys.length && !opportunityMatchesAccountKeys(row, accountKeys)) continue;
     open.push({
       name: text(row.name) || null,
-      stage: stage || null,
+      stage: stage,
       amount: asNumber(row.amount),
     });
   }

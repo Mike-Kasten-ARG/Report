@@ -32,6 +32,9 @@ const STAGE_SET: Record<string, CrmOpportunityStage> = {
 export type CrmOpportunity = {
   id: string;
   nteCustomerId: string;
+  /** Inform cust_num alias. Used for account-key match; never a name search. */
+  informCustomerId?: string;
+  accountNumber?: string;
   accountName: string;
   accountHref: string | null;
   contactId: string;
@@ -213,6 +216,49 @@ export function opportunityMatchesQuery(
     row.owner.toLowerCase().indexOf(needle) >= 0 ||
     row.stageRaw.toLowerCase().indexOf(needle) >= 0
   );
+}
+
+export type OpportunityAccountKeyFields = {
+  nteCustomerId?: string | null;
+  informCustomerId?: string | null;
+  accountNumber?: string | null;
+};
+
+function accountKeySet(keys?: string[] | null): Record<string, true> {
+  const out: Record<string, true> = {};
+  const list = Array.isArray(keys) ? keys : [];
+  for (let i = 0; i < list.length; i++) {
+    const key = textField(list[i]).toLowerCase();
+    if (key) out[key] = true;
+  }
+  return out;
+}
+
+/** Customer-key match (UUID / Inform cust_num / account number). Not a name search. */
+export function opportunityMatchesAccountKeys(
+  row: OpportunityAccountKeyFields | null | undefined,
+  keys?: string[] | null
+): boolean {
+  const set = accountKeySet(keys);
+  if (!Object.keys(set).length) return true;
+  if (!row) return false;
+  const candidates = [row.nteCustomerId, row.informCustomerId, row.accountNumber];
+  for (let i = 0; i < candidates.length; i++) {
+    const key = textField(candidates[i]).toLowerCase();
+    if (key && set[key]) return true;
+  }
+  return false;
+}
+
+export function filterOpportunitiesByAccountKeys<T extends OpportunityAccountKeyFields>(
+  rows: T[] | null | undefined,
+  keys?: string[] | null
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!Object.keys(accountKeySet(keys)).length) return list.slice();
+  return list.filter(function (row) {
+    return opportunityMatchesAccountKeys(row, keys);
+  });
 }
 
 export function quoteMatchesQuery(

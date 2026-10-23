@@ -10,7 +10,13 @@ import {
   parseOpportunityWrite,
   requireStageChangeNextAction,
 } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref, ownerFilterFromParams, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import {
+  accountKeysFromParams,
+  crmOpportunityHref,
+  ownerFilterFromParams,
+  searchQueryFromParams,
+  stageQueryFromParams,
+} from "../../../lib/crm/opportunityRoutes";
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
@@ -31,6 +37,7 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
+    const accountKeys = accountKeysFromParams({ accountKeys: searchParams.get("accountKeys") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
     const owner = ownerFilterFromParams(searchParams);
     const staleOnly = parseStaleOnly(searchParams.get("stale"));
@@ -38,6 +45,7 @@ export async function GET(request: Request) {
     const data = await listCrmOpportunities({
       tenantId: gated.tenantId,
       q: q,
+      accountKeys: accountKeys,
       stage: stage,
       scope: gated.scope,
     });
