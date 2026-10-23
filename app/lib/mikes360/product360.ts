@@ -446,16 +446,17 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const vendor = text(t.vendor) || "Unknown";
   const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
 
+  const hrefSku = displayProduct || product;
   const hrefs = {
-    invoices: product360SalesDrillHref(filters, product, ytdStart, ytdEnd),
-    lytdInvoices: product360SalesDrillHref(filters, product, lytdStart, lytdEnd),
+    invoices: product360SalesDrillHref(filters, hrefSku, ytdStart, ytdEnd),
+    lytdInvoices: product360SalesDrillHref(filters, hrefSku, lytdStart, lytdEnd),
     topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
-    margin: product360MarginHref(filters, product, ytdStart, ytdEnd),
-    inventory: product360InventoryHref(filters, product, "/inventory-dash/overview"),
-    gmroi: product360InventoryHref(filters, product, "/inventory-dash/gmroi"),
-    shorts: product360InventoryHref(filters, product, "/inventory-dash/shorts"),
-    returns: product360ReturnsHref(filters, product),
-    orders: product360OrdersHref(filters, product),
+    margin: product360MarginHref(filters, hrefSku, ytdStart, ytdEnd),
+    inventory: product360InventoryHref(filters, hrefSku, "/inventory-dash/overview"),
+    gmroi: product360InventoryHref(filters, hrefSku, "/inventory-dash/gmroi"),
+    shorts: product360InventoryHref(filters, hrefSku, "/inventory-dash/shorts"),
+    returns: product360ReturnsHref(filters, hrefSku),
+    orders: product360OrdersHref(filters, hrefSku),
     vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
   };
 

@@ -333,6 +333,33 @@ test("empty Demo product-line 360 follow-ups use the incoming alias", async func
   assertNoRealNames(demo.body);
 });
 
+test("Demo open-order drill caption keeps the SKU alias while SQL uses the warehouse SKU", async function () {
+  const alias = overlaySkuAlias(REAL_SKU, SKU_PREFIXES);
+  assert.notEqual(alias, REAL_SKU);
+  sessionBox.current = demoSession();
+  const { loadOpenOrderDrilldown } = await import("../lib/loadOpenOrderDrilldown.ts");
+  const data = await loadOpenOrderDrilldown(
+    req("/api/drilldown", "dash=orders&metric=openOrders&product=" + encodeURIComponent(alias)),
+    "orders"
+  );
+  const subtitle = String((data && data.subtitle) || "");
+  assert.ok(subtitle.indexOf("Product: " + alias) >= 0, subtitle);
+  assert.equal(subtitle.indexOf(REAL_SKU), -1, subtitle);
+  assert.equal(subtitle.indexOf("STELPRO"), -1, subtitle);
+  const boundReal = sqlCalls.some(function (call) {
+    return call.values.some(function (value) {
+      return value === REAL_SKU;
+    });
+  });
+  const boundAlias = sqlCalls.some(function (call) {
+    return call.values.some(function (value) {
+      return value === alias;
+    });
+  });
+  assert.ok(boundReal, "expected the open-order query to bind the warehouse SKU");
+  assert.equal(boundAlias, false, "Demo invert must not leave the alias in SQL binds");
+});
+
 test("empty Demo product 360 follow-ups hide the real SKU", async function () {
   const alias = overlaySkuAlias(REAL_SKU, SKU_PREFIXES);
   const demo = await getDemo(
@@ -347,6 +374,13 @@ test("empty Demo product 360 follow-ups hide the real SKU", async function () {
   questions.forEach(function (q: string) {
     assert.equal(q.indexOf(REAL_SKU), -1, q);
     assert.equal(q.indexOf("STELPRO"), -1, q);
+  });
+  const hrefs = (demo.body.hrefs || {}) as Record<string, string>;
+  ["margin", "orders", "inventory", "returns"].forEach(function (key) {
+    const href = String(hrefs[key] || "");
+    assert.ok(href.indexOf(encodeURIComponent(alias)) >= 0 || href.indexOf(alias) >= 0, key + " " + href);
+    assert.equal(href.indexOf(REAL_SKU), -1, key + " " + href);
+    assert.equal(href.indexOf("STELPRO"), -1, key + " " + href);
   });
   assertNoRealNames(demo.body);
 });

@@ -106,7 +106,11 @@ export async function loadOpenOrderDrilldown(
   }
   const shpviaCaption = taggedFilterCaption("Ship via", shpvia, shpviaTenant);
   if (shpviaCaption) filters.push(shpviaCaption);
-  const productCaption = taggedFilterCaption("Product", product, productTenant);
+  const productCaption = taggedFilterCaption(
+    "Product",
+    displayFilterLabel(incomingQ.product, product),
+    productTenant
+  );
   if (productCaption) filters.push(productCaption);
   if (state) filters.push(`State: ${state}`);
   if (statusFilter) filters.push(`Status: ${statusFilter}`);

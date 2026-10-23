@@ -157,10 +157,11 @@ test("Product 360 href builders and both destinations read the product filter", 
 
   assert.match(builders, /export function product360MarginHref/);
   assert.match(builders, /export function product360OrdersHref/);
-  assert.match(load, /product360MarginHref\(filters, product/);
-  assert.match(load, /product360OrdersHref\(filters, product\)/);
-  assert.match(load, /product360InventoryHref\(filters, product/);
-  assert.match(load, /product360ReturnsHref\(filters, product\)/);
+  assert.match(load, /product360MarginHref\(filters, hrefSku/);
+  assert.match(load, /product360OrdersHref\(filters, hrefSku\)/);
+  assert.match(load, /product360InventoryHref\(filters, hrefSku/);
+  assert.match(load, /product360ReturnsHref\(filters, hrefSku\)/);
+  assert.match(load, /const hrefSku = displayProduct \|\| product/);
   assert.match(invoiceHook, /searchParams.get\("product"\) \|\| searchParams.get\("prod"\)/);
   assert.match(invoiceHook, /params.set\("product", product\)/);
   assert.match(orderHook, /if \(base.product\) params.set\("product", base.product\)/);
@@ -169,7 +170,15 @@ test("Product 360 href builders and both destinations read the product filter", 
   assert.match(chip, /data-testid="product-filter-chip"/);
   assert.match(chip, /clearProductFilterParams/);
   assert.match(chip, /tenantDisplayLabel/);
+  assert.match(chip, /parseProductFilter\(searchParams\)/);
+  assert.doesNotMatch(chip, /decodeSkuParam|resolveDemoSkuFilter|applyDemoSkuDecode/);
   assert.match(sidebar, /sidebarTenantFromSearch/);
+  assert.match(sidebar, /searchParams\.get\("product"\) \|\| searchParams\.get\("prod"\)/);
+  assert.doesNotMatch(sidebar, /decodeSkuParam|resolveDemoSkuFilter|applyDemoSkuDecode/);
+  assert.match(
+    read("app/lib/loadOpenOrderDrilldown.ts"),
+    /displayFilterLabel\(incomingQ\.product, product\)/
+  );
   assert.match(marginApi, /\$\{product\}/);
   assert.match(marginApi, /LINE\.EXT/);
   assert.match(ordersApi, /\$\{product\}/);
