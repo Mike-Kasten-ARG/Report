@@ -93,7 +93,7 @@ export function crmAskRequireTenant(
     tenantId: ctx.tenantId,
     tenantCompanyTag: ctx.companyTag,
   });
-  if (!String(tenantId || "").trim()) {
+  if (!tenantId) {
     return { ok: false, error: "Select a tenant" };
   }
   return { ok: true, tenantId: tenantId, scope: ctx.scope };
