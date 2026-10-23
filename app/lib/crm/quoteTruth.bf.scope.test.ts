@@ -47,6 +47,22 @@ test("BF quote customer join and KPI owner filter work without throwing and stay
   assert.equal(joinParams.indexOf(CRM_YB_TENANT_ID), -1);
   assert.equal(joinParams.indexOf(CRM_YB_COMPANY_TAG), -1);
 
+  const missingTenantParams: unknown[] = [];
+  const missingTenantSql = customerJoinSql(
+    {
+      id: "id",
+      name: "name",
+      accountNumber: "account_number",
+      informCustomerId: "cust_num",
+      tenantId: null,
+    },
+    matchers,
+    missingTenantParams
+  );
+  assert.equal(missingTenantSql, "");
+  assert.deepEqual(missingTenantParams, []);
+  assert.doesNotMatch(missingTenantSql, /nte_customer/);
+
   const ownerParams: unknown[] = [];
   const ownerSql = warehouseOwnerWhere("H", ["bf-1001", "bf-1002"], ownerParams);
   assert.notEqual(ownerSql, "TRUE");

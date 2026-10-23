@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
-import { asCrmQuote, customerJoinSql } from "./quoteTruth";
+import { asCrmQuote, customerJoinSql, quoteHeaderSelect, resetQuoteTruthCustomerJoinForTests } from "./quoteTruth";
 import {
   deriveQuoteStatus,
   mapWarehouseQuote,
@@ -111,29 +111,111 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /soValueJoin/);
   assert.match(src, /conversion: true/);
   assert.match(src, /if \(!matchers\.length\) throw new TenantAuthError\(403, EMPTY_TENANT_SCOPE\)/);
+  assert.match(src, /scopedCustomerJoin/);
+  assert.match(src, /no tenant column; skipping customer join/);
+  assert.doesNotMatch(src, /cust\.tenantId \? " WHERE " \+ tenantIn/);
+  assert.doesNotMatch(src, /tenant = cust\.tenantId \?/);
 });
 
+const scopedCust = {
+  id: "id",
+  name: "name",
+  accountNumber: "account_number",
+  informCustomerId: "cust_num",
+  tenantId: "tenant_id",
+};
+
+const unscopedCust = {
+  id: "id",
+  name: "name",
+  accountNumber: "account_number",
+  informCustomerId: "cust_num",
+  tenantId: null,
+};
+
 test("quote customer join is scoped to allowed tenants and fails closed when empty", function () {
-  const cust = {
-    id: "id",
-    name: "name",
-    accountNumber: "account_number",
-    informCustomerId: "cust_num",
-    tenantId: "tenant_id",
-  };
   const params: unknown[] = [];
-  const sql = customerJoinSql(cust, ["yb", "57baba9b-11f3-4fb2-af43-a0354a48421b"], params);
+  const sql = customerJoinSql(scopedCust, ["yb", "57baba9b-11f3-4fb2-af43-a0354a48421b"], params);
   assert.match(sql, /"tenant_id"/);
   assert.match(sql, /IN \(/);
+  assert.match(sql, /FROM public\.nte_customer c WHERE /);
   assert.deepEqual(params, ["yb", "57baba9b-11f3-4fb2-af43-a0354a48421b"]);
+  const header = quoteHeaderSelect(scopedCust);
+  assert.match(header, /c\."id"::text AS nte_customer_id/);
   assert.throws(
     function () {
-      customerJoinSql(cust, [], []);
+      customerJoinSql(scopedCust, [], []);
     },
     function (e: unknown) {
       return e instanceof TenantAuthError && e.status === 403 && e.message === EMPTY_TENANT_SCOPE;
     }
   );
+});
+
+test("missing nte_customer tenant column drops the join and returns NULL customer fields", function () {
+  resetQuoteTruthCustomerJoinForTests();
+  const warnings: string[] = [];
+  const orig = console.warn;
+  console.warn = function (message?: unknown) {
+    warnings.push(String(message == null ? "" : message));
+  };
+  try {
+    const params: unknown[] = ["already"];
+    const sql = customerJoinSql(unscopedCust, ["bf", "22222222-2222-2222-2222-222222222222"], params);
+    assert.equal(sql, "");
+    assert.deepEqual(params, ["already"]);
+    assert.doesNotMatch(sql, /nte_customer/);
+    assert.doesNotMatch(sql, /LEFT JOIN/);
+    assert.doesNotMatch(sql, /DISTINCT ON/);
+
+    const again = customerJoinSql(unscopedCust, ["bf", "22222222-2222-2222-2222-222222222222"], []);
+    assert.equal(again, "");
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /\[quoteTruth\] nte_customer has no tenant column; skipping customer join/);
+    assert.doesNotMatch(warnings[0], /0005502|cust-uuid|@|bf-1001|S&E/);
+
+    const header = quoteHeaderSelect(unscopedCust);
+    assert.match(header, /NULL::text AS nte_customer_id/);
+    assert.doesNotMatch(header, /c\."id"/);
+    assert.doesNotMatch(header, /c\."name"/);
+    assert.match(header, /NULLIF\(TRIM\(h\.cust_name\), ''\)/);
+
+    const quote = mapWarehouseQuote({
+      quote_number: "Q057475",
+      cust_num: "0005502",
+      cust_name: "S&E SUPPLIES INC",
+      nte_customer_id: null,
+      account_name: "S&E SUPPLIES INC",
+      ord_val: "1482.80",
+      all_status: "Q,V",
+      converted: false,
+    });
+    assert.ok(quote);
+    assert.equal(quote && quote.nteCustomerId, "");
+    assert.equal(quote && quote.custNum, "0005502");
+    assert.equal(quote && quote.accountName, "S&E SUPPLIES INC");
+    const published = quote && asCrmQuote(quote);
+    assert.equal(published && published.nteCustomerId, "");
+    assert.doesNotMatch(published && published.accountHref ? published.accountHref : "", /\/crm\/accounts\/.+/);
+  } finally {
+    console.warn = orig;
+    resetQuoteTruthCustomerJoinForTests();
+  }
+});
+
+test("cross-tenant cust_num cannot attach because the customer subquery is tenant-filtered", function () {
+  const bfId = "22222222-2222-2222-2222-222222222222";
+  const ybId = "57baba9b-11f3-4fb2-af43-a0354a48421b";
+  const params: unknown[] = [];
+  const sql = customerJoinSql(scopedCust, [bfId, "bf"], params);
+  assert.match(sql, /FROM public\.nte_customer c WHERE /);
+  assert.match(sql, /TRIM\(c\."tenant_id"::text\) IN \(/);
+  assert.deepEqual(params, [bfId, "bf"]);
+  assert.equal(params.indexOf(ybId), -1);
+  assert.doesNotMatch(sql, /FROM public\.nte_customer c ORDER BY/);
+  // DISTINCT ON is per cust_key inside the tenant WHERE, so a YB row with the
+  // same cust_num never enters the join set for a BF caller.
+  assert.match(sql, /DISTINCT ON \(LOWER\(TRIM\(c\."cust_num"::text\)\)\)/);
 });
 
 test("CRM quotes UI is status+$ only — no commission or GP %", function () {
