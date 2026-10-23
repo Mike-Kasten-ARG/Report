@@ -21,6 +21,9 @@ mock.module(new URL("../../../../lib/crm/activityAuth.ts", import.meta.url).href
         scope: { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] },
       };
     },
+    crmActivityTenantId: async function () {
+      return "57baba9b-11f3-4fb2-af43-a0354a48421b";
+    },
   },
 });
 

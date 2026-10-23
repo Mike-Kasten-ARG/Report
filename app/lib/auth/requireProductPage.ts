@@ -9,7 +9,7 @@ import { LOGIN_EXPIRED_PATH } from "./signOutCookies";
 /**
  * Live user + login-tenant membership. Inactive / deleted → /login/expired
  * (Route Handler clears leftover JWT cookies). Revoked / empty live set →
- * tenant picker. Empty JWT tenant is allowed (CRM #456 empty-tenant fallback).
+ * tenant picker. Empty JWT tenant stays on the page (CRM data paths fail-close via #456).
  */
 export async function requireLiveSessionOrRedirect() {
   const session = await getAuthSession();
