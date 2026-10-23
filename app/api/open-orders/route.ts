@@ -63,11 +63,14 @@ export async function GET(request: Request) {
             ), 0) as open_mdse
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-            AND (${product}::text IS NULL OR (
-              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
-              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
-              AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
-            ))
+            AND (
+              ${product}::text IS NULL
+              OR (
+                (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+                AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
+              )
+            )
           GROUP BY 1, 2
         ),
         parsed AS (

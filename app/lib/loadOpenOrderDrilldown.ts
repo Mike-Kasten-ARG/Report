@@ -126,10 +126,13 @@ export async function loadOpenOrderDrilldown(
             COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
           FROM public.nte_so_d d
           WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-            AND (${product}::text IS NULL OR (
-              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
-              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
-            ))
+            AND (
+              ${product}::text IS NULL
+              OR (
+                (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+                AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+              )
+            )
           GROUP BY 1, 2
         ),
         parsed AS (
@@ -284,10 +287,13 @@ export async function loadOpenOrderDrilldown(
         FROM public.nte_so_d d
         INNER JOIN filtered f ON f.order_num = NULLIF(TRIM(d."ORDER#"), '') AND f.tenant_tag = TRIM(d.tenant_id::text)
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-          AND (${product}::text IS NULL OR (
-            (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
-            AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
-          ))
+          AND (
+            ${product}::text IS NULL
+            OR (
+              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+            )
+          )
           AND (
             ${backorderLines}::text = ''
             OR (
@@ -375,11 +381,14 @@ export async function loadOpenOrderDrilldown(
           ), 0) as open_mdse
         FROM public.nte_so_d d
         WHERE TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
-          AND (${product}::text IS NULL OR (
-            (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
-            AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
-            AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
-          ))
+          AND (
+            ${product}::text IS NULL
+            OR (
+              (${productTenant}::text = '' OR TRIM(d.tenant_id::text) = ${productTenant})
+              AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
+              AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.OPEN"), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0
+            )
+          )
         GROUP BY 1, 2
       ),
       parsed AS (
