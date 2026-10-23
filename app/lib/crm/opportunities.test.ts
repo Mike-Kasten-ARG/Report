@@ -377,7 +377,7 @@ test("pipeline and manager dash are split surfaces on the same book", function (
   assert.match(dash, /listCrmOpportunities/);
   assert.match(dash, /scope: ctx\.scope/);
   assert.match(dash, /QuotesConversionPanel/);
-  assert.match(dash, /summarizeWarehouseQuotes/);
+  assert.match(dash, /loadDashQuoteOrderPanel/);
   assert.doesNotMatch(dash, /OpenOpportunitiesTable/);
   assert.doesNotMatch(dash, /OpportunityPipeline/);
   assert.doesNotMatch(dash, /OpportunityEditor/);

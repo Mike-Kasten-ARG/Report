@@ -8,6 +8,7 @@ import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
 import { buildCrmCoaching } from "./coachingModel";
 import { markStaleOpportunities } from "./stalePipeline";
 import type { CrmOpportunity } from "./opportunityModel";
+import { parseDateField } from "./opportunityModel";
 import {
   applyOpportunityWonAt,
   crmWonNyDate,
@@ -155,6 +156,29 @@ test("without a win event, monthly wins fall back to expected close", function (
   const dash = buildOpenOpportunitiesDash([noAudit], OCTOBER);
   assert.equal(dash.wonMtd.count, 1);
   assert.equal(dash.wonMtd.amount, 42000);
+});
+
+test("actual_close_date timestamps bucket in New York, not UTC", function () {
+  const lateEt = opp({
+    id: "ny-stamp",
+    stage: "Won",
+    name: "NY stamp",
+    wonAt: "",
+    actualCloseDate: "2026-11-01T03:30:00.000Z",
+    closeDate: "2026-11-18",
+  });
+  assert.equal(parseDateField("2026-11-01T03:30:00.000Z"), "2026-11-01");
+  assert.equal(opportunityWonOn(lateEt), "2026-10-31");
+  assert.equal(opportunityWonMonth(lateEt), "2026-10");
+  const dateOnly = opp({
+    id: "date-only",
+    stage: "Won",
+    name: "Date only",
+    wonAt: "",
+    actualCloseDate: "2026-09-05",
+    closeDate: "2026-10-18",
+  });
+  assert.equal(opportunityWonOn(dateOnly), "2026-09-05");
 });
 
 test("no event, with actual_close_date set: buckets by actual_close_date", function () {

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadDashQuoteOrderPanel } from "./dashQuoteOrder";
+import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+import type { CrmOpportunity } from "./opportunityModel";
 import {
   isCompanyWideQuoteOwner,
   quotesForOwnerKpis,
@@ -106,12 +109,13 @@ test("mutant: dropping the owner filter fails Sb KPI = Sb converted list", funct
 
 test("Quotes list and summary SQL share the owner predicate; dash Quote → order uses it too", function () {
   const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  const helper = readFileSync(join(here, "dashQuoteOrder.ts"), "utf8");
   const api = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
   const truth = readFileSync(join(here, "quoteTruth.ts"), "utf8");
-  assert.match(dash, /summarizeWarehouseQuotes/);
-  assert.match(dash, /scopeForOwnerFilter/);
-  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
-  assert.match(dash, /owner:\s*owner/);
+  assert.match(dash, /loadDashQuoteOrderPanel/);
+  assert.match(helper, /scopeForOwnerFilter/);
+  assert.match(helper, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(helper, /owner:\s*opts\.owner/);
   assert.match(api, /assignedNums/);
   assert.match(api, /owner:\s*owner/);
   assert.match(truth, /warehouseOwnerWhere/);
@@ -122,10 +126,12 @@ test("Quotes list and summary SQL share the owner predicate; dash Quote → orde
 
 test("dash Quote → order owner=Sb matches Quotes page; empty owner is company-wide", function () {
   const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  const helper = readFileSync(join(here, "dashQuoteOrder.ts"), "utf8");
   const api = readFileSync(join(here, "../../api/crm/quotes/route.ts"), "utf8");
-  assert.match(dash, /scopeForOwnerFilter/);
-  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
-  assert.match(dash, /owner:\s*owner/);
+  assert.match(dash, /loadDashQuoteOrderPanel/);
+  assert.match(helper, /scopeForOwnerFilter/);
+  assert.match(helper, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(helper, /owner:\s*opts\.owner/);
   assert.match(api, /assignedNums:\s*narrowed\.assignedNums/);
   assert.match(api, /owner:\s*owner/);
 
@@ -156,7 +162,67 @@ test("mutant: dropping dash owner narrowing keeps Quote → order company-wide",
   assert.equal(mutant.converted, 13);
   assert.equal(mutant.total, 20);
   assert.notEqual(mutant.converted, dashSb.converted);
-  const dash = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
-  assert.match(dash, /assignedNums:\s*narrowed\.assignedNums/);
-  assert.doesNotMatch(dash, /summarizeWarehouseQuotes\(\{\s*tenantId:[^}]*conversion:\s*true\s*\}\)/);
+  const helper = readFileSync(join(here, "dashQuoteOrder.ts"), "utf8");
+  assert.match(helper, /assignedNums:\s*narrowed\.assignedNums/);
+  assert.match(helper, /scopeForOwnerFilter/);
+});
+
+test("failed scopeForOwnerFilter degrades Quote → order only; the dash still renders", async function () {
+  const page = readFileSync(join(here, "../../crm/opportunities/dash/page.tsx"), "utf8");
+  assert.match(page, /loadDashQuoteOrderPanel/);
+  assert.match(page, /buildOpenOpportunitiesDash/);
+  assert.match(page, /OpportunitiesKpiStrip/);
+  assert.match(page, /quoteConversionError/);
+  assert.doesNotMatch(page, /await scopeForOwnerFilter/);
+  const helper = readFileSync(join(here, "dashQuoteOrder.ts"), "utf8");
+  assert.match(helper, /try \{/);
+  assert.match(helper, /scopeForOwnerFilter/);
+  assert.match(helper, /\[crm-dash-quotes\]/);
+
+  const orig = console.error;
+  console.error = function () {};
+  let panel;
+  try {
+    panel = await loadDashQuoteOrderPanel({
+      tenantId: "00000000-0000-4000-8000-000000000001",
+      scope: { role: "master", salesmanKeys: null, customerNums: null },
+      owner: "Sb",
+      lookupOwnerScope: async function () {
+        throw new Error("owner book lookup failed");
+      },
+    });
+  } finally {
+    console.error = orig;
+  }
+  assert.equal(panel.ready, false);
+  assert.match(panel.error, /owner book lookup failed|Failed to load quote conversion/);
+  assert.equal(panel.conversion.convertedCount, 0);
+  assert.equal(panel.conversion.totalCount, 0);
+
+  const dash = buildOpenOpportunitiesDash([
+    {
+      id: "open-1",
+      nteCustomerId: "c1",
+      accountName: "Acme",
+      accountHref: "/crm/accounts/c1",
+      contactId: "",
+      name: "Open deal",
+      stage: "Quote",
+      stageRaw: "Quote",
+      amount: 1000,
+      closeDate: "2026-10-30",
+      probability: null,
+      owner: "Sb",
+      notes: "",
+      lostReason: "",
+      nextAction: "",
+      nextActionDue: "",
+      quoteCount: 0,
+      createdAt: "2026-09-01",
+      updatedAt: "2026-09-01",
+    } as CrmOpportunity,
+  ]);
+  assert.equal(dash.totalOpen.count, 1);
+  assert.equal(dash.totalOpen.amount, 1000);
+  assert.ok(dash.openOpportunities.length > 0);
 });

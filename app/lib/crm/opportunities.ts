@@ -422,7 +422,7 @@ function mapOpportunity(row: Record<string, unknown>, quoteCount = 0): CrmOpport
     createdAt: textField(row.created_at),
     updatedAt: textField(row.updated_at),
     wonAt: parseDateField(row.won_at),
-    actualCloseDate: parseDateField(row.actual_close_date),
+    actualCloseDate: textField(row.actual_close_date),
   };
 }
 
