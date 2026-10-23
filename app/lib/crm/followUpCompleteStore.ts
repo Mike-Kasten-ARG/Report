@@ -21,6 +21,7 @@ import {
   buildClearOpportunityNextActionSql,
   crmFollowUpNotFound,
   followUpCompleteAllowed,
+  isCrmAccountLookupId,
   requireCrmFollowUpTenantId,
   requireTenantMatchers,
   followUpCompleteAuditSummary,
@@ -220,7 +221,7 @@ function buildInsertActivitySql(
     names.push(ident(cols.accountCustNum));
     values.push(input.accountCustNum);
   }
-  if (cols.customer && cols.customer !== cols.accountCustNum) {
+  if (cols.customer && cols.customer !== cols.accountCustNum && isCrmAccountLookupId(input.accountCustNum)) {
     names.push(ident(cols.customer));
     values.push(input.accountCustNum);
   }

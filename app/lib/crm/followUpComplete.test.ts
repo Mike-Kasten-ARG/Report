@@ -710,6 +710,36 @@ test("tenant matchers fail closed and the opportunity UPDATE keeps its tenant fi
     });
   }, /require a tenant matcher/);
   assert.equal(requireCrmFollowUpTenantId("57baba9b-11f3-4fb2-af43-a0354a48421b"), "57baba9b-11f3-4fb2-af43-a0354a48421b");
+});
+
+test("complete note does not bind a padded customer number to nte_customer_id", function () {
+  const padded = buildCrmFollowUpWriteStatements({
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    write: completeWrite({ activityId: "act-1", accountId: "0000238" }),
+    target: { activityId: "act-1", opportunityId: "", accountCustNum: "0000238" },
+    activityCols: { ...activityCols(), customer: "nte_customer_id" },
+    asOf: "2026-10-23",
+  });
+  const persistPadded = crmFollowUpWritePersistStatement(padded);
+  assert.ok(persistPadded);
+  assert.doesNotMatch(persistPadded && persistPadded.text ? persistPadded.text : "", /nte_customer_id/);
+  assert.equal(persistPadded && persistPadded.params.indexOf("0000238") >= 0, true);
+
+  const uuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+  const lookup = buildCrmFollowUpWriteStatements({
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    write: completeWrite({ activityId: "act-2", accountId: uuid }),
+    target: { activityId: "act-2", opportunityId: "", accountCustNum: uuid },
+    activityCols: { ...activityCols(), customer: "nte_customer_id" },
+    asOf: "2026-10-23",
+  });
+  const persistUuid = crmFollowUpWritePersistStatement(lookup);
+  assert.ok(persistUuid);
+  assert.match(persistUuid && persistUuid.text ? persistUuid.text : "", /nte_customer_id/);
+  assert.equal(persistUuid && persistUuid.params.indexOf(uuid) >= 0, true);
+});
+
+test("opportunity UPDATE keeps its tenant filter when matchers are present", function () {
   assert.throws(function () {
     buildClearActivityFollowUpSql({
       tenantColumn: "tenant_id",
