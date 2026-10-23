@@ -5,7 +5,6 @@ import { sidebarFooterTenantLabel, tenantLabelFromSession } from "../lib/auth/te
 import { overlayTenantLabel } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
-import ThemeToggle from "./ThemeToggle";
 
 export default function SidebarAuth({
   collapsed,
@@ -42,7 +41,6 @@ export default function SidebarAuth({
           <p className="text-xs text-m-text-muted truncate" title={tenantLabel || "No tenant"}>
             {tenantLabel || "No tenant"}
           </p>
-          <ThemeToggle />
           <button
             type="button"
             onClick={function () {
@@ -55,7 +53,6 @@ export default function SidebarAuth({
         </>
       ) : (
         <>
-          <ThemeToggle compact />
           <button
             type="button"
             title="Sign out"
