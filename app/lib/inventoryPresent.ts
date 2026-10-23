@@ -217,18 +217,20 @@ export function coreWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotRow
 }
 
 /**
- * Slices path: last write wins per product+warehouse (inventoryLib cellMap).
- * When rows are whole-row duplicates except id/loaded_at, this matches latest-row core.
+ * Slices path: last write wins per tenant+product+warehouse (inventoryLib cellMap).
+ * Combined All must keep both tenants' shared SKUs and sum them.
+ * Same-tenant whole-row duplicates still match latest-row core.
  */
 export function slicesWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotRow[]): { label: string; value: number }[] {
   const map: Record<string, { warehouse: string; value: number; oh: number }> = {};
   for (let i = 0; i < (rows || []).length; i++) {
     const row = rows[i];
+    const tenant = String(row.tenant_id == null ? "" : row.tenant_id).trim();
     const prod = inventoryValueProdKey(row.prod_num);
     for (let w = 0; w < INV_VALUE_WHSE_CODES.length; w++) {
       const code = INV_VALUE_WHSE_CODES[w];
       const warehouse = normalizeWarehouseKey(code);
-      map[prod + "\t" + warehouse] = {
+      map[tenant + "\t" + prod + "\t" + warehouse] = {
         warehouse: warehouse,
         value: moneyCell(row, code, "stock_value"),
         oh: moneyCell(row, code, "oh"),
