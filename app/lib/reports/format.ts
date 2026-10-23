@@ -1,7 +1,7 @@
 import { displayCell } from "../displayCell";
 import { formatCellTimestamp } from "../format/datetime";
 import { formatMonth } from "../format/display";
-import { formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
+import { formatLevelPct, formatSignedInt, formatSignedMoney, formatSignedNumber, formatSignedPct } from "../formatSigned";
 import { nyCalendarIso, nyCalendarParts } from "../years";
 import type { ValueFormat } from "./types";
 
@@ -12,7 +12,7 @@ export function money(value: unknown) {
 }
 
 export function pct(value: unknown, alreadyPercent = false) {
-  return formatSignedPct(value, alreadyPercent);
+  return formatLevelPct(value, alreadyPercent);
 }
 
 export function num(value: unknown) {
@@ -23,12 +23,24 @@ export function int(value: unknown) {
   return formatSignedInt(value);
 }
 
-export function formatValue(value: unknown, format?: ValueFormat) {
+export type FormatValueHint = { path?: string; label?: string; key?: string };
+
+/** User widgets often bind format "pct" to a growth/delta path or label. */
+export function isPctDeltaField(hint?: FormatValueHint | string): boolean {
+  const text =
+    typeof hint === "string"
+      ? hint
+      : [hint && hint.path, hint && hint.label, hint && hint.key].filter(Boolean).join(" ");
+  return /(^|[^a-z])(growth|yoy|mom|delta|change|vsly|vslytd|vslmtd)([^a-z]|$)/i.test(text);
+}
+
+export function formatValue(value: unknown, format?: ValueFormat, hint?: FormatValueHint) {
   if (format === "money") return money(value);
   if (format === "pct") {
     const n = Number(value);
     if (!Number.isFinite(n)) return "—";
     const already = Math.abs(n) > 1.5;
+    if (isPctDeltaField(hint)) return formatSignedPct(n, already);
     return pct(n, already);
   }
   if (format === "int") return int(value);
@@ -101,6 +113,23 @@ function formatScorecardCurrent(id: string, current: unknown) {
   if (SCORECARD_COUNT_IDS[id]) return Math.round(n).toLocaleString("en-US");
   if (SCORECARD_MONEY_IDS[id]) return formatValue(n, "money");
   return formatValue(n, "number");
+}
+
+const COMPARE_WINDOW =
+  /^(LYTD|LMTD|LY|PY|YTD|MTD|YoY|YOY|MoM|budget|prior period|last year|vs budget|vs prior year)$/i;
+
+/** Score caption: "Score 72.4 · versus LYTD". Entity names stay "Score 72.4 · Ada Cole". */
+export function formatScoreCompareCaption(score: unknown, label: unknown): string {
+  const n = Number(score);
+  const hasScore = score != null && score !== "" && Number.isFinite(n);
+  const compare = String(label == null ? "" : label).trim();
+  if (hasScore && compare && COMPARE_WINDOW.test(compare)) {
+    return "Score " + n.toFixed(1) + " · versus " + compare;
+  }
+  if (hasScore) {
+    return "Score " + n.toFixed(1) + (compare ? " · " + compare : " · Sales scorecard");
+  }
+  return compare || "Sales scorecard";
 }
 
 function formatScorecardYoy(id: string, yoyPct: unknown) {

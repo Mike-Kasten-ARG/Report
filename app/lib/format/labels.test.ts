@@ -32,6 +32,9 @@ test("humanizeFieldLabel keeps known acronyms and maps snake/camel keys", functi
   assert.equal(humanizeFieldLabel("UOM"), "UOM");
   assert.equal(humanizeFieldLabel("SKU"), "SKU");
   assert.equal(humanizeFieldLabel("PO"), "PO");
+  assert.equal(humanizeFieldLabel("OH"), "OH");
+  assert.equal(humanizeFieldLabel("SO"), "SO");
+  assert.equal(humanizeFieldLabel("ID"), "ID");
   assert.equal(fallbackFieldLabel("SHIP.VIA"), "Ship Via");
   assert.equal(humanizeFieldLabel("order_status"), "Order Status");
   assert.equal(humanizeFieldLabel("custName"), "Cust Name");

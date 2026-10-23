@@ -5,7 +5,7 @@ import { DataTimestamp, KpiSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
 import { UiError } from "../../components/UiStates";
-import { fmtPct } from "../../lib/glFormat";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsOverviewLoad } from "../../lib/useOpsOverviewLoad";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 
@@ -55,7 +55,7 @@ export default function OpsOverviewPage() {
         {showFill ? (
           <KPICard
             title={"Fill Rate " + label}
-            value={fmtPct(kpis.fillRate)}
+            value={formatLevelPct(kpis.fillRate)}
             trend={kpis.fillTrend}
             trendUp={kpis.fillTrendUp}
             subtitle="Qty shipped ÷ qty ordered, 0–100%"
@@ -66,7 +66,7 @@ export default function OpsOverviewPage() {
         {showFill ? (
           <KPICard
             title={"Backorder Rate " + label}
-            value={fmtPct(kpis.backorderRate)}
+            value={formatLevelPct(kpis.backorderRate)}
             trend={kpis.boTrend}
             trendUp={kpis.boTrendUp}
             subtitle="Qty backordered ÷ qty ordered, 0–100%"

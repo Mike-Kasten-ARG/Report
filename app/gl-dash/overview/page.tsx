@@ -19,7 +19,8 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import { UiError } from "../../components/UiStates";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
-import { fmtAcct, fmtPct, fmtRatio } from "../../lib/glFormat";
+import { formatLevelPct } from "../../lib/formatSigned";
+import { fmtAcct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -162,7 +163,7 @@ export default function GlOverviewPage() {
         />
         <KPICard
           title="Gross Margin %"
-          value={kpis.grossMarginInsufficient ? "insufficient data" : fmtPct(kpis.grossMarginPct)}
+          value={kpis.grossMarginInsufficient ? "insufficient data" : formatLevelPct(kpis.grossMarginPct)}
           subtitle="Actuals through the as-of month, after cost of sales"
         />
         <KPICard

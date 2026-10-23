@@ -17,7 +17,7 @@ import ExportButtons from "../../components/ExportButtons";
 import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
 import { warehouseChartLabel } from "../../lib/opsDisplay";
-import { fmtPct } from "../../lib/glFormat";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -49,7 +49,7 @@ export default function OpsWarehousePage() {
   const catalogs = data?.catalogs || {};
   const heatRows = (data?.heat || []).map((row: any) => ({
     ...row,
-    warehouse: warehouseChartLabel(row.warehouse, row),
+    warehouseLabel: warehouseChartLabel(row.warehouse, row),
   }));
   const kpis = data?.kpis || {};
   const showFill = kpis.fillFromStock != null || !filling;
@@ -86,7 +86,7 @@ export default function OpsWarehousePage() {
         {showFill ? (
           <KPICard
             title="Fill from stock"
-            value={fmtPct(kpis.fillFromStock)}
+            value={formatLevelPct(kpis.fillFromStock)}
             subtitle="Available vs recent backorder qty"
           />
         ) : (
@@ -114,7 +114,7 @@ export default function OpsWarehousePage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={heatRows} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                <XAxis dataKey="warehouse" tick={TICK} />
+                <XAxis dataKey="warehouseLabel" tick={TICK} />
                 <YAxis yAxisId="left" tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
                 <YAxis yAxisId="right" orientation="right" tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip />

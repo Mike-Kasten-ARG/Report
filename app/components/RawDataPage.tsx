@@ -12,12 +12,16 @@ import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { datetimeEtColumnProps, formatDateTimeET, orderNumColumnProps } from "../lib/format/datetime";
 import { humanizeFieldLabel } from "../lib/format/labels";
+import { formatWithUnit } from "../lib/format/display";
+import { inventoryStickyKeys } from "../lib/tableLayout";
 
-function formatCell(format: string | undefined, value: any) {
-  if (format === "money") return formatMoney(Number(value));
-  if (format === "date") return formatDateTimeET(value);
-  if (format === "number") return value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
-  return value == null ? "" : String(value);
+function formatCell(format: string | undefined, value: any, unit?: unknown) {
+  let text = "";
+  if (format === "money") text = formatMoney(Number(value));
+  else if (format === "date") text = formatDateTimeET(value);
+  else if (format === "number") text = value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
+  else text = value == null ? "" : String(value);
+  return formatWithUnit(text, unit);
 }
 
 function drillColumnFit(col: { key?: string; label?: string; format?: string }) {
@@ -110,12 +114,17 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
       (data?.columns || []).map((col: any) => ({
         key: col.key,
         label: col.label,
-        format: (v: any) => formatCell(col.format, v),
+        uomKey: col.uomKey,
+        hintKey: col.hintKey,
+        format: (v: any, row?: Record<string, unknown>) =>
+          formatCell(col.format, v, col.uomKey && row && !row.__total ? row[col.uomKey] : ""),
         total: col.total,
         ...drillColumnFit(col),
       })),
     [data]
   );
+  const stickyKeys = data?.dash === "inventory" ? inventoryStickyKeys((columns || []).map((col: { key: string }) => col.key)) : [];
+  const scrollLayout = data?.dash === "inventory";
 
   const rowDrilldown = (row: any): DrilldownQuery | null => {
     return rowDrilldownQuery(data, row);
@@ -246,6 +255,8 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           pageSize={Math.max((data?.rows || []).length, 1)}
           totalScope="page"
           showExports={false}
+          stickyKeys={stickyKeys}
+          scrollLayout={scrollLayout}
           drilldown={data?.grain === "lines" || data?.grain === "cells" ? undefined : rowDrilldown}
         />
         {totalPages > 1 && (

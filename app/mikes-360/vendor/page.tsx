@@ -31,6 +31,7 @@ import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../.
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
+import { formatLevelPct } from "../../lib/formatSigned";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -384,7 +385,7 @@ export default function Vendor360Page() {
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
               <KPICard
                 title="Fill %"
-                value={sell && sell.fillPct != null ? Number(sell.fillPct).toFixed(1) + "%" : "—"}
+                value={formatLevelPct(sell && sell.fillPct, true)}
                 subtitle={
                   sell && sell.returnPct != null
                     ? "Returns " + Number(sell.returnPct).toFixed(1) + "%"

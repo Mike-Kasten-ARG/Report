@@ -42,7 +42,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
     for (let i = 0; i < kpis.length; i++) {
       rows.push([
         displayLabel(kpis[i].label, kpis[i].path),
-        ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format) : error || "n/a",
+        ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format, { path: kpis[i].path, label: kpis[i].label }) : error || "n/a",
       ]);
     }
     appendSection(lines, sectionTitle(block, "KPIs"), ["Metric", "Value"], rows);
@@ -57,7 +57,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
     for (let i = 0; i < raw.length; i++) {
       const row: string[] = [];
       for (let c = 0; c < cols.length; c++) {
-        row.push(formatValue(raw[i][cols[c].key], cols[c].format));
+        row.push(formatValue(raw[i][cols[c].key], cols[c].format, { key: cols[c].key, label: cols[c].label }));
       }
       rows.push(row);
     }

@@ -74,7 +74,8 @@ export default function OpsBackordersPage() {
   const catalogs = data?.catalogs || {};
   const totals = data?.totals || {};
   const warehouseRows = (data?.byWarehouse || []).map((row: any) => ({
-    warehouse: warehouseChartLabel(row.warehouse, row),
+    warehouse: row.warehouse,
+    warehouseLabel: warehouseChartLabel(row.warehouse, row),
     qtyBo: row.qtyBo,
   }));
   const monthRows = (data?.boByMonth || []).map((row: any) => ({
@@ -119,7 +120,7 @@ export default function OpsBackordersPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={warehouseRows} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                  <XAxis dataKey="warehouse" tick={TICK} />
+                  <XAxis dataKey="warehouseLabel" tick={TICK} />
                   <YAxis tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
                   <Tooltip />
                   <Bar dataKey="qtyBo" name="Backordered quantity" fill="#7dd3fc" radius={[4, 4, 0, 0]} />

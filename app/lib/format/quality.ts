@@ -59,6 +59,8 @@ const SMALL_WORDS: Record<string, true> = {
   by: true,
 };
 
+const COMPANY_NAME_SKIP: Record<string, true> = { id: true, so: true, oh: true };
+
 const COMPANY_ACRONYMS: Record<string, true> = Object.assign(
   {
     inc: true,
@@ -73,6 +75,10 @@ const COMPANY_ACRONYMS: Record<string, true> = Object.assign(
   },
   ACRONYM_LOOKUP
 );
+const COMPANY_SKIP_KEYS = Object.keys(COMPANY_NAME_SKIP);
+for (let i = 0; i < COMPANY_SKIP_KEYS.length; i++) {
+  delete COMPANY_ACRONYMS[COMPANY_SKIP_KEYS[i]];
+}
 
 const STATUS_MAP: Record<string, string> = {
   a: "Active",

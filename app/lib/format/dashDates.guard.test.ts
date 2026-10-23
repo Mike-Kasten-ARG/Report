@@ -34,7 +34,7 @@ test("open-order drilldown date and Order # cells get a no-wrap min width", func
   assert.match(raw, /formatDateTimeET/);
   assert.match(raw, /datetimeEtColumnProps/);
   assert.match(raw, /orderNumColumnProps/);
-  assert.match(raw, /if \(format === ["']date["']\) return formatDateTimeET/);
+  assert.match(raw, /format === ["']date["'][\s\S]*formatDateTimeET/);
   assert.match(table, /minWidth/);
   assert.match(table, /colStyle/);
   assert.match(table, /if \(role === ["']date["']\) return ["']10%["']/);

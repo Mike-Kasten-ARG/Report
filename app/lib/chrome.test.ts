@@ -43,16 +43,23 @@ test("key chrome files have no emoji", function () {
   }
 });
 
-test("mobile header keeps the Light theme switch out of the brand row", function () {
+test("Light theme lives on the Themes page, not chrome or the user menu", function () {
   const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
   const auth = readFileSync(join(root, "app/components/SidebarAuth.tsx"), "utf8");
+  const themes = readFileSync(join(root, "app/settings/themes/page.tsx"), "utf8");
   const header = sidebar.slice(sidebar.indexOf("<header"), sidebar.indexOf("</header>"));
   const collectionsHeader = collections.slice(collections.indexOf("<header"), collections.indexOf("</header>"));
-  assert.doesNotMatch(header, /ThemeToggle/);
-  assert.doesNotMatch(collectionsHeader, /ThemeToggle/);
-  assert.match(auth, /aria-label="Light theme"|ThemeToggle/);
-  assert.match(auth, /<ThemeToggle \/>/);
+  assert.doesNotMatch(header, /ThemeToggle|setAppearance/);
+  assert.doesNotMatch(collectionsHeader, /ThemeToggle|setAppearance/);
+  assert.doesNotMatch(auth, /ThemeToggle/);
+  assert.doesNotMatch(auth, /Light theme/);
+  assert.doesNotMatch(auth, /setAppearance/);
+  assert.match(auth, /overflow-x-hidden/);
+  assert.match(themes, /name="Light"/);
+  assert.match(themes, /setAppearance\("light"\)/);
+  assert.doesNotMatch(themes, /ThemeToggle/);
+  assert.doesNotMatch(themes, /role="switch"/);
 });
 
 test("Ask Mike overlay covers the full viewport", function () {
