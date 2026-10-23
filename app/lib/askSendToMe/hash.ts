@@ -4,7 +4,9 @@ import { storedUserEmail } from "../auth/userEmail";
 const ASK_SEND_EMAIL_HASH_INFO = "mcubed:ask-send-to-me:email-hash:v1";
 
 function existingHashSecret() {
-  return String(process.env.AUTH_SECRET || "") + String(process.env.NEXTAUTH_SECRET || "");
+  const auth = String(process.env.AUTH_SECRET || "").trim();
+  if (auth) return auth;
+  return String(process.env.NEXTAUTH_SECRET || "").trim();
 }
 
 /** HMAC-SHA256 with a derived key. Never log or store plaintext. */
@@ -13,7 +15,7 @@ export function hashSendToMeEmail(value: unknown): string | null {
   if (!email) return null;
   const secret = existingHashSecret();
   if (!secret) {
-    // No AUTH_SECRET / NEXTAUTH_SECRET. Do not add a new env var; store NULL.
+    // NULL to_email_hash means no secret was set. Do not add a new env var.
     return null;
   }
   const key = createHmac("sha256", secret).update(ASK_SEND_EMAIL_HASH_INFO, "utf8").digest();

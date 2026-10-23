@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
   surface text NOT NULL,
   scope_key text,
   turn_count integer NOT NULL DEFAULT 0,
+  -- NULL to_email_hash means no secret was set.
   to_email_hash text,
   resend_id text,
   status text NOT NULL,
@@ -21,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.ask_mike_send_log (
 CREATE INDEX IF NOT EXISTS ask_mike_send_log_user_created_idx
   ON public.ask_mike_send_log (user_id, created_at DESC);
 
--- Idempotent: NULL when no AUTH_SECRET / NEXTAUTH_SECRET is present.
+-- Idempotent. NULL to_email_hash means no secret was set.
 ALTER TABLE public.ask_mike_send_log ALTER COLUMN to_email_hash DROP NOT NULL;
 
 -- Idempotent status check so a table created before 'reserved' still accepts it.

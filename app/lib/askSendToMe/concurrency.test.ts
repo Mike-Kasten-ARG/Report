@@ -291,9 +291,38 @@ test(
     const chunks = withoutComments.split(";").map(function (part) {
       return part.trim();
     }).filter(Boolean);
+    function asQuery(text: string) {
+      const strings = Object.assign([text], { raw: [text] }) as TemplateStringsArray;
+      return sql(strings);
+    }
+    const pendingTxn: string[] = [];
+    let inTxn = false;
     for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const upper = chunk.replace(/\s+/g, " ").toUpperCase();
+      if (upper === "BEGIN") {
+        inTxn = true;
+        pendingTxn.length = 0;
+        continue;
+      }
+      if (upper === "COMMIT") {
+        try {
+          await sql.transaction(pendingTxn.map(asQuery));
+        } catch (e: any) {
+          const msg = String((e && e.message) || e || "");
+          if (msg.toLowerCase().indexOf("authenticator") >= 0) continue;
+          throw e;
+        }
+        inTxn = false;
+        pendingTxn.length = 0;
+        continue;
+      }
+      if (inTxn) {
+        pendingTxn.push(chunk);
+        continue;
+      }
       try {
-        await sql.query(chunks[i], []);
+        await sql.query(chunk, []);
       } catch (e: any) {
         const msg = String((e && e.message) || e || "");
         if (msg.toLowerCase().indexOf("authenticator") >= 0) continue;
