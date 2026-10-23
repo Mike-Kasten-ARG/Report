@@ -173,6 +173,12 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     };
   }
 
+  try {
+    await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
+  } catch {
+    /* empty scope already denied above; list failure is non-fatal for detail */
+  }
+
   const scorecardExtra = { vendor: vendor };
   const vendorKey = vendor;
   const purchasingExtra = { vendor: vendorKey };

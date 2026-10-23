@@ -175,8 +175,28 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
   };
 
   if (!filters.salesman) {
-    const filterList = await callGet(getFilters, opts.request, "/api/filters", listFilters);
-    const salesmen = Array.isArray(filterList.data && filterList.data.salesmen) ? filterList.data.salesmen : [];
+    const tenantTags = resolveScopedTenantTags(scopeTagOpts(opts));
+    const sql = getSql();
+    let salesmen: { salesman: string; name: string }[] = [];
+    try {
+      const rows = await sql`
+        SELECT
+          COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+          MAX(COALESCE(NULLIF(TRIM(h.slsman), ''), 'Unknown')) as name
+        FROM public.nte_invoice_h h
+        WHERE TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+          AND NULLIF(TRIM(h.slsman), '') IS NOT NULL
+        GROUP BY 1
+        ORDER BY 1
+        LIMIT 2000
+      `;
+      for (let i = 0; i < rows.length; i++) {
+        const code = text(rows[i].salesman);
+        if (code) salesmen.push({ salesman: code, name: text(rows[i].name) || code });
+      }
+    } catch {
+      salesmen = [];
+    }
     return {
       salesmen: salesmen,
       selectedSalesman: "",
@@ -194,8 +214,8 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
       sources: [],
       mikeBrief: null,
       mikeSource: "rules",
-      errors: filterList.ok ? [] : [filterList.error],
-      error: filterList.ok ? undefined : filterList.error,
+      errors: [],
+      error: undefined,
     };
   }
 

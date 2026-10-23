@@ -47,6 +47,7 @@ import { OPEN_QUOTE_TABLE_LIMIT, clipOpenQuoteTable, outstandingQuoteTotals } fr
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
 import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
+import { listCustomersLite } from "./lists";
 
 export type Customer360Filters = Mikes360Filters;
 
@@ -87,8 +88,14 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const period = customer360Period(opts.year, opts.month);
   const windowAsOf = period.ytdEnd;
   if (!customer) {
+    let customers: { cust: string; name: string }[] = [];
+    try {
+      customers = await listCustomersLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
+    } catch {
+      customers = [];
+    }
     return {
-      customers: [],
+      customers: customers,
       selectedCustomer: "",
       asOf: pickAsOfStamp([windowAsOf]),
       identity: null,
