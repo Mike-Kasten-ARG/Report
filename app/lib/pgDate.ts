@@ -14,19 +14,53 @@ function parseDateText(value: string) {
   return value;
 }
 
+/** Postgres 1-d text array literal → strings, with unquoted NULL as null. */
+export function parsePgTextArray(value: string): (string | null)[] {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw || raw === "{}") return [];
+  const inner = raw[0] === "{" && raw[raw.length - 1] === "}" ? raw.slice(1, -1) : raw;
+  if (!inner) return [];
+  const out: (string | null)[] = [];
+  let i = 0;
+  while (i < inner.length) {
+    while (inner[i] === " " || inner[i] === "\t") i += 1;
+    if (i >= inner.length) break;
+    if (inner[i] === '"') {
+      i += 1;
+      let token = "";
+      while (i < inner.length) {
+        if (inner[i] === "\\") {
+          i += 1;
+          if (i < inner.length) {
+            token += inner[i];
+            i += 1;
+          }
+          continue;
+        }
+        if (inner[i] === '"') {
+          i += 1;
+          break;
+        }
+        token += inner[i];
+        i += 1;
+      }
+      out.push(token);
+    } else {
+      const start = i;
+      while (i < inner.length && inner[i] !== ",") i += 1;
+      const token = inner.slice(start, i).trim();
+      if (/^null$/i.test(token)) out.push(null);
+      else if (token) out.push(token);
+    }
+    while (inner[i] === " " || inner[i] === "\t") i += 1;
+    if (inner[i] === ",") i += 1;
+  }
+  return out;
+}
+
 function parseDateArray(value: string) {
   if (value == null || value === "") return [];
-  const parser = types.arrayParser;
-  if (!parser || typeof parser.create !== "function") {
-    return String(value)
-      .replace(/^{|}$/g, "")
-      .split(",")
-      .map(function (part) {
-        return part.replace(/^"|"$/g, "").trim();
-      })
-      .filter(Boolean);
-  }
-  return parser.create(value, parseDateText).parse();
+  return parsePgTextArray(value);
 }
 
 /** Keep DATE / DATE[] columns as 'YYYY-MM-DD' strings for BI and CRM neon() clients. */

@@ -7,6 +7,7 @@ import {
   PG_DATE_OID,
   parsePgDate,
   parsePgDateArray,
+  parsePgTextArray,
   registerPgDateParser,
 } from "./pgDate";
 
@@ -23,11 +24,17 @@ test("Postgres DATE[] oid 1182 stays a string array", function () {
   const parsed = parsePgDateArray("{2026-10-16,2026-10-23}");
   assert.deepEqual(parsed, ["2026-10-16", "2026-10-23"]);
   assert.equal(typeof parsed[0], "string");
-  assert.equal(parsed[0] instanceof Date, false);
+  assert.equal(Object.prototype.toString.call(parsed[0]), "[object String]");
   assert.deepEqual(types.getTypeParser(PG_DATE_ARRAY_OID)("{2026-03-08,2026-11-01}"), [
     "2026-03-08",
     "2026-11-01",
   ]);
+  assert.deepEqual(parsePgTextArray("{2026-10-23,NULL}"), ["2026-10-23", null]);
+  assert.deepEqual(parsePgDateArray("{2026-10-23,NULL}"), ["2026-10-23", null]);
+  assert.deepEqual(parsePgTextArray("{}"), []);
+  assert.deepEqual(parsePgTextArray('{"2026-10-23","2026-11-01"}'), ["2026-10-23", "2026-11-01"]);
+  const src = readFileSync("app/lib/pgDate.ts", "utf8");
+  assert.doesNotMatch(src, /arrayParser/);
 });
 
 test("DATE parsers register eagerly at module load", function () {
