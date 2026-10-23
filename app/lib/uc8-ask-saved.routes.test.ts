@@ -95,7 +95,9 @@ function createFixtureSql() {
       return Promise.resolve(
         SAVED_ROWS.filter(function (row) {
           if (!valuesHas(values, row.user_id)) return false;
-          return valuesHas(values, row.tenant_id);
+          if (!valuesHas(values, row.tenant_id)) return false;
+          if (/\bid\s*=/i.test(text) && !valuesHas(values, row.id)) return false;
+          return true;
         })
       );
     }
