@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type AskMikeSendHistoryTurn = {
   role: "user" | "assistant";
@@ -11,9 +11,61 @@ export type AskMikeSendHistoryTurn = {
 };
 
 export const ASK_MIKE_SEND_NO_EMAIL_HINT = "Add your email in your profile / ask your admin";
+export const ASK_MIKE_SEND_NO_ANSWER_HINT = "Ask a question first";
 
 function conversationHasAnswer(hasAnswer: boolean) {
   return !!hasAnswer;
+}
+
+export function applySendToMeVoiceRequest(opts: {
+  hasAnswer: boolean;
+  hasEmail: boolean;
+}): { openDialog: boolean; hint: string } {
+  const ready = conversationHasAnswer(opts.hasAnswer) && !!opts.hasEmail;
+  if (ready) return { openDialog: true, hint: "" };
+  return {
+    openDialog: false,
+    hint: !opts.hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : ASK_MIKE_SEND_NO_ANSWER_HINT,
+  };
+}
+
+export function shouldReplayVoiceRequest(
+  requestId: number,
+  lastHandledId: number,
+  pending: boolean
+): boolean {
+  return !!pending && requestId > 0 && requestId !== lastHandledId;
+}
+
+export type VoiceRequestState = {
+  requestId: number;
+  lastHandledId: number;
+  pending: boolean;
+};
+
+export function stepVoiceRequest(
+  state: VoiceRequestState,
+  action: "voice" | "cancel" | "close" | "remount"
+): VoiceRequestState & { openConfirm: boolean } {
+  const next = {
+    requestId: state.requestId,
+    lastHandledId: state.lastHandledId,
+    pending: state.pending,
+  };
+  if (action === "voice") {
+    next.requestId = state.requestId + 1;
+    next.pending = true;
+  } else if (action === "cancel") {
+    next.lastHandledId = state.requestId;
+    next.pending = false;
+  } else if (action === "close") {
+    next.pending = false;
+  } else {
+    next.lastHandledId = 0;
+  }
+  const openConfirm = shouldReplayVoiceRequest(next.requestId, next.lastHandledId, next.pending);
+  if (openConfirm) next.lastHandledId = next.requestId;
+  return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending, openConfirm: openConfirm };
 }
 
 export default function AskMikeSendToMe({
@@ -22,12 +74,18 @@ export default function AskMikeSendToMe({
   salesman,
   history,
   hasAnswer,
+  openRequestId = 0,
+  voiceRequestPending = false,
+  onVoiceRequestConsumed,
 }: {
   surface: "bi" | "crm" | "collections";
   tenantId?: string;
   salesman?: string;
   history: AskMikeSendHistoryTurn[];
   hasAnswer: boolean;
+  openRequestId?: number;
+  voiceRequestPending?: boolean;
+  onVoiceRequestConsumed?: () => void;
 }) {
   const [hasEmail, setHasEmail] = useState(false);
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
@@ -35,6 +93,44 @@ export default function AskMikeSendToMe({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
+  const [voiceGateHint, setVoiceGateHint] = useState("");
+  const lastHandledRequestIdRef = useRef(0);
+  const emailLoadedRef = useRef(false);
+  const hasEmailRef = useRef(false);
+  const hasAnswerRef = useRef(hasAnswer);
+  const openRequestIdRef = useRef(openRequestId);
+  const pendingRef = useRef(!!voiceRequestPending);
+  const onVoiceRequestConsumedRef = useRef(onVoiceRequestConsumed);
+  hasAnswerRef.current = hasAnswer;
+  hasEmailRef.current = hasEmail;
+  openRequestIdRef.current = openRequestId;
+  pendingRef.current = !!voiceRequestPending;
+  onVoiceRequestConsumedRef.current = onVoiceRequestConsumed;
+
+  function consumeVoiceRequest() {
+    lastHandledRequestIdRef.current = openRequestIdRef.current;
+    if (onVoiceRequestConsumedRef.current) onVoiceRequestConsumedRef.current();
+  }
+
+  function applyPendingVoiceRequest() {
+    const requestId = openRequestIdRef.current;
+    if (!emailLoadedRef.current) return;
+    if (!shouldReplayVoiceRequest(requestId, lastHandledRequestIdRef.current, pendingRef.current)) return;
+    lastHandledRequestIdRef.current = requestId;
+    setError("");
+    setToast("");
+    const gate = applySendToMeVoiceRequest({
+      hasAnswer: hasAnswerRef.current,
+      hasEmail: hasEmailRef.current,
+    });
+    if (gate.openDialog) {
+      setVoiceGateHint("");
+      setOpen(true);
+      return;
+    }
+    setOpen(false);
+    setVoiceGateHint(gate.hint);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -46,24 +142,51 @@ export default function AskMikeSendToMe({
       })
       .then(function (out) {
         if (cancelled) return;
+        emailLoadedRef.current = true;
         if (!out.ok) {
           setHasEmail(false);
+          hasEmailRef.current = false;
           setMaskedEmail(null);
+          applyPendingVoiceRequest();
           return;
         }
-        setHasEmail(!!out.data.hasEmail);
+        const nextHasEmail = !!out.data.hasEmail;
+        setHasEmail(nextHasEmail);
+        hasEmailRef.current = nextHasEmail;
         setMaskedEmail(out.data.maskedEmail ? String(out.data.maskedEmail) : null);
+        applyPendingVoiceRequest();
       })
       .catch(function () {
         if (!cancelled) {
+          emailLoadedRef.current = true;
           setHasEmail(false);
+          hasEmailRef.current = false;
           setMaskedEmail(null);
+          applyPendingVoiceRequest();
         }
       });
     return function () {
       cancelled = true;
     };
   }, []);
+
+  useEffect(function () {
+    return function () {
+      consumeVoiceRequest();
+    };
+  }, []);
+
+  useEffect(
+    function () {
+      // exhaustive-deps exception: openRequestId-only. The gate must not run
+      // until the email lookup has loaded (emailLoadedRef) and must ignore an
+      // id already recorded in lastHandledRequestIdRef so a remount with a
+      // stale openRequestId cannot flash the no-email hint. hasAnswer/hasEmail
+      // are read from refs when applyPendingVoiceRequest actually evaluates.
+      applyPendingVoiceRequest();
+    },
+    [openRequestId]
+  );
 
   const ready = conversationHasAnswer(hasAnswer) && hasEmail;
   const hint = !hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : !hasAnswer ? "Ask a question first" : "";
@@ -118,7 +241,7 @@ export default function AskMikeSendToMe({
   }
 
   return (
-    <div className="relative">
+    <div className="relative max-sm:static">
       <button
         type="button"
         data-testid="ask-mike-send-to-me"
@@ -139,9 +262,18 @@ export default function AskMikeSendToMe({
           {toast}
         </p>
       ) : null}
+      {voiceGateHint && !open ? (
+        <p
+          className="absolute right-0 top-full z-10 mt-1 max-w-[16rem] text-[11px] leading-snug text-m-text-muted"
+          data-testid="ask-mike-send-to-me-hint"
+          role="status"
+        >
+          {voiceGateHint}
+        </p>
+      ) : null}
       {open ? (
         <div
-          className="absolute right-0 top-full z-20 mt-2 w-72 rounded border border-m-border bg-m-card p-3 shadow-none"
+          className="absolute right-0 top-full z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded border border-m-border bg-m-card p-3 shadow-none max-sm:left-4 max-sm:right-4 max-sm:w-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Send conversation to your email"
@@ -159,7 +291,10 @@ export default function AskMikeSendToMe({
             <button
               type="button"
               disabled={sending}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                consumeVoiceRequest();
+              }}
               className="min-h-9 rounded border border-m-border px-3 text-[11px] text-m-text hover:text-white"
             >
               Cancel
