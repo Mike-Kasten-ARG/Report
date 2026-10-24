@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { crmScopeSeesAll } from "../auth/crmRoles";
 import { TenantAuthError } from "../auth/tenantAuthError";
 import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 import { nteTenantMatchers } from "./accountsModel";
@@ -22,8 +23,10 @@ let getCrmSqlCount = 0;
 let listAccountsCount = 0;
 let listOppsCount = 0;
 let lookupTenantCount = 0;
+let lookupUserCount = 0;
 let resolveBookCount = 0;
 let liveTenants: Record<string, LiveTenant | null> = {};
+let liveUsers: Record<string, { id: string; active: boolean } | null> = {};
 let bookByKey: Record<string, { role: "salesperson" | "manager" | "master"; salesmanKeys: string[] | null; customerNums: string[] | null }> =
   {};
 let accountHints: { nteCustomerId: string; email: string; informCustomerId: string; accountNumber: string; name: string }[] = [];
@@ -94,9 +97,18 @@ mock.module(new URL("./db.ts", import.meta.url).href, {
 
 mock.module(new URL("./accounts.ts", import.meta.url).href, {
   namedExports: {
-    listCrmAccounts: async function () {
+    listCrmAccounts: async function (opts?: { scope?: { role?: string; salesmanKeys?: string[] | null; customerNums?: string[] | null } | null }) {
       listAccountsCount += 1;
-      return accountHints;
+      const scope = opts && opts.scope;
+      if (!scope || crmScopeSeesAll(scope as import("../auth/crmRoles").CrmBookScope)) return accountHints;
+      const nums = (scope.customerNums || []).map(function (num) {
+        return String(num || "").trim().toLowerCase();
+      });
+      return accountHints.filter(function (account) {
+        const inform = String(account.informCustomerId || "").trim().toLowerCase();
+        const acct = String(account.accountNumber || "").trim().toLowerCase();
+        return nums.indexOf(inform) >= 0 || nums.indexOf(acct) >= 0;
+      });
     },
   },
 });
@@ -132,15 +144,28 @@ mock.module(new URL("../auth/crmRolesStore.ts", import.meta.url).href, {
   },
 });
 
+mock.module(new URL("../auth/liveSessionUser.ts", import.meta.url).href, {
+  namedExports: {
+    lookupLiveSessionUser: async function (userId: string) {
+      lookupUserCount += 1;
+      const id = String(userId || "").trim();
+      if (Object.prototype.hasOwnProperty.call(liveUsers, id)) return liveUsers[id];
+      return { id: id, active: true };
+    },
+  },
+});
+
 function resetSync() {
   sqlCalls.length = 0;
   getCrmSqlCount = 0;
   listAccountsCount = 0;
   listOppsCount = 0;
   lookupTenantCount = 0;
+  lookupUserCount = 0;
   resolveBookCount = 0;
   insertCount = 0;
   liveTenants = {};
+  liveUsers = {};
   bookByKey = {};
   accountHints = [];
 }
@@ -168,11 +193,20 @@ test("cron capture-sync resolves per-mailbox book and never ingests unscoped", f
   assert.match(cron, /resolveCaptureSyncScope/);
   assert.match(cron, /tenantId: connection\.tenantId/);
   assert.match(cron, /userId: connection\.userId/);
+  assert.match(cron, /try \{\s*const resolved = await resolveCaptureSyncScope/s);
   assert.match(cron, /if \(!resolved\.ok\)/);
   assert.match(cron, /denied \+= 1/);
+  assert.match(cron, /denies\.push/);
+  assert.match(cron, /reason: resolved\.reason/);
+  assert.match(cron, /\[crm-capture-sync\] skip mailbox reason=/);
+  const capture = read("capture.ts");
+  assert.match(capture, /"empty-tenant" \| "empty-book" \| "non-live"/);
+  assert.match(capture, /reason: "non-live"/);
+  assert.match(capture, /lookupLiveSessionUser/);
   assert.match(cron, /scope: resolved\.scope/);
   assert.match(cron, /companyTag: resolved\.companyTag/);
   assert.match(cron, /tenantId: resolved\.tenantId/);
+  assert.match(cron, /denies: denies/);
   assert.doesNotMatch(
     cron,
     /ingestCapturedItems\(\{\s*tenantId: connection\.tenantId,\s*createdBy: connection\.mailboxEmail,\s*items: items,\s*\}\)/
@@ -266,7 +300,7 @@ test("empty capture book does no SQL", async function () {
   liveTenants[TENANT_A] = { id: TENANT_A, name: "Acme", slug: "acme", company_tag: "acme", active: true };
   bookByKey[bookKey(USER_A, TENANT_A)] = { role: "salesperson", salesmanKeys: ["H"], customerNums: [] };
   const resolved = await resolveCaptureSyncScope({ tenantId: TENANT_A, userId: USER_A });
-  assert.deepEqual(resolved, { ok: false, reason: "empty-scope" });
+  assert.deepEqual(resolved, { ok: false, reason: "empty-book" });
   assert.equal(getCrmSqlCount, 0);
   assert.equal(listAccountsCount, 0);
   assert.deepEqual(sqlCalls, []);
@@ -285,8 +319,8 @@ test("empty capture book does no SQL", async function () {
 
 test("out-of-book capture record is skipped and not inserted", async function () {
   const { ingestCapturedItems } = await loadCapture();
-  resetSync();
-  accountHints = [
+  const outItem = captureItem({ externalId: "out-1", emails: ["out@acme.test"] });
+  const accounts = [
     {
       nteCustomerId: "acct-in",
       email: "ap@acme.test",
@@ -294,12 +328,35 @@ test("out-of-book capture record is skipped and not inserted", async function ()
       accountNumber: "1001",
       name: "In book",
     },
+    {
+      nteCustomerId: "acct-out",
+      email: "out@acme.test",
+      informCustomerId: "2002",
+      accountNumber: "2002",
+      name: "Out of book",
+    },
   ];
+  const book = { role: "salesperson" as const, salesmanKeys: ["H"], customerNums: ["1001"] };
+  const seeAll = { role: "master" as const, salesmanKeys: null, customerNums: null };
+
+  resetSync();
+  accountHints = accounts;
+  const unscoped = await ingestCapturedItems({
+    tenantId: TENANT_A,
+    companyTag: "acme",
+    items: [outItem],
+    scope: seeAll,
+  });
+  assert.equal(unscoped.inserted, 1, "out@acme.test must match the mocked out-of-book account when unscoped");
+  assert.equal(insertCount, 1);
+
+  resetSync();
+  accountHints = accounts;
   const result = await ingestCapturedItems({
     tenantId: TENANT_A,
     companyTag: "acme",
-    items: [captureItem({ externalId: "out-1", emails: ["nobody@outside.test"] })],
-    scope: { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] },
+    items: [outItem],
+    scope: book,
   });
   assert.equal(result.inserted, 0);
   assert.equal(result.linked, 0);
@@ -348,7 +405,17 @@ test("capture sync isolates tenants and never falls back to YB or BF", async fun
   resetSync();
   liveTenants[TENANT_A] = { id: TENANT_A, name: "Acme", slug: "acme", company_tag: "acme", active: true };
   const otherTenantMissing = await resolveCaptureSyncScope({ tenantId: TENANT_B, userId: USER_A });
-  assert.deepEqual(otherTenantMissing, { ok: false, reason: "empty-tenant" });
+  assert.deepEqual(otherTenantMissing, { ok: false, reason: "non-live" });
+  assert.equal(resolveBookCount, 0);
+  assert.equal(lookupUserCount, 0);
+
+  resetSync();
+  liveTenants[TENANT_A] = { id: TENANT_A, name: "Acme", slug: "acme", company_tag: "acme", active: true };
+  liveUsers[USER_A] = { id: USER_A, active: false };
+  bookByKey[bookKey(USER_A, TENANT_A)] = { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] };
+  const inactiveOwner = await resolveCaptureSyncScope({ tenantId: TENANT_A, userId: USER_A });
+  assert.deepEqual(inactiveOwner, { ok: false, reason: "non-live" });
+  assert.equal(lookupUserCount, 1);
   assert.equal(resolveBookCount, 0);
 
   resetSync();

@@ -30,17 +30,34 @@ async function handle(request: Request) {
     let skipped = 0;
     let denied = 0;
     let errors = 0;
+    const denies: { tenantId: string; userId: string; provider: string; reason: string }[] = [];
     for (let i = 0; i < rows.length; i++) {
       const connection = rows[i];
-      const resolved = await resolveCaptureSyncScope({
-        tenantId: connection.tenantId,
-        userId: connection.userId,
-      });
-      if (!resolved.ok) {
-        denied += 1;
-        continue;
-      }
       try {
+        const resolved = await resolveCaptureSyncScope({
+          tenantId: connection.tenantId,
+          userId: connection.userId,
+        });
+        if (!resolved.ok) {
+          denied += 1;
+          denies.push({
+            tenantId: connection.tenantId,
+            userId: connection.userId,
+            provider: connection.provider,
+            reason: resolved.reason,
+          });
+          console.warn(
+            "[crm-capture-sync] skip mailbox reason=" +
+              resolved.reason +
+              " tenant=" +
+              connection.tenantId +
+              " user=" +
+              connection.userId +
+              " provider=" +
+              connection.provider
+          );
+          continue;
+        }
         const accessToken = await liveAccessToken(connection);
         const items = await fetchCaptureItems({
           provider: connection.provider,
@@ -80,6 +97,7 @@ async function handle(request: Request) {
       linked: linked,
       skipped: skipped,
       denied: denied,
+      denies: denies,
       errors: errors,
     });
   } catch (e: any) {

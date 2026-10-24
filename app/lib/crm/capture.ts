@@ -172,13 +172,17 @@ export function requireCaptureTenantMatchers(tenantId: string, companyTag?: stri
   return requireNteTenantMatchers(id, companyTag);
 }
 
+export type CaptureSyncDenyReason = "empty-tenant" | "empty-book" | "non-live";
+
 export type CaptureSyncScopeResult =
   | { ok: true; tenantId: string; companyTag: string; matchers: string[]; scope: CrmBookScope }
-  | { ok: false; reason: "empty-tenant" | "empty-scope" };
+  | { ok: false; reason: CaptureSyncDenyReason };
 
 /**
  * Cron / mailbox sync: resolve this rep's book for this tenant.
- * Empty tenant or empty book skips — never all rows, never YB/BF fallback.
+ * Empty tenant, non-live tenant/user, or empty book skips — never all rows,
+ * never YB/BF fallback. Lookup failures throw so the cron can count an error
+ * and continue the next mailbox.
  */
 export async function resolveCaptureSyncScope(opts: {
   tenantId: string;
@@ -193,7 +197,12 @@ export async function resolveCaptureSyncScope(opts: {
   const live = await lookupActiveSessionTenant(tenantId);
   const companyTag = live && live.company_tag ? text(live.company_tag) : "";
   if (!live || !companyTag) {
-    return { ok: false, reason: "empty-tenant" };
+    return { ok: false, reason: "non-live" };
+  }
+  const { lookupLiveSessionUser } = await import("../auth/liveSessionUser");
+  const owner = await lookupLiveSessionUser(userId);
+  if (!owner || !owner.active) {
+    return { ok: false, reason: "non-live" };
   }
   let matchers: string[];
   try {
@@ -211,7 +220,7 @@ export async function resolveCaptureSyncScope(opts: {
     companyTag: companyTag,
   });
   if (captureBookIsEmpty(scope)) {
-    return { ok: false, reason: "empty-scope" };
+    return { ok: false, reason: "empty-book" };
   }
   return { ok: true, tenantId: tenantId, companyTag: companyTag, matchers: matchers, scope: scope };
 }
