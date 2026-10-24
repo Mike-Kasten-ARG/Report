@@ -62,6 +62,8 @@ type CustomerJoin = {
   tenantId: string | null;
 };
 
+type ScopedCustomerJoin = CustomerJoin & { tenantId: string };
+
 const CUST_ID = ["id", "nte_customer_id", "customer_id"];
 const CUST_NAME = ["name", "customer_name", "cust_name", "cust_nm"];
 const CUST_NUM = ["inform_customer_id", "inform_cust_id", "cust_num", "account_number", "account_no"];
@@ -79,13 +81,21 @@ function warnMissingCustomerTenantOnce() {
 }
 
 /** Join only when nte_customer can be tenant-scoped. Missing tenant → no unscoped DISTINCT ON. */
-function scopedCustomerJoin(cust: CustomerJoin | null): CustomerJoin | null {
+function scopedCustomerJoin(cust: CustomerJoin | null): ScopedCustomerJoin | null {
   if (!cust) return null;
   if (!cust.tenantId) {
     warnMissingCustomerTenantOnce();
     return null;
   }
-  return cust;
+  return cust as ScopedCustomerJoin;
+}
+
+/** Same gate as the join: tenant column plus a cust_num/account key. */
+function usableCustomerJoin(cust: CustomerJoin | null): ScopedCustomerJoin | null {
+  const scoped = scopedCustomerJoin(cust);
+  if (!scoped) return null;
+  if (!(scoped.informCustomerId || scoped.accountNumber)) return null;
+  return scoped;
 }
 
 /** Test hook: reset the customer-join cache and the once-per-process warning. */
@@ -167,13 +177,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
   }
   const id = pickColumn(available, CUST_ID);
   const name = pickColumn(available, CUST_NAME);
-  const tenantId = pickColumn(available, CUST_TENANT);
   if (!id || !name) {
-    cachedCustomerJoin = null;
-    return null;
-  }
-  if (!tenantId) {
-    warnMissingCustomerTenantOnce();
     cachedCustomerJoin = null;
     return null;
   }
@@ -182,7 +186,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
     name: name,
     accountNumber: pickColumn(available, CUST_ACCT),
     informCustomerId: pickColumn(available, CUST_INFORM) || pickColumn(available, CUST_NUM),
-    tenantId: tenantId,
+    tenantId: pickColumn(available, CUST_TENANT),
   };
   return cachedCustomerJoin;
 }
@@ -207,7 +211,7 @@ function moneySql(column: string, alias: string): string {
 }
 
 export function quoteHeaderSelect(cust: CustomerJoin | null): string {
-  const scoped = scopedCustomerJoin(cust);
+  const scoped = usableCustomerJoin(cust);
   const accountName = scoped
     ? "COALESCE(NULLIF(TRIM(c." + ident(scoped.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
     : "COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
@@ -257,13 +261,12 @@ function convertedJoin(matchers: string[], params: unknown[]): string {
 }
 
 export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
-  const scoped = scopedCustomerJoin(cust);
+  const scoped = usableCustomerJoin(cust);
   if (!scoped) return "";
   const joinKey = scoped.informCustomerId || scoped.accountNumber;
   if (!joinKey) return "";
   if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   const tenantCol = scoped.tenantId;
-  if (!tenantCol) return "";
   const tenant = " WHERE " + tenantIn("c." + ident(tenantCol), matchers, params);
   // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
   // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
@@ -571,7 +574,32 @@ export async function listWarehouseQuotes(opts: {
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
-    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
+    const nteCustomerId = textField(opts.nteCustomerId);
+    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
+    if (nteCustomerId && !cust) {
+      const summary = opts.skipSummary
+        ? emptyWarehouseQuoteSummary()
+        : await summarizeWarehouseQuotes({
+            tenantId: opts.tenantId,
+            companyTag: opts.companyTag,
+            scope: opts.scope,
+            conversion: true,
+            owner: opts.owner,
+            assignedNums: opts.assignedNums,
+          });
+      return {
+        quotes: [],
+        summary: summary,
+        truncated: false,
+        limit: limit,
+        source: {
+          env: "CRM_DATABASE_URL",
+          table: CRM_WAREHOUSE_QUOTES_H,
+          ignored: ["public.quotes_header", "public.quotes_converted", "public.quotes_detail"],
+        },
+      };
+    }
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -590,12 +618,10 @@ export async function listWarehouseQuotes(opts: {
       params.push(custNum);
       where.push("TRIM(h.cust_num) = $" + params.length);
     }
-    const nteCustomerId = textField(opts.nteCustomerId);
     if (nteCustomerId && cust) {
       params.push(nteCustomerId);
       where.push("TRIM(c." + ident(cust.id) + "::text) = $" + params.length);
     }
-    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
     params.push(limit + 1);
     const listP = queryRows(
       sql,
@@ -654,7 +680,7 @@ export async function getWarehouseQuote(opts: {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     await requireCrmTable(sql, "nte_quotes_d", "SELECT", { inform: true });
-    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -758,13 +784,15 @@ export async function getBookedSalesOrder(opts: {
   return wrapCrmDb(CRM_WAREHOUSE_SO_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
-    const cust = scopedCustomerJoin(await loadCustomerJoin(sql));
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const custJoin = customerJoinSql(cust, matchers, params);
     params.push(orderNum);
     const where = ["NULLIF(TRIM(h.order_num), '') = $" + params.length, tenantIn("h.tenant_id", matchers, params)];
-    const customerId = cust ? "c." + ident(cust.id) + "::text AS nte_customer_id" : "NULL::text AS nte_customer_id";
-    const accountName = cust
+    const customerId = cust && custJoin
+      ? "c." + ident(cust.id) + "::text AS nte_customer_id"
+      : "NULL::text AS nte_customer_id";
+    const accountName = cust && custJoin
       ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
       : "COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
     const rows = await queryRows(
