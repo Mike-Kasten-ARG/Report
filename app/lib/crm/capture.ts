@@ -4,8 +4,11 @@
  * Client UI must import captureModel.ts / captureClient.ts — not this file.
  */
 
+import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 import { listCrmAccounts } from "./accounts";
-import { crmTenantMatchers, requireNteTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers, requireNteTenantMatchers } from "./accountsModel";
 import {
   CRM_CAPTURE_TABLE,
   CRM_MAILBOX_TABLE,
@@ -29,7 +32,6 @@ import { openSecret, refreshCaptureToken, sealSecret, type CaptureTokenSet } fro
 import { getCrmSql } from "./db";
 import { listCrmOpportunities } from "./opportunities";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
-import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
 type ActivityColumns = {
   id: string;
@@ -144,6 +146,74 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
 
 function wrapActivities<T>(fn: () => Promise<T>): Promise<T> {
   return wrapCrmDb(CRM_CAPTURE_TABLE, "SELECT, INSERT, UPDATE", fn);
+}
+
+/**
+ * Missing or empty book is deny/skip — never see-all.
+ * Master / full-book manager scopes still pass (crmScopeSeesAll).
+ */
+export function captureBookIsEmpty(scope?: CrmBookScope | null): boolean {
+  if (!scope) return true;
+  if (crmScopeSeesAll(scope)) return false;
+  const nums = scope.customerNums ? scope.customerNums : [];
+  return !nums.length;
+}
+
+/**
+ * UUID tenant only. "yb" / "bf" / empty / garbage deny — no company-tag fallback.
+ * Live companyTag is passed through to nte_* matchers after the UUID check.
+ */
+export function requireCaptureTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
+  const id = text(tenantId);
+  if (!isCrmTenantUuid(id)) {
+    throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  }
+  requireCrmTenantMatchers(id);
+  return requireNteTenantMatchers(id, companyTag);
+}
+
+export type CaptureSyncScopeResult =
+  | { ok: true; tenantId: string; companyTag: string; matchers: string[]; scope: CrmBookScope }
+  | { ok: false; reason: "empty-tenant" | "empty-scope" };
+
+/**
+ * Cron / mailbox sync: resolve this rep's book for this tenant.
+ * Empty tenant or empty book skips — never all rows, never YB/BF fallback.
+ */
+export async function resolveCaptureSyncScope(opts: {
+  tenantId: string;
+  userId: string;
+}): Promise<CaptureSyncScopeResult> {
+  const tenantId = text(opts.tenantId);
+  const userId = text(opts.userId);
+  if (!userId || !isCrmTenantUuid(tenantId)) {
+    return { ok: false, reason: "empty-tenant" };
+  }
+  const { lookupActiveSessionTenant } = await import("../auth/activeSessionTenant");
+  const live = await lookupActiveSessionTenant(tenantId);
+  const companyTag = live && live.company_tag ? text(live.company_tag) : "";
+  if (!live || !companyTag) {
+    return { ok: false, reason: "empty-tenant" };
+  }
+  let matchers: string[];
+  try {
+    matchers = requireCaptureTenantMatchers(tenantId, companyTag);
+  } catch (e: unknown) {
+    if (e instanceof TenantAuthError) return { ok: false, reason: "empty-tenant" };
+    throw e;
+  }
+  const { resolveStoredCrmBookScope } = await import("../auth/crmRolesStore");
+  const scope = await resolveStoredCrmBookScope({
+    isMaster: false,
+    forceDemo: false,
+    userId: userId,
+    tenantId: tenantId,
+    companyTag: companyTag,
+  });
+  if (captureBookIsEmpty(scope)) {
+    return { ok: false, reason: "empty-scope" };
+  }
+  return { ok: true, tenantId: tenantId, companyTag: companyTag, matchers: matchers, scope: scope };
 }
 
 function wrapConnections<T>(fn: () => Promise<T>): Promise<T> {
@@ -394,10 +464,11 @@ function captureCustomerBookWhere(
 export async function lookupContactsByEmails(
   emails: string[],
   tenantId?: string | null,
-  scope?: CrmBookScope | null
+  scope?: CrmBookScope | null,
+  companyTag?: string | null
 ): Promise<CrmCaptureContactHint[]> {
   if (!emails.length) return [];
-  const tenantTags = requireNteTenantMatchers(tenantId || "");
+  const tenantTags = requireCaptureTenantMatchers(tenantId || "", companyTag);
   if (!crmScopeSeesAll(scope)) {
     const nums = scope && scope.customerNums ? scope.customerNums : [];
     if (!nums.length) return [];
@@ -491,13 +562,26 @@ export async function lookupContactsByEmails(
   });
 }
 
-export async function loadCaptureDirectory(opts: { tenantId: string; scope?: CrmBookScope | null }): Promise<{
+export async function loadCaptureDirectory(opts: {
+  tenantId: string;
+  companyTag?: string | null;
+  scope?: CrmBookScope | null;
+}): Promise<{
   contacts: CrmCaptureContactHint[];
   accounts: CrmCaptureAccountHint[];
   opportunities: CrmCaptureOpportunityHint[];
 }> {
+  requireCaptureTenantMatchers(opts.tenantId, opts.companyTag);
+  if (captureBookIsEmpty(opts.scope)) {
+    return { contacts: [], accounts: [], opportunities: [] };
+  }
   const [accounts, opps] = await Promise.all([
-    listCrmAccounts({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
+    listCrmAccounts({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      limit: 400,
+      scope: opts.scope,
+    }).catch(function () {
       return [];
     }),
     listCrmOpportunities({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
@@ -530,23 +614,35 @@ export async function loadCaptureDirectory(opts: { tenantId: string; scope?: Crm
 
 export async function ingestCapturedItems(opts: {
   tenantId: string;
+  companyTag?: string | null;
   createdBy?: string | null;
   items: CrmCaptureItem[];
   scope?: CrmBookScope | null;
 }): Promise<{ inserted: number; linked: number; skipped: number }> {
   const items = Array.isArray(opts.items) ? opts.items : [];
+  requireCaptureTenantMatchers(opts.tenantId || "", opts.companyTag);
   if (!items.length) return { inserted: 0, linked: 0, skipped: 0 };
+  if (captureBookIsEmpty(opts.scope)) {
+    return { inserted: 0, linked: 0, skipped: items.length };
+  }
   const emails: string[] = [];
   for (let i = 0; i < items.length; i++) {
     const found = uniqueCaptureEmails(items[i].emails);
     for (let j = 0; j < found.length; j++) emails.push(found[j]);
   }
-  const directory = await loadCaptureDirectory({ tenantId: opts.tenantId, scope: opts.scope });
-  const contacts = await lookupContactsByEmails(uniqueCaptureEmails(emails), opts.tenantId, opts.scope).catch(
-    function () {
-      return [] as CrmCaptureContactHint[];
-    }
-  );
+  const directory = await loadCaptureDirectory({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    scope: opts.scope,
+  });
+  const contacts = await lookupContactsByEmails(
+    uniqueCaptureEmails(emails),
+    opts.tenantId,
+    opts.scope,
+    opts.companyTag
+  ).catch(function () {
+    return [] as CrmCaptureContactHint[];
+  });
   return wrapActivities(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);

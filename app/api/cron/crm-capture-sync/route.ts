@@ -4,6 +4,7 @@ import {
   listConnectedMailboxesForSync,
   liveAccessToken,
   markMailboxSync,
+  resolveCaptureSyncScope,
 } from "../../../lib/crm/capture";
 import { fetchCaptureItems } from "../../../lib/crm/captureProviders";
 
@@ -27,9 +28,18 @@ async function handle(request: Request) {
     let inserted = 0;
     let linked = 0;
     let skipped = 0;
+    let denied = 0;
     let errors = 0;
     for (let i = 0; i < rows.length; i++) {
       const connection = rows[i];
+      const resolved = await resolveCaptureSyncScope({
+        tenantId: connection.tenantId,
+        userId: connection.userId,
+      });
+      if (!resolved.ok) {
+        denied += 1;
+        continue;
+      }
       try {
         const accessToken = await liveAccessToken(connection);
         const items = await fetchCaptureItems({
@@ -38,9 +48,11 @@ async function handle(request: Request) {
           mailboxEmail: connection.mailboxEmail,
         });
         const result = await ingestCapturedItems({
-          tenantId: connection.tenantId,
+          tenantId: resolved.tenantId,
+          companyTag: resolved.companyTag,
           createdBy: connection.mailboxEmail,
           items: items,
+          scope: resolved.scope,
         });
         inserted += result.inserted;
         linked += result.linked;
@@ -67,6 +79,7 @@ async function handle(request: Request) {
       inserted: inserted,
       linked: linked,
       skipped: skipped,
+      denied: denied,
       errors: errors,
     });
   } catch (e: any) {
