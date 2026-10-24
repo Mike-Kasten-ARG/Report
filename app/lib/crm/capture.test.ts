@@ -343,7 +343,7 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   const src = read("capture.ts");
   const lookup = lookupContactsByEmailsSource(src);
   const ingest = ingestLookupCallSite(src);
-  assert.match(lookup, /const tenantTags = requireNteTenantMatchers/);
+  assert.match(lookup, /const tenantTags = requireCaptureTenantMatchers/);
   assert.match(lookup, /pickColumn\(contactCols, \["tenant_id", "tenant"\]\)/);
   assert.match(lookup, /TRIM\(c\.\$\{ident\(tenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
   assert.match(lookup, /TRIM\(cust\.\$\{ident\(custTenantCol\)\}::text\) = ANY\(\$\{tenantTagsPlaceholder\}::text\[\]\)/);
@@ -359,7 +359,12 @@ test("lookupContactsByEmails binds the activity tenant and fail-closes when empt
   assert.doesNotMatch(lookup, /customerCol \? "c\." \+ ident\(customerCol\) \+ "::text" : "NULL"/);
   assert.doesNotMatch(lookup, /crmTenantMatchers/);
   assert.doesNotMatch(lookup, /CRM_YB_/);
-  assert.match(ingest, /lookupContactsByEmails\(uniqueCaptureEmails\(emails\), opts\.tenantId,\s*opts\.scope\)/);
+  assert.match(
+    ingest,
+    /lookupContactsByEmails\(\s*uniqueCaptureEmails\(emails\),\s*opts\.tenantId,\s*opts\.scope,\s*opts\.companyTag\s*\)/
+  );
+  assert.match(ingest, /requireCaptureTenantMatchers\(opts\.tenantId \|\| "", opts\.companyTag\)/);
+  assert.match(ingest, /if \(captureBookIsEmpty\(opts\.scope\)\)/);
   assert.doesNotMatch(
     lookupContactsByEmailsSource(src),
     /WHERE LOWER\(TRIM\(\$\{ident\(emailCol\)\}::text\)\) IN \(\$\{placeholders\.join\(", "\)\}\)\s*\n\s*LIMIT 200/
