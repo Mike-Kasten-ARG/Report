@@ -455,25 +455,31 @@ export async function lookupContactsByEmails(
       joinCustomer && custInformCol
         ? "(" + idEq + " OR TRIM(cust." + ident(custInformCol) + "::text) = " + contactKey + ")"
         : idEq;
+    const lateralCols: string[] = [];
+    if (joinCustomer && custIdCol) lateralCols.push("cust." + ident(custIdCol));
+    if (joinCustomer && custInformCol) lateralCols.push("cust." + ident(custInformCol));
+    if (joinCustomer && custAcctCol && custAcctCol !== custInformCol) {
+      lateralCols.push("cust." + ident(custAcctCol));
+    }
     const joinSql = joinCustomer
-      ? ` LEFT JOIN public.nte_customer cust
-            ON ${matchSql}
-           AND TRIM(cust.${ident(custTenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])`
+      ? ` LEFT JOIN LATERAL (
+            SELECT ${lateralCols.join(", ")}
+            FROM public.nte_customer cust
+            WHERE TRIM(cust.${ident(custTenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])
+              AND ${matchSql}
+            ORDER BY CASE WHEN ${idEq} THEN 0 ELSE 1 END, cust.${ident(custIdCol)}
+            LIMIT 1
+          ) cust ON TRUE`
       : "";
     const bookClause = bookSql ? "\n         AND " + bookSql : "";
-    const distinctSql = joinCustomer && idCol ? `DISTINCT ON (c.${ident(idCol)}) ` : "";
-    const orderSql =
-      joinCustomer && idCol
-        ? `\n       ORDER BY c.${ident(idCol)}, CASE WHEN ${idEq} THEN 0 ELSE 1 END`
-        : "";
     const rows = await queryRows(
       sql,
-      `SELECT ${distinctSql}${idCol ? "c." + ident(idCol) + "::text" : "NULL"} AS id,
+      `SELECT ${idCol ? "c." + ident(idCol) + "::text" : "NULL"} AS id,
               LOWER(TRIM(c.${ident(emailCol)}::text)) AS email,
               ${customerIdSql} AS nte_customer_id
        FROM public.nte_contacts c${joinSql}
        WHERE LOWER(TRIM(c.${ident(emailCol)}::text)) IN (${placeholders.join(", ")})
-         AND TRIM(c.${ident(tenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])${bookClause}${orderSql}
+         AND TRIM(c.${ident(tenantCol)}::text) = ANY(${tenantTagsPlaceholder}::text[])${bookClause}
        LIMIT 200`,
       params
     );
