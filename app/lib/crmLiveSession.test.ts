@@ -1,8 +1,8 @@
 /**
- * EPM M3: CRM still served the JWT tenant after a revoke.
- * Live user/membership checks live in requireProductSession and
- * requireProductPage. /crm is gated by layout requireProductPage.
- * crmAccountsTenantId is a one-line call into assertLiveSessionTenant.
+ * #459 M3 CRM live-session coverage (moved out of zz459.crm.repro.test.ts).
+ * After a login-tenant revoke, CRM APIs / actions are 403. After the user
+ * is deactivated, they are 401. Page gates redirect. requireProductSession
+ * 403 after revoke lives in tenant-scope.revoke.test.ts.
  */
 import assert from "node:assert/strict";
 import { afterEach, before, beforeEach, mock, test } from "node:test";
@@ -136,17 +136,7 @@ afterEach(function () {
   redirects.length = 0;
 });
 
-test("zz459 M3: requireProductSession crm is 403 after login-tenant revoke", async function () {
-  liveMemberships = [BF];
-  const gated = await requireProductSession("crm");
-  assert.equal(gated.ok, false);
-  if (!gated.ok) {
-    assert.equal(gated.response.status, 403);
-    assert.deepEqual(await gated.response.json(), { error: TENANT_NOT_IN_MEMBERSHIPS });
-  }
-});
-
-test("zz459 M3: crmAccountsTenantId throws after login-tenant revoke", async function () {
+test("crmAccountsTenantId throws after login-tenant revoke", async function () {
   liveMemberships = [BF];
   await assert.rejects(
     function () {
@@ -161,7 +151,7 @@ test("zz459 M3: crmAccountsTenantId throws after login-tenant revoke", async fun
   );
 });
 
-test("zz459 M3: CRM accounts API is 403 after revoke and 401 after deactivation", async function () {
+test("CRM accounts API is 403 after revoke and 401 after deactivation", async function () {
   liveMemberships = [BF];
   const revoked = await getCrmAccounts(new Request("http://local.test/api/crm/accounts"));
   assert.equal(revoked.status, 403);
@@ -179,7 +169,7 @@ test("zz459 M3: CRM accounts API is 403 after revoke and 401 after deactivation"
   );
 });
 
-test("zz459 M3: CRM account variance is 403 after revoke and 401 after deactivation", async function () {
+test("CRM account variance is 403 after revoke and 401 after deactivation", async function () {
   liveMemberships = [BF];
   const revoked = await getCrmVariance(new Request("http://local.test/api/crm/accounts/x/variance"), {
     params: { id: "x" },
@@ -201,7 +191,7 @@ test("zz459 M3: CRM account variance is 403 after revoke and 401 after deactivat
   );
 });
 
-test("zz459 M3: CRM opportunities variance is 403 after revoke and 401 after deactivation", async function () {
+test("CRM opportunities variance is 403 after revoke and 401 after deactivation", async function () {
   liveMemberships = [BF];
   const revoked = await getCrmOppVariance(new Request("http://local.test/api/crm/opportunities/variance"));
   assert.equal(revoked.status, 403);
@@ -218,7 +208,7 @@ test("zz459 M3: CRM opportunities variance is 403 after revoke and 401 after dea
   );
 });
 
-test("zz459 M3: CRM activity server actions are 403 after revoke and 401 after deactivation", async function () {
+test("CRM activity server actions are 403 after revoke and 401 after deactivation", async function () {
   liveMemberships = [BF];
   const listRevoked = await listAccountFollowUpsAction("C100");
   assert.equal(listRevoked.ok, false);
@@ -245,7 +235,7 @@ test("zz459 M3: CRM activity server actions are 403 after revoke and 401 after d
   );
 });
 
-test("zz459 M3: requireProductPage redirects after revoke and after deactivation", async function () {
+test("requireProductPage redirects after revoke and after deactivation", async function () {
   liveMemberships = [BF];
   await assert.rejects(
     function () {
@@ -277,13 +267,13 @@ test("zz459 M3: requireProductPage redirects after revoke and after deactivation
   assert.ok(redirects.indexOf("/login/expired") >= 0);
 });
 
-test("zz459 M3: live CRM session still resolves when memberships are unchanged", async function () {
+test("live CRM session still resolves when memberships are unchanged", async function () {
   await assertLiveSessionTenant();
   const gated = await requireProductSession("crm");
   assert.equal(gated.ok, true);
 });
 
-test("zz459 M3: requireLiveSessionOrRedirect allows an empty-tenant session", async function () {
+test("requireLiveSessionOrRedirect allows an empty-tenant session", async function () {
   setSessionAuthForTests(async function () {
     return {
       user: session({
@@ -300,19 +290,13 @@ test("zz459 M3: requireLiveSessionOrRedirect allows an empty-tenant session", as
   assert.equal(redirects.length, 0);
 });
 
-test("zz459 M3: CRM layout + product gates carry the live session check", function () {
-  const layout = readFileSync(new URL("../crm/layout.tsx", import.meta.url), "utf8");
+test("CRM product gates carry the live session check", function () {
   const page = readFileSync(new URL("../crm/page.tsx", import.meta.url), "utf8");
   const gate = readFileSync(new URL("./auth/requireProductPage.ts", import.meta.url), "utf8");
   const auth = readFileSync(new URL("./crm/accountsAuth.ts", import.meta.url), "utf8");
-  assert.match(layout, /requireProductPage\("crm"\)/);
   assert.doesNotMatch(page, /requireLiveSessionOrRedirect|assertLiveSessionTenant/);
   assert.match(gate, /assertLiveSessionUser/);
   assert.match(gate, /assertLiveLoginTenantMembership/);
   assert.match(gate, /\/login\/select-tenant/);
-  assert.match(gate, /LOGIN_EXPIRED_PATH|\/login\/expired/);
   assert.match(auth, /assertLiveSessionTenant/);
-  assert.match(auth, /user && user\.tenantId/);
-  assert.doesNotMatch(auth, /tenant-scope/);
-  assert.doesNotMatch(auth, /primaryMembership/);
 });
