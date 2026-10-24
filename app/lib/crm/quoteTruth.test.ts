@@ -112,9 +112,12 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /conversion: true/);
   assert.match(src, /if \(!matchers\.length\) throw new TenantAuthError\(403, EMPTY_TENANT_SCOPE\)/);
   assert.match(src, /scopedCustomerJoin/);
+  assert.match(src, /usableCustomerJoin/);
   assert.match(src, /no tenant column; skipping customer join/);
+  assert.match(src, /if \(nteCustomerId && !cust\)/);
   assert.doesNotMatch(src, /cust\.tenantId \? " WHERE " \+ tenantIn/);
   assert.doesNotMatch(src, /tenant = cust\.tenantId \?/);
+  assert.doesNotMatch(src, /const tenantCol = scoped\.tenantId;\s*if \(!tenantCol\) return ""/);
 });
 
 const scopedCust = {
@@ -201,6 +204,22 @@ test("missing nte_customer tenant column drops the join and returns NULL custome
     console.warn = orig;
     resetQuoteTruthCustomerJoinForTests();
   }
+});
+
+test("customer-field selects stay gated the same way as the join when the join key is missing", function () {
+  const noKeyCust = {
+    id: "id",
+    name: "name",
+    accountNumber: null as string | null,
+    informCustomerId: null as string | null,
+    tenantId: "tenant_id",
+  };
+  const sql = customerJoinSql(noKeyCust, ["bf"], []);
+  assert.equal(sql, "");
+  const header = quoteHeaderSelect(noKeyCust);
+  assert.match(header, /NULL::text AS nte_customer_id/);
+  assert.doesNotMatch(header, /c\."id"/);
+  assert.doesNotMatch(header, /c\."name"/);
 });
 
 test("cross-tenant cust_num cannot attach because the customer subquery is tenant-filtered", function () {

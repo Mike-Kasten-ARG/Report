@@ -36,18 +36,11 @@ function allowMissingTenantFilter(rel: string): boolean {
 }
 
 /**
- * Line-scoped missing-filter exceptions. File-level allowMissingTenantFilter
- * stays unchanged so other quoteTruth queries still fail closed.
- *
- * app/lib/crm/quoteTruth.ts:239 — customerJoinSql empty-tenant DISTINCT ON
- * join (`cust.tenantId ? " WHERE " + tenantIn(...) : ""`). Real leak: if
- * nte_customer has no tenant column the join can attach another tenant's
- * customer on matching cust_num. Product SQL is not changed in this PR;
- * the fail-closed fix is #479. Remove this entry when that lands. The
- * real-tree scan still prints the loc — this only keeps CI from failing
- * on current main code.
+ * Line-scoped missing-filter exceptions. Keep empty unless a follow-up
+ * documents a real loc and a fixing PR. #479 landed the quoteTruth
+ * fail-closed join, so quoteTruth.ts:239 is no longer allowlisted.
  */
-const ALLOW_UNSCOPED_QUERY_LOCS = new Set(["app/lib/crm/quoteTruth.ts:239"]);
+const ALLOW_UNSCOPED_QUERY_LOCS = new Set<string>();
 
 function isAllowlistedUnscopedLoc(loc: string): boolean {
   const fileLine = loc.split(" (")[0];
@@ -1355,6 +1348,8 @@ test("CRM join files are off the missing-filter allowlist", function () {
   assert.equal(allowMissingTenantFilter("app/lib/crm/quoteTruth.ts"), false);
   assert.equal(allowMissingTenantFilter("app/lib/crm/accountPrepLoad.ts"), false);
   assert.equal(allowMissingTenantFilter("app/lib/crm/activity.ts"), true);
+  assert.equal(ALLOW_UNSCOPED_QUERY_LOCS.has("app/lib/crm/quoteTruth.ts:239"), false);
+  assert.equal(ALLOW_UNSCOPED_QUERY_LOCS.size, 0);
 });
 
 test("CRM account/meeting prep pass tenantScope into loadCustomerVariance", function () {
