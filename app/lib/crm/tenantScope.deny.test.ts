@@ -13,6 +13,7 @@ import {
 } from "./accountsModel";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 import {
+  crmAccountsTenantId,
   crmApiAuthErrorMessage,
   crmCompanyTagForOverride,
   crmExplicitTenantMatchesSession,
@@ -56,10 +57,12 @@ test("resolveCrmTenantId no longer falls back to the YB tenant", function () {
   assert.equal(resolveCrmTenantId({ tenantCompanyTag: "sup" }), null);
   assert.equal(resolveCrmTenantId({ tenantId: "cpg", tenantCompanyTag: "cpg" }), null);
   assert.equal(resolveCrmTenantId({ tenantId: CRM_YB_TENANT_ID }), CRM_YB_TENANT_ID);
-  assert.equal(resolveCrmTenantId({ tenantCompanyTag: CRM_YB_COMPANY_TAG }), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId({ tenantCompanyTag: CRM_YB_COMPANY_TAG }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "yb" }), null);
   assert.equal(resolveCrmTenantId(YB_SESSION), CRM_YB_TENANT_ID);
   assert.equal(resolveCrmTenantId({ tenantId: SUP_ID, tenantCompanyTag: "sup" }), SUP_ID);
   const model = read("app/lib/crm/accountsModel.ts");
+  assert.match(model, /if \(!tenantId\) return null/);
   assert.match(model, /tag === CRM_YB_COMPANY_TAG \|\| tenantId\.toLowerCase\(\) === CRM_YB_COMPANY_TAG/);
 });
 
@@ -288,6 +291,34 @@ test("CRM ?tenant= blank or garbage is 403, not 200 for the session tenant", asy
   );
 });
 
+test("crmAccountsTenantId is 403 when session has no tenantId and tag yb", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "master-1",
+        username: "master",
+        isMaster: true,
+        tenantId: "",
+        tenantCompanyTag: "yb",
+        tenantName: "Hermes Supply",
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  await assert.rejects(
+    function () {
+      return crmAccountsTenantId();
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as InstanceType<typeof TenantAuthError>).status, 403);
+      assert.equal((e as InstanceType<typeof TenantAuthError>).message, "Select a tenant");
+      return true;
+    }
+  );
+  assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "yb" }), null);
+});
+
 test("CRM API empty session tenant is 403 with no YB fallback", async function () {
   setSessionAuthForTests(async function () {
     return {
@@ -310,6 +341,7 @@ test("CRM API empty session tenant is 403 with no YB fallback", async function (
     assert.notEqual(body.error, PICK_ONE_COMPANY);
   }
   assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "yb" }), null);
   assert.equal(resolveCrmTenantId({ tenantId: "   " }), null);
   const auth = read("app/lib/crm/accountsAuth.ts");
   assert.doesNotMatch(auth, /CRM_YB_TENANT_ID/);

@@ -214,6 +214,10 @@ export function buildLoginProductClaims(opts: {
   }
   if (opts.isMaster && isAll) {
     tenantId = String(opts.activeTenantId || "").trim() || null;
+    if (!tenantId) {
+      tenantCompanyTag = null;
+      tenantName = null;
+    }
   }
   if (opts.isMaster && tenantId && !tenantCompanyTag) {
     tenantCompanyTag = String(opts.activeTenantCompanyTag || "").trim() || null;

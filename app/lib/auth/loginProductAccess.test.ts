@@ -302,6 +302,32 @@ test("master with 2+ memberships still gets empty tenant at login and continues 
   assert.equal(ybSup.length > 1, true);
   assert.equal(claims.tenantId, null);
   assert.equal(claims.tenantSelection, null);
+  assert.equal(claims.tenantCompanyTag, null);
+  assert.equal(claims.tenantName, null);
+  assert.equal(
+    loginContinueGate({
+      userId: "master-1",
+      tenantId: claims.tenantId,
+      tenantSelection: claims.tenantSelection,
+    }),
+    "/login/select-tenant"
+  );
+});
+
+test("YB-only master login still gets null tenant id, tag, and name", function () {
+  const ybOnly = [ybSup[0]];
+  assert.equal(ybOnly[0].tenantCompanyTag, "yb");
+  const claims = buildLoginProductClaims({
+    isMaster: true,
+    memberships: ybOnly,
+    productsByTenant: { [YB]: ["crm"] },
+    selection: null,
+    activeTenantId: null,
+  });
+  assert.equal(claims.tenantId, null);
+  assert.equal(claims.tenantSelection, null);
+  assert.equal(claims.tenantCompanyTag, null);
+  assert.equal(claims.tenantName, null);
   assert.equal(
     loginContinueGate({
       userId: "master-1",

@@ -260,7 +260,9 @@ test("audit SQL is schema-locked: existing Hermes table, tenant_id uuid, no CREA
   assert.match(src, /resolveCrmTenantId/);
   assert.equal(isCrmAuditTenantUuid(CRM_YB_TENANT_ID), true);
   assert.equal(isCrmAuditTenantUuid("yb"), false);
-  assert.equal(resolveCrmTenantId({ tenantCompanyTag: "YB" }), CRM_YB_TENANT_ID);
+  assert.equal(resolveCrmTenantId({ tenantCompanyTag: "YB" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "", tenantCompanyTag: "yb" }), null);
+  assert.equal(resolveCrmTenantId({ tenantId: "yb" }), CRM_YB_TENANT_ID);
   const route = readFileSync(join(here, "../../api/crm/audit/route.ts"), "utf8");
   assert.match(route, /listCrmAuditEvents/);
   assert.match(route, /requireCrmActivityApi/);
