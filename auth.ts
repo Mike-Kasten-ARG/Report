@@ -194,8 +194,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             userId: user.id,
             username: user.username,
           });
-          const selection =
-            !user.is_master && memberships.length > 1 ? ALL_TENANTS_SELECTION : (primaryMembership(memberships)?.tenantId || null);
+          const selection = user.is_master
+            ? null
+            : memberships.length > 1
+              ? ALL_TENANTS_SELECTION
+              : primaryMembership(memberships)?.tenantId || null;
           const claims = buildLoginProductClaims({
             isMaster: user.is_master,
             forceDemo: forceDemo,
@@ -203,7 +206,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             memberships: memberships,
             productsByTenant: productsByTenant,
             selection: selection,
-            activeTenantId: primaryMembership(memberships)?.tenantId || null,
+            activeTenantId: user.is_master ? null : primaryMembership(memberships)?.tenantId || null,
           });
           const pickable = user.is_master
             ? await pickableTenantsForUser({ userId: user.id, isMaster: true })

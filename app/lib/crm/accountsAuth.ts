@@ -39,11 +39,11 @@ export function crmApiAuthErrorMessage(error: TenantAuthError): string {
 
 export async function crmAccountsTenantId(): Promise<string> {
   await assertLiveSessionTenant();
-  const session = await auth();
+  const session = await getAuthSession();
   const user = session && session.user;
   const tenantId = resolveCrmTenantId({
-    tenantId: user && user.tenantId,
-    tenantCompanyTag: user && user.tenantCompanyTag,
+    tenantId: user && user.tenantId != null ? String(user.tenantId) : null,
+    tenantCompanyTag: user && user.tenantCompanyTag != null ? String(user.tenantCompanyTag) : null,
   });
   if (!tenantId) {
     throw new TenantAuthError(403, "Select a tenant");

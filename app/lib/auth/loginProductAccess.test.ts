@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareTenantTagThenId } from "../tenantScopeConstants";
+import { loginContinueGate } from "../homeDashboard/landing";
 import { sanitizeJwtTenantSelection } from "./tenantSelection";
 import { masterProductIds, setProductsTtlMsForTests } from "./productAccess";
 import {
@@ -278,6 +279,63 @@ test("master refresh keeps picked tenant id/tag/name and All tenant id", async f
   assert.equal(all && all.claims.tenantName, "CPG");
   assert.equal(all && all.claims.tenantSelection, "all");
   assert.deepEqual(all && all.claims.allowedProducts, masterProductIds());
+});
+
+test("master with 2+ memberships still gets empty tenant at login and continues to select-tenant", function () {
+  const auth = read("auth.ts");
+  assert.match(auth, /const selection = user\.is_master/);
+  assert.match(auth, /user\.is_master \? null/);
+  assert.match(auth, /activeTenantId: user\.is_master \? null/);
+  assert.match(auth, /activeTenantId: primaryMembership\(memberships\)\?\.tenantId \|\| null/);
+
+  const productsByTenant = {
+    [YB]: ["crm", "collections"],
+    [SUP]: ["bi"],
+  };
+  const claims = buildLoginProductClaims({
+    isMaster: true,
+    memberships: ybSup,
+    productsByTenant: productsByTenant,
+    selection: null,
+    activeTenantId: null,
+  });
+  assert.equal(ybSup.length > 1, true);
+  assert.equal(claims.tenantId, null);
+  assert.equal(claims.tenantSelection, null);
+  assert.equal(claims.tenantCompanyTag, null);
+  assert.equal(claims.tenantName, null);
+  assert.equal(
+    loginContinueGate({
+      userId: "master-1",
+      tenantId: claims.tenantId,
+      tenantSelection: claims.tenantSelection,
+    }),
+    "/login/select-tenant"
+  );
+});
+
+test("YB-only master login still gets null tenant id, tag, and name", function () {
+  const ybOnly = [ybSup[0]];
+  assert.equal(ybOnly[0].tenantCompanyTag, "yb");
+  const claims = buildLoginProductClaims({
+    isMaster: true,
+    memberships: ybOnly,
+    productsByTenant: { [YB]: ["crm"] },
+    selection: null,
+    activeTenantId: null,
+  });
+  assert.equal(claims.tenantId, null);
+  assert.equal(claims.tenantSelection, null);
+  assert.equal(claims.tenantCompanyTag, null);
+  assert.equal(claims.tenantName, null);
+  assert.equal(
+    loginContinueGate({
+      userId: "master-1",
+      tenantId: claims.tenantId,
+      tenantSelection: claims.tenantSelection,
+    }),
+    "/login/select-tenant"
+  );
 });
 
 test("master refresh keeps an empty selection empty instead of becoming all", async function () {

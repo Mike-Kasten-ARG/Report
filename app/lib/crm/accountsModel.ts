@@ -51,8 +51,9 @@ export function isCrmTenantUuid(value: unknown): boolean {
 
 /**
  * Resolve the nte_customer tenant_id to query.
- * Session UUID wins. YB company tag maps to the locked YB tenant.
- * Empty or unknown ids deny — never fall back to YB.
+ * Session UUID wins. A YB tag maps only when tenantId is also present
+ * (the tag itself or a UUID). Tag-only with no tenantId denies — never
+ * fall back to YB from a leftover company tag.
  */
 export function resolveCrmTenantId(opts?: {
   tenantId?: string | null;
@@ -60,6 +61,7 @@ export function resolveCrmTenantId(opts?: {
 }): string | null {
   const tenantId = textField(opts && opts.tenantId);
   if (isCrmTenantUuid(tenantId)) return tenantId;
+  if (!tenantId) return null;
   const tag = textField(opts && opts.tenantCompanyTag).toLowerCase();
   // Only the locked YB tag maps. Other tags / empty ids deny.
   if (tag === CRM_YB_COMPANY_TAG || tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
