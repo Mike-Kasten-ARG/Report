@@ -760,6 +760,22 @@ export function isCurrentLiabilityGroup(code: string) {
   return CURRENT_LIABILITY_GROUPS.indexOf(c) >= 0;
 }
 
+const CURRENT_ASSET_KINDS = ["cash", "ar", "inv", "oca", "mkt", "curasts"];
+
+/** Which ratio-feed columns a classified group belongs in. Same sets as currentAssets / currentLiabilities. */
+export function ratioFeedMarks(kind: string) {
+  const k = String(kind || "");
+  const inventory = k === "inv";
+  const currentAssets = CURRENT_ASSET_KINDS.indexOf(k) >= 0;
+  return {
+    cash: k === "cash",
+    currentAssets: currentAssets,
+    currentAssetsExInv: currentAssets && !inventory,
+    currentLiabilities: CURRENT_LIABILITY_KINDS.indexOf(k) >= 0,
+    inventory: inventory,
+  };
+}
+
 export function currentLiabilities(b: BucketSums) {
   return b.ap + b.ccp + b.custdep + b.prliab + b.taxpay + b.accrexp + b.rentpay + b.othcurli + b.curlia;
 }

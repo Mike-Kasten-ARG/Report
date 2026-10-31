@@ -21,7 +21,7 @@ import {
   type GlPeriod,
   type GlReport,
 } from "./glLib";
-import { classifyGroup } from "./glLib";
+import { classifyGroup, ratioFeedMarks } from "./glLib";
 import {
   budgetFutureNote,
   currentCalendarMonthKey,
@@ -346,19 +346,17 @@ export function buildGlRatiosModel(
     .map(function (code) {
       const g = groupLatest[code];
       const kind = classifyGroup(code);
+      const marks = ratioFeedMarks(kind);
       const value = g.statement === "BS" ? g.endBal : g.amount;
       return {
         group: code,
         kind: kind,
         statement: g.statement,
-        cash: kind === "cash" ? value : null,
-        currentAssets: kind === "cash" || kind === "ar" || kind === "inv" || kind === "oca" || kind === "mkt" || kind === "curasts" ? value : null,
-        currentAssetsExInv: kind === "cash" || kind === "ar" || kind === "oca" || kind === "mkt" ? value : null,
-        currentLiabilities:
-          kind === "ap" || kind === "ccp" || kind === "custdep" || kind === "prliab" || kind === "rentpay" || kind === "accrexp" || kind === "curlia"
-            ? value
-            : null,
-        inventory: kind === "inv" ? value : null,
+        cash: marks.cash ? value : null,
+        currentAssets: marks.currentAssets ? value : null,
+        currentAssetsExInv: marks.currentAssetsExInv ? value : null,
+        currentLiabilities: marks.currentLiabilities ? value : null,
+        inventory: marks.inventory ? value : null,
         value: value,
       };
     })

@@ -17,3 +17,19 @@ export function sqlDate(expr: string) {
     " ELSE NULL END"
   );
 }
+
+/**
+ * Business calendar day for an extract timestamp.
+ * Clock times convert to America/New_York before the date is taken, so a
+ * UTC instant after midnight is still the prior Eastern business day.
+ * Date-only Inform strings stay on sqlDate and are not shifted.
+ */
+export function sqlBusinessDate(expr: string) {
+  const text = "NULLIF(TRIM((" + expr + ")::text), '')";
+  return (
+    "CASE" +
+    " WHEN " + text + " IS NULL THEN NULL" +
+    " WHEN " + text + " ~ '[T ][0-9]{1,2}:[0-9]{2}' THEN (" + text + "::timestamptz AT TIME ZONE 'America/New_York')::date" +
+    " ELSE (" + sqlDate(expr) + ") END"
+  );
+}

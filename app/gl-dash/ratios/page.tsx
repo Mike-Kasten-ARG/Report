@@ -22,6 +22,18 @@ import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function sumMarked(rows: any[], key: string) {
+  let total = 0;
+  let any = false;
+  for (let i = 0; i < rows.length; i++) {
+    const n = Number(rows[i] && rows[i][key]);
+    if (rows[i] == null || rows[i][key] == null || !Number.isFinite(n)) continue;
+    any = true;
+    total += n;
+  }
+  return any ? total : null;
+}
+
 export default function GlRatiosPage() {
   const query = useGlQuery();
   const [data, setData] = useState<any>(null);
@@ -163,6 +175,10 @@ export default function GlRatiosPage() {
             Current liabilities {fmtAcct(data?.currentLiabilities)} · Net sales YTD {compactMoney(data?.netSales || 0)}
           </p>
           <div className="overflow-x-auto">
+            <p className="text-[10px] text-m-text-muted mb-3">
+              Working capital is current assets minus current liabilities. A marked cell is in that total.
+              Taxes payable (TAXPAY) and other current liabilities (OTHCURLI) are current liabilities, with AP, cards, deposits, payroll, accruals, rent, and the current-liability control.
+            </p>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-m-border text-m-text-muted text-left">
@@ -188,6 +204,17 @@ export default function GlRatiosPage() {
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t border-m-border text-white">
+                  <td className="px-2 py-2 font-medium">Marked total</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "cash"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentAssets"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentAssetsExInv"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentLiabilities"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "inventory"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "value"))}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </ChartContainer>

@@ -12,6 +12,9 @@ import {
   softnessFromVariancePayload,
   sortVarianceRows,
   varianceDelta,
+  varianceListFootnote,
+  varianceListTitle,
+  varianceRowsForView,
   varianceDirection,
   variancePct,
 } from "./customerVariance";
@@ -90,6 +93,15 @@ test("product-line rollup and tone filter stay local to customer variance", func
   assert.equal(lines[1].direction, "up");
   const byPct = sortVarianceRows(payload.products, "pct", "asc");
   assert.ok((byPct[0].pct || 0) <= (byPct[1].pct || 0));
+  assert.equal(varianceListTitle("product", "down"), "Products they are down on");
+  assert.equal(varianceListTitle("product", "up"), "Products they are up on");
+  assert.equal(varianceListTitle("line", "up"), "Product lines they are up on");
+  assert.equal(varianceListTitle("product", "all"), "Products");
+  assert.equal(varianceListFootnote("down", false), "Top downs first · click headers to sort");
+  assert.equal(varianceListFootnote("up", false), "Top ups first · click headers to sort");
+  const ups = varianceRowsForView(payload.products, "up", null, "asc");
+  assert.ok(ups.length > 0);
+  assert.ok(ups[0].delta >= ups[ups.length - 1].delta);
 });
 
 test("softness summary keeps the worst-down product line next to the total", function () {

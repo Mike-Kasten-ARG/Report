@@ -169,6 +169,24 @@ test("merge360 slices replace an 8-row cached quotes table with all 12 open quot
   assert.equal(merged.partial, "full");
 });
 
+test("merge360 core keeps settled purchasing and AP until slices replace them", function () {
+  const cached = {
+    identity: { vendor: "EATON" },
+    purchasing: { ok: true, data: { kpis: { openValue: 3300000, openCount: 12 } }, pending: false },
+    ap: { ok: true, data: { kpis: { balance: 1040000, invoices: 40 } }, pending: false },
+  };
+  const core = {
+    partial: "core",
+    identity: { vendor: "EATON" },
+    purchasing: { ok: true, error: "", data: null, pending: true },
+    ap: { ok: true, error: "", data: null, pending: true },
+  };
+  const merged = merge360(cached, core);
+  assert.equal(merged.purchasing.data.kpis.openValue, 3300000);
+  assert.equal(merged.ap.data.kpis.invoices, 40);
+  assert.equal(merged.purchasing.pending, false);
+});
+
 test("merge360 core does not wipe a longer quotes table before slices arrive", function () {
   const cached = {
     identity: { cust: "0007287", name: "Centrifugal" },

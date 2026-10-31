@@ -8,7 +8,9 @@ import { UiEmpty, UiLoading } from "../UiStates";
 import { Mikes360Retry } from "./shell";
 import {
   filterVarianceRows,
-  sortVarianceRows,
+  varianceListFootnote,
+  varianceListTitle,
+  varianceRowsForView,
   type CustomerVarianceCoverage,
   type CustomerVarianceDirection,
   type CustomerVariancePayload,
@@ -122,6 +124,7 @@ function VarianceTable({
   hrefFor,
   currentLabel,
   priorLabel,
+  blurb,
 }: {
   rows: CustomerVarianceRow[];
   empty: string;
@@ -129,6 +132,7 @@ function VarianceTable({
   hrefFor?: (row: CustomerVarianceRow) => string;
   currentLabel: string;
   priorLabel: string;
+  blurb: string;
 }) {
   const [tone, setTone] = useState<CustomerVarianceTone>("all");
   const [sortKey, setSortKey] = useState<CustomerVarianceSortKey | null>(null);
@@ -138,7 +142,7 @@ function VarianceTable({
 
   const filtered = useMemo(
     function () {
-      return sortVarianceRows(filterVarianceRows(rows, tone), sortKey, sortDir);
+      return varianceRowsForView(rows, tone, sortKey, sortDir);
     },
     [rows, tone, sortKey, sortDir]
   );
@@ -181,6 +185,8 @@ function VarianceTable({
 
   return (
     <div>
+      <h3 className="text-sm font-medium text-white mb-1">{varianceListTitle(kind, tone)}</h3>
+      <p className="text-[11px] text-m-text-muted mb-3">{blurb}</p>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {(
           [
@@ -212,7 +218,7 @@ function VarianceTable({
             </button>
           );
         })}
-        <span className="text-[11px] text-m-text-muted ml-auto">Top downs first · click headers to sort</span>
+        <span className="text-[11px] text-m-text-muted ml-auto">{varianceListFootnote(tone, sortKey != null)}</span>
       </div>
       {!filtered.length ? (
         <UiEmpty>{empty}</UiEmpty>
@@ -472,10 +478,9 @@ export default function CustomerVarianceSection({
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
             <div>
-              <h3 className="text-sm font-medium text-white mb-1">Products they are down on</h3>
-              <p className="text-[11px] text-m-text-muted mb-3">SKU · $ and % vs {period.priorLabel}.</p>
               <VarianceTable
                 kind="product"
+                blurb={"SKU · $ and % vs " + period.priorLabel + "."}
                 rows={data.products}
                 currentLabel={period.currentKind}
                 priorLabel={"PY " + period.currentKind}
@@ -490,10 +495,9 @@ export default function CustomerVarianceSection({
               />
             </div>
             <div>
-              <h3 className="text-sm font-medium text-white mb-1">Product lines they are down on</h3>
-              <p className="text-[11px] text-m-text-muted mb-3">Rolled from the same invoice lines.</p>
               <VarianceTable
                 kind="line"
+                blurb="Rolled from the same invoice lines."
                 rows={data.productLines}
                 currentLabel={period.currentKind}
                 priorLabel={"PY " + period.currentKind}

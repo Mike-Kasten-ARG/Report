@@ -18,6 +18,7 @@ import {
   emptyBuckets,
   glBalanceIdentityKey,
   isCurrentLiabilityGroup,
+  ratioFeedMarks,
   isGlCatchAllGroup,
   periodsFromGlBalanceRows,
   pickPreferredReport,
@@ -658,6 +659,74 @@ test("BI-01 ratios reuse the BS current-liability set including B TAXPAY and B O
   assert.equal(round2(r.currentRatio || 0), 5.3);
   assert.equal(round2(r.quickRatio || 0), 4.81);
   assert.equal(round2(r.workingCapital || 0), 9595203.22);
+});
+
+test("ratio feed marks TAXPAY and OTHCURLI as current liabilities", function () {
+  assert.equal(ratioFeedMarks("taxpay").currentLiabilities, true);
+  assert.equal(ratioFeedMarks("othcurli").currentLiabilities, true);
+  assert.equal(ratioFeedMarks("ap").currentLiabilities, true);
+  assert.equal(ratioFeedMarks("curlia").currentLiabilities, true);
+  assert.equal(ratioFeedMarks("cash").currentLiabilities, false);
+  assert.equal(ratioFeedMarks("cash").currentAssets, true);
+  assert.equal(ratioFeedMarks("inv").currentAssets, true);
+  assert.equal(ratioFeedMarks("inv").currentAssetsExInv, false);
+  assert.equal(classifyGroup("B TAXPAY"), "taxpay");
+  assert.equal(classifyGroup("B OTHCURLI"), "othcurli");
+
+  const now = new Date("2026-10-30T16:00:00Z");
+  function period(group: string, endBal: number) {
+    return {
+      glNum: group,
+      glDesc: group,
+      groupCode: group,
+      groupDesc: group,
+      reports: "Balance Sheet",
+      statement: "BS" as const,
+      fiscalYear: "2026",
+      period: 10,
+      endDate: "2026-10-30",
+      endBal: endBal,
+      amount: 0,
+    };
+  }
+  const model = buildGlRatiosModel(
+    {
+      periods: [
+        period("B CASH", 100),
+        period("B AR", 50),
+        period("B INV", 40),
+        period("B AP", 30),
+        period("B TAXPAY", 10),
+        period("B OTHCURLI", 5),
+        {
+          glNum: "PSI",
+          glDesc: "Sales",
+          groupCode: "PSI",
+          groupDesc: "Sales",
+          reports: "Income Statement",
+          statement: "IS" as const,
+          fiscalYear: "2026",
+          period: 10,
+          endDate: "2026-10-30",
+          endBal: 0,
+          amount: 20,
+        },
+      ],
+      pair: { latest: 2026, prior: 2025 },
+    },
+    null,
+    now
+  );
+  const byGroup: Record<string, any> = {};
+  for (let i = 0; i < model.groups.length; i++) byGroup[model.groups[i].group] = model.groups[i];
+  assert.equal(byGroup["B TAXPAY"].currentLiabilities, 10);
+  assert.equal(byGroup["B OTHCURLI"].currentLiabilities, 5);
+  let cl = 0;
+  for (let i = 0; i < model.groups.length; i++) {
+    if (model.groups[i].currentLiabilities != null) cl += model.groups[i].currentLiabilities;
+  }
+  assert.equal(cl, model.currentLiabilities);
+  assert.equal(model.currentLiabilities, 45);
 });
 
 const GROUP_REPORT_RANK_SQL = [

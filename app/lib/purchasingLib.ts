@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
-import { executiveWindows, trailingScoreMonths } from "./years";
+import { capIsoToNyToday, executiveWindows, trailingScoreMonths } from "./years";
 import {
   AGED_OPEN_DAYS,
   LATE_ROW_MAX,
@@ -25,6 +25,7 @@ import {
   uniqueSorted,
 } from "./purchasingQuery";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
+import { sqlBusinessDate } from "./sqlDate";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 
 function todoNote(_todos: string[]) {
@@ -246,11 +247,11 @@ export async function loadPurchasingOverview(q, opts?) {
   if (loadedCol) {
     const loadedParams: any[] = [];
     const loadedRows = await runSql(
-      "SELECT MAX(" + sqlDate(loadedCol) + ")::text as as_of FROM public.nte_po_h h WHERE 1=1" + tenantAnd("h", q, loadedParams),
+      "SELECT MAX(" + sqlBusinessDate(loadedCol) + ")::text as as_of FROM public.nte_po_h h WHERE 1=1" + tenantAnd("h", q, loadedParams),
       loadedParams
     );
     const loaded = isoDay(loadedRows[0] && loadedRows[0].as_of);
-    if (loaded) asOf = loaded;
+    if (loaded) asOf = capIsoToNyToday(loaded);
   }
 
   const openSelect =

@@ -75,13 +75,28 @@ function keepCachedSlicePanels(prev: any, next: any) {
   return next;
 }
 
+/** Core marks purchasing and AP pending. Keep a settled panel until slices replace it. */
+function keepSettledPanels(prev: any, next: any) {
+  if (!prev || !next) return next;
+  const keys = ["purchasing", "ap"];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const incoming = next[key];
+    const prior = prev[key];
+    const incomingPending = !incoming || incoming.pending || !incoming.data;
+    const priorReady = prior && prior.data && !prior.pending;
+    if (incomingPending && priorReady) next[key] = prior;
+  }
+  return next;
+}
+
 export function merge360(prev: any, next: any) {
   if (!next) return prev;
   if (next.partial === "slices" && prev) {
     return keepLists(prev, Object.assign({}, prev, next, { partial: "full" }));
   }
   if (next.partial === "core" && prev) {
-    return keepCachedSlicePanels(prev, keepLists(prev, next));
+    return keepSettledPanels(prev, keepCachedSlicePanels(prev, keepLists(prev, next)));
   }
   return keepLists(prev, next);
 }

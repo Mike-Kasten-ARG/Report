@@ -421,6 +421,10 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
       partial: "slices",
     };
   }
-  if (mode === "core") payload.partial = "core";
+  if (mode === "core") {
+    payload.purchasing = { ok: true, error: "", data: null, pending: true };
+    payload.ap = { ok: true, error: "", data: null, pending: true };
+    payload.partial = "core";
+  }
   return payload;
 }

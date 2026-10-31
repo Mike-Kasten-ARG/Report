@@ -215,6 +215,30 @@ export function sortVarianceRows(
   return list;
 }
 
+export function varianceListTitle(kind: "product" | "line", tone: CustomerVarianceTone) {
+  const noun = kind === "product" ? "Products" : "Product lines";
+  if (tone === "up") return noun + " they are up on";
+  if (tone === "down") return noun + " they are down on";
+  return noun;
+}
+
+export function varianceListFootnote(tone: CustomerVarianceTone, columnSorted: boolean) {
+  if (columnSorted) return "Sorted by the column you picked · click headers to change";
+  if (tone === "up") return "Top ups first · click headers to sort";
+  return "Top downs first · click headers to sort";
+}
+
+export function varianceRowsForView(
+  rows: CustomerVarianceRow[],
+  tone: CustomerVarianceTone,
+  sortKey?: CustomerVarianceSortKey | null,
+  sortDir?: "asc" | "desc"
+) {
+  const scoped = filterVarianceRows(rows, tone);
+  if (!sortKey && tone === "up") return sortVarianceRows(scoped, "delta", "desc");
+  return sortVarianceRows(scoped, sortKey, sortDir);
+}
+
 export function filterVarianceRows(rows: CustomerVarianceRow[], tone: CustomerVarianceTone) {
   if (tone === "down") {
     return rows.filter(function (row) {
