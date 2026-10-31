@@ -373,13 +373,6 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
   const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
   const { getSql } = await import("./db");
   const sql = getSql();
-  const salesmanLock = sm.needed
-    ? sql`AND EXISTS (
-            SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
-            WHERE TRIM(ar.tenant_id::text) = s.tag
-              AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
-          )`
-    : sql``;
 
   try {
     const rows = await sql`
@@ -412,7 +405,14 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
           AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
           AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
-          ${salesmanLock}
+          AND (
+            ${sm.needed}::boolean IS NOT TRUE
+            OR EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(ar.tenant_id::text) = s.tag
+                AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+            )
+          )
           AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
           AND (
