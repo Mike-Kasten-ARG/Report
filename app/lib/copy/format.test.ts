@@ -29,9 +29,9 @@ test("alert severity is Critical / Warning / Info only", function () {
 });
 
 test("forecast copy uses Confidence bands and kind labels", function () {
-  assert.equal(formatForecastConfidence("High"), "Rule-based: High");
-  assert.equal(formatForecastConfidence("Med"), "Rule-based: Medium");
-  assert.equal(formatForecastConfidence("Low"), "Rule-based: Low");
+  assert.equal(formatForecastConfidence("High"), "High");
+  assert.equal(formatForecastConfidence("Med"), "Medium");
+  assert.equal(formatForecastConfidence("Low"), "Low");
   assert.equal(COPY.ruleBasedConfidenceExplain.indexOf("%") < 0, true);
   assert.equal(formatForecastKind("rules"), "Rule");
   assert.equal(formatForecastKind("trend"), "Trend");

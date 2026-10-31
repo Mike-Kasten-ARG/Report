@@ -965,7 +965,10 @@ test("ledger Open AR warning text is unchanged; per-customer prediction is still
   assert.equal(company.subject.name, "Open AR");
   assert.equal(company.id, "collections:open-ar");
   assert.equal(JSON.stringify(company).indexOf("Juniper Lighting Co"), -1);
-  assert.equal(payload.mikeBrief.drivers[0], "Forecast (not a fact): " + forecast);
+  assert.equal(
+    payload.mikeBrief.drivers[0],
+    "Forecast: " + forecast.replace(/^(prediction|forecast)\s*:\s*/i, "")
+  );
   assert.equal(payload.mikeBrief.text, forecast);
   assert.equal(payload.mikeBrief.nteCustomerId, null);
   assert.equal(payload.mikeBrief.accountName, null);

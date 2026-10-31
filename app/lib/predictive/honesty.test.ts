@@ -92,9 +92,9 @@ test("confidence label mapping thresholds are High >= 75, Medium >= 50, else Low
   assert.equal(confidenceBand(74), "Med");
   assert.equal(confidenceBand(50), "Med");
   assert.equal(confidenceBand(49), "Low");
-  assert.equal(formatForecastConfidence("High"), "Rule-based: High");
-  assert.equal(formatForecastConfidence("Med"), "Rule-based: Medium");
-  assert.equal(formatForecastConfidence("Low"), "Rule-based: Low");
+  assert.equal(formatForecastConfidence("High"), "High");
+  assert.equal(formatForecastConfidence("Med"), "Medium");
+  assert.equal(formatForecastConfidence("Low"), "Low");
 });
 
 test("public predictions never return a % confidence score", function () {

@@ -377,7 +377,7 @@ export default function Salesman360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No open orders attributed to this salesman (orders/quotes match slsman code, not always the display name)."
+                empty="No open orders for this salesperson. Orders match the salesperson code, which is not always the display name."
                 columns={[
                   { key: "orderNum", label: "Order #" },
                   { key: "ordDate", label: "Date", format: "date" },
@@ -398,7 +398,7 @@ export default function Salesman360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No open quotes attributed to this salesman (quotes match slsman code)."
+                empty="No open quotes for this salesperson."
                 columns={[
                   { key: "quoteNum", label: "Quote #" },
                   { key: "quoteDate", label: "Date", format: "date" },

@@ -65,6 +65,8 @@ interface DataTableProps {
   stickyKeys?: string[];
   /** Min-width columns + horizontal scroll instead of table-fixed squeeze. */
   scrollLayout?: boolean;
+  /** The parent already searches the full result set. Hide the in-table page filter. */
+  serverSearch?: boolean;
 }
 
 function defaultCell(key: string, value: unknown): string {
@@ -127,6 +129,7 @@ export default function DataTable({
   showExports = true,
   stickyKeys,
   scrollLayout = false,
+  serverSearch = false,
 }: DataTableProps) {
   const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -328,8 +331,10 @@ export default function DataTable({
     <div>
       {toolbar ? (
         <div className="flex flex-wrap items-center gap-2 mb-3">
+          {serverSearch ? null : (
+            <>
           <label className="sr-only" htmlFor={"dt-search-" + tableId}>
-            Search results
+            Search this page
           </label>
           <input
             id={"dt-search-" + tableId}
@@ -339,9 +344,11 @@ export default function DataTable({
               setPage(0);
               setActiveView("");
             }}
-            placeholder="Search this table"
-            className="ui-input min-h-9 py-1.5 text-xs w-44 sm:w-56"
+            placeholder="Search this page"
+            className="ui-input min-h-9 py-1.5 text-sm w-44 sm:w-56"
           />
+            </>
+          )}
           <label className="text-[11px] text-m-text-muted flex items-center gap-1">
             Rows
             <select
@@ -569,7 +576,9 @@ export default function DataTable({
         </table>
       </div>
       {sorted.length === 0 ? (
-        <p className="text-sm text-m-text-muted mt-3">No rows match “{q}”.</p>
+        <p className="text-sm text-m-text mt-3">
+          {q ? "No rows on this page match “" + q + "”." : "No rows to show."}
+        </p>
       ) : (
         <div className="flex justify-between items-center mt-4 px-1 sm:px-4 gap-3">
           <span className="text-sm text-m-text-muted">

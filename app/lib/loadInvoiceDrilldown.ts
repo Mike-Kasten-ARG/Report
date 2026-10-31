@@ -73,6 +73,9 @@ export async function loadInvoiceDrilldown(
     : Math.max(1, Math.min(Number.isNaN(rawSize) ? 50 : rawSize, maxSize));
   const offset = page * pageSize;
   const grain = grainFor(metric, product, vendor, invoice);
+  const q = emptyToNull(searchParams.get("q"));
+  const qClean = q ? q.replace(/[%_\\]/g, "").trim() : "";
+  const qLike = qClean ? "%" + qClean + "%" : null;
 
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
@@ -87,6 +90,7 @@ export async function loadInvoiceDrilldown(
   if (invoice) filters.push(`Invoice: ${invoice}`);
   if (period) filters.push(`Period: ${period}`);
   if (cust) filters.push(`Customer: ${displayFilterLabel(custIncoming, cust)}`);
+  if (qClean) filters.push("Search all records: " + qClean);
 
   if (grain === "customers") {
     const [totals, rows] = await Promise.all([
@@ -123,6 +127,7 @@ export async function loadInvoiceDrilldown(
             AND (${period}::text IS NULL OR (
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
         `,
       sql`
           SELECT
@@ -161,6 +166,7 @@ export async function loadInvoiceDrilldown(
             AND (${period}::text IS NULL OR (
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
           GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
           ORDER BY revenue DESC NULLS LAST
           LIMIT ${pageSize} OFFSET ${offset}
@@ -237,6 +243,7 @@ export async function loadInvoiceDrilldown(
             AND (${period}::text IS NULL OR (
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
         `,
       sql`
           SELECT
@@ -274,6 +281,7 @@ export async function loadInvoiceDrilldown(
             AND (${period}::text IS NULL OR (
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
           ORDER BY h.inv_date::date DESC NULLS LAST, d."INVOICE#" DESC
           LIMIT ${pageSize} OFFSET ${offset}
         `,
@@ -358,6 +366,7 @@ export async function loadInvoiceDrilldown(
           AND (${period}::text IS NULL OR (
             CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
           ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
       `,
     sql`
         SELECT
@@ -400,6 +409,7 @@ export async function loadInvoiceDrilldown(
           AND (${period}::text IS NULL OR (
             CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
           ) = ${period})
+            AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
         ORDER BY h.inv_date::date DESC NULLS LAST, h.invoice_num DESC
         LIMIT ${pageSize} OFFSET ${offset}
       `,

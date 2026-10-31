@@ -76,9 +76,8 @@ function ItemView({ item }: { item: LaidItem }) {
           : '"Segoe UI", Helvetica, Arial, sans-serif',
         lineHeight: 1.15,
         textAlign: item.align || "left",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
+        whiteSpace: "normal",
+        overflowWrap: "anywhere",
       }}
     >
       {item.text}

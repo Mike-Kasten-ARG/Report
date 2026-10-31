@@ -236,10 +236,20 @@ summary {
 }
 
 .app-main table thead th {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.app-main .text-\[10px\] {
+  font-size: 0.75rem;
+  line-height: 1.15rem;
+}
+
+.app-main .text-\[11px\] {
+  font-size: 0.8125rem;
+  line-height: 1.2rem;
 }
 
 /*
