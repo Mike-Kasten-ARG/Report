@@ -25,6 +25,13 @@ function money(value: number) {
   return formatMoneyCompact(value, "$0");
 }
 
+function ledgerMoney(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "Unavailable";
+  return money(n);
+}
+
 function pctLabel(value: number | null) {
   if (value == null || !Number.isFinite(value)) return "n/a";
   const n = Math.round(value * 1000) / 10;
@@ -111,8 +118,12 @@ function renderKpis(data: any) {
   return [
     kpiLine("YTD sales", money(Number(data && data.ytd) || 0) + " (" + ytdVs + " vs LYTD)"),
     kpiLine("Sales grade", String((data && data.gradeLetter) || "—") + " · " + fmtDelta(data && data.momDelta != null ? Number(data.momDelta) : null) + " MoM"),
-    kpiLine("AR", money(Number(data && data.ar) || 0) + " (" + money(Number(data && data.arOverdue) || 0) + " overdue)"),
-    kpiLine("Working capital", money(Number(data && data.workingCapital) || 0)),
+    kpiLine(
+      "AR",
+      ledgerMoney(data && data.ar) +
+        (data && data.arOverdue == null ? "" : " (" + ledgerMoney(data && data.arOverdue) + " overdue)")
+    ),
+    kpiLine("Working capital", ledgerMoney(data && data.workingCapital)),
     kpiLine("Fill rate", fill),
     kpiLine("Shorts", money(Number(data && data.shortValue) || 0) + " · " + String(Math.round(Number(data && data.atRiskSkus) || 0)) + " SKUs"),
   ];

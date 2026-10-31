@@ -10,6 +10,17 @@ export type EntityOption = {
   sub?: string;
 };
 
+function optionText(value: unknown) {
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  if (value && typeof value === "object") {
+    const row = value as { name?: unknown; salesman?: unknown; id?: unknown };
+    if (typeof row.name === "string" || typeof row.name === "number") return String(row.name);
+    if (typeof row.salesman === "string" || typeof row.salesman === "number") return String(row.salesman);
+    if (typeof row.id === "string" || typeof row.id === "number") return String(row.id);
+  }
+  return "";
+}
+
 export default function EntityChooser({
   label,
   placeholder,
@@ -45,9 +56,9 @@ export default function EntityChooser({
           identityMatchesSearch({
             needle: needle,
             demo: demoMode,
-            displayName: row.name,
-            extraDisplay: row.sub,
-            rawId: row.id,
+            displayName: optionText(row && row.name),
+            extraDisplay: optionText(row && row.sub),
+            rawId: optionText(row && row.id),
           })
         ) {
           out.push(row);
@@ -70,7 +81,7 @@ export default function EntityChooser({
   );
 
   const active = shown.length ? (hi < shown.length ? hi : 0) : -1;
-  const selectedTitle = selected ? selected.name : selectedName || value;
+  const selectedTitle = selected ? optionText(selected.name) : selectedName || value;
   const collapsed = !!value && !browsing && !!(selected || selectedName);
 
   useEffect(() => {
@@ -158,8 +169,8 @@ export default function EntityChooser({
                       (highlighted || isSel ? "bg-m-dark text-white" : "text-m-text hover:bg-m-dark")
                     }
                   >
-                    <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{row.name}</span>
-                    {row.sub ? <span className="text-xs text-m-text-muted shrink-0">{row.sub}</span> : null}
+                    <span className={"truncate " + (isSel ? "text-m-accent font-medium" : "")}>{optionText(row.name)}</span>
+                    {optionText(row.sub) ? <span className="text-xs text-m-text-muted shrink-0">{optionText(row.sub)}</span> : null}
                   </button>
                 </li>
               );

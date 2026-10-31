@@ -31,6 +31,8 @@ import { briefDashHrefs, loadBriefPriorSalesWindows, loadBriefSalesScoreTotals, 
 import {
   applyCombinedUnconverted,
   combinedArUnavailable,
+  ledgerAmount,
+  ledgerWorkingCapital,
   pickBriefSlicePayload,
   slicesShouldLoadCore,
   type ExecutiveOverviewLoadMode,
@@ -352,7 +354,9 @@ async function loadCoreLedger(opts: {
       WHERE 1=1
         AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
-    `,
+    `.catch(function () {
+      return null;
+    }),
     sql`
       SELECT COALESCE(SUM(
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."01_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
@@ -372,7 +376,9 @@ async function loadCoreLedger(opts: {
           AND ${nteTenantFrag("v", tenantScope)}
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
-    `,
+    `.catch(function () {
+      return null;
+    }),
   ]);
   const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   return {
@@ -382,8 +388,8 @@ async function loadCoreLedger(opts: {
       ar_overdue: arFields.arOverdue,
     },
     arPosition: arPosition,
-    ap: apRows[0] || {},
-    inv: invRows[0] || {},
+    ap: apRows && apRows[0] ? apRows[0] : null,
+    inv: invRows && invRows[0] ? invRows[0] : null,
   };
 }
 
@@ -722,9 +728,11 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const ar = arFields.ar;
   const arOverdue = arFields.arOverdue;
   const arOverduePct = arFields.arOverduePct;
-  const ap = num(core && core.ap && core.ap.ap);
-  const apOverdue = core && core.ap && core.ap.ap_overdue != null ? num(core.ap.ap_overdue) : null;
-  const inventoryValue = num(core && core.inv && core.inv.inv_value);
+  const ap = core && core.ap ? ledgerAmount(core.ap.ap) : null;
+  const apOverdue = core && core.ap && core.ap.ap_overdue != null ? ledgerAmount(core.ap.ap_overdue) : null;
+  const inventoryValue = core && core.inv ? ledgerAmount(core.inv.inv_value) : null;
+  const workingCapital = ledgerWorkingCapital(ar, inventoryValue, ap);
+  const financialsIncomplete = ar == null || ap == null || inventoryValue == null;
   const thisWeekVsLastWeekPct = pctChange(thisWeek, lastWeek);
   const mtdVsLmtdPct = lmtd == null ? null : pctChange(mtd, num(lmtd));
   const ytdVsLytdPct = lytd == null ? null : pctChange(ytd, num(lytd));
@@ -808,7 +816,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     exceptionsReady: true,
     ap: ap,
     inventoryValue: inventoryValue,
-    workingCapital: ar != null ? ar + inventoryValue - ap : null,
+    workingCapital: workingCapital,
     fillRate: fillRate,
     backorderRate: backorderRate,
     shortValue: shorts.shortValue,
@@ -843,7 +851,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     ap: ap,
     apOverdue: apOverdue,
     inventoryValue: inventoryValue,
-    workingCapital: ar != null ? ar + inventoryValue - ap : null,
+    workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,

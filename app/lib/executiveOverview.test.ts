@@ -7,6 +7,8 @@ import "./predictive/cash.test.ts";
 import { BRIEF_CORE_MONEY_SQL, BRIEF_CORE_QUERY_CONTRACT } from "./executiveOverviewCore";
 import {
   executiveOverviewLoadMode,
+  ledgerAmount,
+  ledgerWorkingCapital,
   pickBriefSlicePayload,
   shouldJoinInvoiceHForAr,
   slicesShouldLoadCore,
@@ -18,6 +20,16 @@ test("executiveOverviewLoadMode reads core and slices flags", function () {
   assert.equal(executiveOverviewLoadMode(new URLSearchParams("core=1")), "core");
   assert.equal(executiveOverviewLoadMode(new URLSearchParams("slices=1")), "slices");
   assert.equal(executiveOverviewLoadMode(new URLSearchParams("core=1&slices=1")), "core");
+});
+
+test("missing ledger amounts stay null instead of becoming zero", function () {
+  assert.equal(ledgerAmount(null), null);
+  assert.equal(ledgerAmount(""), null);
+  assert.equal(ledgerAmount(0), 0);
+  assert.equal(ledgerWorkingCapital(null, 1, 1), null);
+  assert.equal(ledgerWorkingCapital(5, null, 1), null);
+  assert.equal(ledgerWorkingCapital(5, 2, null), null);
+  assert.equal(ledgerWorkingCapital(5, 2, 1), 6);
 });
 
 test("AR skips invoice_h join unless a salesman filter is set", function () {

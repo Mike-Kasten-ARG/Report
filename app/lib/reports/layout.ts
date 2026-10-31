@@ -316,9 +316,9 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
       size: 7,
       color: PAPER_THEME.muted,
     });
-    const value = ok
-      ? formatValue(getPath(data, kpis[i].path), kpis[i].format, { path: kpis[i].path, label: kpis[i].label })
-      : "—";
+    const raw = ok ? getPath(data, kpis[i].path) : undefined;
+    const missingMoney = ok && kpis[i].format === "money" && (raw == null || raw === "");
+    const value = !ok ? "—" : missingMoney ? "Unavailable" : formatValue(raw, kpis[i].format, { path: kpis[i].path, label: kpis[i].label });
     cur.items.push({
       kind: "text",
       x: x + 6,
@@ -331,6 +331,19 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     });
   }
   cur.y += rows * (cardH + gap) + 8;
+  if (ok && data && typeof data === "object" && (data as { financialsIncomplete?: boolean }).financialsIncomplete) {
+    ensureRoom(cur, 14);
+    cur.items.push({
+      kind: "text",
+      x: cur.x,
+      y: cur.y,
+      w: cur.width,
+      text: "AR, AP, or inventory did not load. Those figures are Unavailable, not zero.",
+      size: 8,
+      color: PAPER_THEME.accent,
+    });
+    cur.y += 12;
+  }
 }
 
 function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {

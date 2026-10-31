@@ -69,8 +69,11 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
       "Sales grade",
       (grade || "—") + (score ? " · " + score : "") + " · " + pts(exec && exec.momDelta) + " MoM"
     ),
-    kpiLine("AR", money(Number(exec && exec.ar) || 0) + " (" + money(Number(exec && exec.arOverdue) || 0) + " overdue)"),
-    kpiLine("Working capital", money(Number(exec && exec.workingCapital) || 0)),
+    kpiLine(
+      "AR",
+      ledgerMoney(exec && exec.ar) + (exec && exec.arOverdue == null ? "" : " (" + ledgerMoney(exec && exec.arOverdue) + " overdue)")
+    ),
+    kpiLine("Working capital", ledgerMoney(exec && exec.workingCapital)),
     kpiLine(
       "Fill rate",
       exec && exec.fillRate != null && Number.isFinite(Number(exec.fillRate))
@@ -194,6 +197,13 @@ function kpiLine(label: string, value: string) {
 
 function money(value: number) {
   return formatMoneyCompact(value, "$0");
+}
+
+function ledgerMoney(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "Unavailable";
+  return money(n);
 }
 
 function pct(value: unknown) {

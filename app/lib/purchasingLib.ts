@@ -3,6 +3,7 @@ import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import { capIsoToNyToday, executiveWindows, trailingScoreMonths } from "./years";
 import {
   AGED_OPEN_DAYS,
+  lateOpenPredicateSql,
   LATE_ROW_MAX,
   MONTHLY_MONTHS,
   OPEN_ROW_MAX,
@@ -290,15 +291,16 @@ export async function loadPurchasingOverview(q, opts?) {
     prevSql = "SELECT NULL::numeric as ordered_prev";
   }
 
+  const latePred = lateOpenPredicateSql(dueCol, dateCol ? sqlDate(dateCol) : null, AGED_OPEN_DAYS);
   let overdueSql = "SELECT NULL::int as overdue_count";
   const overdueParams = filt.params.slice();
-  if (dueCol) {
+  if (latePred !== "FALSE") {
     overdueSql =
       "SELECT COUNT(*)::int as overdue_count FROM public.nte_po_h h WHERE " +
       openPred +
-      " AND " +
-      dueCol +
-      " < CURRENT_DATE" +
+      " AND (" +
+      latePred +
+      ")" +
       filt.sql;
   }
 
@@ -466,7 +468,7 @@ export async function loadPurchasingOverview(q, opts?) {
     const openValue = openCol && openRows[0] ? numOrNull(openRows[0].open_value) : null;
     const orderedYtd = dateCol && totalCol && ytdRows[0] ? numOrNull(ytdRows[0].ordered_ytd) : null;
     const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
-    const overdueCount = dueCol && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
+    const overdueCount = latePred !== "FALSE" && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
     const needsAttention = [];
     if (overdueCount != null && overdueCount > 0) {
       needsAttention.push({
@@ -536,7 +538,7 @@ export async function loadPurchasingOverview(q, opts?) {
   const orderedPrev = dateCol && totalCol && prevRows[0] ? numOrNull(prevRows[0].ordered_prev) : null;
   const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
   const receivedPrev = recDate && recAmt && receivedPrevRows[0] ? numOrNull(receivedPrevRows[0].received_prev) : null;
-  const overdueCount = dueCol && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
+  const overdueCount = latePred !== "FALSE" && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
   const completeN = completeRows[0] ? numOrNull(completeRows[0].complete_n) : null;
   const lineN = completeRows[0] ? numOrNull(completeRows[0].line_n) : null;
   const pctComplete = completeN == null || lineN == null ? null : clampRate(completeN, lineN);
@@ -1189,16 +1191,17 @@ export async function loadVendors(q) {
   }
   const orderedRows = await runSql(orderedSql, orderedParams);
 
+  const latePredVendor = lateOpenPredicateSql(dueCol, dateCol ? sqlDate(dateCol) : null, AGED_OPEN_DAYS);
   let overdueSql = "SELECT NULL::text as vendor, 0 as overdue WHERE FALSE";
-  if (dueCol) {
+  if (latePredVendor !== "FALSE") {
     overdueSql =
       "SELECT " +
       vendorExpr +
       " as vendor, COUNT(*)::int as overdue FROM public.nte_po_h h WHERE " +
       openPred +
-      " AND " +
-      dueCol +
-      " < CURRENT_DATE" +
+      " AND (" +
+      latePredVendor +
+      ")" +
       filt.sql +
       " GROUP BY 1";
   }
@@ -1329,7 +1332,7 @@ export async function loadVendors(q) {
       pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
       completeCount: completeN[v] || 0,
       lineCount: lineN[v] || 0,
-      overdueOpens: dueCol ? overdue[v] || 0 : null,
+      overdueOpens: latePredVendor !== "FALSE" ? overdue[v] || 0 : null,
     });
   }
   out.sort(function (a, b) {
@@ -1359,9 +1362,7 @@ export async function loadLateInbound(q) {
   const bits = headerSelectList(schema);
   const openPred = openPredicate(schema);
   const filt = headerFilters(schema, q, 1);
-  const latePred = dueCol
-    ? dueCol + " < CURRENT_DATE"
-    : sqlDate(dateCol) + " < (CURRENT_DATE - " + AGED_OPEN_DAYS + ")";
+  const latePred = lateOpenPredicateSql(dueCol, dateCol ? sqlDate(dateCol) : null, AGED_OPEN_DAYS);
   const sqlTextQuery = buildPurchasingScopedListSql({
     fromSql: "public.nte_po_h h WHERE " + openPred + " AND (" + latePred + ")" + filt.sql,
     selectList: bits.select,
