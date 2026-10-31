@@ -43,6 +43,7 @@ import { customer360VarianceApiHref } from "../../lib/mikes360/customerVariance"
 import { scorecardDriverPeriod, sidebarScopeLabel } from "../../lib/mikes360/customer360Period";
 import { presentCustomerScorecard, presentCustomerSales, scorecardLoadFromPayload, salesLoadFromPayload } from "../../lib/mikes360/scorecardLoadState";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
+import { growthPctFromSpans } from "../../lib/growthPct";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { isPickOneTenantError, PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
@@ -133,6 +134,8 @@ export default function Customer360Page() {
     lytd: data && data.sales ? data.sales.lytd : null,
   });
   const sales = data && data.sales;
+  const growthShown = growthPctFromSpans(sales && sales.ytd, sales && sales.lytd);
+  const growthTrend = growthShown != null ? growthShown : sales && sales.growthPct;
   const hrefs = (data && data.hrefs) || {};
   const ar = data && data.ar && data.ar.data;
   const orders = data && data.orders && data.orders.data;
@@ -272,8 +275,8 @@ export default function Customer360Page() {
                 title={(sales && sales.salesTitle) || "YTD sales"}
                 value={salesView.status === "loading" ? "Loading" : salesView.status === "error" ? "—" : money(salesView.ytd)}
                 subtitlePending={salesView.status === "loading"}
-                trend={salesView.status === "ready" ? trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD") : undefined}
-                trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
+                trend={salesView.status === "ready" ? trendText(growthTrend, sales && sales.vsLabel ? sales.vsLabel : "LYTD") : undefined}
+                trendUp={growthTrend == null || growthTrend >= 0}
                 subtitle={
                   salesView.status === "error"
                     ? isPickOneTenantError(error)
@@ -354,7 +357,7 @@ export default function Customer360Page() {
           </div>
 
           <CustomerVarianceSection
-            enabled={!loading}
+            enabled={!loading && !fromCache}
             onRetryCore={retry}
             apiHref={customer360VarianceApiHref(identity.cust || customer)}
             filters={{

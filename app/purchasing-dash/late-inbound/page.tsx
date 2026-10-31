@@ -89,6 +89,7 @@ export default function PurchasingLateInboundPage() {
         <td className="px-4 py-3">{row.buyer}</td>
         <td className="px-4 py-3">{row.whse}</td>
         <td className="px-4 py-3">{row.dueDate || "—"}</td>
+        <td className="px-4 py-3">{row.whyLate || "—"}</td>
         <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
         <td className="px-4 py-3">{row.qtyOpen == null ? "—" : compactQty(Number(row.qtyOpen))}</td>
         <td className="px-4 py-3">{kpiMoney(openAmt)}</td>
@@ -112,19 +113,34 @@ export default function PurchasingLateInboundPage() {
           warehouse={query.warehouse}
         />
       </div>
-      <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
+      <div className="mb-6">
+        <p className="text-[11px] text-m-text-muted">{data?.ruleNote}</p>
+        {Number(data?.zeroOpenExcluded || 0) > 0 ? (
+          <p className="text-[11px] text-m-text-muted mt-2">
+            {Number(data.zeroOpenExcluded).toLocaleString("en-US")} open-status POs show $0 open. They are left off this list until that dollars and status pair is reconciled. They are not stock still due.
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         <KPICard
           title="Late open POs"
           value={kpiCount(totals.matching)}
           valueClassName="text-orange-400"
-          subtitle="Past promise / request / est_del, or aged past 14 days when that date is missing"
+          subtitle={
+            Number(totals.pastPromise || 0) > 0 || Number(totals.agedNoDue || 0) > 0
+              ? Number(totals.pastPromise || 0).toLocaleString("en-US") +
+                " past promise · " +
+                Number(totals.agedNoDue || 0).toLocaleString("en-US") +
+                " aged with no promise date. $0 open is not included."
+              : "Open dollars past a promise date, or aged 14+ days when that date is blank. $0 open is not included."
+          }
           drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
         <KPICard
           title="Open $ still due"
           value={kpiMoney(totals.openValue)}
+          subtitle="Open dollars still due. $0 open rows are excluded."
           drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
         <KPICard
@@ -148,6 +164,7 @@ export default function PurchasingLateInboundPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Buyer</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Whse</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Due</th>
+                <th className="px-4 py-3 text-left text-m-text-muted font-medium">Why late</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Age</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Qty open</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>

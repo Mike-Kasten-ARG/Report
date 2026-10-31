@@ -1,6 +1,6 @@
 import { getSql } from "../../lib/db";
 import { QUOTES_FAILED, tenantScopeFailedResponse } from "../../lib/openOrderCombinedFilters";
-import { labels, num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
+import { labels, num, parseQuoteQuery } from "../../lib/openOrderQuery";
 import {
   accumulateQuoteDashboardKpis,
   quoteDashboardDaysLeft,
@@ -66,7 +66,7 @@ async function loadQuotesSlice(scope: TenantScope, request: Request): Promise<Qu
   const companyTag = scope.primary.tag;
   const sql = getSql();
   const q = await resolveDemoOpenOrderQuery(
-    Object.assign({}, parseOpenOrderQuery(request, salesmanScope), { companyTag: companyTag })
+    Object.assign({}, parseQuoteQuery(request, salesmanScope), { companyTag: companyTag })
   );
   const startDate = q.startDate;
   const endDate = q.endDate;
@@ -178,7 +178,6 @@ async function loadQuotesSlice(scope: TenantScope, request: Request): Promise<Qu
               AND LOWER(COALESCE(NULLIF(TRIM(h.shpvia), ''), 'Unknown')) = LOWER(${shpvia})
             )
           )
-        LIMIT 25000
       `,
     sql`
         SELECT DISTINCT COALESCE(NULLIF(TRIM(h.whse), ''), 'Unknown') as label

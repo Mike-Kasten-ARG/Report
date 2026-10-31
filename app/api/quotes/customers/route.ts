@@ -4,7 +4,7 @@ import {
   presentFilterCatalog,
   tenantScopeFailedResponse,
 } from "../../../lib/openOrderCombinedFilters";
-import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
+import { num, parseQuoteQuery } from "../../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoOpenOrderQuery(
-      Object.assign({}, parseOpenOrderQuery(request, salesmanScope), { companyTag: companyTag })
+      Object.assign({}, parseQuoteQuery(request, salesmanScope), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;

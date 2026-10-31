@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { isoDay } from "./returnsQuery";
 
 function sqlTemplatesFromSource(source: string) {
   const out: string[] = [];
@@ -62,4 +63,16 @@ test("Returns lines / customers / products skip REGEXP_REPLACE and drive from in
   assert.equal(source.indexOf("FROM public.nte_invoice_h h") >= 0, true);
   assert.equal(source.indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
   assert.equal(source.indexOf("TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)") >= 0, true);
+});
+
+test("return lines take the 400 cap after a calendar-date sort", function () {
+  const source = readFileSync("app/lib/returnsLib.ts", "utf8");
+  const orderAt = source.indexOf("ORDER BY h.inv_date::date DESC NULLS LAST");
+  const limitAt = source.indexOf("LIMIT ${limit}");
+  assert.equal(orderAt >= 0, true);
+  assert.equal(limitAt > orderAt, true);
+  assert.equal(isoDay("12/19/2025"), "2025-12-19");
+  assert.equal(isoDay("2026-10-31"), "2026-10-31");
+  const newest = ["2025-12-19", "2024-12-19", "2026-10-31"].sort().reverse();
+  assert.equal(newest[0], "2026-10-31");
 });

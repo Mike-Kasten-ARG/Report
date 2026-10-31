@@ -169,6 +169,33 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
   }
 }
 
+function lateInboundForecast(matching: number, totals: any) {
+  const past = Number(totals && totals.pastPromise) || 0;
+  const aged = Number(totals && totals.agedNoDue) || 0;
+  if (past > 0 && aged > 0) {
+    return (
+      String(past) +
+      " open POs are past promise and " +
+      String(aged) +
+      " are aged 14+ days with no promise date. Inbound risk stays elevated if those do not move in."
+    );
+  }
+  if (aged > 0 && past === 0) {
+    return (
+      String(aged) +
+      " open POs are aged 14+ days with no promise date. That is age, not a confirmed missed date."
+    );
+  }
+  return String(matching) + " open POs are already past promise — inbound risk stays elevated if those dates do not move in.";
+}
+
+function lateInboundDriver(matching: number, totals: any) {
+  const past = Number(totals && totals.pastPromise) || 0;
+  const aged = Number(totals && totals.agedNoDue) || 0;
+  if (past > 0 || aged > 0) return String(past) + " past promise, " + String(aged) + " aged 14+ days with no promise date";
+  return String(matching) + " still-open POs past request/promise (or aged 14+ days)";
+}
+
 export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBundle): Prediction[] {
   const rows = (bundle.late && bundle.late.rows) || [];
   const out: Prediction[] = [];
@@ -183,12 +210,10 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
         typeLabel: "Late PO / inbound risk",
         subjectKey: "rollup",
         title: "Forecast inbound risk · " + String(matching) + " late open POs",
-        forecast:
-          String(matching) +
-          " open POs are already past promise — inbound risk stays elevated if those dates do not move in.",
+        forecast: lateInboundForecast(matching, bundle.late && bundle.late.totals),
         confidencePct: score,
         drivers: [
-          String(matching) + " still-open POs past request/promise (or aged 14+ days)",
+          lateInboundDriver(matching, bundle.late && bundle.late.totals),
           openValue ? "Open value on the late list " + moneyLabel(openValue) : "Open value is not available on this book",
           bundle.late && bundle.late.ruleNote ? String(bundle.late.ruleNote).split(" TODO")[0] : "Late inbound rule from Purchasing",
         ],

@@ -90,10 +90,14 @@ function keepSettledPanels(prev: any, next: any) {
   return next;
 }
 
+const SALES_BUNDLE = ["sales", "scorecard", "digIn", "mikeBrief", "mikeSource", "identity", "hrefs", "sources"];
+
 export function merge360(prev: any, next: any) {
   if (!next) return prev;
   if (next.partial === "slices" && prev) {
-    return keepLists(prev, Object.assign({}, prev, next, { partial: "full" }));
+    const patch = Object.assign({}, next);
+    for (let i = 0; i < SALES_BUNDLE.length; i++) delete patch[SALES_BUNDLE[i]];
+    return keepLists(prev, Object.assign({}, prev, patch, { partial: prev.partial === "core" ? "full" : prev.partial || "full" }));
   }
   if (next.partial === "core" && prev) {
     return keepSettledPanels(prev, keepCachedSlicePanels(prev, keepLists(prev, next)));
