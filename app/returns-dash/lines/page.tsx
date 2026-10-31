@@ -136,8 +136,12 @@ export default function ReturnsLinesPage() {
         />
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        Showing {kpiCount(totals.loaded)}
-        {extraCount} return lines. Click an invoice for detail; customer and product filters apply.
+        {extraCount
+          ? "Most recent " +
+            kpiCount(totals.loaded) +
+            extraCount +
+            " lines. The cap is the newest lines by invoice date, then this sort. Click an invoice for detail; customer and product filters apply."
+          : "Showing " + kpiCount(totals.loaded) + " return lines. Click an invoice for detail; customer and product filters apply."}
       </p>
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">

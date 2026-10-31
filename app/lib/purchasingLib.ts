@@ -3,7 +3,9 @@ import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import { capIsoToNyToday, executiveWindows, trailingScoreMonths } from "./years";
 import {
   AGED_OPEN_DAYS,
+  agedMissingDuePredicateSql,
   lateOpenPredicateSql,
+  pastDuePredicateSql,
   LATE_ROW_MAX,
   MONTHLY_MONTHS,
   OPEN_ROW_MAX,
@@ -74,6 +76,33 @@ function dueDateSql(schema) {
   if (req) return sqlDate(req);
   if (est) return sqlDate(est);
   return null;
+}
+
+function dueRawSql(schema) {
+  const req = hIdent(schema, "reqDate");
+  const est = hIdent(schema, "estDel");
+  if (req && est) {
+    return "COALESCE(NULLIF(TRIM((" + req + ")::text), ''), NULLIF(TRIM((" + est + ")::text), ''))";
+  }
+  if (req) return "NULLIF(TRIM((" + req + ")::text), '')";
+  if (est) return "NULLIF(TRIM((" + est + ")::text), '')";
+  return "NULL";
+}
+
+/** Stock still due is open dollars. A non-closed $0 header is not presented as inbound still owed. */
+function stillDuePredicate(schema) {
+  const openValue = hIdent(schema, "openValue");
+  if (openValue) return sqlMoney(openValue) + " > 0";
+  return openPredicate(schema);
+}
+
+function lateAttentionDetail(overdueCount, row) {
+  const pastN = row ? num(row.past_promise) : 0;
+  const agedN = row ? num(row.aged_no_due) : 0;
+  const parts = [];
+  if (pastN > 0) parts.push(pastN + " past promise");
+  if (agedN > 0) parts.push(agedN + " aged " + AGED_OPEN_DAYS + "+ days with no promise date");
+  return (parts.length ? parts.join(", ") : overdueCount + " late open POs") + ". $0 open is not included.";
 }
 
 function vendorSql(schema) {
@@ -224,6 +253,8 @@ export async function loadPurchasingOverview(q, opts?) {
         receivedValueYtd: null,
         pctLinesComplete: null,
         overdueOpenPos: null,
+        pastPromisePos: null,
+        agedNoDuePos: null,
       },
       topVendors: [],
       monthly: [],
@@ -291,13 +322,23 @@ export async function loadPurchasingOverview(q, opts?) {
     prevSql = "SELECT NULL::numeric as ordered_prev";
   }
 
-  const latePred = lateOpenPredicateSql(dueCol, dateCol ? sqlDate(dateCol) : null, AGED_OPEN_DAYS);
-  let overdueSql = "SELECT NULL::int as overdue_count";
+  const poDateExpr = dateCol ? sqlDate(dateCol) : null;
+  const latePred = lateOpenPredicateSql(dueCol, poDateExpr, AGED_OPEN_DAYS);
+  const pastPred = pastDuePredicateSql(dueCol);
+  const agedPred = agedMissingDuePredicateSql(dueCol, poDateExpr, AGED_OPEN_DAYS);
+  const stillDue = stillDuePredicate(schema);
+  let overdueSql = "SELECT NULL::int as overdue_count, NULL::int as past_promise, NULL::int as aged_no_due";
   const overdueParams = filt.params.slice();
   if (latePred !== "FALSE") {
     overdueSql =
-      "SELECT COUNT(*)::int as overdue_count FROM public.nte_po_h h WHERE " +
-      openPred +
+      "SELECT COUNT(*)::int as overdue_count, " +
+      "COUNT(*) FILTER (WHERE " +
+      pastPred +
+      ")::int as past_promise, " +
+      "COUNT(*) FILTER (WHERE " +
+      agedPred +
+      ")::int as aged_no_due FROM public.nte_po_h h WHERE " +
+      stillDue +
       " AND (" +
       latePred +
       ")" +
@@ -474,7 +515,7 @@ export async function loadPurchasingOverview(q, opts?) {
       needsAttention.push({
         id: "overdue",
         title: "Overdue open POs",
-        detail: overdueCount + " open POs past request/promise/est date.",
+        detail: lateAttentionDetail(overdueCount, overdueRows[0]),
         href: "/purchasing-dash/late-inbound",
       });
     }
@@ -493,6 +534,8 @@ export async function loadPurchasingOverview(q, opts?) {
         receivedValueYtd: receivedYtd,
         pctLinesComplete: null,
         overdueOpenPos: overdueCount,
+        pastPromisePos: overdueRows[0] ? numOrNull(overdueRows[0].past_promise) : null,
+        agedNoDuePos: overdueRows[0] ? numOrNull(overdueRows[0].aged_no_due) : null,
         orderedTrend: undefined,
         orderedTrendUp: undefined,
         receivedTrend: undefined,
@@ -579,7 +622,7 @@ export async function loadPurchasingOverview(q, opts?) {
     needsAttention.push({
       id: "overdue",
       title: "Overdue open POs",
-      detail: overdueCount + " open POs past request/promise/est date.",
+      detail: lateAttentionDetail(overdueCount, overdueRows[0]),
       href: "/purchasing-dash/late-inbound",
     });
   }
@@ -611,6 +654,8 @@ export async function loadPurchasingOverview(q, opts?) {
       receivedValueYtd: receivedYtd,
       pctLinesComplete: pctComplete,
       overdueOpenPos: overdueCount,
+      pastPromisePos: overdueRows[0] ? numOrNull(overdueRows[0].past_promise) : null,
+      agedNoDuePos: overdueRows[0] ? numOrNull(overdueRows[0].aged_no_due) : null,
       orderedTrend: orderedTrend.text,
       orderedTrendUp: orderedTrend.up,
       receivedTrend: receivedTrend.text,
@@ -1198,7 +1243,7 @@ export async function loadVendors(q) {
       "SELECT " +
       vendorExpr +
       " as vendor, COUNT(*)::int as overdue FROM public.nte_po_h h WHERE " +
-      openPred +
+      stillDuePredicate(schema) +
       " AND (" +
       latePredVendor +
       ")" +
@@ -1360,12 +1405,20 @@ export async function loadLateInbound(q) {
     return { todos, rows: [], catalogs: emptyCatalogs(), totals: { matching: 0, loaded: 0, openValue: null, poCount: 0 }, ruleNote: todoNote(todos) };
   }
   const bits = headerSelectList(schema);
-  const openPred = openPredicate(schema);
   const filt = headerFilters(schema, q, 1);
-  const latePred = lateOpenPredicateSql(dueCol, dateCol ? sqlDate(dateCol) : null, AGED_OPEN_DAYS);
+  const poDateExpr = dateCol ? sqlDate(dateCol) : null;
+  const latePred = lateOpenPredicateSql(dueCol, poDateExpr, AGED_OPEN_DAYS);
+  const stillDue = stillDuePredicate(schema);
+  const lateSelect =
+    bits.select +
+    ", " +
+    dueRawSql(schema) +
+    " as due_raw, CASE WHEN " +
+    (dueCol ? "(" + dueCol + ") IS NULL" : "TRUE") +
+    " THEN 'aged_no_date' ELSE 'past_promise' END as late_reason";
   const sqlTextQuery = buildPurchasingScopedListSql({
-    fromSql: "public.nte_po_h h WHERE " + openPred + " AND (" + latePred + ")" + filt.sql,
-    selectList: bits.select,
+    fromSql: "public.nte_po_h h WHERE " + stillDue + " AND (" + latePred + ")" + filt.sql,
+    selectList: lateSelect,
     sumExpr: schema.h.openValue ? "open_value" : null,
     sumAlias: "open_sum",
     distinctPo: Boolean(bits.poCol),
@@ -1379,6 +1432,16 @@ export async function loadLateInbound(q) {
   const out: any[] = [];
   for (let i = 0; i < rows.length; i++) {
     const openValue = numOrNull(rows[i].open_value);
+    const parsedDue = isoDay(rows[i].due_date);
+    const rawDue = text(rows[i].due_raw);
+    let lateReason = text(rows[i].late_reason);
+    if (!parsedDue && rawDue) lateReason = "date_unread";
+    const whyLate =
+      lateReason === "past_promise"
+        ? "Past promise"
+        : lateReason === "date_unread"
+          ? "Date on file, not confirmed"
+          : "Aged " + AGED_OPEN_DAYS + "+ days, no promise date";
     out.push({
       poNum: text(rows[i].po_num),
       vendor: text(rows[i].vendor, "Unknown"),
@@ -1386,7 +1449,8 @@ export async function loadLateInbound(q) {
       branch: text(rows[i].branch, "Unknown"),
       whse: text(rows[i].whse, "Unknown"),
       poDate: isoDay(rows[i].po_date),
-      dueDate: isoDay(rows[i].due_date),
+      dueDate: parsedDue || rawDue,
+      whyLate,
       totalValue: numOrNull(rows[i].total_value),
       openValue,
       status: text(rows[i].status),
@@ -1415,7 +1479,7 @@ export async function loadLateInbound(q) {
       ")::text) = TRIM((" +
       hPo +
       ")::text) WHERE " +
-      openPred +
+      stillDue +
       " AND (" +
       latePred +
       ")" +
@@ -1443,6 +1507,43 @@ export async function loadLateInbound(q) {
     out[i].products = extra ? extra.prods.join(", ") : "";
   }
 
+  let pastPromise = 0;
+  let agedNoDue = 0;
+  let zeroOpenExcluded = 0;
+  if (latePred !== "FALSE") {
+    const splitRows = await runSql(
+      "SELECT COUNT(*) FILTER (WHERE " +
+        pastDuePredicateSql(dueCol) +
+        ")::int as past_promise, COUNT(*) FILTER (WHERE " +
+        agedMissingDuePredicateSql(dueCol, poDateExpr, AGED_OPEN_DAYS) +
+        ")::int as aged_no_due FROM public.nte_po_h h WHERE " +
+        stillDue +
+        " AND (" +
+        latePred +
+        ")" +
+        filt.sql,
+      filt.params
+    );
+    pastPromise = splitRows[0] ? num(splitRows[0].past_promise) : 0;
+    agedNoDue = splitRows[0] ? num(splitRows[0].aged_no_due) : 0;
+    const openValueCol = hIdent(schema, "openValue");
+    const statusCol = hIdent(schema, "status");
+    if (openValueCol && statusCol) {
+      const zeroRows = await runSql(
+        "SELECT COUNT(*)::int as n FROM public.nte_po_h h WHERE NOT (" +
+          closedStatusSql(statusCol) +
+          ") AND " +
+          sqlMoney(openValueCol) +
+          " <= 0 AND (" +
+          latePred +
+          ")" +
+          filt.sql,
+        filt.params
+      );
+      zeroOpenExcluded = zeroRows[0] ? num(zeroRows[0].n) : 0;
+    }
+  }
+
   return {
     todos,
     rows: out,
@@ -1456,11 +1557,15 @@ export async function loadLateInbound(q) {
       loaded: out.length,
       openValue: schema.h.openValue ? openSum : null,
       poCount,
+      pastPromise,
+      agedNoDue,
     },
+    zeroOpenExcluded,
     ruleNote:
-      "Late inbound is still-open POs past the requested or estimated date, or aged past " +
+      "Past promise = open dollars and a promise/request date already before today. " +
+      "No promise date = open dollars and PO age past " +
       AGED_OPEN_DAYS +
-      " days. " +
+      " days. $0 open is left off this list. " +
       todoNote(todos),
   };
 }

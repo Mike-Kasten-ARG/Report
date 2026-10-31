@@ -68,7 +68,9 @@ test("quotes combined mode fans out per tenant then merges in TS", function () {
   assert.match(src, /Promise\.all/);
   assert.match(src, /mergeQuoteDashSlices/);
   assert.match(src, /presentQuoteDash/);
-  assert.match(src, /LIMIT 25000/);
+  assert.match(src, /parseQuoteQuery/);
+  assert.doesNotMatch(src, /LIMIT 25000/);
+  assert.match(read(CUSTOMERS), /parseQuoteQuery/);
 });
 
 test("open-orders dotted-date WHEN is MM.DD.YYYY (not an extra group)", function () {

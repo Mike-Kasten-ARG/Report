@@ -59,9 +59,18 @@ export function text(value: unknown, fallback = "") {
 }
 
 export function isoDay(value: unknown) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.getUTCFullYear() + "-" + pad2(value.getUTCMonth() + 1) + "-" + pad2(value.getUTCDate());
+  }
   const t = String(value == null ? "" : value).trim();
   if (!t) return "";
   if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(t)) return t.slice(0, 10);
+  const mdy = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (mdy) {
+    let year = parseInt(mdy[3], 10);
+    if (year < 100) year += year >= 70 ? 1900 : 2000;
+    return String(year) + "-" + pad2(parseInt(mdy[1], 10)) + "-" + pad2(parseInt(mdy[2], 10));
+  }
   return t;
 }
 

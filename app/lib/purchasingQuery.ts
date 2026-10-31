@@ -8,25 +8,28 @@ export const RECEIPT_ROW_MAX = 400;
 export const VENDOR_ROW_MAX = 500;
 export const AGED_OPEN_DAYS = 14;
 
+/** A parsed promise/request date already before today. */
+export function pastDuePredicateSql(dueExpr) {
+  if (!dueExpr) return "FALSE";
+  return "(" + dueExpr + ") < CURRENT_DATE";
+}
+
+/** No parsed promise date, and the PO date is older than the age window. */
+export function agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays) {
+  const aged = Number(agedDays) || AGED_OPEN_DAYS;
+  const agedSql = poDateExpr ? poDateExpr + " < (CURRENT_DATE - " + aged + ")" : "FALSE";
+  if (!dueExpr) return agedSql;
+  if (!poDateExpr) return "FALSE";
+  return "((" + dueExpr + ") IS NULL AND " + agedSql + ")";
+}
+
 /** Past the due date, or aged from the PO date when that due date is missing. */
 export function lateOpenPredicateSql(dueExpr, poDateExpr, agedDays) {
-  const aged = Number(agedDays) || AGED_OPEN_DAYS;
-  if (dueExpr && poDateExpr) {
-    return (
-      "(" +
-      dueExpr +
-      ") < CURRENT_DATE OR ((" +
-      dueExpr +
-      ") IS NULL AND " +
-      poDateExpr +
-      " < (CURRENT_DATE - " +
-      aged +
-      "))"
-    );
-  }
-  if (dueExpr) return "(" + dueExpr + ") < CURRENT_DATE";
-  if (poDateExpr) return poDateExpr + " < (CURRENT_DATE - " + aged + ")";
-  return "FALSE";
+  const past = pastDuePredicateSql(dueExpr);
+  const aged = agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays);
+  if (past === "FALSE") return aged;
+  if (aged === "FALSE") return past;
+  return "(" + past + " OR " + aged + ")";
 }
 export const RECENT_RECEIPT_DAYS = 14;
 export const TOP_VENDORS = 5;

@@ -538,6 +538,7 @@ export default function Vendor360Page() {
                 columns={[
                   { key: "poNum", label: "PO #" },
                   { key: "dueDate", label: "Due", format: "date" },
+                  { key: "whyLate", label: "Why" },
                   { key: "ageDays", label: "Age" },
                   { key: "status", label: "Status" },
                   { key: "openValue", label: "Open $", format: "money" },

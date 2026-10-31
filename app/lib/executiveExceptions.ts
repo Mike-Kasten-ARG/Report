@@ -146,6 +146,22 @@ function healthLabel(score: number | null, exceptions: ExecutiveException[]) {
   return "Strained";
 }
 
+export function lateInboundMetric(input: any) {
+  const past = Number(input && input.pastPromisePos);
+  const aged = Number(input && input.agedNoDuePos);
+  const overdue = Number(input && input.overdueOpenPos);
+  const parts: string[] = [];
+  if (Number.isFinite(past) && past > 0) parts.push(countLabel(past) + " open POs past promise");
+  if (Number.isFinite(aged) && aged > 0) parts.push(countLabel(aged) + " open POs aged 14+ days with no promise date");
+  if (!parts.length && Number.isFinite(overdue) && overdue > 0) parts.push(countLabel(overdue) + " late open POs");
+  const openPoCount = input && input.openPoCount;
+  const openPoValue = Number(input && input.openPoValue) || 0;
+  if (openPoCount != null && Number.isFinite(Number(openPoCount))) {
+    parts.push(countLabel(Number(openPoCount)) + " open (" + compact(openPoValue) + ")");
+  }
+  return parts.join(" · ");
+}
+
 export function buildExecutiveExceptions(input: any): ExecutiveException[] {
   const rows: ExecutiveException[] = [];
   const hrefs = (input && input.hrefs) || {};
@@ -300,13 +316,8 @@ export function buildExecutiveExceptions(input: any): ExecutiveException[] {
       id: "purchasing-late",
       severity: Math.min(80, 42 + Math.min(32, Number(overduePos) * 2.5)),
       title: "Late inbound POs",
-      metric:
-        countLabel(Number(overduePos)) +
-        " open POs past promise" +
-        (openPoCount != null && Number.isFinite(Number(openPoCount))
-          ? " · " + countLabel(Number(openPoCount)) + " open (" + compact(openPoValue) + ")"
-          : ""),
-      why: "Late inbound stock is what turns shorts into fill misses.",
+      metric: lateInboundMetric(input),
+      why: "Past promise means the promise date is already late. A blank promise date is only age. $0 open is not counted as stock still due.",
       action: "Open Purchasing late inbound.",
       href: hrefs.purchasingLate || hrefs.purchasingOverview,
     });

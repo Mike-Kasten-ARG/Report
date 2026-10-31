@@ -45,6 +45,19 @@ export function parseOpenOrderQuery(request: Request, scope?: SalesmanScope | nu
   };
 }
 
+/** Quote history keeps the year window. Open orders stay live when the year filter is Last 3 years. */
+export function parseQuoteQuery(request: Request, scope?: SalesmanScope | null) {
+  const open = parseOpenOrderQuery(request, scope);
+  const base = parseYearMonth(request, undefined, scope);
+  return {
+    ...open,
+    startDate: base.startDate,
+    endDate: base.endDate,
+    year: base.year,
+    month: base.month,
+  };
+}
+
 export function num(value: unknown) {
   return Number(value) || 0;
 }

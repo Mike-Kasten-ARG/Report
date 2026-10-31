@@ -201,8 +201,12 @@ async function loadPurchasingSignals(request: Request, companyTag: string | null
   const overdue = kpis.overdueOpenPos;
   const openCount = kpis.openPoCount;
   if (overdue == null && openCount == null) return null;
+  const past = kpis.pastPromisePos;
+  const aged = kpis.agedNoDuePos;
   return {
     overdueOpenPos: overdue == null || !Number.isFinite(Number(overdue)) ? null : num(overdue),
+    pastPromisePos: past == null || !Number.isFinite(Number(past)) ? null : num(past),
+    agedNoDuePos: aged == null || !Number.isFinite(Number(aged)) ? null : num(aged),
     openPoCount: openCount == null || !Number.isFinite(Number(openCount)) ? null : num(openCount),
     openPoValue: kpis.openPoValue == null || !Number.isFinite(Number(kpis.openPoValue)) ? null : num(kpis.openPoValue),
   };
@@ -828,6 +832,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     expiringQuotes: quotes.count,
     expiringQuoteDollars: quotes.dollars,
     overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+    pastPromisePos: purchasing ? purchasing.pastPromisePos : null,
+    agedNoDuePos: purchasing ? purchasing.agedNoDuePos : null,
     openPoCount: purchasing ? purchasing.openPoCount : null,
     openPoValue: purchasing ? purchasing.openPoValue : null,
     syncGapYesterday: syncGapYesterday,
@@ -883,6 +889,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     expiringQuotes: quotes.count,
     expiringQuoteDollars: quotes.dollars,
     overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+    pastPromisePos: purchasing ? purchasing.pastPromisePos : null,
+    agedNoDuePos: purchasing ? purchasing.agedNoDuePos : null,
     openPoCount: purchasing ? purchasing.openPoCount : null,
     openPoValue: purchasing ? purchasing.openPoValue : null,
     syncGapYesterday: syncGapYesterday,

@@ -302,6 +302,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
     returns: dashHref("/returns-dash/customers", filters, { customer: cust }),
   };
 
+  if (selected && salesCards.growthPct != null) selected.growthPct = salesCards.growthPct;
   const digIn = scorecardData
     ? buildCustomerDigIn(scorecardData, {
         year: filters.year,

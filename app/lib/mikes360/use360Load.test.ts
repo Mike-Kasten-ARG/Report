@@ -153,6 +153,25 @@ function quotePanel(count: number, kpis?: { openQuotes: number; openQuoted: numb
   };
 }
 
+test("merge360 slices cannot replace the sales growth bundle", function () {
+  const prev = {
+    partial: "core",
+    sales: { ytd: 1769, lytd: 1000, growthPct: 76.9 },
+    mikeBrief: { headline: "76.9% ahead" },
+    ar: { data: { kpis: { balance: 1 } } },
+  };
+  const merged = merge360(prev, {
+    partial: "slices",
+    sales: { ytd: 1765, lytd: 1000, growthPct: 76.5 },
+    mikeBrief: { headline: "76.5% ahead" },
+    ar: { data: { kpis: { balance: 9 } } },
+  });
+  assert.equal(merged.sales.growthPct, 76.9);
+  assert.equal(merged.mikeBrief.headline, "76.9% ahead");
+  assert.equal(merged.ar.data.kpis.balance, 9);
+  assert.equal(merged.partial, "full");
+});
+
 test("merge360 slices replace an 8-row cached quotes table with all 12 open quotes", function () {
   const cached = {
     identity: { cust: "0007287" },

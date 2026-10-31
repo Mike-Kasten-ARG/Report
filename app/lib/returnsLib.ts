@@ -41,6 +41,14 @@ function sortRows(rows: any[], sortRaw: string | null) {
     if (va == null) return 1;
     if (vb == null) return -1;
     if (typeof va === "number" && typeof vb === "number") return (va - vb) * sign;
+    if (key === "date") {
+      const da = isoDay(va);
+      const db = isoDay(vb);
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
+      return da.localeCompare(db) * sign;
+    }
     return String(va).localeCompare(String(vb)) * sign;
   });
   return out;
@@ -507,7 +515,7 @@ export async function loadReturnLines(
           OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
           OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
         )
-      ORDER BY h.inv_date DESC NULLS LAST, h.invoice_num DESC
+      ORDER BY h.inv_date::date DESC NULLS LAST, h.invoice_num DESC
       LIMIT ${limit}
     `,
   ]);

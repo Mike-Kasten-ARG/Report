@@ -6,6 +6,7 @@
  */
 
 import { dashHref } from "../dashHref";
+import { growthPctFromSpans } from "../growthPct";
 import { formatDate } from "../format/display";
 import { yoyYearWindow } from "../years";
 import type { Mikes360Filters } from "./assemble";
@@ -154,8 +155,13 @@ export function buildCustomer360SalesCards(opts: {
   const gp = asNumber(opts.ytdGp);
   const lytdGp = asNumber(opts.lytdGp);
   const kind = opts.period.currentKind;
+  const spanGrowth = growthPctFromSpans(ytd, lytd);
   const growthPct =
-    opts.growthPct != null && Number.isFinite(Number(opts.growthPct)) ? Number(opts.growthPct) : null;
+    spanGrowth != null
+      ? spanGrowth
+      : opts.growthPct != null && Number.isFinite(Number(opts.growthPct))
+        ? Number(opts.growthPct)
+        : null;
   return {
     ytd: ytd,
     lytd: lytd,

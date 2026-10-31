@@ -1,7 +1,7 @@
 import { isBackorderLineMode } from "./backorderReport";
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
-import { num, parseOpenOrderQuery } from "./openOrderQuery";
+import { num, parseOpenOrderQuery, parseQuoteQuery } from "./openOrderQuery";
 import { taggedFilterCaption } from "./tenantQualifiedFilter";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { DEMO_UNKNOWN_CUSTOMER, isDemoCustomerFilterAlias } from "./demo/customerFilterAlias";
@@ -38,7 +38,8 @@ export async function loadOpenOrderDrilldown(
   const companyTag = scope.primary.tag;
   const sql = getSql();
   const sessionSalesmanScope = scope.mode === "combined" ? null : options && options.salesmanScope;
-  const incomingQ = Object.assign({}, parseOpenOrderQuery(request, sessionSalesmanScope), {
+  const parsed = dash === "quotes" ? parseQuoteQuery(request, sessionSalesmanScope) : parseOpenOrderQuery(request, sessionSalesmanScope);
+  const incomingQ = Object.assign({}, parsed, {
     companyTag: companyTag,
   });
   const incomingCustomer = incomingQ.customer;
