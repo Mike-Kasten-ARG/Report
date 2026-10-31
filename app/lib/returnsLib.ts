@@ -87,7 +87,7 @@ export async function loadReturnsOverview(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -407,7 +407,7 @@ export async function loadReturnLines(
           ) as gp
         FROM public.nte_invoice_h h
         INNER JOIN public.nte_invoice_d d
-          ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+          ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
           AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
@@ -478,7 +478,7 @@ export async function loadReturnLines(
         END as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -542,7 +542,7 @@ export async function loadReturnLines(
         COALESCE(NULLIF(TRIM(h.cust_num), ''), '') as cust_num
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -560,7 +560,7 @@ export async function loadReturnLines(
       SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -631,7 +631,7 @@ export async function loadReturnCustomers(q) {
       MAX(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN h.inv_date END) as last_return
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
@@ -687,7 +687,7 @@ export async function loadReturnProducts(q) {
       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
