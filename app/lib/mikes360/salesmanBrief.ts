@@ -122,13 +122,8 @@ export function buildSalesman360Risks(snap: Salesman360Snap): Salesman360Risk[] 
     pushRisk(rows, {
       id: "score",
       weight: Math.min(95, 58 + (50 - snap.score)),
-      title: "Sales scorecard " + (snap.letter || "F"),
-      metric:
-        snap.letter +
-        " · " +
-        snap.score.toFixed(1) +
-        "/100" +
-        (snap.gradeLabel ? " · " + snap.gradeLabel : ""),
+      title: "Sales mix is behind",
+      metric: snap.gradeLabel || "Behind last year",
       why: "The sales scorecard is the mix — sales $, GP$, GP%, customers, and avg invoice vs last year — not a single ticket.",
       href: hrefs.scorecard,
     });
@@ -263,9 +258,7 @@ function pickPositive(snap: Salesman360Snap) {
     return "YTD sales " + compact(snap.ytd) + " are " + snap.growthPct.toFixed(1) + "% ahead of last year.";
   }
   if (snap.help.length) return snap.help[0];
-  if (snap.score != null) {
-    return "Sales scorecard " + snap.score.toFixed(1) + "/100" + (snap.gradeLabel ? " · " + snap.gradeLabel : "") + ".";
-  }
+  if (snap.gradeLabel) return snap.gradeLabel + ".";
   if (snap.ytd > 0) return "The book still has " + compact(snap.ytd) + " billed year to date.";
   return "No single fire on the exception list.";
 }
@@ -319,15 +312,19 @@ function buildActions(snap: Salesman360Snap, risks: Salesman360Risk[]): Salesman
     else if (row.id === "ar-overdue") label = "Work overdue AR on this book.";
     actions.push({ label: label, href: row.href });
   }
+  const quotesOpen = (snap.quoteCount || 0) > 0 || (snap.openQuoteCount || 0) > 0;
   if (!actions.length) {
-    actions.push({ label: "Stay on invoices, top accounts, and quote follow-up.", href: snap.hrefs.scorecard });
+    actions.push({
+      label: quotesOpen ? "Stay on invoices, top accounts, and quote follow-up." : "Stay on invoices and top accounts.",
+      href: snap.hrefs.scorecard,
+    });
   }
   while (actions.length < 3) {
     const extras: Salesman360Action[] = [
       { label: "Review Invoice Dash for " + snap.name + ".", href: snap.hrefs.invoices },
       { label: "Check this salesman's top customers.", href: snap.hrefs.topCustomers },
-      { label: "Work outstanding quotes before they expire.", href: snap.hrefs.quotes },
     ];
+    if (quotesOpen) extras.push({ label: "Work outstanding quotes before they expire.", href: snap.hrefs.quotes });
     const next = extras[actions.length] || extras[0];
     let found = false;
     for (let i = 0; i < actions.length; i++) {
@@ -340,13 +337,10 @@ function buildActions(snap: Salesman360Snap, risks: Salesman360Risk[]): Salesman
 }
 
 function defaultHeadline(snap: Salesman360Snap, risks: Salesman360Risk[], health: string) {
-  const gradeBit =
-    snap.score != null
-      ? "Sales scorecard " + snap.letter + " (" + snap.score.toFixed(1) + "/100)."
-      : "Sales scorecard unscored in this filter.";
-  const top = risks[0];
-  if (top) return health + ". " + gradeBit + " Biggest risk: " + (top.metric || top.why) + ".";
-  return health + ". " + gradeBit + " " + pickPositive(snap);
+  const top = risks[0] && risks[0].id === "score" ? risks[1] || null : risks[0];
+  if (top) return health + ". " + top.title + ".";
+  if (snap.score == null) return health + ". Sales scorecard unscored in this filter.";
+  return health + ". " + pickPositive(snap);
 }
 
 export function buildSalesman360FollowUps(snap: Salesman360Snap): Salesman360FollowUp[] {

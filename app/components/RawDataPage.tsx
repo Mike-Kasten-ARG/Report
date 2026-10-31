@@ -90,7 +90,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
   const page = parseInt(searchParams.get("page") || "0", 10) || 0;
   const pageSize = data?.pageSize || 50;
   const totalRows = data?.totalRows || 0;
-  const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+  const totalPages = totalRows > 0 ? Math.ceil(totalRows / pageSize) : 0;
   const exportHref = `/api/drilldown/export${qs ? `?${qs}` : ""}`;
   const pageExportHref = exportHref + (exportHref.indexOf("?") >= 0 ? "&" : "?") + "scope=page";
   const pageRows = (data?.rows || []).length;
@@ -100,6 +100,16 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
     Number(totalRows).toLocaleString("en-US") +
     " matching records" +
     (capped ? ", capped at " + EXPORT_ROW_MAX.toLocaleString("en-US") + " rows" : "");
+
+  const applySearch = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    const next = value.trim();
+    if (next) params.set("q", next);
+    else params.delete("q");
+    params.delete("page");
+    const nextQs = params.toString();
+    router.replace(nextQs ? `${pathname}?${nextQs}` : pathname);
+  };
 
   const goPage = (next: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -131,7 +141,17 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
       : isBackorderWideTable(drillMeta)
         ? backorderStickyKeys(columnKeys)
         : [];
-  const scrollLayout = data?.dash === "inventory" || isBackorderWideTable(drillMeta);
+  const scrollLayout =
+    data?.dash === "inventory" || isBackorderWideTable(drillMeta) || !data?.dash || data?.dash === "invoice";
+  const searchQ = (searchParams.get("q") || "").trim();
+  const [draftQ, setDraftQ] = useState(searchQ);
+  const invoiceResults = !data?.dash || data.dash === "invoice";
+  useEffect(
+    function () {
+      setDraftQ(searchQ);
+    },
+    [searchQ]
+  );
 
   const rowDrilldown = (row: any): DrilldownQuery | null => {
     return rowDrilldownQuery(data, row);
@@ -256,6 +276,52 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           </p>
         ) : null}
         <p className="text-xs text-m-text-muted mb-4">Click a row to drill further when available. Right-click opens a new tab.</p>
+        {invoiceResults ? (
+          <form
+            className="mb-4 flex flex-wrap items-end gap-3"
+            onSubmit={function (event) {
+              event.preventDefault();
+              applySearch(draftQ);
+            }}
+          >
+            <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm font-medium text-m-text">
+              Search all records
+              <input
+                value={draftQ}
+                onChange={function (event) {
+                  setDraftQ(event.target.value);
+                }}
+                className="ui-input"
+                placeholder="Invoice #, customer name, or customer #"
+              />
+            </label>
+            <button type="submit" className="ui-btn-primary">
+              Search
+            </button>
+            {searchQ ? (
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={function () {
+                  setDraftQ("");
+                  applySearch("");
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+            <p className="w-full text-sm text-m-text">
+              {searchQ
+                ? "Showing matches for “" + searchQ + "” across all records. Next and Prev stay on this search."
+                : "Search runs across all records, not just the rows on this page."}
+            </p>
+          </form>
+        ) : null}
+        {!pageRows && searchQ ? (
+          <p className="text-sm text-m-text px-1 py-6">
+            No records match “{searchQ}” across all records. Page controls stay on this search.
+          </p>
+        ) : (
         <DataTable
           columns={columns}
           data={data?.rows || []}
@@ -264,12 +330,15 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           showExports={false}
           stickyKeys={stickyKeys}
           scrollLayout={scrollLayout}
+          serverSearch={invoiceResults}
           drilldown={data?.grain === "lines" || data?.grain === "cells" ? undefined : rowDrilldown}
         />
-        {totalPages > 1 && (
+        )}
+        {(searchQ || totalPages > 1) && (
           <div className="flex justify-between items-center mt-4 px-4">
-            <span className="text-sm text-m-text-muted">
-              Page {page + 1} of {totalPages.toLocaleString("en-US")}
+            <span className="text-sm text-m-text">
+              {searchQ ? "Search covers all records. " : ""}
+              Page {totalPages === 0 ? 0 : page + 1} of {totalPages.toLocaleString("en-US")}
             </span>
             <div className="flex gap-2">
               <button
@@ -281,7 +350,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
               </button>
               <button
                 onClick={() => goPage(Math.min(totalPages - 1, page + 1))}
-                disabled={page >= totalPages - 1}
+                disabled={totalPages === 0 || page >= totalPages - 1}
                 className="px-3 py-1 bg-m-dark border border-m-border rounded text-sm disabled:opacity-50"
               >
                 Next

@@ -38,6 +38,7 @@ import {
   trendText,
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { useTenantContextReady } from "../../lib/useTenantScope";
 import { customer360VarianceApiHref } from "../../lib/mikes360/customerVariance";
 import { scorecardDriverPeriod, sidebarScopeLabel } from "../../lib/mikes360/customer360Period";
 import { presentCustomerScorecard, presentCustomerSales, scorecardLoadFromPayload, salesLoadFromPayload } from "../../lib/mikes360/scorecardLoadState";
@@ -115,6 +116,7 @@ export default function Customer360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, customer]
   );
+  const tenantReady = useTenantContextReady();
   const { data, loading, error, filling, fromCache, cachedAt, fetchedAt, retry } = use360Load(
     customer ? "/api/mikes-360/customer" + suffix : ""
   );
@@ -149,6 +151,19 @@ export default function Customer360Page() {
       priorSpan: salesView.status === "ready" ? salesView.lytd : null,
     },
   ];
+
+  if (!tenantReady) {
+    return (
+      <div>
+        <Mikes360Header
+          title="Customer 360"
+          blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
+          filterLine={sidebarLine(query)}
+        />
+        <Mikes360Loading />
+      </div>
+    );
+  }
 
   if (!query.tenantId) {
     return (

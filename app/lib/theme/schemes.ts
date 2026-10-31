@@ -55,7 +55,7 @@ export const CLASSIC_MAGENTA_TOKENS: ThemeTokens = {
   card: "#231a30",
   border: "#2d2240",
   text: "#ffffff",
-  muted: "#9e8fb8",
+  muted: "#cbbfdc",
   accent: "#c2185b",
   onAccent: "#ffffff",
   accent2: "#6d2b78",

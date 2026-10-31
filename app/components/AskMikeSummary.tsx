@@ -201,7 +201,7 @@ export default function AskMikeSummary({
       ) : null}
 
       {mikeSource === "rules" ? (
-        <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
+        <p className="text-xs text-m-text mt-3">Written from the dashboards while Ask Mike is offline.</p>
       ) : null}
     </div>
   );

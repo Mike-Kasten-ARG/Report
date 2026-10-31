@@ -47,6 +47,7 @@ export function tableFixedCellClass(role: TableColumnRole): string {
 export function tableColumnMinWidthPx(key: string, label: string): number {
   const k = String(key || "").toLowerCase();
   const text = String(label || "").toLowerCase();
+  if (/invoice|custnum|cust_num|customer #/.test(k + " " + text)) return 152;
   if (k === "prod") return 128;
   if (k === "ordernum") return 112;
   if (k === "status") return 120;
@@ -60,7 +61,7 @@ export function tableColumnMinWidthPx(key: string, label: string): number {
   }
   const role = tableColumnRole(key, label);
   if (role === "name") return 176;
-  if (role === "money") return 120;
+  if (role === "money") return 140;
   if (role === "date") return 104;
   return 108;
 }

@@ -177,8 +177,6 @@ export default function ExecutiveOverviewPage() {
   ];
   const brief = data?.mikeBrief || {};
   const health = healthReady ? brief.health || data?.health || "" : "";
-  const drivers = healthReady && Array.isArray(brief.drivers) ? brief.drivers : [];
-  const actions = healthReady && Array.isArray(brief.actions) ? brief.actions : [];
   const snap = {
     health: health,
     yesterday: data?.yesterday,
@@ -315,220 +313,6 @@ export default function ExecutiveOverviewPage() {
         </div>
       ) : null}
 
-      <div className="card-shell card-shell-commentary mb-6">
-        <div className="p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] uppercase tracking-widest text-commentary font-semibold">Mike Says</p>
-            <p className="text-sm text-commentary mt-2 italic">“{data?.question || "How healthy is my company?"}”</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {healthReady && health ? (
-              <span className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " + healthChipClass(health)}>
-                {health}
-              </span>
-            ) : (loading || filling) && !healthReady ? (
-              <span className="inline-flex h-8 w-20 rounded-full ui-skel" role="status" aria-label="Loading health" />
-            ) : null}
-            <Link
-              href={hrefs.salesScorecard || "/executive-scorecards/sales"}
-              className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold hover:bg-white/5 " + gradeChipClass(gradeLetter)}
-              title={data?.gradeLabel || ""}
-            >
-              Sales {gradeLetter}
-              {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
-            </Link>
-            {data?.gradeScopeNote ? (
-              <span className="max-w-[18rem] text-[11px] leading-snug text-m-text-muted">{data.gradeScopeNote}</span>
-            ) : null}
-            <span className={momClass}>{momLabel(mom)}</span>
-            <WhyDownChip
-              context={whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
-                label: "Sales grade",
-                current: data?.monthScore,
-                prior: data?.priorMonthScore,
-                delta: mom,
-              })}
-            />
-            {canAskMike ? (
-              <button
-                type="button"
-                onClick={function () {
-                  openAskMike(healthDrill.whyQuestion, {
-                    whyDownContext: healthDrill.whyDownContext || null,
-                  });
-                }}
-                className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white px-2"
-              >
-                Ask why
-              </button>
-            ) : null}
-            {healthDrill.mike360 ? (
-              <Link
-                href={healthDrill.mike360.href}
-                className="min-h-11 inline-flex items-center text-[11px] font-medium text-m-text-muted hover:text-m-accent px-2"
-              >
-                {healthDrill.mike360.label}
-              </Link>
-            ) : null}
-          </div>
-        </div>
-        <p className="text-commentary text-base leading-relaxed mt-4">
-          {healthReady
-            ? brief.headline || data?.mikeSays || "Mike is still looking at the books."
-            : "Mike is still looking at the books."}
-        </p>
-        {drivers.length ? (
-          <div className="mt-5">
-            <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-2">What&apos;s Driving It</p>
-            <ul className="space-y-1.5">
-              {drivers.map(function (driver: string, idx: number) {
-                return (
-                  <li key={idx} className="text-sm text-white/85 pl-4 relative">
-                    <span className="absolute left-0 text-m-accent">•</span>
-                    {driver}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ) : null}
-        {actions.length ? (
-          <div className="mt-5">
-            <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-2">Do This Morning</p>
-            <ol className="space-y-2">
-              {actions.map(function (action: any, idx: number) {
-                const label = typeof action === "string" ? action : action.label;
-                const href = typeof action === "string" ? "" : action.href;
-                return (
-                  <li key={idx} className="text-sm text-white/90 flex gap-2">
-                    <span className="text-m-text-muted w-4 shrink-0">{idx + 1}.</span>
-                    {href ? (
-                      <Link href={href} className="hover:text-m-accent">
-                        {label}
-                      </Link>
-                    ) : (
-                      <span>{label}</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        ) : null}
-        <BriefFollowUpChips items={followUps} canAskMike={canAskMike} />
-        {data?.mikeSource === "rules" ? (
-          <p className="text-[10px] text-commentary mt-3">Rule-based read while Ask Mike credentials are unavailable. Not an AI interpretation.</p>
-        ) : data?.mikeSource ? (
-          <p className="text-[10px] text-commentary mt-3">Ask Mike interpretation on top of the rule-based books.</p>
-        ) : null}
-        </div>
-      </div>
-
-      {exceptionsState === "error" || (slicesFailed && !exceptionsReady) ? (
-        <div className="mb-8">
-          <CardError kicker={COPY.needsAttention} error={COPY.unavailableExceptions} />
-        </div>
-      ) : !exceptionsReady && !exceptions.length ? (
-        <div className="mb-8">
-          <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
-        </div>
-      ) : exceptionsReady && !exceptions.length ? (
-        <div className="mb-8">
-          <CardEmpty kicker={COPY.needsAttention} icon="circle-check" tone="commentary">
-            {COPY.emptyExceptions}
-          </CardEmpty>
-        </div>
-      ) : !exceptions.length ? (
-        <div className="mb-8">
-          <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
-        </div>
-      ) : (
-      <div className="card-shell card-shell-alert mb-8">
-        <div className="p-5">
-        <p className="text-[11px] uppercase tracking-widest text-alert-critical font-semibold mb-3">{COPY.needsAttention}</p>
-          <ul className="divide-y divide-m-border">{exceptionItems}</ul>
-        </div>
-      </div>
-      )}
-
-      {forecastsReady ? (
-        <div className="card-shell card-shell-forecast mb-8">
-          <div className="p-5">
-          <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
-          <p className="text-xs text-commentary mb-3">
-            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Forecasts are estimates from recent history, not booked results."}
-          </p>
-          <ul className="divide-y divide-m-border">
-            {data.predictionGroups.map(function (group: any) {
-              const item = group.items && group.items[0];
-              return (
-                <li key={group.type} className="py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-forecast">{COPY.forecast}</span>
-                    <p className="text-white text-sm font-medium">{group.typeLabel}</p>
-                  </div>
-                  {group.skipped ? (
-                    <>
-                      <p className="text-xs text-commentary mt-1">{COPY.insufficientData}</p>
-                      {group.skipReason ? <p className="text-xs text-commentary mt-1">{group.skipReason}</p> : null}
-                    </>
-                  ) : !item ? (
-                    <p className="text-xs text-commentary mt-1">
-                      {group.type === "collections" ? COPY.unavailableForecasts : COPY.emptyForecasts}
-                    </p>
-                  ) : (
-                    <>
-                      <p className="text-sm text-white/85 mt-1">{item.forecast}</p>
-                      {item.href ? (
-                        <Link href={item.href} className="text-sm text-drill mt-2 inline-flex items-center gap-0.5">
-                          {item.action}
-                          <Icon name="chevron-right" size={16} />
-                        </Link>
-                      ) : (
-                        <p className="text-sm text-white mt-2">{item.action}</p>
-                      )}
-                      <PredictionCredibility item={item} />
-                      <BriefDrillChrome
-                        drill={briefCardDrill("prediction", filters, {
-                          prediction: {
-                            forecast: item.forecast,
-                            action: item.action,
-                            href: item.href,
-                            typeLabel: group.typeLabel,
-                          },
-                        })}
-                        canAskMike={canAskMike}
-                      />
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          </div>
-        </div>
-      ) : showForecastSkeleton ? (
-        <div className="mb-8">
-          <CardLoading
-            kicker={COPY.forecasts}
-            tone="forecast"
-            rows={3}
-            status="Loading forecasts…"
-          />
-        </div>
-      ) : forecastsPickOne ? (
-        <div className="card-shell card-shell-forecast mb-8">
-          <div className="p-5">
-            <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
-            <p className="text-sm text-m-text-muted">Single tenant only</p>
-          </div>
-        </div>
-      ) : showForecastUnavailable ? (
-        <div className="mb-8">
-          <CardError kicker={COPY.forecasts} error={COPY.unavailableForecasts} />
-        </div>
-      ) : null}
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
       {data && data.financialsIncomplete ? (
@@ -656,6 +440,183 @@ export default function ExecutiveOverviewPage() {
       </div>
 
       {data && hasPriorSales ? <BriefCompareChart compare={compare} /> : <ChartSkeleton />}
+
+      <div className="card-shell card-shell-commentary mb-6">
+        <div className="p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] uppercase tracking-widest text-commentary font-semibold">Mike Says</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {healthReady && health ? (
+              <span className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold " + healthChipClass(health)}>
+                {health}
+              </span>
+            ) : (loading || filling) && !healthReady ? (
+              <span className="inline-flex h-8 w-20 rounded-full ui-skel" role="status" aria-label="Loading health" />
+            ) : null}
+            <Link
+              href={hrefs.salesScorecard || "/executive-scorecards/sales"}
+              className={"inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold hover:bg-white/5 " + gradeChipClass(gradeLetter)}
+              title={data?.gradeLabel || ""}
+            >
+              Sales {gradeLetter}
+              {data?.gradeScore != null ? " · " + Number(data.gradeScore).toFixed(1) : ""}
+            </Link>
+            {data?.gradeScopeNote ? (
+              <span className="max-w-[18rem] text-[11px] leading-snug text-m-text-muted">{data.gradeScopeNote}</span>
+            ) : null}
+            <span className={momClass}>{momLabel(mom)}</span>
+            <WhyDownChip
+              context={whyDownContextFromFilters("brief", "sales_grade", "mom", filters, {
+                label: "Sales grade",
+                current: data?.monthScore,
+                prior: data?.priorMonthScore,
+                delta: mom,
+              })}
+            />
+            {canAskMike ? (
+              <button
+                type="button"
+                onClick={function () {
+                  openAskMike(healthDrill.whyQuestion, {
+                    whyDownContext: healthDrill.whyDownContext || null,
+                  });
+                }}
+                className="min-h-11 text-[11px] font-medium text-m-accent hover:text-white px-2"
+              >
+                Ask why
+              </button>
+            ) : null}
+            {healthDrill.mike360 ? (
+              <Link
+                href={healthDrill.mike360.href}
+                className="min-h-11 inline-flex items-center text-[11px] font-medium text-m-text-muted hover:text-m-accent px-2"
+              >
+                {healthDrill.mike360.label}
+              </Link>
+            ) : null}
+          </div>
+        </div>
+        <p className="text-commentary text-base leading-relaxed mt-4">
+          {healthReady
+            ? brief.headline || data?.mikeSays || "Mike is still looking at the books."
+            : "Mike is still looking at the books."}
+        </p>
+        <BriefFollowUpChips items={followUps} canAskMike={canAskMike} />
+        {data?.mikeSource === "rules" ? (
+          <p className="text-xs text-m-text mt-3">Written from the dashboards while Ask Mike is offline.</p>
+        ) : data?.mikeSource ? (
+          <p className="text-xs text-m-text mt-3">Ask Mike, written from the dashboard figures.</p>
+        ) : null}
+        </div>
+      </div>
+
+      {exceptionsState === "error" || (slicesFailed && !exceptionsReady) ? (
+        <div className="mb-8">
+          <CardError kicker={COPY.needsAttention} error={COPY.unavailableExceptions} />
+        </div>
+      ) : !exceptionsReady && !exceptions.length ? (
+        <div className="mb-8">
+          <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
+        </div>
+      ) : exceptionsReady && !exceptions.length ? (
+        <div className="mb-8">
+          <CardEmpty kicker={COPY.needsAttention} icon="circle-check" tone="commentary">
+            {COPY.emptyExceptions}
+          </CardEmpty>
+        </div>
+      ) : !exceptions.length ? (
+        <div className="mb-8">
+          <CardLoading kicker={COPY.needsAttention} rows={3} tone="alert" status="Reading the books…" />
+        </div>
+      ) : (
+      <div className="card-shell card-shell-alert mb-8">
+        <div className="p-5">
+        <p className="text-[11px] uppercase tracking-widest text-alert-critical font-semibold mb-3">{COPY.needsAttention}</p>
+          <ul className="divide-y divide-m-border">{exceptionItems}</ul>
+        </div>
+      </div>
+      )}
+
+      {forecastsReady ? (
+        <div className="card-shell card-shell-forecast mb-8">
+          <div className="p-5">
+          <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
+          <p className="text-xs text-commentary mb-3">
+            {formatLastCalculated(w.asOf || data?.asOf)} · {data.predictDisclaimer || "Forecasts are estimates from recent history, not booked results."}
+          </p>
+          <ul className="divide-y divide-m-border">
+            {data.predictionGroups.map(function (group: any) {
+              const item = group.items && group.items[0];
+              return (
+                <li key={group.type} className="py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-forecast">{COPY.forecast}</span>
+                    <p className="text-white text-sm font-medium">{group.typeLabel}</p>
+                  </div>
+                  {group.skipped ? (
+                    <>
+                      <p className="text-xs text-commentary mt-1">{COPY.insufficientData}</p>
+                      {group.skipReason ? <p className="text-xs text-commentary mt-1">{group.skipReason}</p> : null}
+                    </>
+                  ) : !item ? (
+                    <p className="text-xs text-commentary mt-1">
+                      {group.type === "collections" ? COPY.unavailableForecasts : COPY.emptyForecasts}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-sm text-white/85 mt-1 whitespace-normal">{String(item.forecast || "").replace(/^(prediction|forecast)\s*:\s*/i, "")}</p>
+                      {item.href ? (
+                        <Link href={item.href} className="text-sm text-drill mt-2 inline-flex items-center gap-0.5">
+                          {item.action}
+                          <Icon name="chevron-right" size={16} />
+                        </Link>
+                      ) : (
+                        <p className="text-sm text-white mt-2">{item.action}</p>
+                      )}
+                      <PredictionCredibility item={item} />
+                      <BriefDrillChrome
+                        drill={briefCardDrill("prediction", filters, {
+                          prediction: {
+                            forecast: item.forecast,
+                            action: item.action,
+                            href: item.href,
+                            typeLabel: group.typeLabel,
+                          },
+                        })}
+                        canAskMike={canAskMike}
+                      />
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          </div>
+        </div>
+      ) : showForecastSkeleton ? (
+        <div className="mb-8">
+          <CardLoading
+            kicker={COPY.forecasts}
+            tone="forecast"
+            rows={3}
+            status="Loading forecasts…"
+          />
+        </div>
+      ) : forecastsPickOne ? (
+        <div className="card-shell card-shell-forecast mb-8">
+          <div className="p-5">
+            <p className="text-[11px] uppercase tracking-widest text-forecast font-semibold mb-1">{COPY.forecasts}</p>
+            <p className="text-sm text-m-text-muted">Single tenant only</p>
+          </div>
+        </div>
+      ) : showForecastUnavailable ? (
+        <div className="mb-8">
+          <CardError kicker={COPY.forecasts} error={COPY.unavailableForecasts} />
+        </div>
+      ) : null}
+
 
       <p className="text-[11px] text-commentary mt-8">
         {formatAsOf(w.asOf)}

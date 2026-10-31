@@ -110,7 +110,43 @@ function wrap(text: string, maxChars: number) {
 }
 
 function charsFor(width: number, size: number) {
-  return Math.max(18, Math.floor(width / (size * 0.52)));
+  return Math.max(12, Math.floor(width / (size * 0.62)));
+}
+
+function sectionHeading(line: string) {
+  const text = line.trim();
+  if (/^drivers$/i.test(text)) return "What's driving it";
+  if (/^actions$/i.test(text)) return "Do this morning";
+  return "";
+}
+
+function narrativeBlocks(text: string) {
+  const raw = String(text || "").replace(/\r\n/g, "\n").trim();
+  if (!raw) return [{ title: "", lines: ["Still reading the latest figures."] }];
+  const blocks: { title: string; lines: string[] }[] = [];
+  const rows = raw.split("\n");
+  let current = { title: "", lines: [] as string[] };
+  function push() {
+    if (!current.title && !current.lines.length) return;
+    blocks.push(current);
+    current = { title: "", lines: [] };
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const line = rows[i].trim();
+    if (!line) {
+      push();
+      continue;
+    }
+    const heading = sectionHeading(line);
+    if (heading) {
+      push();
+      current = { title: heading, lines: [] };
+      continue;
+    }
+    current.lines.push(line.replace(/^[•\-]\s*/, "").replace(/^\d+\)\s*/, ""));
+  }
+  push();
+  return blocks.length ? blocks : [{ title: "", lines: [raw] }];
 }
 
 type Cursor = {
@@ -346,6 +382,49 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
   }
 }
 
+function columnWidths(cols: TableColumnBind[], total: number) {
+  const weights = cols.map(function (col) {
+    const id = (col.key + " " + col.label + " " + (col.format || "")).toLowerCase();
+    if (col.format === "money" || /amount|amt|balance|\$|overdue/.test(id)) return 1.45;
+    if (/detail|why|desc|note/.test(id)) return 2.8;
+    if (/title|name|exception|customer/.test(id)) return 1.8;
+    if (/invoice|#|cust/.test(id)) return 1.35;
+    return 1;
+  });
+  let sum = 0;
+  for (let i = 0; i < weights.length; i++) sum += weights[i];
+  if (!sum) sum = cols.length || 1;
+  return weights.map(function (weight) {
+    return (weight / sum) * total;
+  });
+}
+
+function paintLines(
+  cur: Cursor,
+  lines: string[],
+  x: number,
+  y: number,
+  w: number,
+  size: number,
+  color: string,
+  bold?: boolean
+) {
+  const step = size + 3;
+  for (let i = 0; i < lines.length; i++) {
+    cur.items.push({
+      kind: "text",
+      x: x,
+      y: y + i * step,
+      w: w,
+      text: lines[i],
+      size: size,
+      bold: bold,
+      color: color,
+    });
+  }
+  return Math.max(1, lines.length) * step;
+}
+
 function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
   const spec = block.bind && block.bind.table;
   if (!spec) return;
@@ -381,28 +460,37 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     cur.y += 16;
     return;
   }
-  const rowH = 14;
-  const headerH = 16;
-  ensureRoom(cur, headerH + rowH);
-  const colW = cur.width / cols.length;
+  const widths = columnWidths(cols, cur.width);
+  const headerLines: string[][] = [];
+  let headerH = 16;
+  for (let c = 0; c < cols.length; c++) {
+    const lines = wrap(displayLabel(cols[c].label, cols[c].key), charsFor(Math.max(24, widths[c] - 8), 7));
+    headerLines.push(lines);
+    headerH = Math.max(headerH, 8 + lines.length * 10);
+  }
   function drawHeader(y: number) {
     cur.items.push({ kind: "rect", x: cur.x, y: y, w: cur.width, h: headerH, fill: "#efe4cc" });
+    let x = cur.x;
     for (let c = 0; c < cols.length; c++) {
-      cur.items.push({
-        kind: "text",
-        x: cur.x + c * colW + 4,
-        y: y + 4,
-        w: colW - 8,
-        text: displayLabel(cols[c].label, cols[c].key).toUpperCase(),
-        size: 7,
-        bold: true,
-        color: PAPER_THEME.muted,
-      });
+      paintLines(cur, headerLines[c], x + 4, y + 4, widths[c] - 8, 7, PAPER_THEME.muted, true);
+      x += widths[c];
     }
   }
+  ensureRoom(cur, headerH + 16);
   drawHeader(cur.y);
   cur.y += headerH;
   for (let r = 0; r < rows.length; r++) {
+    const cellLines: string[][] = [];
+    let rowH = 14;
+    for (let c = 0; c < cols.length; c++) {
+      const col: TableColumnBind = cols[c];
+      const lines = wrap(
+        formatValue(rows[r][col.key], col.format, { key: col.key, label: col.label }),
+        charsFor(Math.max(24, widths[c] - 8), 8)
+      );
+      cellLines.push(lines);
+      rowH = Math.max(rowH, 6 + lines.length * 11);
+    }
     ensureRoom(cur, rowH);
     if (cur.y === cur.margins.top + cur.headerH + 8 && r > 0) {
       drawHeader(cur.y);
@@ -411,17 +499,10 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     if (r % 2 === 1) {
       cur.items.push({ kind: "rect", x: cur.x, y: cur.y, w: cur.width, h: rowH, fill: "#fbf6ec" });
     }
+    let x = cur.x;
     for (let c = 0; c < cols.length; c++) {
-      const col: TableColumnBind = cols[c];
-      cur.items.push({
-        kind: "text",
-        x: cur.x + c * colW + 4,
-        y: cur.y + 3,
-        w: colW - 8,
-        text: formatValue(rows[r][col.key], col.format, { key: col.key, label: col.label }),
-        size: 8,
-        color: PAPER_THEME.ink,
-      });
+      paintLines(cur, cellLines[c], x + 4, cur.y + 3, widths[c] - 8, 8, PAPER_THEME.ink);
+      x += widths[c];
     }
     cur.y += rowH;
   }
@@ -509,9 +590,22 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
   titleBlock(cur, block.title);
   const { data, ok, error } = resolvedData(block, resolved);
   const path = (block.bind && block.bind.narrativePath) || "";
-  const text = ok ? String(getPath(data, path) || block.bind && block.bind.text || "") : error || "";
-  const lines = wrap(text || "Mike is still looking at the books.", charsFor(cur.width - 16, 10));
-  const h = 20 + lines.length * 13;
+  const text = ok ? String(getPath(data, path) || (block.bind && block.bind.text) || "") : error || "";
+  const sections = narrativeBlocks(text);
+  const contentW = cur.width - 16;
+  let h = 12;
+  const painted: { title: string; lines: string[][] }[] = [];
+  for (let s = 0; s < sections.length; s++) {
+    const body: string[][] = [];
+    if (sections[s].title) h += 14;
+    for (let i = 0; i < sections[s].lines.length; i++) {
+      const lines = wrap(sections[s].lines[i], charsFor(contentW, 10));
+      body.push(lines);
+      h += lines.length * 13 + 2;
+    }
+    h += 6;
+    painted.push({ title: sections[s].title, lines: body });
+  }
   ensureRoom(cur, h);
   cur.items.push({
     kind: "rect",
@@ -523,16 +617,38 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
     stroke: PAPER_THEME.accent,
     radius: 3,
   });
-  for (let i = 0; i < lines.length; i++) {
-    cur.items.push({
-      kind: "text",
-      x: cur.x + 8,
-      y: cur.y + 10 + i * 13,
-      w: cur.width - 16,
-      text: lines[i],
-      size: 10,
-      color: PAPER_THEME.ink,
-    });
+  let y = cur.y + 8;
+  for (let s = 0; s < painted.length; s++) {
+    if (painted[s].title) {
+      cur.items.push({
+        kind: "text",
+        x: cur.x + 8,
+        y: y,
+        w: contentW,
+        text: painted[s].title,
+        size: 8,
+        bold: true,
+        color: PAPER_THEME.accent,
+      });
+      y += 14;
+    }
+    for (let i = 0; i < painted[s].lines.length; i++) {
+      const lines = painted[s].lines[i];
+      for (let n = 0; n < lines.length; n++) {
+        cur.items.push({
+          kind: "text",
+          x: cur.x + 8,
+          y: y,
+          w: contentW,
+          text: lines[n],
+          size: 10,
+          color: PAPER_THEME.ink,
+        });
+        y += 13;
+      }
+      y += 2;
+    }
+    y += 4;
   }
   cur.y += h + 10;
 }
