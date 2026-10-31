@@ -391,6 +391,7 @@ export async function loadReturnLines(
   const tenantTags = resolveScopedTenantTags(q);
   const limit = options && options.allRows ? 100000 : options && options.limit ? options.limit : LINE_ROW_MAX;
   const signGross = options && options.sign === "gross";
+  const lineMode = signGross ? "gross" : "return";
   const wantBothSigns = !!(options && options.matchCardTotals);
   const includeSearch = !(options && options.matchCardTotals);
   const [countRows, rows] = await Promise.all([
@@ -437,7 +438,7 @@ export async function loadReturnLines(
           )
       )
       SELECT
-        COUNT(*) FILTER (WHERE (${signGross}::boolean AND qty > 0) OR (NOT ${signGross}::boolean AND qty < 0)) as matching,
+        COUNT(*) FILTER (WHERE (${lineMode} = 'gross' AND qty > 0) OR (${lineMode} = 'return' AND qty < 0)) as matching,
         COUNT(*) FILTER (WHERE qty < 0)::numeric as return_lines,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0), 0) as return_sales,
         COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0), 0) as return_gp,
@@ -460,11 +461,11 @@ export async function loadReturnLines(
         ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) as abs_qty,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as line_ext,
         CASE
-          WHEN ${signGross}::boolean THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)
+          WHEN ${lineMode} = 'gross' THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)
           ELSE ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0))
         END as sales,
         CASE
-          WHEN ${signGross}::boolean THEN COALESCE(
+          WHEN ${lineMode} = 'gross' THEN COALESCE(
             NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
             NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
@@ -484,8 +485,8 @@ export async function loadReturnLines(
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND (
-          (${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0)
-          OR (NOT ${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0)
+          (${lineMode} = 'gross' AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0)
+          OR (${lineMode} = 'return' AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0)
         )
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
