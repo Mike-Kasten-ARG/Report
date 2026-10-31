@@ -6,7 +6,7 @@ import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
 import { markPartialBriefSections } from "./briefReadiness";
-import { applyCombinedUnconverted, combinedArUnavailable } from "./executiveOverviewMode";
+import { applyCombinedUnconverted, combinedArUnavailable, ledgerAmount, ledgerWorkingCapital } from "./executiveOverviewMode";
 import { briefArFromPosition, loadOpenArPosition, sidebarArFilters } from "./openArOverdue";
 import { briefSalesScanStart, executiveWindows } from "./years";
 
@@ -239,7 +239,9 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
       WHERE 1=1
         AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
-    `,
+    `.catch(function () {
+      return null;
+    }),
     sql`
       SELECT COALESCE(SUM(
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."01_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
@@ -259,7 +261,9 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
           AND ${nteTenantFrag("v", tenantScope)}
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
-    `,
+    `.catch(function () {
+      return null;
+    }),
   ]);
 
   const sales = salesRows[0] || {};
@@ -272,11 +276,12 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
   const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   const ar = arFields.ar;
-  const ap = num(apRows[0] && apRows[0].ap);
-  const inventoryValue = num(invRows[0] && invRows[0].inv_value);
+  const ap = apRows && apRows[0] ? ledgerAmount(apRows[0].ap) : null;
+  const inventoryValue = invRows && invRows[0] ? ledgerAmount(invRows[0].inv_value) : null;
   const syncGapYesterday = isSyncGapZero(yesterday, ytd);
   const syncGapMonth = isSyncGapZero(mtd, ytd);
-  const workingCapital = ar != null ? ar + inventoryValue - ap : null;
+  const workingCapital = ledgerWorkingCapital(ar, inventoryValue, ap);
+  const financialsIncomplete = ar == null || ap == null || inventoryValue == null;
 
   const snap = {
     asOf: w.asOf,
@@ -295,6 +300,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     ap: ap,
     inventoryValue: inventoryValue,
     workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     fillRate: null,
     backorderRate: null,
     shortValue: null,
@@ -329,6 +335,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     apOverdue: null,
     inventoryValue: inventoryValue,
     workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,

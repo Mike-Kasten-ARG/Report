@@ -43,6 +43,18 @@ import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function salesmanChooserOption(row: any, demoMode: boolean) {
+  if (row && typeof row === "object") {
+    const id = String(row.salesman || row.id || row.code || row.name || "").trim();
+    const name = String(row.name || row.salesman || id).trim();
+    const code = row.code == null ? "" : String(row.code).trim();
+    const label = demoMode ? overlaySalesmanName(name) : name;
+    return { id: id || name, name: label || id, sub: code && code !== name ? code : "" };
+  }
+  const name = String(row == null ? "" : row).trim();
+  return { id: name, name: demoMode ? overlaySalesmanName(name) : name, sub: "" };
+}
+
 export default function Salesman360Page() {
   const query = useInvoiceQuery();
   const searchParams = useSearchParams();
@@ -106,8 +118,10 @@ export default function Salesman360Page() {
     { name: "Sales", thisSpan: (sales && sales.ytd) || 0, priorSpan: (sales && sales.lytd) || 0 },
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
   ];
-  const chooserOptions = ((data && data.salesmen) || []).map(function (name: string) {
-    return { id: name, name: demoMode ? overlaySalesmanName(name) : name };
+  const chooserOptions = ((data && data.salesmen) || []).map(function (row: any) {
+    return salesmanChooserOption(row, demoMode);
+  }).filter(function (row: any) {
+    return row.id && row.name;
   });
 
   return (

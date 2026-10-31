@@ -6,6 +6,7 @@ import { nyCalendarIso, nyCalendarParts } from "../years";
 import type { ValueFormat } from "./types";
 
 export function money(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
   return formatSignedMoney(n, { compact: true, digits: 0 });

@@ -7,6 +7,27 @@ export const LATE_ROW_MAX = 400;
 export const RECEIPT_ROW_MAX = 400;
 export const VENDOR_ROW_MAX = 500;
 export const AGED_OPEN_DAYS = 14;
+
+/** Past the due date, or aged from the PO date when that due date is missing. */
+export function lateOpenPredicateSql(dueExpr, poDateExpr, agedDays) {
+  const aged = Number(agedDays) || AGED_OPEN_DAYS;
+  if (dueExpr && poDateExpr) {
+    return (
+      "(" +
+      dueExpr +
+      ") < CURRENT_DATE OR ((" +
+      dueExpr +
+      ") IS NULL AND " +
+      poDateExpr +
+      " < (CURRENT_DATE - " +
+      aged +
+      "))"
+    );
+  }
+  if (dueExpr) return "(" + dueExpr + ") < CURRENT_DATE";
+  if (poDateExpr) return poDateExpr + " < (CURRENT_DATE - " + aged + ")";
+  return "FALSE";
+}
 export const RECENT_RECEIPT_DAYS = 14;
 export const TOP_VENDORS = 5;
 export const MONTHLY_MONTHS = 12;

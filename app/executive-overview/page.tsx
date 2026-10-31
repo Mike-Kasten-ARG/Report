@@ -15,6 +15,13 @@ import {
   LoadStatus,
 } from "../components/DashLoadStates";
 import { compactMoney } from "../components/OpenOrderControls";
+
+function positionMoney(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "Unavailable";
+  return compactMoney(n);
+}
 import { PredictionCredibility } from "../components/PredictionCredibility";
 import { UiError } from "../components/UiStates";
 import Icon from "../components/icons/Icon";
@@ -524,6 +531,9 @@ export default function ExecutiveOverviewPage() {
       ) : null}
 
       <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Position</h2>
+      {data && data.financialsIncomplete ? (
+        <p className="text-sm text-amber-200/90 mb-3">AR, AP, or inventory did not load. Those figures are Unavailable, not zero.</p>
+      ) : null}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {!data ? (
           <>
@@ -537,15 +547,17 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.ar} canAskMike={canAskMike}>
           <KPICard
             title="Current AR"
-            value={arPickOne ? "—" : compactMoney(data?.ar || 0)}
+            value={arPickOne ? "—" : positionMoney(data?.ar)}
             subtitle={
               arPickOne
                 ? "Single tenant only"
-                : arOverdueState === "error"
-                  ? COPY.unavailableOverdue
-                  : arOverdueReady
-                    ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
-                    : "Open receivables"
+                : data?.ar == null
+                  ? "Open receivables did not load"
+                  : arOverdueState === "error"
+                    ? COPY.unavailableOverdue
+                    : arOverdueReady
+                      ? compactMoney(data.arOverdue || 0) + " overdue (" + fmtPct(data.arOverduePct) + ")"
+                      : "Open receivables"
             }
             subtitlePending={!arPickOne && !arOverdueReady && arOverdueState !== "error"}
           />
@@ -553,21 +565,21 @@ export default function ExecutiveOverviewPage() {
         <BriefKpiDrill drill={drills.ap} canAskMike={canAskMike}>
           <KPICard
             title="Current AP"
-            value={compactMoney(data?.ap || 0)}
-            subtitle={data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
+            value={positionMoney(data?.ap)}
+            subtitle={data?.ap == null ? "Open payables did not load" : data?.apOverdue ? compactMoney(data.apOverdue) + " overdue" : "Open payables"}
           />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.inventory} canAskMike={canAskMike}>
           <KPICard
             title="Inventory Value"
-            value={compactMoney(data?.inventoryValue || 0)}
+            value={positionMoney(data?.inventoryValue)}
             subtitle="On-hand stock value across warehouses"
           />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.workingCapital} canAskMike={canAskMike}>
           <KPICard
             title="AR + Inv − AP"
-            value={arPickOne ? "—" : compactMoney(data?.workingCapital || 0)}
+            value={arPickOne ? "—" : positionMoney(data?.workingCapital)}
             subtitle={arPickOne ? "Single tenant only" : "Rough working capital from the three ledgers"}
             tone="secondary"
           />

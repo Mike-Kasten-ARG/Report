@@ -119,7 +119,7 @@ export default function PurchasingLateInboundPage() {
           title="Late open POs"
           value={kpiCount(totals.matching)}
           valueClassName="text-orange-400"
-          subtitle="Past promise / request / est_del"
+          subtitle="Past promise / request / est_del, or aged past 14 days when that date is missing"
           drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
         <KPICard

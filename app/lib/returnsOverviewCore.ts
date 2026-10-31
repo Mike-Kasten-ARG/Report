@@ -53,7 +53,7 @@ export async function loadReturnsOverviewCore(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON NULLIF(TRIM(d."INVOICE#"), '') = NULLIF(TRIM(h.invoice_num), '') AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1

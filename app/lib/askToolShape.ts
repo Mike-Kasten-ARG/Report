@@ -46,6 +46,7 @@ export function shapeAskExecutiveOverview(d: Record<string, unknown> | null | un
     apOverdue: data.apOverdue,
     inventoryValue: data.inventoryValue,
     workingCapital: data.workingCapital,
+    financialsIncomplete: !!data.financialsIncomplete,
     fillRate: data.fillRate,
     shortValue: data.shortValue,
     atRiskSkus: data.atRiskSkus,

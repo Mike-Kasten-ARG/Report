@@ -48,7 +48,8 @@ test("Returns Overview slices are one materialized header-driven invoice scan, n
   assert.equal(overview.indexOf("REGEXP_REPLACE"), -1);
   assert.equal(/FROM public\.nte_invoice_h h/.test(templates[0]), true);
   assert.equal(/JOIN public\.nte_invoice_d d/.test(templates[0]), true);
-  assert.equal(templates[0].indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
+  assert.equal(templates[0].indexOf("NULLIF(TRIM(d.\"INVOICE#\"), '') = NULLIF(TRIM(h.invoice_num), '')") >= 0, true);
+  assert.equal(templates[0].indexOf("TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)") >= 0, true);
   assert.equal(templates[0].indexOf("MAX(inv_date)") >= 0, true);
   assert.equal(/\bddim\b/.test(templates[0]), false);
   assert.equal(overview.indexOf('partial: "slices"') >= 0, true);
@@ -59,5 +60,6 @@ test("Returns lines / customers / products skip REGEXP_REPLACE and drive from in
   assert.equal(source.indexOf("REGEXP_REPLACE"), -1);
   assert.equal(source.indexOf("FROM public.nte_invoice_d d"), -1);
   assert.equal(source.indexOf("FROM public.nte_invoice_h h") >= 0, true);
-  assert.equal(source.indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
+  assert.equal(source.indexOf("NULLIF(TRIM(d.\"INVOICE#\"), '') = NULLIF(TRIM(h.invoice_num), '')") >= 0, true);
+  assert.equal(source.indexOf("TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)") >= 0, true);
 });
