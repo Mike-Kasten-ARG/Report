@@ -14,7 +14,7 @@ import {
 } from "./tabs";
 
 const EXPECTED_NAV_NAMES = [
-  "Morning Brief",
+  "Briefings",
   "Invoice Dashboard",
   "Invoice",
   "Returns Dashboard",
@@ -25,7 +25,7 @@ const EXPECTED_NAV_NAMES = [
   "Operations Dashboard",
   "Purchasing Dashboard",
   "Executive Scorecard",
-  "Customer 360",
+  "Mike's 360",
   "Mike's Builder",
   "Workspace",
   "Executive Scorecard Sliders",
@@ -35,7 +35,7 @@ const EXPECTED_NAV_NAMES = [
 
 const EXPECTED_HOME_TILE_NAMES = (function () {
   const names = EXPECTED_NAV_NAMES.map(function (name) {
-    if (name === "Customer 360") return "Mike's 360";
+    if (name === "Briefings") return "Morning Brief";
     if (name === "Invoice") return "What If";
     return name;
   });
@@ -127,14 +127,14 @@ test("Home tile for mikes-360 reads Mike's 360 without changing the grantable ta
   })[0];
   assert.ok(section);
   assert.equal(section.id, "mikes-360");
-  assert.equal(section.name, "Customer 360");
+  assert.equal(section.name, "Mike's 360");
   assert.equal(section.href, "/mikes-360/customer");
-  assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
+  assert.equal(expandedSectionName("/mikes-360/customer"), "Mike's 360");
   assert.deepEqual(
     uniqueNavSubtabs(section).map(function (tab) {
       return tab.name;
     }),
-    ["Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
+    ["Customer 360", "Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
   );
 
   const grant = GRANTABLE_TABS.filter(function (tab) {
@@ -203,18 +203,26 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(tabIdForPagePath("/settings/help/crm/ask-mike-predict"), SETTINGS_TAB_ID);
 });
 
-test("Morning Brief includes a Custom Brief subtab without a new grantable tab", function () {
+test("Briefings lists Morning Brief and Custom Brief without a new grantable tab", function () {
   const morning = NAV_SECTIONS[0];
   assert.equal(morning.id, "executive-overview");
+  assert.equal(morning.name, "Briefings");
+  assert.equal(morning.grantName, "Morning Brief");
   assert.deepEqual(
     morning.subtabs.map(function (tab) {
       return tab.name;
     }),
-    ["Custom Brief"]
+    ["Morning Brief", "Custom Brief"]
   );
-  assert.equal(morning.subtabs[0].path, "/executive-overview/custom");
+  assert.equal(morning.subtabs[0].path, "/executive-overview");
+  assert.equal(morning.subtabs[1].path, "/executive-overview/custom");
   assert.equal(tabIdForPagePath("/executive-overview/custom"), "executive-overview");
-  assert.equal(expandedSectionName("/executive-overview/custom"), "Morning Brief");
+  assert.equal(expandedSectionName("/executive-overview"), "Briefings");
+  assert.equal(expandedSectionName("/executive-overview/custom"), "Briefings");
+  const tile = homeTiles({ isMaster: true, allowedTabs: [] }).filter(function (row) {
+    return row.id === "executive-overview";
+  })[0];
+  assert.equal(tile && tile.name, "Morning Brief");
 });
 
 test("CRM and Collections product shells are not grantable BI tabs", function () {

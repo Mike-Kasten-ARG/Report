@@ -16,6 +16,7 @@ import {
   NAV_GROUP_NAMES,
   NAV_GROUPS,
   everyNavSectionIsGrouped,
+  flattenedGroupSubtabs,
   groupNavSections,
   navGroupForSectionId,
   navGroupMatches,
@@ -45,18 +46,18 @@ function groupByName(access: TabAccess, name: string) {
   return null;
 }
 
-test("BI sidebar groups are the nine Ask Mike buckets", function () {
+test("BI sidebar groups are the Ask Mike buckets", function () {
   assert.deepEqual(
     NAV_GROUPS.map(function (group) {
       return group.name;
     }),
     NAV_GROUP_NAMES.slice()
   );
-  assert.equal(NAV_GROUPS.length, 9);
+  assert.equal(NAV_GROUPS.length, 10);
   assert.equal(everyNavSectionIsGrouped(), true);
 });
 
-test("Mike's 360 is a real group with Customer 360 as the selectable section", function () {
+test("Mike's 360 is a real group and Customer 360 is a subcategory", function () {
   const group = NAV_GROUPS.filter(function (row) {
     return row.name === "Mike's 360";
   })[0];
@@ -65,14 +66,21 @@ test("Mike's 360 is a real group with Customer 360 as the selectable section", f
   assert.deepEqual(group.sectionIds, [MIKES_360_TAB_ID]);
   const section = navSectionById(MIKES_360_TAB_ID);
   assert.ok(section);
-  assert.equal(section && section.name, "Customer 360");
+  assert.equal(section && section.name, "Mike's 360");
   assert.equal(section && section.href, "/mikes-360/customer");
+  assert.deepEqual(
+    (flattenedGroupSubtabs(group, section ? [section] : []) || []).map(function (tab) {
+      return tab.name;
+    }),
+    ["Customer 360", "Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
+  );
   assert.equal(navGroupForSectionId(MIKES_360_TAB_ID)?.name, "Mike's 360");
-  assert.equal(navGroupForSectionId("executive-overview")?.name, "Overview");
+  assert.equal(navGroupForSectionId("executive-overview")?.name, "Briefings");
   const overview = NAV_GROUPS.filter(function (row) {
     return row.id === "overview";
   })[0];
   assert.equal(overview.sectionIds.indexOf(MIKES_360_TAB_ID), -1);
+  assert.equal(overview.sectionIds.indexOf("executive-overview"), -1);
   const grant = GRANTABLE_TABS.filter(function (tab) {
     return tab.id === MIKES_360_TAB_ID;
   })[0];
@@ -134,7 +142,7 @@ test("jump-to matches group names without renaming sections", function () {
   assert.equal(navGroupForSectionId("invoice-dash")?.name, "Sales");
   assert.equal(navGroupForSectionId("mikes-360")?.name, "Mike's 360");
   assert.equal(navGroupForSectionId("master-settings")?.name, "Administration");
-  assert.equal(navSectionSearchName({ id: "mikes-360", name: "Customer 360" }), "Customer 360 Mike's 360");
+  assert.equal(navSectionSearchName({ id: "mikes-360", name: "Mike's 360" }), "Mike's 360 Mike's 360");
 });
 
 test("every live NAV_SECTIONS id is mapped exactly once", function () {
@@ -158,15 +166,41 @@ test("Sidebar renders group labels from NAV_GROUPS and keeps ProductSwitcher", f
   assert.match(sidebar, /ProductSwitcher/);
   assert.match(sidebar, /openGroups/);
   assert.match(sidebar, /navGroupForSectionId/);
+  assert.match(sidebar, /flattenedGroupSubtabs/);
   assert.doesNotMatch(sidebar, /commission/i);
+});
+
+test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section rows", function () {
+  const briefings = navSectionById("executive-overview");
+  const mikes = navSectionById(MIKES_360_TAB_ID);
+  const finance = groupNavSections([
+    { id: "gl-dash", name: "GL Dashboard", subtabs: [{ name: "Overview", path: "/gl-dash/overview" }] },
+    { id: "ar-ap-dash", name: "AR/AP Dashboard", subtabs: [] },
+  ]);
+  assert.ok(briefings);
+  assert.ok(mikes);
+  assert.deepEqual(
+    (flattenedGroupSubtabs({ name: "Briefings" }, briefings ? [briefings] : []) || []).map(function (tab) {
+      return tab.name;
+    }),
+    ["Morning Brief", "Custom Brief"]
+  );
+  assert.deepEqual(
+    (flattenedGroupSubtabs({ name: "Mike's 360" }, mikes ? [mikes] : []) || []).map(function (tab) {
+      return tab.name;
+    }),
+    ["Customer 360", "Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
+  );
+  assert.equal(flattenedGroupSubtabs({ name: "Finance" }, finance[0] ? finance[0].sections : []), null);
+  assert.equal(flattenedGroupSubtabs({ name: "Overview" }, briefings ? [briefings] : []), null);
 });
 
 test("Customer 360 route stays active under the Mike's 360 group", function () {
   assert.equal(tabIdForPagePath("/mikes-360/customer"), MIKES_360_TAB_ID);
   assert.equal(tabIdForPagePath("/mikes-360/customer?customer=1001"), MIKES_360_TAB_ID);
   assert.equal(tabIdForPagePath("/mikes-360/vendor"), MIKES_360_TAB_ID);
-  assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
-  assert.equal(expandedSectionName("/mikes-360/salesman"), "Customer 360");
+  assert.equal(expandedSectionName("/mikes-360/customer"), "Mike's 360");
+  assert.equal(expandedSectionName("/mikes-360/salesman"), "Mike's 360");
   const group = navGroupForSectionId(tabIdForPagePath("/mikes-360/customer") || "");
   assert.equal(group && group.name, "Mike's 360");
   const section = navSectionById(MIKES_360_TAB_ID);
@@ -189,12 +223,12 @@ test("Mike's 360 group follows the existing mikes-360 grant and drops when empty
       }),
     [MIKES_360_TAB_ID]
   );
-  assert.equal(master && master.sections[0].name, "Customer 360");
+  assert.equal(master && master.sections[0].name, "Mike's 360");
 
   const granted = groupByName({ isMaster: false, allowedTabs: [MIKES_360_TAB_ID] }, "Mike's 360");
   assert.ok(granted);
   assert.equal(granted && granted.sections.length, 1);
-  assert.equal(granted && granted.sections[0].name, "Customer 360");
+  assert.equal(granted && granted.sections[0].name, "Mike's 360");
 
   const demoAll = groupByName({ isMaster: false, allowedTabs: null }, "Mike's 360");
   assert.ok(demoAll);

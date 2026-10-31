@@ -73,12 +73,16 @@ function mikesBuilderPathPrefixes() {
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
-    name: "Morning Brief",
+    name: "Briefings",
+    grantName: "Morning Brief",
     icon: "coffee",
     href: "/executive-overview",
     pathPrefixes: ["/executive-overview"],
     apiPrefixes: ["/api/executive-overview"],
-    subtabs: [{ name: "Custom Brief", path: "/executive-overview/custom" }],
+    subtabs: [
+      { name: "Morning Brief", path: "/executive-overview" },
+      { name: "Custom Brief", path: "/executive-overview/custom" },
+    ],
   },
   {
     id: "invoice-dash",
@@ -282,7 +286,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: MIKES_360_TAB_ID,
-    name: "Customer 360",
+    name: "Mike's 360",
+    grantName: "Customer 360",
     icon: "compass",
     href: mikes360HomeHref(),
     pathPrefixes: ["/mikes-360"],

@@ -48,7 +48,7 @@ import {
 } from "../lib/urlSearchMerge";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
-import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
+import { flattenedGroupSubtabs, groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
 import {
   ASK_MIKE_TAB_ID,
   canAccessTab,
@@ -102,7 +102,7 @@ export default function Sidebar() {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(function () {
     const tabId = tabIdForPagePath(pathname);
     const group = tabId ? navGroupForSectionId(tabId) : null;
-    return { [group ? group.id : "overview"]: true };
+    return { [group ? group.id : "briefings"]: true };
   });
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
   const [tenantsLoaded, setTenantsLoaded] = useState(false);
@@ -263,7 +263,7 @@ export default function Sidebar() {
     setMobileOpen(false);
     const tabId = tabIdForPagePath(pathname);
     const group = tabId ? navGroupForSectionId(tabId) : null;
-    const groupId = group ? group.id : "overview";
+    const groupId = group ? group.id : "briefings";
     setOpenGroups(function (prev) {
       if (prev[groupId]) return prev;
       return Object.assign({}, prev, { [groupId]: true });
@@ -547,6 +547,12 @@ export default function Sidebar() {
         ) : null}
         {groupedDashboards.map(function (bucket) {
           const groupOpen = searching || !!openGroups[bucket.group.id];
+          const flatSubs = showLabels ? flattenedGroupSubtabs(bucket.group, bucket.sections) : null;
+          const flatLinks = flatSubs
+            ? searching
+              ? matchingNavSubtabs({ name: bucket.group.name, subtabs: flatSubs }, navQuery)
+              : flatSubs
+            : null;
           return (
           <div key={bucket.group.id} className="mb-1" data-testid="bi-nav-group" data-nav-group={bucket.group.id}>
             {showLabels ? (
@@ -564,7 +570,32 @@ export default function Sidebar() {
                 <Icon name={groupOpen ? "chevron-down" : "chevron-right"} size={16} className="text-commentary" />
               </button>
             ) : null}
-            {groupOpen || !showLabels
+            {flatLinks && groupOpen ? (
+              <div className="mt-0.5 mb-1 space-y-0.5">
+                {flatLinks.map(function (tab) {
+                  return (
+                    <Link
+                      key={tab.path}
+                      href={buildHref(tab.path)}
+                      className={`block rounded-lg px-3 py-2.5 pl-11 text-sm transition-colors min-h-11 ${
+                        navSubtabActive(
+                          pathname,
+                          tab.path,
+                          flatLinks.map(function (row) {
+                            return row.path;
+                          })
+                        )
+                          ? "bg-m-accent/10 text-m-accent font-medium"
+                          : "text-m-text hover:text-white hover:bg-m-card/40"
+                      }`}
+                    >
+                      {tab.name}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+            {!flatLinks && (groupOpen || !showLabels)
               ? bucket.sections.map(function (dash) {
                   const sectionOpen = searching || expanded === dash.name;
                   const matched = searching

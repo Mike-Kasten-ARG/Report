@@ -12,7 +12,7 @@ export const MORNING_BRIEF_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Morning Brief is the first row in the Overview group of the Ask Mike BI sidebar. Open it from Home (the coffee-cup tile) or from Morning Brief in the rail. The page title is Morning Brief. It is a morning decision cockpit from the same nightly books as the dashes — not a place to edit invoices or chase collections letters.",
+          text: "Morning Brief is a page under Briefings in the left menu, next to Custom Brief. Open it from Home (the coffee-cup tile) or from Morning Brief under Briefings. The page title is Morning Brief. It is a morning decision cockpit from the same nightly books as the dashes — not a place to edit invoices or chase collections letters.",
         },
         {
           type: "ul",
