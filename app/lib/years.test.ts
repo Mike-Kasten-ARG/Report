@@ -13,6 +13,7 @@ import {
   invoiceKpiTrend,
   INVOICE_KPI_NO_PRIOR_LABEL,
   nyCalendarIso,
+  withCurrentYearFilter,
   parseExplicitIsoDay,
   priorEquivalentPeriod,
   shiftIsoOneYear,
@@ -274,4 +275,12 @@ test("sidebar month as-of still uses Sunday–Saturday weeks through that month"
   assert.equal(jan.lastWeekStart, "2026-01-18");
   assert.equal(jan.lastWeekEnd, "2026-01-24");
   assert.equal(briefSalesScanStart(jan), jan.ytdStart);
+});
+
+test("withCurrentYearFilter sets the New York calendar year and keeps an existing year", function () {
+  const now = new Date("2026-01-01T04:30:00.000Z");
+  assert.equal(withCurrentYearFilter("/", now), "/?year=2025");
+  assert.equal(withCurrentYearFilter("/invoice-dash/overview", new Date("2026-11-09T16:00:00.000Z")), "/invoice-dash/overview?year=2026");
+  assert.equal(withCurrentYearFilter("/?month=3", new Date("2026-11-09T16:00:00.000Z")), "/?month=3&year=2026");
+  assert.equal(withCurrentYearFilter("/dashboards/x?year=2024", new Date("2026-11-09T16:00:00.000Z")), "/dashboards/x?year=2024");
 });

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
+import { withCurrentYearFilter } from "../years";
 
 const CPG_ID = "11111111-1111-1111-1111-111111111111";
 const BF_ID = "22222222-2222-2222-2222-222222222222";
@@ -278,8 +279,8 @@ test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login i
         tenantSelection: "all",
         signedOut: false,
       }),
-      "/",
-      entry + ": leftover JWT on /login still bounces to /"
+      withCurrentYearFilter("/"),
+      entry + ": leftover JWT on /login still bounces home with the current year"
     );
     assert.equal(
       loginGateRedirect({

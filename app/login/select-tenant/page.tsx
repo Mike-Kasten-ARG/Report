@@ -13,6 +13,7 @@ import {
 } from "../../lib/auth/tenantFilter";
 import { switchSessionTenant } from "../../lib/auth/tenantSelection";
 import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
+import { withCurrentYearFilter } from "../../lib/years";
 
 type TenantOpt = FilterTenant;
 
@@ -40,7 +41,7 @@ export default function SelectTenantPage() {
       !pending &&
       !data.user.isMaster
     ) {
-      router.replace("/");
+      router.replace(withCurrentYearFilter("/"));
     }
   }, [status, data, router, pending]);
 
@@ -111,7 +112,7 @@ export default function SelectTenantPage() {
       } catch {
         href = OVERVIEW_HREF;
       }
-      router.replace(href);
+      router.replace(withCurrentYearFilter(href));
       router.refresh();
     } catch {
       setError("Could not activate that tenant.");

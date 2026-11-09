@@ -4,6 +4,7 @@ import { auth } from "../../../auth";
 import { expireSignedOutMarkerInStore } from "../../lib/auth/signOutCookies";
 import { OVERVIEW_HREF, loginContinueGate } from "../../lib/homeDashboard/landing";
 import { resolvePostLoginPath } from "../../lib/homeDashboard/resolve";
+import { withCurrentYearFilter } from "../../lib/years";
 
 export const dynamic = "force-dynamic";
 
@@ -37,5 +38,5 @@ export default async function LoginContinuePage() {
   } catch {
     href = OVERVIEW_HREF;
   }
-  redirect(href);
+  redirect(withCurrentYearFilter(href));
 }
