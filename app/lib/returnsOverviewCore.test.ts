@@ -25,6 +25,7 @@ test("returns core module drives from invoice_h and skips REGEXP / CREATE INDEX"
   assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
   assert.equal(src.indexOf("FROM public.nte_invoice_h h") >= 0, true);
   assert.equal(src.indexOf('ON d."INVOICE#" = h.invoice_num') >= 0, true);
+  assert.equal(src.indexOf("UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'") >= 0, true);
   assert.equal(src.indexOf("TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)") >= 0, true);
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
   assert.equal(src.indexOf("trailingScoreMonths"), -1);

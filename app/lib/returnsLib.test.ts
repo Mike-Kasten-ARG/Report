@@ -65,6 +65,16 @@ test("Returns lines / customers / products skip REGEXP_REPLACE and drive from in
   assert.equal(source.indexOf("TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)") >= 0, true);
 });
 
+test("return queries drop voided invoices whose number ends in V", function () {
+  const source = readFileSync("app/lib/returnsLib.ts", "utf8");
+  const templates = sqlTemplatesFromSource(source);
+  const joined = templates.filter((sql) => sql.indexOf('d."INVOICE#"') >= 0);
+  assert.ok(joined.length > 1, "expected overview and lines queries");
+  for (let i = 0; i < joined.length; i++) {
+    assert.equal(joined[i].indexOf("UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'") >= 0, true);
+  }
+});
+
 test("return lines take the 400 cap after a calendar-date sort", function () {
   const source = readFileSync("app/lib/returnsLib.ts", "utf8");
   const orderAt = source.indexOf("ORDER BY h.inv_date::date DESC NULLS LAST");

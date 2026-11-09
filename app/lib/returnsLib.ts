@@ -2,6 +2,7 @@
 // Return line = nte_invoice_d."QTY.SHP" < 0.
 // Live /api/schema has ORIG.ORD.QTY, QTY.SHP, QTY.BO — there is no QTY.TO.SHIP.
 // No reason / return-code column exists on nte_invoice_h or nte_invoice_d.
+// Voided invoices are invoice numbers ending in V (for example 262433V) and are excluded.
 import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { kpisFromSqlRow } from "./returnsMeasures";
@@ -95,7 +96,7 @@ export async function loadReturnsOverview(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -415,7 +416,7 @@ export async function loadReturnLines(
           ) as gp
         FROM public.nte_invoice_h h
         INNER JOIN public.nte_invoice_d d
-          ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+          ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
           AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
@@ -486,7 +487,7 @@ export async function loadReturnLines(
         END as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -550,7 +551,7 @@ export async function loadReturnLines(
         COALESCE(NULLIF(TRIM(h.cust_num), ''), '') as cust_num
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -568,7 +569,7 @@ export async function loadReturnLines(
       SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -639,7 +640,7 @@ export async function loadReturnCustomers(q) {
       MAX(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN h.inv_date END) as last_return
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
@@ -695,7 +696,7 @@ export async function loadReturnProducts(q) {
       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
       AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1

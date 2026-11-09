@@ -185,7 +185,7 @@ export default function ReturnsOverviewPage() {
         />
       </div>
       <p className="text-sm text-m-text-muted mb-6">
-        <AsOfStamp value={windows.asOf} fallback="—" />. Return lines are invoice lines with a negative shipped quantity. Year, month, salesman, and branch filters apply.
+        <AsOfStamp value={windows.asOf} fallback="—" />. Return lines are invoice lines with a negative shipped quantity. Voided invoices (number ending in V) are excluded. Year, month, salesman, and branch filters apply.
       </p>
       {ruleNote}
 

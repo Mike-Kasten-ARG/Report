@@ -31,6 +31,7 @@ function todoNote(_todos) {
 /**
  * First-paint Returns Overview: return $ / lines / qty / GP vs sales for the
  * KPI window only. Drive from date-filtered headers, then nested-loop into lines.
+ * Voided invoices (invoice number ending in V) are excluded.
  */
 export async function loadReturnsOverviewCore(q) {
   const sql = getSql();
@@ -53,7 +54,7 @@ export async function loadReturnsOverviewCore(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
