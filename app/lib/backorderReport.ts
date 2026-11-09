@@ -88,6 +88,17 @@ export function isZeroPriceLine(netPrice: unknown): boolean {
   return parseNetPrice(netPrice) === 0;
 }
 
+/** A live SO line has no purchase order when PO# is blank. */
+export function isBackorderWithoutPo(poNum: unknown): boolean {
+  return str(poNum) === "";
+}
+
+/** Drill opt-in for the Not On PO card (blank PO# on the backorder line). */
+export function isNotOnPoMode(value: unknown): boolean {
+  const text = str(value).toLowerCase();
+  return text === "1" || text === "true";
+}
+
 /** TRIM(PROD) IS DISTINCT FROM 'SP' — NULL and non-SP stay. */
 export function isBackorderProdLine(prod: unknown): boolean {
   return !isNonSalesInvoiceProd(prod);

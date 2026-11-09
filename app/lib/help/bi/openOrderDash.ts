@@ -18,7 +18,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Open Orders — Open Orders count, Open Merchandise $, Open Order $, Open Gross Profit $. Page filters: Age bucket (0-30 through 150+), Order status (Back Order, Shippable), Warehouse, Writer, Ship via, Customer. Click the US map to slice by state.",
-            "Backorder Report — live open-order lines with QTY.BO > 0 (PROD is not SP). KPIs: BO lines, BO qty, BO $, orders with BO, avg age, and a zero-price-lines chip. Bars and tables by Salesperson and by Order Writer. Filter by salesperson to see the writer breakdown; filter by writer to see the salesperson breakdown. Export CSV uses the same drilldown export as Open Orders.",
+            "Backorder Report — live open-order lines with QTY.BO > 0 (PROD is not SP). KPIs: BO lines, BO qty, BO $, orders with BO, avg age, Not On PO (lines whose PO# is blank), and a zero-price-lines chip. Bars and tables by Salesperson and by Order Writer. Filter by salesperson to see the writer breakdown; filter by writer to see the salesperson breakdown. Export CSV uses the same drilldown export as Open Orders.",
             "Quotes — Quoted $, Quoted GP $ / %, quote counts, % Quotes Fulfilled / Expired / Open. Days until expiration: 7, 14, 30, 60, or expired.",
             "Customer Breakdown — ranked open-order and quote metrics by customer.",
           ],
@@ -31,7 +31,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Backorder Report reads live sales-order lines, matched to the same-tenant order header. A line counts when backorder quantity is greater than zero and the product is not the Seasonal No-Show SP exclusion. Dollars are backorder quantity × net price only. The list price is not used: it is per price-per-UOM and differs from the order UOM on about 7% of lines (for example a case line with net 46.31 versus a each list price of 9.262). Net price is never missing, but it is 0 on some lines; those still count in line and qty totals at $0. The chip and BO $ subtitle show zero-price lines: N.",
+          text: "Backorder Report reads live sales-order lines, matched to the same-tenant order header. A line counts when backorder quantity is greater than zero and the product is not the Seasonal No-Show SP exclusion. Not On PO is that same set with a blank PO# — ordered backorder lines that are not linked to a purchase order. Dollars are backorder quantity × net price only. The list price is not used: it is per price-per-UOM and differs from the order UOM on about 7% of lines (for example a case line with net 46.31 versus a each list price of 9.262). Net price is never missing, but it is 0 on some lines; those still count in line and qty totals at $0. The chip and BO $ subtitle show zero-price lines: N.",
         },
         {
           type: "p",

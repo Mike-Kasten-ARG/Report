@@ -66,6 +66,8 @@ export type DrilldownQuery = {
   whatIf?: string;
   /** Opt-in Backorder Report line grain (QTY.BO > 0, no SP, $ = QTY.BO × NET.PRICE). */
   bo?: string;
+  /** With bo=1, keep only backorder lines whose PO# is blank. */
+  nopo?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;

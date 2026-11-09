@@ -196,7 +196,7 @@ export default function BackorderReportPage() {
   ]);
 
   if (loading && !data) {
-    return <DashPageSkeleton title="Backorder Report" kpis={5} charts={2} tables={2} />;
+    return <DashPageSkeleton title="Backorder Report" kpis={6} charts={2} tables={2} />;
   }
 
   if (error) {
@@ -274,7 +274,7 @@ export default function BackorderReportPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
         <KPICard
           title="BO lines"
           value={compactCount(kpis.lines || 0)}
@@ -302,6 +302,12 @@ export default function BackorderReportPage() {
           value={daysLabel(kpis.avgAge || 0)}
           subtitle="Age of orders that still have a backorder line"
           drilldown={baseDrill()}
+        />
+        <KPICard
+          title="Not On PO"
+          value={compactCount(kpis.notOnPoLines || 0)}
+          subtitle={compactMoney(kpis.notOnPoDollars || 0) + " · " + compactQty(kpis.notOnPoQty || 0) + " units"}
+          drilldown={baseDrill({ nopo: "1" })}
         />
       </div>
 

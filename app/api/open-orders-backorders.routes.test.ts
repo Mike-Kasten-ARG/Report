@@ -139,6 +139,9 @@ const FACT = [
     orders: 3,
     avg_age: 12,
     zero_price_lines: 1,
+    not_on_po_lines: 2,
+    not_on_po_qty: 5,
+    not_on_po_dollars: 80,
   },
   {
     kind: "salesman",
@@ -369,6 +372,9 @@ test("combined salesman labels stay Code - Name and carry tenant", async functio
   assert.equal(String(opt.label), "CPG 44 - Ellen Mayes");
   assert.equal(res.body.kpis.zeroPriceLines, 1);
   assert.equal(res.body.kpis.lines, 4);
+  assert.equal(res.body.kpis.notOnPoLines, 2);
+  assert.equal(res.body.kpis.notOnPoQty, 5);
+  assert.equal(res.body.kpis.notOnPoDollars, 80);
 });
 
 test("single-tenant omits tenant on identity rows and keeps bare writer", async function () {

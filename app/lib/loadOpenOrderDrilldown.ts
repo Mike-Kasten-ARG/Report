@@ -1,4 +1,4 @@
-import { isBackorderLineMode } from "./backorderReport";
+import { isBackorderLineMode, isNotOnPoMode } from "./backorderReport";
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseOpenOrderQuery, parseQuoteQuery } from "./openOrderQuery";
@@ -81,6 +81,7 @@ export async function loadOpenOrderDrilldown(
   const statusFilter = dash === "quotes" ? quoteStatus : q.status;
   const ageFilter = q.age;
   const backorderLines = isBackorderLineMode(searchParams.get("bo")) ? "1" : "";
+  const notOnPo = isNotOnPoMode(searchParams.get("nopo")) ? "1" : "";
 
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
@@ -118,6 +119,7 @@ export async function loadOpenOrderDrilldown(
   if (backorderLines) {
     filters.push(dash === "orders" && grain === "headers" ? "Backorder orders" : "Backorder lines");
   }
+  if (notOnPo) filters.push("Not on PO");
 
   if (dash === "orders") {
     if (grain === "lines") {
@@ -305,20 +307,27 @@ export async function loadOpenOrderDrilldown(
               AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
             )
           )
+          AND (
+            ${notOnPo}::text = ''
+            OR NULLIF(TRIM(d."PO#"), '') IS NULL
+          )
         ORDER BY f.ord_date DESC NULLS LAST, f.order_num DESC, d."PROD"
         LIMIT ${pageSize} OFFSET ${offset}
       `;
 
       const first = rows[0] || {};
       const boMode = backorderLines === "1";
+      const notOnPoMode = notOnPo === "1";
       return {
         title: orderNum
           ? boMode
             ? `Order ${orderNum} backorder lines`
             : `Order ${orderNum} lines`
-          : boMode
-            ? "Backorder lines"
-            : "Open order lines",
+          : boMode && notOnPoMode
+            ? "Backorder lines not on PO"
+            : boMode
+              ? "Backorder lines"
+              : "Open order lines",
         subtitle: filters.length ? filters.join(" · ") : boMode ? "Live backorder line items" : "Open order line items",
         grain,
         dash,
