@@ -10,6 +10,7 @@
  */
 
 import { DEMO_COOKIE } from "../demo/persist";
+import { withCurrentYearFilter } from "../years";
 
 export const SIGN_OUT_PATH = "/api/auth/logout";
 export const SIGN_OUT_REDIRECT = "/login";
@@ -98,7 +99,9 @@ export function loginGateRedirect(opts: {
   const selection = String(opts.tenantSelection || "")
     .trim()
     .toLowerCase();
-  if (opts.loggedIn && (String(opts.tenantId || "").trim() || selection === "all")) return "/";
+  if (opts.loggedIn && (String(opts.tenantId || "").trim() || selection === "all")) {
+    return withCurrentYearFilter("/");
+  }
   if (opts.loggedIn) return "/login/select-tenant";
   return null;
 }

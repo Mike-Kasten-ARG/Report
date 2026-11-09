@@ -215,6 +215,25 @@ export function writeSidebarFiltersOpen(open: boolean) {
   }
 }
 
+/** Copy active sidebar filters onto a path so home tiles keep the login year. */
+export function hrefWithSidebarFilters(
+  href: string,
+  searchParams: { get(name: string): string | null } | null
+) {
+  const raw = String(href || "");
+  const qIndex = raw.indexOf("?");
+  const path = qIndex >= 0 ? raw.slice(0, qIndex) : raw;
+  const params = new URLSearchParams(qIndex >= 0 ? raw.slice(qIndex + 1) : "");
+  for (let i = 0; i < SIDEBAR_FILTER_PARAM_KEYS.length; i++) {
+    const key = SIDEBAR_FILTER_PARAM_KEYS[i];
+    if (params.has(key)) continue;
+    const value = searchParams ? searchParams.get(key) : null;
+    if (value && value !== "all") params.set(key, value);
+  }
+  const qs = params.toString();
+  return qs ? (path || "/") + "?" + qs : path || "/";
+}
+
 export function stripSidebarFilterParams(params: URLSearchParams) {
   for (let i = 0; i < SIDEBAR_FILTER_PARAM_KEYS.length; i++) {
     params.delete(SIDEBAR_FILTER_PARAM_KEYS[i]);

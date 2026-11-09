@@ -531,7 +531,7 @@ export default function Sidebar() {
         <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
         {showHome ? (
         <Link
-          href="/"
+          href={buildHref("/")}
           aria-current={pathname === "/" ? "page" : undefined}
           className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
             pathname === "/"

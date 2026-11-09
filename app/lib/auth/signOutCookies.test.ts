@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEMO_COOKIE } from "../demo/persist";
+import { withCurrentYearFilter } from "../years";
 import {
   AUTHJS_COOKIE_BASES,
   apexFromHost,
@@ -230,7 +231,7 @@ test("(ii) middleware with a stale marker plus a valid session lets /login/conti
       tenantId: "yb",
       signedOut: false,
     }),
-    "/"
+    withCurrentYearFilter("/")
   );
   assert.equal(
     loginGateRedirect({

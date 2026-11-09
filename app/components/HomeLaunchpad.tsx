@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { SUITE_NAME } from "../lib/brand";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLeadIn } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import type { HomeTile } from "../lib/nav/home";
+import { hrefWithSidebarFilters } from "../lib/sidebarRail";
 import { COPY } from "../lib/copy/format";
 import BrandMark from "./BrandMark";
 import Icon, { IconWell } from "./icons/Icon";
@@ -22,10 +24,10 @@ function openAskMike() {
   window.dispatchEvent(new CustomEvent("mcubed:ask-mike", { detail: { question: "" } }));
 }
 
-function TileCard({ tile }: { tile: HomeTile }) {
+function TileCard({ tile, href }: { tile: HomeTile; href: string }) {
   return (
     <Link
-      href={tile.href}
+      href={href}
       className="group flex min-h-[9.5rem] flex-col rounded-2xl border border-m-border bg-m-card p-5 transition-colors hover:border-m-accent/70 hover:bg-m-card/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-m-accent focus-visible:ring-offset-2 focus-visible:ring-offset-m-dark sm:min-h-[10.5rem] sm:p-6"
     >
       <IconWell name={tile.icon} size={24} className="mb-4" />
@@ -45,6 +47,7 @@ export default function HomeLaunchpad({
   tenantName,
   canAskMike,
 }: HomeLaunchpadProps) {
+  const searchParams = useSearchParams();
   const { data } = useSession();
   const { enabled: demoMode } = useDemoMode();
   const brandLeadIn = overlayTenantLeadIn(
@@ -107,7 +110,13 @@ export default function HomeLaunchpad({
       ) : (
         <nav aria-label="Workspaces" className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
           {tiles.map(function (tile) {
-            return <TileCard key={tile.id} tile={tile} />;
+            return (
+              <TileCard
+                key={tile.id}
+                tile={tile}
+                href={hrefWithSidebarFilters(tile.href, searchParams)}
+              />
+            );
           })}
         </nav>
       )}
