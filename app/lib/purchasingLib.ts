@@ -1465,6 +1465,9 @@ export async function loadLateInbound(q) {
     const qtyOpen = dIdent(schema, "qtyOpen");
     const ext = dIdent(schema, "ext");
     const prod = dIdent(schema, "prod");
+    // Detail scope adds its own bind. Later header counts still use filt.params,
+    // which only has the header placeholders.
+    const lineParams = filt.params.slice();
     const lineSql =
       "SELECT TRIM((" +
       dPo +
@@ -1484,11 +1487,11 @@ export async function loadLateInbound(q) {
       latePred +
       ")" +
       filt.sql +
-      tenantAnd("d", q, filt.params) +
+      tenantAnd("d", q, lineParams) +
       (qtyOpen ? " AND " + sqlMoney(qtyOpen) + " > 0" : "") +
       " LIMIT " +
       LATE_ROW_MAX;
-    lineRows = await runSql(lineSql, filt.params);
+    lineRows = await runSql(lineSql, lineParams);
   }
 
   const linesByPo: Record<string, { qtyOpen: number; ext: number; prods: string[] }> = {};
