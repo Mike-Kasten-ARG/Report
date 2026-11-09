@@ -15,6 +15,8 @@ import {
   includeOpenOrderLineInBackorderDrill,
   isBackorderLineMode,
   isBackorderProdLine,
+  isBackorderWithoutPo,
+  isNotOnPoMode,
   isZeroPriceLine,
   parseNetPrice,
   parseQtyBo,
@@ -244,6 +246,33 @@ test("backorder route uses TenantScope, demo overlay, and does not leak catch me
   assert.match(help, /\/api\/ops\/backorders/);
   assert.match(help, /invoiced-rate grain/);
   assert.match(help, /Operations stays as is|stays as it is/);
+});
+
+test("Not On PO is a blank PO# on the same backorder lines", function () {
+  assert.equal(isBackorderWithoutPo(null), true);
+  assert.equal(isBackorderWithoutPo(""), true);
+  assert.equal(isBackorderWithoutPo("   "), true);
+  assert.equal(isBackorderWithoutPo("382319A"), false);
+  assert.equal(isNotOnPoMode("1"), true);
+  assert.equal(isNotOnPoMode("true"), true);
+  assert.equal(isNotOnPoMode(""), false);
+  assert.equal(isNotOnPoMode(null), false);
+  const route = read(ROUTE);
+  assert.match(route, /NULLIF\(TRIM\(d\."PO#"\), ''\) IS NULL THEN 1 ELSE 0 END as not_on_po/);
+  assert.match(route, /not_on_po_lines/);
+  assert.match(route, /notOnPoLines/);
+  assert.match(route, /CASE WHEN not_on_po = 1 THEN bo_dollars ELSE 0 END/);
+  const page = read(PAGE);
+  assert.match(page, /title="Not On PO"/);
+  assert.match(page, /kpis\.notOnPoLines/);
+  assert.match(page, /nopo: "1"/);
+  const href = buildDrilldownHref({ dash: "orders", metric: "lines", status: "Back Order", bo: "1", nopo: "1" });
+  assert.match(href, /bo=1/);
+  assert.match(href, /nopo=1/);
+  const drill = read("app/lib/loadOpenOrderDrilldown.ts");
+  assert.match(drill, /isNotOnPoMode\(searchParams\.get\("nopo"\)\)/);
+  assert.match(drill, /NULLIF\(TRIM\(d\."PO#"\), ''\) IS NULL/);
+  assert.match(drill, /Backorder lines not on PO/);
 });
 
 test("stale writer or salesman selection clears when it is not in the new catalog", function () {

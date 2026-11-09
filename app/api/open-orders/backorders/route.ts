@@ -71,6 +71,7 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(TRIM(h.oper_name), ''), '') as oper_name,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as qty_bo,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."NET.PRICE"), ',', ''), ' ', ''), '')::numeric, 0) as net_price,
+            CASE WHEN NULLIF(TRIM(d."PO#"), '') IS NULL THEN 1 ELSE 0 END as not_on_po,
             CASE
               WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
               WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
@@ -161,6 +162,7 @@ export async function GET(request: Request) {
             oper_name,
             qty_bo,
             net_price,
+            not_on_po,
             qty_bo * net_price as bo_dollars,
             CASE WHEN net_price = 0 THEN 1 ELSE 0 END as zero_price,
             CASE WHEN ord_date IS NULL THEN NULL ELSE GREATEST(0, CURRENT_DATE - ord_date) END as age_days,
@@ -205,7 +207,7 @@ export async function GET(request: Request) {
           ) w
           GROUP BY tenant_tag, writer
         )
-        SELECT kind, tenant_tag, code, name, lines, qty, dollars, orders, avg_age, zero_price_lines
+        SELECT kind, tenant_tag, code, name, lines, qty, dollars, orders, avg_age, zero_price_lines, not_on_po_lines, not_on_po_qty, not_on_po_dollars
         FROM (
           SELECT
             'kpi' as kind,
@@ -217,7 +219,10 @@ export async function GET(request: Request) {
             COALESCE(SUM(bo_dollars), 0) as dollars,
             COUNT(DISTINCT tenant_tag || '|' || COALESCE(order_num, ''))::numeric as orders,
             (SELECT AVG(age_days) FROM order_age) as avg_age,
-            COALESCE(SUM(zero_price), 0) as zero_price_lines
+            COALESCE(SUM(zero_price), 0) as zero_price_lines,
+            COALESCE(SUM(not_on_po), 0) as not_on_po_lines,
+            COALESCE(SUM(CASE WHEN not_on_po = 1 THEN qty_bo ELSE 0 END), 0) as not_on_po_qty,
+            COALESCE(SUM(CASE WHEN not_on_po = 1 THEN bo_dollars ELSE 0 END), 0) as not_on_po_dollars
           FROM filtered
           UNION ALL
           SELECT
@@ -230,7 +235,10 @@ export async function GET(request: Request) {
             COALESCE(SUM(f.bo_dollars), 0),
             COUNT(DISTINCT f.order_num)::numeric,
             MAX(soa.avg_age),
-            COALESCE(SUM(f.zero_price), 0)
+            COALESCE(SUM(f.zero_price), 0),
+            0::numeric,
+            0::numeric,
+            0::numeric
           FROM filtered f
           LEFT JOIN salesman_order_age soa ON soa.tenant_tag = f.tenant_tag AND soa.slsman = f.slsman
           GROUP BY f.tenant_tag, f.slsman
@@ -245,7 +253,10 @@ export async function GET(request: Request) {
             COALESCE(SUM(f.bo_dollars), 0),
             COUNT(DISTINCT f.order_num)::numeric,
             MAX(woa.avg_age),
-            COALESCE(SUM(f.zero_price), 0)
+            COALESCE(SUM(f.zero_price), 0),
+            0::numeric,
+            0::numeric,
+            0::numeric
           FROM filtered f
           LEFT JOIN writer_order_age woa ON woa.tenant_tag = f.tenant_tag AND woa.writer = f.writer
           GROUP BY f.tenant_tag, f.writer
@@ -315,7 +326,17 @@ export async function GET(request: Request) {
     ]);
 
     const names = salesmanNameMap(salesmanNameRows);
-    const kpis = { lines: 0, qty: 0, dollars: 0, orders: 0, avgAge: 0, zeroPriceLines: 0 };
+    const kpis = {
+      lines: 0,
+      qty: 0,
+      dollars: 0,
+      orders: 0,
+      avgAge: 0,
+      zeroPriceLines: 0,
+      notOnPoLines: 0,
+      notOnPoQty: 0,
+      notOnPoDollars: 0,
+    };
     const salesmen: Array<{
       code: string;
       salesman: string;
@@ -353,6 +374,9 @@ export async function GET(request: Request) {
         kpis.orders = num(row.orders);
         kpis.avgAge = num(row.avg_age);
         kpis.zeroPriceLines = num(row.zero_price_lines);
+        kpis.notOnPoLines = num(row.not_on_po_lines);
+        kpis.notOnPoQty = num(row.not_on_po_qty);
+        kpis.notOnPoDollars = num(row.not_on_po_dollars);
         continue;
       }
       const item = {
