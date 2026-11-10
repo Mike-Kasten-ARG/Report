@@ -36,7 +36,7 @@ export const arFormShellClass = "card-shell mb-8 p-4 sm:p-5";
 export const arBtnClass = "ui-btn disabled:cursor-not-allowed disabled:opacity-50";
 export const arBtnPrimaryClass = "ui-btn-primary disabled:cursor-not-allowed disabled:opacity-50";
 export const arRowBtnClass =
-  "ui-btn shrink-0 px-2 py-1 text-xs min-h-8 disabled:cursor-not-allowed disabled:opacity-50";
+  "ui-btn shrink-0 px-1.5 py-1 text-xs min-h-8 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Compact action/form error. Keeps tables intact (no full-page error shell). */
 export function ArInlineError({ message }: { message: string }) {
@@ -65,6 +65,15 @@ export function ArStatusBadge({ status }: { status: InvoiceStatus | string }) {
   return <span className="text-xs text-m-text-muted">{status}</span>;
 }
 
+export function ArTruncate({ text, className }: { text: string; className?: string }) {
+  if (!text) return <span className="text-m-text-muted">—</span>;
+  return (
+    <span className={"block min-w-0 truncate" + (className ? " " + className : "")} title={text}>
+      {text}
+    </span>
+  );
+}
+
 export function ArEmailStatusLabel({
   status,
   sentAt,
@@ -86,7 +95,11 @@ export function ArEmailStatusLabel({
   return (
     <span className="text-m-text">
       {label}
-      {toEmail ? <span className="block text-xs text-m-text-muted">{toEmail}</span> : null}
+      {toEmail ? (
+        <span className="block truncate text-xs text-m-text-muted" title={toEmail}>
+          {toEmail}
+        </span>
+      ) : null}
       {sentAt && status === "sent" ? (
         <span className="block text-xs text-m-text-muted">{formatEtDateTime(sentAt)}</span>
       ) : null}
@@ -117,25 +130,36 @@ export function ArMoney({ cents }: { cents: number }) {
   );
 }
 
+export type ArTableColumn = string | { label: string; className?: string };
+
 export function ArTable({
   columns,
   children,
   minWidth = "40rem",
+  fit,
 }: {
-  columns: string[];
+  columns: ArTableColumn[];
   children: ReactNode;
   minWidth?: string;
+  /** Fill the admin content column (~1100px at 1440) with no sideways scroll. */
+  fit?: boolean;
 }) {
+  const pad = fit ? "px-2.5 py-2" : "px-4 py-3";
   return (
     <section className="card-shell overflow-hidden">
-      <div className="table-scroll overflow-x-auto">
-        <table className="w-full text-sm" style={{ minWidth: minWidth }}>
+      <div className={fit ? "overflow-hidden" : "table-scroll overflow-x-auto"}>
+        <table
+          className={fit ? "w-full table-fixed text-sm" : "w-full text-sm"}
+          style={fit ? undefined : { minWidth: minWidth }}
+        >
           <thead>
             <tr className="border-b border-m-border text-left text-xs uppercase tracking-wide text-m-text-muted">
-              {columns.map(function (col) {
+              {columns.map(function (col, i) {
+                const label = typeof col === "string" ? col : col.label;
+                const extra = typeof col === "string" ? "" : col.className ? " " + col.className : "";
                 return (
-                  <th key={col} className="px-4 py-3 font-medium">
-                    {col}
+                  <th key={label ? label : "col-" + i} className={pad + " font-medium" + extra}>
+                    {label}
                   </th>
                 );
               })}
@@ -155,16 +179,21 @@ export function ArRow({ children }: { children: ReactNode }) {
 export function ArCell({
   children,
   nowrap,
+  compact,
   className,
 }: {
   children: ReactNode;
   nowrap?: boolean;
+  compact?: boolean;
   className?: string;
 }) {
   return (
     <td
       className={
-        "px-4 py-3 text-m-text" + (nowrap ? " whitespace-nowrap" : "") + (className ? " " + className : "")
+        (compact ? "px-2.5 py-2" : "px-4 py-3") +
+        " text-m-text" +
+        (nowrap ? " whitespace-nowrap" : "") +
+        (className ? " " + className : "")
       }
     >
       {children}

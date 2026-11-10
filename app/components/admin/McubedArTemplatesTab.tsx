@@ -12,6 +12,7 @@ import {
   ArRow,
   ArSendGateBadge,
   ArTable,
+  ArTruncate,
   arBtnClass,
   arBtnPrimaryClass,
   arFormShellClass,
@@ -438,29 +439,46 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
         <AskMikeAdminEmptyState title="No templates" body="Add a cycle, amount, recipient, and start date. Next run is computed, not stored." />
       ) : (
         <ArTable
-          columns={["Customer", "Cycle", "Amount", "Recipient", "Start", "Next run", "Last invoice", "Send gate", ""]}
-          minWidth="72rem"
+          fit
+          columns={[
+            { label: "Customer" },
+            { label: "Cycle", className: "w-[4.5rem]" },
+            { label: "Amount", className: "w-[5.5rem]" },
+            { label: "Recipient" },
+            { label: "Next run", className: "w-[7.25rem]" },
+            { label: "Last", className: "w-[6.5rem]" },
+            { label: "Send", className: "w-[5.75rem]" },
+            { label: "", className: "w-[8.5rem]" },
+          ]}
         >
           {rows.map(function (row) {
             const busy = !!pending;
             return (
               <ArRow key={row.id}>
-                <ArCell>
-                  <span className="font-medium text-m-text">{row.customerName}</span>
+                <ArCell compact className="min-w-0">
+                  <ArTruncate text={row.customerName} className="font-medium text-m-text" />
                   <span className="mt-0.5 block text-xs text-m-text-muted">{row.active ? "Active" : "Paused"}</span>
                 </ArCell>
-                <ArCell className="capitalize">{row.cycle}</ArCell>
-                <ArCell>
+                <ArCell compact className="capitalize">
+                  {row.cycle}
+                </ArCell>
+                <ArCell compact>
                   <ArMoney cents={row.amountCents} />
                 </ArCell>
-                <ArCell>{row.recipientEmail}</ArCell>
-                <ArCell nowrap>{formatEtDate(row.startDate)}</ArCell>
-                <ArCell nowrap>{row.nextRunDate ? formatEtDate(row.nextRunDate) : "—"}</ArCell>
-                <ArCell>
+                <ArCell compact className="min-w-0">
+                  <ArTruncate text={row.recipientEmail} />
+                </ArCell>
+                <ArCell compact>
+                  <span className="whitespace-nowrap">{row.nextRunDate ? formatEtDate(row.nextRunDate) : "—"}</span>
+                  <span className="mt-0.5 block text-[11px] text-m-text-muted">
+                    Starts {formatEtDate(row.startDate)}
+                  </span>
+                </ArCell>
+                <ArCell compact>
                   {row.lastInvoice ? (
                     <span>
-                      {row.lastInvoice.displayNumber}
-                      <span className="mt-0.5 block text-xs text-m-text-muted">
+                      <span className="whitespace-nowrap">{row.lastInvoice.displayNumber}</span>
+                      <span className="mt-0.5 block text-[11px] text-m-text-muted">
                         {formatEtDate(row.lastInvoice.invoiceDate)}
                       </span>
                     </span>
@@ -468,15 +486,15 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                     "—"
                   )}
                 </ArCell>
-                <ArCell nowrap>
+                <ArCell compact>
                   <ArSendGateBadge gate={row.sendGate} />
                   {row.autoSend ? (
-                    <span className="mt-1 block text-xs text-m-text-muted">Auto-send on</span>
+                    <span className="mt-1 block text-[11px] text-m-text-muted">Auto-send on</span>
                   ) : (
-                    <span className="mt-1 block text-xs text-m-text-muted">Auto-send off</span>
+                    <span className="mt-1 block text-[11px] text-m-text-muted">Auto-send off</span>
                   )}
                 </ArCell>
-                <ArCell>
+                <ArCell compact nowrap>
                   <div className="flex flex-col items-start gap-1">
                     <div className="flex flex-nowrap items-center gap-1">
                       <button

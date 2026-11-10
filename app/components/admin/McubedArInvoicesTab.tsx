@@ -13,6 +13,7 @@ import {
   ArRow,
   ArStatusBadge,
   ArTable,
+  ArTruncate,
   arBtnClass,
   arBtnPrimaryClass,
   arFormShellClass,
@@ -382,41 +383,59 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
       ) : null}
       {!loading && rows.length ? (
         <ArTable
-          columns={["Number", "Customer", "Amount", "Invoice date", "Period", "Paid", "Status", "Email", ""]}
-          minWidth="84rem"
+          fit
+          columns={[
+            { label: "Number", className: "w-[7.75rem]" },
+            { label: "Customer" },
+            { label: "Amount", className: "w-[5.5rem]" },
+            { label: "Date", className: "w-[7.25rem]" },
+            { label: "Status", className: "w-[4.5rem]" },
+            { label: "Email", className: "w-[5.5rem]" },
+            { label: "", className: "w-[18rem]" },
+          ]}
         >
           {rows.map(function (row) {
             const period =
               row.periodStart && row.periodEnd
                 ? formatEtDate(row.periodStart) + " – " + formatEtDate(row.periodEnd)
-                : "—";
+                : "";
             const busy = !!pending;
             return (
               <ArRow key={row.id}>
-                <ArCell>
+                <ArCell compact>
                   <span className="whitespace-nowrap font-medium text-m-text">{row.displayNumber || "—"}</span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
                 </ArCell>
-                <ArCell nowrap>{row.customerName}</ArCell>
-                <ArCell>
+                <ArCell compact className="min-w-0">
+                  <ArTruncate text={row.customerName} className="font-medium text-m-text" />
+                </ArCell>
+                <ArCell compact>
                   <ArMoney cents={row.amountCents} />
                 </ArCell>
-                <ArCell nowrap>{formatEtDate(row.invoiceDate)}</ArCell>
-                <ArCell nowrap>{period}</ArCell>
-                <ArCell nowrap>{row.paidDate ? formatEtDate(row.paidDate) : "—"}</ArCell>
-                <ArCell>
-                  <ArStatusBadge status={row.status} />
+                <ArCell compact>
+                  <span className="whitespace-nowrap">{formatEtDate(row.invoiceDate)}</span>
+                  {period ? (
+                    <span className="mt-0.5 block text-[11px] leading-snug text-m-text-muted" title={period}>
+                      {period}
+                    </span>
+                  ) : null}
                 </ArCell>
-                <ArCell>
+                <ArCell compact>
+                  <ArStatusBadge status={row.status} />
+                  {row.paidDate ? (
+                    <span className="mt-0.5 block text-[11px] text-m-text-muted">{formatEtDate(row.paidDate)}</span>
+                  ) : null}
+                </ArCell>
+                <ArCell compact className="min-w-0">
                   <ArEmailStatusLabel
                     status={row.email ? row.email.status : null}
                     sentAt={row.email ? row.email.sentAt : null}
                     toEmail={row.email ? row.email.toEmail : null}
                   />
                 </ArCell>
-                <ArCell nowrap>
+                <ArCell compact nowrap>
                   <div className="flex flex-col items-start gap-1">
                     <div className="flex flex-nowrap items-center gap-1">
                       {row.status === "open" ? (
