@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { tenantUiLabel, uniqueTenantsById } from "../lib/auth/tenantFilter";
+import { tenantSwitcherSelectPromptVisible, tenantUiLabel, uniqueTenantsById } from "../lib/auth/tenantFilter";
 import { switchSessionTenant } from "../lib/auth/tenantSelection";
 import { DEMO_COMPANY_NAME, overlaySisterCompany } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -90,6 +90,11 @@ export default function TenantSwitcher({
       className={className || "ui-input"}
       title="Switch tenant"
     >
+      {tenantSwitcherSelectPromptVisible(selected) ? (
+        <option value="" disabled>
+          Select a tenant
+        </option>
+      ) : null}
       {showAll ? <option value={ALL_TENANTS_SELECTION}>{ALL_TENANTS_LABEL}</option> : null}
       {uniqueTenantsById(tenants).map(function (t) {
         const label = demoMode

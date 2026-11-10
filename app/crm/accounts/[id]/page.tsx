@@ -13,8 +13,8 @@ import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
 import { getCrmAccount } from "../../../lib/crm/accounts";
-import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import {
   CRM_ACCOUNTS_HREF,
   crmAccount360Href,
@@ -58,10 +58,10 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
   const nteCustomerId = decodeURIComponent(String(params.id || "")).trim();
   if (!nteCustomerId) notFound();
 
-  if (await crmPageCombinedDenied()) {
+  if (await crmPageDenied()) {
     return (
       <CrmAccountsFrame>
-        <CrmPickOneCompany title="Account" />
+        <CrmPageAccessNotice title="Account" />
       </CrmAccountsFrame>
     );
   }

@@ -5,8 +5,8 @@ import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { canViewCrmCoaching } from "../../lib/crm/coachingModel";
 import { loadCrmCoachingSafe } from "../../lib/crm/coachingLoad";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { demoPayload } from "../../lib/demo/session";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import { CRM_OPPORTUNITIES_DASH_HREF } from "../../lib/crm/opportunityRoutes";
@@ -20,8 +20,8 @@ export const metadata: Metadata = {
 };
 
 export default async function CrmCoachingPage() {
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Coaching" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Coaching" />;
   }
   const ctx = await resolveCrmPageContext();
   const allowed = canViewCrmCoaching(ctx.scope);

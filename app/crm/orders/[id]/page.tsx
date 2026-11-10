@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import { getBookedSalesOrder } from "../../../lib/crm/quoteTruth";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
@@ -32,10 +32,10 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
   const orderNum = decodeURIComponent(String(params.id || "")).trim();
   if (!orderNum) notFound();
 
-  if (await crmPageCombinedDenied()) {
+  if (await crmPageDenied()) {
     return (
       <CrmOpportunitiesFrame>
-        <CrmPickOneCompany title="Sales order" />
+        <CrmPageAccessNotice title="Sales order" />
       </CrmOpportunitiesFrame>
     );
   }

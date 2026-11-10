@@ -49,6 +49,10 @@ test("Master tenant switch rewrites URL tenant keys and builder label follows sc
   assert.match(switcher, /applyTenantToSearchParams\(params, switched\.urlTenant\)/);
   assert.match(helper, /urlTenant: opts\.isMaster \|\| isAll \? "" : tenantId/);
   assert.match(switcher, /isMaster\s*\n\s*\? currentTenantId/);
+  assert.match(switcher, /tenantSwitcherSelectPromptVisible\(selected\)/);
+  assert.match(switcher, /<option value="" disabled>/);
+  assert.match(switcher, /Select a tenant/);
+  assert.doesNotMatch(switcher, /tenantSwitcherSelectPromptVisible\(selected \|\| showAll\)/);
   assert.match(picker, /useSelectedTenantId/);
   assert.match(picker, /dataReady/);
   assert.match(picker, /Saved for \{customerLabel\}/);
