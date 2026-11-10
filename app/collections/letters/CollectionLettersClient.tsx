@@ -22,6 +22,11 @@ import {
   type LetterType,
 } from "../../lib/collections/letterClient";
 import {
+  filterLetterCustomers,
+  letterSearchCards,
+  letterSearchEmptyCopy,
+} from "../../lib/collections/letterSearchScope";
+import {
   WORKLIST_PRIORITY_FORMULA,
   formatPriorityScore,
   priorityFormulaLabel,
@@ -181,16 +186,21 @@ export default function CollectionLettersClient({
 
   const filtered = useMemo(
     function () {
-      const q = query.trim().toLowerCase();
-      if (!q) return ranked;
-      return ranked.filter(function (customer) {
-        return (
-          customer.name.toLowerCase().indexOf(q) >= 0 ||
-          customer.id.toLowerCase().indexOf(q) >= 0
-        );
-      });
+      return filterLetterCustomers(ranked, query);
     },
     [ranked, query]
+  );
+
+  const cards = useMemo(
+    function () {
+      return letterSearchCards({
+        query: query,
+        filtered: filtered,
+        bookInvoiceCount: invoiceCount,
+        bookBalance: balance,
+      });
+    },
+    [query, filtered, invoiceCount, balance]
   );
 
   const selectedIds = useMemo(
@@ -407,15 +417,15 @@ export default function CollectionLettersClient({
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customers</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(filtered.length)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(cards.customerCount)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Invoices</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(invoiceCount)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(cards.invoiceCount)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Open balance</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactMoney(balance)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactMoney(cards.balance)}</p>
         </div>
       </div>
 
@@ -529,8 +539,10 @@ export default function CollectionLettersClient({
       ) : null}
       {!loading && !loadError && !filtered.length ? (
         <UiEmpty>
-          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Create a follow-up task with a customer #
-          and date — aging buckets are not required.
+          {letterSearchEmptyCopy({
+            query: query,
+            bucketLabel: collectionsBucketLabel(bucket),
+          })}
         </UiEmpty>
       ) : null}
 
