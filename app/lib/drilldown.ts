@@ -114,7 +114,7 @@ export const DRILLDOWN_METRICS = {
   apPaid: "Invoice Payments Made",
   apPaidAmt: "Paid $",
   apDisc: "Discount $",
-  apDso: "DSO",
+  apDso: "Average days to pay",
   invTotalValue: "Total Value",
   invProducts: "Products",
   invOnHand: "Total On Hand",

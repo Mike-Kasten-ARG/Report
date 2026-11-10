@@ -2,7 +2,8 @@
 
 Shared with the P0 loading / format / predict polish PR. Import tokens from
 `app/lib/theme/hierarchy.ts` and chrome shells from `app/components/chrome`.
-Do not fork names.
+Do not fork names. The live gallery is master-only `/admin/design` — not
+customer Workspace Themes.
 
 ## Hierarchy CSS variables
 

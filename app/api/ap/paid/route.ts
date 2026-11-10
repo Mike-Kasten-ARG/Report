@@ -4,6 +4,7 @@ import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
+import { paidOnTimeTimeline } from "../../../lib/apPaidPresent";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -395,13 +396,7 @@ export async function GET(request: Request) {
       if (String(row.pay_status || "") === "On Time") monthMap[month].onTime += n;
       else monthMap[month].late += n;
     }
-    const timeline = Object.keys(monthMap)
-      .sort()
-      .map((month) => ({
-        month: month,
-        late: monthMap[month].total ? (monthMap[month].late / monthMap[month].total) * 100 : 0,
-        onTime: monthMap[month].total ? (monthMap[month].onTime / monthMap[month].total) * 100 : 0,
-      }));
+    const timeline = paidOnTimeTimeline(monthMap);
 
     const statusOptions = [];
     for (let i = 0; i < statusRows.length; i++) {

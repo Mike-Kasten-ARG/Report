@@ -21,7 +21,7 @@ export const AR_AP_DASH_ARTICLE: HelpArticle = {
             "AR Paid Invoices — Invoices Paid, $ Paid, AR % Paid on Time, Discounts Applied, DPO.",
             "AR MoM — frozen AR KPI snapshots. Own Month selector. Prior months never recalculate.",
             "AP Open Invoices — same overdue trio for payables. Filters: Vendor, Days open, Due date bucket.",
-            "AP Payments — Invoice Payments Made, Paid $, Discount $, DSO. Payment status: On Time / Late.",
+            "AP Payments — Invoice Payments Made, Paid $, Discount $, Average days to pay. Payment status: On Time / Late.",
             "AP MoM — same frozen-snapshot pattern for AP.",
           ],
         },
