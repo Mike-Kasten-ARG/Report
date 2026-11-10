@@ -1,0 +1,73 @@
+/**
+ * Client-safe public error copy. Do not import next/server or route helpers here.
+ * Dashboard boxes show this for every non-Pick-one error, including JSON parse failures.
+ */
+
+import {
+  EMPTY_TENANT_SCOPE,
+  FORBIDDEN_TENANT,
+  INVALID_SALESMAN,
+  isPickOneTenantError,
+  SALESMAN_NOT_IN_SCOPE,
+  TENANT_NOT_IN_MEMBERSHIPS,
+} from "../tenantScopeConstants";
+
+/** Machine-readable 500 code. Travels with INTERNAL_ERROR_MESSAGE. */
+export const INTERNAL_ERROR_CODE = "INTERNAL";
+/** API 500 body. Logged detail stays server-side. */
+export const INTERNAL_ERROR_MESSAGE = "Something went wrong";
+/** Visible copy in shared error boxes. Never interpolate the raw fetch/parse string. */
+export const PUBLIC_UI_ERROR_MESSAGE = "Something went wrong. Please try again.";
+
+const CURATED_ADMIN_COPY = [
+  "Username is required.",
+  "Password is required.",
+  "Select at least one tenant, or mark the user Master.",
+  "User id is required",
+  "That login is not in public.users.",
+  "That login is not on this tenant.",
+  "This tenant is missing or could not be loaded.",
+  "This account does not have Master access. Ask Mike Admin is limited to Master users.",
+  "Couldn't save: invalid email",
+  EMPTY_TENANT_SCOPE,
+  FORBIDDEN_TENANT,
+  TENANT_NOT_IN_MEMBERSHIPS,
+  SALESMAN_NOT_IN_SCOPE,
+  INVALID_SALESMAN,
+  "Forbidden",
+  "Financial statements aren't available for your role.",
+  "Unauthorized",
+  "Select a tenant",
+  "Session user unavailable",
+];
+
+export function publicErrorText(error: unknown): string {
+  if (error == null) return "";
+  if (typeof error === "string") return error;
+  if (typeof error === "object") {
+    const rec = error as { error?: unknown; message?: unknown };
+    if (rec.error != null && String(rec.error)) return String(rec.error);
+    if (rec.message != null && String(rec.message)) return String(rec.message);
+  }
+  return String(error);
+}
+
+/** Non-Pick-one dashboard/CRM boxes always use this. */
+export function publicUiErrorText(error: unknown): string {
+  if (isPickOneTenantError(error)) return publicErrorText(error);
+  return PUBLIC_UI_ERROR_MESSAGE;
+}
+
+/**
+ * Admin box: Pick-one is a notice; TenantAuthError / curated form 400s stay;
+ * everything else (500s, SQL, JSON parse) is generic.
+ */
+export function adminUiErrorText(error: unknown): string {
+  if (isPickOneTenantError(error)) return publicErrorText(error);
+  const text = publicErrorText(error);
+  if (text.indexOf("Couldn't save:") === 0) return text;
+  for (let i = 0; i < CURATED_ADMIN_COPY.length; i++) {
+    if (text === CURATED_ADMIN_COPY[i]) return text;
+  }
+  return PUBLIC_UI_ERROR_MESSAGE;
+}
