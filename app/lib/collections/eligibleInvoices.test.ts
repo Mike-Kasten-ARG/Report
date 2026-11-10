@@ -12,6 +12,7 @@ import {
   sliceEligibleInvoicesForDisplay,
   tasksFromEligibleInvoices,
 } from "./eligibleInvoices";
+import { COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL } from "./loadEligibleInvoices";
 
 function invoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: number | null }): CollectionsAgingInvoice {
   return normalizeAgingInvoice({
@@ -138,4 +139,38 @@ test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and
   assert.equal(/LIMIT \$\{limit\}/.test(aging), false);
   assert.equal(loader.indexOf("WHERE x.balance > 0") >= 0, true);
   assert.equal(loader.indexOf("ALTER") < 0, true);
+});
+
+test("eligible book uses the shared h.cust_nm display name, not shipto-first", function () {
+  const loader = readFileSync(join(process.cwd(), "app/lib/collections/loadEligibleInvoices.ts"), "utf8");
+  const context = readFileSync(join(process.cwd(), "app/lib/collections/contextCustomers.ts"), "utf8");
+  const letters = readFileSync(join(process.cwd(), "app/lib/collections/loadLetterInvoices.ts"), "utf8");
+  assert.equal(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL.indexOf("h.cust_nm") >= 0, true);
+  assert.equal(loader.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(context.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(letters.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(
+    loader.indexOf("COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name") < 0,
+    true
+  );
+  assert.equal(loader.indexOf("LEFT JOIN public.nte_invoice_h h") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(/JOIN\s+public\.nte_customer/i.test(loader), false);
+});
+
+test("Letters name search for M.R. Electric matches the eligible customer name", function () {
+  const invoices = [
+    invoice({ invoiceNum: "INV-189", customerKey: "0000189", customerName: "M.R. ELECTRIC", daysPastDueRaw: 40, balance: 125 }),
+    invoice({ invoiceNum: "INV-1", customerKey: "00000001", customerName: "00000001", daysPastDueRaw: 40, balance: 50 }),
+  ];
+  const letters = letterCustomersFromEligible(invoices, null);
+  const q = "m.r. electric";
+  const hits = letters.customers.filter(function (row) {
+    return row.name.toLowerCase().indexOf(q) >= 0 || row.id.toLowerCase().indexOf(q) >= 0;
+  });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].id, "0000189");
+  assert.equal(hits[0].name, "M.R. ELECTRIC");
 });

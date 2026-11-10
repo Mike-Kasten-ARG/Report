@@ -12,6 +12,13 @@ import {
 import { resolveNteTags, tenantLabelByTag, type ScopeTagOpts } from "../tenantScopeQuery";
 import type { TenantScope } from "../tenant-scope";
 
+/**
+ * Same display-name COALESCE as contextCustomers.ts and loadLetterInvoices.ts.
+ * Prefer h.cust_nm; never treat ar.shipto as the primary name.
+ */
+export const COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL =
+  "COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown')";
+
 /** @deprecated Import loadEligibleInvoicePopulation from eligibleInvoices.ts */
 export type LoadEligibleOpenArResult = EligibleInvoiceLoadResult;
 
@@ -33,7 +40,11 @@ function emptyPopulation(error?: string): LoadEligibleOpenArResult {
 /**
  * One SQL population for Aging Dashboard, Letters, and Task List.
  * No LIMIT — totals and the returned set are the full eligible book.
- * invoice_h is not joined: eligibility is open AR balance > 0 only.
+ * Eligibility is open AR balance > 0 only. nte_invoice_h is LEFT JOINed
+ * solely for the shared customer display name (h.cust_nm first).
+ * nte_customer.tenant_id is a tenants UUID; AR tenant_id is the company tag
+ * (e.g. yb) — never join the tag to the UUID. Tenant scope stays fail-closed:
+ * TRIM(tenant_id::text) = ANY(tags::text[]).
  */
 export async function loadEligibleOpenArInvoices(opts: {
   companyTag?: string;
@@ -65,7 +76,7 @@ export async function loadEligibleOpenArInvoices(opts: {
           NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
           COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
           TRIM(ar.tenant_id::text) as tenant_tag,
-          COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name,
+          COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name,
           COALESCE(NULLIF(TRIM(ar.branch), ''), 'Unknown') as branch,
           COALESCE(NULLIF(TRIM(ar.slsmn), ''), 'Unknown') as salesman,
           COALESCE(NULLIF(TRIM(ar.terms), ''), 'Unknown') as terms,
@@ -91,6 +102,10 @@ export async function loadEligibleOpenArInvoices(opts: {
             ELSE NULL
           END as due_date
         FROM public.nte_accounting_open_ar ar
+        LEFT JOIN public.nte_invoice_h h
+          ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
           AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ) x
