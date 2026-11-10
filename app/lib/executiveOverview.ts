@@ -25,7 +25,7 @@ import {
   salesLetterGrade,
   salesScoreFromTotals,
 } from "./salesScorecard";
-import { executiveWindows, trailingScoreWindows } from "./years";
+import { briefPctChange, executiveWindows, trailingScoreWindows } from "./years";
 import { markPartialBriefSections } from "./briefReadiness";
 import { briefDashHrefs, loadBriefPriorSalesWindows, loadBriefSalesScoreTotals, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 import {
@@ -290,6 +290,7 @@ async function loadCoreLedger(opts: {
       SELECT
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as yesterday,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.thisWeekStart}::date AND h.inv_date::date < (${w.thisWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as this_week,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekToDateStart}::date AND h.inv_date::date < (${w.lastWeekToDateEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as last_week_to_date,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekStart}::date AND h.inv_date::date < (${w.lastWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as last_week,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as mtd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lmtdStart}::date AND h.inv_date::date < (${w.lmtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric ELSE 0 END), 0) as lmtd,
@@ -720,6 +721,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const sales = (core && core.sales) || {};
   const yesterday = num(sales.yesterday);
   const thisWeek = num(sales.this_week);
+  const lastWeekToDate = num(sales.last_week_to_date);
   const lastWeek = num(sales.last_week);
   const mtd = num(sales.mtd);
   const lmtd = priorSales ? priorSales.lmtd : sales.lmtd;
@@ -737,7 +739,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const inventoryValue = core && core.inv ? ledgerAmount(core.inv.inv_value) : null;
   const workingCapital = ledgerWorkingCapital(ar, inventoryValue, ap);
   const financialsIncomplete = ar == null || ap == null || inventoryValue == null;
-  const thisWeekVsLastWeekPct = pctChange(thisWeek, lastWeek);
+  const thisWeekVsLastWeekPct = briefPctChange(thisWeek, lastWeekToDate);
   const mtdVsLmtdPct = lmtd == null ? null : pctChange(mtd, num(lmtd));
   const ytdVsLytdPct = lytd == null ? null : pctChange(ytd, num(lytd));
   const mix =
@@ -862,6 +864,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,
+    lastWeekToDate: lastWeekToDate,
     thisWeekVsLastWeekPct: thisWeekVsLastWeekPct,
     mtd: mtd,
     lmtd: lmtd,

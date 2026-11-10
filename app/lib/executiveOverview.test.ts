@@ -49,8 +49,11 @@ test("read indexes cover nte_invoice_h tenant + inv_date without SELECT *", func
 test("full ledger query also sums this week and last week on billed invoices", function () {
   const src = readFileSync(fileURLToPath(new URL("./executiveOverview.ts", import.meta.url)), "utf8");
   assert.equal(src.indexOf("as this_week") >= 0, true);
+  assert.equal(src.indexOf("as last_week_to_date") >= 0, true);
   assert.equal(src.indexOf("as last_week") >= 0, true);
   assert.equal(src.indexOf("thisWeekVsLastWeekPct") >= 0, true);
+  assert.equal(src.indexOf("briefPctChange(thisWeek, lastWeekToDate)") >= 0, true);
+  assert.equal(src.indexOf("briefPctChange(thisWeek, lastWeek)") < 0, true);
   assert.equal(src.indexOf("canScoreYtd") >= 0, true);
   assert.equal(src.indexOf("needCore") >= 0, true);
 });

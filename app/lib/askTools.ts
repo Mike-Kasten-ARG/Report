@@ -573,7 +573,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
     description:
-      "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
+      "Company health snapshot: this week vs last week to date (LWTD, matched elapsed days) / last full week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
