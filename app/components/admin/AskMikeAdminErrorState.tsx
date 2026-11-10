@@ -16,8 +16,8 @@ export default function AskMikeAdminErrorState({
       <div className="ui-error" role="alert">
         <p className="font-medium text-alert-critical">{title}</p>
         <p className="mt-1 text-sm text-commentary">{error}</p>
+        {action ? <div className="mt-3">{action}</div> : null}
       </div>
-      {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }
