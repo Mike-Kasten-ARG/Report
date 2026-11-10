@@ -14,10 +14,10 @@ export function pastDuePredicateSql(dueExpr) {
   return "(" + dueExpr + ") < CURRENT_DATE";
 }
 
-/** No parsed promise date, and the PO date is older than the age window. */
+/** No parsed promise date, and the PO date is agedDays or older (14+ days uses <= CURRENT_DATE - 14). */
 export function agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays) {
   const aged = Number(agedDays) || AGED_OPEN_DAYS;
-  const agedSql = poDateExpr ? poDateExpr + " < (CURRENT_DATE - " + aged + ")" : "FALSE";
+  const agedSql = poDateExpr ? poDateExpr + " <= (CURRENT_DATE - " + aged + ")" : "FALSE";
   if (!dueExpr) return agedSql;
   if (!poDateExpr) return "FALSE";
   return "((" + dueExpr + ") IS NULL AND " + agedSql + ")";
@@ -89,7 +89,7 @@ export function classifyLateOpenRow(row, asOf, agedDays) {
   if (due) return due < today ? "past_promise" : null;
   if (!poDate) return null;
   const cutoff = addIsoDays(today, -aged);
-  return cutoff && poDate < cutoff ? "aged_no_due" : null;
+  return cutoff && poDate <= cutoff ? "aged_no_due" : null;
 }
 
 export function summarizeLateOpenSplit(rows, asOf, agedDays) {

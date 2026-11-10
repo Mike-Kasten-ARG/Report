@@ -35,5 +35,5 @@ test("age fallback still requires a missing due date", function () {
   assert.equal(aged.indexOf("IS NULL") >= 0, true);
   assert.equal(either.indexOf(past) >= 0, true);
   assert.equal(either.indexOf(aged) >= 0, true);
-  assert.equal(lateOpenPredicateSql(null, "po_date", 14), "po_date < (CURRENT_DATE - 14)");
+  assert.equal(lateOpenPredicateSql(null, "po_date", 14), "po_date <= (CURRENT_DATE - 14)");
 });

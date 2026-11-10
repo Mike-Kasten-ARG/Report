@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { lateInboundMetric } from "./executiveExceptions";
 import {
   AGED_OPEN_DAYS,
+  agedMissingDuePredicateSql,
   classifyLateOpenRow,
+  lateOpenPredicateSql,
   lateOpenSplitSelectSql,
   summarizeLateOpenSplit,
 } from "./purchasingQuery";
@@ -15,7 +17,10 @@ function read(rel: string) {
 }
 
 const AS_OF = "2026-11-10";
-const CUTOFF = "2026-10-27";
+/** CURRENT_DATE - 14 on 2026-11-10. Exactly 14 days old. */
+const DAY_14 = "2026-10-27";
+/** 13 days old — still inside the window, not 14+. */
+const DAY_13 = "2026-10-28";
 
 const MIXED_FIXTURE = [
   { poNum: "P-PAST", dueDate: "2026-10-01", poDate: "2026-09-01", openValue: 25000 },
@@ -24,7 +29,7 @@ const MIXED_FIXTURE = [
   { poNum: "P-AGED-EDGE", dueDate: null, poDate: "2026-10-26", openValue: 1780000 },
   { poNum: "P-DUE-TODAY", dueDate: "2026-11-10", poDate: "2026-09-01", openValue: 5000 },
   { poNum: "P-FUTURE", dueDate: "2026-12-01", poDate: "2026-09-01", openValue: 9000 },
-  { poNum: "P-RECENT-NODATE", dueDate: null, poDate: CUTOFF, openValue: 8000 },
+  { poNum: "P-RECENT-NODATE", dueDate: null, poDate: DAY_13, openValue: 8000 },
   { poNum: "P-ZERO", dueDate: "2026-10-01", poDate: "2026-09-01", openValue: 0 },
 ];
 
@@ -39,8 +44,20 @@ test("fixture splits past-promise POs from aged 14+ days with no promise date", 
   assert.equal(split.pastPromisePos, 2);
   assert.equal(split.agedNoDuePos, 2);
   assert.equal(split.overdueOpenPos, 4);
+  assert.equal(split.overdueOpenPos, split.pastPromisePos + split.agedNoDuePos);
   assert.equal(split.pastPromiseValue, 26000);
   assert.equal(split.agedNoDueValue, 3780000);
+});
+
+test("a PO aged exactly 14 days is in the no-promise bucket; 13 days is not", function () {
+  const at14 = { poNum: "P-14", dueDate: null, poDate: DAY_14, openValue: 100 };
+  const at13 = { poNum: "P-13", dueDate: null, poDate: DAY_13, openValue: 50 };
+  assert.equal(classifyLateOpenRow(at14, AS_OF, AGED_OPEN_DAYS), "aged_no_due");
+  assert.equal(classifyLateOpenRow(at13, AS_OF, AGED_OPEN_DAYS), null);
+  const split = summarizeLateOpenSplit([at14, at13, MIXED_FIXTURE[0]], AS_OF, AGED_OPEN_DAYS);
+  assert.equal(split.pastPromisePos, 1);
+  assert.equal(split.agedNoDuePos, 1);
+  assert.equal(split.overdueOpenPos, 2);
 });
 
 test("issue 518 population is aged-no-date dollars, not a past-promise miss", function () {
@@ -58,12 +75,13 @@ test("issue 518 population is aged-no-date dollars, not a past-promise miss", fu
 });
 
 test("Overview, Late Inbound, and Morning Brief share the late split query", function () {
+  const aged = agedMissingDuePredicateSql("COALESCE(req, est)", "po_date", 14);
+  const outer = lateOpenPredicateSql("COALESCE(req, est)", "po_date", 14);
   const sql = lateOpenSplitSelectSql("COALESCE(req, est)", "po_date", 14, "open_amt");
+  assert.equal(aged, "((COALESCE(req, est)) IS NULL AND po_date <= (CURRENT_DATE - 14))");
+  assert.equal(outer.indexOf(aged) >= 0, true);
+  assert.equal(sql.indexOf("COUNT(*) FILTER (WHERE " + aged + ")") >= 0, true);
   assert.equal(sql.indexOf("COUNT(*) FILTER (WHERE (COALESCE(req, est)) < CURRENT_DATE)") >= 0, true);
-  assert.equal(
-    sql.indexOf("COUNT(*) FILTER (WHERE ((COALESCE(req, est)) IS NULL AND po_date < (CURRENT_DATE - 14)))") >= 0,
-    true
-  );
   assert.equal(sql.indexOf("SUM(open_amt) FILTER (WHERE (COALESCE(req, est)) < CURRENT_DATE)") >= 0, true);
 
   const lib = read("app/lib/purchasingLib.ts");
@@ -101,4 +119,7 @@ test("Purchasing Overview shows the two late counts instead of one Overdue KPI",
   assert.equal(page.indexOf("xl:grid-cols-7"), -1);
   assert.equal(page.indexOf("fitValue") >= 0, true);
   assert.equal(page.indexOf('metric: "poLateInbound"') >= 0, true);
+  assert.equal(page.indexOf("late=past_promise"), -1);
+  assert.equal(page.indexOf("late=aged_no_date"), -1);
+  assert.equal(page.indexOf("Aged 14+ days") >= 0, true);
 });
