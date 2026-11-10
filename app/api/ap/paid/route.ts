@@ -27,15 +27,19 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
+            TRIM(pay.tenant_id::text) as tenant_tag,
+            NULLIF(TRIM(pay.check_num), '') as check_num,
+            COALESCE(NULLIF(TRIM(pay.bank), ''), '') as bank,
+            COALESCE(NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor_num,
             COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
-            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric,
-              NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric,
-              ip.ap_cash,
-              0) as paid,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric, 0) as check_amount,
+            NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric as net_amt,
+            NULLIF(REPLACE(REPLACE(TRIM(pay.invoice_amount), ',', ''), ' ', ''), '')::numeric as invoice_amount,
             COALESCE(
               NULLIF(REPLACE(REPLACE(TRIM(pay.disc_amt), ',', ''), ' ', ''), '')::numeric,
               ip.disc_taken,
               0) as discount,
+            ip.ap_cash as ap_cash,
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -98,6 +102,21 @@ export async function GET(request: Request) {
           SELECT
             *,
             CASE
+              WHEN net_amt IS NOT NULL
+               AND check_amount IS NOT NULL
+               AND check_amount <> 0
+               AND net_amt = check_amount
+               AND invoice_amount IS NOT NULL
+               AND invoice_amount <> check_amount
+              THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0)
+              ELSE COALESCE(
+                net_amt,
+                CASE WHEN invoice_amount IS NOT NULL THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0) END,
+                ap_cash,
+                0
+              )
+            END as applied,
+            CASE
               WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
               WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
               WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
@@ -119,7 +138,14 @@ export async function GET(request: Request) {
         )
         SELECT
           COUNT(*)::numeric as payments,
-          COALESCE(SUM(paid), 0) as paid,
+          COALESCE((
+            SELECT SUM(check_paid)
+            FROM (
+              SELECT COALESCE(NULLIF(MAX(check_amount), 0), SUM(applied)) as check_paid
+              FROM filtered
+              GROUP BY tenant_tag, COALESCE(check_num, ''), check_date, COALESCE(vendor_num, ''), COALESCE(bank, '')
+            ) ap_checks
+          ), 0) as paid,
           COALESCE(SUM(discount), 0) as discount,
           COALESCE(AVG(days_to_pay) FILTER (WHERE days_to_pay IS NOT NULL), 0) as dso
         FROM filtered
@@ -128,10 +154,15 @@ export async function GET(request: Request) {
         WITH parsed AS (
           SELECT
             TRIM(pay.tenant_id::text) as tenant_tag,
+            NULLIF(TRIM(pay.check_num), '') as check_num,
+            COALESCE(NULLIF(TRIM(pay.bank), ''), '') as bank,
+            COALESCE(NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor_num,
             COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
-            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric,
-              NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric,
-              0) as paid,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.payment_amount), ',', ''), ' ', ''), '')::numeric, 0) as check_amount,
+            NULLIF(REPLACE(REPLACE(TRIM(pay.net_amt), ',', ''), ' ', ''), '')::numeric as net_amt,
+            NULLIF(REPLACE(REPLACE(TRIM(pay.invoice_amount), ',', ''), ' ', ''), '')::numeric as invoice_amount,
+            COALESCE(NULLIF(REPLACE(REPLACE(TRIM(pay.disc_amt), ',', ''), ' ', ''), '')::numeric, 0) as discount,
+            NULL::numeric as ap_cash,
             CASE
               WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
               WHEN TRIM(pay.check_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(pay.check_date)::timestamp::date
@@ -173,6 +204,21 @@ export async function GET(request: Request) {
           SELECT
             *,
             CASE
+              WHEN net_amt IS NOT NULL
+               AND check_amount IS NOT NULL
+               AND check_amount <> 0
+               AND net_amt = check_amount
+               AND invoice_amount IS NOT NULL
+               AND invoice_amount <> check_amount
+              THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0)
+              ELSE COALESCE(
+                net_amt,
+                CASE WHEN invoice_amount IS NOT NULL THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0) END,
+                ap_cash,
+                0
+              )
+            END as applied,
+            CASE
               WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
               WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
               WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
@@ -181,9 +227,17 @@ export async function GET(request: Request) {
             END as pay_status
           FROM parsed
         )
-        SELECT tenant_tag, vendor, COALESCE(SUM(paid), 0) as paid, COUNT(*)::numeric as n
-        FROM computed
-        WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+        SELECT tenant_tag, vendor, COALESCE(SUM(check_paid), 0) as paid, SUM(n)::numeric as n
+        FROM (
+          SELECT
+            tenant_tag,
+            vendor,
+            COALESCE(NULLIF(MAX(check_amount), 0), SUM(applied)) as check_paid,
+            COUNT(*)::numeric as n
+          FROM computed
+          WHERE (${payStatus}::text IS NULL OR pay_status = ${payStatus})
+          GROUP BY tenant_tag, vendor, COALESCE(check_num, ''), check_date, COALESCE(vendor_num, ''), COALESCE(bank, '')
+        ) ap_vendor_checks
         GROUP BY tenant_tag, vendor
         ORDER BY paid DESC
         LIMIT 12

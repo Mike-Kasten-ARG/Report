@@ -19,6 +19,7 @@ import { formatDate } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
 import { combinedChartLabel } from "../lib/combinedChartLabel";
 import { querySuffix } from "../lib/auth/tenantFilter";
+import { AP_MOM_PAID_AMT_NOTE } from "../lib/apPaidAmounts";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -209,6 +210,14 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
               </div>
             }
           />
+        </div>
+      ) : null}
+      {section === "ap" ? (
+        <div
+          data-testid="ap-mom-paid-amt-note"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm text-amber-100"
+        >
+          {AP_MOM_PAID_AMT_NOTE}
         </div>
       ) : null}
       {data && data.missingSnapshotTenants && data.missingSnapshotTenants.length ? (

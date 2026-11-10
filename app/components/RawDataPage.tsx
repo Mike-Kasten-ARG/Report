@@ -17,7 +17,7 @@ import { backorderStickyKeys, inventoryStickyKeys, isBackorderWideTable } from "
 
 function formatCell(format: string | undefined, value: any, unit?: unknown) {
   let text = "";
-  if (format === "money") text = formatMoney(Number(value));
+  if (format === "money") text = value == null || value === "" ? "" : formatMoney(Number(value));
   else if (format === "date") text = formatDateColumn(value);
   else if (format === "number") text = value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
   else text = value == null ? "" : String(value);
