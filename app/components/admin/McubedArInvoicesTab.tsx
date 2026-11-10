@@ -45,6 +45,9 @@ import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
 
+/** Hide the Customer column below xl; the name sits under the invoice number instead. */
+const AR_INV_CUSTOMER_COL = "hidden min-w-0 xl:table-cell";
+
 export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[] }) {
   const [rows, setRows] = useState<InvoiceRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -425,7 +428,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
           fit
           columns={[
             { label: "Number", className: "w-[7.75rem]" },
-            { label: "Customer" },
+            { label: "Customer", className: AR_INV_CUSTOMER_COL },
             { label: "Amount", className: "w-[5.5rem]" },
             { label: "Date", className: "w-[7.25rem]" },
             { label: "Status", className: "w-[4.5rem]" },
@@ -443,11 +446,17 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               <ArRow key={row.id}>
                 <ArCell compact>
                   <span className="whitespace-nowrap font-medium text-m-text">{row.displayNumber || "—"}</span>
+                  <span
+                    className="mt-0.5 block min-w-0 break-words text-xs font-medium leading-snug text-m-text xl:hidden"
+                    title={row.customerName}
+                  >
+                    {row.customerName}
+                  </span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
                 </ArCell>
-                <ArCell compact className="min-w-0">
+                <ArCell compact className={AR_INV_CUSTOMER_COL}>
                   <ArTruncate text={row.customerName} className="font-medium text-m-text" />
                 </ArCell>
                 <ArCell compact>

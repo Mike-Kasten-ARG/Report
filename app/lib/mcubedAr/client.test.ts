@@ -278,6 +278,7 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.doesNotMatch(fields, /needs CPO approval/);
   assert.match(fields, /whitespace-nowrap/);
   assert.match(fields, /table-fixed/);
+  assert.match(fields, /fit \? "px-2\.5 py-2 overflow-hidden"/);
   assert.doesNotMatch(fields, /bg-m-card px-2 py-0\.5 text-xs font-medium text-m-text-muted/);
   assert.match(invoices, /arRowBtnClass/);
   assert.match(invoices, /whitespace-nowrap font-medium text-m-text/);
@@ -293,6 +294,10 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.doesNotMatch(templates, /allowlist-gated/);
   assert.doesNotMatch(templates, /\bMG\b/);
   assert.match(invoices, /w-\[12rem\]/);
+  assert.match(invoices, /AR_INV_CUSTOMER_COL = "hidden min-w-0 xl:table-cell"/);
+  assert.match(invoices, /label: "Customer", className: AR_INV_CUSTOMER_COL/);
+  assert.match(invoices, /ArCell compact className=\{AR_INV_CUSTOMER_COL\}/);
+  assert.match(invoices, /xl:hidden/);
   assert.match(templates, /ArCell compact nowrap/);
   assert.match(templates, /\bfit\b/);
   assert.match(templates, /ArTruncate/);

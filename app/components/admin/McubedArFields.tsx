@@ -185,7 +185,7 @@ export function ArTable({
   /** Fill the admin content column (~1100px at 1440) with no sideways scroll. */
   fit?: boolean;
 }) {
-  const pad = fit ? "px-2.5 py-2" : "px-4 py-3";
+  const pad = fit ? "px-2.5 py-2 overflow-hidden" : "px-4 py-3";
   return (
     <section className="card-shell overflow-hidden">
       <div className={fit ? "overflow-hidden" : "table-scroll overflow-x-auto"}>
