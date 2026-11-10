@@ -8,11 +8,13 @@ export default function McubedArModal({
   children,
   onClose,
   footer,
+  hideHeaderClose,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
+  hideHeaderClose?: boolean;
 }) {
   useEffect(
     function () {
@@ -33,9 +35,11 @@ export default function McubedArModal({
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-m-border bg-m-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold tracking-tight text-m-text">{title}</h2>
-          <button type="button" className={arBtnClass + " min-h-11 px-3 text-sm"} onClick={onClose}>
-            Close
-          </button>
+          {hideHeaderClose ? null : (
+            <button type="button" className={arBtnClass + " min-h-11 px-3 text-sm"} onClick={onClose}>
+              Close
+            </button>
+          )}
         </div>
         <div className="mt-4">{children}</div>
         {footer ? <div className="mt-5 flex flex-wrap justify-end gap-2">{footer}</div> : null}

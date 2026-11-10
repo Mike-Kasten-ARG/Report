@@ -22,6 +22,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
   "app/api/ap/paid/route.ts",
   "app/api/ar/open/route.ts",
   "app/api/ar/paid/route.ts",
+  "app/lib/arPaidSlice.ts",
   "app/api/ask/route.ts",
   "app/api/collections/aging/[bucket]/route.ts",
   "app/api/collections/aging/buckets/[id]/customers/route.ts",

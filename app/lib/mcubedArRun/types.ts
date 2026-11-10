@@ -1,5 +1,5 @@
 import type { EmailDeliveryStatus, EmailSendStatus, InvoiceRow } from "../mcubedAr";
-import { formatInvoiceNumber } from "../mcubedAr";
+import { formatInvoiceNumber, sendGateForEmail } from "../mcubedAr";
 
 export const MCUBED_AR_ISSUER = "M Cubed Business Insights LLC";
 export const MCUBED_AR_FROM = "M Cubed Business Insights <info@mcubedbi.net>";
@@ -79,6 +79,8 @@ export function serializeArEmail(row: ArEmailLog | null | undefined) {
     resendId: row.resend_id,
     toEmail: row.to_email,
     sentAt: row.sent_at,
+    error: row.error || null,
+    sendGate: sendGateForEmail(row.to_email),
   };
 }
 

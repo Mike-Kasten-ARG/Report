@@ -6,10 +6,12 @@ import {
   normalizePageSize,
   normalizeSavedViews,
   pageSizeOptions,
+  resolveFooterValue,
   rowsToCsv,
   sortRows,
   storageKey,
   sumColumn,
+  weightedRatio,
 } from "./tableViews";
 
 const rows = [
@@ -110,6 +112,99 @@ test("footer skips identifier codes and still totals real measures", function ()
   assert.equal(looksTotalable("warehouse", "Warehouse", idRows), false);
   assert.equal(sumColumn(idRows, "totalValue"), 75);
   assert.equal(sumColumn(idRows, "qty"), 3);
+});
+
+test("footer skips averages and inventory ratios, including BI-06 / BI-09 columns", function () {
+  const states = [
+    { state: "CA", total: 90000, count: 90, avg: 1000 },
+    { state: "DE", total: 10423373.03, count: 1, avg: 10423373.03 },
+  ];
+  const skus = [
+    { prod: "A", value: 100, turns: 12.5, dio: 29.2, gmroi: 1.2, gmPct: 0.2 },
+    { prod: "B", value: 50, turns: 8.25, dio: 44.2, gmroi: 0.8, gmPct: 0.1 },
+  ];
+  const skipCases: Array<[string, string, Record<string, unknown>[]]> = [
+    ["avg", "Avg Invoice", states],
+    ["avgInvoice", "Average invoice", states],
+    ["turns", "Turns", skus],
+    ["cogsTurns", "Turns (annualized)", skus],
+    ["dio", "DIO", skus],
+    ["invDio", "Days inventory", skus],
+    ["gmroi", "GMROI", skus],
+    ["gmPct", "GM %", skus],
+  ];
+  for (let i = 0; i < skipCases.length; i++) {
+    const [key, label, sample] = skipCases[i];
+    assert.equal(looksTotalable(key, label, sample), false, key + " / " + label + " must not footer-sum");
+    assert.equal(resolveFooterValue({ key: key, label: label }, sample), null, key + " footer stays blank");
+  }
+  assert.equal(looksTotalable("total", "Total Sales", states), true);
+  assert.equal(looksTotalable("count", "Invoice Count", states), true);
+  assert.equal(looksTotalable("value", "Stock $", skus), true);
+  assert.equal(resolveFooterValue({ key: "value", label: "Stock $" }, skus), 150);
+});
+
+test("Return $ still totals; turns substring does not catch returns", function () {
+  const rows = [
+    { sales: 10, returns: 4 },
+    { sales: 20, returns: 6 },
+  ];
+  assert.equal(looksTotalable("sales", "Return $", rows), true);
+  assert.equal(looksTotalable("returns", "Returns", rows), true);
+  assert.equal(resolveFooterValue({ key: "sales", label: "Return $" }, rows), 30);
+  assert.equal(resolveFooterValue({ key: "returns", label: "Returns" }, rows), 10);
+});
+
+test("BI-06 Avg Invoice footer is sales / invoices, not the sum of per-state averages", function () {
+  const states = [
+    { state: "CA", total: 50000000, count: 40000, avg: 1250 },
+    { state: "NY", total: 50423373.03, count: 28931, avg: 1742.89 },
+  ];
+  const summedAvgs = sumColumn(states, "avg");
+  const weighted = weightedRatio(states, "total", "count");
+  assert.equal(sumColumn(states, "total"), 100423373.03);
+  assert.equal(sumColumn(states, "count"), 68931);
+  assert.equal(summedAvgs, 1250 + 1742.89);
+  assert.ok(weighted != null);
+  assert.equal(weighted, 100423373.03 / 68931);
+  assert.notEqual(weighted, summedAvgs);
+  const footer = resolveFooterValue(
+    {
+      key: "avg",
+      label: "Avg Invoice",
+      total: false,
+      footer: function (rows) {
+        return weightedRatio(rows, "total", "count");
+      },
+    },
+    states
+  );
+  assert.equal(footer, weighted);
+  assert.ok(Math.abs((footer as number) - 1456.87) < 0.005);
+});
+
+test("BI-09 Turns and DIO footer stay blank even when sumColumn would add them", function () {
+  const skus = [
+    { prod: "A", value: 80, turns: 10.5, dio: 34.76 },
+    { prod: "B", value: 20, turns: 20744.17, dio: 0.02 },
+  ];
+  assert.equal(sumColumn(skus, "turns"), 10.5 + 20744.17);
+  assert.equal(
+    resolveFooterValue({ key: "turns", label: "Turns", total: false }, skus),
+    null
+  );
+  assert.equal(resolveFooterValue({ key: "turns", label: "Turns" }, skus), null);
+  assert.equal(resolveFooterValue({ key: "dio", label: "DIO", total: false }, skus), null);
+  assert.equal(resolveFooterValue({ key: "dio", label: "DIO" }, skus), null);
+  assert.equal(resolveFooterValue({ key: "value", label: "Stock $" }, skus), 100);
+});
+
+test("weightedRatio blanks a zero denominator and honors total:false", function () {
+  assert.equal(weightedRatio([{ total: 10, count: 0 }], "total", "count"), null);
+  assert.equal(
+    resolveFooterValue({ key: "amt", label: "Amount", total: false }, [{ amt: 5 }, { amt: 7 }]),
+    null
+  );
 });
 
 test("csv exports selected columns", function () {
