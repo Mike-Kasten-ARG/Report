@@ -184,6 +184,10 @@ test("Collections Help is end-user copy and stays off Hermes / NTE / BI-CRM rewr
   assert.match(articles, /Ask Mike for Collections/);
   assert.match(articles, /When to ask Mike first/);
   assert.match(articles, /Collections stays on Ask only/);
+  assert.match(articles, /Open AR \$/);
+  assert.match(articles, /Print packs/);
+  assert.doesNotMatch(articles, /Past due \$/);
+  assert.doesNotMatch(articles, /Letters sent/);
   assert.doesNotMatch(articles, /Hermes/i);
   assert.doesNotMatch(articles, /GTown/i);
   assert.doesNotMatch(articles, /OPENAI_API_KEY/);
