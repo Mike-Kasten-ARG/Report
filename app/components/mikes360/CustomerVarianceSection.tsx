@@ -7,12 +7,13 @@ import { formatMoney } from "../../lib/format/display";
 import { UiEmpty, UiLoading } from "../UiStates";
 import { Mikes360Retry } from "./shell";
 import {
+  customerVarianceToneClass,
   filterVarianceRows,
+  VARIANCE_OVERFLOW_HINT,
   varianceListFootnote,
   varianceListTitle,
   varianceRowsForView,
   type CustomerVarianceCoverage,
-  type CustomerVarianceDirection,
   type CustomerVariancePayload,
   type CustomerVarianceRow,
   type CustomerVarianceSortKey,
@@ -100,10 +101,11 @@ function coverageNote(coverage: CustomerVarianceCoverage | null | undefined) {
   return parts.join(" ");
 }
 
-function toneClass(direction: CustomerVarianceDirection) {
-  if (direction === "down") return "text-red-400";
-  if (direction === "up") return "text-green-400";
-  return "text-m-text-muted";
+function secondaryColClass(align?: "left" | "right") {
+  return (
+    "hidden lg:table-cell px-3 py-2 whitespace-nowrap " +
+    (align === "right" ? "text-right " : "text-left ")
+  );
 }
 
 function querySuffix(filters?: Filters) {
@@ -224,82 +226,145 @@ function VarianceTable({
         <UiEmpty>{empty}</UiEmpty>
       ) : (
         <>
-          <div className="overflow-x-auto table-scroll">
-            <table className="w-full text-sm min-w-[40rem]">
-              <thead>
-                <tr className="border-b border-m-border">
-                  {columns.map(function (col) {
+          <ul className="md:hidden space-y-2" data-testid="variance-cards">
+            {paged.map(function (row) {
+              const href = hrefFor ? hrefFor(row) : "";
+              const title = kind === "product" ? row.sku || row.label : row.label;
+              return (
+                <li
+                  key={row.key}
+                  className={
+                    "rounded-lg border border-m-border px-3 py-2 " +
+                    (row.direction === "down"
+                      ? "bg-red-500/[0.06]"
+                      : row.direction === "up"
+                        ? "bg-green-500/[0.05]"
+                        : "")
+                  }
+                >
+                  <p className="font-medium text-white">
+                    {href ? (
+                      <Link href={href} className="text-m-accent hover:text-white">
+                        {title}
+                      </Link>
+                    ) : (
+                      title
+                    )}
+                  </p>
+                  {kind === "product" && row.description && row.description !== row.sku ? (
+                    <p className="text-[11px] text-m-text-muted truncate">{row.description}</p>
+                  ) : null}
+                  {kind === "product" ? (
+                    <p className="text-[11px] text-m-text-muted mt-0.5">{row.productLine || "—"}</p>
+                  ) : null}
+                  <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                    <div>
+                      <dt className="uppercase tracking-wide text-m-text-muted">{currentLabel}</dt>
+                      <dd className="mt-0.5 tabular-nums text-white/90">{money(row.ytd)}</dd>
+                    </div>
+                    <div>
+                      <dt className="uppercase tracking-wide text-m-text-muted">$ var</dt>
+                      <dd className={"mt-0.5 tabular-nums font-medium " + customerVarianceToneClass(row.direction)}>
+                        {signedMoney(row.delta)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="uppercase tracking-wide text-m-text-muted">% var</dt>
+                      <dd className={"mt-0.5 tabular-nums font-medium " + customerVarianceToneClass(row.direction)}>
+                        {signedPct(row.pct)}
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block">
+            <div
+              className="overflow-x-auto table-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label={kind === "product" ? "SKU variance. " + VARIANCE_OVERFLOW_HINT : "Product-line variance. " + VARIANCE_OVERFLOW_HINT}
+            >
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-m-border">
+                    {columns.map(function (col) {
+                      const secondary = col.key === "productLine" || col.key === "lytd";
+                      return (
+                        <th
+                          key={col.key}
+                          onClick={function () {
+                            toggleSort(col.key);
+                          }}
+                          className={
+                            "px-3 py-2 text-[11px] uppercase tracking-wide text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap " +
+                            (col.align === "right" ? "text-right " : "text-left ") +
+                            (secondary ? "hidden lg:table-cell" : "")
+                          }
+                        >
+                          {col.label}
+                          {sortMark(col.key)}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {paged.map(function (row) {
+                    const href = hrefFor ? hrefFor(row) : "";
+                    const label =
+                      kind === "product" ? (
+                        <span>
+                          <span className="font-medium text-white">{row.sku || row.label}</span>
+                          {row.description && row.description !== row.sku ? (
+                            <span className="block text-[11px] text-m-text-muted truncate max-w-[18rem]">
+                              {row.description}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : (
+                        row.label
+                      );
                     return (
-                      <th
-                        key={col.key}
-                        onClick={function () {
-                          toggleSort(col.key);
-                        }}
+                      <tr
+                        key={row.key}
                         className={
-                          "px-3 py-2 text-[11px] uppercase tracking-wide text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap " +
-                          (col.align === "right" ? "text-right" : "text-left")
+                          "border-b border-m-border/60 " +
+                          (row.direction === "down"
+                            ? "bg-red-500/[0.06]"
+                            : row.direction === "up"
+                              ? "bg-green-500/[0.05]"
+                              : "")
                         }
                       >
-                        {col.label}
-                        {sortMark(col.key)}
-                      </th>
+                        <td className="px-3 py-2 text-white/90">
+                          {href ? (
+                            <Link href={href} className="text-m-accent hover:text-white">
+                              {label}
+                            </Link>
+                          ) : (
+                            label
+                          )}
+                        </td>
+                        {kind === "product" ? (
+                          <td className={secondaryColClass() + "text-white/80"}>{row.productLine || "—"}</td>
+                        ) : null}
+                        <td className="px-3 py-2 text-right text-white/90 whitespace-nowrap">{money(row.ytd)}</td>
+                        <td className={secondaryColClass("right") + "text-white/80"}>{money(row.lytd)}</td>
+                        <td className={"px-3 py-2 text-right whitespace-nowrap font-medium " + customerVarianceToneClass(row.direction)}>
+                          {signedMoney(row.delta)}
+                        </td>
+                        <td className={"px-3 py-2 text-right whitespace-nowrap font-medium " + customerVarianceToneClass(row.direction)}>
+                          {signedPct(row.pct)}
+                        </td>
+                      </tr>
                     );
                   })}
-                </tr>
-              </thead>
-              <tbody>
-                {paged.map(function (row) {
-                  const href = hrefFor ? hrefFor(row) : "";
-                  const label =
-                    kind === "product" ? (
-                      <span>
-                        <span className="font-medium text-white">{row.sku || row.label}</span>
-                        {row.description && row.description !== row.sku ? (
-                          <span className="block text-[11px] text-m-text-muted truncate max-w-[18rem]">
-                            {row.description}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : (
-                      row.label
-                    );
-                  return (
-                    <tr
-                      key={row.key}
-                      className={
-                        "border-b border-m-border/60 " +
-                        (row.direction === "down"
-                          ? "bg-red-500/[0.06]"
-                          : row.direction === "up"
-                            ? "bg-green-500/[0.05]"
-                            : "")
-                      }
-                    >
-                      <td className="px-3 py-2 text-white/90">
-                        {href ? (
-                          <Link href={href} className="text-m-accent hover:text-white">
-                            {label}
-                          </Link>
-                        ) : (
-                          label
-                        )}
-                      </td>
-                      {kind === "product" ? (
-                        <td className="px-3 py-2 text-white/80 whitespace-nowrap">{row.productLine || "—"}</td>
-                      ) : null}
-                      <td className="px-3 py-2 text-right text-white/90 whitespace-nowrap">{money(row.ytd)}</td>
-                      <td className="px-3 py-2 text-right text-white/80 whitespace-nowrap">{money(row.lytd)}</td>
-                      <td className={"px-3 py-2 text-right whitespace-nowrap font-medium " + toneClass(row.direction)}>
-                        {signedMoney(row.delta)}
-                      </td>
-                      <td className={"px-3 py-2 text-right whitespace-nowrap font-medium " + toneClass(row.direction)}>
-                        {signedPct(row.pct)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
+            <p className="lg:hidden text-[11px] text-m-text-muted mt-2">{VARIANCE_OVERFLOW_HINT}</p>
           </div>
           {totalPages > 1 ? (
             <div className="flex justify-between items-center mt-3 gap-3">
@@ -451,7 +516,7 @@ export default function CustomerVarianceSection({
             </div>
             <div className="rounded-lg border border-m-border bg-m-dark/40 px-4 py-3">
               <p className="text-[11px] uppercase tracking-wide text-m-text-muted">$ variance</p>
-              <p className={"text-xl font-semibold mt-1 " + toneClass(direction)}>{signedMoney(total.delta)}</p>
+              <p className={"text-xl font-semibold mt-1 " + customerVarianceToneClass(direction)}>{signedMoney(total.delta)}</p>
             </div>
             <div
               className={
@@ -466,7 +531,7 @@ export default function CustomerVarianceSection({
               <p className="text-[11px] uppercase tracking-wide text-m-text-muted">
                 {direction === "down" ? "Down" : direction === "up" ? "Up" : "Flat"} vs prior-year {period.currentKind}
               </p>
-              <p className={"text-3xl font-semibold tracking-tight mt-1 " + toneClass(direction)}>
+              <p className={"text-3xl font-semibold tracking-tight mt-1 " + customerVarianceToneClass(direction)}>
                 {signedPct(total.pct)}
               </p>
             </div>
@@ -476,7 +541,7 @@ export default function CustomerVarianceSection({
             <p className="text-[11px] text-m-text-muted mb-4">{coverageNote(data.coverage)}</p>
           ) : null}
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 min-[100rem]:grid-cols-2 gap-5">
             <div>
               <VarianceTable
                 kind="product"

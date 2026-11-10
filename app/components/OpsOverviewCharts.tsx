@@ -33,7 +33,7 @@ export default function OpsOverviewCharts({
     <>
       <ChartContainer title="Fill and backorder rates" loading={!!filling && !(rates || []).length}>
         <p className="text-[10px] text-m-text-muted mb-2">Rates are shown from 0–100%.</p>
-        <div className="h-64">
+        <div className="h-64 ops-fill-rates-chart">
           {!(rates || []).length ? (
             <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
           ) : (

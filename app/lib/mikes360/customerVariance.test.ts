@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   buildCustomerVariancePayload,
   buildVarianceSoftness,
   customer360VarianceApiHref,
   customerVariancePeriod,
+  customerVarianceToneClass,
   defaultVarianceSort,
   filterVarianceRows,
   rollupVarianceProductLines,
   shapeVarianceRow,
   softnessFromVariancePayload,
   sortVarianceRows,
+  VARIANCE_OVERFLOW_HINT,
   varianceDelta,
   varianceListFootnote,
   varianceListTitle,
@@ -172,4 +176,20 @@ test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance
   assert.equal(crmAccountVarianceApiHref("a1b2"), "/api/crm/accounts/a1b2/variance");
   assert.ok(customer360VarianceApiHref("1001").indexOf("/api/invoice/") < 0);
   assert.ok(crmAccountVarianceApiHref("a1").indexOf("/api/invoice/") < 0);
+});
+
+test("variance downs use alert-critical ink and the SKU table fits or cards on small screens", function () {
+  assert.equal(customerVarianceToneClass("down"), "text-alert-critical");
+  assert.equal(customerVarianceToneClass("up"), "text-alert-ok");
+  assert.equal(customerVarianceToneClass("flat"), "text-m-text-muted");
+  assert.match(VARIANCE_OVERFLOW_HINT, /\$ VAR/);
+  const src = readFileSync(join(process.cwd(), "app/components/mikes360/CustomerVarianceSection.tsx"), "utf8");
+  assert.match(src, /customerVarianceToneClass/);
+  assert.match(src, /data-testid="variance-cards"/);
+  assert.match(src, /min-\[100rem\]:grid-cols-2/);
+  assert.match(src, /hidden md:block/);
+  assert.match(src, /VARIANCE_OVERFLOW_HINT/);
+  assert.equal(src.indexOf("min-w-[40rem]"), -1);
+  assert.equal(src.indexOf("text-red-400"), -1);
+  assert.equal(src.indexOf("xl:grid-cols-2"), -1);
 });

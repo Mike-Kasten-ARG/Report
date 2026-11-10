@@ -11,8 +11,11 @@ import {
   sortRows,
   storageKey,
   sumColumn,
+  tableFooterTotalLabel,
   weightedRatio,
 } from "./tableViews";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const rows = [
   { name: "Acme", amt: 100, rank: 1 },
@@ -221,6 +224,15 @@ test("page sizes stay in a sane band", function () {
   assert.equal(normalizePageSize(500), 200);
   assert.ok(pageSizeOptions(15).indexOf(15) >= 0);
   assert.ok(pageSizeOptions(15).indexOf(20) >= 0);
+});
+
+test("footer total names the filtered set versus the rows on this page", function () {
+  assert.equal(tableFooterTotalLabel(50, 12), "Total · 50 filtered · 12 shown");
+  assert.equal(tableFooterTotalLabel(12, 12), "Total · 12 filtered");
+  assert.equal(tableFooterTotalLabel(1, 1), "Total · 1 filtered");
+  const table = readFileSync(join(process.cwd(), "app/components/DataTable.tsx"), "utf8");
+  assert.match(table, /tableFooterTotalLabel\(filtered\.length, paged\.length\)/);
+  assert.equal(table.indexOf('Total · " + filtered.length'), -1);
 });
 
 test("localStorage key and import parser stay compatible for Coder 5", function () {

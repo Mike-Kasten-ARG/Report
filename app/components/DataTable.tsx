@@ -19,6 +19,7 @@ import {
   resolveFooterValue,
   rowsToCsv,
   sortRows,
+  tableFooterTotalLabel,
   upsertSavedView,
   type SavedTableView,
   type TableSortDir,
@@ -551,7 +552,7 @@ export default function DataTable({
                       {idx === 0 && sum == null
                         ? totalScope === "page"
                           ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
-                          : "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
+                          : tableFooterTotalLabel(filtered.length, paged.length)
                         : sum == null
                           ? ""
                           : cellText(col, footerRow)}

@@ -549,6 +549,14 @@ html[data-theme="light"] [stroke="#1E90FF"],
 html[data-theme="light"] [stroke="#1e90ff"] {
   stroke: var(--m-accent-hex) !important;
 }
+html[data-theme="light"] [stroke="#60a5fa"],
+html[data-theme="light"] [fill="#60a5fa"] {
+  stroke: var(--m-accent-hex) !important;
+  fill: var(--m-accent-hex) !important;
+}
+html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text {
+  color: rgb(var(--m-text-muted)) !important;
+}
 html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],
 html[data-theme="light"] [fill="rgba(30,144,255,0.12)"] {
   fill: rgb(var(--m-accent) / 0.12) !important;
@@ -588,7 +596,8 @@ html[data-theme="light"] .text-m-on-accent {
   color: rgb(var(--m-on-accent));
 }
 html[data-theme="light"] .text-red-200,
-html[data-theme="light"] .text-red-300 {
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 {
   color: rgb(var(--alert-critical));
 }
 html[data-theme="light"] .text-green-200,

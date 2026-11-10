@@ -247,6 +247,17 @@ export function looksTotalable(key: string, label: string, rows: Record<string, 
   return seen > 0 && nums / seen >= 0.8;
 }
 
+/** Footer label: totals cover the filtered set, which may be larger than the page. */
+export function tableFooterTotalLabel(filteredCount: number, shownCount: number) {
+  const filtered = Number(filteredCount) || 0;
+  const shown = Number(shownCount) || 0;
+  const filteredText = filtered.toLocaleString("en-US");
+  if (shown > 0 && shown < filtered) {
+    return "Total · " + filteredText + " filtered · " + shown.toLocaleString("en-US") + " shown";
+  }
+  return "Total · " + filteredText + " filtered";
+}
+
 export function sumColumn(rows: Record<string, unknown>[], key: string): number | null {
   let sum = 0;
   let any = false;

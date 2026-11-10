@@ -4,7 +4,9 @@ import {
   mergeOpsOverview,
   OPS_CORE_KPI_KEYS,
   OPS_FILTERS_DEFER_MS,
+  OPS_OVERVIEW_ERROR,
   OPS_SLICES_START_DELAY_MS,
+  opsOverviewErrorJson,
   opsOverviewLoadMode,
   progressiveOpsOverviewUrls,
 } from "./opsOverviewMode";
@@ -67,4 +69,10 @@ test("core KPI keys are the MTD qty fields, not charts or age", function () {
 test("sidebar filters defer on Fill & Rates so they do not contend with core SQL", function () {
   assert.equal(briefFiltersDeferMs("/operations-dash/overview"), OPS_FILTERS_DEFER_MS);
   assert.equal(briefFiltersDeferMs("/operations-dash/backorders"), 0);
+});
+
+test("overview 500 JSON is the generic chart copy, never a raw exception", function () {
+  assert.equal(OPS_OVERVIEW_ERROR, "Couldn't load this chart. Retry");
+  assert.deepEqual(opsOverviewErrorJson(), { error: OPS_OVERVIEW_ERROR });
+  assert.equal(OPS_OVERVIEW_ERROR.indexOf("does not exist"), -1);
 });

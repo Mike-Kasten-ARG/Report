@@ -228,6 +228,15 @@ export function varianceListFootnote(tone: CustomerVarianceTone, columnSorted: b
   return "Top downs first · click headers to sort";
 }
 
+/** Light uses --alert-critical / --alert-ok (AA). Dark tokens match red-400 / green-400. */
+export function customerVarianceToneClass(direction: CustomerVarianceDirection) {
+  if (direction === "down") return "text-alert-critical";
+  if (direction === "up") return "text-alert-ok";
+  return "text-m-text-muted";
+}
+
+export const VARIANCE_OVERFLOW_HINT = "Scroll sideways for $ VAR and % VAR";
+
 export function varianceRowsForView(
   rows: CustomerVarianceRow[],
   tone: CustomerVarianceTone,

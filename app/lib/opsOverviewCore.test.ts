@@ -39,6 +39,20 @@ test("Fill & Rates core route stays a thin lambda on the slim loader", function 
   assert.equal(src.indexOf("maxDuration = 15") >= 0, true);
 });
 
+test("Fill & Rates core and full 500s return a generic chart error, not e.message", function () {
+  const overview = readRepo("app/api/ops/overview/route.ts");
+  const core = readRepo("app/api/ops/overview/core/route.ts");
+  const mode = readRepo("app/lib/opsOverviewMode.ts");
+  assert.match(mode, /Couldn't load this chart\. Retry/);
+  assert.match(mode, /export function opsOverviewErrorJson/);
+  assert.match(overview, /opsOverviewErrorJson\(\)/);
+  assert.match(core, /opsOverviewErrorJson\(\)/);
+  assert.match(overview, /console\.error/);
+  assert.match(core, /console\.error/);
+  assert.equal(overview.indexOf("error: e.message"), -1);
+  assert.equal(core.indexOf("error: e.message"), -1);
+});
+
 test("Fill & Rates slices drive from headers and do not REGEXP qty columns", function () {
   const src = readRepo("app/lib/opsOverviewSlices.ts");
   assert.equal(src.indexOf('NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP")'), -1);
@@ -46,6 +60,16 @@ test("Fill & Rates slices drive from headers and do not REGEXP qty columns", fun
   assert.equal(src.indexOf("FROM public.nte_invoice_h h") >= 0, true);
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
   assert.equal(/SELECT\s+\*\s+FROM/i.test(src), false);
+});
+
+test("Fill & Rates Fill % legend is remapped in light theme", function () {
+  const charts = readRepo("app/components/OpsOverviewCharts.tsx");
+  const css = readRepo("app/globals.css");
+  assert.match(charts, /ops-fill-rates-chart/);
+  assert.match(charts, /name="Fill %"/);
+  assert.match(charts, /stroke="#60a5fa"/);
+  assert.match(css, /\[stroke="#60a5fa"\]/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#60a5fa/);
 });
 
 test("Fill & Rates page paints chrome via core then slices, not one blocking fetch", function () {
