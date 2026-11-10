@@ -68,6 +68,7 @@ export type DrilldownQuery = {
   bo?: string;
   /** With bo=1, keep only backorder lines whose PO# is blank. */
   nopo?: string;
+  voided?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;
@@ -151,6 +152,7 @@ export const DRILLDOWN_METRICS = {
   returnGp: "Return GP $",
   returnRate: "Returns % of sales",
   grossSales: "Gross sales $",
+  voided: "Voided Orders",
 } as const;
 
 export function drilldownPath(dash?: string | null) {

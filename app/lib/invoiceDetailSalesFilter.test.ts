@@ -43,6 +43,9 @@ function walk(dir: string, out: string[]) {
 const SKIP_SALES_SCAN =
   /(?:^|\/)(?:.*\.test\.ts|importRecon\.ts|importDollarRecon\.ts|importHealth\.ts|importHealth\/|nteReadIndexes\.ts|schema\/route\.ts|invoiceDetailSalesFilter\.ts)$/;
 
+/** Variance SKU panel + line totals must match header merch, which includes SP. */
+const SP_KEEP_TO_MATCH_HEADER = "SP-KEEP-TO-MATCH-HEADER";
+
 test("NON_SALES_INVOICE_PROD is exact SP, not a contains fragment", function () {
   assert.equal(NON_SALES_INVOICE_PROD, "SP");
   assert.equal(INVOICE_DETAIL_EXCLUDE_NON_SALES_SQL, "TRIM(\"PROD\") IS DISTINCT FROM 'SP'");
@@ -142,6 +145,7 @@ test("sales/returns nte_invoice_d SQL templates exclude PROD = SP exactly", func
     const templates = sqlTemplatesFromSource(src);
     for (let t = 0; t < templates.length; t++) {
       const sql = templates[t];
+      if (sql.indexOf(SP_KEEP_TO_MATCH_HEADER) >= 0) continue;
       const aliasRe = /\b(?:FROM|JOIN)\s+public\.nte_invoice_d\s+(d|ddim)\b/gi;
       let m: RegExpExecArray | null;
       while ((m = aliasRe.exec(sql))) {

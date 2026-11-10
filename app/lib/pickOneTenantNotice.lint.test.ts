@@ -32,6 +32,9 @@ const EXCLUDED_PREFIXES = [
   "app/login/",
   "app/master-settings/",
 ];
+const FORM_ERROR_EXEMPT = [
+  { file: "app/what-if/page.tsx", marker: "what-if-form-error" },
+];
 
 const RAW_BOX_RES = [
   /bg-red-900\/20[\s\S]{0,240}\{[^}]*error[^}]*\}/g,
@@ -114,6 +117,15 @@ function siteHandled(src: string, index: number) {
   return HANDLER_RE.test(before);
 }
 
+function siteExemptFormError(rel: string, src: string, index: number) {
+  for (let i = 0; i < FORM_ERROR_EXEMPT.length; i++) {
+    if (FORM_ERROR_EXEMPT[i].file !== rel) continue;
+    const around = src.slice(Math.max(0, index - SITE_LOOKBACK), Math.min(src.length, index + 80));
+    if (around.indexOf(FORM_ERROR_EXEMPT[i].marker) >= 0) return true;
+  }
+  return false;
+}
+
 test("shared page error helpers map Pick one tenant to the friendly notice", function () {
   const ui = readFileSync(join(ROOT, "app/components/UiStates.tsx"), "utf8");
   const notice = readFileSync(join(ROOT, "app/components/PickOneTenantNotice.tsx"), "utf8");
@@ -145,7 +157,7 @@ test("each raw error box is wrapped or guarded for Pick one tenant", function ()
     const src = readFileSync(files[i], "utf8");
     const sites = findRawBoxSites(src);
     for (let s = 0; s < sites.length; s++) {
-      if (!siteHandled(src, sites[s].index)) {
+      if (!siteHandled(src, sites[s].index) && !siteExemptFormError(rel, src, sites[s].index)) {
         offenders.push(rel + ":" + sites[s].line);
       }
     }

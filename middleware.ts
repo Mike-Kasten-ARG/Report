@@ -21,8 +21,9 @@ import {
   SIGNED_OUT_COOKIE,
   signedOutBlocksPath,
 } from "./app/lib/auth/signOutCookies";
-import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
+import { firstAllowedProductHref, gatedProductIdForPath, isLoginMasterOnlyPath } from "./app/lib/products";
 import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
+import { allowsMasterNoTenantApi } from "./app/lib/auth/masterNoTenantApi";
 
 const { auth } = NextAuth(authConfig);
 
@@ -146,7 +147,8 @@ const authMiddleware = auth((req) => {
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
     path.startsWith("/admin") ||
-    path.startsWith("/api/admin");
+    path.startsWith("/api/admin") ||
+    isLoginMasterOnlyPath(path);
 
   if (masterAdminPath) {
     if (!isMaster) {
@@ -164,8 +166,12 @@ const authMiddleware = auth((req) => {
   const products = productAccess(user);
   const productId = gatedProductIdForPath(path);
 
-  // Master keeps CRM/Collections without an active tenant (legacy master-only gate).
-  if (isMaster && (productId === "crm" || productId === "collections")) {
+  // Master keeps CRM/Collections pages without an active tenant (legacy master-only gate).
+  // CRM APIs fall through so no-tenant Masters get { error: "Select a tenant" }, not data.
+  if (isMaster && productId === "collections") {
+    return;
+  }
+  if (isMaster && productId === "crm" && !path.startsWith("/api/")) {
     return;
   }
 
@@ -178,7 +184,12 @@ const authMiddleware = auth((req) => {
     allowedTenantIds.length > 1 &&
     !isMaster &&
     !forceDemo;
-  if (!tenantId && !allowAllTenants) {
+  const masterNoTenantApi = allowsMasterNoTenantApi({
+    isMaster: isMaster,
+    method: req.method,
+    path: path,
+  });
+  if (!tenantId && !allowAllTenants && !masterNoTenantApi) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }

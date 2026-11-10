@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import CrmCaptureSettings from "../../components/crm/CrmCaptureSettings";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied } from "../../lib/crm/accountsAuth";
 import { CRM_ACTIVITY_HREF } from "../../lib/crm/nav";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +18,8 @@ export default async function CrmIntegrationsPage({
 }: {
   searchParams?: { connected?: string | string[]; error?: string | string[]; provider?: string | string[] };
 }) {
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Mailbox + calendar" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Mailbox + calendar" />;
   }
   const errorParam = searchParams && searchParams.error;
   const connectedParam = searchParams && searchParams.connected;

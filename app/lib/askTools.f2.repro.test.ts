@@ -67,7 +67,9 @@ function analyse(label: string) {
   const unscoped = nte.filter((c) => /IS NULL OR[\s\S]{0,60}tenant_id/i.test(c.text) || !/tenant_id/i.test(c.text));
   const bound = new Set<string>();
   for (const c of nte) for (const v of c.values) {
-    if (Array.isArray(v)) v.forEach((x) => bound.add(String(x)));
+    if (Array.isArray(v)) v.forEach((x) => {
+      if (typeof x === "string" && /^(bf|cpg|yb|__tenant_mismatch__)$/i.test(x)) bound.add(x);
+    });
     else if (typeof v === "string" && /^(bf|cpg|yb|__tenant_mismatch__)$/i.test(v)) bound.add(v);
   }
   const inlineYb = nte.some((c) => /'yb'/i.test(c.text));

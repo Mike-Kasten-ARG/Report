@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
 import CrmMobileQuickLog from "../../components/crm/CrmMobileQuickLog";
-import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
+import { crmPageDenied } from "../../lib/crm/accountsAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -38,8 +38,8 @@ export default async function CrmQuickLogPage({
     type?: string | string[];
   };
 }) {
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Quick log" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Quick log" />;
   }
   return (
     <div className="mx-auto w-full max-w-md px-4 py-5">

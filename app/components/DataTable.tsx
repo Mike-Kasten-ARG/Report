@@ -13,13 +13,14 @@ import {
   deleteSavedView,
   downloadTextFile,
   filterRows,
-  looksTotalable,
   normalizePageSize,
   pageSizeOptions,
   readSavedViews,
+  resolveFooterValue,
   rowsToCsv,
   sortRows,
-  sumColumn,
+  tableFooterLabelSpan,
+  tableFooterTotalLabel,
   upsertSavedView,
   type SavedTableView,
   type TableSortDir,
@@ -41,6 +42,8 @@ interface Column {
   label: string;
   format?: (value: any, row?: Record<string, unknown>) => string;
   total?: boolean;
+  /** Custom footer for ratios (weighted average, etc.). Takes precedence over summing. */
+  footer?: (rows: Record<string, unknown>[]) => unknown;
   className?: string;
   /** Column-level min width; does not change the default role percentages. */
   minWidth?: string;
@@ -198,18 +201,6 @@ export default function DataTable({
   const safePage = Math.min(page, totalPages - 1);
   const paged = sorted.slice(safePage * size, (safePage + 1) * size);
 
-  const totalable = useMemo(
-    function () {
-      const keys: Record<string, boolean> = {};
-      for (let i = 0; i < visibleCols.length; i++) {
-        const col = visibleCols[i];
-        keys[col.key] = col.total === true || (col.total !== false && looksTotalable(col.key, col.label, filtered));
-      }
-      return keys;
-    },
-    [visibleCols, filtered]
-  );
-
   function applyView(view: SavedTableView) {
     const nextHidden: Record<string, boolean> = {};
     for (let i = 0; i < view.hiddenKeys.length; i++) nextHidden[view.hiddenKeys[i]] = true;
@@ -298,6 +289,11 @@ export default function DataTable({
     minWidths
   );
   const lastSticky = stick.length ? stick[stick.length - 1] : "";
+  const footerLabelSpan = tableFooterLabelSpan(visibleCols, filtered);
+  const footerScopeLabel =
+    totalScope === "page"
+      ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
+      : tableFooterTotalLabel(filtered.length, paged.length);
 
   function cellLayout(col: Column, role: ColumnRole, extra?: string, header?: boolean) {
     const isSticky = stick.indexOf(col.key) >= 0;
@@ -553,20 +549,25 @@ export default function DataTable({
             <tfoot>
               <tr className="border-t border-m-border bg-m-dark/40">
                 {visibleCols.map(function (col, idx) {
-                  const canTotal = totalable[col.key];
-                  const sum = canTotal ? sumColumn(filtered, col.key) : null;
+                  if (idx > 0 && idx < footerLabelSpan) return null;
+                  const sum = resolveFooterValue(col, filtered);
                   const role = columnRole(col);
                   const layout = cellLayout(col, role, "text-xs text-m-text-muted font-medium");
                   const footerRow = Object.assign({}, filtered[0] || {}, { [col.key]: sum, pricingUom: "", stockUom: "", costBasis: "" });
+                  const isScopeLabel = idx === 0 && sum == null;
                   return (
-                    <td key={col.key} className={layout.className} style={layout.style}>
-                      {idx === 0 && !canTotal
-                        ? totalScope === "page"
-                          ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
-                          : "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
-                        : sum == null
-                          ? ""
-                          : cellText(col, footerRow)}
+                    <td
+                      key={col.key}
+                      colSpan={isScopeLabel ? footerLabelSpan : undefined}
+                      className={
+                        isScopeLabel
+                          ? "px-2 py-1.5 align-middle text-xs text-m-text-muted font-medium whitespace-normal"
+                          : layout.className
+                      }
+                      style={isScopeLabel ? undefined : layout.style}
+                      title={isScopeLabel ? footerScopeLabel : undefined}
+                    >
+                      {isScopeLabel ? footerScopeLabel : sum == null ? "" : cellText(col, footerRow)}
                     </td>
                   );
                 })}

@@ -124,7 +124,7 @@ export default function CollectionsManagerStrip() {
           empty={ptpEmpty}
         />
         <MetricCell
-          label="Letters sent"
+          label="Print packs"
           value={moneyOrEmpty(data.lettersSent, false)}
           href={COLLECTIONS_LETTERS_HREF}
           note={lettersEmpty ? data.lettersSent.note : data.lettersSent.note}

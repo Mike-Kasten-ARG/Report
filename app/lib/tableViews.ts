@@ -137,8 +137,25 @@ export function sortRows<T extends Record<string, unknown>>(
   return copy;
 }
 
-const SKIP_TOTAL_KEY = /rank|pct|percent|week|age|day|rate|ratio|cover|gmroi|share/i;
-const SKIP_TOTAL_LABEL = /rank|%|week|age|day|rate|ratio|cover|gmroi|share/i;
+const SKIP_TOTAL_KEY = /rank|pct|percent|week|age|day|rate|ratio|cover|gmroi|share|avg|average/i;
+const SKIP_TOTAL_LABEL = /rank|%|week|age|day|rate|ratio|cover|gmroi|share|\bavg|\baverage\b/i;
+
+/** Inventory turns, but not Return $ / returns columns. */
+function skipTurnsToken(key: string, label: string): boolean {
+  const keyNoReturn = String(key || "").replace(/returns?/gi, "");
+  const labelNoReturn = String(label || "").replace(/returns?/gi, "");
+  if (/turns/i.test(keyNoReturn)) return true;
+  if (/\bturns\b/i.test(labelNoReturn)) return true;
+  return false;
+}
+
+function skipDioToken(key: string, label: string): boolean {
+  const k = String(key || "");
+  if (/^dio$/i.test(k)) return true;
+  if (/Dio$/.test(k) || /_dio$/i.test(k)) return true;
+  if (/\bdio\b/i.test(String(label || ""))) return true;
+  return false;
+}
 
 /** Codes / ids that look numeric but must never footer-sum. */
 export const IDENTIFIER_COLUMN_KEYS = [
@@ -206,9 +223,17 @@ export function isIdentifierColumn(key: string, label = ""): boolean {
   return false;
 }
 
+export type FooterColumn = {
+  key: string;
+  label: string;
+  total?: boolean;
+  footer?: (rows: Record<string, unknown>[]) => unknown;
+};
+
 export function looksTotalable(key: string, label: string, rows: Record<string, unknown>[]): boolean {
   if (isIdentifierColumn(key, label)) return false;
   if (SKIP_TOTAL_KEY.test(key) || SKIP_TOTAL_LABEL.test(label)) return false;
+  if (skipTurnsToken(key, label) || skipDioToken(key, label)) return false;
   let seen = 0;
   let nums = 0;
   const limit = Math.min(rows.length, 40);
@@ -222,6 +247,29 @@ export function looksTotalable(key: string, label: string, rows: Record<string, 
   return seen > 0 && nums / seen >= 0.8;
 }
 
+/** Footer label: totals cover the filtered set, which may be larger than the page. */
+export function tableFooterTotalLabel(filteredCount: number, shownCount: number) {
+  const filtered = Number(filteredCount) || 0;
+  const shown = Number(shownCount) || 0;
+  const filteredText = filtered.toLocaleString("en-US");
+  if (shown > 0 && shown < filtered) {
+    return "Total · " + filteredText + " filtered · " + shown.toLocaleString("en-US") + " shown";
+  }
+  return "Total · " + filteredText + " filtered";
+}
+
+/** Span the scope label across leading empty footer cells so it can wrap instead of truncating. */
+export function tableFooterLabelSpan(cols: FooterColumn[], rows: Record<string, unknown>[]): number {
+  if (!cols.length) return 1;
+  if (resolveFooterValue(cols[0], rows) != null) return 1;
+  let span = 1;
+  for (let i = 1; i < cols.length; i++) {
+    if (resolveFooterValue(cols[i], rows) != null) break;
+    span += 1;
+  }
+  return span;
+}
+
 export function sumColumn(rows: Record<string, unknown>[], key: string): number | null {
   let sum = 0;
   let any = false;
@@ -232,6 +280,31 @@ export function sumColumn(rows: Record<string, unknown>[], key: string): number 
     any = true;
   }
   return any ? sum : null;
+}
+
+/** Total(numerator) / total(denominator). Blank when the denominator is 0. */
+export function weightedRatio(
+  rows: Record<string, unknown>[],
+  numeratorKey: string,
+  denominatorKey: string
+): number | null {
+  const num = sumColumn(rows, numeratorKey);
+  const den = sumColumn(rows, denominatorKey);
+  if (num == null || den == null || den === 0) return null;
+  return num / den;
+}
+
+export function resolveFooterValue(col: FooterColumn, rows: Record<string, unknown>[]): number | null {
+  if (typeof col.footer === "function") {
+    const raw = col.footer(rows);
+    if (raw == null || raw === "") return null;
+    const n = typeof raw === "number" ? raw : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (col.total === true) return sumColumn(rows, col.key);
+  if (col.total === false) return null;
+  if (!looksTotalable(col.key, col.label, rows)) return null;
+  return sumColumn(rows, col.key);
 }
 
 export function csvEscapeCell(value: string): string {

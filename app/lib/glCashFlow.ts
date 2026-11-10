@@ -1365,6 +1365,8 @@ function monthlySeries(
 export type BuildCashFlowOptions = {
   /** Coder 1 O/I/F map. Merged on top of CODER1_CASH_FLOW_ACTIVITY_MAP. */
   groupMap?: CashFlowGroupMap | null;
+  /** Clock for no-month as-of. Defaults to now — same as latestActualsMonthKey. */
+  now?: Date;
 };
 
 type CfWindowStmt = NonNullable<ReturnType<typeof statementForWindow>>;
@@ -1661,7 +1663,7 @@ export function buildCashFlowStatement(
     const inYear = lastKeyOnOrBefore(snaps.keys, bound);
     if (inYear && yearOfKey(inYear) === year) throughKey = inYear;
   } else {
-    const asOf = latestActualsMonthKey(periods);
+    const asOf = latestActualsMonthKey(periods, options && options.now);
     const capped = asOf ? lastKeyOnOrBefore(snaps.keys, asOf) : "";
     if (capped && yearOfKey(capped) === year) throughKey = capped;
   }

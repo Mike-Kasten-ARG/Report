@@ -10,6 +10,9 @@ const CHROME = [
   "app/components/Sidebar.tsx",
   "app/components/HomeLaunchpad.tsx",
   "app/components/ProductSwitcher.tsx",
+  "app/components/ComingSoonPage.tsx",
+  "app/cycle-count/page.tsx",
+  "app/truck-routing/page.tsx",
   "app/components/admin/AskMikeAdminChrome.tsx",
   "app/components/admin/AskMikeAdminEntry.tsx",
   "app/components/admin/AskMikeAdminPageHeader.tsx",
@@ -77,4 +80,43 @@ test("P0 can import chrome shells from the shared barrel", function () {
   assert.match(barrel, /CardEmpty/);
   assert.match(barrel, /CardError/);
   assert.match(barrel, /CardLoading/);
+});
+
+const NAV_CHROME = [
+  "app/components/Sidebar.tsx",
+  "app/components/ProductSwitcher.tsx",
+  "app/components/CrmChrome.tsx",
+  "app/components/CollectionsShell.tsx",
+  "app/components/ComingSoonPage.tsx",
+  "app/components/admin/AskMikeAdminChrome.tsx",
+  "app/components/admin/AskMikeAdminEntry.tsx",
+];
+
+function isAllowlistedAccentWhite(line: string): boolean {
+  if (!/\btext-white\b/.test(line)) return false;
+  return /\bbg-m-accent\b/.test(line) || /\bui-btn-primary\b/.test(line) || /\btext-m-on-accent\b/.test(line);
+}
+
+test("nav chrome uses theme text, not hard-coded text-white", function () {
+  for (let i = 0; i < NAV_CHROME.length; i++) {
+    const file = NAV_CHROME[i];
+    const lines = readFileSync(join(root, file), "utf8").split("\n");
+    for (let n = 0; n < lines.length; n++) {
+      const line = lines[n];
+      if (!/\btext-white\b/.test(line)) continue;
+      assert.equal(isAllowlistedAccentWhite(line), true, file + ":" + (n + 1) + " " + line.trim());
+    }
+  }
+});
+
+test("sidebar product mark is Light-visible as black (brightness(0)) and unchanged in Dark", function () {
+  const css = readFileSync(join(root, "app/globals.css"), "utf8");
+  const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
+  const home = readFileSync(join(root, "app/components/HomeLaunchpad.tsx"), "utf8");
+  const soon = readFileSync(join(root, "app/components/ComingSoonPage.tsx"), "utf8");
+  assert.match(switcher, /BrandMark variant="sidebar"/);
+  assert.match(home, /variant="sidebar"/);
+  assert.match(soon, /<ProductSwitcher/);
+  assert.match(css, /\.brand-mark-ink img \{\s*filter: none;/);
+  assert.match(css, /html\[data-theme="light"\] \.brand-mark-sidebar img \{\s*filter: brightness\(0\);/);
 });

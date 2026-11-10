@@ -8,7 +8,7 @@
  *
  * Other cells are honest empty when their store is missing:
  *   Open PTP $     → public.collection_promises (Coder 5)
- *   Letters sent   → public.collection_letter_assignments history
+ *   Print packs    → public.collection_letter_assignments history (pdf/print count; not email delivery)
  *   Overdue FUs    → public.collection_task_follow_ups + Task List followUpAt
  */
 

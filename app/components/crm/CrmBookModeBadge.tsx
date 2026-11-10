@@ -1,6 +1,11 @@
 import { auth } from "../../../auth";
 import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmAcl";
-import { crmPageCombinedDenied, PICK_ONE_COMPANY, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import {
+  crmPageCombinedDenied,
+  crmPageSelectTenantDenied,
+  PICK_ONE_COMPANY,
+  resolveCrmPageContext,
+} from "../../lib/crm/accountsAuth";
 import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
 
 function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
@@ -43,6 +48,9 @@ export function CrmBookModeBadgeFallback() {
 
 /** Server badge: same resolveCrmPageContext / crm_user_salesman scope as live lists. */
 export default async function CrmBookModeBadge() {
+  if (await crmPageSelectTenantDenied()) {
+    return <CrmBookModeBadgeView role={null} label="Select a tenant" title="Select a tenant" />;
+  }
   if (await crmPageCombinedDenied()) {
     return <CrmBookModeBadgeView role={null} label={PICK_ONE_COMPANY} title={PICK_ONE_COMPANY} />;
   }

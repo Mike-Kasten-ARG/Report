@@ -88,6 +88,8 @@ test("collections system prompt stays off BI sales and Hermes", function () {
   assert.ok(prompt.indexOf("get_collections_promises") >= 0);
   assert.ok(prompt.indexOf("get_collections_letters") >= 0);
   assert.ok(prompt.indexOf("get_collections_calendar") >= 0);
+  assert.ok(prompt.indexOf("print packs") >= 0);
+  assert.ok(prompt.indexOf("letters sent") < 0);
   assert.ok(prompt.indexOf("C1") >= 0);
   assert.ok(prompt.indexOf("get_customer_360") < 0);
   assert.ok(prompt.indexOf("get_sales_scorecard") < 0);
