@@ -140,8 +140,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/letterhead"), false);
   assert.equal(isBareProductPath("/collections/notes"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
-  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), true);
-  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), true);
+  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), false);
+  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), false);
 });
 
 test("productsForSession lists every product for master and BI-only by default for others", function () {
@@ -319,8 +319,7 @@ test("logo product switcher menu is not clipped by Demo toggle chrome", function
   const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
   const crm = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
-  const comingSoon = readFileSync(join(root, "app/components/ComingSoonPage.tsx"), "utf8");
-  const chromeFiles = [sidebar, crm, collections, comingSoon];
+  const chromeFiles = [sidebar, crm, collections];
 
   assert.match(switcher, /productSwitcherRootClass/);
   assert.match(switcher, /aria-haspopup="menu"/);

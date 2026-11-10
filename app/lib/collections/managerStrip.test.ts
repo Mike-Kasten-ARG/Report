@@ -37,12 +37,14 @@ function task(partial: Partial<CollectionTask>): CollectionTask {
   };
 }
 
-test("strip buckets follow Coder 1 half-open days past due", function () {
-  assert.equal(stripBucketFromDaysPastDue(null, true), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(-4), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(0), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(29), "0-30");
+test("strip buckets follow Coder 1 Current + overdue days past due", function () {
+  assert.equal(stripBucketFromDaysPastDue(null, true), "current");
+  assert.equal(stripBucketFromDaysPastDue(-4), "current");
+  assert.equal(stripBucketFromDaysPastDue(0), "current");
+  assert.equal(stripBucketFromDaysPastDue(1), "1-30");
+  assert.equal(stripBucketFromDaysPastDue(29), "1-30");
   assert.equal(stripBucketFromDaysPastDue(30), "30-60");
+  assert.equal(stripBucketFromDaysPastDue(31), "30-60");
   assert.equal(stripBucketFromDaysPastDue(59), "30-60");
   assert.equal(stripBucketFromDaysPastDue(90), "90-120");
   assert.equal(stripBucketFromDaysPastDue(120), "120+");
@@ -52,19 +54,21 @@ test("agingBucketsFromApiPayload reads GET /api/collections/aging balance", func
   const parsed = agingBucketsFromApiPayload({
     asOf: "2026-09-16",
     buckets: [
-      { id: "0-30", label: "0-30", balance: 100, invoiceCount: 2, customerCount: 1, lettersPath: "/collections/letters?bucket=0-30" },
+      { id: "1-30", label: "1-30", balance: 100, invoiceCount: 2, customerCount: 1, lettersPath: "/collections/letters?bucket=1-30" },
       { id: "120+", balance: 500, invoiceCount: 1, customerCount: 1 },
     ],
     totals: { balance: 600 },
   });
   assert.equal(parsed && parsed.available, true);
-  assert.equal(parsed && parsed.buckets.length, 5);
-  assert.equal(parsed && parsed.buckets[0].balance, 100);
-  assert.equal(parsed && parsed.buckets[4].id, "120+");
-  assert.equal(parsed && parsed.buckets[4].balance, 500);
-  assert.equal(parsed && parsed.buckets[1].balance, 0);
+  assert.equal(parsed && parsed.buckets.length, 6);
+  assert.equal(parsed && parsed.buckets[0].id, "current");
+  assert.equal(parsed && parsed.buckets[1].id, "1-30");
+  assert.equal(parsed && parsed.buckets[1].balance, 100);
+  assert.equal(parsed && parsed.buckets[5].id, "120+");
+  assert.equal(parsed && parsed.buckets[5].balance, 500);
+  assert.equal(parsed && parsed.buckets[2].balance, 0);
   assert.equal(parsed && parsed.totalBalance, 600);
-  assert.equal(parsed && parsed.buckets[4].lettersPath.indexOf("bucket=") >= 0, true);
+  assert.equal(parsed && parsed.buckets[5].lettersPath.indexOf("bucket=") >= 0, true);
 });
 
 test("agingBucketsFromApiPayload reads /aging/buckets openAmount alias", function () {
@@ -91,7 +95,7 @@ test("agingBucketsFromApiPayload is null for unrelated payloads", function () {
 test("honest empty strip uses dashes-ready zeros and availability flags", function () {
   const empty = emptyManagerStrip();
   assert.equal(empty.aging.available, false);
-  assert.equal(empty.aging.buckets.length, 5);
+  assert.equal(empty.aging.buckets.length, 6);
   assert.equal(empty.openPtp.available, false);
   assert.equal(empty.openPtp.amount, 0);
   assert.equal(empty.lettersSent.available, false);
@@ -149,18 +153,22 @@ test("mergeOverdueFollowUps prefers store count and task amount", function () {
   assert.equal(merged.amount, 250);
 });
 
-test("agingFromSqlRows fills all five Coder 1 buckets", function () {
+test("agingFromSqlRows fills all Coder 1 buckets and aliases 0-30 to 1-30", function () {
   const aging = agingFromSqlRows(
     [
       { bucketId: "0-30", balance: 10, invoiceCount: 1, customerCount: 1 },
+      { bucketId: "current", balance: 5, invoiceCount: 1, customerCount: 1 },
       { bucketId: "90-120", balance: 90, invoiceCount: 2, customerCount: 1 },
     ],
     "2026-09-16"
   );
   assert.equal(aging.available, true);
   assert.equal(aging.source, "open-ar");
-  assert.equal(aging.buckets[0].balance, 10);
-  assert.equal(aging.buckets[3].id, "90-120");
-  assert.equal(aging.buckets[3].balance, 90);
-  assert.equal(aging.totalBalance, 100);
+  assert.equal(aging.buckets[0].id, "current");
+  assert.equal(aging.buckets[0].balance, 5);
+  assert.equal(aging.buckets[1].id, "1-30");
+  assert.equal(aging.buckets[1].balance, 10);
+  assert.equal(aging.buckets[4].id, "90-120");
+  assert.equal(aging.buckets[4].balance, 90);
+  assert.equal(aging.totalBalance, 105);
 });

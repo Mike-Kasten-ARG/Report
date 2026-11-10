@@ -2,18 +2,38 @@ import type { ReactNode } from "react";
 import { formatAsOf, hasClockTime } from "../lib/format/display";
 import { LocalTimestamp } from "./LocalTimestamp";
 
+/** Theme-aware pulse bar. Dark stays white/10–15; Light uses muted ink. */
+export function KpiSkelBar({
+  strong,
+  className,
+}: {
+  strong?: boolean;
+  className: string;
+}) {
+  return (
+    <span
+      className={
+        "rounded " +
+        (strong ? "bg-m-skel-strong" : "bg-m-skel") +
+        " motion-safe:animate-pulse " +
+        className
+      }
+      aria-hidden="true"
+    />
+  );
+}
+
 export function KpiSkeleton({ tall }: { tall?: boolean }) {
   return (
     <div
       className={
-        "rounded-xl border border-m-border bg-m-card p-4 sm:p-5 animate-pulse " +
-        (tall ? "h-[7.5rem]" : "h-[5.5rem]")
+        "rounded-xl border border-m-border bg-m-card p-4 sm:p-5 " + (tall ? "h-[7.5rem]" : "h-[5.5rem]")
       }
       aria-hidden="true"
     >
-      <div className="h-2.5 w-20 rounded bg-white/10 mb-3" />
-      <div className="h-6 w-28 rounded bg-white/15 mb-3" />
-      <div className="h-2 w-32 rounded bg-white/10" />
+      <KpiSkelBar className="block h-2.5 w-20 mb-3" />
+      <KpiSkelBar strong className="block h-6 w-28 mb-3" />
+      <KpiSkelBar className="block h-2 w-32" />
     </div>
   );
 }
