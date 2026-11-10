@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { loadOverview } from "../../../lib/opsLib";
 import { loadOverviewCore } from "../../../lib/opsOverviewCore";
-import { opsOverviewLoadMode } from "../../../lib/opsOverviewMode";
+import { opsOverviewLoadMode, opsOverviewSlicesErrorJson } from "../../../lib/opsOverviewMode";
 import { loadOverviewSlices } from "../../../lib/opsOverviewSlices";
 import { parseOpsQuery } from "../../../lib/opsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -22,7 +22,14 @@ export async function GET(request: Request) {
     );
     const mode = opsOverviewLoadMode(new URL(request.url).searchParams);
     if (mode === "core") return demoJson(await loadOverviewCore(q));
-    if (mode === "slices") return demoJson(await loadOverviewSlices(q));
+    if (mode === "slices") {
+      try {
+        return demoJson(await loadOverviewSlices(q));
+      } catch (err: unknown) {
+        console.error(err);
+        return NextResponse.json(opsOverviewSlicesErrorJson(), { status: 500 });
+      }
+    }
     return demoJson(await loadOverview(q));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

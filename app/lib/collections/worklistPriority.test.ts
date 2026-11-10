@@ -15,6 +15,7 @@ import {
   agingBandMultiplier,
   compareWorklistPriority,
   formatPriorityScore,
+  priorityFormulaLabel,
   rankLetterCustomers,
   worklistScore,
   worstAgingBand,
@@ -152,6 +153,7 @@ test("fetchBrokenPtpLookup uses GET /api/collections/promises/summary", async fu
     assert.equal(String(input), BROKEN_PTP_COUNT_PATH);
     return new Response(
       JSON.stringify({
+        customers: [{ customerId: "1001", brokenPromiseCount: 3, openPromiseCount: 0, pauseChase: false }],
         byCustomerId: {
           "1001": { customerId: "1001", brokenPromiseCount: 3, openPromiseCount: 0, pauseChase: false },
         },
@@ -167,4 +169,104 @@ test("fetchBrokenPtpLookup uses GET /api/collections/promises/summary", async fu
   });
   assert.equal(missing.source, "interim");
   assert.equal(missing.defaultCount, 0);
+});
+
+test("empty successful summary ranks as live zeros, not 'summary not live'", async function () {
+  const lookup = await fetchBrokenPtpLookup(async function () {
+    return new Response(JSON.stringify({ customers: [], byCustomerId: {} }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  assert.equal(lookup.source, "coder5");
+  const ranked = rankLetterCustomers(
+    [
+      customer({
+        id: "a",
+        name: "Acme",
+        balance: 10,
+        invoices: [{ bucket: "0-30", daysPastDue: 1 } as any],
+      }),
+      customer({
+        id: "b",
+        name: "Beta",
+        balance: 10,
+        invoices: [{ bucket: "120+", daysPastDue: 200 } as any],
+      }),
+    ],
+    lookup
+  );
+  assert.equal(ranked[0].id, "b");
+  assert.equal(ranked[0].brokenPtp, 0);
+  assert.equal(ranked[0].brokenPtpSource, "coder5");
+  assert.equal(ranked[0].priorityScore, 50);
+  assert.equal(
+    priorityFormulaLabel({
+      dollars: ranked[0].balance,
+      agingBand: ranked[0].agingBand,
+      brokenPtp: ranked[0].brokenPtp,
+      brokenPtpSource: ranked[0].brokenPtpSource,
+    }),
+    "$10 × band 5 × (1 + 0 broken PTP)"
+  );
+  assert.equal(
+    priorityFormulaLabel({
+      dollars: 10,
+      agingBand: 5,
+      brokenPtp: 0,
+      brokenPtpSource: "interim",
+    }),
+    "$10 × band 5 × (1 + 0 broken PTP) (summary not live; count 0)"
+  );
+});
+
+test("broken PTP rows feed rankLetterCustomers as (1 + count)", async function () {
+  const lookup = await fetchBrokenPtpLookup(async function () {
+    return new Response(
+      JSON.stringify({
+        customers: [
+          { customerId: "hot", brokenPromiseCount: 4, openPromiseCount: 0, pauseChase: false },
+          { customerId: "cold", brokenPromiseCount: 0, openPromiseCount: 1, pauseChase: true },
+        ],
+        byCustomerId: {
+          hot: { customerId: "hot", brokenPromiseCount: 4, openPromiseCount: 0, pauseChase: false },
+          cold: { customerId: "cold", brokenPromiseCount: 0, openPromiseCount: 1, pauseChase: true },
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  });
+  assert.equal(lookup.source, "coder5");
+  const ranked = rankLetterCustomers(
+    [
+      customer({
+        id: "cold",
+        name: "Cold Co",
+        balance: 1000,
+        invoices: [{ bucket: "0-30", daysPastDue: 5 } as any],
+      }),
+      customer({
+        id: "hot",
+        name: "Hot Co",
+        balance: 1000,
+        invoices: [{ bucket: "60-90", daysPastDue: 70 } as any],
+      }),
+    ],
+    lookup
+  );
+  assert.equal(ranked[0].id, "hot");
+  assert.equal(ranked[0].brokenPtp, 4);
+  assert.equal(ranked[0].brokenPtpSource, "coder5");
+  assert.equal(ranked[0].priorityScore, 1000 * 3 * (1 + 4));
+  assert.equal(ranked[1].id, "cold");
+  assert.equal(ranked[1].priorityScore, 1000 * 1 * (1 + 0));
+  assert.equal(
+    priorityFormulaLabel({
+      dollars: ranked[0].balance,
+      agingBand: ranked[0].agingBand,
+      brokenPtp: ranked[0].brokenPtp,
+      brokenPtpSource: ranked[0].brokenPtpSource,
+    }),
+    "$1,000 × band 3 × (1 + 4 broken PTP)"
+  );
 });

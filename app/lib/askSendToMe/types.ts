@@ -18,6 +18,7 @@ export function askSendRateAllows(windowN: number, dayN: number): boolean {
 }
 
 export const ASK_SEND_NO_EMAIL_HINT = "Add your email in your profile / ask your admin";
+export const ASK_SEND_SELECT_TENANT_HINT = "Select a tenant to email this conversation";
 
 export type AskSendLogRow = {
   id: string;

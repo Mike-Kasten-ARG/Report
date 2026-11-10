@@ -310,4 +310,7 @@ test("list routes return contract shapes for Master", async function () {
     assert.equal(reads[i].status, 200, "route " + i + " status");
     assert.ok(reads[i].body && typeof reads[i].body === "object");
   }
+  const templatesBody = reads[3].body as { sendAllowlist?: unknown };
+  assert.ok(Array.isArray(templatesBody.sendAllowlist));
+  assert.ok((templatesBody.sendAllowlist as string[]).length >= 1);
 });
