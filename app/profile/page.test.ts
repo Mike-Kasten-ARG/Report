@@ -49,9 +49,8 @@ test("profile page is a self-serve email form styled like admin pages", function
   assert.doesNotMatch(form, /text-emerald-300/);
   assert.match(form, /data-testid="profile-email-save-error"/);
   assert.doesNotMatch(form, /<AskMikeAdminErrorState error=\{error\}/);
-  assert.match(route, /verifySelfEmailPassword/);
+  assert.match(route, /saveSelfEmailChange/);
   assert.match(route, /selfEmailOriginAllowed/);
-  assert.match(route, /commitSelfEmailChange/);
   assert.match(route, /notifyOldAddressOfEmailChange/);
   assert.match(route, /trustedClientIp/);
   assert.match(route, /hashClientIp/);
@@ -63,10 +62,13 @@ test("profile page is a self-serve email form styled like admin pages", function
   assert.match(route, /decideSelfUserEmailWrite/);
   assert.doesNotMatch(route, /auditUserEmailChange/);
   const rate = read("app/lib/auth/selfEmailRateLimit.ts");
+  assert.match(rate, /verifyPassword/);
   assert.match(rate, /pg_advisory_xact_lock/);
+  assert.match(rate, /x-vercel-forwarded-for/);
   assert.match(rate, /x-forwarded-for/);
   assert.match(rate, /SELF_EMAIL_REAUTH_USER_MAX = 5/);
   assert.match(rate, /SELF_EMAIL_REAUTH_IP_MAX = 20/);
+  assert.match(rate, /USER_EMAIL_CHANGE_REAUTH_OK/);
   assert.doesNotMatch(rate, /ALTER TABLE/);
   assert.doesNotMatch(rate, /NTE_[A-Z0-9_]+/);
   assert.match(auth, /PROFILE_HREF/);

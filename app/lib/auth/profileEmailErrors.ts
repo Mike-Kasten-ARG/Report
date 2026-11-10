@@ -2,7 +2,6 @@ import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RATE_LIMITED,
-  SELF_EMAIL_REAUTH_RATE_LIMITED,
   SELF_EMAIL_SAVE_UNAVAILABLE,
 } from "./userEmail";
 
@@ -36,11 +35,7 @@ export function profileEmailPatchSaveMessage(status: number, error?: unknown): s
     if (msg === SELF_EMAIL_PASSWORD_INCORRECT) return SELF_EMAIL_PASSWORD_INCORRECT;
     return msg || SELF_EMAIL_PASSWORD_INCORRECT;
   }
-  if (status === 429) {
-    if (msg === SELF_EMAIL_RATE_LIMITED) return SELF_EMAIL_RATE_LIMITED;
-    if (msg === SELF_EMAIL_REAUTH_RATE_LIMITED) return SELF_EMAIL_REAUTH_RATE_LIMITED;
-    return msg || SELF_EMAIL_RATE_LIMITED;
-  }
+  if (status === 429) return msg || SELF_EMAIL_RATE_LIMITED;
   if (status === 503) return SELF_EMAIL_SAVE_UNAVAILABLE;
   return msg || "Couldn't save email.";
 }

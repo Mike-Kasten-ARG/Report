@@ -14,7 +14,6 @@ import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RATE_LIMITED,
-  SELF_EMAIL_REAUTH_RATE_LIMITED,
   SELF_EMAIL_SAVE_UNAVAILABLE,
 } from "./userEmail";
 
@@ -35,8 +34,9 @@ test("profile PATCH 403 uses demo copy only for Forbidden, else select-a-tenant"
 test("profile PATCH save errors stay inline and do not use This page could not load", function () {
   assert.equal(profileEmailPatchSaveMessage(401, SELF_EMAIL_PASSWORD_REQUIRED), SELF_EMAIL_PASSWORD_REQUIRED);
   assert.equal(profileEmailPatchSaveMessage(401, SELF_EMAIL_PASSWORD_INCORRECT), SELF_EMAIL_PASSWORD_INCORRECT);
+  assert.equal(SELF_EMAIL_RATE_LIMITED, "Too many attempts. Try again later.");
   assert.equal(profileEmailPatchSaveMessage(429, SELF_EMAIL_RATE_LIMITED), SELF_EMAIL_RATE_LIMITED);
-  assert.equal(profileEmailPatchSaveMessage(429, SELF_EMAIL_REAUTH_RATE_LIMITED), SELF_EMAIL_REAUTH_RATE_LIMITED);
+  assert.equal(profileEmailPatchSaveMessage(429, "anything"), "anything");
   assert.equal(profileEmailPatchSaveMessage(503, SELF_EMAIL_SAVE_UNAVAILABLE), PROFILE_EMAIL_SAVE_UNAVAILABLE);
   assert.equal(profileEmailPatchSaveMessage(403, "Forbidden"), PROFILE_EMAIL_DEMO_ERROR);
   assert.equal(profileEmailPatchSaveMessage(403, "Select a tenant"), PROFILE_EMAIL_SELECT_TENANT_ERROR);

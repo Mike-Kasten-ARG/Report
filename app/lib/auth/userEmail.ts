@@ -13,8 +13,8 @@ export const INVALID_EMAIL_FIELD_ERROR = "Couldn't save: invalid email";
 export const SELF_EMAIL_RECIPIENT_ERROR = "Recipient cannot be supplied";
 export const SELF_EMAIL_PASSWORD_REQUIRED = "Current password is required";
 export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
-export const SELF_EMAIL_RATE_LIMITED = "Too many email changes. Try again later.";
-export const SELF_EMAIL_REAUTH_RATE_LIMITED = "Too many password attempts. Try again later.";
+export const SELF_EMAIL_RATE_LIMITED = "Too many attempts. Try again later.";
+export const SELF_EMAIL_REAUTH_RATE_LIMITED = SELF_EMAIL_RATE_LIMITED;
 export const SELF_EMAIL_SAVE_UNAVAILABLE = "Couldn't save right now. Try again later.";
 
 export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";

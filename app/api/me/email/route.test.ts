@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { afterEach, before, mock, test } from "node:test";
+import bcrypt from "bcryptjs";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
+  SELF_EMAIL_RATE_LIMITED,
   SELF_EMAIL_RECIPIENT_ERROR,
   USER_EMAIL_MAX,
   userEmailAuditPayload,
@@ -17,14 +19,23 @@ const NEXT_EMAIL = "new@example.com";
 const CURRENT_PASSWORD = "correct-horse";
 const WRONG_PASSWORD = "wrong-password";
 const CLIENT_IP = "203.0.113.9";
-const EMAIL_RATE_COPY = "Too many email changes. Try again later.";
-const REAUTH_RATE_COPY = "Too many password attempts. Try again later.";
+const VERCEL_IP = "198.51.100.7";
+const GENERIC_429 = "Too many attempts. Try again later.";
 const SAVE_UNAVAILABLE = "Couldn't save right now. Try again later.";
+const CRYPT_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
+const compareCalls: unknown[][] = [];
+const realCompare = bcrypt.compare.bind(bcrypt);
+(bcrypt as { compare: typeof bcrypt.compare }).compare = function (plain: string, hash: string) {
+  compareCalls.push([plain, hash]);
+  return realCompare(plain, hash);
+} as typeof bcrypt.compare;
+
+let bcryptHash = "";
 let userRow: Record<string, unknown> | null = {
   id: USER_ID,
   username: "pat",
-  password_hash: "x",
+  password_hash: "",
   is_master: false,
   force_demo: false,
   active: true,
@@ -33,6 +44,7 @@ let userRow: Record<string, unknown> | null = {
 let findFails = false;
 let emailChangeCount = 0;
 let reauthUserCount = 0;
+let reauthUserCountAtCommit: number | null = null;
 let reauthIpCount = 0;
 let countShouldThrow = false;
 const updates: { email: unknown; id: unknown }[] = [];
@@ -50,6 +62,18 @@ function expectedIpHash(ip: string) {
   return createHash("sha256").update("self-email-reauth:" + ip, "utf8").digest("hex");
 }
 
+function defaultUser(hash?: string) {
+  return {
+    id: USER_ID,
+    username: "pat",
+    password_hash: hash || bcryptHash,
+    is_master: false,
+    force_demo: false,
+    active: true,
+    email: FULL_EMAIL,
+  };
+}
+
 function createSql() {
   const sql: any = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
@@ -61,27 +85,48 @@ function createSql() {
       lockCalls.push(values.slice());
       return Promise.resolve([{}]);
     }
-    if (/self_email_reauth_verify/.test(text)) {
+    if (/self_email_reauth_precheck/.test(text)) {
       const limited = reauthUserCount >= 5 || reauthIpCount >= 20;
-      if (limited) {
-        return Promise.resolve([
-          { user_n: reauthUserCount, ip_n: reauthIpCount, limited: true, pw_ok: null },
-        ]);
-      }
-      cryptCalls.push(values.slice());
-      const pwOk = values.indexOf(CURRENT_PASSWORD) >= 0;
-      if (!pwOk) {
-        auditInserts.push({ action: "user.email_change_reauth_failed", values: values.slice() });
-      }
       return Promise.resolve([
-        { user_n: reauthUserCount, ip_n: reauthIpCount, limited: false, pw_ok: pwOk },
+        { user_n: reauthUserCount, ip_n: reauthIpCount, limited: limited },
       ]);
     }
     if (/self_email_change_commit/.test(text)) {
-      const nextEmail = values[0] as string | null;
+      const passwordOk = values[0] === true;
+      const nextEmail = values[1] as string | null;
+      const userN = reauthUserCountAtCommit == null ? reauthUserCount : reauthUserCountAtCommit;
       const snap = userEmailAuditPayload(userRow && userRow.email, nextEmail);
-      if (snap.changed && emailChangeCount >= 3) {
-        return Promise.resolve([{ n: emailChangeCount, updated_id: null }]);
+      const reauthHit = userN >= 5 || reauthIpCount >= 20;
+      const changeHit = snap.changed && emailChangeCount >= 3;
+      if (reauthHit || changeHit) {
+        return Promise.resolve([
+          {
+            user_n: userN,
+            ip_n: reauthIpCount,
+            change_n: emailChangeCount,
+            reauth_hit: reauthHit,
+            change_hit: changeHit,
+            pw_ok: passwordOk,
+            updated_id: null,
+            fail_id: null,
+          },
+        ]);
+      }
+      if (!passwordOk) {
+        auditInserts.push({ action: "user.email_change_reauth_failed", values: values.slice() });
+        reauthUserCount += 1;
+        return Promise.resolve([
+          {
+            user_n: userN,
+            ip_n: reauthIpCount,
+            change_n: emailChangeCount,
+            reauth_hit: false,
+            change_hit: false,
+            pw_ok: false,
+            updated_id: null,
+            fail_id: "fail-1",
+          },
+        ]);
       }
       updates.push({ email: nextEmail, id: USER_ID });
       if (userRow) userRow.email = nextEmail;
@@ -94,7 +139,20 @@ function createSql() {
         });
         auditInserts.push({ action: "user.email_change", values: values.slice() });
       }
-      return Promise.resolve([{ n: emailChangeCount, updated_id: USER_ID }]);
+      auditInserts.push({ action: "user.email_change_reauth_ok", values: values.slice() });
+      reauthUserCount = 0;
+      return Promise.resolve([
+        {
+          user_n: userN,
+          ip_n: reauthIpCount,
+          change_n: emailChangeCount,
+          reauth_hit: false,
+          change_hit: false,
+          pw_ok: true,
+          updated_id: USER_ID,
+          fail_id: null,
+        },
+      ]);
     }
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
       if (findFails) throw new Error("secret db detail");
@@ -104,8 +162,10 @@ function createSql() {
       cryptCalls.push(values.slice());
       const plain = String(values[0] || "");
       const hash = String(values[1] || "");
-      const expected = userRow ? String(userRow.password_hash || "") : "";
-      return Promise.resolve([{ ok: !!plain && plain === CURRENT_PASSWORD && hash === expected }]);
+      if (hash.indexOf("$2b$") === 0 || hash.indexOf("$2y$") === 0) {
+        return Promise.resolve([{ ok: false }]);
+      }
+      return Promise.resolve([{ ok: !!plain && plain === CURRENT_PASSWORD && !!hash }]);
     }
     return Promise.resolve([]);
   };
@@ -161,6 +221,8 @@ let GET: typeof import("./route").GET;
 let PATCH: typeof import("./route").PATCH;
 
 before(async function () {
+  bcryptHash = await bcrypt.hash(CURRENT_PASSWORD, 4);
+  userRow = defaultUser();
   ({ GET, PATCH } = await import("./route"));
 });
 
@@ -192,6 +254,7 @@ afterEach(function () {
   findFails = false;
   emailChangeCount = 0;
   reauthUserCount = 0;
+  reauthUserCountAtCommit = null;
   reauthIpCount = 0;
   countShouldThrow = false;
   mailerOn = true;
@@ -201,18 +264,11 @@ afterEach(function () {
   auditInserts.length = 0;
   mailCalls.length = 0;
   cryptCalls.length = 0;
+  compareCalls.length = 0;
   lockCalls.length = 0;
   logs.length = 0;
   console.error = originalConsoleError;
-  userRow = {
-    id: USER_ID,
-    username: "pat",
-    password_hash: "x",
-    is_master: false,
-    force_demo: false,
-    active: true,
-    email: FULL_EMAIL,
-  };
+  userRow = defaultUser();
 });
 
 test("GET /api/me/email is 200 for a Master with no tenant selected", async function () {
@@ -248,15 +304,7 @@ test("GET /api/me/email returns a masked address and never the full one", async 
 });
 
 test("GET /api/me/email reports no email without leaking a value", async function () {
-  userRow = {
-    id: USER_ID,
-    username: "pat",
-    password_hash: "x",
-    is_master: false,
-    force_demo: false,
-    active: true,
-    email: null,
-  };
+  userRow = Object.assign(defaultUser(), { email: null });
   asPat();
   const res = await GET();
   assert.equal(res.status, 200);
@@ -305,8 +353,9 @@ test("PATCH /api/me/email no-tenant Master saves only their own users row", asyn
   assert.equal(updates.length, 1);
 });
 
-test("PATCH /api/me/email sets the session user's email and returns the mask", async function () {
+test("PATCH /api/me/email with a real bcryptjs $2b$ hash saves the correct password", async function () {
   asPat();
+  assert.match(String(userRow && userRow.password_hash), /^\$2b\$/);
   const res = await PATCH(jsonPatch(saveBody("  New@Example.com ")));
   assert.equal(res.status, 200);
   const data = await res.json();
@@ -316,13 +365,30 @@ test("PATCH /api/me/email sets the session user's email and returns the mask", a
   assert.equal(updates.length, 1);
   assert.equal(updates[0].email, "new@example.com");
   assert.equal(updates[0].id, USER_ID);
+  assert.ok(cryptCalls.length >= 1);
+  assert.ok(compareCalls.length >= 1);
   assert.equal(auditCalls.length, 1);
   assert.equal(auditCalls[0].action, "user.email_change");
-  assert.equal(auditCalls[0].targetUserId, USER_ID);
+  assert.equal(
+    auditInserts.some(function (row) {
+      return row.action === "user.email_change_reauth_ok";
+    }),
+    true
+  );
   const raw = JSON.stringify(auditCalls);
   assert.equal(raw.indexOf("new@example.com"), -1);
   assert.equal(raw.indexOf(FULL_EMAIL), -1);
   assert.equal(raw.indexOf(CURRENT_PASSWORD), -1);
+});
+
+test("PATCH /api/me/email still verifies a crypt-format $2a$ hash", async function () {
+  userRow = defaultUser(CRYPT_HASH);
+  asPat();
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 200);
+  assert.equal(updates.length, 1);
+  assert.ok(cryptCalls.length >= 1);
+  assert.equal(compareCalls.length, 0);
 });
 
 test("PATCH /api/me/email clears a blank address", async function () {
@@ -406,9 +472,10 @@ test("PATCH /api/me/email is 401 when the current password is missing", async fu
   assert.equal(auditCalls.length, 0);
   assert.equal(mailCalls.length, 0);
   assert.equal(cryptCalls.length, 0);
+  assert.equal(compareCalls.length, 0);
 });
 
-test("PATCH /api/me/email is 401 when the current password is wrong", async function () {
+test("PATCH /api/me/email is 401 when the current password is wrong and counts the failure", async function () {
   asPat();
   console.error = function (...args: unknown[]) {
     logs.push(args);
@@ -420,6 +487,10 @@ test("PATCH /api/me/email is 401 when the current password is wrong", async func
   assert.equal(auditCalls.length, 0);
   assert.equal(mailCalls.length, 0);
   assert.ok(cryptCalls.length >= 1);
+  assert.ok(compareCalls.length >= 1);
+  assert.equal(auditInserts.length, 1);
+  assert.equal(auditInserts[0].action, "user.email_change_reauth_failed");
+  assert.equal(reauthUserCount, 1);
   const joined = logs
     .map(function (args) {
       return args.map(String).join(" ");
@@ -427,7 +498,8 @@ test("PATCH /api/me/email is 401 when the current password is wrong", async func
     .join("\n");
   assert.equal(joined.indexOf(WRONG_PASSWORD), -1);
   assert.equal(joined.indexOf(CURRENT_PASSWORD), -1);
-  assert.equal(JSON.stringify(auditCalls).indexOf(WRONG_PASSWORD), -1);
+  assert.equal(JSON.stringify(auditInserts).indexOf(WRONG_PASSWORD), -1);
+  assert.equal(SELF_EMAIL_RATE_LIMITED, GENERIC_429);
 });
 
 test("PATCH /api/me/email success sends a notice to the old address", async function () {
@@ -456,15 +528,7 @@ test("PATCH /api/me/email skips the old-address notice when the mailer is unconf
 });
 
 test("PATCH /api/me/email skips the old-address notice when no old email exists", async function () {
-  userRow = {
-    id: USER_ID,
-    username: "pat",
-    password_hash: "x",
-    is_master: false,
-    force_demo: false,
-    active: true,
-    email: null,
-  };
+  userRow = Object.assign(defaultUser(), { email: null });
   asPat();
   const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
   assert.equal(res.status, 200);
@@ -495,16 +559,32 @@ test("PATCH /api/me/email notice failure does not block the change", async funct
   assert.match(joined, /p\*\*\*@example\.com/);
 });
 
-test("PATCH /api/me/email is 429 after 3 successful changes in 24h", async function () {
+test("PATCH /api/me/email is 429 after 3 successful changes in 24h with generic copy", async function () {
   asPat();
   emailChangeCount = 3;
+  reauthUserCount = 2;
   const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
   assert.equal(res.status, 429);
-  assert.deepEqual(await res.json(), { error: EMAIL_RATE_COPY });
+  assert.deepEqual(await res.json(), { error: GENERIC_429 });
   assert.equal(updates.length, 0);
   assert.equal(auditCalls.length, 0);
   assert.equal(mailCalls.length, 0);
+  assert.equal(reauthUserCount, 2);
+  assert.equal(
+    auditInserts.some(function (row) {
+      return row.action === "user.email_change_reauth_failed";
+    }),
+    false
+  );
+  assert.equal(
+    auditInserts.some(function (row) {
+      return row.action === "user.email_change_reauth_ok";
+    }),
+    false
+  );
   assert.ok(lockCalls.length >= 1);
+  assert.ok(cryptCalls.length >= 1);
+  assert.ok(compareCalls.length >= 1);
 });
 
 test("PATCH /api/me/email is 503 when the rate-limit count fails closed", async function () {
@@ -519,6 +599,8 @@ test("PATCH /api/me/email is 503 when the rate-limit count fails closed", async 
   assert.equal(updates.length, 0);
   assert.equal(auditCalls.length, 0);
   assert.equal(mailCalls.length, 0);
+  assert.equal(cryptCalls.length, 0);
+  assert.equal(compareCalls.length, 0);
   const joined = logs
     .map(function (args) {
       return args.map(String).join(" ");
@@ -528,38 +610,77 @@ test("PATCH /api/me/email is 503 when the rate-limit count fails closed", async 
   assert.equal(joined.indexOf(FULL_EMAIL), -1);
 });
 
-test("PATCH /api/me/email is 429 after 5 failed re-auth attempts per user in 15 minutes", async function () {
+test("PATCH /api/me/email is 429 after 5 failed re-auth attempts with no crypt or compare", async function () {
   asPat();
   reauthUserCount = 5;
   const res = await PATCH(
     jsonPatch(saveBody(NEXT_EMAIL), { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" })
   );
   assert.equal(res.status, 429);
-  assert.deepEqual(await res.json(), { error: REAUTH_RATE_COPY });
+  assert.deepEqual(await res.json(), { error: GENERIC_429 });
   assert.equal(cryptCalls.length, 0);
+  assert.equal(compareCalls.length, 0);
   assert.equal(updates.length, 0);
   assert.equal(mailCalls.length, 0);
-  assert.ok(lockCalls.length >= 1);
 });
 
-test("PATCH /api/me/email is 429 after 20 failed re-auth attempts per IP in 15 minutes", async function () {
+test("PATCH /api/me/email is 429 after 20 failed re-auth attempts per IP", async function () {
   asPat();
   reauthIpCount = 20;
   const res = await PATCH(
     jsonPatch(saveBody(NEXT_EMAIL), { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" })
   );
   assert.equal(res.status, 429);
-  assert.deepEqual(await res.json(), { error: REAUTH_RATE_COPY });
+  assert.deepEqual(await res.json(), { error: GENERIC_429 });
   assert.equal(cryptCalls.length, 0);
+  assert.equal(compareCalls.length, 0);
   assert.equal(updates.length, 0);
 });
 
-test("PATCH /api/me/email hashes the first x-forwarded-for hop on a failed re-auth", async function () {
+test("PATCH /api/me/email a correct save after failures resets the counter", async function () {
+  asPat();
+  reauthUserCount = 3;
+  const saved = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(saved.status, 200);
+  assert.equal(reauthUserCount, 0);
+  assert.equal(
+    auditInserts.some(function (row) {
+      return row.action === "user.email_change_reauth_ok";
+    }),
+    true
+  );
+  const wrong = await PATCH(jsonPatch({ email: "later@example.com", password: WRONG_PASSWORD }));
+  assert.equal(wrong.status, 401);
+  assert.equal(reauthUserCount, 1);
+});
+
+test("PATCH /api/me/email lock re-check 429s if another request filled the cap", async function () {
+  asPat();
+  reauthUserCount = 4;
+  reauthUserCountAtCommit = 5;
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 429);
+  assert.deepEqual(await res.json(), { error: GENERIC_429 });
+  assert.ok(cryptCalls.length >= 1);
+  assert.ok(compareCalls.length >= 1);
+  assert.equal(updates.length, 0);
+  assert.equal(
+    auditInserts.some(function (row) {
+      return row.action === "user.email_change_reauth_ok";
+    }),
+    false
+  );
+});
+
+test("PATCH /api/me/email prefers x-vercel-forwarded-for on a failed re-auth", async function () {
   asPat();
   const res = await PATCH(
     jsonPatch(
       { email: NEXT_EMAIL, password: WRONG_PASSWORD },
-      { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" }
+      {
+        "x-vercel-forwarded-for": VERCEL_IP,
+        "x-forwarded-for": CLIENT_IP + ", 10.0.0.1",
+      }
     )
   );
   assert.equal(res.status, 401);
@@ -568,10 +689,25 @@ test("PATCH /api/me/email hashes the first x-forwarded-for hop on a failed re-au
   const after = auditInserts[0].values.find(function (v) {
     return typeof v === "string" && v.indexOf("ipHash") >= 0;
   });
-  assert.equal(after, JSON.stringify({ ipHash: expectedIpHash(CLIENT_IP) }));
+  assert.equal(after, JSON.stringify({ ipHash: expectedIpHash(VERCEL_IP) }));
+  assert.equal(String(after).indexOf(VERCEL_IP), -1);
   assert.equal(String(after).indexOf(CLIENT_IP), -1);
-  assert.equal(String(after).indexOf("10.0.0.1"), -1);
   assert.equal(String(after).indexOf(WRONG_PASSWORD), -1);
+});
+
+test("PATCH /api/me/email hashes the first x-forwarded-for hop when Vercel header is absent", async function () {
+  asPat();
+  const res = await PATCH(
+    jsonPatch(
+      { email: NEXT_EMAIL, password: WRONG_PASSWORD },
+      { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" }
+    )
+  );
+  assert.equal(res.status, 401);
+  const after = auditInserts[0].values.find(function (v) {
+    return typeof v === "string" && v.indexOf("ipHash") >= 0;
+  });
+  assert.equal(after, JSON.stringify({ ipHash: expectedIpHash(CLIENT_IP) }));
 });
 
 test("PATCH /api/me/email ignores x-forwarded-host for same-origin", async function () {

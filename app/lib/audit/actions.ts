@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = {
   USER_MASTER_PASSWORD_RESET: "user.master_password_reset",
   USER_EMAIL_CHANGE: "user.email_change",
   USER_EMAIL_CHANGE_REAUTH_FAILED: "user.email_change_reauth_failed",
+  USER_EMAIL_CHANGE_REAUTH_OK: "user.email_change_reauth_ok",
   TENANT_CREATE: "tenant.create",
   TENANT_UPDATE: "tenant.update",
   TENANT_ACTIVE_CHANGE: "tenant.active_change",
@@ -96,6 +97,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.master_password_reset": "Seeded master password reset",
   "user.email_change": "User email",
   "user.email_change_reauth_failed": "Profile email re-auth failed",
+  "user.email_change_reauth_ok": "Profile email re-auth succeeded",
   "tenant.create": "Tenant created",
   "tenant.update": "Tenant updated",
   "tenant.active_change": "Tenant active flag",
@@ -177,6 +179,10 @@ export const AUDIT_ACTION_OPTIONS: { value: string; label: string }[] = [
   {
     value: AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED,
     label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED],
+  },
+  {
+    value: AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK,
+    label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK],
   },
   { value: AUDIT_ACTIONS.TENANT_CREATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.TENANT_CREATE] },
   { value: AUDIT_ACTIONS.TENANT_UPDATE, label: AUDIT_ACTION_LABELS[AUDIT_ACTIONS.TENANT_UPDATE] },

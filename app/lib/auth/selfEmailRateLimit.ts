@@ -4,19 +4,30 @@
  *
  * Email changes: 3 successful user.email_change rows / 24h per user.
  * Failed re-auth: 5 user.email_change_reauth_failed / 15 min per user, and
- * 20 / 15 min per client IP. IP is the first hop of x-forwarded-for (Vercel
- * sets that list; we do not use later hops or x-real-ip). If that header is
- * absent, request.ip (NextRequest) is the fallback. Stored as sha256 in
- * after_json.ipHash, never raw.
+ * 20 / 15 min per client IP. Per-user failures count only when newer than
+ * that user's last user.email_change or user.email_change_reauth_ok (rows
+ * are never deleted; a 200 save inserts reauth_ok and resets the counter).
+ * A correct password blocked by the 3/24h cap does not insert a failure
+ * and does not reset.
  *
- * Count errors (missing table, permission denied, anything else) fail closed.
- * Count-then-write is one transaction: pg_advisory_xact_lock(user id) then
- * the check-and-insert/update so parallel PATCHes cannot exceed the caps.
+ * IP is x-vercel-forwarded-for when present, else the first hop of
+ * x-forwarded-for (Vercel sets that list; later hops and x-real-ip are
+ * ignored), else request.ip. Stored as sha256 in after_json.ipHash, never
+ * raw.
+ *
+ * Password check uses the shared login helper verifyPassword (SQL crypt()
+ * then bcrypt.compare for $2b$/$2y$). Lockout is pre-checked so crypt and
+ * compare do not run when already capped. The write is one transaction:
+ * pg_advisory_xact_lock then re-check lockout and the 3/24h cap, then
+ * either insert the failure row or UPDATE + audit. Fail closed on errors.
+ * Both caps return the same 429 copy so a 3/24h block does not reveal that
+ * the password was right.
  */
 
 import { createHash } from "node:crypto";
 import { AUDIT_ACTIONS } from "../audit/actions";
 import { getSql } from "../db";
+import { verifyPassword } from "./passwords";
 import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_RATE_LIMITED,
@@ -37,11 +48,18 @@ export const SELF_EMAIL_LOCK_NS = 872012;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SUCCESS_ACTIONS = [
+  AUDIT_ACTIONS.USER_EMAIL_CHANGE,
+  AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK,
+] as const;
+
 function sqlTrue(value: unknown) {
   return value === true || value === "t" || value === "true" || value === "T";
 }
 
 export function trustedClientIp(request: Request): string {
+  const vercel = String(request.headers.get("x-vercel-forwarded-for") || "").trim();
+  if (vercel) return vercel.split(",")[0].trim();
   const forwarded = String(request.headers.get("x-forwarded-for") || "").trim();
   if (forwarded) return forwarded.split(",")[0].trim();
   const fromNext = (request as { ip?: unknown }).ip;
@@ -57,12 +75,16 @@ export function hashClientIp(ip: string): string {
 
 export type SelfEmailGuardFail = {
   ok: false;
-  status: 429 | 503;
+  status: 401 | 429 | 503;
   error: string;
 };
 
 function unavailable(): SelfEmailGuardFail {
   return { ok: false, status: 503, error: SELF_EMAIL_SAVE_UNAVAILABLE };
+}
+
+function limited(): SelfEmailGuardFail {
+  return { ok: false, status: 429, error: SELF_EMAIL_RATE_LIMITED };
 }
 
 function requireUuid(userId: string): string | null {
@@ -114,23 +136,85 @@ export async function countRecentSelfEmailChanges(userId: string, now?: Date): P
   return n;
 }
 
-export type VerifySelfEmailPasswordResult =
-  | { ok: true }
-  | { ok: false; status: 401 | 429 | 503; error: string };
-
-/**
- * Under the per-user lock: count failed re-auth, skip crypt() when already
- * over the cap, otherwise crypt() (same SQL as login) and insert a masked
- * failure row if the password is wrong.
- */
-export async function verifySelfEmailPassword(opts: {
+async function precheckReauthLockout(opts: {
   userId: string;
-  username: string;
-  password: string;
-  passwordHash: string;
   ipHash: string;
   now?: Date;
-}): Promise<VerifySelfEmailPasswordResult> {
+}): Promise<{ limited: boolean }> {
+  const id = requireUuid(opts.userId);
+  if (!id) throw new Error("self-email reauth: user id required");
+  const at = opts.now && !isNaN(opts.now.getTime()) ? opts.now : new Date();
+  const since = new Date(at.getTime() - SELF_EMAIL_REAUTH_WINDOW_MS).toISOString();
+  const ipHash = String(opts.ipHash || "").trim();
+  const sql = getSql();
+  const rows = await sql`
+    /* self_email_reauth_precheck */
+    WITH last_ok AS (
+      SELECT MAX(created_at) AS t
+      FROM public.audit_events
+      WHERE actor_user_id = ${id}::uuid
+        AND entity_id = ${id}
+        AND action IN (${SUCCESS_ACTIONS[0]}, ${SUCCESS_ACTIONS[1]})
+    ),
+    user_cnt AS (
+      SELECT COUNT(*)::int AS n
+      FROM public.audit_events
+      WHERE actor_user_id = ${id}::uuid
+        AND entity_id = ${id}
+        AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
+        AND created_at >= ${since}::timestamptz
+        AND created_at > COALESCE((SELECT t FROM last_ok), '-infinity'::timestamptz)
+    ),
+    ip_cnt AS (
+      SELECT CASE
+        WHEN ${ipHash} = '' THEN 0
+        ELSE (
+          SELECT COUNT(*)::int
+          FROM public.audit_events
+          WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
+            AND after_json->>'ipHash' = ${ipHash}
+            AND created_at >= ${since}::timestamptz
+        )
+      END AS n
+    )
+    SELECT
+      (SELECT n FROM user_cnt) AS user_n,
+      (SELECT n FROM ip_cnt) AS ip_n,
+      (
+        (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}
+        OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}
+      ) AS limited
+  `;
+  const row = firstRow(rows);
+  if (!row) throw new Error("self-email reauth: invalid result");
+  const userN = Number(row.user_n);
+  const ipN = Number(row.ip_n);
+  if (!isFinite(userN) || userN < 0 || !isFinite(ipN) || ipN < 0) {
+    throw new Error("self-email reauth: invalid result");
+  }
+  return { limited: sqlTrue(row.limited) };
+}
+
+export type SaveSelfEmailChangeResult = { ok: true } | SelfEmailGuardFail;
+
+/**
+ * (i) pre-check lockout without crypt/compare
+ * (ii) verifyPassword — login's crypt then bcrypt.compare
+ * (iii) one locked transaction that re-checks lockout and the 3/24h cap,
+ * then inserts a failure row or UPDATE + audits. Password is never passed
+ * into the write transaction; only the boolean result is.
+ */
+export async function saveSelfEmailChange(opts: {
+  userId: string;
+  username: string;
+  tenantId?: string | null;
+  password: string;
+  passwordHash: string;
+  beforeEmail: unknown;
+  nextEmail: string | null;
+  ipHash: string;
+  now?: Date;
+}): Promise<SaveSelfEmailChangeResult> {
   const id = requireUuid(opts.userId);
   if (!id) return unavailable();
   const password = String(opts.password || "");
@@ -138,25 +222,93 @@ export async function verifySelfEmailPassword(opts: {
   if (!password || !passwordHash) {
     return { ok: false, status: 401, error: SELF_EMAIL_PASSWORD_INCORRECT };
   }
+
+  try {
+    const pre = await precheckReauthLockout({
+      userId: id,
+      ipHash: opts.ipHash,
+      now: opts.now,
+    });
+    if (pre.limited) return limited();
+  } catch {
+    console.error("[profile-email] reauth precheck failed");
+    return unavailable();
+  }
+
+  let passwordOk = false;
+  try {
+    passwordOk = await verifyPassword(password, passwordHash);
+  } catch {
+    console.error("[profile-email] password verify failed");
+    return unavailable();
+  }
+
+  return commitSelfEmailChange({
+    userId: id,
+    username: opts.username,
+    tenantId: opts.tenantId,
+    beforeEmail: opts.beforeEmail,
+    nextEmail: opts.nextEmail,
+    ipHash: opts.ipHash,
+    passwordOk: passwordOk,
+    now: opts.now,
+  });
+}
+
+export async function commitSelfEmailChange(opts: {
+  userId: string;
+  username: string;
+  tenantId?: string | null;
+  beforeEmail: unknown;
+  nextEmail: string | null;
+  ipHash: string;
+  passwordOk: boolean;
+  now?: Date;
+}): Promise<SaveSelfEmailChangeResult> {
+  const id = requireUuid(opts.userId);
+  if (!id) return unavailable();
+  const snap = userEmailAuditPayload(opts.beforeEmail, opts.nextEmail);
   const at = opts.now && !isNaN(opts.now.getTime()) ? opts.now : new Date();
-  const since = new Date(at.getTime() - SELF_EMAIL_REAUTH_WINDOW_MS).toISOString();
-  const ipHash = String(opts.ipHash || "").trim();
+  const reauthSince = new Date(at.getTime() - SELF_EMAIL_REAUTH_WINDOW_MS).toISOString();
+  const changeSince = new Date(at.getTime() - SELF_EMAIL_CHANGE_RATE_WINDOW_MS).toISOString();
   const username = String(opts.username || "").trim();
-  const afterJson = JSON.stringify({ ipHash: ipHash || null });
+  const who = username || id;
+  const summary = snap.cleared ? "Cleared email for " + who : "Updated email for " + who;
+  const beforeJson = JSON.stringify(snap.before);
+  const afterJson = JSON.stringify(snap.after);
+  const ipHash = String(opts.ipHash || "").trim();
+  const failAfterJson = JSON.stringify({ ipHash: ipHash || null });
+  const tenantId = opts.tenantId && UUID_RE.test(String(opts.tenantId).trim()) ? String(opts.tenantId).trim() : null;
+  const changed = snap.changed;
+  const passwordOk = !!opts.passwordOk;
   try {
     const sql = getSql();
     const rows = await runLocked(
       sql,
       id,
       sql`
-        /* self_email_reauth_verify */
-        WITH user_cnt AS (
+        /* self_email_change_commit */
+        WITH pw AS (
+          SELECT ${passwordOk} AS ok
+        ),
+        params AS (
+          SELECT ${opts.nextEmail} AS email
+        ),
+        last_ok AS (
+          SELECT MAX(created_at) AS t
+          FROM public.audit_events
+          WHERE actor_user_id = ${id}::uuid
+            AND entity_id = ${id}
+            AND action IN (${SUCCESS_ACTIONS[0]}, ${SUCCESS_ACTIONS[1]})
+        ),
+        user_cnt AS (
           SELECT COUNT(*)::int AS n
           FROM public.audit_events
           WHERE actor_user_id = ${id}::uuid
             AND entity_id = ${id}
             AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
-            AND created_at >= ${since}::timestamptz
+            AND created_at >= ${reauthSince}::timestamptz
+            AND created_at > COALESCE((SELECT t FROM last_ok), '-infinity'::timestamptz)
         ),
         ip_cnt AS (
           SELECT CASE
@@ -166,23 +318,30 @@ export async function verifySelfEmailPassword(opts: {
               FROM public.audit_events
               WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
                 AND after_json->>'ipHash' = ${ipHash}
-                AND created_at >= ${since}::timestamptz
+                AND created_at >= ${reauthSince}::timestamptz
             )
           END AS n
         ),
-        limited AS (
-          SELECT (
-            (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}
-            OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}
-          ) AS hit
+        change_cnt AS (
+          SELECT COUNT(*)::int AS n
+          FROM public.audit_events
+          WHERE actor_user_id = ${id}::uuid
+            AND entity_id = ${id}
+            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}
+            AND created_at >= ${changeSince}::timestamptz
         ),
-        pw AS (
-          SELECT CASE
-            WHEN (SELECT hit FROM limited) THEN NULL
-            ELSE (crypt(${password}, ${passwordHash}) = ${passwordHash})
-          END AS ok
+        gates AS (
+          SELECT
+            (
+              (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}
+              OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}
+            ) AS reauth_hit,
+            (
+              ${changed} = true
+              AND (SELECT n FROM change_cnt) >= ${SELF_EMAIL_CHANGE_RATE_MAX}
+            ) AS change_hit
         ),
-        ins AS (
+        fail_ins AS (
           INSERT INTO public.audit_events (
             tenant_id,
             actor_user_id,
@@ -205,92 +364,25 @@ export async function verifySelfEmailPassword(opts: {
             ${id},
             'Profile email re-auth failed',
             NULL,
-            ${afterJson}::jsonb,
+            ${failAfterJson}::jsonb,
             NULL,
             NULL
-          FROM pw, limited
-          WHERE (SELECT hit FROM limited) = false
-            AND (SELECT ok FROM pw) IS FALSE
+          FROM pw, gates
+          WHERE (SELECT ok FROM pw) = false
+            AND (SELECT reauth_hit FROM gates) = false
           RETURNING id
-        )
-        SELECT
-          (SELECT n FROM user_cnt) AS user_n,
-          (SELECT n FROM ip_cnt) AS ip_n,
-          (SELECT hit FROM limited) AS limited,
-          (SELECT ok FROM pw) AS pw_ok
-        FROM (SELECT 1) AS _
-        LEFT JOIN ins ON true
-      `
-    );
-    const row = firstRow(rows);
-    if (!row) return unavailable();
-    if (sqlTrue(row.limited)) {
-      return { ok: false, status: 429, error: SELF_EMAIL_REAUTH_RATE_LIMITED };
-    }
-    if (sqlTrue(row.pw_ok)) return { ok: true };
-    return { ok: false, status: 401, error: SELF_EMAIL_PASSWORD_INCORRECT };
-  } catch {
-    console.error("[profile-email] reauth guard failed");
-    return unavailable();
-  }
-}
-
-export type CommitSelfEmailChangeResult =
-  | { ok: true }
-  | { ok: false; status: 429 | 503; error: string };
-
-/**
- * Under the per-user lock: count successful email changes, UPDATE the users
- * row only if under the cap (or the value did not change), and INSERT the
- * masked user.email_change audit row in the same transaction.
- */
-export async function commitSelfEmailChange(opts: {
-  userId: string;
-  username: string;
-  tenantId?: string | null;
-  beforeEmail: unknown;
-  nextEmail: string | null;
-  now?: Date;
-}): Promise<CommitSelfEmailChangeResult> {
-  const id = requireUuid(opts.userId);
-  if (!id) return unavailable();
-  const snap = userEmailAuditPayload(opts.beforeEmail, opts.nextEmail);
-  const at = opts.now && !isNaN(opts.now.getTime()) ? opts.now : new Date();
-  const since = new Date(at.getTime() - SELF_EMAIL_CHANGE_RATE_WINDOW_MS).toISOString();
-  const username = String(opts.username || "").trim();
-  const who = username || id;
-  const summary = snap.cleared ? "Cleared email for " + who : "Updated email for " + who;
-  const beforeJson = JSON.stringify(snap.before);
-  const afterJson = JSON.stringify(snap.after);
-  const tenantId = opts.tenantId && UUID_RE.test(String(opts.tenantId).trim()) ? String(opts.tenantId).trim() : null;
-  const changed = snap.changed;
-  try {
-    const sql = getSql();
-    const rows = await runLocked(
-      sql,
-      id,
-      sql`
-        /* self_email_change_commit */
-        WITH params AS (
-          SELECT ${opts.nextEmail} AS email
-        ),
-        cnt AS (
-          SELECT COUNT(*)::int AS n
-          FROM public.audit_events
-          WHERE actor_user_id = ${id}::uuid
-            AND entity_id = ${id}
-            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}
-            AND created_at >= ${since}::timestamptz
         ),
         upd AS (
           UPDATE public.users
           SET email = params.email
-          FROM params, cnt
+          FROM params, pw, gates
           WHERE public.users.id = ${id}::uuid
-            AND (${changed} = false OR cnt.n < ${SELF_EMAIL_CHANGE_RATE_MAX})
+            AND (SELECT ok FROM pw) = true
+            AND (SELECT reauth_hit FROM gates) = false
+            AND (SELECT change_hit FROM gates) = false
           RETURNING public.users.id
         ),
-        ins AS (
+        change_ins AS (
           INSERT INTO public.audit_events (
             tenant_id,
             actor_user_id,
@@ -316,25 +408,61 @@ export async function commitSelfEmailChange(opts: {
             ${afterJson}::jsonb,
             NULL,
             NULL
-          FROM upd, cnt
+          FROM upd
           WHERE ${changed} = true
-            AND cnt.n < ${SELF_EMAIL_CHANGE_RATE_MAX}
+          RETURNING id
+        ),
+        ok_ins AS (
+          INSERT INTO public.audit_events (
+            tenant_id,
+            actor_user_id,
+            actor_username,
+            action,
+            entity_type,
+            entity_id,
+            summary,
+            before_json,
+            after_json,
+            ip,
+            user_agent
+          )
+          SELECT
+            ${tenantId}::uuid,
+            ${id}::uuid,
+            ${username},
+            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK},
+            'user',
+            ${id},
+            'Profile email re-auth succeeded',
+            NULL,
+            NULL,
+            NULL,
+            NULL
+          FROM upd
           RETURNING id
         )
         SELECT
-          (SELECT n FROM cnt) AS n,
-          (SELECT id FROM upd) AS updated_id
+          (SELECT n FROM user_cnt) AS user_n,
+          (SELECT n FROM ip_cnt) AS ip_n,
+          (SELECT n FROM change_cnt) AS change_n,
+          (SELECT reauth_hit FROM gates) AS reauth_hit,
+          (SELECT change_hit FROM gates) AS change_hit,
+          (SELECT ok FROM pw) AS pw_ok,
+          (SELECT id FROM upd) AS updated_id,
+          (SELECT id FROM fail_ins) AS fail_id
         FROM (SELECT 1) AS _
-        LEFT JOIN ins ON true
+        LEFT JOIN change_ins ON true
+        LEFT JOIN ok_ins ON true
       `
     );
     const row = firstRow(rows);
     if (!row) return unavailable();
-    if (changed && !row.updated_id) {
-      return { ok: false, status: 429, error: SELF_EMAIL_RATE_LIMITED };
+    if (sqlTrue(row.reauth_hit) || sqlTrue(row.change_hit)) return limited();
+    if (row.fail_id) {
+      return { ok: false, status: 401, error: SELF_EMAIL_PASSWORD_INCORRECT };
     }
-    if (!row.updated_id) return unavailable();
-    return { ok: true };
+    if (row.updated_id) return { ok: true };
+    return unavailable();
   } catch {
     console.error("[profile-email] email-change commit failed");
     return unavailable();

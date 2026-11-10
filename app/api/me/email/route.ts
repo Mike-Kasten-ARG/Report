@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { adminUserWriteErrorResponse } from "../../../lib/admin/userEmailWrite";
 import { selfEmailOriginAllowed } from "../../../lib/auth/selfEmailOrigin";
 import {
-  commitSelfEmailChange,
   hashClientIp,
+  saveSelfEmailChange,
   trustedClientIp,
-  verifySelfEmailPassword,
 } from "../../../lib/auth/selfEmailRateLimit";
 import { getAuthSession } from "../../../lib/auth/sessionTenant";
 import {
@@ -82,25 +81,18 @@ export async function PATCH(request: Request) {
     if (!password) {
       return NextResponse.json({ error: SELF_EMAIL_PASSWORD_REQUIRED }, { status: 401 });
     }
-    const verified = await verifySelfEmailPassword({
-      userId: userId,
-      username: actorUsername,
-      password: password,
-      passwordHash: dbUser.password_hash,
-      ipHash: hashClientIp(trustedClientIp(request)),
-    });
-    if (!verified.ok) {
-      return NextResponse.json({ error: verified.error }, { status: verified.status });
-    }
-    const committed = await commitSelfEmailChange({
+    const saved = await saveSelfEmailChange({
       userId: userId,
       username: actorUsername,
       tenantId: sessionUser && sessionUser.tenantId ? String(sessionUser.tenantId) : null,
+      password: password,
+      passwordHash: dbUser.password_hash,
       beforeEmail: dbUser.email,
       nextEmail: nextEmail,
+      ipHash: hashClientIp(trustedClientIp(request)),
     });
-    if (!committed.ok) {
-      return NextResponse.json({ error: committed.error }, { status: committed.status });
+    if (!saved.ok) {
+      return NextResponse.json({ error: saved.error }, { status: saved.status });
     }
     const beforeEmail = storedUserEmail(dbUser.email);
     const changed = beforeEmail !== storedUserEmail(nextEmail);
