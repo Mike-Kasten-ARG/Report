@@ -16,7 +16,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-test("empty receipt rows with a populated PO book is a coverage gap, not Healthy", function () {
+test("this tenant 0 receipt rows with a populated PO book is a coverage gap, not Healthy", function () {
   const tables = [
     { table: "nte_po_h", present: true, rows: 12116 },
     { table: "nte_po_d", present: true, rows: 51055 },
@@ -29,6 +29,39 @@ test("empty receipt rows with a populated PO book is a coverage gap, not Healthy
   assert.equal(isReceiptFeedLoaded(0, false), false);
   assert.equal(unloadedReceiptKpis().ytdCount, null);
   assert.equal(unloadedReceiptKpis().ytdValue, null);
+});
+
+test("empty state uses this companyTag COUNT, not schema presence or the global table count", function () {
+  // Prod 2026-11-10: nte_po_receipts has 240,828 rows (ws/cpg/afe/aa/sup/bf) and 0 for yb.
+  // hasReceipts is true because the table exists. Decision must use yb's 0, not 240828.
+  const hasTable = true;
+  const ybTenantRows = 0;
+  const otherTenantsGlobalRows = 240828;
+  assert.equal(isReceiptFeedLoaded(ybTenantRows, hasTable), false);
+  assert.equal(isReceiptFeedLoaded(otherTenantsGlobalRows, hasTable), true);
+  const kpis = unloadedReceiptKpis();
+  assert.equal(kpis.ytdCount, null);
+  assert.equal(kpis.ytdValue, null);
+  assert.equal(kpis.mtdCount, null);
+  assert.equal(kpis.mtdValue, null);
+  assert.notEqual(kpis.ytdCount, 0);
+  assert.notEqual(kpis.ytdValue, 0);
+  assert.equal(
+    receiptFeedCoveragePartial([
+      { table: "nte_po_h", present: true, rows: 12116 },
+      { table: "nte_po_d", present: true, rows: 51055 },
+      { table: "nte_po_receipts", present: true, rows: ybTenantRows },
+    ]),
+    true
+  );
+  assert.equal(
+    receiptFeedCoveragePartial([
+      { table: "nte_po_h", present: true, rows: 8000 },
+      { table: "nte_po_d", present: true, rows: 20000 },
+      { table: "nte_po_receipts", present: true, rows: 81968 },
+    ]),
+    false
+  );
 });
 
 test("missing receipt extract while PO headers landed is also a coverage gap", function () {
@@ -101,4 +134,26 @@ test("receipts, overview, vendors, and Import Health surface No receipt data loa
   assert.match(lib, /receiptFeedLoaded/);
   assert.match(lib, /countTenantReceiptRows/);
   assert.match(lib, /No recent receipts/);
+});
+
+test("loaders count nte_po_receipts for this companyTag and never use po_receipts or line_comp dollars", function () {
+  const schema = readFileSync(join(root, "app/lib/purchasingSchema.ts"), "utf8");
+  assert.match(schema, /hasReceipts:\s*rCols\.length\s*>\s*0/);
+  const lib = readFileSync(join(root, "app/lib/purchasingLib.ts"), "utf8");
+  assert.match(lib, /isReceiptFeedLoaded\(tenantReceiptRows,\s*schema\.hasReceipts\)/);
+  assert.match(
+    lib,
+    /FROM public\.nte_po_receipts r WHERE 1=1" \+ tenantAnd\("r", q, params\)/
+  );
+  assert.match(lib, /TRIM\(" \+ alias \+ "\.tenant_id::text\) = ANY\(/);
+  assert.doesNotMatch(lib, /FROM\s+(public\.)?po_receipts\b/);
+  assert.doesNotMatch(lib, /\bline_comp\b/);
+  assert.doesNotMatch(lib, /\bactbal_due\b/);
+  const health = readFileSync(join(root, "app/lib/importHealth.ts"), "utf8");
+  assert.match(health, /WHERE TRIM\(" \+ alias \+ "\." \+ quoteIdent\(tenantCol\) \+ "::text\) = \$/);
+  assert.doesNotMatch(health, /FROM\s+(public\.)?po_receipts\b/);
+  const recon = readFileSync(join(root, "app/lib/importRecon.ts"), "utf8");
+  assert.doesNotMatch(recon, /FROM\s+(public\.)?po_receipts\b/);
+  const dash = readFileSync(join(root, "app/lib/receiptFeed.ts"), "utf8");
+  assert.doesNotMatch(dash, /FROM\s+(public\.)?po_receipts\b/);
 });

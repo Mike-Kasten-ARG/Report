@@ -279,7 +279,7 @@ test("BI recon does not treat nte_customer as a BI field — customer master is 
   assert.doesNotMatch(JSON.stringify(expected || {}), /nte_customer/);
 });
 
-test("PO receipt feed recon is a gap when the PO book has rows and receipts are 0", async function () {
+test("PO receipt feed recon is a gap when this tenant's PO book has rows and receipts are 0", async function () {
   const schema = schemaFrom([
     { table: "nte_po_h", name: "po_num" },
     { table: "nte_po_h", name: "tenant_id" },

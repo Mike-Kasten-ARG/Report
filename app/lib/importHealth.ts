@@ -142,6 +142,7 @@ export const HEALTH_TABLES: HealthTableDef[] = [
   { domainId: "open-orders", table: "nte_so_d", required: true },
   { domainId: "purchasing", table: "nte_po_h", required: true },
   { domainId: "purchasing", table: "nte_po_d", required: true },
+  // Required per tenant: other tenants can have ~241k rows while this companyTag is 0.
   { domainId: "purchasing", table: "nte_po_receipts", required: true },
   { domainId: "quotes", table: "nte_quotes_h", required: true },
   { domainId: "quotes", table: "nte_quotes_d", required: true },

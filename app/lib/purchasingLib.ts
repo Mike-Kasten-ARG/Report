@@ -174,6 +174,7 @@ function tenantAnd(alias, q, params) {
   return " AND TRIM(" + alias + ".tenant_id::text) = ANY($" + params.length + "::text[])";
 }
 
+/** Tenant-scoped COUNT(*) on nte_po_receipts. hasReceipts is schema only. */
 export async function countTenantReceiptRows(schema, q) {
   if (!schema || !schema.hasReceipts) return 0;
   const params: any[] = [];
@@ -507,7 +508,7 @@ export async function loadPurchasingOverview(q, opts?) {
       ")" +
       tenantAnd("r", q, recentReceiptParams);
   } else if (!receiptFeedLoaded) {
-    todos.push("TODO(backend): received YTD is null until nte_po_receipts is loaded.");
+    todos.push("TODO(backend): received YTD is null until this tenant has nte_po_receipts rows.");
   } else {
     todos.push("TODO(backend): nte_po_receipts date/amount columns missing; received $ is null.");
   }

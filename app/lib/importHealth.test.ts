@@ -55,7 +55,7 @@ test("health rank prefers failed over partial over stale over running over queue
   assert.match(healthBanner("stale").text, /hours/);
 });
 
-test("Purchasing with a populated PO book and 0 receipt rows is Partial, not Healthy", function () {
+test("Purchasing with this tenant's PO book and 0 receipt rows is Partial, not Healthy", function () {
   assert.equal(
     classifyDomainHealth({
       missingRequired: false,
@@ -625,7 +625,7 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
   );
 });
 
-test("loadImportHealth does not mark Purchasing Healthy with 0 receipt rows", async function () {
+test("loadImportHealth marks Purchasing Partial when this tenant has 0 nte_po_receipts rows", async function () {
   const query: ImportHealthQueryFn = async function (text) {
     if (text.indexOf("information_schema.tables") >= 0) {
       return [

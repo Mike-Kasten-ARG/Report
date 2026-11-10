@@ -192,7 +192,7 @@ test("supplier reliability combines on-time and fill", function () {
   assert.ok(bad.score >= 75);
 });
 
-test("supplier reliability does not treat overdue as on-time when the receipt feed is empty", function () {
+test("supplier reliability does not treat overdue as on-time when this tenant has no receipt rows", function () {
   const proxy = supplierRiskScore({
     openCount: 10,
     overdueOpens: 0,

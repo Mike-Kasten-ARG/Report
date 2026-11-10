@@ -1,6 +1,9 @@
 /**
- * Receipt-feed coverage: empty nte_po_receipts is not proof that receiving
- * stopped. Coaches should see "No receipt data loaded", not $0 YTD.
+ * Receipt-feed coverage is per companyTag, not the warehouse table.
+ * public.nte_po_receipts can hold ~241k rows for other tenants while this
+ * tenant (yb on the Nov 9 Inform load) has 0. Schema presence (hasReceipts)
+ * is not a row count. Coaches should see "No receipt data loaded", not $0 YTD,
+ * when this tenant's COUNT(*) is 0.
  */
 
 export const RECEIPT_FEED_TABLE = "nte_po_receipts";
@@ -44,7 +47,10 @@ export function poBookRowCount(tables: ReceiptFeedTableCount[] | null | undefine
   return (headers || 0) + (lines || 0);
 }
 
-/** True when the PO book has rows and the receipt extract is missing or 0 rows. */
+/**
+ * True when this tenant's PO book has rows and this tenant's receipt COUNT is
+ * missing or 0. Other tenants' receipt rows must not be passed in `tables`.
+ */
 export function receiptFeedCoveragePartial(tables: ReceiptFeedTableCount[] | null | undefined) {
   if (poBookRowCount(tables) <= 0) return false;
   const receipt = tableRows(tables, RECEIPT_FEED_TABLE);
@@ -52,6 +58,11 @@ export function receiptFeedCoveragePartial(tables: ReceiptFeedTableCount[] | nul
   return rowCount(receipt) === 0;
 }
 
+/**
+ * Empty-state gate. `hasTable` is schema presence of nte_po_receipts only.
+ * `tenantRowCount` must be COUNT(*) for this companyTag — never the table's
+ * global count. Table present + tenant 0 rows → not loaded (never $0 YTD).
+ */
 export function isReceiptFeedLoaded(tenantRowCount: number | null | undefined, hasTable: boolean) {
   if (!hasTable) return false;
   const n = tenantRowCount == null ? 0 : Number(tenantRowCount);
