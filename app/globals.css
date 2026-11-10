@@ -565,6 +565,18 @@ html[data-theme="light"] .ops-fill-rates-chart [stroke="#60a5fa"] {
 html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text {
   color: rgb(var(--m-text-muted)) !important;
 }
+html[data-theme="dark"] .ops-fill-rates-chart [stroke="#c2185b"] {
+  stroke: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart [fill="#c2185b"] {
+  fill: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="bo"] {
+  color: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fill"] {
+  color: #60a5fa !important;
+}
 html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],
 html[data-theme="light"] [fill="rgba(30,144,255,0.12)"] {
   fill: rgb(var(--m-accent) / 0.12) !important;

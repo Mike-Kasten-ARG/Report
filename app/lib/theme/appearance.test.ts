@@ -56,6 +56,14 @@ test("light and dark token sets meet WCAG AA for text and controls", function ()
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_HIERARCHY["alert-ok-bg"].hex) >= 4.5, "ok on pill");
   assert.ok(contrastRatio(DARK_THEME_TOKENS.text, DARK_THEME_TOKENS.dark) >= 4.5, "dark page text");
   assert.ok(contrastRatio(DARK_THEME_TOKENS.muted, DARK_THEME_TOKENS.dark) >= 4.5, "dark muted");
+  assert.ok(contrastRatio("#60a5fa", DARK_THEME_TOKENS.card) >= 4.5, "dark Fill % legend");
+  assert.ok(contrastRatio("#60a5fa", DARK_THEME_TOKENS.card) >= 3, "dark Fill % line");
+  assert.ok(contrastRatio("#c2185b", DARK_THEME_TOKENS.card) < 3, "raw Backorder magenta fails dark 3:1");
+  assert.ok(contrastRatio("#f87171", DARK_THEME_TOKENS.card) >= 4.5, "dark Backorder legend");
+  assert.ok(contrastRatio("#f87171", DARK_THEME_TOKENS.card) >= 3, "dark Backorder line");
+  assert.notEqual("#60a5fa".toLowerCase(), DARK_THEME_TOKENS.accent.toLowerCase());
+  assert.notEqual("#f87171".toLowerCase(), DARK_THEME_TOKENS.accent.toLowerCase());
+  assert.notEqual("#f87171".toLowerCase(), "#60a5fa".toLowerCase());
 });
 
 test("lightTokensForScheme keeps light chrome and contrast-safe accents", function () {

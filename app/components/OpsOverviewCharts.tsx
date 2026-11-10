@@ -18,6 +18,11 @@ import { formatMonth } from "../lib/format/display";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function fillRatesLegendLabel(value: any, entry: any) {
+  const key = entry && (entry.dataKey != null ? entry.dataKey : entry.payload && entry.payload.dataKey);
+  return <span data-series={key == null ? "" : String(key)}>{value}</span>;
+}
+
 export default function OpsOverviewCharts({
   rates,
   invoices,
@@ -48,7 +53,7 @@ export default function OpsOverviewCharts({
                 <XAxis dataKey="yearmonth" tick={TICK} />
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
-                <Legend />
+                <Legend formatter={fillRatesLegendLabel} />
                 <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} fill="none" />
                 <Line type="monotone" dataKey="bo" name="Backorder %" stroke="#c2185b" strokeWidth={2} dot={false} />
               </LineChart>

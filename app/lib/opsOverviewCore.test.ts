@@ -81,6 +81,24 @@ test("Fill & Rates Fill % legend is remapped in light theme", function () {
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#60a5fa/);
 });
 
+test("dark Fill & Rates Backorder is alert-critical, not accent blue", function () {
+  const charts = readRepo("app/components/OpsOverviewCharts.tsx");
+  const css = readRepo("app/globals.css");
+  assert.match(charts, /stroke="#c2185b"/);
+  assert.match(charts, /fillRatesLegendLabel/);
+  assert.match(charts, /data-series=\{/);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \[stroke="#c2185b"\]/);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \[fill="#c2185b"\]/);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fill"\]/);
+  const darkStroke = css.slice(css.indexOf('html[data-theme="dark"] .ops-fill-rates-chart [stroke="#c2185b"]'));
+  const darkStrokeBlock = darkStroke.slice(0, darkStroke.indexOf("}") + 1);
+  assert.match(darkStrokeBlock, /--alert-critical-hex/);
+  assert.doesNotMatch(darkStrokeBlock, /--m-accent-hex/);
+  assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text/);
+  assert.doesNotMatch(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \[stroke="#c2185b"\]/);
+});
+
 test("Fill & Rates page paints chrome via core then slices, not one blocking fetch", function () {
   const src = readRepo("app/operations-dash/overview/page.tsx");
   assert.equal(src.indexOf("useOpsOverviewLoad") >= 0, true);
