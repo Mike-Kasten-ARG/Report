@@ -116,8 +116,8 @@ export default function ProductSwitcher({
             <span
               className={
                 variant === "inline"
-                  ? "truncate font-semibold tracking-tight text-white"
-                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-white"
+                  ? "truncate font-semibold tracking-tight text-m-text"
+                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-m-text"
               }
             >
               {current.label}
@@ -150,7 +150,7 @@ export default function ProductSwitcher({
                 role="menuitem"
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-11 items-center justify-between gap-2 px-3 py-2 text-sm ${
-                  active ? "bg-m-dark/70 text-white" : "text-m-text hover:bg-m-dark hover:text-white"
+                  active ? "bg-m-dark/70 text-m-text" : "text-m-text hover:bg-m-dark hover:text-m-text"
                 }`}
                 onClick={function (event) {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {

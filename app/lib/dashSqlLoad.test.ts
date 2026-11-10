@@ -52,6 +52,7 @@ test("Invoice / Returns / GL / AR-AP SQL templates do not dangle alias d or h", 
     "app/api/ar/open/route.ts",
     "app/api/ap/open/route.ts",
     "app/api/ar/paid/route.ts",
+    "app/lib/arPaidSlice.ts",
     "app/api/ap/paid/route.ts",
   ];
   const dangling: string[] = [];
@@ -120,6 +121,7 @@ test("Invoice / Returns / AR-AP owned load SQL skip REGEXP_REPLACE", function ()
     "app/api/ar/open/route.ts",
     "app/api/ap/open/route.ts",
     "app/api/ar/paid/route.ts",
+    "app/lib/arPaidSlice.ts",
     "app/api/ap/paid/route.ts",
     "app/lib/glLib.ts",
   ];
@@ -145,6 +147,7 @@ test("owned load SQL does not SELECT * from NTE extracts", function () {
     "app/api/ar/open/route.ts",
     "app/api/ap/open/route.ts",
     "app/api/ar/paid/route.ts",
+    "app/lib/arPaidSlice.ts",
     "app/api/ap/paid/route.ts",
   ];
   const bad: string[] = [];

@@ -18,7 +18,7 @@ import { parseCrmFieldFollowUpKind, type CrmFieldFollowUp } from "../../lib/crm/
 import { CRM_ACCOUNTS_HREF, CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 import { demoCacheFlag } from "../../lib/format/dashCache";
 import { CRM_TODAY_CACHE_KIND, listCacheSuffix, readListCache, writeListCache } from "../../lib/format/listCache";
-import { todaySalespersonLabels } from "../../lib/crm/todayPresentation";
+import { todaySalespersonLabels, todayWarehouseAccountNumber } from "../../lib/crm/todayPresentation";
 
 type TodayDeskCachePayload = {
   followUps: CrmTodayItem[];
@@ -42,7 +42,11 @@ function asFieldRow(row: CrmTodayItem): CrmFieldFollowUp {
     title: labels.title,
     body: row.body,
     completed: false,
-    accountId: row.accountCustNum || row.accountId,
+    accountId: row.accountId || row.nteCustomerId || "",
+    accountCustNum:
+      todayWarehouseAccountNumber(row.accountCustNum) ||
+      todayWarehouseAccountNumber(row.accountId) ||
+      todayWarehouseAccountNumber(row.nteCustomerId),
     accountName: labels.customer,
     opportunityId: row.opportunityId,
     opportunityName: labels.opportunity,

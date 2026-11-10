@@ -129,7 +129,7 @@ export default function OpsCycleTimesPage() {
       <p className="text-[11px] text-m-text-muted mb-6">{data?.ruleNote}</p>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
-        <ChartContainer title="Order to ship">
+        <ChartContainer title="Invoice to ship/post">
           {!datedN ? (
             <p className="text-sm text-m-text-muted">No invoices with a parsed ship or post date for this filter.</p>
           ) : (

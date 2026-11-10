@@ -551,6 +551,7 @@ export default function AskMike({
             <AskMikeSendToMe
               surface={sendSurface}
               tenantId={tenantId}
+              isMaster={!!(sessionUser && sessionUser.isMaster)}
               salesman={salesman}
               history={sendHistory}
               hasAnswer={hasSendAnswer}
