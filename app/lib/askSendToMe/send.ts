@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { askSessionScopeKey, selectAskHistory } from "../ask/history";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
 import { getAuthSession, type SessionTenant } from "../auth/sessionTenant";
+import { sessionIsMasterWithoutTenant } from "../auth/masterNoTenantApi";
 import { findUserById } from "../auth/users";
 import { maskUserEmail, storedUserEmail } from "../auth/userEmail";
-import { scopedSalesmanFilterValue } from "../auth/salesmanFilter";
+import { scopedSalesmanFilterValue, UNRESTRICTED_SALESMAN_SCOPE } from "../auth/salesmanFilter";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { querySalesmanScope, requireApiTenantScope, type TenantScope } from "../tenant-scope";
 import { assertSendToMeSurfaceAccess, sendToMeDemoBlocked, type SendToMeActor } from "./access";
@@ -16,6 +17,7 @@ import {
   ASK_SEND_MAX_BYTES,
   ASK_SEND_MAX_TURNS,
   ASK_SEND_NO_EMAIL_HINT,
+  ASK_SEND_SELECT_TENANT_HINT,
   ASK_SEND_SURFACES,
   type AskSendSurface,
 } from "./types";
@@ -137,11 +139,18 @@ export async function sendAskConversationToMe(request: Request) {
     return NextResponse.json({ error: "Invalid surface" }, { status: 400 });
   }
 
-  const gated = await requireApiTenantScope(request);
-  if (!gated.ok) return gated.response;
+  const masterNoTenant = sessionIsMasterWithoutTenant(sessionUser);
+  let scope: TenantScope | null = null;
+  let tenant: SessionTenant | null = null;
+  if (!masterNoTenant) {
+    const gated = await requireApiTenantScope(request);
+    if (!gated.ok) return gated.response;
+    scope = gated.scope;
+    tenant = gated.tenant;
+  }
 
   const dbUser = await findUserById(userId);
-  const actor = actorFromSession(sessionUser, gated.tenant);
+  const actor = actorFromSession(sessionUser, tenant);
   if (dbUser && dbUser.force_demo) actor.force_demo = true;
   if (sendToMeDemoBlocked(actor) || sendToMeDemoBlocked(dbUser)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -150,7 +159,7 @@ export async function sendAskConversationToMe(request: Request) {
   const allowed = await assertSendToMeSurfaceAccess({
     surface: surface,
     user: actor,
-    tenant: gated.tenant,
+    tenant: tenant,
   });
   if (!allowed) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -166,23 +175,30 @@ export async function sendAskConversationToMe(request: Request) {
     return NextResponse.json({ error: "Conversation is too long to email" }, { status: 400 });
   }
 
-  const salesmanScope = gated.tenant ? gated.tenant.salesmanScope : querySalesmanScope(gated.scope);
+  const salesmanScope = tenant
+    ? tenant.salesmanScope
+    : scope
+      ? querySalesmanScope(scope)
+      : UNRESTRICTED_SALESMAN_SCOPE;
   const salesman = scopedSalesmanFilterValue("all", salesmanScope);
-  const sessionKey = askSessionScopeKey(gated.scope, salesman);
+  const sessionKey = askSessionScopeKey(scope, salesman);
   const selected = selectAskHistory(history, {
     dataAnswer: false,
-    scope: gated.scope,
+    scope: scope,
     salesman: salesman,
     sessionKey: sessionKey,
     limit: ASK_SEND_MAX_TURNS,
   });
   if (!selected.forModel.length) {
-    return NextResponse.json({ error: "No matching conversation turns" }, { status: 400 });
+    return NextResponse.json(
+      { error: masterNoTenant ? ASK_SEND_SELECT_TENANT_HINT : "No matching conversation turns" },
+      { status: 400 }
+    );
   }
 
   const now = new Date();
   const emailHash = hashSendToMeEmail(recipient);
-  const tenantId = tenantIdFromScope(gated.scope, gated.tenant);
+  const tenantId = tenantIdFromScope(scope, tenant);
   const turnCount = selected.forModel.length;
 
   if (!mailerConfigured()) {
@@ -209,7 +225,7 @@ export async function sendAskConversationToMe(request: Request) {
 
   const composed = composeSendToMeMail({
     surface: surface,
-    tenantName: tenantNameFromScope(gated.scope),
+    tenantName: tenantNameFromScope(scope),
     turns: selected.forModel,
     now: now,
   });
