@@ -554,6 +554,46 @@ html[data-theme="light"] [stroke="#1E90FF"],
 html[data-theme="light"] [stroke="#1e90ff"] {
   stroke: var(--m-accent-hex) !important;
 }
+html[data-theme="light"] [stroke="#60a5fa"] {
+  stroke: var(--forecast-hex) !important;
+}
+html[data-theme="light"] [fill="#60a5fa"] {
+  fill: var(--forecast-hex) !important;
+}
+html[data-theme="light"] [fill="#60a5fa55"] {
+  fill: rgb(var(--forecast) / 0.33) !important;
+}
+html[data-theme="light"] .recharts-legend-item-text[style*="60a5fa"],
+html[data-theme="light"] .recharts-legend-item-text[style*="96, 165, 250"],
+html[data-theme="light"] .recharts-legend-item-text[style*="96,165,250"] {
+  color: var(--forecast-hex) !important;
+}
+html[data-theme="light"] .recharts-legend-icon[stroke="#60a5fa"] {
+  stroke: var(--forecast-hex) !important;
+}
+html[data-theme="light"] .recharts-legend-icon[fill="#60a5fa"] {
+  fill: var(--forecast-hex) !important;
+}
+html[data-theme="light"] .ops-fill-rates-chart [stroke="#60a5fa"] {
+  stroke: var(--m-accent-2-hex) !important;
+  fill: none !important;
+}
+html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text,
+html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text[style*="60a5fa"] {
+  color: rgb(var(--m-text-muted)) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart [stroke="#c2185b"] {
+  stroke: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart [fill="#c2185b"] {
+  fill: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="bo"] {
+  color: var(--alert-critical-hex) !important;
+}
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fill"] {
+  color: #60a5fa !important;
+}
 html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],
 html[data-theme="light"] [fill="rgba(30,144,255,0.12)"] {
   fill: rgb(var(--m-accent) / 0.12) !important;
@@ -593,7 +633,8 @@ html[data-theme="light"] .text-m-on-accent {
   color: rgb(var(--m-on-accent));
 }
 html[data-theme="light"] .text-red-200,
-html[data-theme="light"] .text-red-300 {
+html[data-theme="light"] .text-red-300,
+html[data-theme="light"] .text-red-400 {
   color: rgb(var(--alert-critical));
 }
 html[data-theme="light"] .text-green-200,

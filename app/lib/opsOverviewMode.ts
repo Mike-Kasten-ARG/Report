@@ -5,6 +5,13 @@ export const OPS_SLICES_START_DELAY_MS = 250;
 export const OPS_FILTERS_DEFER_MS = 800;
 export const OPS_SLICES_ERROR = "Couldn't load this chart. Retry";
 
+/** Client-facing 500 copy for Fill & Rates core / slices / full. Log the real error server-side. */
+export const OPS_OVERVIEW_ERROR = "Couldn't load this chart. Retry";
+
+export function opsOverviewErrorJson() {
+  return { error: OPS_OVERVIEW_ERROR };
+}
+
 /** First-paint KPI keys that slices must not overwrite. */
 export const OPS_CORE_KPI_KEYS = ["fillRate", "backorderRate", "ordered", "shipped", "boQty"];
 const OPS_CORE_SERIES_KEYS = ["rates", "invoices", "orderAge"] as const;

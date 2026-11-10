@@ -247,6 +247,29 @@ export function looksTotalable(key: string, label: string, rows: Record<string, 
   return seen > 0 && nums / seen >= 0.8;
 }
 
+/** Footer label: totals cover the filtered set, which may be larger than the page. */
+export function tableFooterTotalLabel(filteredCount: number, shownCount: number) {
+  const filtered = Number(filteredCount) || 0;
+  const shown = Number(shownCount) || 0;
+  const filteredText = filtered.toLocaleString("en-US");
+  if (shown > 0 && shown < filtered) {
+    return "Total · " + filteredText + " filtered · " + shown.toLocaleString("en-US") + " shown";
+  }
+  return "Total · " + filteredText + " filtered";
+}
+
+/** Span the scope label across leading empty footer cells so it can wrap instead of truncating. */
+export function tableFooterLabelSpan(cols: FooterColumn[], rows: Record<string, unknown>[]): number {
+  if (!cols.length) return 1;
+  if (resolveFooterValue(cols[0], rows) != null) return 1;
+  let span = 1;
+  for (let i = 1; i < cols.length; i++) {
+    if (resolveFooterValue(cols[i], rows) != null) break;
+    span += 1;
+  }
+  return span;
+}
+
 export function sumColumn(rows: Record<string, unknown>[], key: string): number | null {
   let sum = 0;
   let any = false;
