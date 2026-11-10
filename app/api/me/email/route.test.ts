@@ -57,6 +57,18 @@ afterEach(function () {
   };
 });
 
+test("GET /api/me/email is 200 for a Master with no tenant selected", async function () {
+  setSessionAuthForTests(async function () {
+    return { user: { userId: USER_ID, username: "master", isMaster: true, tenantId: "" } };
+  });
+  const res = await GET();
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.hasEmail, true);
+  assert.equal(data.maskedEmail, "p***@example.com");
+  assert.equal(JSON.stringify(data).indexOf(FULL_EMAIL), -1);
+});
+
 test("GET /api/me/email is 401 without a session", async function () {
   setSessionAuthForTests(async function () {
     return { user: undefined };

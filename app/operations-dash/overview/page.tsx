@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { DataTimestamp, KpiSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
+import OpsOverviewSliceRetry from "../../components/OpsOverviewSliceRetry";
 import { UiError } from "../../components/UiStates";
 import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsOverviewLoad } from "../../lib/useOpsOverviewLoad";
@@ -24,7 +25,7 @@ function PulseCard() {
 
 export default function OpsOverviewPage() {
   const query = useOpsQuery();
-  const { data, loading, filling, error } = useOpsOverviewLoad(query.suffix);
+  const { data, loading, filling, error, slicesFailed, retry } = useOpsOverviewLoad(query.suffix);
 
   if (error && !data) {
     return <UiError title="Fill & Rates" error={error} />;
@@ -34,7 +35,8 @@ export default function OpsOverviewPage() {
   const catalogs = data?.catalogs || {};
   const label = data?.kpiLabel || "MTD";
   const showFill = !loading || data;
-  const showAge = kpis.avgOrderAge != null || !filling;
+  const ageFailed = slicesFailed && kpis.avgOrderAge == null;
+  const showAge = kpis.avgOrderAge != null || (!filling && !ageFailed);
 
   return (
     <div>
@@ -74,7 +76,9 @@ export default function OpsOverviewPage() {
         ) : (
           <PulseCard />
         )}
-        {showAge ? (
+        {ageFailed ? (
+          <OpsOverviewSliceRetry kicker="Avg Order Age" error={error} onRetry={retry} />
+        ) : showAge ? (
           <KPICard
             title="Avg Order Age"
             value={kpis.avgOrderAge == null ? "—" : Number(kpis.avgOrderAge).toFixed(1)}
@@ -90,6 +94,9 @@ export default function OpsOverviewPage() {
         invoices={data?.invoices || []}
         orderAge={data?.orderAge || []}
         filling={filling}
+        failed={slicesFailed}
+        error={error}
+        onRetry={retry}
       />
     </div>
   );

@@ -41,7 +41,7 @@ export default function AskMikeAdminChrome() {
                 href={item.path || ASK_MIKE_ADMIN_HREF}
                 aria-current={active ? "page" : undefined}
                 className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+                  active ? "bg-m-card text-m-text" : "text-m-text hover:bg-m-card/50 hover:text-m-text"
                 }`}
               >
                 {item.name}
