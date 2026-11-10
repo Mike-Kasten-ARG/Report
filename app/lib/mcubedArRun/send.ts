@@ -63,8 +63,13 @@ export async function sendClaimedEmail(opts: {
       throw new Error("RESEND_API_KEY is not set");
     }
     const pdf = buildInvoicePdf(opts.invoice);
+    const live = await opts.store.findInvoice(opts.invoice.id);
+    if (!live || live.status !== "open") {
+      const held = await opts.store.holdEmailLog(opts.email.id, INVOICE_NOT_OPEN_EMAIL);
+      return { email: held || { ...opts.email, status: "held" as const, error: INVOICE_NOT_OPEN_EMAIL } };
+    }
     const sent = await sendInvoiceEmail({
-      invoice: opts.invoice,
+      invoice: live,
       toEmail: opts.email.to_email,
       env: env,
       fetchImpl: opts.fetchImpl,

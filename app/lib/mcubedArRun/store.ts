@@ -6,10 +6,12 @@ import {
   HELD_CPO_LABEL,
   INVOICE_NOT_OPEN_EMAIL,
   MAX_SEND_ATTEMPTS,
+  STUCK_SEND_AGE_MINUTES,
   STUCK_SEND_ERROR,
   dbEmailIdempotencyKey,
   isoStamp,
   isTerminalDelivery,
+  terminalDeliveryStatus,
   type ArEmailLog,
   type ArEmailStatus,
 } from "./types";
@@ -30,6 +32,11 @@ export type ArStore = {
   claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]): Promise<ArEmailLog | null>;
   markEmailSent(input: { id: string; resendId: string; sentAt?: string | null; error?: string | null }): Promise<ArEmailLog>;
   saveEmailLog(row: ArEmailLog): Promise<ArEmailLog>;
+  updateDeliveryStatus(input: {
+    id: string;
+    deliveryStatus: string | null;
+    deliveryCheckedAt?: string | null;
+  }): Promise<ArEmailLog | null>;
   holdEmailLog(id: string, error?: string | null): Promise<ArEmailLog | null>;
   cancelEmailsForClosedInvoices(): Promise<ArEmailLog[]>;
   releaseStuckSending(): Promise<ArEmailLog[]>;
@@ -190,7 +197,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
+        "UPDATE public.mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1, delivery_checked_at = now() WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
           MAX_SEND_ATTEMPTS +
           " RETURNING " +
           EMAIL_LOG_COLUMNS,
@@ -251,6 +258,26 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       if (rows[0]) return mapEmail(rows[0]);
       return existing ? keepAcceptedSend(next, existing) : keepAcceptedSend(next);
     },
+    async updateDeliveryStatus(input) {
+      const checked = isoStamp(input.deliveryCheckedAt) || new Date().toISOString();
+      const nextStatus = terminalDeliveryStatus(input.deliveryStatus);
+      const rows = await sqlQuery(
+        sql,
+        "UPDATE public.mcubed_ar_email_log SET delivery_status = CASE WHEN delivery_status IN ('delivered', 'bounced', 'failed', 'complained') THEN delivery_status ELSE $2 END, delivery_checked_at = $3::timestamptz WHERE id = $1 AND resend_id IS NOT NULL RETURNING " +
+          EMAIL_LOG_COLUMNS,
+        [input.id, nextStatus || input.deliveryStatus, checked]
+      );
+      if (rows[0]) {
+        writes += 1;
+        return mapEmail(rows[0]);
+      }
+      const current = await sqlQuery(
+        sql,
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+        [input.id]
+      );
+      return current[0] ? mapEmail(current[0]) : null;
+    },
     async holdEmailLog(id: string, error?: string | null) {
       const rows = await sqlQuery(
         sql,
@@ -288,7 +315,9 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
           MAX_SEND_ATTEMPTS +
           " THEN 'failed' ELSE 'pending' END, error = CASE WHEN attempts >= " +
           MAX_SEND_ATTEMPTS +
-          " THEN $1 ELSE error END WHERE status = 'sending' AND resend_id IS NULL RETURNING " +
+          " THEN $1 ELSE error END WHERE status = 'sending' AND resend_id IS NULL AND COALESCE(delivery_checked_at, created_at) < now() - interval '" +
+          STUCK_SEND_AGE_MINUTES +
+          " minutes' RETURNING " +
           EMAIL_LOG_COLUMNS,
         [STUCK_SEND_ERROR]
       );
@@ -398,6 +427,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
         if (!canClaimEmail(row)) return null;
         row.status = "sending";
         row.attempts = (Number(row.attempts) || 0) + 1;
+        row.delivery_checked_at = new Date().toISOString();
         writes += 1;
         return mapEmail(row);
       }
@@ -435,8 +465,8 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       for (let i = 0; i < memory.emailLog.length; i++) {
         if (String(memory.emailLog[i].id) !== row.id) continue;
         const existing = mapEmail(memory.emailLog[i]);
-        if (existing.status === "sent" && row.status !== "sent") {
-          return existing;
+        if (existing.status === "sent") {
+          return keepAcceptedSend(row, existing);
         }
         const next = keepAcceptedSend(row, existing);
         memory.emailLog[i] = {
@@ -457,6 +487,23 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       memory.emailLog.push({ ...next, sent_at: isoStamp(next.sent_at), delivery_checked_at: isoStamp(next.delivery_checked_at) });
       writes += 1;
       return cloneEmail(keepAcceptedSend(next));
+    },
+    async updateDeliveryStatus(input) {
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].id) !== input.id) continue;
+        const existing = mapEmail(memory.emailLog[i]);
+        if (!existing.resend_id) return existing;
+        const checked = isoStamp(input.deliveryCheckedAt) || new Date().toISOString();
+        if (!isTerminalDelivery(existing.delivery_status)) {
+          const nextStatus = terminalDeliveryStatus(input.deliveryStatus);
+          if (nextStatus) memory.emailLog[i].delivery_status = nextStatus;
+          else if (input.deliveryStatus) memory.emailLog[i].delivery_status = text(input.deliveryStatus);
+        }
+        memory.emailLog[i].delivery_checked_at = checked;
+        writes += 1;
+        return mapEmail(memory.emailLog[i]);
+      }
+      return null;
     },
     async holdEmailLog(id: string, error?: string | null) {
       for (let i = 0; i < memory.emailLog.length; i++) {
@@ -489,10 +536,16 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
     },
     async releaseStuckSending() {
       const out: ArEmailLog[] = [];
+      const cutoff = Date.now() - STUCK_SEND_AGE_MINUTES * 60 * 1000;
       for (let i = 0; i < memory.emailLog.length; i++) {
         const row = memory.emailLog[i];
         if (text(row.status) !== "sending") continue;
         if (text(row.resend_id)) continue;
+        const stamped = isoStamp(row.delivery_checked_at) || isoStamp(row.created_at);
+        if (stamped) {
+          const at = new Date(stamped).getTime();
+          if (!Number.isNaN(at) && at > cutoff) continue;
+        }
         const attempts = Number(row.attempts) || 0;
         if (attempts >= MAX_SEND_ATTEMPTS) {
           row.status = "failed";

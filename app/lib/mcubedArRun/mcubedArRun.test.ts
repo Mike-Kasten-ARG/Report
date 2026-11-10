@@ -35,6 +35,7 @@ import {
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
   RESEND_CONFIRM_ERROR,
+  STUCK_SEND_AGE_MINUTES,
   dbEmailIdempotencyKey,
   isoStamp,
   serializeArEmail,
@@ -818,6 +819,126 @@ test("createPostgresStore uses neon function form with no .query", async functio
   assert.equal(upsert.params[3], "inv-1");
 });
 
+test("createPostgresStore persists delivery_status on sent rows without using the harness", async function () {
+  const db: Record<string, unknown> = {
+    id: "e1",
+    invoice_id: "inv-1",
+    to_email: TEST_TO,
+    idempotency_key: "inv-1",
+    status: "sent",
+    resend_id: "re_sql_1",
+    error: null,
+    attempts: 1,
+    sent_at: "2026-10-18T16:00:00.000Z",
+    delivery_status: null,
+    delivery_checked_at: null,
+  };
+  const calls: { text: string; params: unknown[] }[] = [];
+  async function sql(text: string, params?: unknown[]) {
+    calls.push({ text: text, params: params || [] });
+    if (text.indexOf("UPDATE") >= 0 && text.indexOf("status <> 'sent'") >= 0) {
+      return [];
+    }
+    if (text.indexOf("UPDATE") >= 0 && text.indexOf("SET delivery_status") >= 0 && text.indexOf("status = $2") < 0) {
+      const current = String(db.delivery_status || "");
+      if (current !== "delivered" && current !== "bounced" && current !== "failed" && current !== "complained") {
+        db.delivery_status = params && params[1];
+      }
+      db.delivery_checked_at = params && params[2];
+      return [{ ...db }];
+    }
+    if (text.indexOf("SELECT") >= 0) return [{ ...db }];
+    return [{ ...db }];
+  }
+  const store = createPostgresStore({ sql: sql });
+  const email = await store.findEmailById("e1");
+  assert.ok(email);
+  const next = await captureDeliveryStatus({
+    email: email!,
+    store: store,
+    env: sendEnv(),
+    fetchImpl: async function () {
+      return new Response(JSON.stringify({ id: "re_sql_1", last_event: "delivered" }), { status: 200 });
+    },
+    now: oct18Et(),
+  });
+  assert.equal(db.delivery_status, "delivered", "Postgres row must store delivered");
+  assert.equal(next.delivery_status, "delivered");
+  assert.equal(db.status, "sent");
+  const deliveryWrite = calls.filter(function (row) {
+    return row.text.indexOf("UPDATE") >= 0 && row.text.indexOf("delivery_status") >= 0 && row.text.indexOf("status <> 'sent'") < 0;
+  })[0];
+  assert.ok(deliveryWrite, "dedicated delivery UPDATE must run on sent rows");
+  assert.doesNotMatch(deliveryWrite.text, /status = \$2/);
+  assert.doesNotMatch(deliveryWrite.text, /\bpending\b/);
+  assert.doesNotMatch(deliveryWrite.text, /status = 'sending'/);
+  await captureDeliveryStatus({
+    email: { ...email!, delivery_status: "delivered", resend_id: "re_sql_1" },
+    store: store,
+    env: sendEnv(),
+    fetchImpl: async function () {
+      return new Response(JSON.stringify({ id: "re_sql_1", last_event: "bounced" }), { status: 200 });
+    },
+    now: oct18Et(),
+  });
+  assert.equal(db.delivery_status, "delivered");
+  assert.equal(db.status, "sent");
+});
+
+test("harness saveEmailLog does not persist delivery on sent rows; updateDeliveryStatus does", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  await seeded.store.markEmailSent({
+    id: email!.id,
+    resendId: "re_keep",
+    sentAt: "2026-10-18T16:00:00.000Z",
+  });
+  await seeded.store.saveEmailLog({
+    ...email!,
+    status: "sent",
+    resend_id: "re_keep",
+    delivery_status: "delivered",
+    delivery_checked_at: "2026-10-18T16:05:00.000Z",
+  });
+  const afterSave = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(afterSave && afterSave.status, "sent");
+  assert.equal(afterSave && afterSave.delivery_status, null);
+  const updated = await seeded.store.updateDeliveryStatus({
+    id: email!.id,
+    deliveryStatus: "delivered",
+    deliveryCheckedAt: "2026-10-18T16:05:00.000Z",
+  });
+  assert.equal(updated && updated.delivery_status, "delivered");
+  assert.equal(updated && updated.status, "sent");
+  const persisted = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(persisted && persisted.delivery_status, "delivered");
+  assert.equal(persisted && persisted.status, "sent");
+  const bounced = await seeded.store.updateDeliveryStatus({
+    id: email!.id,
+    deliveryStatus: "bounced",
+    deliveryCheckedAt: "2026-10-18T16:10:00.000Z",
+  });
+  assert.equal(bounced && bounced.delivery_status, "delivered");
+  assert.equal(bounced && bounced.status, "sent");
+});
+
+test("createPostgresStore releaseStuckSending uses a 10 minute age threshold", async function () {
+  assert.equal(STUCK_SEND_AGE_MINUTES, 10);
+  const calls: { text: string; params: unknown[] }[] = [];
+  async function sql(text: string, params?: unknown[]) {
+    calls.push({ text: text, params: params || [] });
+    return [];
+  }
+  const store = createPostgresStore({ sql: sql });
+  await store.releaseStuckSending();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].text, /interval '10 minutes'/);
+  assert.match(calls[0].text, /status = 'sending'/);
+  assert.match(calls[0].text, /resend_id IS NULL/);
+  assert.doesNotMatch(calls[0].text, /updated_at/);
+});
+
 test("send uses the constant From and does not require RESEND_FROM", async function () {
   const memory = createMemoryArStore();
   await seedMg(memory);
@@ -963,6 +1084,9 @@ function wrapStore(base: ArStore, overrides: Partial<ArStore>): ArStore {
     saveEmailLog: function (row) {
       return base.saveEmailLog(row);
     },
+    updateDeliveryStatus: function (input) {
+      return base.updateDeliveryStatus(input);
+    },
     holdEmailLog: function (id, error) {
       return base.holdEmailLog(id, error);
     },
@@ -1057,7 +1181,7 @@ test("delivery poll errors are caught and do not clear resend_id", async functio
     sentAt: "2026-10-18T16:00:00.000Z",
   });
   const store = wrapStore(base, {
-    saveEmailLog: async function () {
+    updateDeliveryStatus: async function () {
       throw new Error("delivery write failed");
     },
   });
@@ -1142,6 +1266,37 @@ test("B1: explicit send of a paid invoice is 409 and holds the email_log", async
   assert.equal(fetchMock.calls.length, 0);
 });
 
+test("B1: pay or void between claim and Resend holds the row and does not send", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  let invoiceReads = 0;
+  const store = wrapStore(seeded.store, {
+    findInvoice: async function (id) {
+      invoiceReads += 1;
+      const inv = await seeded.store.findInvoice(id);
+      if (!inv) return null;
+      if (invoiceReads >= 2) return { ...inv, status: "paid" as const };
+      return inv;
+    },
+  });
+  const fetchMock = mockFetch();
+  const result = await sendPendingArEmails({
+    store: store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.sent.length, 0);
+  assert.equal(
+    fetchMock.calls.filter(function (row) {
+      return row.method === "POST";
+    }).length,
+    0
+  );
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(email && email.status, "held");
+  assert.equal(email && email.error, INVOICE_NOT_OPEN_EMAIL);
+});
+
 test("B5: saveEmailLog and holdEmailLog cannot move a sent row backwards", async function () {
   const memory = createMemoryArStore();
   const seeded = await pendingOpenInvoice(memory);
@@ -1208,6 +1363,13 @@ test("B6: stuck sending rows are released; missing invoice after claim is not le
   const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
   const claimed = await seeded.store.claimEmailLog(email!.id);
   assert.equal(claimed && claimed.status, "sending");
+  const tooNew = await seeded.store.releaseStuckSending();
+  assert.equal(tooNew.length, 0);
+  const ageMs = (STUCK_SEND_AGE_MINUTES + 1) * 60 * 1000;
+  for (let i = 0; i < memory.emailLog.length; i++) {
+    if (String(memory.emailLog[i].id) !== claimed!.id) continue;
+    memory.emailLog[i].delivery_checked_at = new Date(Date.now() - ageMs).toISOString();
+  }
   const released = await seeded.store.releaseStuckSending();
   assert.equal(released.length, 1);
   assert.equal(released[0].status, "pending");
@@ -1313,11 +1475,17 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(storeSrc, /cancelEmailsForClosedInvoices/);
   assert.match(storeSrc, /releaseStuckSending/);
   const deliverySrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/delivery.ts"), "utf8");
-  assert.match(deliverySrc, /return await opts\.store\.saveEmailLog/);
+  assert.match(deliverySrc, /updateDeliveryStatus/);
+  assert.doesNotMatch(deliverySrc, /saveEmailLog/);
   const sendSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/send.ts"), "utf8");
   assert.match(sendSrc, /markEmailSent/);
   assert.match(sendSrc, /status: 500, error: \"Request failed\"/);
   assert.doesNotMatch(sendSrc, /status: 400, error: result\.email\.error/);
+  assert.match(sendSrc, /live\.status !== \"open\"/);
+  assert.match(storeSrc, /STUCK_SEND_AGE_MINUTES/);
+  assert.match(storeSrc, /updateDeliveryStatus/);
+  assert.match(storeSrc, /SET delivery_status = CASE/);
+  assert.doesNotMatch(schema, /mcubed_ar_email_log[\s\S]*updated_at/);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
   const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");
