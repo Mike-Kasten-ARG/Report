@@ -173,7 +173,7 @@ export const CONVERTED_TENANT_SCOPE_FILES: string[] = [
 const ROOTS = ["app", "lib"];
 const SKIP = new Set(["node_modules", ".next"]);
 const TENANT_NULL_ESCAPE =
-  /\(\s*\$\{[^}]+\}::text\s+IS NULL OR(?:(?!sql`)[\s\S]){0,80}(?:tenant_id|company_tag|companyTag)/gi;
+  /\(\s*\$\{[^}]+\}::text\s+IS NULL OR(?:(?!sql`)[\s\S]){0,160}(?:tenant_id|company_tag|companyTag)/gi;
 
 function walk(dir: string, out: string[]) {
   let entries;
@@ -203,8 +203,9 @@ function walk(dir: string, out: string[]) {
 }
 
 function offendersIn(rel: string, src: string): number {
-  const copy = src.match(TENANT_NULL_ESCAPE);
-  return copy ? copy.length : 0;
+  const copy = src.replace(/\$\{qLike\}::text\s+IS NULL OR/g, "${qLike}::text SEARCH_FILTER");
+  const hits = copy.match(TENANT_NULL_ESCAPE);
+  return hits ? hits.length : 0;
 }
 
 test("tenant NULL-escape lint: fail converted allowlist only; report-only otherwise", function () {

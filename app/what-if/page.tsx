@@ -54,6 +54,7 @@ export default function WhatIfPage() {
           className="w-full rounded-lg border border-m-border bg-m-dark px-3 py-2 text-sm text-white"
         />
         {error ? (
+          // what-if-form-error: local parse message, not a tenant API box
           <p className="mt-2 text-sm text-red-300" role="alert">
             {error}
           </p>
