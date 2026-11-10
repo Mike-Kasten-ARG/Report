@@ -5,8 +5,6 @@ import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
 import {
-  AR_HELD_LABEL,
-  AR_HELD_TITLE,
   ArCell,
   ArEmailStatusLabel,
   ArField,
@@ -37,6 +35,12 @@ import {
   undoArInvoicePaid,
   voidArInvoice,
 } from "../../lib/mcubedAr/client";
+import {
+  arHeldTitle,
+  arOffListSendCopy,
+  isArHeldSendResult,
+  isArRecipientOffList,
+} from "../../lib/mcubedAr/emailCopy";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
@@ -64,6 +68,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
   const [voidId, setVoidId] = useState("");
   const [voidReason, setVoidReason] = useState("");
   const [sendId, setSendId] = useState("");
+  const [sendHeldMessage, setSendHeldMessage] = useState("");
 
   const reload = useCallback(
     async function () {
@@ -231,10 +236,23 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
     if (!sendId || pending) return;
     setPending("send");
     setFormError("");
+    setSendHeldMessage("");
     try {
-      await sendArInvoice(sendId, { confirm: true });
-      setSendId("");
+      const result = await sendArInvoice(sendId, { confirm: true });
       await reload();
+      if (isArHeldSendResult(result.email)) {
+        setSendHeldMessage(
+          arHeldTitle({
+            error: result.email && result.email.error,
+            invoiceStatus: sendTarget ? sendTarget.status : null,
+            sendGate: result.email && result.email.sendGate,
+            emailStatus: result.email && result.email.status,
+          })
+        );
+      } else {
+        setSendId("");
+        setSendHeldMessage("");
+      }
     } catch (err) {
       if (isArResendConfirmError(err)) {
         setFormError(
@@ -263,8 +281,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         <h2 className="mb-2 text-sm font-semibold text-m-text">Record a manual invoice</h2>
         <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-m-text">
           This records the invoice only. Manual invoices never email. Use{" "}
-          <span className="font-semibold">Send email</span> on a template invoice when a recipient is on file
-          (allowlist-gated).
+          <span className="font-semibold">Send email</span> on a template invoice when a recipient is on file.
         </div>
         {formError && !paidId && !voidId && !sendId ? (
           <div className="mb-3">
@@ -412,8 +429,8 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             { label: "Amount", className: "w-[5.5rem]" },
             { label: "Date", className: "w-[7.25rem]" },
             { label: "Status", className: "w-[4.5rem]" },
-            { label: "Email", className: "w-[5.5rem]" },
-            { label: "", className: "w-[18rem]" },
+            { label: "Email", className: "w-[12rem]" },
+            { label: "", className: "w-[16.5rem]" },
           ]}
         >
           {rows.map(function (row) {
@@ -455,6 +472,10 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                     status={row.email ? row.email.status : null}
                     sentAt={row.email ? row.email.sentAt : null}
                     toEmail={row.email ? row.email.toEmail : null}
+                    deliveryStatus={row.email ? row.email.deliveryStatus : null}
+                    error={row.email ? row.email.error : null}
+                    sendGate={row.email ? row.email.sendGate : null}
+                    invoiceStatus={row.status}
                   />
                 </ArCell>
                 <ArCell compact nowrap>
@@ -506,6 +527,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                           disabled={busy}
                           onClick={function () {
                             setFormError("");
+                            setSendHeldMessage("");
                             setSendId(row.id);
                           }}
                         >
@@ -603,25 +625,41 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             if (pending !== "send") {
               setSendId("");
               setFormError("");
+              setSendHeldMessage("");
             }
           }}
           footer={
-            <>
+            sendHeldMessage ? (
               <button
                 type="button"
-                className={arBtnClass}
-                disabled={pending === "send"}
+                className={arBtnPrimaryClass}
                 onClick={function () {
                   setSendId("");
                   setFormError("");
+                  setSendHeldMessage("");
                 }}
               >
-                Cancel
+                Close
               </button>
-              <button type="button" className={arBtnPrimaryClass} disabled={pending === "send"} onClick={onSend}>
-                {pending === "send" ? "Sending…" : "Send email"}
-              </button>
-            </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={arBtnClass}
+                  disabled={pending === "send"}
+                  onClick={function () {
+                    setSendId("");
+                    setFormError("");
+                    setSendHeldMessage("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="button" className={arBtnPrimaryClass} disabled={pending === "send"} onClick={onSend}>
+                  {pending === "send" ? "Sending…" : "Send email"}
+                </button>
+              </>
+            )
           }
         >
           {formError ? (
@@ -629,21 +667,21 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               <ArInlineError message={formError} />
             </div>
           ) : null}
-          <p className="text-sm text-m-text">
-            Email this invoice to {sendTarget.email && sendTarget.email.toEmail ? sendTarget.email.toEmail : "the recipient"}?
-          </p>
-          {sendTarget.email && sendTarget.email.status === "failed" ? (
-            <p className="mt-3 text-sm text-m-text-muted">
-              The last send failed. Sending again will retry it.
+          {sendHeldMessage ? (
+            <p className="text-sm text-m-text">{sendHeldMessage}</p>
+          ) : isArRecipientOffList(sendTarget.email) ? (
+            <p className="text-sm text-m-text">
+              {arOffListSendCopy(sendTarget.email && sendTarget.email.toEmail)}
             </p>
           ) : (
-            <p className="mt-3 text-sm text-m-text-muted">
-              Recipients off the send allowlist stay{" "}
-              <span className="text-forecast" title={AR_HELD_TITLE}>
-                {AR_HELD_LABEL}
-              </span>
-              . The invoice is already recorded.
-            </p>
+            <>
+              <p className="text-sm text-m-text">
+                Email this invoice to {sendTarget.email && sendTarget.email.toEmail ? sendTarget.email.toEmail : "the recipient"}?
+              </p>
+              {sendTarget.email && sendTarget.email.status === "failed" ? (
+                <p className="mt-3 text-sm text-m-text-muted">The last send failed. Sending again will retry it.</p>
+              ) : null}
+            </>
           )}
         </McubedArModal>
       ) : null}

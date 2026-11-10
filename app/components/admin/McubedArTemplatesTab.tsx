@@ -305,7 +305,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
       <section className={arFormShellClass}>
         <h2 className="mb-2 text-sm font-semibold text-m-text">Run due invoices</h2>
         <p className="mb-3 text-sm text-m-text-muted">
-          Preview lists invoices due today without writing anything. Run due invoices creates them and emails allowlisted
+          Preview lists invoices due today without writing anything. Run due invoices creates them and emails approved
           recipients.
         </p>
         {runError ? (
@@ -447,7 +447,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
               setField("autoSend", e.target.checked);
             }}
           />
-          Auto-send (allowlist-gated; only MG to mike@nipseytech.com is approved)
+          Auto-send (only mike@nipseytech.com is approved to receive email)
         </label>
         <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Add template"}
