@@ -295,6 +295,94 @@ test("All tab stays at 400 while Up still lists growth SKUs (BI-07 / CRM-02)", f
   assert.ok(payload.coverage.skuShown < payload.coverage.skuRows);
 });
 
+test("All tab caps 1,418 SKUs at 400 by size of change; Up and Down keep their own 400", function () {
+  const products = [];
+  for (let i = 0; i < 700; i++) {
+    products.push({
+      product: "DOWN-" + i,
+      description: "Down " + i,
+      productLine: "WIRE",
+      ytd: 10,
+      lytd: 100 + i,
+    });
+  }
+  for (let i = 0; i < 700; i++) {
+    products.push({
+      product: "UP-" + i,
+      description: "Up " + i,
+      productLine: "PIPE",
+      ytd: 80 + i * 10,
+      lytd: 10,
+    });
+  }
+  for (let i = 0; i < 18; i++) {
+    products.push({
+      product: "FLAT-" + i,
+      description: "Flat " + i,
+      productLine: "MISC",
+      ytd: 50,
+      lytd: 50,
+    });
+  }
+  assert.equal(products.length, 1418);
+  const payload = buildCustomerVariancePayload({
+    customer: "0000189",
+    customerName: "M.R. Electric",
+    invoices: 80,
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: products,
+    productLimit: 400,
+  });
+  const allRows = variancePayloadRowsForTone(payload, "all");
+  const downRows = variancePayloadRowsForTone(payload, "down");
+  const upRows = variancePayloadRowsForTone(payload, "up");
+  console.log(
+    [
+      "Variance tab counts — 1,418 SKUs (700 down / 700 up / 18 flat), cap 400",
+      "  tab   returned  expected  of_header",
+      "  All   " + allRows.length + "       400       " + payload.customerTotal.products,
+      "  Down  " + downRows.length + "       400       " + payload.coverage.skuDown,
+      "  Up    " + upRows.length + "       400       " + payload.coverage.skuUp,
+      "  All sorted by size of change: first=" +
+        allRows[0].sku +
+        " delta=" +
+        allRows[0].delta +
+        " … last=" +
+        allRows[allRows.length - 1].sku +
+        " delta=" +
+        allRows[allRows.length - 1].delta,
+    ].join("\n")
+  );
+  assert.equal(payload.customerTotal.products, 1418);
+  assert.equal(payload.coverage.skuRows, 1418);
+  assert.equal(payload.coverage.skuDown, 700);
+  assert.equal(payload.coverage.skuUp, 700);
+  assert.equal(allRows.length, 400);
+  assert.equal(downRows.length, 400);
+  assert.equal(upRows.length, 400);
+  assert.equal(payload.coverage.skuShown, 400);
+  assert.equal(filterVarianceRows(allRows, "up").length, 0);
+  assert.equal(filterVarianceRows(allRows, "down").length, 400);
+  const bySize = sortVarianceRows(
+    products.map(function (row) {
+      return shapeVarianceRow({
+        key: String(row.product),
+        label: String(row.product),
+        sku: String(row.product),
+        productLine: String(row.productLine),
+        ytd: row.ytd,
+        lytd: row.lytd,
+      });
+    })
+  );
+  assert.equal(allRows[0].sku, bySize[0].sku);
+  for (let i = 0; i < allRows.length; i++) {
+    assert.equal(allRows[i].sku, bySize[i].sku);
+    if (i > 0) assert.ok(allRows[i - 1].delta <= allRows[i].delta);
+  }
+  assert.ok(upRows[0].delta >= upRows[upRows.length - 1].delta);
+});
+
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {
   assert.equal(customer360VarianceApiHref("1001"), "/api/mikes-360/customers/1001/variance");
   assert.equal(customer360VarianceApiHref("Acme / East"), "/api/mikes-360/customers/Acme%20%2F%20East/variance");
