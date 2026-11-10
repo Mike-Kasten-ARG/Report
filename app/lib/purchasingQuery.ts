@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { parseYearMonth } from "./parseYearMonth";
-import { ytdLytdWindow } from "./years";
+import { QUOTE_DASHBOARD_TODAY_SQL } from "./quoteDashboardStatus";
+import { nyCalendarIso, ytdLytdWindow } from "./years";
 
 export const OPEN_ROW_MAX = 400;
 export const LATE_ROW_MAX = 400;
@@ -8,16 +9,16 @@ export const RECEIPT_ROW_MAX = 400;
 export const VENDOR_ROW_MAX = 500;
 export const AGED_OPEN_DAYS = 14;
 
-/** A parsed promise/request date already before today. */
+/** A parsed promise/request date already before America/New_York today. */
 export function pastDuePredicateSql(dueExpr) {
   if (!dueExpr) return "FALSE";
-  return "(" + dueExpr + ") < CURRENT_DATE";
+  return "(" + dueExpr + ") < " + QUOTE_DASHBOARD_TODAY_SQL;
 }
 
-/** No parsed promise date, and the PO date is agedDays or older (14+ days uses <= CURRENT_DATE - 14). */
+/** No parsed promise date, and the PO date is agedDays or older (14+ days uses <= NY today - 14). */
 export function agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays) {
   const aged = Number(agedDays) || AGED_OPEN_DAYS;
-  const agedSql = poDateExpr ? poDateExpr + " <= (CURRENT_DATE - " + aged + ")" : "FALSE";
+  const agedSql = poDateExpr ? poDateExpr + " <= (" + QUOTE_DASHBOARD_TODAY_SQL + " - " + aged + ")" : "FALSE";
   if (!dueExpr) return agedSql;
   if (!poDateExpr) return "FALSE";
   return "((" + dueExpr + ") IS NULL AND " + agedSql + ")";
@@ -66,6 +67,16 @@ function parsedIsoDay(value) {
   return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t) ? t : "";
 }
 
+/** America/New_York calendar day. Date clocks and timestamps convert; YYYY-MM-DD stays as-of. */
+function lateOpenTodayIso(asOf) {
+  if (asOf instanceof Date) return nyCalendarIso(asOf);
+  const text = String(asOf == null ? "" : asOf).trim();
+  if (/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(text)) return text;
+  if (!text) return nyCalendarIso();
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? "" : nyCalendarIso(d);
+}
+
 function addIsoDays(iso, days) {
   const parts = parsedIsoDay(iso).split("-");
   if (parts.length !== 3) return "";
@@ -81,7 +92,7 @@ function addIsoDays(iso, days) {
 export function classifyLateOpenRow(row, asOf, agedDays) {
   const open = Number(row && row.openValue);
   if (!(open > 0)) return null;
-  const today = parsedIsoDay(asOf);
+  const today = lateOpenTodayIso(asOf);
   if (!today) return null;
   const due = parsedIsoDay(row.dueDate || row.reqDate || row.estDel);
   const poDate = parsedIsoDay(row.poDate);

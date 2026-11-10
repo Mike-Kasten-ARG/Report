@@ -11,13 +11,15 @@ import {
   lateOpenSplitSelectSql,
   summarizeLateOpenSplit,
 } from "./purchasingQuery";
+import { QUOTE_DASHBOARD_TODAY_SQL } from "./quoteDashboardStatus";
+import { nyCalendarIso } from "./years";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
 }
 
 const AS_OF = "2026-11-10";
-/** CURRENT_DATE - 14 on 2026-11-10. Exactly 14 days old. */
+/** NY today - 14 on 2026-11-10. Exactly 14 days old. */
 const DAY_14 = "2026-10-27";
 /** 13 days old — still inside the window, not 14+. */
 const DAY_13 = "2026-10-28";
@@ -60,6 +62,28 @@ test("a PO aged exactly 14 days is in the no-promise bucket; 13 days is not", fu
   assert.equal(split.overdueOpenPos, 2);
 });
 
+test("late open today stays America/New_York after 7 PM ET", function () {
+  const clock = new Date("2026-11-10T23:30:00-05:00");
+  assert.equal(nyCalendarIso(clock), "2026-11-10");
+  assert.equal(clock.toISOString().slice(0, 10), "2026-11-11");
+
+  const at14 = { poNum: "P-14", dueDate: null, poDate: DAY_14, openValue: 100 };
+  const at13 = { poNum: "P-13", dueDate: null, poDate: DAY_13, openValue: 50 };
+  const dueToday = { poNum: "P-DUE-TODAY", dueDate: "2026-11-10", poDate: "2026-09-01", openValue: 5000 };
+  const past = MIXED_FIXTURE[0];
+
+  assert.equal(classifyLateOpenRow(at14, clock, AGED_OPEN_DAYS), "aged_no_due");
+  assert.equal(classifyLateOpenRow(at13, clock, AGED_OPEN_DAYS), null);
+  assert.equal(classifyLateOpenRow(dueToday, clock, AGED_OPEN_DAYS), null);
+  assert.equal(classifyLateOpenRow(past, clock, AGED_OPEN_DAYS), "past_promise");
+
+  const split = summarizeLateOpenSplit([at14, at13, dueToday, past], clock, AGED_OPEN_DAYS);
+  assert.equal(split.pastPromisePos, 1);
+  assert.equal(split.agedNoDuePos, 1);
+  assert.equal(split.overdueOpenPos, 2);
+  assert.equal(split.overdueOpenPos, split.pastPromisePos + split.agedNoDuePos);
+});
+
 test("issue 518 population is aged-no-date dollars, not a past-promise miss", function () {
   const rows = [];
   for (let i = 0; i < 367; i++) {
@@ -78,11 +102,15 @@ test("Overview, Late Inbound, and Morning Brief share the late split query", fun
   const aged = agedMissingDuePredicateSql("COALESCE(req, est)", "po_date", 14);
   const outer = lateOpenPredicateSql("COALESCE(req, est)", "po_date", 14);
   const sql = lateOpenSplitSelectSql("COALESCE(req, est)", "po_date", 14, "open_amt");
-  assert.equal(aged, "((COALESCE(req, est)) IS NULL AND po_date <= (CURRENT_DATE - 14))");
+  const today = QUOTE_DASHBOARD_TODAY_SQL;
+  const past = "(COALESCE(req, est)) < " + today;
+  assert.equal(aged, "((COALESCE(req, est)) IS NULL AND po_date <= (" + today + " - 14))");
   assert.equal(outer.indexOf(aged) >= 0, true);
   assert.equal(sql.indexOf("COUNT(*) FILTER (WHERE " + aged + ")") >= 0, true);
-  assert.equal(sql.indexOf("COUNT(*) FILTER (WHERE (COALESCE(req, est)) < CURRENT_DATE)") >= 0, true);
-  assert.equal(sql.indexOf("SUM(open_amt) FILTER (WHERE (COALESCE(req, est)) < CURRENT_DATE)") >= 0, true);
+  assert.equal(sql.indexOf("COUNT(*) FILTER (WHERE " + past + ")") >= 0, true);
+  assert.equal(sql.indexOf("SUM(open_amt) FILTER (WHERE " + past + ")") >= 0, true);
+  assert.equal(sql.indexOf("CURRENT_DATE"), -1);
+  assert.equal(outer.indexOf("CURRENT_DATE"), -1);
 
   const lib = read("app/lib/purchasingLib.ts");
   const overviewFn = lib.indexOf("export async function loadPurchasingOverview");
