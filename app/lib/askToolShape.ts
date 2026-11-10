@@ -32,6 +32,7 @@ export function shapeAskExecutiveOverview(d: Record<string, unknown> | null | un
     yesterday: data.yesterday,
     thisWeek: data.thisWeek,
     lastWeek: data.lastWeek,
+    lastWeekToDate: data.lastWeekToDate,
     thisWeekVsLastWeekPct: data.thisWeekVsLastWeekPct,
     mtd: data.mtd,
     ytd: data.ytd,
