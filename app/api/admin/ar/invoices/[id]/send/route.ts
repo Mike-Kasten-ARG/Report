@@ -19,6 +19,10 @@ export async function POST(request: Request, context: { params: { id: string } }
       confirmResend: body.confirm === true || body.confirmResend === true,
     });
     if (!result.ok) {
+      if (result.status >= 500) {
+        console.error("[mcubed-ar]", result.error);
+        return NextResponse.json({ error: "Request failed" }, { status: 500 });
+      }
       return NextResponse.json(
         result.email ? { error: result.error, email: sendEndpointBody(result.email).email } : { error: result.error },
         { status: result.status }

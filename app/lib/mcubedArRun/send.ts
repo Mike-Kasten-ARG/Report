@@ -182,7 +182,7 @@ export async function sendInvoiceExplicit(opts: {
     return { ok: true, email: result.email };
   }
   if (result.email.status === "failed") {
-    return { ok: false, status: 400, error: result.email.error || "Send failed", email: result.email };
+    return { ok: false, status: 500, error: "Request failed" };
   }
   return { ok: true, email: result.email };
 }

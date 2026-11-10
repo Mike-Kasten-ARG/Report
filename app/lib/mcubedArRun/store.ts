@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { getInvoice, getTemplate, mapInvoice, type InvoiceRow, type TemplateRow } from "../mcubedAr";
-import { getSql } from "../db";
+import { getArSql } from "../mcubedAr/sql";
 import type { MemoryArStore } from "../mcubedAr/testHarness";
 import {
   HELD_CPO_LABEL,
@@ -124,7 +124,10 @@ function canClaimEmail(row: { resend_id?: unknown; attempts?: unknown }) {
 }
 
 export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
-  const sql = opts && opts.sql ? opts.sql : (getSql() as unknown as ArSqlFn);
+  const sql: ArSqlFn = function (textSql, params) {
+    const impl = opts && opts.sql ? opts.sql : (getArSql() as unknown as ArSqlFn);
+    return impl(textSql, params);
+  };
   let writes = 0;
   return {
     async findTemplate(id: string) {

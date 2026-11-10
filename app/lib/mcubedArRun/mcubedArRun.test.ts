@@ -1302,7 +1302,9 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(cronAuth, /timingSafeEqual/);
   const storeSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/store.ts"), "utf8");
   assert.match(storeSrc, /await sql\(textSql, params\)/);
+  assert.match(storeSrc, /getArSql\(\)/);
   assert.doesNotMatch(storeSrc, /sql\.query/);
+  assert.doesNotMatch(storeSrc, /from \"\.\.\/db\"/);
   assert.match(storeSrc, /resend_id IS NULL AND attempts </);
   assert.match(storeSrc, /isoStamp\(/);
   assert.match(storeSrc, /public\.mcubed_ar_email_log/);
@@ -1314,6 +1316,8 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(deliverySrc, /return await opts\.store\.saveEmailLog/);
   const sendSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/send.ts"), "utf8");
   assert.match(sendSrc, /markEmailSent/);
+  assert.match(sendSrc, /status: 500, error: \"Request failed\"/);
+  assert.doesNotMatch(sendSrc, /status: 400, error: result\.email\.error/);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
   const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");
