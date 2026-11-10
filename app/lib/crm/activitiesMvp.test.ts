@@ -371,6 +371,8 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(mvp, /applyLiveOpportunityStages/);
   assert.match(mvp, /parseOpportunityStage/);
   assert.match(mvp, /stampTodaySalespersonLabels/);
+  assert.match(mvp, /stampTodayAccountCustNum/);
+  assert.doesNotMatch(mvp, /accountCustNum: row\.accountCustNum \|\| accountId/);
   assert.match(mvp, /listCrmOpportunityTodayLabels/);
   assert.match(todayRoute, /stage: row\.stage/);
   assert.match(todayRoute, /opp_stage: row\.stage/);
