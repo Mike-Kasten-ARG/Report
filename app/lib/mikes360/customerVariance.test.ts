@@ -206,5 +206,6 @@ test("variance downs use alert-critical ink and the SKU table fits or cards on s
   assert.match(src, /overflows \? "\. " \+ VARIANCE_OVERFLOW_HINT/);
   assert.match(src, /overflows \? <p className="text-\[11px\] text-m-text-muted mt-2">\{VARIANCE_OVERFLOW_HINT\}<\/p>/);
   assert.match(src, /ro\.observe\(el\)/);
-  assert.equal(src.indexOf('querySelector("table")'), -1);
+  assert.match(src, /el\.querySelector\("table"\)/);
+  assert.match(src, /if \(table\) ro\.observe\(table\)/);
 });

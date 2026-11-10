@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   mergeOpsOverview,
@@ -75,4 +77,12 @@ test("overview 500 JSON is the generic chart copy, never a raw exception", funct
   assert.equal(OPS_OVERVIEW_ERROR, "Couldn't load this chart. Retry");
   assert.deepEqual(opsOverviewErrorJson(), { error: OPS_OVERVIEW_ERROR });
   assert.equal(OPS_OVERVIEW_ERROR.indexOf("does not exist"), -1);
+});
+
+test("client fail() and leaked server bodies use the generic overview copy", function () {
+  const hook = readFileSync(join(process.cwd(), "app/lib/useOpsOverviewLoad.ts"), "utf8");
+  assert.match(hook, /setError\(OPS_OVERVIEW_ERROR\)/);
+  assert.doesNotMatch(hook, /setError\(err && err\.message/);
+  assert.doesNotMatch(hook, /setError\(d\.error\)/);
+  assert.equal(hook.indexOf("err.message"), -1);
 });

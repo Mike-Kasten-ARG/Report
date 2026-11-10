@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import {
   APPEARANCE_BOOTSTRAP_SCRIPT,
   APPEARANCE_STORAGE_KEY,
@@ -43,9 +43,14 @@ test("light and dark token sets meet WCAG AA for text and controls", function ()
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, "#fee2e2") >= 4.5, "alert on light pink");
   assert.ok(contrastRatio("#f87171", LIGHT_THEME_TOKENS.card) < 4.5, "red-400 fails on light card");
   assert.ok(contrastRatio("#60a5fa", LIGHT_THEME_TOKENS.card) < 4.5, "fill-legend blue fails on light card");
+  assert.ok(contrastRatio("#60a5fa", "#ffffff") < 3, "raw #60a5fa fails graphical 3:1 on white");
   assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent2, LIGHT_THEME_TOKENS.card) >= 4.5, "fill-legend teal");
   assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent2, "#ffffff") >= 4.5, "fill-legend teal on white");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, "#ffffff") >= 3, "remaining #60a5fa series on white");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, "#ffffff") >= 4.5, "remaining #60a5fa series as text");
   assert.notEqual(LIGHT_THEME_TOKENS.accent2, LIGHT_THEME_TOKENS.accent);
+  assert.notEqual(LIGHT_HIERARCHY.forecast.hex.toLowerCase(), LIGHT_THEME_TOKENS.accent.toLowerCase());
+  assert.notEqual(LIGHT_HIERARCHY.forecast.hex.toLowerCase(), LIGHT_THEME_TOKENS.accent2.toLowerCase());
   assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, LIGHT_THEME_TOKENS.card) >= 4.5, "forecast");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "ok on card");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_HIERARCHY["alert-ok-bg"].hex) >= 4.5, "ok on pill");
@@ -83,10 +88,11 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="dark"\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="#8aa8c4"\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="#1E90FF"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[stroke="#60a5fa"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \[stroke="#60a5fa"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?fill:\s*none/);
-  assert.doesNotMatch(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.match(css, /html\[data-theme="light"\] \.text-red-400/);
   assert.match(css, /html\[data-theme="light"\] \.ask-md pre/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table thead th/);
@@ -112,6 +118,55 @@ test("root layout applies appearance before first paint", function () {
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:nth-child\(even\)/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*tbody tr:hover/);
   assert.doesNotMatch(css, /^\[fill="#8aa8c4"\]/m);
+});
+
+test("light theme remaps every #60a5fa series; Fill % stays an unfilled teal line", function () {
+  const root = join(process.cwd(), "app");
+  const hits: string[] = [];
+  function walk(dir: string) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.name === "node_modules" || entry.name === ".next") continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!/\.(ts|tsx|css)$/.test(entry.name) || entry.name.endsWith(".test.ts")) continue;
+      const src = readFileSync(full, "utf8");
+      if (/#60a5fa/i.test(src)) hits.push(relative(process.cwd(), full).split("\\").join("/"));
+    }
+  }
+  walk(root);
+  hits.sort();
+  assert.ok(hits.indexOf("app/globals.css") >= 0);
+  assert.ok(hits.indexOf("app/components/OpsOverviewCharts.tsx") >= 0);
+  assert.ok(hits.indexOf("app/operations-dash/warehouse/page.tsx") >= 0);
+  assert.ok(hits.indexOf("app/operations-dash/writers/page.tsx") >= 0);
+  assert.ok(hits.indexOf("app/gl-dash/overview/page.tsx") >= 0);
+  assert.ok(hits.indexOf("app/gl-dash/ratios/page.tsx") >= 0);
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  function block(selector: string) {
+    const idx = css.indexOf(selector);
+    assert.ok(idx >= 0, "missing " + selector);
+    const open = css.indexOf("{", idx);
+    const close = css.indexOf("}", open);
+    return css.slice(idx, close + 1);
+  }
+  const stroke = block('html[data-theme="light"] [stroke="#60a5fa"]');
+  const fill = block('html[data-theme="light"] [fill="#60a5fa"]');
+  const fillRates = block('html[data-theme="light"] .ops-fill-rates-chart [stroke="#60a5fa"]');
+  assert.match(stroke, /--forecast-hex/);
+  assert.doesNotMatch(stroke, /fill:/);
+  assert.match(fill, /--forecast-hex/);
+  assert.doesNotMatch(fill, /stroke:/);
+  assert.match(fillRates, /--m-accent-2-hex/);
+  assert.match(fillRates, /fill:\s*none/);
+  assert.doesNotMatch(fillRates, /--m-accent-hex/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#60a5fa/);
+  const charts = readFileSync(join(process.cwd(), "app/components/OpsOverviewCharts.tsx"), "utf8");
+  assert.match(charts, /fill="none"/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {

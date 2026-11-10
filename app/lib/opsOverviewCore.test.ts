@@ -73,10 +73,11 @@ test("Fill & Rates Fill % legend is remapped in light theme", function () {
   assert.match(charts, /name="Fill %"/);
   assert.match(charts, /stroke="#60a5fa"/);
   assert.match(charts, /fill="none"/);
+  assert.match(css, /html\[data-theme="light"\] \[stroke="#60a5fa"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\]/);
   assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?fill:\s*none/);
   assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?--m-accent-2-hex/);
-  assert.doesNotMatch(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#60a5fa/);
 });
 

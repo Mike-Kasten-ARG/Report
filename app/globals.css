@@ -549,6 +549,15 @@ html[data-theme="light"] [stroke="#1E90FF"],
 html[data-theme="light"] [stroke="#1e90ff"] {
   stroke: var(--m-accent-hex) !important;
 }
+html[data-theme="light"] [stroke="#60a5fa"] {
+  stroke: var(--forecast-hex) !important;
+}
+html[data-theme="light"] [fill="#60a5fa"] {
+  fill: var(--forecast-hex) !important;
+}
+html[data-theme="light"] [fill="#60a5fa55"] {
+  fill: rgb(var(--forecast) / 0.33) !important;
+}
 html[data-theme="light"] .ops-fill-rates-chart [stroke="#60a5fa"] {
   stroke: var(--m-accent-2-hex) !important;
   fill: none !important;

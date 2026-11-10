@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
-import { mergeOpsOverview, OPS_SLICES_START_DELAY_MS, progressiveOpsOverviewUrls } from "./opsOverviewMode";
+import { mergeOpsOverview, OPS_OVERVIEW_ERROR, OPS_SLICES_START_DELAY_MS, progressiveOpsOverviewUrls } from "./opsOverviewMode";
 
 export function useOpsOverviewLoad(suffix: string) {
   const [data, setData] = useState<any>(null);
@@ -56,7 +56,7 @@ export function useOpsOverviewLoad(suffix: string) {
       let slicesDone = false;
 
       function apply(d: any) {
-        if (d && d.error) setError(d.error);
+        if (d && d.error) setError(OPS_OVERVIEW_ERROR);
         else {
           setError(null);
           setFetchedAt(new Date().toISOString());
@@ -73,7 +73,7 @@ export function useOpsOverviewLoad(suffix: string) {
 
       function fail(err: any) {
         if (err && err.name === "AbortError") return;
-        setError(err && err.message ? err.message : "Failed to fetch data");
+        setError(OPS_OVERVIEW_ERROR);
         setLoading(false);
         setFilling(false);
       }
@@ -103,7 +103,7 @@ export function useOpsOverviewLoad(suffix: string) {
           if (ac.signal.aborted) return;
           if (d && d.error) {
             coreFailed = true;
-            setError(d.error);
+            setError(OPS_OVERVIEW_ERROR);
             setLoading(false);
             setFilling(false);
             return;
