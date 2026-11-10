@@ -48,6 +48,7 @@ export function tableColumnMinWidthPx(key: string, label: string): number {
   const k = String(key || "").toLowerCase();
   const text = String(label || "").toLowerCase();
   if (/invoice|custnum|cust_num|customer #/.test(k + " " + text)) return 152;
+  if (k === "paid" || k === "checkamount" || text === "applied $" || text === "check $") return 148;
   if (k === "prod") return 128;
   if (k === "ordernum") return 112;
   if (k === "status") return 120;
