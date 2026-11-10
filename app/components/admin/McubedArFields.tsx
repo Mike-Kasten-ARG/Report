@@ -82,6 +82,9 @@ export function ArTruncate({ text, className }: { text: string; className?: stri
   );
 }
 
+export const AR_HELD_LABEL = "Held";
+export const AR_HELD_TITLE = "Held (not on send allowlist)";
+
 export function ArEmailStatusLabel({
   status,
   sentAt,
@@ -94,8 +97,8 @@ export function ArEmailStatusLabel({
   if (!status) return <span className="text-m-text-muted">—</span>;
   if (status === "held") {
     return (
-      <span className="whitespace-nowrap font-medium text-forecast" title="Held: needs CPO approval">
-        Held · CPO
+      <span className="whitespace-nowrap font-medium text-forecast" title={AR_HELD_TITLE}>
+        {AR_HELD_LABEL}
       </span>
     );
   }
@@ -120,9 +123,9 @@ export function ArSendGateBadge({ gate }: { gate: SendGate }) {
     return (
       <span
         className="inline-block whitespace-nowrap rounded-full bg-m-accent-2/15 px-2 py-0.5 text-xs font-medium text-forecast"
-        title="Held: needs CPO approval"
+        title={AR_HELD_TITLE}
       >
-        Held · CPO
+        {AR_HELD_LABEL}
       </span>
     );
   }

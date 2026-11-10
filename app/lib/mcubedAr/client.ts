@@ -199,8 +199,8 @@ export async function voidArInvoice(id: string, reason: string): Promise<{ invoi
 /**
  * Manual invoices never write an email_log (#395). Template invoices always
  * get a recipient on the joined email row. Send only when open, not manual,
- * a recipient is on file, and #396 can still send: pending / held / failed.
- * Already-sent rows 409 "Invoice already sent"; sending-in-flight 409 too.
+ * a recipient is on file, and the email state is an allowlist: none (no log
+ * row) / pending / held / failed. Unknown or any other status hides Send.
  */
 export function canSendArInvoice(row: {
   status?: string | null;
@@ -211,9 +211,9 @@ export function canSendArInvoice(row: {
   if (String(row.source || "") === "manual") return false;
   const to = row.email && String(row.email.toEmail || "").trim();
   if (!to) return false;
-  const emailStatus = String((row.email && row.email.status) || "").toLowerCase();
-  if (emailStatus === "sent" || emailStatus === "sending") return false;
-  return true;
+  const emailStatus = String((row.email && row.email.status) || "").trim().toLowerCase();
+  if (!emailStatus) return true;
+  return emailStatus === "pending" || emailStatus === "held" || emailStatus === "failed";
 }
 
 /** #396 409 when a failed email_log is resent without confirm. */

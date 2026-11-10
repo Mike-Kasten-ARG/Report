@@ -237,6 +237,8 @@ test("Invoices tab offers Send only for open invoices and Templates tab calls /r
   assert.match(invoices, /isArResendConfirmError/);
   assert.match(invoices, /Manual invoices never email/);
   assert.match(invoices, /Email this invoice to/);
+  assert.match(invoices, /AR_HELD_TITLE/);
+  assert.doesNotMatch(invoices, /Held · CPO/);
   assert.doesNotMatch(invoices, /POST \/api\/admin\/ar/);
   assert.match(templates, /previewArRun/);
   assert.match(templates, /runArDueInvoices/);
@@ -254,7 +256,9 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.match(fields, /disabled:cursor-not-allowed disabled:opacity-50/);
   assert.match(fields, /arRowBtnClass/);
   assert.match(fields, /text-alert-critical/);
-  assert.match(fields, /Held · CPO/);
+  assert.match(fields, /Held \(not on send allowlist\)/);
+  assert.doesNotMatch(fields, /Held · CPO/);
+  assert.doesNotMatch(fields, /needs CPO approval/);
   assert.match(fields, /whitespace-nowrap/);
   assert.match(fields, /table-fixed/);
   assert.doesNotMatch(fields, /bg-m-card px-2 py-0\.5 text-xs font-medium text-m-text-muted/);
@@ -268,7 +272,7 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.match(payables, /arRowBtnClass/);
   assert.match(payables, /ArRetryAction/);
   assert.match(invoices, /ArRetryAction/);
-  assert.match(templates, /Held · CPO|ArSendGateBadge/);
+  assert.match(templates, /ArSendGateBadge/);
   assert.match(templates, /ArCell compact nowrap/);
   assert.match(templates, /\bfit\b/);
   assert.match(templates, /ArTruncate/);
@@ -283,11 +287,17 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
 });
 
 test("manual invoices and rows with no recipient never show Send", function () {
+  const clientSrc = readFileSync(join(root, "app/lib/mcubedAr/client.ts"), "utf8");
+  assert.match(
+    clientSrc,
+    /emailStatus === "pending" \|\| emailStatus === "held" \|\| emailStatus === "failed"/
+  );
+  assert.doesNotMatch(clientSrc, /emailStatus === "sent" \|\| emailStatus === "sending"/);
   const openManual = { status: "open", source: "manual", email: null };
   const openManualEmptyEmail = { status: "open", source: "manual", email: { toEmail: "mike@nipseytech.com" } };
   const openTemplateNoTo = { status: "open", source: "template", email: { toEmail: "" } };
   const openTemplateNullEmail = { status: "open", source: "template", email: null };
-  const openTemplate = {
+  const noLogRow = {
     status: "open",
     source: "template",
     email: { toEmail: "mike@nipseytech.com" },
@@ -317,6 +327,11 @@ test("manual invoices and rows with no recipient never show Send", function () {
     source: "template",
     email: { status: "sending", toEmail: "mike@nipseytech.com" },
   };
+  const unknownTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "queued", toEmail: "mike@nipseytech.com" },
+  };
   const paidTemplate = {
     status: "paid",
     source: "template",
@@ -331,12 +346,13 @@ test("manual invoices and rows with no recipient never show Send", function () {
   assert.equal(canSendArInvoice(openManualEmptyEmail), false);
   assert.equal(canSendArInvoice(openTemplateNoTo), false);
   assert.equal(canSendArInvoice(openTemplateNullEmail), false);
-  assert.equal(canSendArInvoice(openTemplate), true);
+  assert.equal(canSendArInvoice(noLogRow), true);
   assert.equal(canSendArInvoice(pendingTemplate), true);
   assert.equal(canSendArInvoice(heldTemplate), true);
   assert.equal(canSendArInvoice(failedTemplate), true);
   assert.equal(canSendArInvoice(sentTemplate), false);
   assert.equal(canSendArInvoice(sendingTemplate), false);
+  assert.equal(canSendArInvoice(unknownTemplate), false);
   assert.equal(canSendArInvoice(paidTemplate), false);
   assert.equal(canSendArInvoice(voidTemplate), false);
 });
