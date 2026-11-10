@@ -42,7 +42,7 @@ test("master always receives BI + CRM + Collections", function () {
     productsForSession({ isMaster: true, allowedProducts: ["bi"] }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections"]
+    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
   );
 });
 
@@ -159,6 +159,11 @@ test("gatedProductIdForPath covers product pages/APIs and skips shared chrome", 
   assert.equal(gatedProductIdForPath("/api/me/email"), null);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/profile"), true);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/api/me/email"), true);
+  assert.equal(gatedProductIdForPath("/cycle-count"), null);
+  assert.equal(gatedProductIdForPath("/truck-routing"), null);
+  assert.equal(sessionCanAccessProductPath({ isMaster: true }, "/cycle-count"), true);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi"] }, "/cycle-count"), false);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi"] }, "/truck-routing"), false);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi"] }, "/crm"), false);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/crm"), true);
   assert.equal(sessionCanAccessProductPath({ isMaster: true, allowedProducts: ["bi"] }, "/collections"), true);

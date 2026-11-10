@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireMcubedArAdmin } from "../../../../lib/mcubedAr/guard";
 import { arErrorResponse, readJsonBody } from "../../../../lib/mcubedAr/http";
-import { createTemplate, listTemplates } from "../../../../lib/mcubedAr/templates";
+import { createTemplate, listTemplates, parseAllowlist } from "../../../../lib/mcubedAr/templates";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,7 +10,10 @@ export async function GET() {
   const gated = await requireMcubedArAdmin();
   if (!gated.ok) return gated.response;
   try {
-    return NextResponse.json({ rows: await listTemplates() });
+    return NextResponse.json({
+      rows: await listTemplates(),
+      sendAllowlist: parseAllowlist(process.env.MCUBED_AR_SEND_ALLOWLIST),
+    });
   } catch (err) {
     return arErrorResponse(err);
   }

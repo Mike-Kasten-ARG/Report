@@ -38,7 +38,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Five KPI cards — Past due $, Open PTP, Letters sent, Tasks due, Over-promise. Each card opens the matching desk.",
+            "Five KPI cards — Open AR $, Open PTP, Print packs, Tasks due, Over-promise. Each card opens the matching desk.",
             "Next-action chips — Work aging, Open task list, Collectors, Review over-promise, Letters, Notes, and Ask Mike Collections.",
             "A large Ask Mike Collections bar — opens the drawer on this tenant’s collections numbers.",
             "Launch cards for Aging, Task list, Collectors, Exceeding promise, Letters, Letter types, Document settings, Notes, and Ask Mike.",
@@ -63,7 +63,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "You want past-due dollars, open promise-to-pay, letters sent, overdue follow-ups, and invoices exceeding promise in one strip.",
+            "You want open AR dollars, open promise-to-pay, print packs, overdue follow-ups, and invoices exceeding promise in one strip.",
             "You are new to Collections and need a map of the desks.",
             "You want to ask Mike who is past due or what to chase today without hunting a screen first.",
           ],
@@ -239,7 +239,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
             "Totals — how many customers, and how much open AR, across every bucket.",
             "Five cards — 0-30, 30-60, 60-90, 90-120, 120+. Each shows dollars and customer count.",
             "As-of date — when the extract behind the cards landed, when the API sends one.",
-            "Manager strip — $ by bucket, Open PTP $, Letters sent, Overdue follow-ups, Exceeding promise. Same strip as Task List.",
+            "Manager strip — $ by bucket, Open PTP $, Print packs, Overdue follow-ups, Exceeding promise. Same strip as Task List.",
           ],
         },
         {
@@ -259,12 +259,12 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           items: [
             "You want the past-due picture before you write letters.",
             "You know the band (60-90, 120+) and want to drill into Letters with that filter.",
-            "Home’s Past due $ card looked off and you want the five-card split.",
+            "Home’s Open AR $ card looked off and you want the five-card split.",
           ],
         },
         {
           type: "p",
-          text: "Stay on Home when you only need the one past-due number. Open Task List when the job is a follow-up date, not a letter. Open Exceeding promise when the issue is open AR versus PTP, not days past due.",
+          text: "Stay on Home when you only need the one Open AR $ number. Open Task List when the job is a follow-up date, not a letter. Open Exceeding promise when the issue is open AR versus PTP, not days past due.",
         },
       ],
     },
@@ -275,7 +275,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
         {
           type: "ol",
           items: [
-            "Open Homepage (Aging) from the Collections rail, or click Past due $ / the Aging tile on Home.",
+            "Open Homepage (Aging) from the Collections rail, or click Open AR $ / the Aging tile on Home.",
             "Read the two totals, then the five cards. Older bands are usually the hotter chase.",
             "Click a card. Letters opens with ?bucket=0-30 (or 30-60, 60-90, 90-120, 120+).",
             "Use the manager strip to jump to Letters, the Task List calendar, or Exceeding promise without leaving the picture.",
@@ -332,7 +332,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
             },
             {
               title: "Morning strip",
-              prompt: "What are collections KPIs — aging, open PTP, letters sent, overdue follow-ups, and invoices exceeding promise?",
+              prompt: "What are collections KPIs — aging, open PTP, print packs, overdue follow-ups, and invoices exceeding promise?",
               why: "Manager strip — the bar above Aging and Task List.",
             },
           ],
@@ -360,7 +360,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "“Aging Dashboard” error / failed to load. — Confirm you are on a tenant with Collections and retry. If it repeats, open Home; the command-center Past due $ card uses the same strip.",
+            "“Aging Dashboard” error / failed to load. — Confirm you are on a tenant with Collections and retry. If it repeats, open Home; the command-center Open AR $ card uses the same strip.",
             "No open AR aging to show. — There are no open invoices with a balance. You can still create a follow-up on Task List with a customer # and date.",
             "Clicked a card and Letters is empty. — That bucket has customers on the card but the worklist may still be loading, or the customer search is filtering. Clear Find customer and set the bucket tab to All to compare.",
           ],
@@ -807,7 +807,7 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
             "List view — customer, balances, aging, days past due, invoices, priority, status, follow-up date.",
             "Calendar view — month or week. Overdue, due today, and upcoming. Home’s Tasks due card opens ?view=calendar.",
             "Filters — customer / salesman / branch search, aging, priority (high / medium / normal), status (open, in progress, promised, escalated).",
-            "Manager strip — same bar as Aging: buckets, open PTP, letters sent, overdue follow-ups, exceeding promise.",
+            "Manager strip — same bar as Aging: buckets, open PTP, print packs, overdue follow-ups, exceeding promise.",
           ],
         },
       ],
@@ -1505,7 +1505,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
             "Aging — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
             "Task List — follow-up queue and high-priority counts.",
             "Calendar — overdue, due today, upcoming follow-ups.",
-            "Manager strip / Home KPIs — aging $, open PTP, letters sent, overdue follow-ups, exceeding promise.",
+            "Manager strip / Home KPIs — aging $, open PTP, print packs, overdue follow-ups, exceeding promise.",
             "Letter history — assigned, printed, emailed (he does not send).",
             "Promises and notes — open versus broken PTP, recent call logs.",
             "Exceeding promise — invoices / customers whose open AR exceeds PTP.",

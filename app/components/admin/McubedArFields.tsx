@@ -1,9 +1,17 @@
 "use client";
 
 import type { ReactNode } from "react";
+import {
+  AR_HELD_LABEL,
+  AR_HELD_OFF_LIST,
+  arHeldTitle,
+  arSentDeliveryLabel,
+} from "../../lib/mcubedAr/emailCopy";
 import { formatEtDateTime } from "../../lib/mcubedAr/uiDates";
 import { formatCentsUsd } from "../../lib/mcubedAr/money";
-import type { EmailSendStatus, InvoiceStatus, SendGate } from "../../lib/mcubedAr/types";
+import type { EmailDeliveryStatus, EmailSendStatus, InvoiceStatus, SendGate } from "../../lib/mcubedAr/types";
+
+export { AR_HELD_LABEL, AR_HELD_OFF_LIST };
 
 export function ArField({
   id,
@@ -82,35 +90,57 @@ export function ArTruncate({ text, className }: { text: string; className?: stri
   );
 }
 
-export const AR_HELD_LABEL = "Held";
-export const AR_HELD_TITLE = "Held (not on send allowlist)";
+function ArEmailAddress({ toEmail }: { toEmail?: string | null }) {
+  if (!toEmail) return null;
+  return (
+    <span className="mt-0.5 block break-all text-xs leading-snug text-m-text-muted" title={toEmail}>
+      {toEmail}
+    </span>
+  );
+}
 
 export function ArEmailStatusLabel({
   status,
   sentAt,
   toEmail,
+  deliveryStatus,
+  error,
+  sendGate,
+  invoiceStatus,
 }: {
   status?: EmailSendStatus | null;
   sentAt?: string | null;
   toEmail?: string | null;
+  deliveryStatus?: EmailDeliveryStatus | string | null;
+  error?: string | null;
+  sendGate?: SendGate | string | null;
+  invoiceStatus?: InvoiceStatus | string | null;
 }) {
   if (!status) return <span className="text-m-text-muted">—</span>;
   if (status === "held") {
+    const title = arHeldTitle({
+      error: error,
+      invoiceStatus: invoiceStatus,
+      sendGate: sendGate,
+      emailStatus: status,
+    });
     return (
-      <span className="whitespace-nowrap font-medium text-forecast" title={AR_HELD_TITLE}>
-        {AR_HELD_LABEL}
+      <span className="text-m-text">
+        <span className="whitespace-nowrap font-medium text-forecast" title={title}>
+          {AR_HELD_LABEL}
+        </span>
+        <ArEmailAddress toEmail={toEmail} />
       </span>
     );
   }
-  const label = status.charAt(0).toUpperCase() + status.slice(1);
+  const sentDelivery = status === "sent" ? arSentDeliveryLabel(deliveryStatus) : null;
+  const label = sentDelivery ? sentDelivery.text : status.charAt(0).toUpperCase() + status.slice(1);
   return (
     <span className="text-m-text">
-      {label}
-      {toEmail ? (
-        <span className="block truncate text-xs text-m-text-muted" title={toEmail}>
-          {toEmail}
-        </span>
-      ) : null}
+      <span className={sentDelivery && sentDelivery.warn ? "whitespace-nowrap font-medium text-alert-critical" : "text-m-text"}>
+        {label}
+      </span>
+      <ArEmailAddress toEmail={toEmail} />
       {sentAt && status === "sent" ? (
         <span className="block text-xs text-m-text-muted">{formatEtDateTime(sentAt)}</span>
       ) : null}
@@ -123,7 +153,7 @@ export function ArSendGateBadge({ gate }: { gate: SendGate }) {
     return (
       <span
         className="inline-block whitespace-nowrap rounded-full bg-m-accent-2/15 px-2 py-0.5 text-xs font-medium text-forecast"
-        title={AR_HELD_TITLE}
+        title={AR_HELD_OFF_LIST}
       >
         {AR_HELD_LABEL}
       </span>
@@ -155,7 +185,7 @@ export function ArTable({
   /** Fill the admin content column (~1100px at 1440) with no sideways scroll. */
   fit?: boolean;
 }) {
-  const pad = fit ? "px-2.5 py-2" : "px-4 py-3";
+  const pad = fit ? "px-2.5 py-2 overflow-hidden" : "px-4 py-3";
   return (
     <section className="card-shell overflow-hidden">
       <div className={fit ? "overflow-hidden" : "table-scroll overflow-x-auto"}>

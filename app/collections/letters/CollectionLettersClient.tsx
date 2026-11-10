@@ -22,6 +22,11 @@ import {
   type LetterType,
 } from "../../lib/collections/letterClient";
 import {
+  filterLetterCustomers,
+  letterSearchCards,
+  letterSearchEmptyCopy,
+} from "../../lib/collections/letterSearchScope";
+import {
   WORKLIST_PRIORITY_FORMULA,
   formatPriorityScore,
   priorityFormulaLabel,
@@ -181,16 +186,21 @@ export default function CollectionLettersClient({
 
   const filtered = useMemo(
     function () {
-      const q = query.trim().toLowerCase();
-      if (!q) return ranked;
-      return ranked.filter(function (customer) {
-        return (
-          customer.name.toLowerCase().indexOf(q) >= 0 ||
-          customer.id.toLowerCase().indexOf(q) >= 0
-        );
-      });
+      return filterLetterCustomers(ranked, query);
     },
     [ranked, query]
+  );
+
+  const cards = useMemo(
+    function () {
+      return letterSearchCards({
+        query: query,
+        filtered: filtered,
+        bookInvoiceCount: invoiceCount,
+        bookBalance: balance,
+      });
+    },
+    [query, filtered, invoiceCount, balance]
   );
 
   const selectedIds = useMemo(
@@ -407,15 +417,15 @@ export default function CollectionLettersClient({
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Customers</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(filtered.length)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(cards.customerCount)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Invoices</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(invoiceCount)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactCount(cards.invoiceCount)}</p>
         </div>
         <div className="ui-card px-4 py-3">
           <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Open balance</p>
-          <p className="mt-1 text-lg font-semibold text-m-text">{compactMoney(balance)}</p>
+          <p className="mt-1 text-lg font-semibold text-m-text">{compactMoney(cards.balance)}</p>
         </div>
       </div>
 
@@ -529,8 +539,10 @@ export default function CollectionLettersClient({
       ) : null}
       {!loading && !loadError && !filtered.length ? (
         <UiEmpty>
-          No open invoices in {collectionsBucketLabel(bucket).toLowerCase()}. Create a follow-up task with a customer #
-          and date — aging buckets are not required.
+          {letterSearchEmptyCopy({
+            query: query,
+            bucketLabel: collectionsBucketLabel(bucket),
+          })}
         </UiEmpty>
       ) : null}
 
@@ -542,100 +554,104 @@ export default function CollectionLettersClient({
             const allOn = picked === customer.invoices.length && customer.invoices.length > 0;
             return (
               <li key={customer.id} className="ui-card overflow-hidden">
-                <div className="flex items-stretch gap-2 px-3 py-3 sm:px-4">
-                  <label className="flex items-center px-1">
-                    <span className="sr-only">Select all invoices for {customer.name}</span>
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-m-accent"
-                      checked={allOn}
-                      ref={function (el) {
-                        if (el) el.indeterminate = picked > 0 && !allOn;
+                <div className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-stretch sm:px-4">
+                  <div className="flex min-w-0 flex-1 items-stretch gap-2">
+                    <label className="flex items-center px-1">
+                      <span className="sr-only">Select all invoices for {customer.name}</span>
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-m-accent"
+                        checked={allOn}
+                        ref={function (el) {
+                          if (el) el.indeterminate = picked > 0 && !allOn;
+                        }}
+                        onChange={function () {
+                          toggleCustomer(customer);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left"
+                      aria-expanded={expanded}
+                      onClick={function () {
+                        toggleOpen(customer.id);
                       }}
-                      onChange={function () {
-                        toggleCustomer(customer);
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left"
-                    aria-expanded={expanded}
-                    onClick={function () {
-                      toggleOpen(customer.id);
-                    }}
-                  >
-                    <span aria-hidden="true" className="w-4 text-m-text-muted">
-                      {expanded ? "▾" : "▸"}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium text-m-text">{customer.name}</span>
-                      <span className="block truncate text-xs text-m-text-muted">
-                        {customer.id}
-                        {picked ? " · " + picked + " selected" : ""}
-                      </span>
-                    </span>
-                    <span className="hidden text-right text-xs text-m-text-muted sm:block">
-                      {compactCount(customer.invoiceCount)} inv
-                      <span className="mt-0.5 block text-sm text-m-text">{compactMoney(customer.balance)}</span>
-                    </span>
-                    <span
-                      className="shrink-0 text-right"
-                      title={priorityFormulaLabel({
-                        dollars: customer.balance,
-                        agingBand: customer.agingBand,
-                        brokenPtp: customer.brokenPtp,
-                        brokenPtpSource: customer.brokenPtpSource,
-                      })}
                     >
-                      <span className="block text-[10px] uppercase tracking-wide text-m-accent">Priority</span>
-                      <span className="block text-sm font-semibold text-m-text">{formatPriorityScore(customer.priorityScore)}</span>
-                      <span className="hidden text-[10px] text-m-text-muted lg:block">
-                        band {customer.agingBand}
-                        {customer.brokenPtpSource === "coder5" ? " · " + customer.brokenPtp + " PTP" : ""}
+                      <span aria-hidden="true" className="w-4 text-m-text-muted">
+                        {expanded ? "▾" : "▸"}
                       </span>
-                    </span>
-                  </button>
-                  <Customer360Link
-                    customerId={customer.id}
-                    badge={false}
-                    className="ui-btn shrink-0 px-3 text-xs"
-                  >
-                    360
-                  </Customer360Link>
-                  <button
-                    type="button"
-                    className="ui-btn shrink-0 px-3 text-xs"
-                    title="Promise notes and call logs"
-                    aria-label={"Open promise notes and call logs for " + customer.name}
-                    onClick={function () {
-                      setDrawerCustomer(customer);
-                    }}
-                  >
-                    Notes
-                  </button>
-                  <button
-                    type="button"
-                    className="ui-btn shrink-0 px-3 text-xs"
-                    onClick={function () {
-                      setCreateCustomer(customer);
-                      setShowCreate(true);
-                    }}
-                  >
-                    Create task
-                  </button>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium text-m-text">{customer.name}</span>
+                        <span className="block truncate text-xs text-m-text-muted">
+                          {customer.id}
+                          {picked ? " · " + picked + " selected" : ""}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right text-xs text-m-text-muted">
+                        {compactCount(customer.invoiceCount)} inv
+                        <span className="mt-0.5 block text-sm text-m-text">{compactMoney(customer.balance)}</span>
+                      </span>
+                      <span
+                        className="shrink-0 text-right"
+                        title={priorityFormulaLabel({
+                          dollars: customer.balance,
+                          agingBand: customer.agingBand,
+                          brokenPtp: customer.brokenPtp,
+                          brokenPtpSource: customer.brokenPtpSource,
+                        })}
+                      >
+                        <span className="block text-[10px] uppercase tracking-wide text-m-accent">Priority</span>
+                        <span className="block text-sm font-semibold text-m-text">{formatPriorityScore(customer.priorityScore)}</span>
+                        <span className="hidden text-[10px] text-m-text-muted lg:block">
+                          band {customer.agingBand}
+                          {customer.brokenPtpSource === "coder5" ? " · " + customer.brokenPtp + " PTP" : ""}
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2 pl-8 sm:items-center sm:pl-0">
+                    <Customer360Link
+                      customerId={customer.id}
+                      badge={false}
+                      className="ui-btn shrink-0 px-3 text-xs"
+                    >
+                      360
+                    </Customer360Link>
+                    <button
+                      type="button"
+                      className="ui-btn shrink-0 px-3 text-xs"
+                      title="Promise notes and call logs"
+                      aria-label={"Open promise notes and call logs for " + customer.name}
+                      onClick={function () {
+                        setDrawerCustomer(customer);
+                      }}
+                    >
+                      Notes
+                    </button>
+                    <button
+                      type="button"
+                      className="ui-btn shrink-0 px-3 text-xs"
+                      onClick={function () {
+                        setCreateCustomer(customer);
+                        setShowCreate(true);
+                      }}
+                    >
+                      Create task
+                    </button>
+                  </div>
                 </div>
                 {expanded ? (
                   <div className="border-t border-m-border/70">
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[36rem] text-sm">
+                      <table className="w-full text-sm">
                         <thead>
                           <tr className="border-b border-m-border">
                             <th className="w-10 px-3 py-2" />
                             <th className="px-3 py-2 text-left">Invoice</th>
-                            <th className="px-3 py-2 text-left">Invoice date</th>
+                            <th className="hidden px-3 py-2 text-left sm:table-cell">Invoice date</th>
                             <th className="px-3 py-2 text-left">Due date</th>
-                            <th className="px-3 py-2 text-left">Bucket</th>
+                            <th className="hidden px-3 py-2 text-left sm:table-cell">Bucket</th>
                             <th className="px-3 py-2 text-right">Balance</th>
                           </tr>
                         </thead>
@@ -657,10 +673,10 @@ export default function CollectionLettersClient({
                                   </label>
                                 </td>
                                 <td className="px-3 py-2 text-m-text">{invoice.invoiceNum}</td>
-                                <td className="px-3 py-2 text-m-text-muted">{fmtDate(invoice.invoiceDate)}</td>
+                                <td className="hidden px-3 py-2 text-m-text-muted sm:table-cell">{fmtDate(invoice.invoiceDate)}</td>
                                 <td className="px-3 py-2 text-m-text-muted">{fmtDate(invoice.dueDate)}</td>
-                                <td className="px-3 py-2 text-m-text-muted">{invoice.bucket || "—"}</td>
-                                <td className="px-3 py-2 text-right text-m-text">{compactMoney(invoice.balance)}</td>
+                                <td className="hidden px-3 py-2 text-m-text-muted sm:table-cell">{invoice.bucket || "—"}</td>
+                                <td className="whitespace-nowrap px-3 py-2 text-right text-m-text">{compactMoney(invoice.balance)}</td>
                               </tr>
                             );
                           })}
