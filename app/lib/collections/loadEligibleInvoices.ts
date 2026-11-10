@@ -40,8 +40,10 @@ function emptyPopulation(error?: string): LoadEligibleOpenArResult {
 /**
  * One SQL population for Aging Dashboard, Letters, and Task List.
  * No LIMIT — totals and the returned set are the full eligible book.
- * Eligibility is open AR balance > 0 only. nte_invoice_h is LEFT JOINed
- * solely for the shared customer display name (h.cust_nm first).
+ * Eligibility is open AR balance > 0 only. nte_invoice_h is looked up one
+ * row per invoice (LEFT JOIN LATERAL … LIMIT 1) solely for the shared
+ * display name (h.cust_nm first). The (tenant, invoice_num) header index
+ * is not unique, so a plain LEFT JOIN would duplicate AR rows.
  * nte_customer.tenant_id is a tenants UUID; AR tenant_id is the company tag
  * (e.g. yb) — never join the tag to the UUID. Tenant scope stays fail-closed:
  * TRIM(tenant_id::text) = ANY(tags::text[]).
@@ -102,10 +104,18 @@ export async function loadEligibleOpenArInvoices(opts: {
             ELSE NULL
           END as due_date
         FROM public.nte_accounting_open_ar ar
-        LEFT JOIN public.nte_invoice_h h
-          ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-          AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        LEFT JOIN LATERAL (
+          SELECT hdr.cust_nm
+          FROM public.nte_invoice_h hdr
+          WHERE NULLIF(TRIM(hdr.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+            AND TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)
+            AND TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])
+          ORDER BY
+            CASE WHEN NULLIF(TRIM(hdr.cust_nm), '') IS NULL THEN 1 ELSE 0 END,
+            NULLIF(TRIM(hdr.cust_nm), ''),
+            NULLIF(TRIM(hdr.cust_num), '')
+          LIMIT 1
+        ) h ON TRUE
         WHERE 1=1
           AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ) x

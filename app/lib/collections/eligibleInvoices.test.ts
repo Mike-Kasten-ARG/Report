@@ -153,10 +153,13 @@ test("eligible book uses the shared h.cust_nm display name, not shipto-first", f
     loader.indexOf("COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name") < 0,
     true
   );
-  assert.equal(loader.indexOf("LEFT JOIN public.nte_invoice_h h") >= 0, true);
-  assert.equal(loader.indexOf("TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)") >= 0, true);
-  assert.equal(loader.indexOf("TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(loader.indexOf("LEFT JOIN LATERAL") >= 0, true);
+  assert.equal(loader.indexOf("FROM public.nte_invoice_h hdr") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
   assert.equal(loader.indexOf("TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(loader.indexOf("LIMIT 1") >= 0, true);
+  assert.equal(loader.indexOf("LEFT JOIN public.nte_invoice_h h") < 0, true);
   assert.equal(/JOIN\s+public\.nte_customer/i.test(loader), false);
 });
 

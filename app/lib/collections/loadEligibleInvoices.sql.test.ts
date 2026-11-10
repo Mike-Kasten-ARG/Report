@@ -55,6 +55,10 @@ async function seedEligibleNames(db: { exec: (sql: string) => Promise<unknown> }
   );
 }
 
+function money(row: { balance?: unknown }) {
+  return Number(row.balance);
+}
+
 test("eligible invoice SQL prefers h.cust_nm and name-search matches M.R. Electric", async function () {
   const { PGlite } = await import("@electric-sql/pglite");
   const db = new PGlite();
@@ -120,6 +124,61 @@ test("eligible invoice SQL prefers h.cust_nm and name-search matches M.R. Electr
     );
     assert.equal(rightJoin.rows.length, 1);
     assert.equal((rightJoin.rows[0] as { name: string }).name, "M.R. ELECTRIC");
+  } finally {
+    await db.close();
+  }
+});
+
+test("two invoice_h rows for one invoice do not duplicate AR or change open AR total", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    await seedEligibleNames(db);
+    const sql = liveEligibleSql();
+    assert.match(sql, /LEFT JOIN LATERAL/);
+    assert.match(sql, /LIMIT 1/);
+
+    const before = await db.query(sql, [["yb"]]);
+    assert.equal(before.rows.length, 3);
+    let beforeSum = 0;
+    for (let i = 0; i < before.rows.length; i++) beforeSum += money(before.rows[i] as { balance?: unknown });
+    assert.equal(beforeSum, 195);
+
+    const header = "nte_invoice_h";
+    await db.exec(
+      "INSERT INTO public." +
+        header +
+        " (invoice_num, tenant_id, cust_nm, cust_num) VALUES" +
+        " ('INV-189', 'yb', '', '0000189')," +
+        " ('INV-189', 'yb', 'ZZZ OTHER NAME', '0000189')"
+    );
+
+    const naive = await db.query(
+      "SELECT COUNT(*)::int AS n, COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) AS total" +
+        " FROM public.nte_accounting_open_ar ar" +
+        " LEFT JOIN public." +
+        header +
+        " h ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')" +
+        " AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)" +
+        " AND TRIM(h.tenant_id::text) = ANY($1::text[])" +
+        " WHERE TRIM(ar.tenant_id::text) = ANY($1::text[])" +
+        " AND COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) > 0",
+      [["yb"]]
+    );
+    assert.equal(Number((naive.rows[0] as { n: number }).n) > 3, true);
+
+    const after = await db.query(sql, [["yb"]]);
+    assert.equal(after.rows.length, 3);
+    let afterSum = 0;
+    const names: Record<string, string> = {};
+    for (let i = 0; i < after.rows.length; i++) {
+      const row = after.rows[i] as { customer_key?: unknown; customer_name?: unknown; balance?: unknown };
+      afterSum += money(row);
+      names[String(row.customer_key || "")] = String(row.customer_name || "");
+    }
+    assert.equal(afterSum, beforeSum);
+    assert.equal(afterSum, 195);
+    assert.equal(names["0000189"], "M.R. ELECTRIC");
   } finally {
     await db.close();
   }
