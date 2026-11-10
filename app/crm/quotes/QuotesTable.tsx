@@ -52,7 +52,7 @@ function QuoteAccount({ quote }: { quote: CrmQuote }) {
   );
 }
 
-function BookedSoCell({ quote }: { quote: CrmQuote }) {
+function BookedSoLink({ quote }: { quote: CrmQuote }) {
   if (quote.soHref && quote.soOrderNum) {
     return (
       <Link href={quote.soHref} className="text-m-accent hover:underline">
@@ -69,6 +69,13 @@ function BookedSoCell({ quote }: { quote: CrmQuote }) {
         {crmDisplayLabel(quote.opportunityName, "", "Opportunity")}
       </Link>
     );
+  }
+  return null;
+}
+
+function BookedSoCell({ quote }: { quote: CrmQuote }) {
+  if ((quote.soHref && quote.soOrderNum) || quote.opportunityId) {
+    return <BookedSoLink quote={quote} />;
   }
   return <span className="text-white/90">—</span>;
 }
@@ -97,8 +104,9 @@ export default function QuotesTable({ quotes, empty }: { quotes: CrmQuote[]; emp
                 </div>
                 <p className="shrink-0 text-sm tabular-nums text-white/90">{formatCrmMoney(quote.amount)}</p>
               </div>
-              <div className="mt-2">
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <QuoteStatusBadge status={quote.status} />
+                <BookedSoLink quote={quote} />
               </div>
             </li>
           );
