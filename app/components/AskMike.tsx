@@ -27,7 +27,12 @@ import { useSession } from "next-auth/react";
 import { COPY } from "../lib/copy/format";
 import AskMikeSaved from "./AskMikeSaved";
 import AskMikeSendToMe from "./AskMikeSendToMe";
-import { stepVoiceRequest, type VoiceRequestState } from "../lib/askMikeVoice";
+import {
+  planVoiceSendToMe,
+  shouldOpenSendToMeAfterAsk,
+  stepVoiceRequest,
+  type VoiceRequestState,
+} from "../lib/askMikeVoice";
 import { AskMikeVoiceButton, AskMikeVoiceStatus, useAskMikeVoiceTalk } from "./AskMikeVoiceTalk";
 import MikeChart, { type MikeChartSpec } from "./MikeChart";
 import { PredictionCredibility } from "./PredictionCredibility";
@@ -219,11 +224,27 @@ export default function AskMike({
     lastHandledId: 0,
     pending: false,
   });
+  const hasSendAnswerRef = useRef(hasSendAnswer);
+  const sendToMeAfterAskRef = useRef(false);
+  const openRef = useRef(open);
+  hasSendAnswerRef.current = hasSendAnswer;
+  openRef.current = open;
   const voice = useAskMikeVoiceTalk({
     value: input,
     onChange: setInput,
     enabled: open && !loading,
-    onSendToMe: function () {
+    onSendToMe: function (hit) {
+      const plan = planVoiceSendToMe({
+        remainder: hit && hit.remainder ? hit.remainder : "",
+        nextInput: hit && hit.next ? hit.next : "",
+        hasAnswer: hasSendAnswerRef.current,
+      });
+      if (plan.action === "askThenConfirm") {
+        setInput("");
+        sendToMeAfterAskRef.current = true;
+        void send(plan.question);
+        return;
+      }
       setSendToMeVoice(function (state) {
         const next = stepVoiceRequest(state, "voice");
         return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending };
@@ -234,6 +255,7 @@ export default function AskMike({
   useEffect(
     function () {
       if (open) return;
+      sendToMeAfterAskRef.current = false;
       setSendToMeVoice(function (state) {
         const next = stepVoiceRequest(state, "close");
         return { requestId: next.requestId, lastHandledId: next.lastHandledId, pending: next.pending };
@@ -349,7 +371,10 @@ export default function AskMike({
 
   async function send(question?: string, opts?: { predict?: boolean }) {
     const text = (question ?? input).trim();
-    if (!text || loading) return;
+    if (!text || loading) {
+      if (!text) sendToMeAfterAskRef.current = false;
+      return;
+    }
     const usePredict = opts && typeof opts.predict === "boolean" ? opts.predict : predictOn;
     setInput("");
     const next = [
@@ -416,6 +441,7 @@ export default function AskMike({
         data = {};
       }
       if (!res.ok) {
+        sendToMeAfterAskRef.current = false;
         setMessages([
           ...next,
           {
@@ -433,6 +459,7 @@ export default function AskMike({
       const answer = demoOn ? overlayAskVisibleSalesmanLinks(rawAnswer) : rawAnswer;
       const sources = Array.isArray(data.sources) ? data.sources : [];
       const nextSteps = Array.isArray(data.nextSteps) ? data.nextSteps : [];
+      const answerOk = !!rawAnswer;
       setMessages([
         ...next,
         {
@@ -441,12 +468,32 @@ export default function AskMike({
           chart: data.chart || null,
           sources: demoOn ? overlayAskLinkList(sources) : sources,
           nextSteps: demoOn ? overlayAskLinkList(nextSteps) : nextSteps,
-          error: !answer,
+          error: !answerOk,
           tenantId: tenantId || "",
           salesman: salesman || "",
         },
       ]);
+      if (
+        shouldOpenSendToMeAfterAsk({
+          pending: sendToMeAfterAskRef.current,
+          answerOk: answerOk,
+          cancelled: !openRef.current,
+        })
+      ) {
+        sendToMeAfterAskRef.current = false;
+        setSendToMeVoice(function (state) {
+          const nextVoice = stepVoiceRequest(state, "voice");
+          return {
+            requestId: nextVoice.requestId,
+            lastHandledId: nextVoice.lastHandledId,
+            pending: nextVoice.pending,
+          };
+        });
+      } else {
+        sendToMeAfterAskRef.current = false;
+      }
     } catch (e: any) {
+      sendToMeAfterAskRef.current = false;
       setMessages([
         ...next,
         {

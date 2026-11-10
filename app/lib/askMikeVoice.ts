@@ -185,7 +185,20 @@ function stripTrailingCommand(raw: string, phrase: string): string {
     COMMAND_SEPARATOR + escaped + "(?:" + COMMAND_SEPARATOR + "please)*[\\s.!?,'\"]*$",
     "i"
   );
-  return raw.replace(re, "").replace(/[\s,;:/=]+$/g, "").trim();
+  return stripTrailingConnectives(raw.replace(re, ""));
+}
+
+function stripTrailingConnectives(raw: string): string {
+  let s = String(raw || "").trim();
+  const punct = /[\s,;:/=&]+$/;
+  const connective = /(?:[\s,;:/=]*\s+)?(?:and\s+then|also|plus|then|and|&)[\s,;:/=]*$/i;
+  for (;;) {
+    let next = s.replace(punct, "").trim();
+    next = next.replace(connective, "").trim().replace(punct, "").trim();
+    if (/^please$/i.test(next)) next = "";
+    if (next === s) return next;
+    s = next;
+  }
 }
 
 function tokenBase(token: string): string {
@@ -252,24 +265,57 @@ export function detectSendToMeCommand(text: string): SendToMeCommand {
   return { isCommand: false, remainder: raw };
 }
 
-export function applyVoiceFinalTranscript(
-  current: string,
-  spoken: string,
-  onSendToMe?: () => void
-): string {
+export type VoiceFinalTranscript = {
+  next: string;
+  isCommand: boolean;
+  remainder: string;
+};
+
+export function applyVoiceFinalTranscript(current: string, spoken: string): VoiceFinalTranscript {
   const spokenHit = detectSendToMeCommand(spoken);
   if (spokenHit.isCommand) {
-    if (onSendToMe) onSendToMe();
-    return spokenHit.remainder ? appendDictation(current, spokenHit.remainder) : String(current || "");
+    if (spokenHit.remainder) {
+      return { next: spokenHit.remainder, isCommand: true, remainder: spokenHit.remainder };
+    }
+    return { next: stripTrailingConnectives(String(current || "")), isCommand: true, remainder: "" };
   }
   const combined = appendDictation(current, spoken);
-  if (hasTrailingSendToMePhrase(spoken)) return combined;
+  if (hasTrailingSendToMePhrase(spoken)) return { next: combined, isCommand: false, remainder: "" };
   const combinedHit = detectSendToMeCommand(combined);
   if (combinedHit.isCommand) {
-    if (onSendToMe) onSendToMe();
-    return combinedHit.remainder;
+    return { next: combinedHit.remainder, isCommand: true, remainder: combinedHit.remainder };
   }
-  return combined;
+  return { next: combined, isCommand: false, remainder: "" };
+}
+
+export type VoiceSendPlan = {
+  action: "openConfirm" | "askThenConfirm";
+  question: string;
+  nextInput: string;
+};
+
+export function planVoiceSendToMe(opts: {
+  remainder: string;
+  nextInput: string;
+  hasAnswer: boolean;
+}): VoiceSendPlan {
+  const question = String(opts.remainder || "").trim();
+  if (question) {
+    return { action: "askThenConfirm", question: question, nextInput: "" };
+  }
+  const leftover = String(opts.nextInput || "").trim();
+  if (leftover && !opts.hasAnswer) {
+    return { action: "askThenConfirm", question: leftover, nextInput: "" };
+  }
+  return { action: "openConfirm", question: "", nextInput: leftover };
+}
+
+export function shouldOpenSendToMeAfterAsk(opts: {
+  pending: boolean;
+  answerOk: boolean;
+  cancelled?: boolean;
+}): boolean {
+  return !!opts.pending && !!opts.answerOk && !opts.cancelled;
 }
 
 export function voiceTalkCopy(state: VoiceTalkState): { label: string; hint: string; aria: string } {
