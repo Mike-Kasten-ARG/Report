@@ -23,6 +23,7 @@ import {
 } from "./app/lib/auth/signOutCookies";
 import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
 import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
+import { allowsMasterNoTenantPage } from "./app/lib/auth/masterNoTenantPage";
 
 const { auth } = NextAuth(authConfig);
 
@@ -178,7 +179,11 @@ const authMiddleware = auth((req) => {
     allowedTenantIds.length > 1 &&
     !isMaster &&
     !forceDemo;
-  if (!tenantId && !allowAllTenants) {
+  const masterNoTenantPage = allowsMasterNoTenantPage({
+    isMaster: isMaster,
+    path: path,
+  });
+  if (!tenantId && !allowAllTenants && !masterNoTenantPage) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }
