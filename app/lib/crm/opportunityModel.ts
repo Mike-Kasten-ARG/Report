@@ -32,6 +32,9 @@ const STAGE_SET: Record<string, CrmOpportunityStage> = {
 export type CrmOpportunity = {
   id: string;
   nteCustomerId: string;
+  /** Inform cust_num alias. Used for account-key match; never a name search. */
+  informCustomerId?: string;
+  accountNumber?: string;
   accountName: string;
   accountHref: string | null;
   contactId: string;
@@ -49,6 +52,10 @@ export type CrmOpportunity = {
   quoteCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Actual win date from opportunity.won audit or a probed won/closed column. */
+  wonAt?: string;
+  /** Probed actual_close_date. Used only when no opportunity.won event exists. */
+  actualCloseDate?: string;
 };
 
 export type CrmQuoteDollars = {
@@ -78,6 +85,7 @@ export type CrmQuote = {
   createdAt: string;
   href?: string;
   custNum?: string;
+  salesman?: string;
   quoteDate?: string;
   allStatus?: string;
   converted?: boolean;
@@ -100,6 +108,40 @@ export type OpportunityPipeline = {
 export function textField(value: unknown): string {
   if (value instanceof Date) return value.toISOString();
   return String(value == null ? "" : value).trim();
+}
+
+const ISO_UTC_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/;
+
+/** Neon DATE columns arrive as a JS Date at exact UTC midnight. */
+export function isUtcMidnightDate(value: unknown): boolean {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return false;
+  return (
+    value.getUTCHours() === 0 &&
+    value.getUTCMinutes() === 0 &&
+    value.getUTCSeconds() === 0 &&
+    value.getUTCMilliseconds() === 0
+  );
+}
+
+/**
+ * DATE columns only (actual_close_date, close_date / expected_close_date).
+ * DATE / JS Date at UTC midnight → YYYY-MM-DD (do not NY-shift).
+ * YYYY-MM-DD stays as written. timestamptz / ISO with a time stays full
+ * so America/New_York conversion still applies. Do not use on won_at.
+ */
+export function asCrmDateColumn(value: unknown): string {
+  if (value == null || value === "") return "";
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return "";
+    if (isUtcMidnightDate(value)) return value.toISOString().slice(0, 10);
+    return value.toISOString();
+  }
+  const raw = String(value).trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const midnight = raw.match(ISO_UTC_MIDNIGHT);
+  if (midnight) return midnight[1];
+  return raw;
 }
 
 export function parseAmount(value: unknown): number | null {
@@ -213,6 +255,49 @@ export function opportunityMatchesQuery(
     row.owner.toLowerCase().indexOf(needle) >= 0 ||
     row.stageRaw.toLowerCase().indexOf(needle) >= 0
   );
+}
+
+export type OpportunityAccountKeyFields = {
+  nteCustomerId?: string | null;
+  informCustomerId?: string | null;
+  accountNumber?: string | null;
+};
+
+function accountKeySet(keys?: string[] | null): Record<string, true> {
+  const out: Record<string, true> = {};
+  const list = Array.isArray(keys) ? keys : [];
+  for (let i = 0; i < list.length; i++) {
+    const key = textField(list[i]).toLowerCase();
+    if (key) out[key] = true;
+  }
+  return out;
+}
+
+/** Customer-key match (UUID / Inform cust_num / account number). Not a name search. */
+export function opportunityMatchesAccountKeys(
+  row: OpportunityAccountKeyFields | null | undefined,
+  keys?: string[] | null
+): boolean {
+  const set = accountKeySet(keys);
+  if (!Object.keys(set).length) return true;
+  if (!row) return false;
+  const candidates = [row.nteCustomerId, row.informCustomerId, row.accountNumber];
+  for (let i = 0; i < candidates.length; i++) {
+    const key = textField(candidates[i]).toLowerCase();
+    if (key && set[key]) return true;
+  }
+  return false;
+}
+
+export function filterOpportunitiesByAccountKeys<T extends OpportunityAccountKeyFields>(
+  rows: T[] | null | undefined,
+  keys?: string[] | null
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!Object.keys(accountKeySet(keys)).length) return list.slice();
+  return list.filter(function (row) {
+    return opportunityMatchesAccountKeys(row, keys);
+  });
 }
 
 export function quoteMatchesQuery(

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 
@@ -29,10 +29,14 @@ function fileBase(dash: string, grain: string) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
-    const companyTag = scoped.companyTag;
-    const data: any = await loadDrilldown(request, { allRows: true, salesmanScope: scoped.salesmanScope });
+    const pageOnly = new URL(request.url).searchParams.get("scope") === "page";
+    const data: any = await loadDrilldown(request, {
+      allRows: !pageOnly,
+      scope: scoped.scope,
+      salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
+    });
     const columns = Array.isArray(data.columns) ? data.columns : [];
     const rows = Array.isArray(data.rows) ? data.rows : [];
     const truncated = Number(data.totalRows || 0) > rows.length;

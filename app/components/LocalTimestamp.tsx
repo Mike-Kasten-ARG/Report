@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatLocalDateTime } from "../lib/format/display";
+import { formatDateTimeET } from "../lib/format/datetime";
 
 /**
- * Renders a last-updated / freshness timestamp in the viewer's local zone.
+ * Renders a last-updated / freshness timestamp in America/New_York (ET).
  * Formats after mount so SSR HTML stays empty and does not hydrate-mismatch.
  */
 export function LocalTimestamp({
@@ -20,7 +20,7 @@ export function LocalTimestamp({
 
   useEffect(
     function () {
-      setLabel(formatLocalDateTime(value, empty));
+      setLabel(formatDateTimeET(value, empty));
     },
     [value, empty]
   );

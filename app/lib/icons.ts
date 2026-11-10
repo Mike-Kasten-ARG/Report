@@ -45,6 +45,8 @@ export const ICON_NAMES = [
   "download",
   "message-circle",
   "x",
+  "sun",
+  "moon",
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];
@@ -63,6 +65,7 @@ export const BI_NAV_ICONS: Record<string, IconName> = {
   home: "home",
   "executive-overview": "coffee",
   "invoice-dash": "file-text",
+  "what-if": "sparkles",
   "returns-dash": "undo-2",
   "gl-dash": "bar-chart-3",
   "ar-ap-dash": "banknote",

@@ -1,6 +1,6 @@
 import { auth } from "../../../auth";
 import { crmBookModeBadge, type CrmBookModeBadge as CrmBookModeBadgeModel } from "../../lib/auth/crmAcl";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import { crmPageCombinedDenied, PICK_ONE_COMPANY, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
 
 function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
@@ -43,6 +43,9 @@ export function CrmBookModeBadgeFallback() {
 
 /** Server badge: same resolveCrmPageContext / crm_user_salesman scope as live lists. */
 export default async function CrmBookModeBadge() {
+  if (await crmPageCombinedDenied()) {
+    return <CrmBookModeBadgeView role={null} label={PICK_ONE_COMPANY} title={PICK_ONE_COMPANY} />;
+  }
   const ctx = await resolveCrmPageContext();
   const session = await auth();
   const badge = crmBookModeBadge(ctx.scope);

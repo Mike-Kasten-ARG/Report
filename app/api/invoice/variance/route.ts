@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
 import { demoJson, sessionDemoEnabled } from "../../../lib/demo/session";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateVarianceRows } from "../../../lib/whatIf/restate";
 import { parseInvoiceYearMonth } from "../../../lib/invoiceSalesmanResolve";
 import {
   invoiceDashWindows,
@@ -22,22 +25,23 @@ export const maxDuration = 30;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
     const demoMode = await sessionDemoEnabled();
-    const parsed = await parseInvoiceYearMonth(request, undefined, scoped.salesmanScope, {
+    const parsed = await parseInvoiceYearMonth(request, undefined, querySalesmanScope(scope), {
       sql: getSql() as any,
-      companyTag: scoped.companyTag,
+      companyTag: scope.primary.tag,
       demoMode: demoMode,
+      scope: scope,
     });
     const compare = parseVarianceCompare(searchParams.get("compare"));
     const by = parseVarianceBy(searchParams.get("by"));
     const qLike = varianceSearchLike(searchParams.get("q") || searchParams.get("customer"));
     const windows = invoiceDashWindows(compare, parsed.year, parsed.month);
     const limit = Math.max(1, Math.min(invoiceVarianceLimit(by), 150));
-    const sql = getSql() as any;
-    const companyTag = scoped.companyTag;
+    const sql = scopedSql(getSql() as any);
     const salesman = parsed.salesman;
     const branch = parsed.branch;
     const productLine = parsed.productLine;
@@ -51,6 +55,7 @@ export async function GET(request: Request) {
       by === "customer"
         ? await sql`
             SELECT
+              x.tenant_tag,
               x.id,
               x.name,
               x.current,
@@ -59,6 +64,7 @@ export async function GET(request: Request) {
               x.prior_invoices
             FROM (
               SELECT
+                TRIM(h.tenant_id::text) as tenant_tag,
                 COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as id,
                 MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown'))) as name,
                 COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as current,
@@ -67,7 +73,7 @@ export async function GET(request: Request) {
                 COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
               FROM public.nte_invoice_h h
               WHERE 1=1
-                AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+                AND ${nteScopeFrag("h", scope)}
                 AND h.inv_date IS NOT NULL
                 AND (
                   h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
@@ -78,12 +84,13 @@ export async function GET(request: Request) {
                 AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                   SELECT 1 FROM public.nte_invoice_d ddim
                   WHERE ddim."INVOICE#" = h.invoice_num
+                  AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                   AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                    AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                    AND ${nteTenantFrag("ddim", scope)}
                     AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                     AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
                 ))
-              GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
+              GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
             ) x
             WHERE (x.current <> 0 OR x.prior <> 0)
               AND (${qLike}::text IS NULL OR LOWER(x.name) LIKE LOWER(${qLike}) OR LOWER(x.id) LIKE LOWER(${qLike}))
@@ -96,6 +103,7 @@ export async function GET(request: Request) {
           `
         : await sql`
             SELECT
+              x.tenant_tag,
               x.id,
               x.name,
               x.slsman_codes,
@@ -105,6 +113,7 @@ export async function GET(request: Request) {
               x.prior_invoices
             FROM (
               SELECT
+                TRIM(h.tenant_id::text) as tenant_tag,
                 COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as id,
                 COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name,
                 STRING_AGG(DISTINCT NULLIF(TRIM(h.slsman), ''), ',' ORDER BY NULLIF(TRIM(h.slsman), '')) as slsman_codes,
@@ -114,7 +123,7 @@ export async function GET(request: Request) {
                 COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date) as prior_invoices
               FROM public.nte_invoice_h h
               WHERE 1=1
-                AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+                AND ${nteScopeFrag("h", scope)}
                 AND h.inv_date IS NOT NULL
                 AND (
                   h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
@@ -125,12 +134,13 @@ export async function GET(request: Request) {
                 AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
                   SELECT 1 FROM public.nte_invoice_d ddim
                   WHERE ddim."INVOICE#" = h.invoice_num
+                  AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
                   AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                    AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                    AND ${nteTenantFrag("ddim", scope)}
                     AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                     AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
                 ))
-              GROUP BY COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
+              GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown')
             ) x
             WHERE (x.current <> 0 OR x.prior <> 0)
               AND (${qLike}::text IS NULL OR LOWER(x.name) LIKE LOWER(${qLike}) OR LOWER(x.id) LIKE LOWER(${qLike}))
@@ -144,12 +154,17 @@ export async function GET(request: Request) {
 
     const list = Array.isArray(raw) ? raw : [];
     const truncated = list.length > limit;
+    const rows = shapeVarianceRows(truncated ? list.slice(0, limit) : list).map(function (row, i) {
+      const src = (truncated ? list.slice(0, limit) : list)[i] || {};
+      return attachTenantFields(scope, String(src.tenant_tag || ""), row);
+    });
+    const scales = await loadWhatIfScales(request);
     return demoJson({
       partial: "core",
       compare: windows.compare,
       by: by,
       windows: windows,
-      rows: shapeVarianceRows(truncated ? list.slice(0, limit) : list),
+      rows: scales ? restateVarianceRows(rows, scales) : rows,
       truncated: truncated,
     });
   } catch (error: any) {

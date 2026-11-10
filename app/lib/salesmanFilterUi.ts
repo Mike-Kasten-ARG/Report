@@ -4,7 +4,7 @@
  * Omit / empty / `all` means All (tenant admin) or All mine (salesman).
  */
 
-import { parseSalesmanParam, parseSalesmanValue, uniqueSlsmanCodes } from "./auth/salesmanFilter";
+import { parseSalesmanPairParam, parseSalesmanValue, uniqueSlsmanCodes } from "./auth/salesmanFilter";
 import { setCsvParam, type CsvSearchParams } from "./dimensionFilters";
 
 export const SALESMAN_FILTER_PARAM = "salesman";
@@ -22,6 +22,14 @@ function str(value: unknown) {
 
 export function isSalesmanUserType(userType?: string | null): boolean {
   return str(userType).toLowerCase() === "salesman";
+}
+
+/** Demo overlay keys on the Inform code. Combined values are `tag:code`. */
+export function salesmanCodeForOverlay(value: unknown): string {
+  const token = str(value);
+  const idx = token.indexOf(":");
+  if (idx > 0 && idx < token.length - 1) return token.slice(idx + 1);
+  return token;
 }
 
 /** Tenant Admin / Master / Demo → All. Salesman → All mine. */
@@ -42,12 +50,13 @@ function labelAlreadyHasCode(label: string, code: string) {
   );
 }
 
-/** Display name plus Inform code: `Chris Thompson (CT)`. */
+/** Display name plus Inform code: `Chris Thompson (CT)`. Combined server labels stay as-is. */
 export function formatSalesmanOptionLabel(option: { value?: string; label?: string } | string): string {
   if (typeof option === "string") return str(option);
   const code = str(option.value);
   const name = str(option.label);
   if (!code) return name;
+  if (code.indexOf(":") > 0) return name || code;
   if (!name || namesEqual(name, code)) return code;
   if (labelAlreadyHasCode(name, code)) return name;
   return name + " (" + code + ")";
@@ -78,20 +87,26 @@ export function normalizeSalesmanOptions(raw: unknown): SalesmanFilterOption[] {
 }
 
 export function parseSalesmanCsv(value: unknown): string[] {
-  return uniqueSlsmanCodes(parseSalesmanValue(value));
+  const raw = Array.isArray(value) ? value : String(value == null ? "" : value).split(",");
+  return uniqueSlsmanCodes(raw);
 }
 
 export function parseSalesmanSearchParam(searchParams: CsvSearchParams): string[] {
-  return parseSalesmanParam(searchParams);
+  return parseSalesmanPairParam(searchParams);
 }
 
-/** CSV for the URL / fetch suffix. Empty / all → omit (null). */
+/** CSV for the URL / fetch suffix. Empty / all → omit (null). Keeps `tag:code` pairs. */
 export function serializeSalesmanParam(values: unknown): string | null {
-  const codes = uniqueSlsmanCodes(parseSalesmanValue(values));
+  const codes = parseSalesmanCsv(values);
   return codes.length ? codes.join(",") : null;
 }
 
-/** Overview / variance / trends drill: codes when present, else the visible label. */
+function pairToken(tag: string, code: string) {
+  if (code.indexOf(":") >= 0) return code;
+  return tag ? tag + ":" + code : code;
+}
+
+/** Overview / variance / trends drill: codes when present, else the visible label. Combined rows emit `tag:code`. */
 export function invoiceSalesmanDrillValue(row: {
   slsmanCodes?: unknown;
   slsman_codes?: unknown;
@@ -99,15 +114,24 @@ export function invoiceSalesmanDrillValue(row: {
   label?: unknown;
   name?: unknown;
   id?: unknown;
+  tenantTag?: unknown;
+  tenant_tag?: unknown;
 }): string {
+  const tag = str(row.tenantTag != null ? row.tenantTag : row.tenant_tag);
   const rawCodes = row.slsmanCodes != null ? row.slsmanCodes : row.slsman_codes;
   const codes = uniqueSlsmanCodes(Array.isArray(rawCodes) ? rawCodes : String(rawCodes == null ? "" : rawCodes).split(","));
-  if (codes.length) return codes.join(",");
-  return str(row.salesman != null ? row.salesman : row.label != null ? row.label : row.name != null ? row.name : row.id);
+  if (codes.length) {
+    if (!tag) return codes.join(",");
+    const paired: string[] = [];
+    for (let i = 0; i < codes.length; i++) paired.push(pairToken(tag, codes[i]));
+    return paired.join(",");
+  }
+  const bare = str(row.salesman != null ? row.salesman : row.label != null ? row.label : row.name != null ? row.name : row.id);
+  return tag && bare ? pairToken(tag, bare) : bare;
 }
 
 export function writeSalesmanSearchParam(params: URLSearchParams, values: unknown) {
-  setCsvParam(params, SALESMAN_FILTER_PARAM, uniqueSlsmanCodes(parseSalesmanValue(values)));
+  setCsvParam(params, SALESMAN_FILTER_PARAM, parseSalesmanCsv(values));
 }
 
 export function isReadOnlySalesmanFilter(input: {
@@ -120,6 +144,23 @@ export function isReadOnlySalesmanFilter(input: {
   if (assigned.length === 1) return true;
   const options = input.options || [];
   return options.length === 1;
+}
+
+/** Keep only values present in the loaded options. Empty options → none (no stale/foreign pick). */
+export function pruneSalesmanSelection(
+  values: string[],
+  options: Array<{ value: string }> | null | undefined
+): string[] {
+  const list = Array.isArray(values) ? values : [];
+  const opts = Array.isArray(options) ? options : [];
+  if (!list.length || !opts.length) return [];
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const value = String(list[i] || "").trim();
+    if (!value) continue;
+    if (salesmanOptionByValue(opts as SalesmanFilterOption[], value)) out.push(value);
+  }
+  return out;
 }
 
 export function salesmanOptionByValue(

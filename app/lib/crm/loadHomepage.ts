@@ -11,9 +11,13 @@ import {
   emptyCrmHomepageKpis,
   type CrmHomepageKpis,
 } from "./homepage";
+import { listCrmActivity } from "./activity";
+import type { CrmActivityNote } from "./activityModel";
 import { listCrmOpportunities } from "./opportunities";
 import { buildOpenOpportunitiesDash } from "./opportunitiesDash";
+import type { CrmOpportunity } from "./opportunityModel";
 import { listCrmProspects } from "./prospects";
+import type { CrmProspect } from "./prospectModel";
 import { summarizeWarehouseQuotes } from "./quoteTruth";
 
 function warningText(reason: unknown, label: string): string {
@@ -21,26 +25,44 @@ function warningText(reason: unknown, label: string): string {
   return message ? label + ": " + message : "Could not load " + label + ".";
 }
 
-export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBookScope | null }): Promise<{
+export async function loadCrmHomepage(opts?: {
+  tenantId?: string;
+  companyTag?: string | null;
+  scope?: CrmBookScope | null;
+}): Promise<{
   kpis: CrmHomepageKpis;
   warnings: string[];
+  opportunities: CrmOpportunity[];
+  prospects: CrmProspect[] | null;
+  prospectsTruncated: boolean;
+  notes: CrmActivityNote[] | null;
 }> {
   const tenantId = opts && opts.tenantId ? String(opts.tenantId) : await crmAccountsTenantId();
-  const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId });
+  const companyTag = String((opts && opts.companyTag) || "").trim();
+  const scope = opts && "scope" in opts ? opts.scope : await resolveSessionCrmScope({ tenantId: tenantId, companyTag: companyTag });
   const warnings: string[] = [];
   const settled = await Promise.allSettled([
-    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: scope }),
+    listCrmOpportunities({ tenantId: tenantId, companyTag: companyTag, limit: 400, scope: scope }),
     listCrmProspects({ tenantId: tenantId, limit: 200 }),
-    summarizeWarehouseQuotes({ tenantId: tenantId, scope: scope, conversion: false }),
+    summarizeWarehouseQuotes({
+      tenantId: tenantId,
+      companyTag: companyTag,
+      scope: scope,
+      conversion: false,
+    }),
+    listCrmActivity({ tenantId: tenantId, limit: 8 }),
   ]);
 
   let dash = null;
-  let prospects = null;
+  let opportunities: CrmOpportunity[] = [];
+  let prospects: CrmProspect[] | null = null;
+  let notes: CrmActivityNote[] | null = null;
   let quotesCount: number | null = null;
   let quotesConverted: number | null = null;
 
   if (settled[0].status === "fulfilled") {
-    dash = buildOpenOpportunitiesDash(settled[0].value.opportunities);
+    opportunities = settled[0].value.opportunities;
+    dash = buildOpenOpportunitiesDash(opportunities);
   } else {
     warnings.push(warningText(settled[0].reason, "Open opportunities"));
   }
@@ -58,8 +80,21 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
     warnings.push(warningText(settled[2].reason, "Quotes"));
   }
 
+  if (settled[3].status === "fulfilled") {
+    notes = settled[3].value;
+  } else {
+    notes = null;
+  }
+
+  const book = {
+    opportunities: opportunities,
+    prospects: prospects,
+    prospectsTruncated: !!(prospects && prospects.length >= 200),
+    notes: notes,
+  };
+
   if (!dash && !prospects && quotesCount == null) {
-    return { kpis: emptyCrmHomepageKpis(), warnings: warnings };
+    return { kpis: emptyCrmHomepageKpis(), warnings: warnings, ...book };
   }
 
   return {
@@ -70,5 +105,6 @@ export async function loadCrmHomepage(opts?: { tenantId?: string; scope?: CrmBoo
       quotesConverted: quotesConverted,
     }),
     warnings: warnings,
+    ...book,
   };
 }

@@ -31,6 +31,6 @@ export function useOpsQuery() {
     writer: writer,
     yearMonth: yearMonth,
     suffix: querySuffix(params, base.tenantId),
-    hrefSuffix: querySuffix(params, ""),
+    hrefSuffix: querySuffix(params, base.tenantId),
   };
 }

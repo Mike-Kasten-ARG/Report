@@ -2,7 +2,7 @@
 // @ts-nocheck
 
 import Link from "next/link";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
@@ -27,6 +27,7 @@ import {
   MiniTable,
   Mikes360Error,
   Mikes360Header,
+  Mikes360PickOneTenant,
   Mikes360Identity,
   Mikes360Loading,
   Mikes360Retry,
@@ -37,14 +38,36 @@ import {
   trendText,
 } from "../../components/mikes360/shell";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
+import { useTenantContextReady } from "../../lib/useTenantScope";
 import { customer360VarianceApiHref } from "../../lib/mikes360/customerVariance";
+import { scorecardDriverPeriod, sidebarScopeLabel } from "../../lib/mikes360/customer360Period";
 import { presentCustomerScorecard, presentCustomerSales, scorecardLoadFromPayload, salesLoadFromPayload } from "../../lib/mikes360/scorecardLoadState";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
+import { growthPctFromSpans } from "../../lib/growthPct";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
+import { isPickOneTenantError, PICK_ONE_TENANT } from "../../lib/tenantScopeConstants";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function sidebarLine(query: { year?: string; month?: string; salesman?: string; branch?: string }) {
+  return (
+    "Sidebar · " +
+    sidebarScopeLabel(query.year, query.month) +
+    (query.salesman ? " · " + query.salesman : " · All salesmen") +
+    (query.branch ? " · branch " + query.branch : " · All branches")
+  );
+}
+
+function SectionLabel({ title, period }: { title: string; period?: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+      <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide">{title}</h2>
+      {period ? <p className="text-xs text-m-text-muted">{period}</p> : null}
+    </div>
+  );
+}
 
 export default function Customer360Page() {
   const query = useInvoiceQuery();
@@ -60,6 +83,7 @@ export default function Customer360Page() {
     ASK_MIKE_TAB_ID
   );
   const customer = searchParams.get("customer") || "";
+  const [changingCustomer, setChangingCustomer] = useState(false);
 
   const setCustomer = useCallback(
     function (cust: string) {
@@ -70,6 +94,14 @@ export default function Customer360Page() {
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
     [pathname, router, searchParams]
+  );
+
+  const chooseCustomer = useCallback(
+    function (cust: string) {
+      setChangingCustomer(false);
+      setCustomer(cust);
+    },
+    [setCustomer]
   );
 
   const suffix = useMemo(
@@ -85,6 +117,7 @@ export default function Customer360Page() {
     },
     [query.year, query.month, query.salesman, query.branch, query.tenantId, customer]
   );
+  const tenantReady = useTenantContextReady();
   const { data, loading, error, filling, fromCache, cachedAt, fetchedAt, retry } = use360Load(
     customer ? "/api/mikes-360/customer" + suffix : ""
   );
@@ -101,6 +134,8 @@ export default function Customer360Page() {
     lytd: data && data.sales ? data.sales.lytd : null,
   });
   const sales = data && data.sales;
+  const growthShown = growthPctFromSpans(sales && sales.ytd, sales && sales.lytd);
+  const growthTrend = growthShown != null ? growthShown : sales && sales.growthPct;
   const hrefs = (data && data.hrefs) || {};
   const ar = data && data.ar && data.ar.data;
   const orders = data && data.orders && data.orders.data;
@@ -120,31 +155,63 @@ export default function Customer360Page() {
     },
   ];
 
+  if (!tenantReady) {
+    return (
+      <div>
+        <Mikes360Header
+          title="Customer 360"
+          blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
+          filterLine={sidebarLine(query)}
+        />
+        <Mikes360Loading />
+      </div>
+    );
+  }
+
+  if (!query.tenantId) {
+    return (
+      <div>
+        <Mikes360Header
+          title="Customer 360"
+          blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
+          filterLine={sidebarLine(query)}
+        />
+        <Mikes360PickOneTenant />
+      </div>
+    );
+  }
+
   return (
     <div>
       <Mikes360Header
         title="Customer 360"
-        blurb="One account, assembled from the tenant dashes you already have — invoices, AR, open orders, quotes, and the customer scorecard. Numbers are not invented."
-        filterLine={
-          (query.year ? query.year : "Last 3 years") +
-          (query.month ? " · month " + query.month : "") +
-          (query.salesman ? " · " + query.salesman : " · All salesmen") +
-          (query.branch ? " · branch " + query.branch : " · All branches")
-        }
+        blurb="Invoices, receivables, open orders, quotes, and the scorecard for one account."
+        filterLine={sidebarLine(query)}
         action={identity && scorecardView.status === "scored" ? <ScorecardDigIn model={digIn} /> : null}
       />
 
-      <div className="mb-6">
-        <Customer360Picker
-          value={customer || (identity && identity.cust) || ""}
-          tenantId={query.tenantId || ""}
-          year={query.year || "all"}
-          month={query.month || "all"}
-          salesman={query.salesman || "all"}
-          branch={query.branch || "all"}
-          onChange={setCustomer}
-        />
-      </div>
+      {customer && !changingCustomer ? (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-xl font-semibold text-white">
+            {identity && identity.name ? identity.name : "Customer #" + customer}
+          </h2>
+          <button type="button" className="ui-btn-secondary shrink-0" onClick={function () { setChangingCustomer(true); }}>
+            Change customer
+          </button>
+        </div>
+      ) : (
+        <div className="mb-6">
+          <Customer360Picker
+            value={customer || (identity && identity.cust) || ""}
+            tenantId={query.tenantId || ""}
+            year={query.year || "all"}
+            month={query.month || "all"}
+            salesman={query.salesman || "all"}
+            branch={query.branch || "all"}
+            onChange={chooseCustomer}
+          />
+        </div>
+      )}
 
       <Mikes360Trust
         asOf={data && (data.asOf || (data.windows && data.windows.asOf))}
@@ -189,7 +256,10 @@ export default function Customer360Page() {
             ]}
           />
 
-          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Sales &amp; GP</h2>
+          <SectionLabel
+            title="Sales & GP"
+            period={(sales && sales.currentLabel) || "YTD"}
+          />
           {salesView.status === "error" || scorecardView.status === "error" ? (
             <div className="mb-6">
               <Mikes360Retry
@@ -205,11 +275,13 @@ export default function Customer360Page() {
                 title={(sales && sales.salesTitle) || "YTD sales"}
                 value={salesView.status === "loading" ? "Loading" : salesView.status === "error" ? "—" : money(salesView.ytd)}
                 subtitlePending={salesView.status === "loading"}
-                trend={salesView.status === "ready" ? trendText(sales && sales.growthPct, sales && sales.vsLabel ? sales.vsLabel : "LYTD") : undefined}
-                trendUp={!sales || sales.growthPct == null || sales.growthPct >= 0}
+                trend={salesView.status === "ready" ? trendText(growthTrend, sales && sales.vsLabel ? sales.vsLabel : "LYTD") : undefined}
+                trendUp={growthTrend == null || growthTrend >= 0}
                 subtitle={
                   salesView.status === "error"
-                    ? "Couldn't load — Retry"
+                    ? isPickOneTenantError(error)
+                      ? PICK_ONE_TENANT
+                      : "Couldn't load — Retry"
                     : salesView.status === "loading"
                       ? "Loading YTD"
                     : sales && sales.invoices != null
@@ -285,7 +357,7 @@ export default function Customer360Page() {
           </div>
 
           <CustomerVarianceSection
-            enabled={!loading}
+            enabled={!loading && !fromCache}
             onRetryCore={retry}
             apiHref={customer360VarianceApiHref(identity.cust || customer)}
             filters={{
@@ -293,12 +365,21 @@ export default function Customer360Page() {
               month: query.month,
               salesman: query.salesman,
               branch: query.branch,
+              tenant: query.tenantId,
             }}
           />
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
-            <ChartContainer title="YTD vs LYTD">
-              <p className="text-[10px] text-m-text-muted mb-2">Sales from the customer scorecard (invoice mdse) — this span vs last year.</p>
+            <ChartContainer
+              title={
+                ((sales && sales.currentKind) || "YTD") + " vs " + ((sales && sales.vsLabel) || "LYTD")
+              }
+            >
+              <p className="text-[10px] text-m-text-muted mb-2">
+                {sales && sales.currentLabel
+                  ? sales.currentLabel + (sales.priorLabel ? " vs " + sales.priorLabel : "")
+                  : "This span versus the same dates last year."}
+              </p>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -315,7 +396,7 @@ export default function Customer360Page() {
             </ChartContainer>
             <Mikes360SliceGate ready={!!(ar && ar.aging)} filling={filling} kind="chart">
               <ChartContainer title="Open AR aging">
-                <p className="text-[10px] text-m-text-muted mb-2">Balance by days-open from AR Open invoices.</p>
+                <p className="text-[10px] text-m-text-muted mb-2">Current open position · balance by days-open from AR Open invoices.</p>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={(ar && ar.aging) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -332,7 +413,7 @@ export default function Customer360Page() {
             </Mikes360SliceGate>
           </div>
 
-          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Open AR</h2>
+          <SectionLabel title="Open AR, orders, and quotes" period="Current open balances" />
           <Mikes360SliceGate ready={!!ar} filling={filling} kind="kpis">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <KpiLink href={hrefs.ar || "/ar-ap-dash/open"}>
@@ -369,7 +450,10 @@ export default function Customer360Page() {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-m-text-muted">Recent invoices</h3>
+                <div>
+                  <h3 className="text-sm font-medium text-m-text-muted">Recent invoices</h3>
+                  <p className="text-[11px] text-m-text-muted">{(sales && sales.currentLabel) || "YTD"}</p>
+                </div>
                 <Link href={hrefs.invoices || "#"} className="text-[11px] text-m-accent">
                   Open invoice raw data →
                 </Link>
@@ -380,7 +464,7 @@ export default function Customer360Page() {
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
                   { key: "salesman", label: "Salesman" },
-                  { key: "mdseAmt", label: "MDSE", format: "money" },
+                  { key: "mdseAmt", label: "Merchandise amount", format: "money" },
                   { key: "gp", label: "GP $", format: "money" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
@@ -390,7 +474,10 @@ export default function Customer360Page() {
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-m-text-muted">Open orders</h3>
+                <div>
+                  <h3 className="text-sm font-medium text-m-text-muted">Open orders</h3>
+                  <p className="text-[11px] text-m-text-muted">Open now</p>
+                </div>
                 <Link href={hrefs.orders || "#"} className="text-[11px] text-m-accent">
                   Open orders dash →
                 </Link>
@@ -411,7 +498,10 @@ export default function Customer360Page() {
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-m-text-muted">Quotes outstanding</h3>
+                <div>
+                  <h3 className="text-sm font-medium text-m-text-muted">Quotes outstanding</h3>
+                  <p className="text-[11px] text-m-text-muted">Open now</p>
+                </div>
                 <Link href={hrefs.quotes || "#"} className="text-[11px] text-m-accent">
                   Quotes dash →
                 </Link>
@@ -438,7 +528,18 @@ export default function Customer360Page() {
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
+                <div>
+                  <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
+                  <p className="text-[11px] text-m-text-muted">
+                    {scorecardDriverPeriod(
+                      query.year,
+                      query.month,
+                      sales && sales.currentLabel
+                        ? sales.currentLabel + (sales.priorLabel ? " vs " + sales.priorLabel : "")
+                        : null
+                    )}
+                  </p>
+                </div>
                 <Link href={hrefs.scorecard || "#"} className="text-[11px] text-m-accent">
                   Full scorecard →
                 </Link>

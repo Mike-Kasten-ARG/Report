@@ -15,6 +15,8 @@ export type NavSubtab = { name: string; path: string };
 export type NavSection = {
   id: string;
   name: string;
+  /** User Master label when the sidebar row is a child of a group. */
+  grantName?: string;
   icon: IconName;
   path?: string;
   href: string;
@@ -71,7 +73,8 @@ function mikesBuilderPathPrefixes() {
 export const NAV_SECTIONS: NavSection[] = [
   {
     id: "executive-overview",
-    name: "Morning Brief",
+    name: "Briefings",
+    grantName: "Morning Brief",
     icon: "coffee",
     href: "/executive-overview",
     pathPrefixes: ["/executive-overview"],
@@ -106,6 +109,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Detail", path: "/invoice-dash/detail" },
       { name: "Margin Report", path: "/invoice-dash/margin" },
       { name: "Trends", path: "/invoice-dash/trends" },
+      { name: "Seasonal No-Show", path: "/invoice-dash/seasonal-no-show" },
       { name: "Variance", path: "/invoice-dash/variance" },
       { name: "Top Products/Customers", path: "/invoice-dash/top-products" },
       { name: "Bottom Products/Customers", path: "/invoice-dash/bottom-products" },
@@ -113,6 +117,43 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
       { name: "Freight", path: "/invoice-dash/freight" },
       { name: "Margin Leak", path: "/invoice-dash/margin-leak" },
+    ],
+  },
+  {
+    id: "what-if",
+    name: "Invoice",
+    grantName: "What If",
+    icon: "sparkles",
+    href: "/what-if",
+    pathPrefixes: ["/what-if"],
+    apiPrefixes: [
+      "/api/what-if",
+      "/api/kpis",
+      "/api/sales",
+      "/api/monthly-revenue",
+      "/api/top-customers",
+      "/api/top-products",
+      "/api/geography",
+      "/api/trends",
+      "/api/invoice",
+      "/api/shipvia",
+      "/api/products",
+      "/api/orders",
+      "/api/vendors",
+    ],
+    subtabs: [
+      { name: "Overview", path: "/what-if/invoice/overview" },
+      { name: "Detail", path: "/what-if/invoice/detail" },
+      { name: "Margin Report", path: "/what-if/invoice/margin" },
+      { name: "Trends", path: "/what-if/invoice/trends" },
+      { name: "Seasonal No-Show", path: "/what-if/invoice/seasonal-no-show" },
+      { name: "Variance", path: "/what-if/invoice/variance" },
+      { name: "Top Products/Customers", path: "/what-if/invoice/top-products" },
+      { name: "Bottom Products/Customers", path: "/what-if/invoice/bottom-products" },
+      { name: "State Breakdown", path: "/what-if/invoice/state-breakdown" },
+      { name: "Ship Via", path: "/what-if/invoice/ship-via" },
+      { name: "Freight", path: "/what-if/invoice/freight" },
+      { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
     ],
   },
   {
@@ -174,6 +215,7 @@ export const NAV_SECTIONS: NavSection[] = [
     apiPrefixes: ["/api/open-orders", "/api/quotes"],
     subtabs: [
       { name: "Open Orders", path: "/open-order-dash/orders" },
+      { name: "Backorder Report", path: "/open-order-dash/backorders" },
       { name: "Quotes", path: "/open-order-dash/quotes" },
       { name: "Customer Breakdown", path: "/open-order-dash/customer-breakdown" },
     ],
@@ -244,7 +286,8 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: MIKES_360_TAB_ID,
-    name: "Customer 360",
+    name: "Mike's 360",
+    grantName: "Customer 360",
     icon: "compass",
     href: mikes360HomeHref(),
     pathPrefixes: ["/mikes-360"],
@@ -328,7 +371,7 @@ const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
 });
 
 export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
-  return { id: section.id, name: section.name };
+  return { id: section.id, name: section.grantName || section.name };
 }).concat([ASK_MIKE_TAB]);
 
 export const GRANTABLE_TAB_IDS: string[] = GRANTABLE_TABS.map(function (tab) {
@@ -338,6 +381,22 @@ export const GRANTABLE_TAB_IDS: string[] = GRANTABLE_TABS.map(function (tab) {
 const GRANTABLE_ID_SET: Record<string, boolean> = {};
 for (let i = 0; i < GRANTABLE_TAB_IDS.length; i++) {
   GRANTABLE_ID_SET[GRANTABLE_TAB_IDS[i]] = true;
+}
+
+/** Drop a child that repeats the parent name. Same-path children with their own name stay. */
+export function uniqueNavSubtabs(section: {
+  name: string;
+  href?: string;
+  path?: string;
+  subtabs: NavSubtab[];
+}): NavSubtab[] {
+  const out: NavSubtab[] = [];
+  for (let i = 0; i < section.subtabs.length; i++) {
+    const tab = section.subtabs[i];
+    if (tab.name === section.name) continue;
+    out.push(tab);
+  }
+  return out;
 }
 
 export function isGrantableTabId(value: string): boolean {
@@ -398,13 +457,56 @@ export function effectiveAllowedTabs(opts: { isMaster: boolean; stored: string[]
   return displayAllowedTabs(opts.stored);
 }
 
+/** Union of per-membership tab grants. null stored = all grantable tabs. Order follows GRANTABLE_TAB_IDS. */
+export function unionAllowedTabs(storedList: Array<string[] | null | undefined>): string[] {
+  const lists: string[][] = [];
+  for (let i = 0; i < storedList.length; i++) {
+    const stored = storedList[i];
+    if (stored == null) return GRANTABLE_TAB_IDS.slice();
+    lists.push(displayAllowedTabs(stored));
+  }
+  const seen: Record<string, boolean> = {};
+  const out: string[] = [];
+  for (let j = 0; j < GRANTABLE_TAB_IDS.length; j++) {
+    const id = GRANTABLE_TAB_IDS[j];
+    for (let k = 0; k < lists.length; k++) {
+      const tabs = lists[k];
+      for (let t = 0; t < tabs.length; t++) {
+        if (tabs[t] === id && !seen[id]) {
+          seen[id] = true;
+          out.push(id);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export type TabAccess = {
   isMaster: boolean;
   /** Missing/undefined (pre-deploy JWT) = all grantable tabs. */
   allowedTabs?: string[] | null;
+  /**
+   * Membership-wide GL lock. false = no unrestricted tenant (salesman-only).
+   * Missing/undefined keeps GL visible (legacy JWT / Master / Demo / tenant_admin).
+   */
+  hasGlAccess?: boolean;
 };
 
+export function tabAccessFromUser(user: {
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+  hasGlAccess?: boolean | null;
+} | null | undefined): TabAccess {
+  return {
+    isMaster: !!(user && user.isMaster),
+    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
+    hasGlAccess: !user || user.hasGlAccess !== false,
+  };
+}
+
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
+  if (tabId === "gl-dash" && opts.hasGlAccess === false) return false;
   if (opts.isMaster) return true;
   if (tabId === MASTER_SETTINGS_TAB_ID) return false;
   if (tabId === SETTINGS_TAB_ID) return true;
@@ -472,7 +574,10 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
   }
   if (pathMatchesPrefix(path, "/api/drilldown")) {
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
-    return [drilldownDashTabId(dash)];
+    const ids = [drilldownDashTabId(dash)];
+    const whatIf = searchParams && searchParams.get ? searchParams.get("whatIf") : null;
+    if (whatIf && ids.indexOf("invoice-dash") >= 0 && ids.indexOf("what-if") < 0) ids.push("what-if");
+    return ids;
   }
   const hits: string[] = [];
   const seen: Record<string, boolean> = {};

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { startDate, endDate, salesman, branch, productLine, priceGroup } = await parseYearMonthForApi(
       request,
@@ -28,10 +30,10 @@ export async function GET(request: Request) {
         SUM(NULLIF(REGEXP_REPLACE(TRIM(d."ORIG.ORD.QTY"), '[,[:space:]]', '', 'g'), '')::numeric) as qty,
         MIN(h.inv_date) as order_date
       FROM public.nte_invoice_d d
-      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})

@@ -1,6 +1,11 @@
 import { GET as getExecutiveOverview } from "../../api/executive-overview/route";
-import { internalBriefRequest } from "../auth/sessionTenant";
-import { formatMoneyCompact } from "../format/display";
+import { resolveRequestSalesmanScope, salesmanScopeFromSession } from "../auth/salesmanFilter";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefRequest,
+  type InternalBriefActor,
+} from "../auth/sessionTenant";
+import { formatDate, formatMoneyCompact } from "../format/display";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
 import { resolveSelectedScorecardIds } from "./scorecards";
@@ -18,6 +23,13 @@ function esc(value: unknown) {
 
 function money(value: number) {
   return formatMoneyCompact(value, "$0");
+}
+
+function ledgerMoney(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "Unavailable";
+  return money(n);
 }
 
 function pctLabel(value: number | null) {
@@ -38,8 +50,26 @@ function withSearch(path: string, search?: string) {
   return path + (search.charAt(0) === "?" ? search : "?" + search);
 }
 
+function salesmanScopeFromActor(actor: InternalBriefActor) {
+  if (actor.kind === "company") return salesmanScopeFromSession({ isMaster: true });
+  return resolveRequestSalesmanScope(
+    {
+      isMaster: actor.isMaster,
+      forceDemo: actor.forceDemo,
+      userType: actor.userType,
+      slsmanCodes: actor.slsmanCodes,
+    },
+    { sessionExpected: true }
+  );
+}
+
 function snapshotRequest(ctx: BriefContext) {
-  return internalBriefRequest(ctx.request, withSearch("/api/executive-overview", ctx.search), ctx.companyTag);
+  return internalBriefRequest(
+    ctx.request,
+    withSearch("/api/executive-overview", ctx.search),
+    ctx.companyTag,
+    ctx.salesmanActor
+  );
 }
 
 async function loadExecSnapshot(ctx: BriefContext) {
@@ -88,8 +118,12 @@ function renderKpis(data: any) {
   return [
     kpiLine("YTD sales", money(Number(data && data.ytd) || 0) + " (" + ytdVs + " vs LYTD)"),
     kpiLine("Sales grade", String((data && data.gradeLetter) || "—") + " · " + fmtDelta(data && data.momDelta != null ? Number(data.momDelta) : null) + " MoM"),
-    kpiLine("AR", money(Number(data && data.ar) || 0) + " (" + money(Number(data && data.arOverdue) || 0) + " overdue)"),
-    kpiLine("Working capital", money(Number(data && data.workingCapital) || 0)),
+    kpiLine(
+      "AR",
+      ledgerMoney(data && data.ar) +
+        (data && data.arOverdue == null ? "" : " (" + ledgerMoney(data && data.arOverdue) + " overdue)")
+    ),
+    kpiLine("Working capital", ledgerMoney(data && data.workingCapital)),
     kpiLine("Fill rate", fill),
     kpiLine("Shorts", money(Number(data && data.shortValue) || 0) + " · " + String(Math.round(Number(data && data.atRiskSkus) || 0)) + " SKUs"),
   ];
@@ -321,7 +355,7 @@ function renderHtml(opts: {
     "<tr><td style=\"padding-bottom:16px;\">" +
     "<div style=\"font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#1E90FF;font-weight:700;\">Morning Brief</div>" +
     "<div style=\"font-size:22px;color:#ffffff;font-weight:700;margin-top:6px;\">As of " +
-    esc(opts.asOf) +
+    esc(formatDate(opts.asOf)) +
     "</div>" +
     "<div style=\"margin-top:12px;\"><a href=\"" +
     esc(briefHref) +
@@ -368,7 +402,7 @@ function renderText(opts: {
   sections: BriefSection[];
 }) {
   const lines: string[] = [];
-  lines.push("Morning Brief · " + opts.asOf);
+  lines.push("Morning Brief · " + formatDate(opts.asOf));
   lines.push("Open Morning Brief: " + absoluteAppHref("/executive-overview"));
   lines.push("");
   if (opts.exec) {
@@ -442,12 +476,19 @@ export async function composeMorningBrief(opts: {
   customBriefEnabled?: boolean;
   customBriefPromptIds?: string[];
   customBriefUserId?: string | null;
+  salesmanActor?: InternalBriefActor | null;
 }): Promise<ComposedBrief> {
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
     throw new Error("Select a tenant");
   }
-  const ctx: BriefContext = { request: opts.request, companyTag: companyTag, search: opts.search };
+  const salesmanActor = opts.salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  const ctx: BriefContext = {
+    request: opts.request,
+    companyTag: companyTag,
+    search: opts.search,
+    salesmanActor: salesmanActor,
+  };
   const exec = await loadExecSnapshot(ctx);
   const sections = await loadSelectedSections(ctx, opts.selectedScorecardIds);
   let customSections: BriefSection[] = [];
@@ -459,6 +500,8 @@ export async function composeMorningBrief(opts: {
       enabled: opts.customBriefEnabled === true && !!opts.tenantId,
       ownerUserId: opts.customBriefUserId || null,
       promptIds: opts.customBriefPromptIds || [],
+      isMaster: salesmanActor.kind === "company" || !!salesmanActor.isMaster,
+      salesmanScope: salesmanScopeFromActor(salesmanActor),
     });
   } catch {
     customSections = [];
@@ -474,7 +517,7 @@ export async function composeMorningBrief(opts: {
   const tailBits: string[] = [];
   if (gradeLetter) tailBits.push("Sales " + gradeLetter);
   if (exceptionCount) tailBits.push(String(exceptionCount) + " exception" + (exceptionCount === 1 ? "" : "s"));
-  const subject = "Morning Brief · " + asOf + (tailBits.length ? " · " + tailBits.join(" · ") : " · snapshot");
+  const subject = "Morning Brief · " + formatDate(asOf) + (tailBits.length ? " · " + tailBits.join(" · ") : " · snapshot");
   const payload = {
     asOf: asOf,
     exec: exec.ok ? exec.data : null,

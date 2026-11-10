@@ -7,6 +7,7 @@ import { FilterMultiSelect, FilterSelect } from "../../components/OpenOrderContr
 import { fmtAcct, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 export default function GlRawPage() {
   const query = useGlQuery();
@@ -63,10 +64,7 @@ export default function GlRawPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">GL Raw Data</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -116,7 +114,7 @@ export default function GlRawPage() {
           <thead className="sticky top-0 z-20">
             <tr className="bg-m-dark">
               <th rowSpan={2} className="sticky left-0 z-30 bg-m-dark px-3 py-2 text-left text-m-text-muted border-b border-r border-m-border min-w-[140px]">
-                GROUP
+                Account group
               </th>
               {months.map((m: any) => (
                 <th key={m.key} colSpan={4} className="px-2 py-2 text-center text-white border-b border-l border-m-border">

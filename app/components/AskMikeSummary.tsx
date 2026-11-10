@@ -93,7 +93,7 @@ export default function AskMikeSummary({
       </div>
 
       <p className="text-white text-base leading-relaxed mt-4">
-        {(brief && (brief.headline || brief.text)) || "Mike is still reading this account from the tenant dashes."}
+        {(brief && (brief.headline || brief.text)) || "Still reading this account."}
       </p>
 
       {drivers.length ? (
@@ -201,7 +201,7 @@ export default function AskMikeSummary({
       ) : null}
 
       {mikeSource === "rules" ? (
-        <p className="text-[10px] text-m-text-muted mt-3">Rule-based read while Ask Mike credentials are unavailable.</p>
+        <p className="text-xs text-m-text mt-3">Written from the dashboards while Ask Mike is offline.</p>
       ) : null}
     </div>
   );

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   SIDEBAR_FILTERS_OPEN_KEY,
   countActiveSidebarFilters,
+  hrefWithSidebarFilters,
   homeNavMatches,
   matchingNavSubtabs,
   navSectionMatches,
@@ -119,14 +120,26 @@ test("tenant label is not an active overlay filter", function () {
 
 test("stripSidebarFilterParams keeps unrelated URL keys", function () {
   const params = new URLSearchParams(
-    "year=2024&month=3&salesman=Ada&branch=Midwest&productLine=PIPE&priceGroup=A&line=Legacy&customer=Acme&vendor=V1"
+    "year=2024&month=3&salesman=Ada&branch=Midwest&productLine=PIPE&priceGroup=A&line=Legacy&product=BX122&prod=OLD&customer=Acme&vendor=V1"
   );
   stripSidebarFilterParams(params);
   assert.equal(params.get("year"), null);
   assert.equal(params.get("productLine"), null);
   assert.equal(params.get("line"), null);
+  assert.equal(params.get("product"), null);
+  assert.equal(params.get("prod"), null);
   assert.equal(params.get("customer"), "Acme");
   assert.equal(params.get("vendor"), "V1");
+});
+
+test("hrefWithSidebarFilters keeps the login year on home tiles", function () {
+  const params = new URLSearchParams("year=2026&month=all");
+  assert.equal(hrefWithSidebarFilters("/invoice-dash/overview", params), "/invoice-dash/overview?year=2026");
+  assert.equal(
+    hrefWithSidebarFilters("/invoice-dash/overview?month=3", params),
+    "/invoice-dash/overview?month=3&year=2026"
+  );
+  assert.equal(hrefWithSidebarFilters("/settings/themes", null), "/settings/themes");
 });
 
 test("nav jump-to matches section names and nested subtabs", function () {

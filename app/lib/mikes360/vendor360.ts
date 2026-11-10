@@ -19,15 +19,17 @@ import {
   type Vendor360Source,
 } from "./vendorBrief";
 import type { SalesmanScope } from "../auth/salesmanFilter";
-import { polish360Headline, type Mikes360LoadMode } from "./assemble";
+import { polish360Headline, text, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 export type Vendor360Filters = {
   year: string;
   month: string;
   salesman: string;
   branch: string;
+  tenant?: string;
 };
 
 export type Vendor360LoadOpts = Vendor360Filters & {
@@ -37,15 +39,12 @@ export type Vendor360LoadOpts = Vendor360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 function num(value: unknown) {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
-}
-
-function text(value: unknown) {
-  return String(value == null ? "" : value).trim();
 }
 
 function filterParams(filters: Vendor360Filters, extra?: Record<string, string | undefined>) {
@@ -137,11 +136,13 @@ function sliceOf<T>(value: T | null, error: string) {
 }
 
 export async function loadVendor360(opts: Vendor360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const filters: Vendor360Filters = {
     year: opts.year,
     month: opts.month,
     salesman: opts.salesman,
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   const vendor = text(opts.vendor);
   const incomingVendor = incomingRequestLabel(opts.request, "vendor");
@@ -152,7 +153,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     let vendors: { vendor: string; name: string }[] = [];
     let listError = "";
     try {
-      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope);
+      vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Vendor list failed";
     }
@@ -172,7 +173,13 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     };
   }
 
-  const scorecardExtra = { vendor: vendor, single: "1" };
+  try {
+    await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
+  } catch {
+    /* empty scope already denied above; list failure is non-fatal for detail */
+  }
+
+  const scorecardExtra = { vendor: vendor };
   const vendorKey = vendor;
   const purchasingExtra = { vendor: vendorKey };
   const apExtra = { vendor: vendorKey };
@@ -226,7 +233,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const ytd = num(selected && selected.ytd);
   const lytd = num(selected && selected.lytd);
-  const gp = num(selected && selected.gp);
+  const gp = num(selected && selected.ytdGp);
   const growthPct =
     selected && selected.growthPct != null && Number.isFinite(Number(selected.growthPct))
       ? Number(selected.growthPct)
@@ -414,6 +421,10 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
       partial: "slices",
     };
   }
-  if (mode === "core") payload.partial = "core";
+  if (mode === "core") {
+    payload.purchasing = { ok: true, error: "", data: null, pending: true };
+    payload.ap = { ok: true, error: "", data: null, pending: true };
+    payload.partial = "core";
+  }
   return payload;
 }

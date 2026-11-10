@@ -1,3 +1,6 @@
+import { isAskCrmPipelineQuestion } from "./ask/crmPipelineIntent";
+import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
+
 export type AskEvalCase = {
   id: string;
   question: string;
@@ -5,6 +8,18 @@ export type AskEvalCase = {
   expectedTools: string[];
   chip: string;
 };
+
+export const GL_ASK_CHIP_ID = "gl-ratio";
+export const GL_ASK_CHIP = "GL net sales / quick ratio";
+
+/** Hide the GL starter when the session has no GL access (same flag as nav). */
+export function askStarterCases(opts?: { hasGlAccess?: boolean | null }): AskEvalCase[] {
+  const allowGl = !opts || opts.hasGlAccess !== false;
+  if (allowGl) return ASK_EVAL_CASES.slice();
+  return ASK_EVAL_CASES.filter(function (row) {
+    return row.id !== GL_ASK_CHIP_ID;
+  });
+}
 
 export const ASK_EVAL_CASES: AskEvalCase[] = [
   {
@@ -20,6 +35,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     domain: "Invoice",
     expectedTools: ["get_invoice_kpis"],
     chip: "YTD GP%",
+  },
+  {
+    id: "what-if-gp",
+    question: "What if my GP was 5 points higher, how would it impact sales?",
+    domain: "What If",
+    expectedTools: ["run_what_if"],
+    chip: "What if GP +5",
   },
   {
     id: "invoice-freight",
@@ -165,6 +187,11 @@ export function suggestAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
 
+  if (/\bwhat[ -]?if\b/.test(q)) {
+    addTool(hits, "run_what_if");
+    return hits;
+  }
+
   if (
     /\bwhy is this down\b|\bwhy is it down\b|\bwhy is this (?:kpi |metric |number |score |grade )?down\b|\bwhy (?:is|are) .{0,80}\bdown\b|\bwhy is the sales grade slipping\b|\bwhy did .{0,60}(?:slip|drop|fall)\b/i.test(
       question
@@ -204,6 +231,12 @@ export function suggestAskTools(question: string): string[] {
 
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
 
+  if (isAskCrmPipelineQuestion(question)) {
+    addTool(hits, "get_crm_open_opps_dash");
+    if (/follow-?up/.test(q)) addTool(hits, "get_crm_coaching");
+    return hits;
+  }
+
   if (
     /days[- ]past[- ]due|aging bucket|open ar aging|collection letter|collections (aging|task|kpi|follow-?up|calendar|collector)|promise[- ]to[- ]pay|\bptp\b|overdue follow-?up|exceed.*promise|over-promise|who('s| is) past due|broke (ptp|promise)|chase today|letter status|calendar follow|collector ownership|recovery by collector/.test(
       q
@@ -233,7 +266,15 @@ export function suggestAskTools(question: string): string[] {
   if (/freight eater|freight cost|under-?recover|freight (eating|gp)|gp (by |from )?freight/.test(q)) {
     addTool(hits, "get_invoice_freight");
   }
-  if (/ytd gp|gp%|gross profit|invoice/.test(q)) addTool(hits, "get_invoice_kpis");
+  if (isAskTopCustomersQuestion(q)) addTool(hits, "get_top_customers");
+  if (/\b(?:vs|versus|against)\s+budget\b|\bsales\s+vs\s+budget\b/.test(q)) {
+    addTool(hits, "get_gl_overview");
+  }
+  const salesBook = isAskSalesBookQuestion(question);
+  if (/ytd gp|gp%|gross profit/.test(q) || (/invoice/.test(q) && !salesBook && !/\binvoiced\b/.test(q))) {
+    addTool(hits, "get_invoice_kpis");
+  }
+  if (salesBook) addTool(hits, "get_sales");
 
   if (/this customer|customer 360|this account/.test(q)) {
     addTool(hits, "get_customer_360");
@@ -270,7 +311,8 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_executive_overview");
   }
 
-  if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_invoice_kpis");
+  if (/\bytd\b/.test(q) && /\bmtd\b/.test(q)) addTool(hits, "get_executive_overview");
+  if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_executive_overview");
   if (!hits.length) addTool(hits, "get_executive_overview");
   return hits.slice(0, 4);
 }

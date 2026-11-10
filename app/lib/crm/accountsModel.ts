@@ -1,3 +1,4 @@
+import { TenantAuthError } from "../auth/tenantAuthError";
 import { formatDate } from "../format/display";
 import {
   polishCompanyName,
@@ -7,6 +8,7 @@ import {
   polishPlace,
   polishStatus,
 } from "../format/quality";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,31 +51,158 @@ export function isCrmTenantUuid(value: unknown): boolean {
 
 /**
  * Resolve the nte_customer tenant_id to query.
- * Session UUID wins. YB company tag maps to the locked YB tenant.
- * v1 falls back to YB when master has not selected a tenant.
+ * Session UUID wins. A YB tag maps only when tenantId is also present
+ * (the tag itself or a UUID). Tag-only with no tenantId denies — never
+ * fall back to YB from a leftover company tag.
  */
 export function resolveCrmTenantId(opts?: {
   tenantId?: string | null;
   tenantCompanyTag?: string | null;
-}): string {
+}): string | null {
   const tenantId = textField(opts && opts.tenantId);
   if (isCrmTenantUuid(tenantId)) return tenantId;
+  if (!tenantId) return null;
   const tag = textField(opts && opts.tenantCompanyTag).toLowerCase();
-  if (tag === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
-  if (tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
-  return CRM_YB_TENANT_ID;
+  // Only the locked YB tag maps. Other tags / empty ids deny.
+  if (tag === CRM_YB_COMPANY_TAG || tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_TENANT_ID;
+  return null;
 }
 
-/** Values that may appear in nte_customer.tenant_id for the resolved tenant. */
+/**
+ * Combined "All my tenants" (null companyTag) is scoped to session tenantTags.
+ * Empty tags deny (`= ANY(tenantTags)` with an empty array). More than one
+ * resolved CRM tenant fail-closes — never fall back to YB.
+ */
+export function resolveCrmPredictTenants(opts?: {
+  companyTag?: string | null;
+  tenantId?: string | null;
+  tenantTags?: string[] | null;
+  tenantIds?: string[] | null;
+}): { ok: true; tenantId: string; tenantTags: string[] } | { ok: false; error: string } {
+  const companyTag = textField(opts && opts.companyTag);
+  if (companyTag) {
+    const tenantId = resolveCrmTenantId({
+      tenantId: opts && opts.tenantId,
+      tenantCompanyTag: companyTag,
+    });
+    if (!tenantId) return { ok: false, error: "Select a tenant" };
+    return { ok: true, tenantId: tenantId, tenantTags: [companyTag] };
+  }
+  const rawTags = (opts && opts.tenantTags) || [];
+  const rawIds = (opts && opts.tenantIds) || [];
+  const tenantTags: string[] = [];
+  for (let i = 0; i < rawTags.length; i++) {
+    const tag = textField(rawTags[i]);
+    if (tag && tenantTags.indexOf(tag) < 0) tenantTags.push(tag);
+  }
+  if (!tenantTags.length) return { ok: false, error: PICK_ONE_TENANT };
+  const resolved: string[] = [];
+  const n = Math.max(rawTags.length, rawIds.length);
+  for (let i = 0; i < n; i++) {
+    const tenantId = resolveCrmTenantId({
+      tenantId: rawIds[i],
+      tenantCompanyTag: rawTags[i],
+    });
+    if (tenantId && resolved.indexOf(tenantId) < 0) resolved.push(tenantId);
+  }
+  if (resolved.length !== 1) return { ok: false, error: PICK_ONE_TENANT };
+  return { ok: true, tenantId: resolved[0], tenantTags: tenantTags };
+}
+
+/**
+ * UUID-only matchers for crm_* tenant_id (uuid columns and text columns that
+ * persist session tenant UUID, never company tag). Empty / non-UUID deny.
+ */
 export function crmTenantMatchers(tenantId: string): string[] {
   const id = textField(tenantId);
-  if (!id) return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
-  if (id === CRM_YB_TENANT_ID || id.toLowerCase() === CRM_YB_COMPANY_TAG) {
-    return [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG];
+  if (!id || !isCrmTenantUuid(id)) return [];
+  return [id];
+}
+
+/**
+ * nte_* tenant_id is often company_tag text. Include the tag when known.
+ * YB's locked UUID still matches the historic `yb` warehouse key.
+ */
+export function nteTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
+  const resolved = resolveCrmTenantId({
+    tenantId: tenantId,
+    tenantCompanyTag: companyTag,
+  });
+  if (!resolved) return [];
+  const out = [resolved];
+  const tag = textField(companyTag).toLowerCase();
+  if (tag && tag !== CRM_YB_COMPANY_TAG && out.indexOf(tag) < 0) out.push(tag);
+  if (resolved === CRM_YB_TENANT_ID && out.indexOf(CRM_YB_COMPANY_TAG) < 0) {
+    out.push(CRM_YB_COMPANY_TAG);
   }
-  const out = [id];
-  if (isCrmTenantUuid(id)) return out;
   return out;
+}
+
+export function requireCrmTenantMatchers(tenantId: string): string[] {
+  const matchers = crmTenantMatchers(tenantId);
+  if (!matchers.length) throw new Error("Select a tenant");
+  return matchers;
+}
+
+export function requireNteTenantMatchers(tenantId: string, companyTag?: string | null): string[] {
+  const matchers = nteTenantMatchers(tenantId, companyTag);
+  if (!matchers.length) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  return matchers;
+}
+
+function sqlIdent(name: string): string {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error("Select a tenant");
+  return '"' + name.replace(/"/g, '""') + '"';
+}
+
+function denyEmptyJoinScope(): never {
+  throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+}
+
+/**
+ * CRM-to-CRM tenant lock (uuid = uuid). Renamed from tenantIn so it does
+ * not clash with quoteTruth.tenantIn. Empty aliases or columns deny.
+ */
+export function joinTenantEq(
+  joinAlias: string,
+  joinCol: string | null | undefined,
+  baseAlias: string,
+  baseCol: string | null | undefined
+): string {
+  const alias = textField(joinAlias);
+  const col = textField(joinCol);
+  const base = textField(baseAlias);
+  const baseColumn = textField(baseCol);
+  if (!alias || !col || !base || !baseColumn) denyEmptyJoinScope();
+  return (
+    "TRIM(" +
+    alias +
+    "." +
+    sqlIdent(col) +
+    "::text) = TRIM(" +
+    base +
+    "." +
+    sqlIdent(baseColumn) +
+    "::text)"
+  );
+}
+
+/**
+ * NTE-side tenant lock: TRIM(alias.col::text) = ANY($n::text[]).
+ * Bind via requireNteTenantMatchers so a yb-keyed nte_customer row matches
+ * a UUID-keyed crm_* row. Empty matchers or columns deny.
+ */
+export function nteJoinAny(
+  joinAlias: string,
+  joinCol: string | null | undefined,
+  matchers: string[],
+  params: unknown[]
+): string {
+  const alias = textField(joinAlias);
+  const col = textField(joinCol);
+  if (!alias || !col || !matchers.length) denyEmptyJoinScope();
+  params.push(matchers.slice());
+  return "TRIM(" + alias + "." + sqlIdent(col) + "::text) = ANY($" + params.length + "::text[])";
 }
 
 export function accountMatchesQuery(account: Pick<CrmAccount, "name" | "accountNumber">, q?: string | null): boolean {

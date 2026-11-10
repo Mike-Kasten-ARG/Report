@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const body = await request.json().catch(function () {
       return {};

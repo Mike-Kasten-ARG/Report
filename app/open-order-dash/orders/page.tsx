@@ -19,6 +19,10 @@ import KPICard from "../../components/KPICard";
 import { FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import UsHeatMap from "../../components/UsHeatMap";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { combinedChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
+import ProductFilterChip from "../../components/ProductFilterChip";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const AGE_OPTIONS = ["0-30", "31-60", "61-90", "91-150", "150+"];
@@ -66,29 +70,30 @@ export default function OpenOrdersPage() {
   }
 
   if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Open Orders</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
+    return <UiError title="Open Orders" error={error} />;
   }
 
   const kpis = data?.kpis || {};
   const aging = data?.aging || [];
+  const branchRows = (data?.branches || []).map((row: any) => ({
+    ...row,
+    branch: row.branch || row.label,
+    displayLabel: combinedChartLabel(row, row.branch || row.label),
+  }));
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-        <h1 className="text-2xl font-bold text-white">Open Orders</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold text-white">Open Orders</h1>
+          <ProductFilterChip />
+        </div>
         <div className="flex flex-wrap items-end gap-3">
           <FilterSelect title="Age bucket" value={query.age} options={AGE_OPTIONS} allLabel="All" onChange={(v) => setParam("age", v)} />
           <FilterSelect title="Order status" value={query.status} options={STATUS_OPTIONS} allLabel="All" onChange={(v) => setParam("status", v)} />
         </div>
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <FilterSelect title="Warehouse" value={query.warehouse} options={data?.warehouses || []} allLabel="All warehouses" onChange={(v) => setParam("warehouse", v)} />
@@ -102,13 +107,16 @@ export default function OpenOrdersPage() {
           <ChartContainer title="Order Status Breakdown">
             <DonutChart
               rows={data?.status || []}
-              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", status: row.label })}
+              drilldownFor={(row) => withRowTenant({ dash: "orders", metric: "openOrders", status: row.label }, row)}
             />
           </ChartContainer>
           <ChartContainer title="Open Orders by Branch">
             <DonutChart
-              rows={data?.branches || []}
-              drilldownFor={(row) => ({ dash: "orders", metric: "openOrders", branch: row.label })}
+              rows={branchRows}
+              nameKey="displayLabel"
+              drilldownFor={(row) =>
+                withRowTenant({ dash: "orders", metric: "openOrders", branch: row.branch || row.label }, row)
+              }
             />
           </ChartContainer>
           <ChartContainer title="Aging Breakdown">

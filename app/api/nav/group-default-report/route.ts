@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionUser } from "../../../lib/auth/sessionTenant";
 import {
   GROUP_DEFAULT_REPORT_API_PATH,
   allowedReportsForUser,
@@ -26,17 +26,19 @@ function sessionOf(tenant: {
   userId: string;
   isMaster: boolean;
   allowedTabs: string[] | null;
+  hasGlAccess?: boolean;
 }): GroupDefaultSession {
   return {
     tenantId: tenant.tenantId,
     userId: tenant.userId,
     isMaster: tenant.isMaster,
     allowedTabs: tenant.allowedTabs,
+    hasGlAccess: tenant.hasGlAccess,
   };
 }
 
-function accessOf(tenant: { isMaster: boolean; allowedTabs: string[] | null }): TabAccess {
-  return { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs };
+function accessOf(tenant: { isMaster: boolean; allowedTabs: string[] | null; hasGlAccess?: boolean }): TabAccess {
+  return { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs, hasGlAccess: tenant.hasGlAccess };
 }
 
 function setupStatus(e: any) {
@@ -60,8 +62,14 @@ function readReportKey(source: { reportKey?: unknown; report_key?: unknown }): s
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionUser();
     if (!scoped.ok) return scoped.response;
+    if (!scoped.tenant) {
+      return NextResponse.json({
+        defaults: [],
+        path: GROUP_DEFAULT_REPORT_API_PATH,
+      });
+    }
     const url = new URL(request.url);
     const groupKey = String(url.searchParams.get("groupKey") || url.searchParams.get("group_key") || "").trim();
     const session = sessionOf(scoped.tenant);
@@ -95,8 +103,11 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionUser();
     if (!scoped.ok) return scoped.response;
+    if (!scoped.tenant) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
+    }
     const body = await request.json().catch(function () {
       return {};
     });
@@ -136,8 +147,11 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const scoped = await requireApiSessionTenant();
+    const scoped = await requireApiSessionUser();
     if (!scoped.ok) return scoped.response;
+    if (!scoped.tenant) {
+      return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
+    }
     const url = new URL(request.url);
     const body = await request.json().catch(function () {
       return {};

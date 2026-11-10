@@ -20,6 +20,8 @@ const normalize = read("app/lib/askSaved/normalize.ts");
 const types = read("app/lib/askSaved/types.ts");
 const listApi = read("app/api/ask/saved/route.ts");
 const itemApi = read("app/api/ask/saved/[id]/route.ts");
+const savedSession = read("app/lib/askSaved/session.ts");
+const savedUrls = read("app/lib/askSaved/urls.ts");
 const askUi = read("app/components/AskMike.tsx");
 const voiceUi = read("app/components/AskMikeVoiceTalk.tsx");
 const voiceLib = read("app/lib/askMikeVoice.ts");
@@ -31,14 +33,30 @@ check("schema tenant + user", /tenant_id uuid NOT NULL/.test(schemaSql) && /user
 check("schema mode + pin", /mode text NOT NULL DEFAULT 'normal'/.test(schemaSql) && /pinned boolean NOT NULL DEFAULT false/.test(schemaSql));
 check("schema recent index", /pinned DESC, last_used_at DESC/.test(schemaSql));
 check("probe before ddl", /SELECT 1 FROM public.ask_mike_saved_prompts LIMIT 0/.test(store));
-check("store list scoped", /tenant_id = \$\{tenantId\}::uuid/.test(store) && /user_id = \$\{owner\}/.test(store));
+check(
+  "store list scoped",
+  (/tenant_id = \$\{tenantIds\[0\]\}::uuid/.test(store) || /tenant_id = \$\{tenantId\}::uuid/.test(store)) &&
+    /user_id = \$\{owner\}/.test(store)
+);
+check("store list combined memberships", /tenant_id = ANY\(\$\{tenantIds\}::uuid\[\]\)/.test(store));
 check("store list order", /ORDER BY pinned DESC, last_used_at DESC, updated_at DESC/.test(store));
-check("store writes scoped", /AND user_id = \$\{owner\}/.test(store) && /AND tenant_id = \$\{opts\.tenantId\}::uuid/.test(store));
+check(
+  "store writes scoped",
+  /AND user_id = \$\{owner\}/.test(store) &&
+    (/AND tenant_id = \$\{tenantId\}::uuid/.test(store) || /AND tenant_id = \$\{writeTenantId\}::uuid/.test(store))
+);
 check("modes", /"normal"/.test(types) && /"Predict"/.test(types));
 check("normalize predict alias", /raw === "predict"/.test(normalize) && /modeFromAskUi/.test(normalize));
 check("sort pinned then recent", /Pinned first, then most recently used/.test(normalize));
-check("list API ask-mike gate", /requireApiSessionTab\(ASK_MIKE_TAB_ID\)/.test(listApi) && /createSavedPrompt/.test(listApi));
-check("item API tenant+user", /scoped\.tenant\.tenantId/.test(itemApi) && /scoped\.tenant\.userId/.test(itemApi));
+check(
+  "list API ask-mike gate",
+  /requireAskSavedSession\(request\)/.test(listApi) &&
+    /requireApiSessionTenant\(request\)/.test(savedSession) &&
+    /createSavedPrompt/.test(listApi)
+);
+check("item API tenant+user", /askSavedTenantIds/.test(itemApi) && /scoped\.tenant\.userId/.test(itemApi));
+check("saved UI sends tenant when set", /askSavedCollectionUrl\(tenantId\)/.test(savedUi) && /useSelectedTenantId/.test(savedUi));
+check("saved URLs stamp ?tenant=", /TENANT_QUERY_PARAM/.test(savedUrls) && /askSavedCollectionUrl/.test(savedUrls));
 check("item API pin/edit/delete", /pinned/.test(itemApi) && /DELETE/.test(itemApi) && /lastUsed/.test(itemApi));
 check("ask chrome Saved + Save", /Saved/.test(askUi) && /setSavedOpen/.test(askUi) && /AskMikeSaved/.test(askUi));
 check(

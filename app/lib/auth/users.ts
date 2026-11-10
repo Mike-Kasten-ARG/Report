@@ -1,6 +1,6 @@
 import { getSql } from "../db";
 import { isForcedDemoUsername } from "../demo/forceFlag";
-import { hashPassword, verifyPassword } from "./passwords";
+import { dummyPasswordCheck, hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
 import {
   collectTenantIds,
@@ -15,6 +15,7 @@ import {
   pruneMembershipAllowedTabs,
   setMembershipAllowedTabs,
 } from "./tabPermissions";
+import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail } from "./userEmail";
 
 export type AuthUserRow = {
   id: string;
@@ -23,6 +24,7 @@ export type AuthUserRow = {
   is_master: boolean;
   force_demo: boolean;
   active: boolean;
+  email: string | null;
 };
 
 export type TenantRow = {
@@ -64,10 +66,12 @@ function mapUser(row: Record<string, unknown> | null | undefined): AuthUserRow |
     is_master: boolish(row.is_master) || boolish(row.isMaster),
     force_demo: boolish(row.force_demo) || boolish(row.forceDemo) || isForcedDemoUsername(username),
     active: row.active == null && row.is_active == null ? true : boolish(row.active) || boolish(row.is_active),
+    email: storedUserEmail(row.email),
   };
 }
 
-function mapTenant(row: Record<string, unknown>): TenantRow | null {
+export function mapTenant(row: Record<string, unknown> | null | undefined): TenantRow | null {
+  if (!row) return null;
   const id = str(row.id);
   const companyTag = str(row.company_tag);
   if (!id || !companyTag) return null;
@@ -128,7 +132,10 @@ export async function authenticateUser(username: string, password: string) {
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
     if (msg.indexOf("crypt") >= 0 || msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0) {
       const user = await findUserByUsername(wanted);
-      if (!user) return { error: "not_found" as const };
+      if (!user) {
+        await dummyPasswordCheck(password);
+        return { error: "not_found" as const };
+      }
       if (!user.active) return { error: "inactive" as const };
       const ok = await verifyPassword(password, user.password_hash);
       if (!ok) return { error: "bad_password" as const };
@@ -137,7 +144,10 @@ export async function authenticateUser(username: string, password: string) {
     throw e;
   }
   const row = rows && rows[0] ? rows[0] : null;
-  if (!row) return { error: "not_found" as const };
+  if (!row) {
+    await dummyPasswordCheck(password);
+    return { error: "not_found" as const };
+  }
   const user = mapUser(row);
   if (!user) {
     console.error("[auth] users row not mapped keys=" + Object.keys(row).join(","));
@@ -176,6 +186,7 @@ export async function listMembershipTenants(userId: string): Promise<MembershipT
     INNER JOIN public.tenants t ON t.id = m.tenant_id
     WHERE CAST(m.user_id AS text) = ${userId}
       AND t.active IS TRUE
+      AND t.deleted_at IS NULL
     ORDER BY t.name
   `;
   const tabsByTenant = await loadMembershipAllowedTabsByUser(userId);
@@ -202,6 +213,7 @@ export async function listActiveTenants(): Promise<TenantRow[]> {
   const rows = await sql`
     SELECT * FROM public.tenants
     WHERE active IS TRUE
+      AND deleted_at IS NULL
     ORDER BY name
   `;
   const out: TenantRow[] = [];
@@ -218,7 +230,9 @@ export async function findActiveTenantById(tenantId: string) {
   const sql = getSql();
   const rows = await sql`
     SELECT * FROM public.tenants
-    WHERE id = ${id}::uuid AND active IS TRUE
+    WHERE id = ${id}::uuid
+      AND active IS TRUE
+      AND deleted_at IS NULL
     LIMIT 1
   `;
   return mapTenant((rows && rows[0]) as Record<string, unknown>);
@@ -286,6 +300,7 @@ export type ListedUser = {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email: string | null;
   memberships: MembershipTenant[];
 };
 
@@ -299,6 +314,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
     SELECT m.user_id, m.role, t.id as tenant_id, t.name as tenant_name, t.company_tag
     FROM public.memberships m
     INNER JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE t.deleted_at IS NULL
     ORDER BY t.name
   `;
   const tabsByUser = await loadAllMembershipAllowedTabs();
@@ -327,6 +343,7 @@ export async function listUsersWithMemberships(): Promise<ListedUser[]> {
       username: user.username,
       active: user.active,
       isMaster: user.is_master,
+      email: user.email,
       memberships: byUser[user.id] || [],
     });
   }
@@ -372,10 +389,12 @@ export async function createUser(opts: {
   tenantIds: string[];
   role?: string;
   allowedTabs?: string[] | null;
+  email?: unknown;
 }) {
   const username = str(opts.username);
   if (!username) throw new Error("Username is required");
   if (!str(opts.password)) throw new Error("Password is required");
+  const email = opts.email === undefined ? null : normalizeUserEmail(opts.email);
   const existing = await findUserByUsername(username);
   if (existing) throw new Error("Username already exists");
   const passwordHash = await hashPassword(opts.password);
@@ -383,8 +402,8 @@ export async function createUser(opts: {
   let rows: Record<string, unknown>[];
   try {
     rows = (await sql`
-      INSERT INTO public.users (username, password_hash, is_master, active)
-      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE)
+      INSERT INTO public.users (username, password_hash, is_master, active, email)
+      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE, ${email})
       RETURNING *
     `) as Record<string, unknown>[];
   } catch (e: any) {
@@ -408,6 +427,7 @@ export async function createEndUser(opts: {
   tenantIds?: string[];
   role?: string;
   allowedTabs?: string[] | null;
+  email?: unknown;
 }) {
   const tenantIds = await requireActiveTenantIds(
     collectTenantIds({ tenantId: opts.tenantId, tenantIds: opts.tenantIds })
@@ -425,6 +445,29 @@ export async function createEndUser(opts: {
     tenantIds: tenantIds,
     role: role,
     allowedTabs: opts.allowedTabs,
+    email: opts.email,
+  });
+}
+
+/** Ask Mike Admin / user master — write users.email (already on prod; no DDL). */
+export async function setUserEmail(userId: string, email: unknown) {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("User not found");
+  const normalized = normalizeUserEmail(email);
+  const sql = getSql();
+  await sql`
+    UPDATE public.users
+    SET email = ${normalized}
+    WHERE id = ${user.id}::uuid
+  `;
+  return findUserById(user.id);
+}
+
+/** Master-only email write. Non-master is 403. */
+export async function resolveAdminUserEmailWrite(opts: { actorIsMaster: boolean; email: unknown }) {
+  return decideUserEmailWrite({
+    actorIsMaster: !!opts.actorIsMaster,
+    email: opts.email,
   });
 }
 
@@ -591,6 +634,31 @@ export type MembershipWriteItem = {
   allowedTabs?: string[] | null;
 };
 
+/** Existing memberships whose tenant is inactive or missing. */
+export async function listInactiveMembershipTenantIds(userId: string): Promise<string[]> {
+  const id = str(userId);
+  if (!id) return [];
+  const sql = getSql();
+  const keptRows = await sql`
+    SELECT m.tenant_id::text AS tenant_id
+    FROM public.memberships m
+    LEFT JOIN public.tenants t ON t.id = m.tenant_id
+    WHERE m.user_id = ${id}::uuid
+      AND t.active IS NOT TRUE
+      AND t.deleted_at IS NULL
+  `;
+  const keptInactive: Record<string, boolean> = {};
+  const keptIds: string[] = [];
+  for (let i = 0; i < keptRows.length; i++) {
+    const tid = str((keptRows[i] as { tenant_id?: unknown }).tenant_id);
+    if (tid && !keptInactive[tid]) {
+      keptInactive[tid] = true;
+      keptIds.push(tid);
+    }
+  }
+  return keptIds;
+}
+
 /**
  * Ask Mike Admin membership write. Keeps existing roles when omitted,
  * applies per-tenant role + optional tab grants. No new tables.
@@ -602,8 +670,15 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
   const existing = await listMembershipTenants(user.id);
   const existingById: Record<string, MembershipTenant> = {};
   for (let i = 0; i < existing.length; i++) existingById[existing[i].tenantId] = existing[i];
+  // Existing memberships in tenants that are now inactive (or missing) are kept untouched:
+  // not re-validated, not deleted, role and tab grants unchanged.
+  // Soft-deleted tenants are not kept — Delete tenant already removed those rows.
+  const keptIds = await listInactiveMembershipTenantIds(user.id);
+  const keptInactive: Record<string, boolean> = {};
+  for (let i = 0; i < keptIds.length; i++) keptInactive[keptIds[i]] = true;
   const resolved: { tenantId: string; role: MembershipRole; allowedTabs?: string[] | null }[] = [];
   for (let i = 0; i < items.length; i++) {
+    if (keptInactive[str(items[i].tenantId)]) continue;
     const tenant = await findActiveTenantById(items[i].tenantId);
     if (!tenant) throw new Error("Tenant not found or inactive");
     const prev = existingById[tenant.id];
@@ -620,7 +695,11 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
       allowedTabs: items[i].allowedTabs,
     });
   }
-  await sql`DELETE FROM public.memberships WHERE user_id = ${user.id}::uuid`;
+  await sql`
+    DELETE FROM public.memberships
+    WHERE user_id = ${user.id}::uuid
+      AND NOT (tenant_id::text = ANY(${keptIds}::text[]))
+  `;
   for (let i = 0; i < resolved.length; i++) {
     const item = resolved[i];
     await sql`

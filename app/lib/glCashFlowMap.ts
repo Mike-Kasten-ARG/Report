@@ -1,3 +1,7 @@
+import { isPlExcludeNiGroup } from "./glStatement";
+
+export { PL_EXCLUDE_NI_GROUP_CODES as CF_EXCLUDE_NI_GROUP_CODES } from "./glStatement";
+
 /**
  * Cash-flow O/I/F map — configurable GL account / group → activity.
  *
@@ -57,6 +61,15 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
 
   // Operating — named CF lines (NI, dep, AR, inventory, prepaid, AP, accruals, …)
   PSI: "operating",
+  REV: "operating",
+  OPE: "operating",
+  GAE: "operating",
+  VEHEXP: "operating",
+  LABEXP: "operating",
+  OE: "operating",
+  TAX: "operating",
+  FREIGHT: "operating",
+  MARKET: "operating",
   COS: "operating",
   COGS: "operating",
   CGS: "operating",
@@ -120,6 +133,8 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
   "B OCA": "operating",
   OCA: "operating",
   OTHCURRAST: "operating",
+  CURASTS: "operating",
+  CURLIA: "operating",
   "B AP": "operating",
   AP: "operating",
   "B CCP": "operating",
@@ -142,6 +157,8 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
   "B PPE": "investing",
   PPE: "investing",
   FIXAST: "investing",
+  FIXASTS: "investing",
+  OTHASTS: "investing",
   "B OTHAST": "investing",
   OTHAST: "investing",
   OA: "investing",
@@ -162,10 +179,12 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
   "B ADDPIC": "financing",
   ADDPIC: "financing",
   EQUITY: "financing",
+  LTLIA: "financing",
 
   // Closing / skip
   "B RE": "skip",
   RE: "skip",
+  SE: "skip",
   IS: "skip",
   "B IS": "skip",
   INCSUM: "skip",
@@ -175,6 +194,18 @@ export const CODER1_CASH_FLOW_ACTIVITY_MAP: CashFlowGroupMap = {
 
 const OPERATING_INCOME: Record<string, true> = {
   PSI: true,
+  REV: true,
+  REVENUE: true,
+  SALES: true,
+  OPE: true,
+  GAE: true,
+  VEHEXP: true,
+  LABEXP: true,
+  OE: true,
+  TAX: true,
+  FREIGHT: true,
+  MARKET: true,
+  OIOE: true,
   COS: true,
   COGS: true,
   CGS: true,
@@ -408,6 +439,7 @@ export function lookupCashFlowGroupMap(
   groupMap?: CashFlowGroupMap | null,
   glNum?: string | null
 ): CfMapRole | null {
+  if (isPlExcludeNiGroup(groupCode)) return "equity_skip";
   const hit = resolveCashFlowMapEntry(groupCode, groupMap, glNum);
   return hit ? hit.role : null;
 }

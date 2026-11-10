@@ -187,7 +187,7 @@ test("Overview, variance, and trends drill with codes and resolve names server-s
   assert.match(overview, /invoiceSalesmanDrillValue/);
   const sales = readFileSync(join(process.cwd(), "app/api/sales/route.ts"), "utf8");
   assert.match(sales, /STRING_AGG\(DISTINCT NULLIF\(TRIM\(h\.slsman\)/);
-  assert.match(sales, /GROUP BY COALESCE\(NULLIF\(TRIM\(h\.slmn_name_full\)/);
+  assert.match(sales, /GROUP BY TRIM\(h\.tenant_id::text\), COALESCE\(NULLIF\(TRIM\(h\.slmn_name_full\)/);
   assert.equal(sales.indexOf("GROUP BY h.slmn_name_full, h.slsman"), -1);
   const drill = readFileSync(join(process.cwd(), "app/lib/loadInvoiceDrilldown.ts"), "utf8");
   assert.match(drill, /parseInvoiceYearMonth/);

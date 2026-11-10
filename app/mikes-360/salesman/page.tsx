@@ -43,6 +43,18 @@ import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function salesmanChooserOption(row: any, demoMode: boolean) {
+  if (row && typeof row === "object") {
+    const id = String(row.salesman || row.id || row.code || row.name || "").trim();
+    const name = String(row.name || row.salesman || id).trim();
+    const code = row.code == null ? "" : String(row.code).trim();
+    const label = demoMode ? overlaySalesmanName(name) : name;
+    return { id: id || name, name: label || id, sub: code && code !== name ? code : "" };
+  }
+  const name = String(row == null ? "" : row).trim();
+  return { id: name, name: demoMode ? overlaySalesmanName(name) : name, sub: "" };
+}
+
 export default function Salesman360Page() {
   const query = useInvoiceQuery();
   const searchParams = useSearchParams();
@@ -106,15 +118,17 @@ export default function Salesman360Page() {
     { name: "Sales", thisSpan: (sales && sales.ytd) || 0, priorSpan: (sales && sales.lytd) || 0 },
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
   ];
-  const chooserOptions = ((data && data.salesmen) || []).map(function (name: string) {
-    return { id: name, name: demoMode ? overlaySalesmanName(name) : name };
+  const chooserOptions = ((data && data.salesmen) || []).map(function (row: any) {
+    return salesmanChooserOption(row, demoMode);
+  }).filter(function (row: any) {
+    return row.id && row.name;
   });
 
   return (
     <div>
       <Mikes360Header
         title="Salesman 360"
-        blurb="One salesman, assembled from the tenant dashes you already have — invoices, sales scorecard, customer scorecard, open orders, quotes, and margin. Numbers are not invented."
+        blurb="Invoices, scorecards, open orders, quotes, and margin for this salesperson."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
@@ -132,6 +146,7 @@ export default function Salesman360Page() {
           noneLabel="Choose a salesman to open the 360"
           options={chooserOptions}
           value={salesman}
+          selectedName={(identity && identity.name) || salesmanLabel}
           onChange={setSalesman}
         />
       </div>
@@ -235,7 +250,7 @@ export default function Salesman360Page() {
                     <XAxis dataKey="month" tick={TICK} />
                     <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
                     <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
-                    <Bar dataKey="revenue" name="MDSE" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" name="Merchandise amount" fill="#c2185b" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -346,7 +361,7 @@ export default function Salesman360Page() {
                   { key: "invoiceNum", label: "Invoice #" },
                   { key: "invDate", label: "Date", format: "date" },
                   { key: "custNm", label: "Customer" },
-                  { key: "mdseAmt", label: "MDSE", format: "money" },
+                  { key: "mdseAmt", label: "Merchandise amount", format: "money" },
                   { key: "gp", label: "GP $", format: "money" },
                 ]}
                 rows={(invoices && invoices.recent) || []}
@@ -362,7 +377,7 @@ export default function Salesman360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No open orders attributed to this salesman (orders/quotes match slsman code, not always the display name)."
+                empty="No open orders for this salesperson. Orders match the salesperson code, which is not always the display name."
                 columns={[
                   { key: "orderNum", label: "Order #" },
                   { key: "ordDate", label: "Date", format: "date" },
@@ -383,7 +398,7 @@ export default function Salesman360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No open quotes attributed to this salesman (quotes match slsman code)."
+                empty="No open quotes for this salesperson."
                 columns={[
                   { key: "quoteNum", label: "Quote #" },
                   { key: "quoteDate", label: "Date", format: "date" },

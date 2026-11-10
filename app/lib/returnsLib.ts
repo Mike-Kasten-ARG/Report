@@ -2,10 +2,12 @@
 // Return line = nte_invoice_d."QTY.SHP" < 0.
 // Live /api/schema has ORIG.ORD.QTY, QTY.SHP, QTY.BO — there is no QTY.TO.SHIP.
 // No reason / return-code column exists on nte_invoice_h or nte_invoice_d.
+// Voided invoices are invoice numbers ending in V (for example 262433V) and are excluded.
 import { getSql } from "./db";
 import { presentReturnsOverviewForSession } from "./returnsOverviewPresent";
 import { kpisFromSqlRow } from "./returnsMeasures";
 import { trailingScoreMonths } from "./years";
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import {
   CATALOG_MAX,
   LINE_ROW_MAX,
@@ -40,6 +42,14 @@ function sortRows(rows: any[], sortRaw: string | null) {
     if (va == null) return 1;
     if (vb == null) return -1;
     if (typeof va === "number" && typeof vb === "number") return (va - vb) * sign;
+    if (key === "date") {
+      const da = isoDay(va);
+      const db = isoDay(vb);
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
+      return da.localeCompare(db) * sign;
+    }
     return String(va).localeCompare(String(vb)) * sign;
   });
   return out;
@@ -48,6 +58,7 @@ function sortRows(rows: any[], sortRaw: string | null) {
 export async function loadReturnsOverview(q) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tenantTags = resolveScopedTenantTags(q);
   const todos = [
     "TODO(backend): nte_invoice_d has no QTY.TO.SHIP; returns use QTY.SHP < 0.",
     "TODO(backend): nte_invoice_h / nte_invoice_d have no return reason or return-code column; /returns-dash/reasons is omitted.",
@@ -85,11 +96,11 @@ export async function loadReturnsOverview(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${scanStart}::date
         AND h.inv_date::date <= ${scanEnd}::date
@@ -386,8 +397,10 @@ export async function loadReturnLines(
 ) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tenantTags = resolveScopedTenantTags(q);
   const limit = options && options.allRows ? 100000 : options && options.limit ? options.limit : LINE_ROW_MAX;
   const signGross = options && options.sign === "gross";
+  const lineMode = signGross ? "gross" : "return";
   const wantBothSigns = !!(options && options.matchCardTotals);
   const includeSearch = !(options && options.matchCardTotals);
   const [countRows, rows] = await Promise.all([
@@ -403,11 +416,11 @@ export async function loadReturnLines(
           ) as gp
         FROM public.nte_invoice_h h
         INNER JOIN public.nte_invoice_d d
-          ON d."INVOICE#" = h.invoice_num
+          ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           AND h.inv_date IS NOT NULL
           AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
           AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
@@ -434,7 +447,7 @@ export async function loadReturnLines(
           )
       )
       SELECT
-        COUNT(*) FILTER (WHERE (${signGross}::boolean AND qty > 0) OR (NOT ${signGross}::boolean AND qty < 0)) as matching,
+        COUNT(*) FILTER (WHERE (${lineMode} = 'gross' AND qty > 0) OR (${lineMode} = 'return' AND qty < 0)) as matching,
         COUNT(*) FILTER (WHERE qty < 0)::numeric as return_lines,
         COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0), 0) as return_sales,
         COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0), 0) as return_gp,
@@ -457,11 +470,11 @@ export async function loadReturnLines(
         ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0)) as abs_qty,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as line_ext,
         CASE
-          WHEN ${signGross}::boolean THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)
+          WHEN ${lineMode} = 'gross' THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0)
           ELSE ABS(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0))
         END as sales,
         CASE
-          WHEN ${signGross}::boolean THEN COALESCE(
+          WHEN ${lineMode} = 'gross' THEN COALESCE(
             NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
             NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
             0
@@ -474,15 +487,15 @@ export async function loadReturnLines(
         END as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND (
-          (${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0)
-          OR (NOT ${signGross}::boolean AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0)
+          (${lineMode} = 'gross' AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0)
+          OR (${lineMode} = 'return' AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0)
         )
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
@@ -503,7 +516,7 @@ export async function loadReturnLines(
           OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
           OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.DESC"), ''), '')) LIKE LOWER('%' || ${q.q} || '%')
         )
-      ORDER BY h.inv_date DESC NULLS LAST, h.invoice_num DESC
+      ORDER BY h.inv_date::date DESC NULLS LAST, h.invoice_num DESC
       LIMIT ${limit}
     `,
   ]);
@@ -538,11 +551,11 @@ export async function loadReturnLines(
         COALESCE(NULLIF(TRIM(h.cust_num), ''), '') as cust_num
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
@@ -556,11 +569,11 @@ export async function loadReturnLines(
       SELECT DISTINCT COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as label
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
@@ -615,6 +628,7 @@ export async function loadReturnLines(
 export async function loadReturnCustomers(q) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tenantTags = resolveScopedTenantTags(q);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
@@ -626,11 +640,11 @@ export async function loadReturnCustomers(q) {
       MAX(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) < 0 THEN h.inv_date END) as last_return
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON d."INVOICE#" = h.invoice_num
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
       AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
       AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
@@ -670,6 +684,7 @@ export async function loadReturnCustomers(q) {
 export async function loadReturnProducts(q) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
+  const tenantTags = resolveScopedTenantTags(q);
   const rows = await sql`
     SELECT
       COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown') as product,
@@ -681,11 +696,11 @@ export async function loadReturnProducts(q) {
       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) > 0 THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales
     FROM public.nte_invoice_h h
     INNER JOIN public.nte_invoice_d d
-      ON d."INVOICE#" = h.invoice_num
+      ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${q.startDate}::date IS NULL OR h.inv_date::date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)
       AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
       AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})

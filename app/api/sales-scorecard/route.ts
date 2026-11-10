@@ -10,8 +10,11 @@ import {
 } from "../../lib/salesScorecard";
 import { trailingScoreWindows, trendScanBounds, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { gpPctFromSums } from "../../lib/askToolShape";
 import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
+import { demoJson } from "../../lib/demo/session";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -38,6 +41,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { salesman, branch, year, month } = parseYearMonth(request, undefined, scoped.salesmanScope);
     const ytd = ytdLytdWindow(year, month);
@@ -75,7 +79,7 @@ export async function GET(request: Request) {
     const w5ls = windows[5].lyStart;
     const w5le = windows[5].lyEnd;
 
-    const [rows, trendRows] = await Promise.all([
+    const [rows, trendRows, salesmanRows] = await Promise.all([
       sql`
         SELECT
           COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales,
@@ -88,7 +92,7 @@ export async function GET(request: Request) {
           COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
         FROM public.nte_invoice_h h
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
           AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -152,12 +156,31 @@ export async function GET(request: Request) {
             NULLIF(TRIM(h.cust_num), '') as cust
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${trendStart}::date AND ${trendEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         ) z
+      `,
+      sql`
+        SELECT
+          COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as salesman,
+          COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name,
+          COALESCE(NULLIF(TRIM(h.slsman), ''), '') as code,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales,
+          COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0)), 0) as gp,
+          COUNT(*)::numeric as invoices
+        FROM public.nte_invoice_h h
+        WHERE 1=1
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND h.inv_date IS NOT NULL
+          AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
+          AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+          AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+        GROUP BY COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown'), COALESCE(NULLIF(TRIM(h.slsman), ''), '')
+        ORDER BY sales DESC NULLS LAST
+        LIMIT 2000
       `,
     ]);
 
@@ -260,7 +283,25 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({
+    const periodRows = [];
+    const salesmanList = Array.isArray(salesmanRows) ? salesmanRows : [];
+    for (let i = 0; i < salesmanList.length; i++) {
+      const peer = salesmanList[i] || {};
+      const sales = num(peer.sales);
+      const gp = num(peer.gp);
+      periodRows.push({
+        salesman: peer.salesman,
+        name: peer.name,
+        code: peer.code,
+        rank: i + 1,
+        sales: sales,
+        gp: gp,
+        gpPct: gpPctFromSums(gp, sales),
+        invoices: num(peer.invoices),
+      });
+    }
+
+    return demoJson({
       weights: weights,
       vsLabel: ytd.vsLabel,
       compareYear: ytd.compareYear,
@@ -276,6 +317,7 @@ export async function GET(request: Request) {
       invoices: num(row.invoices),
       invoicesLy: num(row.invoices_ly),
       metrics: metrics,
+      rows: periodRows,
       mom: {
         delta: momDelta,
         priorScore: priorScore,

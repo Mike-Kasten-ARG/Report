@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
+import { internalBriefActorFromSession, requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { filtersFromBody, MIKES_REPORT_BUILDER_TAB_ID, sendTestReportMail } from "../../../../lib/reports";
 
 export const runtime = "nodejs";
@@ -21,6 +21,7 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
       userId: scoped.tenant.userId,
       ownerUsername: scoped.tenant.username,
       filters: filtersFromBody(body),
+      salesmanActor: internalBriefActorFromSession(scoped.tenant),
     });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });

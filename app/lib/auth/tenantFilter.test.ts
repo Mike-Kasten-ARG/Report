@@ -11,7 +11,10 @@ import {
   selectedTenantId,
   tenantDisplayLabel,
   tenantLabelFromSession,
+  sidebarFooterTenantLabel,
   tenantUiLabel,
+  tenantListHasId,
+  uniqueTenantsById,
   tenantsForFilterSelect,
   tenantsFromSession,
   toFilterTenant,
@@ -20,6 +23,7 @@ import {
   parseAuthTenantsPayload,
   authTenantsPayload,
 } from "./tenantFilter";
+import { applyTenantToSearchParams } from "../tenantScopeConstants";
 
 test("YB slug maps to Y&B and never Hermes or raw YB", function () {
   assert.equal(TENANT_SLUG_YB, "yb");
@@ -79,6 +83,57 @@ test("tenantLabelFromSession uses Y&B for the yb session tag", function () {
     "Y&B"
   );
   assert.equal(tenantLabelFromSession({}), "");
+  assert.equal(
+    tenantLabelFromSession({
+      tenantId: "t-bf",
+      tenantName: "BF",
+      tenantCompanyTag: "bf",
+      tenantSelection: "all",
+    }),
+    "All my tenants"
+  );
+});
+
+test("sidebarFooterTenantLabel uses the selected tenant, not All my tenants", function () {
+  const tenants = [
+    { id: "t-cpg", companyTag: "cpg", name: "CPG" },
+    { id: "t-bf", companyTag: "bf", name: "BF" },
+  ];
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "cpg",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
+    }),
+    "CPG"
+  );
+  assert.equal(
+    sidebarFooterTenantLabel({
+      selectedTenantId: "all",
+      tenants: tenants,
+      sessionLabel: "All my tenants",
+    }),
+    "All my tenants"
+  );
+});
+
+test("uniqueTenantsById drops duplicate tenant ids", function () {
+  const listed = uniqueTenantsById([
+    { id: "t-cpg", companyTag: "cpg", name: "CPG", displayLabel: "CPG" },
+    { id: "t-cpg", companyTag: "cpg", name: "cpg", displayLabel: "cpg" },
+    { id: "t-bf", companyTag: "bf", name: "BF", displayLabel: "BF" },
+  ]);
+  assert.equal(listed.length, 2);
+  assert.equal(listed[0].id, "t-cpg");
+  assert.equal(listed[1].id, "t-bf");
+  const parsed = parseTenantList([
+    { id: "t-cpg", name: "CPG", companyTag: "cpg" },
+    { id: "t-cpg", name: "cpg", companyTag: "cpg" },
+  ]);
+  assert.equal(parsed.length, 1);
+  assert.equal(tenantListHasId(parsed, "cpg"), true);
+  assert.equal(tenantListHasId(parsed, "t-cpg"), true);
+  assert.equal(tenantListHasId(parsed, "bf"), false);
 });
 
 test("parseTenantList and tenantsFromSession accept Coder 3 session/API shapes", function () {
@@ -116,9 +171,33 @@ test("sessionTenantOpts keeps a 3-tenant membership payload without extras", fun
 test("querySuffix stamps _tenant so dashboard fetches refetch on tenant switch", function () {
   const params = new URLSearchParams("year=2024&month=3");
   assert.equal(querySuffix(params, ""), "?year=2024&month=3");
-  assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&_tenant=t-yb");
+  assert.equal(querySuffix(params, "t-yb"), "?year=2024&month=3&tenant=t-yb&_tenant=t-yb");
   const withOld = new URLSearchParams("year=2024&_tenant=old");
-  assert.equal(querySuffix(withOld, "t-new"), "?year=2024&_tenant=t-new");
+  assert.equal(querySuffix(withOld, "t-new"), "?year=2024&tenant=t-new&_tenant=t-new");
+});
+
+test("Master tenant switch updates tenant and strips leftover sibling keys", function () {
+  const leftover = new URLSearchParams(
+    "year=2026&month=9&tenant=old-id&tenantId=old-id&companyTag=aa&_tenant=old-id"
+  );
+  applyTenantToSearchParams(leftover, "new-id");
+  assert.equal(leftover.get("tenant"), "new-id");
+  assert.equal(leftover.get("tenantId"), null);
+  assert.equal(leftover.get("companyTag"), null);
+  assert.equal(leftover.get("_tenant"), null);
+  assert.equal(leftover.get("year"), "2026");
+  assert.equal(leftover.get("month"), "9");
+  applyTenantToSearchParams(leftover, "all");
+  assert.equal(leftover.get("tenant"), null);
+  assert.equal(leftover.toString(), "year=2026&month=9");
+  const fromSiblings = new URLSearchParams("tenantId=alpha&companyTag=aa&_tenant=alpha");
+  applyTenantToSearchParams(fromSiblings, "beta");
+  assert.equal(fromSiblings.toString(), "tenant=beta");
+  const fetches = querySuffix(
+    new URLSearchParams("year=2026&tenantId=alpha&companyTag=aa"),
+    "beta"
+  );
+  assert.equal(fetches, "?year=2026&tenant=beta&_tenant=beta");
 });
 
 test("GET /api/auth/tenants 3-tenant membership payload is membership-only with Y&B", function () {

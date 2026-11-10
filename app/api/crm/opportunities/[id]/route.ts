@@ -3,6 +3,10 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/acco
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../../lib/auth/crmRoles";
 import { crmAuditClosedStageEvent, writeCrmAuditEvent } from "../../../../lib/crm/audit";
+import {
+  assertOpportunityContactOnAccount,
+  nextOpportunityContactCheck,
+} from "../../../../lib/crm/opportunityContactGuard";
 import { getCrmOpportunity, updateCrmOpportunity } from "../../../../lib/crm/opportunities";
 import {
   isWriteParseError,
@@ -17,9 +21,9 @@ import { demoJson } from "../../../../lib/demo/session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(_request: Request, context: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const opportunityId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!opportunityId) {
@@ -27,6 +31,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     }
     const data = await getCrmOpportunity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       opportunityId: opportunityId,
       scope: gated.scope,
     });
@@ -48,7 +53,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const opportunityId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!opportunityId) {
@@ -70,6 +75,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     const existing = await getCrmOpportunity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       opportunityId: opportunityId,
       scope: gated.scope,
     });
@@ -101,11 +107,29 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       }
       const account = await getCrmAccount({
         tenantId: gated.tenantId,
+        companyTag: gated.companyTag,
         nteCustomerId: nextCustomerId,
         scope: gated.scope,
       });
       if (!account) {
         return NextResponse.json({ error: "Account not in your book" }, { status: 404 });
+      }
+    }
+    const contactCheck = nextOpportunityContactCheck({
+      fields: fields,
+      parsedContactId: parsed.contactId,
+      parsedAccountId: parsed.nteCustomerId,
+      existingContactId: existing.opportunity ? existing.opportunity.contactId : "",
+      existingAccountId: existing.opportunity ? existing.opportunity.nteCustomerId : "",
+    });
+    if (contactCheck) {
+      const contactErr = await assertOpportunityContactOnAccount({
+        tenantId: gated.tenantId,
+        contactId: contactCheck.contactId,
+        nteCustomerId: contactCheck.nteCustomerId,
+      });
+      if (contactErr) {
+        return NextResponse.json({ error: contactErr.error }, { status: contactErr.status });
       }
     }
     const previousStage = existing.opportunity ? existing.opportunity.stage : "";

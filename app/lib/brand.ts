@@ -33,6 +33,7 @@ export const PRODUCT_MARK_PLATE = "#e8f4ff";
 
 export const BRAND_SLOTS = {
   full: "/brand/full.svg",
+  fullLight: "/brand/full-light.svg",
   sidebar: "/brand/sidebar.svg",
   favicon: "/brand/favicon.svg",
   mono: "/brand/mono.svg",

@@ -81,32 +81,21 @@ export function packageBudgetPeriodLabel(year: number, month: number | null) {
 }
 
 export function packageBudgetMissingMessage(year: number, month?: number | null) {
-  const period = packageBudgetPeriodLabel(year, month == null ? null : month);
-  return (
-    "No stored budget for " +
-    period +
-    ". Budget comparisons were not invented. Create or import a GL budget for this fiscal year, then download the package again."
-  );
+  void year;
+  void month;
+  return "insufficient data";
 }
 
 export function packageBudgetEmptyLinesMessage(name: string, year: number) {
-  return (
-    "Budget \"" +
-    name +
-    "\" is stored for FY " +
-    year +
-    " but has no lines. Budget comparisons were not invented."
-  );
+  void name;
+  void year;
+  return "insufficient data";
 }
 
 export function packageBudgetNotFoundMessage(budgetId: string, year: number) {
-  return (
-    "Budget " +
-    budgetId +
-    " was not found for FY " +
-    year +
-    ". Budget comparisons were not invented."
-  );
+  void budgetId;
+  void year;
+  return "insufficient data";
 }
 
 export function emptyPackageBudgetComparison(
@@ -327,8 +316,8 @@ export function packageBudgetCoverValue(cmp: PackageBudgetComparison) {
 }
 
 export async function loadStatementPackageBudget(opts: {
-  tenantId?: string | null;
-  companyTag: string | null;
+  tenantId?: string | string[] | null;
+  load: import("./glScope").GlLoadScope;
   year: number;
   month: number | null;
   budgetId?: string | null;
@@ -336,14 +325,15 @@ export async function loadStatementPackageBudget(opts: {
 }): Promise<PackageBudgetComparison> {
   const year = opts.year || 0;
   const month = opts.month && opts.month >= 1 && opts.month <= 12 ? opts.month : null;
-  if (!opts.tenantId) {
+  const tenantIds = Array.isArray(opts.tenantId) ? opts.tenantId : opts.tenantId ? [opts.tenantId] : opts.load.tenantIds;
+  if (!tenantIds || !tenantIds.length) {
     return emptyPackageBudgetComparison(year, month, packageBudgetMissingMessage(year, month));
   }
   if (!year) {
     return emptyPackageBudgetComparison(0, month, packageBudgetMissingMessage(0, month));
   }
   try {
-    const budgets = await listGlBudgets(opts.tenantId);
+    const budgets = await listGlBudgets(tenantIds);
     const picked = pickPackageBudget(budgets, year, opts.budgetId || (opts.refs && opts.refs.budgetId), opts.refs);
     if (!picked.selected) {
       return buildPackageBudgetComparison({
@@ -355,9 +345,10 @@ export async function loadStatementPackageBudget(opts: {
         reason: picked.reason,
       });
     }
-    const header = (await getGlBudget(opts.tenantId, picked.selected.id)) || picked.selected;
-    const lines = await listGlBudgetLines(opts.tenantId, header.id);
-    const withActuals = await attachActuals(opts.companyTag, header, lines);
+    const header =
+      (await getGlBudget(picked.selected.tenantId || tenantIds[0], picked.selected.id)) || picked.selected;
+    const lines = await listGlBudgetLines(header.tenantId || tenantIds[0], header.id);
+    const withActuals = await attachActuals(opts.load, header, lines);
     return buildPackageBudgetComparison({
       year: year,
       month: month,
@@ -367,6 +358,6 @@ export async function loadStatementPackageBudget(opts: {
     });
   } catch (err: any) {
     const msg = err && err.message ? String(err.message) : "Failed to load stored budgets.";
-    return emptyPackageBudgetComparison(year, month, msg);
+    return emptyPackageBudgetComparison(year, month, packageBudgetMissingMessage(year, month) || msg);
   }
 }

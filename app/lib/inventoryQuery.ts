@@ -1,4 +1,5 @@
 import { mergeCsvLists, parseCsvList } from "./dimensionFilters";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 
 export const COVER_WEEKS = 4;
 export const DEMAND_WEEKS = 12;
@@ -17,6 +18,24 @@ function emptyToNull(value: string | null) {
   return text && text !== "all" ? text : null;
 }
 
+function bareSku(raw: string | null | undefined) {
+  const parts = splitTenantQualifiedFilter(raw);
+  return parts.value || "";
+}
+
+/** `prod` is the Product 360 drillthrough key. The inventory pages also read `product`. */
+export function mergeProductParams(products: string[], prod: string | null | undefined) {
+  const next: string[] = [];
+  const listed = Array.isArray(products) ? products : [];
+  for (let i = 0; i < listed.length; i++) {
+    const sku = bareSku(listed[i]);
+    if (sku && next.indexOf(sku) < 0) next.push(sku);
+  }
+  const fromProd = bareSku(prod);
+  if (fromProd && next.indexOf(fromProd) < 0) next.push(fromProd);
+  return next;
+}
+
 export { parseCsvList } from "./dimensionFilters";
 
 export type InventoryQuery = {
@@ -29,13 +48,13 @@ export type InventoryQuery = {
   demand: string | null;
   valueAnalysis: string | null;
   companyTag?: string | null;
+  tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 export function parseInventoryQuery(request: Request): InventoryQuery {
   const { searchParams } = new URL(request.url);
-  const products = parseCsvList(searchParams, "product");
-  const product = emptyToNull(searchParams.get("prod"));
-  if (product && products.indexOf(product) < 0) products.push(product);
+  const products = mergeProductParams(parseCsvList(searchParams, "product"), searchParams.get("prod"));
   return {
     products: products,
     ranks: parseCsvList(searchParams, "rank"),
@@ -92,4 +111,34 @@ export function groupTopN(rows: { label: string; value: number }[], n: number) {
   for (let i = n; i < sorted.length; i++) other += sorted[i].value;
   if (other > 0) top.push({ label: "Other", value: other });
   return top;
+}
+
+/** Sum duplicate labels, then keep only slices with a positive value. */
+export function aggregateLabeledValues(rows: { label: string; value: number }[]) {
+  const map: Record<string, number> = {};
+  const labels: string[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const label = rows[i].label || "Unknown";
+    const value = Number(rows[i].value) || 0;
+    if (!map[label]) {
+      map[label] = 0;
+      labels.push(label);
+    }
+    map[label] += value;
+  }
+  const slices: { label: string; value: number }[] = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (map[labels[i]] > 0) slices.push({ label: labels[i], value: map[labels[i]] });
+  }
+  return slices;
+}
+
+/** Labels that own their own donut slice. "Other" is the remainder, not a vendor. */
+export function namedDonutLabels(rows: { label: string; value: number }[], n?: number) {
+  const grouped = groupTopN(aggregateLabeledValues(rows), n != null ? n : DONUT_SLICE_MAX);
+  const named: string[] = [];
+  for (let i = 0; i < grouped.length; i++) {
+    if (grouped[i].label !== "Other") named.push(grouped[i].label);
+  }
+  return named;
 }

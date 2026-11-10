@@ -12,7 +12,7 @@ export const FILTERS_AND_TENANTS_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "The Filters panel in the left sidebar is the same window for Invoice, Morning Brief, scorecards, 360s, and Ask Mike. A compact chip summary of year, branch, salesperson, and tenant/company stays readable even when the panel is collapsed. Header reads Filters or Filters (N active). Clear filters resets the URL filters. Jump to… searches sidebar groups, sections, and subtabs. Home at the top of the rail returns to the command center. The rail is grouped as Overview, Sales, Finance, Inventory & Operations, Build, Settings, and Administration — BI / CRM / Collections stay in the logo product switcher.",
+          text: "The Filters panel in the left sidebar is the same window for Invoice, Morning Brief, scorecards, 360s, and Ask Mike. A compact chip summary of year, branch, salesperson, and tenant/company stays readable even when the panel is collapsed. Header reads Filters or Filters (N active). Clear filters resets the URL filters. Jump to… searches sidebar groups, sections, and subtabs. Home at the top of the rail returns to the command center. The rail is grouped as Briefings, Overview, Mike's 360, Sales, What If, Finance, Inventory & Operations, Build, Settings, and Administration — BI / CRM / Collections stay in the logo product switcher.",
         },
         {
           type: "ul",

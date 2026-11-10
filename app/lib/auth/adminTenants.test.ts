@@ -88,6 +88,8 @@ test("Admin tenant CRUD uses Coder 1 gate and does not own the shell", function 
   assert.match(detail, /adminTenantApiPath/);
   assert.match(detail, /Save name/);
   assert.match(detail, /Deactivate/);
+  assert.match(detail, /Delete tenant/);
+  assert.match(detail, /confirmId/);
   assert.doesNotMatch(detail, /AskMikeAdminChrome|requireAskMikeAdminPage/);
   assert.doesNotMatch(detail, /\/api\/crm|\/api\/collections/);
 
@@ -101,6 +103,9 @@ test("Admin tenant CRUD uses Coder 1 gate and does not own the shell", function 
   assert.match(detailApi, /requireAskMikeAdminApi/);
   assert.match(detailApi, /updateManagedTenant/);
   assert.match(detailApi, /setManagedTenantActive/);
+  assert.match(detailApi, /export async function DELETE/);
+  assert.match(detailApi, /deleteManagedTenant/);
+  assert.match(detailApi, /parseTenantDeleteConfirm/);
   assert.doesNotMatch(detailApi, /requireMasterSession|requireAdminMasterApi|adminGate/);
 
   const layout = read("app/admin/layout.tsx");

@@ -23,8 +23,10 @@ import type {
   SavedDashboard,
 } from "../../lib/dashboards/types";
 import { DASHBOARD_BUILDER_HOME_SCREEN_PATH } from "../../lib/dashboardBuilder/contract";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { BuilderEmpty, BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
 import Icon from "../icons/Icon";
+import PickOneTenantNotice from "../PickOneTenantNotice";
 import DashboardWidgetCard from "./DashboardWidgetCard";
 
 const WIDGET_LABEL: Record<string, string> = {
@@ -34,6 +36,15 @@ const WIDGET_LABEL: Record<string, string> = {
   text: "Note",
   ask: "Ask Mike",
 };
+
+function anyWidgetPickOne(resolved: DashboardResolvedMap) {
+  const ids = Object.keys(resolved);
+  for (let i = 0; i < ids.length; i++) {
+    const item = resolved[ids[i]];
+    if (item && !item.ok && isPickOneTenantError(item.error)) return true;
+  }
+  return false;
+}
 
 function filterQuery(search: URLSearchParams) {
   const params = new URLSearchParams();
@@ -494,6 +505,11 @@ export default function DashboardStudio({ id }: { id: string }) {
       </div>
 
       {error ? <BuilderError message={error} /> : null}
+      {!isPickOneTenantError(error) && anyWidgetPickOne(resolved) ? (
+        <div className="mb-6">
+          <PickOneTenantNotice />
+        </div>
+      ) : null}
       <p className="text-[11px] text-m-text-muted mb-4">
         {resolving ? "Refreshing live numbers…" : status || "Layout is saved · numbers refresh when you open this dashboard"}
         {" · "}Year / month / salesman / branch in the sidebar apply to every card

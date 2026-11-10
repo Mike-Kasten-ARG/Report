@@ -1,9 +1,12 @@
 // @ts-nocheck
 import { getSql } from "./db";
+import { querySalesmanScope, type TenantScope } from "./tenant-scope";
+import { nteScopeFrag, nteTenantFrag, requireTenantScope, scopedSql } from "./scope-sql";
 import { parseYearMonthForApi } from "./demo/resolveIdentityFilter";
 import { dashHref } from "./dashHref";
 import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
 import { markPartialBriefSections } from "./briefReadiness";
+import { applyCombinedUnconverted, combinedArUnavailable, ledgerAmount, ledgerWorkingCapital } from "./executiveOverviewMode";
 import { briefArFromPosition, loadOpenArPosition, sidebarArFilters } from "./openArOverdue";
 import { briefSalesScanStart, executiveWindows } from "./years";
 
@@ -34,6 +37,7 @@ export function briefDashHrefs(filters: {
   branch: string | null;
   productLine: string | null;
   priceGroup: string | null;
+  tenant?: string | null;
 }) {
   return {
     salesScorecard: dashHref("/executive-scorecards/sales", filters),
@@ -55,11 +59,13 @@ export function briefDashHrefs(filters: {
 export type LoadExecutiveOverviewCoreOpts = {
   request: Request;
   companyTag: string | null;
+  scope: TenantScope;
   salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
 };
 
 export type BriefSalesFilterOpts = {
   companyTag: string | null;
+  scope: TenantScope;
   salesman: string | null;
   branch: string | null;
   productLine: string | null;
@@ -72,8 +78,9 @@ export type BriefSalesFilterOpts = {
  * Date predicate matches #156 (`h.inv_date::date`); Coder 4 owns that hotfix on loadCoreLedger.
  */
 export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
-  const sql = getSql();
+  const sql = scopedSql(getSql() as any);
   const companyTag = opts.companyTag;
+  const tenantScope = requireTenantScope(opts.scope);
   const salesman = opts.salesman;
   const branch = opts.branch;
   const productLine = opts.productLine;
@@ -87,7 +94,7 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
       COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lytdStart}::date AND h.inv_date::date < (${w.lytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as lytd_gp
     FROM public.nte_invoice_h h
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND ${nteScopeFrag("h", tenantScope)}
       AND h.inv_date IS NOT NULL
       AND h.inv_date::date >= ${w.lytdStart}::date
       AND h.inv_date::date < (${priorScanEnd}::date + INTERVAL '1 day')
@@ -96,8 +103,9 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
       AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
         SELECT 1 FROM public.nte_invoice_d ddim
         WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+          AND ${nteTenantFrag("ddim", tenantScope)}
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
       ))
@@ -110,6 +118,59 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 }
 
 /**
+ * Same five YTD/LYTD inputs the Sales Scorecard grades: header sales, GP,
+ * invoice count, and distinct customers. Morning Brief must not drop the
+ * last two and rescale the other weights.
+ */
+export async function loadBriefSalesScoreTotals(opts: BriefSalesFilterOpts) {
+  const sql = scopedSql(getSql() as any);
+  const tenantScope = requireTenantScope(opts.scope);
+  const salesman = opts.salesman;
+  const branch = opts.branch;
+  const productLine = opts.productLine;
+  const priceGroup = opts.priceGroup;
+  const w = opts.w;
+  const rows = await sql`
+    SELECT
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as sales_ly,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric, 0) ELSE 0 END), 0) as gp_ly,
+      COUNT(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN 1 END)::numeric as invoices,
+      COUNT(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN 1 END)::numeric as invoices_ly,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers,
+      COUNT(DISTINCT CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN NULLIF(TRIM(h.cust_num), '') END)::numeric as customers_ly
+    FROM public.nte_invoice_h h
+    WHERE 1=1
+      AND ${nteScopeFrag("h", tenantScope)}
+      AND h.inv_date IS NOT NULL
+      AND h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.ytdEnd}::date
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+      AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
+        SELECT 1 FROM public.nte_invoice_d ddim
+        WHERE ddim."INVOICE#" = h.invoice_num
+        AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
+        AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
+          AND ${nteTenantFrag("ddim", tenantScope)}
+          AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+          AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
+      ))
+  `;
+  const row = rows[0] || {};
+  return {
+    sales: num(row.sales),
+    salesLy: num(row.sales_ly),
+    gp: num(row.gp),
+    gpLy: num(row.gp_ly),
+    invoices: num(row.invoices),
+    invoicesLy: num(row.invoices_ly),
+    customers: num(row.customers),
+    customersLy: num(row.customers_ly),
+  };
+}
+
+/**
  * First-paint Morning Brief payload: this-year sales windows + AR/AP/inventory totals.
  * Open AR overdue uses loadOpenArPosition (same due-date rule as AR Open).
  * No COUNT DISTINCT, no invoice_h⋈AR unless salesman is set,
@@ -118,11 +179,14 @@ export async function loadBriefPriorSalesWindows(opts: BriefSalesFilterOpts) {
 export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreOpts) {
   const request = opts.request;
   const companyTag = opts.companyTag;
+  const tenantScope = requireTenantScope(opts.scope);
+  const salesmanScope = querySalesmanScope(tenantScope);
   const { salesman, branch, year, month, productLine, priceGroup } = await parseYearMonthForApi(
     request,
     undefined,
-    opts.salesmanScope,
-    companyTag
+    salesmanScope,
+    companyTag,
+    tenantScope
   );
   const w = executiveWindows(year, month);
   const filters = {
@@ -132,9 +196,10 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     branch: branch,
     productLine: productLine,
     priceGroup: priceGroup,
+    tenant: tenantScope.mode === "single" ? companyTag : null,
   };
   const hrefs = briefDashHrefs(filters);
-  const sql = getSql();
+  const sql = scopedSql(getSql() as any);
   const salesScanStart = briefSalesScanStart(w);
 
   const [salesRows, arPosition, apRows, invRows] = await Promise.all([
@@ -148,7 +213,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.inv_net_gp_dollar), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd_gp
       FROM public.nte_invoice_h h
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND ${nteScopeFrag("h", tenantScope)}
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${salesScanStart}::date
         AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day')
@@ -157,21 +222,26 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
           SELECT 1 FROM public.nte_invoice_d ddim
           WHERE ddim."INVOICE#" = h.invoice_num
+          AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
           AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-            AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+            AND ${nteTenantFrag("ddim", tenantScope)}
             AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
             AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
         ))
     `,
-    loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
+    tenantScope.mode === "combined"
+      ? Promise.resolve(null)
+      : loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
     sql`
       SELECT
         COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap
       FROM public.nte_accounting_open_ap ap
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
-    `,
+    `.catch(function () {
+      return null;
+    }),
     sql`
       SELECT COALESCE(SUM(
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."01_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
@@ -188,10 +258,12 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
           v.*
         FROM public.nte_inventory_value v
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+          AND ${nteTenantFrag("v", tenantScope)}
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
-    `,
+    `.catch(function () {
+      return null;
+    }),
   ]);
 
   const sales = salesRows[0] || {};
@@ -202,13 +274,14 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const ytd = num(sales.ytd);
   const ytdGp = num(sales.ytd_gp);
   const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
-  const arFields = briefArFromPosition(arPosition);
+  const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   const ar = arFields.ar;
-  const ap = num(apRows[0] && apRows[0].ap);
-  const inventoryValue = num(invRows[0] && invRows[0].inv_value);
+  const ap = apRows && apRows[0] ? ledgerAmount(apRows[0].ap) : null;
+  const inventoryValue = invRows && invRows[0] ? ledgerAmount(invRows[0].inv_value) : null;
   const syncGapYesterday = isSyncGapZero(yesterday, ytd);
   const syncGapMonth = isSyncGapZero(mtd, ytd);
-  const workingCapital = ar != null ? ar + inventoryValue - ap : null;
+  const workingCapital = ledgerWorkingCapital(ar, inventoryValue, ap);
+  const financialsIncomplete = ar == null || ap == null || inventoryValue == null;
 
   const snap = {
     asOf: w.asOf,
@@ -227,6 +300,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     ap: ap,
     inventoryValue: inventoryValue,
     workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     fillRate: null,
     backorderRate: null,
     shortValue: null,
@@ -261,6 +335,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     apOverdue: null,
     inventoryValue: inventoryValue,
     workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,
@@ -300,6 +375,6 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     mikeSource: "skipped",
     partial: "core",
   };
-  return markPartialBriefSections(payload, "core", arFields.arOverdueReady);
+  return applyCombinedUnconverted(markPartialBriefSections(payload, "core", arFields.arOverdueReady), tenantScope);
 }
 

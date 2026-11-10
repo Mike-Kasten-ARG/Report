@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../auth/sessionTenant";
+import { requireApiTenantScope, withProductExclusions } from "../tenant-scope";
 import { demoJson } from "../demo/session";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "./aging";
 import { toHomepageAgingBuckets } from "./agingHomepage";
@@ -14,30 +14,32 @@ function agingFilters(searchParams: URLSearchParams) {
 
 /** Coder 4 card alias: GET /api/collections/aging/buckets — same loader as GET /api/collections/aging. */
 export async function respondAgingBuckets(request: Request) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
   const { searchParams } = new URL(request.url);
   const summary = await loadCollectionsAgingSummary({
-    companyTag: String(scoped.companyTag || ""),
+    companyTag: scoped.scope.primary.tag,
+    tenantTags: scoped.scope.tenantTags,
+    scope: scoped.scope,
     filters: agingFilters(searchParams),
   });
   if (summary.error) {
     return NextResponse.json({ error: summary.error }, { status: 500 });
   }
   const cards = toHomepageAgingBuckets(summary);
-  return demoJson({
+  return demoJson(withProductExclusions({
     buckets: cards.buckets,
     totals: cards.totals,
     asOf: summary.asOf,
     truncated: summary.truncated,
     note: summary.note,
     bucketParam: "bucket",
-  });
+  }, scoped.productExclusions));
 }
 
 /** Customer drill alias of GET /api/collections/aging/:bucket */
 export async function respondAgingCustomers(request: Request, bucketFromPath?: string) {
-  const scoped = await requireApiTenant(request);
+  const scoped = await requireApiTenantScope(request);
   if (!scoped.ok) return scoped.response;
   const { searchParams } = new URL(request.url);
   const bucket = parseAgingBucketParam(bucketFromPath || searchParams.get("bucket"));
@@ -53,10 +55,12 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
     );
   }
   const data = await loadCollectionsAgingBucket({
-    companyTag: String(scoped.companyTag || ""),
+    companyTag: scoped.scope.primary.tag,
+    tenantTags: scoped.scope.tenantTags,
+    scope: scoped.scope,
     bucket: bucket,
     lite: agingLiteFromSearch(searchParams) && (searchParams.has("lite") || searchParams.has("core")),
     filters: agingFilters(searchParams),
   });
-  return demoJson(data);
+  return demoJson(withProductExclusions(data, scoped.productExclusions));
 }

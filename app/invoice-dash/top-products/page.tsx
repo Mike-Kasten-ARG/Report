@@ -7,8 +7,11 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import { FilterMultiSelect } from "../../components/OpenOrderControls";
 import { setCsvParam } from "../../lib/dimensionFilters";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 const PRODUCT_RANK = [
   { id: "sales", label: "Sales" },
@@ -128,17 +131,24 @@ function RankedBars({
   onSelect: (row: any) => void;
   loading?: boolean;
 }) {
+  const fallback = "#c2185b";
   return (
-    <CategoryBarChart
-      rows={rows}
-      bars={[{ dataKey: "rankValue", name: rankLabel, fill: "#c2185b" }]}
-      tickFormatter={function (v) {
-        return formatMetric(by, v);
-      }}
-      tooltip={tooltip}
-      onSelect={onSelect}
-      loading={loading}
-    />
+    <>
+      <CategoryBarChart
+        rows={rows}
+        bars={[{ dataKey: "rankValue", name: rankLabel, fill: fallback }]}
+        tickFormatter={function (v) {
+          return formatMetric(by, v);
+        }}
+        tooltip={tooltip}
+        onSelect={onSelect}
+        fillForRow={function (row) {
+          return combinedChartFill(row, fallback);
+        }}
+        loading={loading}
+      />
+      <TenantChartLegend rows={rows} />
+    </>
   );
 }
 
@@ -147,7 +157,7 @@ function ProductTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.product}</p>
+      <p className="text-white mb-1">{combinedProductChartLabel(row)}</p>
       {row.description ? <p className="text-m-text-muted mb-1">{row.description}</p> : null}
       <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-m-text-muted">Units: {Number(row.units || 0).toLocaleString("en-US")}</p>
@@ -164,7 +174,7 @@ function CustomerTooltip({ active, payload }: any) {
   const growthClass = Number(row.growth) >= 0 ? "text-green-400" : "text-red-400";
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.name}</p>
+      <p className="text-white mb-1">{combinedCustomerChartLabel(row)}</p>
       <p className="text-m-text-muted mb-1">
         {row.category} · {row.state} · {Number(row.invoices || 0).toLocaleString("en-US")} invoices
       </p>
@@ -277,12 +287,12 @@ export default function TopProducts() {
   const custRankLabel = (CUSTOMER_RANK.filter((opt) => opt.id === custBy)[0] || CUSTOMER_RANK[1]).label;
   const chartRows = products.slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.product,
+    label: combinedProductChartLabel(row),
     rankValue: rankValue(row, by),
   }));
   const customerRows = customers.slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.name,
+    label: combinedCustomerChartLabel(row),
     rankValue: rankValue(row, custBy),
   }));
 
@@ -299,10 +309,7 @@ export default function TopProducts() {
       <RankToggles options={PRODUCT_RANK} value={by} onChange={(id) => setParam("by", id)} />
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       ) : loading && !data ? (
         <DashPageSkeleton kpis={0} charts={1} tables={1} />
       ) : (
@@ -315,7 +322,7 @@ export default function TopProducts() {
             by={by}
             rankLabel={rankLabel}
             tooltip={<ProductTooltip />}
-            onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+            onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
             loading={loading}
           />
         </ChartContainer>
@@ -331,10 +338,7 @@ export default function TopProducts() {
       <RankToggles options={CUSTOMER_RANK} value={custBy} onChange={(id) => setParam("custBy", id)} />
 
       {custError ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{custError}</p>
-        </div>
+        <UiError error={custError} />
       ) : custLoading && !custData ? (
         <DashPageSkeleton kpis={0} charts={1} tables={0} />
       ) : (
@@ -352,7 +356,7 @@ export default function TopProducts() {
               if (!row.cust) return;
               const query: any = { metric: "invoices", cust: row.cust };
               if (custState !== "all") query.state = custState;
-              go(query);
+              go(withRowTenant(query, row));
             }}
             loading={custLoading}
           />

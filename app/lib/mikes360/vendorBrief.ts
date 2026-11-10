@@ -153,7 +153,7 @@ export function buildVendor360Risks(snap: Vendor360Snap): Vendor360Risk[] {
         countLabel(snap.lateCount) +
         " late POs" +
         (snap.lateValue > 0 ? " · " + compact(snap.lateValue) + " open" : ""),
-      why: "Still-open POs past request or promise date are the inbound miss on this supplier.",
+      why: "Still-open dollars past a promise date, or aged 14+ days when that date is blank. $0 open is not stock still due.",
       href: hrefs.lateInbound,
     });
   } else if (snap.overdueOpens != null && snap.overdueOpens > 0) {

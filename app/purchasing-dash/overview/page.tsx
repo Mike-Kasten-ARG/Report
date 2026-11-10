@@ -152,7 +152,7 @@ export default function PurchasingOverviewPage() {
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8 items-stretch min-w-0">
         <KPICard
           title="Open POs"
           value={kpiCount(kpis.openPoCount)}
@@ -184,7 +184,8 @@ export default function PurchasingOverviewPage() {
         <KPICard
           title="% lines complete"
           value={pctLabel(kpis.pctLinesComplete)}
-          subtitle="From PO lines"
+          status={pctLabel(kpis.pctLinesComplete) === UNAVAILABLE_LABEL}
+          subtitle="Share of PO lines that are complete"
           drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard

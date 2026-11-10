@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import React, { type ReactNode } from "react";
 import { COPY } from "../../lib/copy/format";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import Icon from "../icons/Icon";
+import PickOneTenantNotice from "../PickOneTenantNotice";
 import CardShell from "./CardShell";
 
 export type CardErrorProps = {
@@ -17,6 +19,9 @@ export default function CardError({
   error,
   className,
 }: CardErrorProps) {
+  if (isPickOneTenantError(error)) {
+    return <PickOneTenantNotice />;
+  }
   return (
     <CardShell tone="alert" kicker={kicker} title={title} className={className}>
       <div className="flex items-start gap-3">

@@ -420,6 +420,78 @@ test("core and slices warehouse totals match when nte_inventory_value has whole-
   assert.equal(core.find((row) => row.label === "1")?.value, 3913006.96 + 100);
 });
 
+test("combined inventory All warehouse totals equal the sum of per-tenant totals", function () {
+  const shared = {
+    "01_stock_value": 2000000,
+    "02_stock_value": 0,
+    "01_oh": 10,
+    "02_oh": 0,
+  };
+  const bfOnly = {
+    tenant_id: "bf",
+    prod_num: "SKU-BF",
+    loaded_at: "2026-10-18T06:00:00.000Z",
+    "01_stock_value": 890000,
+    "02_stock_value": 0,
+    "01_oh": 4,
+    "02_oh": 0,
+  };
+  const bfShare = Object.assign({ tenant_id: "bf", prod_num: "SKU-SHARE", loaded_at: "2026-10-18T06:00:00.000Z" }, shared);
+  const cpgShare = {
+    tenant_id: "cpg",
+    prod_num: "SKU-SHARE",
+    loaded_at: "2026-10-17T06:00:00.000Z",
+    "01_stock_value": 240000,
+    "02_stock_value": 0,
+    "01_oh": 3,
+    "02_oh": 0,
+  };
+  const bf = slicesWarehouseTotalsFromValueRows([bfShare, bfOnly]);
+  const cpg = slicesWarehouseTotalsFromValueRows([cpgShare]);
+  const all = slicesWarehouseTotalsFromValueRows([bfShare, bfOnly, cpgShare]);
+  const sumOf = function (rows: { value: number }[]) {
+    return rows.reduce(function (sum, row) {
+      return sum + row.value;
+    }, 0);
+  };
+  assert.equal(sumOf(bf), 2890000);
+  assert.equal(sumOf(cpg), 240000);
+  assert.equal(sumOf(all), sumOf(bf) + sumOf(cpg));
+  assert.equal(sumOf(all), 3130000);
+  const lastWriteWithoutTenant = 890000 + 240000;
+  assert.notEqual(sumOf(all), lastWriteWithoutTenant);
+});
+
+test("combined buildOverview All equals the sum of per-tenant totals", function () {
+  const bfBundle: InventoryBundle = {
+    asOf: "2026-10-18",
+    cells: [
+      cell({ prod: "SKU-SHARE", warehouse: "1", value: 2000000, oh: 10 }),
+      cell({ prod: "SKU-BF", warehouse: "1", value: 890000, oh: 4 }),
+    ],
+    products: [product("SKU-SHARE"), product("SKU-BF")],
+    weekly: [],
+  };
+  const cpgBundle: InventoryBundle = {
+    asOf: "2026-10-17",
+    cells: [cell({ prod: "SKU-SHARE", warehouse: "1", value: 240000, oh: 3 })],
+    products: [product("SKU-SHARE")],
+    weekly: [],
+  };
+  const allBundle: InventoryBundle = {
+    asOf: "2026-10-18",
+    cells: bfBundle.cells.concat(cpgBundle.cells),
+    products: [product("SKU-SHARE"), product("SKU-BF")],
+    weekly: [],
+  };
+  const bf = buildOverview(bfBundle, EMPTY_Q, { now: NOW });
+  const cpg = buildOverview(cpgBundle, EMPTY_Q, { now: NOW });
+  const all = buildOverview(allBundle, EMPTY_Q, { now: NOW });
+  assert.equal(all.kpis.totalValue, bf.kpis.totalValue + cpg.kpis.totalValue);
+  assert.equal(all.kpis.totalOnHand, bf.kpis.totalOnHand + cpg.kpis.totalOnHand);
+  assert.equal(all.kpis.totalValue, 3130000);
+});
+
 test("gmroiExportRows keeps turns and GMROI numeric or null, not an em dash", function () {
   const bundle: InventoryBundle = {
     asOf: "2026-10-18",

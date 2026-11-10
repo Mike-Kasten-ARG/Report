@@ -15,6 +15,7 @@ import { mapLegacyToUserType, SALESMAN_NONE_SENTINEL } from "./userTypes";
 import { runWithSalesmanScope } from "./salesmanScopeAls";
 import { resetRequestSalesmanScopeForTests } from "./salesmanRequestScope";
 import { requireApiTenant, setSessionAuthForTests } from "./sessionTenant";
+import { setTenantScopeReadersForTests } from "../tenant-scope";
 
 /**
  * JWT → scope mapping copied from getSessionTenant / requireApiTenant.
@@ -249,9 +250,10 @@ test("Master (isMaster) stays unrestricted full book even if JWT says salesman",
   });
 });
 
-test("internal brief / Master session shape is unrestricted (requireApiTenant briefing path)", function () {
+test("internal brief company-level actor is unrestricted; session still binds salesmanScope", function () {
   const src = readFileSync(join(process.cwd(), "app/lib/auth/sessionTenant.ts"), "utf8");
-  assert.match(src, /bindAndScope\(\{ isMaster: true \}/);
+  assert.match(src, /COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR/);
+  assert.match(src, /kind === ["']company["']/);
   assert.match(src, /salesmanScope: tenant\.salesmanScope/);
   assert.equal(src.indexOf("enterSalesmanScope"), -1);
   const brief = salesmanScopeFromSession({ isMaster: true });
@@ -419,6 +421,20 @@ test("__none__ stays empty through re-parse, 360 selection, and filter value", f
  */
 test("awaited requireApiTenant: query helpers intersect without ALS enterWith", async function () {
   resetRequestSalesmanScopeForTests();
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [{ id: "t1", tag: "yb", name: "YB" }];
+    },
+    salesmanScopes: async function () {
+      return [{ userId: "u1", tenantId: "t1", userType: "salesman", slsmanCodes: ["CT", "H"] }];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+  });
   setSessionAuthForTests(async function () {
     return {
       user: {
@@ -486,24 +502,33 @@ test("awaited requireApiTenant: query helpers intersect without ALS enterWith", 
     assert.equal(omitted.why, SALESMAN_NONE_SENTINEL);
     assert.equal(omitted.exportCsv, "CT,H");
 
-    const foreign = await routeLike(req("/api/kpis", "salesman=GL"));
-    assert.equal(foreign.kpis, SALESMAN_NONE_SENTINEL);
-    assert.equal(foreign.kpisDerived, SALESMAN_NONE_SENTINEL);
-    assert.equal(foreign.threeSixty, SALESMAN_NONE_SENTINEL);
-    assert.equal(foreign.exportCsv, SALESMAN_NONE_SENTINEL);
-
-    const mixed = await routeLike(req("/api/kpis", "salesman=CT,GL"));
-    assert.equal(mixed.kpis, "CT");
-    assert.equal(mixed.kpisDerived, "CT");
-    assert.equal(mixed.threeSixty, "CT");
+    const foreign = await requireApiTenant(req("/api/kpis", "salesman=GL"));
+    assert.equal(foreign.ok, false, "foreign code is 403");
+    const mixed = await requireApiTenant(req("/api/kpis", "salesman=CT,GL"));
+    assert.equal(mixed.ok, false, "mixed foreign code is 403");
   } finally {
     setSessionAuthForTests(null);
+    setTenantScopeReadersForTests(null);
     resetRequestSalesmanScopeForTests();
   }
 });
 
 test("request with a session but unresolved scope fails closed, never unrestricted", async function () {
   resetRequestSalesmanScopeForTests();
+  setTenantScopeReadersForTests({
+    memberships: async function () {
+      return [{ id: "t1", tag: "yb", name: "YB" }];
+    },
+    salesmanScopes: async function () {
+      return [{ userId: "u2", tenantId: "t1", userType: "salesman", slsmanCodes: [] }];
+    },
+    scopeReadable: async function () {
+      return true;
+    },
+    productAccess: async function () {
+      return ["bi"];
+    },
+  });
   setSessionAuthForTests(async function () {
     return {
       user: {
@@ -528,6 +553,7 @@ test("request with a session but unresolved scope fails closed, never unrestrict
     assert.equal(scopedSalesmanFilterValue("CT", scoped.salesmanScope), SALESMAN_NONE_SENTINEL);
   } finally {
     setSessionAuthForTests(null);
+    setTenantScopeReadersForTests(null);
     resetRequestSalesmanScopeForTests();
   }
 });

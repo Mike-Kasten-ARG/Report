@@ -10,6 +10,7 @@ import {
   rewriteAskPlaceholderUrls,
   sanitizeAskHref,
   sanitizeAskLinkList,
+  scopeAskProseDashLinks,
   stripAskMarkdownBold,
 } from "./display";
 
@@ -80,4 +81,70 @@ test("Demo Ask Mike links overlay Inform salesman query params", function () {
     { label: "Open Invoice Variance", href: "/invoice-dash/variance?salesman=NATHAN+WEISS&compare=mom" },
   ]);
   assert.equal(String(steps[0].href).indexOf("NATHAN"), -1);
+});
+
+const BX122_MARGIN = "/invoice-dash/margin?year=2026&tenant=yb&product=yb%3ABX122";
+const BX122_ORDERS = "/open-order-dash/orders?year=2026&tenant=yb&product=yb%3ABX122";
+
+test("scopeAskProseDashLinks rewrites margin markdown to the scoped step href", function () {
+  const out = scopeAskProseDashLinks(
+    "See [Review invoice margin on this SKU](/invoice-dash/margin) next.",
+    [{ label: "Review invoice margin on this SKU", href: BX122_MARGIN }]
+  );
+  assert.match(out, /product=yb%3ABX122/);
+  assert.match(out, /\[Review invoice margin on this SKU\]\(\/invoice-dash\/margin\?/);
+});
+
+test("scopeAskProseDashLinks rewrites a bare orders path to the scoped step", function () {
+  const out = scopeAskProseDashLinks("Open /open-order-dash/orders for this SKU.", [
+    { label: "Open Orders", href: BX122_ORDERS },
+  ]);
+  assert.match(out, /product=yb%3ABX122/);
+  assert.equal(out.indexOf("/open-order-dash/orders?") >= 0, true);
+});
+
+test("scopeAskProseDashLinks strips an unscoped margin link when no matching scoped step exists", function () {
+  const out = scopeAskProseDashLinks(
+    "See [Review invoice margin on this SKU](/invoice-dash/margin) next.",
+    [{ label: "Open Orders", href: BX122_ORDERS }]
+  );
+  assert.equal(out, "See Review invoice margin on this SKU next.");
+  assert.equal(out.indexOf("/invoice-dash/margin"), -1);
+});
+
+test("scopeAskProseDashLinks is a no-op on a non-SKU house answer", function () {
+  const text =
+    "See [Margin Report](/invoice-dash/margin?year=2026) or open /mikes-360/customer?customer=123 and /invoice-dash/overview.";
+  const out = scopeAskProseDashLinks(text, [
+    { label: "Margin Report", href: "/invoice-dash/margin?year=2026" },
+    { label: "Customer 360", href: "/mikes-360/customer?customer=123" },
+  ]);
+  assert.equal(out, text);
+});
+
+test("scopeAskProseDashLinks leaves an unqualified product=BX122 step href as-is", function () {
+  const href = "/invoice-dash/margin?product=BX122";
+  const out = scopeAskProseDashLinks("See [Review invoice margin on this SKU](/invoice-dash/margin).", [
+    { label: "Review invoice margin on this SKU", href: href },
+  ]);
+  assert.match(out, /product=BX122/);
+  assert.doesNotMatch(out, /yb%3A|tenant=/);
+});
+
+test("Demo overlay rewrites salesman= and keeps product= on scoped prose links", function () {
+  const demo = overlaySalesmanName("NATHAN WEISS");
+  const scoped = scopeAskProseDashLinks(
+    "See [Review invoice margin on this SKU](/invoice-dash/margin?salesman=NATHAN+WEISS).",
+    [
+      {
+        label: "Review invoice margin on this SKU",
+        href: BX122_MARGIN + "&salesman=NATHAN+WEISS",
+      },
+    ]
+  );
+  const shown = overlayAskVisibleSalesmanLinks(scoped);
+  assert.equal(shown.indexOf("NATHAN"), -1);
+  assert.equal(shown.indexOf("WEISS"), -1);
+  assert.match(shown, /product=yb%3ABX122/);
+  assert.ok(shown.indexOf(demo.replace(/ /g, "+")) >= 0 || shown.indexOf(demo) >= 0);
 });

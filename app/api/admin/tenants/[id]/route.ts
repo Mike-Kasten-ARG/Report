@@ -8,6 +8,13 @@ import {
   tenantsWritePrivileges,
   updateManagedTenant,
 } from "../../../../lib/auth/tenantStore";
+import {
+  TENANT_ALREADY_DELETED,
+  TENANT_CONFIRM_MISMATCH,
+  TENANT_CONFIRM_REQUIRED,
+  deleteManagedTenant,
+  parseTenantDeleteConfirm,
+} from "../../../../lib/auth/tenantDelete";
 import { MASTER_PRODUCT_FLAGS } from "../../../../lib/auth/productAccess";
 import {
   loadTenantProductFlags,
@@ -125,6 +132,45 @@ export async function PATCH(
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update tenant";
     const status = msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400;
+    return NextResponse.json({ error: msg }, { status: status });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: { id: string } }
+) {
+  const gated = await requireAskMikeAdminApi();
+  if (!gated.ok) return gated.response;
+  const tenantId = tenantIdFromParams(context.params);
+  if (!tenantId) return NextResponse.json({ error: "tenantId is required" }, { status: 400 });
+  try {
+    const body = (await request.json().catch(function () {
+      return {};
+    })) as Record<string, unknown>;
+    const confirmId = parseTenantDeleteConfirm(body);
+    const actor = askMikeAdminActor({ userId: gated.userId, username: gated.username, isMaster: true });
+    const deleted = await deleteManagedTenant({
+      tenantId: tenantId,
+      confirmId: confirmId,
+      actorUserId: actor.actorId,
+      actorUsername: actor.actorLabel,
+    });
+    return NextResponse.json({
+      ok: true,
+      tenant: serializeAdminTenant(deleted.tenant),
+      counts: deleted.counts,
+    });
+  } catch (e: any) {
+    const msg = e && e.message ? String(e.message) : "Failed to delete tenant";
+    const status =
+      msg === TENANT_ALREADY_DELETED || msg === "Tenant not found"
+        ? 404
+        : msg === TENANT_CONFIRM_MISMATCH || msg === TENANT_CONFIRM_REQUIRED || msg.indexOf("last active") >= 0
+          ? 400
+          : msg.indexOf("TODO(backend)") >= 0
+            ? 500
+            : 400;
     return NextResponse.json({ error: msg }, { status: status });
   }
 }

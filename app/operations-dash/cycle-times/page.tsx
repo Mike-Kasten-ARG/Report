@@ -18,8 +18,11 @@ import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import OpsFilters from "../../components/OpsFilters";
 import { compactCount, clip } from "../../components/OpenOrderControls";
+import { formatMonth } from "../../lib/format/display";
+import { warehouseChartLabel } from "../../lib/opsDisplay";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -42,7 +45,7 @@ function CycleTooltip({ active, payload }: { active?: boolean; payload?: any[] }
       <p className="font-semibold text-white">Invoice {row.orderNum}</p>
       <p className="text-m-text mt-1">{row.customer}</p>
       <p className="text-m-text-muted mt-1">
-        {Number(row.days || 0).toFixed(0)} days · Warehouse {row.warehouse || "—"}
+        {Number(row.days || 0).toFixed(0)} days · {warehouseChartLabel(row.warehouse, row)}
         {row.writer ? " · " + row.writer : ""}
       </p>
     </div>
@@ -79,15 +82,16 @@ export default function OpsCycleTimesPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Cycle Times</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
 
   const catalogs = data?.catalogs || {};
+  const lineMonths = (data?.lines || []).map((row: any) => ({
+    yearmonth: formatMonth(row.yearmonth),
+    lines: row.lines,
+  }));
   const kpis = data?.kpis || {};
   const datedN = Number(kpis.datedN || 0);
   const typicalN = Number(kpis.typicalN || 0);
@@ -147,13 +151,13 @@ export default function OpsCycleTimesPage() {
             </div>
           )}
         </ChartContainer>
-        <ChartContainer title="Invoice Line Item Count by YearMonth">
+        <ChartContainer title="Invoice lines by month">
           <div className="h-64">
-            {!(data?.lines || []).length ? (
+            {!lineMonths.length ? (
               <p className="text-sm text-m-text-muted">No invoice lines for this filter.</p>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={data.lines} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+                <LineChart data={lineMonths} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="yearmonth" tick={TICK} />
                   <YAxis tick={TICK} tickFormatter={(v) => compactCount(Number(v))} />
@@ -167,7 +171,7 @@ export default function OpsCycleTimesPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ChartContainer title="# of Orders by Invoice Cycle Time">
+        <ChartContainer title="Invoices by cycle time">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.histogram || []} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
@@ -180,7 +184,7 @@ export default function OpsCycleTimesPage() {
             </ResponsiveContainer>
           </div>
         </ChartContainer>
-        <ChartContainer title="Largest Shipping Cycle Times (≤ 30 days)">
+        <ChartContainer title="Longest ship times (30 days or less)">
           {!largestRows.length ? (
             <p className="text-sm text-m-text-muted">
               {sameDayN
@@ -232,7 +236,7 @@ export default function OpsCycleTimesPage() {
               columns={[
                 { key: "orderNum", label: "Invoice #" },
                 { key: "customer", label: "Customer", format: (v) => clip(String(v || ""), 28) },
-                { key: "warehouse", label: "Warehouse" },
+                { key: "warehouse", label: "Warehouse", format: (v) => warehouseChartLabel(v) },
                 { key: "days", label: "Cycle days", format: (v) => Number(v || 0).toFixed(0) },
               ]}
               data={data.outliers}

@@ -23,6 +23,7 @@ import { WhyDownChip } from "../../components/WhyDownChip";
 import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { buildCustomerDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 function formatRaw(id: CustomerScoreMetricId, raw: number | null, extra?: { growthPct?: number | null }) {
   if (raw == null) return "—";
@@ -164,10 +165,7 @@ export default function CustomerScorecardPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Customer Scorecard</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -271,18 +269,6 @@ export default function CustomerScorecardPage() {
                   }
                 )}
               />
-              <ScorecardDigIn
-                className="mt-4"
-                model={
-                  digIn ||
-                  emptyDigIn("Customer", {
-                    year: query.year,
-                    month: query.month,
-                    salesman: query.salesman,
-                    branch: query.branch,
-                  })
-                }
-              />
               {lookbackCopy(data, lookback).hint ? (
                 <p className="text-[11px] text-m-text-muted mt-1 text-center max-w-sm">
                   {lookbackCopy(data, lookback).hint}
@@ -290,7 +276,14 @@ export default function CustomerScorecardPage() {
               ) : null}
             </div>
             <div className="xl:col-span-8 bg-m-card rounded-lg border border-m-border p-5">
-              <div className="flex items-center justify-between mb-2">
+              <ScoreTrendBlock
+                points={data?.trend || []}
+                lookback={lookback}
+                subtitle={lookbackCopy(data, lookback).subtitle}
+              />
+              <details className="mt-4 border-t border-m-border pt-3">
+                <summary className="cursor-pointer text-sm text-m-text-muted">How this score works</summary>
+              <div className="flex items-center justify-between mb-2 mt-3">
                 <p className="text-sm text-m-text-muted">Slider mix</p>
                 <p className="text-sm text-white">100%</p>
               </div>
@@ -340,13 +333,7 @@ export default function CustomerScorecardPage() {
                   );
                 })}
               </p>
-              <div className="mt-4 pt-4 border-t border-m-border">
-                <ScoreTrendBlock
-                  points={data?.trend || []}
-                  lookback={lookback}
-                  subtitle={lookbackCopy(data, lookback).subtitle}
-                />
-              </div>
+              </details>
             </div>
           </div>
 
@@ -376,7 +363,7 @@ export default function CustomerScorecardPage() {
                       }}
                     />
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                  <div className="grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Raw</p>
                       <p className="text-white">
@@ -384,30 +371,16 @@ export default function CustomerScorecardPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Slider weight</p>
-                      <p className="text-white">{row ? row.weight : 0}%</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Effective weight</p>
-                      <p className="text-white">{row ? row.effectiveWeight : 0}%</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Points</p>
-                      <p className="text-white">{has ? Number(row.contribution).toFixed(1) : "—"}</p>
+                      <p className="text-[11px] uppercase tracking-wide text-m-text-muted">Peer percentile</p>
+                      <p className="text-white">{has ? Number(row.percentile).toFixed(1) : "—"}</p>
                     </div>
                   </div>
                   <p className="text-xs text-m-text-muted mt-2">
                     {has
-                      ? "Peer percentile vs " + (row.peers || 0) + " customers. " +
-                        Number(row.percentile).toFixed(1) +
-                        " × " +
-                        Number(row.effectiveWeight).toFixed(1) +
-                        "% = " +
-                        Number(row.contribution).toFixed(1) +
-                        " points."
+                      ? "Ranked against " + (row.peers || 0) + " customers in this filter."
                       : "No " +
                         metric.short.toLowerCase() +
-                        " in this filter. That slider weight was redistributed to the other statistics."}
+                        " in this filter. That weight was redistributed to the other statistics."}
                   </p>
                 </div>
               );

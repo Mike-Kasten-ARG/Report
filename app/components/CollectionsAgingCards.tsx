@@ -6,6 +6,8 @@ import { compactCount, compactMoney } from "./OpenOrderControls";
 import { UiEmpty, UiError, UiLoading } from "./UiStates";
 import { agingLettersPath, parseAgingBucketParam, type CollectionsAgingBucketId } from "../lib/collections/aging";
 import { collectionsLettersHref } from "../lib/collections/routes";
+import ProductExclusionNote from "./ProductExclusionNote";
+import { formatDate } from "../lib/format/display";
 
 type AgingCardsProps = {
   asPage?: boolean;
@@ -27,6 +29,7 @@ type AgingResponse = {
   totals?: { customerCount?: number; invoiceCount?: number; openAmount?: number; balance?: number };
   asOf?: string;
   error?: string;
+  excludedTenants?: Array<{ name?: string; tag?: string; productLabel?: string; note?: string }>;
 };
 
 function cardHref(card: CardRow) {
@@ -101,8 +104,9 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
           Open AR by days past due on the full eligible book (balance &gt; 0). Letters and Task List use this
           same invoice population. Click a bucket to open Letters with{" "}
           <code className="text-white/80">?bucket=0-30</code> through <code className="text-white/80">120+</code>
-          {data?.asOf ? " · as of " + data.asOf : ""}.
+          {data?.asOf ? " · as of " + formatDate(data.asOf) : ""}.
         </p>
+        <ProductExclusionNote exclusions={data?.excludedTenants} className="mt-2 text-[11px] leading-snug text-m-text-muted" />
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">

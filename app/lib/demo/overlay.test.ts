@@ -300,6 +300,21 @@ test("filter customer string arrays overlay; overdue display names overlay", fun
   assert.equal(payload.selectedCustomer, overlayCustomerFilterAlias("Acme Lighting"));
   assert.equal(payload.overdue[0].name, overlayCustomerName("Acme Lighting"));
   assert.equal(payload.overdue[0].total, 88.5);
+  const named = applyDemoOverlay({
+    selectedCustomer: "00000001",
+    selectedCustomerName: "Acme Lighting",
+  });
+  assert.equal(named.selectedCustomer, overlayCustomerFilterAlias("00000001"));
+  assert.equal(named.selectedCustomerName, overlayCustomerName("00000001"));
+  assert.notEqual(named.selectedCustomerName, "Acme Lighting");
+  const keyed = applyDemoOverlay({
+    overdue: [{ name: "Acme Lighting", cust: "00000001", total: 88.5, count: 2, pct: 40, tenant: "bf" }],
+  });
+  assert.equal(keyed.overdue[0].cust, "00000001");
+  assert.equal(keyed.overdue[0].tenant, "bf");
+  assert.equal(keyed.overdue[0].total, 88.5);
+  assert.equal(keyed.overdue[0].name, overlayCustomerName("00000001"));
+  assert.notEqual(keyed.overdue[0].name, "Acme Lighting");
 });
 
 test("invoice drilldown camelCase name keys overlay; dollars and ids stay real", function () {
@@ -950,7 +965,10 @@ test("ledger Open AR warning text is unchanged; per-customer prediction is still
   assert.equal(company.subject.name, "Open AR");
   assert.equal(company.id, "collections:open-ar");
   assert.equal(JSON.stringify(company).indexOf("Juniper Lighting Co"), -1);
-  assert.equal(payload.mikeBrief.drivers[0], "Forecast (not a fact): " + forecast);
+  assert.equal(
+    payload.mikeBrief.drivers[0],
+    "Forecast: " + forecast.replace(/^(prediction|forecast)\s*:\s*/i, "")
+  );
   assert.equal(payload.mikeBrief.text, forecast);
   assert.equal(payload.mikeBrief.nteCustomerId, null);
   assert.equal(payload.mikeBrief.accountName, null);

@@ -11,7 +11,9 @@ import {
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
+import { switchSessionTenant } from "../../lib/auth/tenantSelection";
 import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
+import { withCurrentYearFilter } from "../../lib/years";
 
 type TenantOpt = FilterTenant;
 
@@ -35,11 +37,11 @@ export default function SelectTenantPage() {
       status === "authenticated" &&
       data &&
       data.user &&
-      data.user.tenantId &&
+      (data.user.tenantId || data.user.tenantSelection === "all") &&
       !pending &&
       !data.user.isMaster
     ) {
-      router.replace("/");
+      router.replace(withCurrentYearFilter("/"));
     }
   }, [status, data, router, pending]);
 
@@ -80,6 +82,8 @@ export default function SelectTenantPage() {
     };
   }, [status, data]);
 
+  const isMaster = !!(data && data.user && data.user.isMaster);
+
   async function onContinue() {
     setError("");
     if (!selected) {
@@ -88,7 +92,16 @@ export default function SelectTenantPage() {
     }
     setPending(true);
     try {
-      await update({ tenantId: selected });
+      const switched = await switchSessionTenant({
+        nextId: selected,
+        isMaster: isMaster,
+        updateSession: update,
+      });
+      if (!switched.ok) {
+        setError(String(switched.error || "Forbidden tenant"));
+        setPending(false);
+        return;
+      }
       let href = OVERVIEW_HREF;
       try {
         const res = await fetch(HOME_SCREEN_API_PATH);
@@ -99,15 +112,13 @@ export default function SelectTenantPage() {
       } catch {
         href = OVERVIEW_HREF;
       }
-      router.replace(href);
+      router.replace(withCurrentYearFilter(href));
       router.refresh();
     } catch {
       setError("Could not activate that tenant.");
       setPending(false);
     }
   }
-
-  const isMaster = !!(data && data.user && data.user.isMaster);
 
   return (
     <AuthScreen

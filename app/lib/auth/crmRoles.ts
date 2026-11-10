@@ -12,6 +12,8 @@
  * Coder 5 chrome should import helpers from ./crmAcl (re-exports this module).
  */
 
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "../crm/accountsRoutes";
+
 export const CRM_USER_ROLES = ["salesperson", "manager", "master"] as const;
 
 export type CrmUserRole = (typeof CRM_USER_ROLES)[number];
@@ -22,14 +24,11 @@ export const MASTER_SLSMAN_WILDCARD = "*";
 
 export const CRM_USER_SALESMAN_TABLE = "public.crm_user_salesman";
 
-const YB_TENANT_ID = "57baba9b-11f3-4fb2-af43-a0354a48421b";
-const YB_COMPANY_TAG = "yb";
-
 export function nteCompanyTagForBook(opts: { companyTag?: string | null; tenantId?: string | null }): string | null {
   const tag = textKey(opts.companyTag).toLowerCase();
   if (tag) return tag;
   const tenantId = textKey(opts.tenantId);
-  if (tenantId === YB_TENANT_ID || tenantId.toLowerCase() === YB_COMPANY_TAG) return YB_COMPANY_TAG;
+  if (tenantId === CRM_YB_TENANT_ID || tenantId.toLowerCase() === CRM_YB_COMPANY_TAG) return CRM_YB_COMPANY_TAG;
   return null;
 }
 
@@ -202,6 +201,29 @@ export function crmScopeAllowsOpportunity(
   const customer = opts && (opts.custNum != null && opts.custNum !== "" ? opts.custNum : opts.nteCustomerId);
   if (customer != null && customer !== "" && crmScopeAllowsCustomer(scope, customer)) return true;
   return crmScopeAllowsOwner(scope, opts && opts.owner);
+}
+
+/** Filter the full loaded book before dash totals. Display caps come later. */
+export function scopeCrmOpportunities<T extends { owner?: unknown; nteCustomerId?: unknown }>(
+  opportunities: T[] | null | undefined,
+  scope?: CrmBookScope | null
+): T[] {
+  const list = Array.isArray(opportunities) ? opportunities : [];
+  if (!scope || crmScopeSeesAll(scope)) return list.slice();
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (
+      crmScopeAllowsOpportunity(scope, {
+        owner: row.owner,
+        nteCustomerId: row.nteCustomerId,
+        custNum: row.nteCustomerId,
+      })
+    ) {
+      out.push(row);
+    }
+  }
+  return out;
 }
 
 /** Whole-team inactivity list — manager + master only. Salespeople stay on their own book. */

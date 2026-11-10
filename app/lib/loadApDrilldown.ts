@@ -1,9 +1,11 @@
 import { getSql } from "./db";
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { num, parseArQuery } from "./arQuery";
-import { resolveCompanyTag } from "./auth/sessionTenant";
 import { displayFilterLabel } from "./demo/incomingFilterLabel";
 import { resolveDemoArQuery } from "./demo/resolveIdentityFilter";
+import type { TenantScope } from "./tenant-scope";
+import { attachDrillTenant, withTenantColumn } from "./tenantScopeQuery";
+import { requireScopeForRequest } from "./tenantScopeRequest";
 
 function metricTitle(metric: string) {
   return DRILLDOWN_METRICS[metric as keyof typeof DRILLDOWN_METRICS] || "Raw data";
@@ -12,12 +14,18 @@ function metricTitle(metric: string) {
 export async function loadApDrilldown(
   request: Request,
   dash: "ap-open" | "ap-paid",
-  options?: { allRows?: boolean; salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null }
+  options?: {
+    allRows?: boolean;
+    salesmanScope?: import("./auth/salesmanFilter").SalesmanScope | null;
+    scope?: TenantScope;
+  }
 ) {
-  const companyTag = await resolveCompanyTag(request);
+  const scope = await requireScopeForRequest(request, options && options.scope);
+  const tenantTags = scope.tenantTags;
+  const companyTag = scope.primary.tag;
   const sql = getSql();
   const kind = dash === "ap-paid" ? "paid" : "open";
-  const parsed = Object.assign({}, parseArQuery(request, kind, options && options.salesmanScope), {
+  const parsed = Object.assign({}, parseArQuery(request, kind, null), {
     companyTag: companyTag,
   });
   const incomingVendor = parsed.vendor;
@@ -60,6 +68,7 @@ export async function loadApDrilldown(
       WITH parsed AS (
         SELECT
           NULLIF(TRIM(ap.invoice_num), '') as invoice_num,
+          TRIM(ap.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(ap.name), ''), NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as vendor,
           COALESCE(NULLIF(TRIM(ap.vendor_num), ''), 'Unknown') as vendor_num,
           COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') as branch,
@@ -89,7 +98,7 @@ export async function loadApDrilldown(
           END as due_date
         FROM public.nte_accounting_open_ap ap
         WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ap.tenant_id::text) = ${companyTag})
+        AND TRIM(ap.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
           AND (
             ${vendor}::text IS NULL
@@ -173,7 +182,7 @@ export async function loadApDrilldown(
       amountLabel: "Balance Due",
       gpLabel: "Open Discount $",
       totals: { rows: num(first.total_rows), revenue: num(first.total_balance), gp: num(first.total_disc) },
-      columns: [
+      columns: withTenantColumn(scope, [
         { key: "invoiceNum", label: "Invoice #" },
         { key: "invDate", label: "Invoice Date", format: "date" },
         { key: "dueDate", label: "Due Date", format: "date" },
@@ -188,23 +197,29 @@ export async function loadApDrilldown(
         { key: "totalAmount", label: "Total Amount", format: "money" },
         { key: "balance", label: "Balance", format: "money" },
         { key: "discAmt", label: "Discount", format: "money" },
-      ],
-      rows: rows.map((r: any) => ({
-        invoiceNum: r.invoice_num,
-        invDate: r.inv_date,
-        dueDate: r.due_date,
-        vendorNum: r.vendor_num,
-        vendor: r.vendor,
-        branch: r.branch,
-        terms: r.terms,
-        poRef: r.po_ref,
-        age: r.age_bucket,
-        dueBucket: r.due_bucket,
-        status: r.status,
-        totalAmount: num(r.total_amount),
-        balance: num(r.balance),
-        discAmt: num(r.disc_amt),
-      })),
+      ]),
+      rows: rows.map((r: any) =>
+        attachDrillTenant(
+          scope,
+          {
+            invoiceNum: r.invoice_num,
+            invDate: r.inv_date,
+            dueDate: r.due_date,
+            vendorNum: r.vendor_num,
+            vendor: r.vendor,
+            branch: r.branch,
+            terms: r.terms,
+            poRef: r.po_ref,
+            age: r.age_bucket,
+            dueBucket: r.due_bucket,
+            status: r.status,
+            totalAmount: num(r.total_amount),
+            balance: num(r.balance),
+            discAmt: num(r.disc_amt),
+          },
+          String(r.tenant_tag || "")
+        )
+      ),
       page,
       pageSize,
       totalRows: num(first.total_rows),
@@ -214,6 +229,7 @@ export async function loadApDrilldown(
   const rows = await sql`
     WITH parsed AS (
       SELECT
+        TRIM(pay.tenant_id::text) as tenant_tag,
         NULLIF(TRIM(pay.invoice_num), '') as invoice_num,
         NULLIF(TRIM(pay.check_num), '') as check_num,
         COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
@@ -259,15 +275,16 @@ export async function loadApDrilldown(
       FROM public.nte_accounting_payments_ap pay
       LEFT JOIN (
         SELECT
+          TRIM(ip.tenant_id::text) as tenant_tag,
           NULLIF(TRIM(ip.invoice_num), '') as invoice_num,
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.disc_taken), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as disc_taken,
           MAX(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ip.ap_cash), '[,[:space:]]', '', 'g'), '')::numeric, 0)) as ap_cash
         FROM public.nte_accounting_invoice_paid ip
-        WHERE (${companyTag}::text IS NULL OR TRIM(ip.tenant_id::text) = ${companyTag})
-        GROUP BY 1
-      ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '')
+        WHERE TRIM(ip.tenant_id::text) = ANY(${tenantTags}::text[])
+        GROUP BY 1, 2
+      ) ip ON ip.invoice_num = NULLIF(TRIM(pay.invoice_num), '') AND ip.tenant_tag = TRIM(pay.tenant_id::text)
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(pay.tenant_id::text) = ${companyTag})
+        AND TRIM(pay.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR (
         CASE
           WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
@@ -341,7 +358,7 @@ export async function loadApDrilldown(
     amountLabel: "Paid $",
     gpLabel: "Discount $",
     totals: { rows: num(first.total_rows), revenue: num(first.total_paid), gp: num(first.total_disc) },
-    columns: [
+    columns: withTenantColumn(scope, [
       { key: "invoiceNum", label: "Invoice #" },
       { key: "checkNum", label: "Check #" },
       { key: "checkDate", label: "Check Date", format: "date" },
@@ -355,22 +372,28 @@ export async function loadApDrilldown(
       { key: "invoiceAmount", label: "Invoice Amount", format: "money" },
       { key: "daysToPay", label: "Days to Pay", format: "number" },
       { key: "status", label: "Payment Status" },
-    ],
-    rows: rows.map((r: any) => ({
-      invoiceNum: r.invoice_num,
-      checkNum: r.check_num,
-      checkDate: r.check_date,
-      invDate: r.inv_date,
-      dueDate: r.due_date,
-      vendorNum: r.vendor_num,
-      vendor: r.vendor,
-      bank: r.bank,
-      paid: num(r.paid),
-      discount: num(r.discount),
-      invoiceAmount: num(r.invoice_amount),
-      daysToPay: r.days_to_pay == null ? null : num(r.days_to_pay),
-      status: r.pay_status,
-    })),
+    ]),
+    rows: rows.map((r: any) =>
+      attachDrillTenant(
+        scope,
+        {
+          invoiceNum: r.invoice_num,
+          checkNum: r.check_num,
+          checkDate: r.check_date,
+          invDate: r.inv_date,
+          dueDate: r.due_date,
+          vendorNum: r.vendor_num,
+          vendor: r.vendor,
+          bank: r.bank,
+          paid: num(r.paid),
+          discount: num(r.discount),
+          invoiceAmount: num(r.invoice_amount),
+          daysToPay: r.days_to_pay == null ? null : num(r.days_to_pay),
+          status: r.pay_status,
+        },
+        String(r.tenant_tag || "")
+      )
+    ),
     page,
     pageSize,
     totalRows: num(first.total_rows),

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { formatDate } from "../../lib/format/display";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -42,9 +43,7 @@ function activityKindLabel(kind: CollectorActivity["kind"]) {
 }
 
 function formatWhen(value: string) {
-  const raw = String(value || "").trim();
-  if (!raw) return "—";
-  return raw.slice(0, 10);
+  return formatDate(value);
 }
 
 export default function CollectorsDesk() {

@@ -142,6 +142,9 @@ test("cashFlowActivityHref stays on the CF activity page and keeps query scope",
   assert.match(href, /year=2026/);
   assert.match(href, /month=12/);
   assert.doesNotMatch(href, /statements\/activity/);
+  const scoped = cashFlowActivityHref("1400", "?year=2026&month=12&tenant=all", "cpg");
+  assert.match(scoped, /tenant=cpg/);
+  assert.doesNotMatch(scoped, /tenant=all/);
 });
 
 test("CF line drill UI reuses fmtAcct / empty states and stays off recon + Coder 4 files", function () {
@@ -168,7 +171,7 @@ test("CF line drill UI reuses fmtAcct / empty states and stays off recon + Coder
   assert.match(activity, /UiEmpty/);
   assert.match(activity, /Back to Cash Flow/);
   assert.match(route, /attachCashFlowLineDrills/);
-  assert.match(route, /requireApiTenant/);
+  assert.match(route, /requireGlRead/);
   const plActivity = readFileSync(join(process.cwd(), "app/gl-dash/statements/activity/page.tsx"), "utf8");
   assert.doesNotMatch(plActivity, /cash-flow\/activity/);
 });

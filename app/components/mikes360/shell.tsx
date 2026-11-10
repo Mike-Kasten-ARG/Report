@@ -12,6 +12,8 @@ import {
   TableSkeleton,
 } from "../DashLoadStates";
 import { UiEmpty, UiError } from "../UiStates";
+import PickOneTenantNotice from "../PickOneTenantNotice";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 
 export function money(n: any) {
   return formatMoneyCompact(n);
@@ -27,6 +29,13 @@ export function fmtDate(value: any) {
   return formatDate(value);
 }
 
+function weeks(value: unknown) {
+  if (value == null || value === "") return displayText(value, { keepUnknown: true });
+  const n = Number(value);
+  if (!Number.isFinite(n)) return displayText(value, { keepUnknown: true });
+  return n.toFixed(1);
+}
+
 export function KpiLink({ href, children }: { href: string; children: any }) {
   return (
     <Link href={href} className="block h-full cursor-pointer" title="Open matching dashboard">
@@ -36,7 +45,7 @@ export function KpiLink({ href, children }: { href: string; children: any }) {
 }
 
 export function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error) return null;
+  if (!error || isPickOneTenantError(error)) return null;
   return (
     <p className="text-xs text-red-300 mt-2">
       {label} unavailable: {error}
@@ -91,7 +100,9 @@ export function MiniTable({
                         ? fmtDate(raw)
                         : col.format === "pct"
                           ? formatPct(raw, { alreadyPercent: true, digits: 1 })
-                          : displayText(raw, { keepUnknown: true });
+                          : col.format === "weeks"
+                            ? weeks(raw)
+                            : displayText(raw, { keepUnknown: true });
                   return (
                     <td key={col.key} className="px-3 py-2 text-white/90 whitespace-nowrap">
                       {col.href && raw ? (
@@ -139,7 +150,7 @@ export function Mikes360Trust({
         calculatedAt={fromCache ? null : fetchedAt}
         cachedAt={fromCache ? cachedAt : null}
         refreshing={!!(fromCache && (loading || filling))}
-        extra="360 numbers come from the same tenant dashes — not invented."
+        extra="These totals come from the dashboards you already use."
       />
       <LoadStatus
         loading={!!loading}
@@ -178,7 +189,14 @@ export function Mikes360SliceGate({
   return children;
 }
 
+export function Mikes360PickOneTenant() {
+  return (
+    <PickOneTenantNotice testId="mikes360-pick-one-tenant" />
+  );
+}
+
 export function Mikes360Error({ title, error }: { title: string; error: string }) {
+  if (isPickOneTenantError(error)) return <Mikes360PickOneTenant />;
   return <UiError title={title} error={error} />;
 }
 
@@ -191,6 +209,7 @@ export function Mikes360Retry({
   error?: string | null;
   onRetry: () => void;
 }) {
+  if (isPickOneTenantError(error)) return <Mikes360PickOneTenant />;
   return (
     <div className="rounded-lg border border-red-400/40 bg-red-500/10 p-4" role="alert" data-testid="mikes360-retry">
       <p className="text-sm font-medium text-red-200">Couldn&apos;t load{label ? " " + label : ""} — Retry</p>

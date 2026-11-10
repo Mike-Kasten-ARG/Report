@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
-import { logFieldActivity, patchOpportunityNextAction } from "../../lib/crm/fieldPathClient";
+import { persistFieldSalesWrite } from "../../lib/crm/fieldSalesClient";
 
 /**
  * One-tap reschedule on Today. Opportunities persist nextActionAt;
@@ -13,6 +13,7 @@ export type CrmTodayRescheduleSlotProps = {
   accountName?: string;
   opportunityId?: string;
   opportunityName?: string;
+  activityId?: string;
   nextAction?: string;
   followUpAt?: string;
   /** Full-width trigger in the phone action grid. */
@@ -25,6 +26,7 @@ export default function CrmTodayRescheduleSlot({
   accountName,
   opportunityId,
   opportunityName,
+  activityId,
   nextAction,
   followUpAt,
   stretch,
@@ -57,29 +59,22 @@ export default function CrmTodayRescheduleSlot({
     setBusy(true);
     setError("");
     setSaved(false);
-    if (opportunityId) {
-      const result = await patchOpportunityNextAction(opportunityId, {
-        nextAction: nextAction,
-        nextActionAt: due,
-      });
-      setBusy(false);
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-    } else {
-      const result = await logFieldActivity({
-        accountId: accountId,
-        entityName: accountName,
-        type: "note",
-        body: nextAction ? "Rescheduled: " + nextAction : "Rescheduled follow-up",
-        followUpAt: due,
-      });
-      setBusy(false);
-      if (!result.activity) {
-        setError(result.error || "Failed to reschedule");
-        return;
-      }
+    const result = await persistFieldSalesWrite({
+      kind: "reschedule",
+      accountId: accountId,
+      accountName: accountName,
+      opportunityId: opportunityId,
+      opportunityName: opportunityName,
+      activityId: activityId,
+      type: "note",
+      body: nextAction ? "Rescheduled follow-up: " + nextAction : "Rescheduled follow-up",
+      followUpAt: due,
+      nextAction: nextAction,
+    });
+    setBusy(false);
+    if (result.error) {
+      setError(result.error);
+      return;
     }
     setSaved(true);
     if (onChanged) onChanged();
@@ -99,6 +94,7 @@ export default function CrmTodayRescheduleSlot({
       data-crm-slot="today-reschedule"
       data-account-id={accountId || ""}
       data-opportunity-id={opportunityId || ""}
+      data-activity-id={activityId || ""}
       data-follow-up-at={followUpAt || ""}
       className={stretch ? "min-w-0 w-full sm:w-auto" : undefined}
     >

@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import CustomBriefSettings from "../components/CustomBriefSettings";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { DashPageSkeleton } from "../components/DashLoadStates";
+import { PickOneOrFallback } from "../components/PickOneTenantNotice";
 
 type ScorecardMeta = {
   id: string;
@@ -278,10 +279,15 @@ export default function BriefingSettingsPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Briefing Settings</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">Could not load settings</p>
-          <p className="text-red-300 text-sm mt-1">{error || "Unknown error"}</p>
-        </div>
+        <PickOneOrFallback
+          error={error}
+          fallback={
+            <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+              <p className="text-red-400 font-medium">Could not load settings</p>
+              <p className="text-red-300 text-sm mt-1">{error || "Unknown error"}</p>
+            </div>
+          }
+        />
       </div>
     );
   }
@@ -300,9 +306,16 @@ export default function BriefingSettingsPage() {
       </p>
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-6">
-          <p className="text-red-400 font-medium">Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <div className="mb-6">
+          <PickOneOrFallback
+            error={error}
+            fallback={
+              <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
+                <p className="text-red-400 font-medium">Error</p>
+                <p className="text-red-300 text-sm mt-1">{error}</p>
+              </div>
+            }
+          />
         </div>
       ) : null}
       {notice ? (

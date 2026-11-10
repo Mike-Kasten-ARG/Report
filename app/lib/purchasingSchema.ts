@@ -226,11 +226,13 @@ export function sqlMoneyNull(expr: string) {
 export { sqlDate } from "./sqlDate";
 
 export function sqlWhse(expr: string) {
+  const trimmed = "TRIM((" + expr + ")::text)";
+  // Whole value is digits. A `$` end-anchor is counted as a bind parameter by Neon.
   return (
     "CASE" +
-    " WHEN NULLIF(TRIM((" + expr + ")::text), '') IS NULL THEN 'Unknown'" +
-    " WHEN TRIM((" + expr + ")::text) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM((" + expr + ")::text), '0'), ''), '0')" +
-    " ELSE TRIM((" + expr + ")::text) END"
+    " WHEN NULLIF(" + trimmed + ", '') IS NULL THEN 'Unknown'" +
+    " WHEN " + trimmed + " ~ '^[0-9]+' AND " + trimmed + " !~ '[^0-9]' THEN COALESCE(NULLIF(LTRIM(" + trimmed + ", '0'), ''), '0')" +
+    " ELSE " + trimmed + " END"
   );
 }
 

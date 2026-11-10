@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import AskMikeSummary from "../../components/AskMikeSummary";
+import { reconcileProductStockWarning } from "../../lib/mikes360/productBrief";
 import ChartContainer from "../../components/ChartContainer";
 import EntityChooser from "../../components/EntityChooser";
 import KPICard from "../../components/KPICard";
@@ -36,6 +37,8 @@ import { ASK_MIKE_TAB_ID, canAccessTab } from "../../lib/nav/tabs";
 import { use360Load, withSkipNarrative } from "../../lib/mikes360/use360Load";
 import { querySuffix } from "../../lib/auth/tenantFilter";
 import { formatDate } from "../../lib/format/display";
+import { tenantQualifiedSku } from "../../lib/mikes360/productDrillHref";
+import { parseProductFilter } from "../../lib/productFilter";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -59,18 +62,27 @@ export default function Product360Page() {
     },
     ASK_MIKE_TAB_ID
   );
-  const product = searchParams.get("product") || searchParams.get("prod") || "";
+  const parsedProduct = parseProductFilter(searchParams);
+  const productToken = searchParams.get("product") || searchParams.get("prod") || "";
+  const productSku = parsedProduct.product || "";
 
   const setProduct = useCallback(
     function (next: string) {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("prod");
       if (!next) params.delete("product");
-      else params.set("product", next);
+      else {
+        const current = parseProductFilter(searchParams);
+        const tenantTag =
+          current.productTenant ||
+          (session && session.user && session.user.tenantCompanyTag) ||
+          "";
+        params.set("product", tenantQualifiedSku({ tenant: tenantTag }, next));
+      }
       const qs = params.toString();
       router.replace(qs ? pathname + "?" + qs : pathname);
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, session]
   );
 
   const suffix = useMemo(
@@ -82,10 +94,10 @@ export default function Product360Page() {
       if (query.branch) params.set("branch", query.branch);
       if (query.productLine) params.set("productLine", query.productLine);
       if (query.priceGroup) params.set("priceGroup", query.priceGroup);
-      if (product) params.set("product", product);
+      if (productToken) params.set("product", productToken);
       return withSkipNarrative(querySuffix(params, query.tenantId));
     },
-    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, product]
+    [query.year, query.month, query.salesman, query.branch, query.productLine, query.priceGroup, query.tenantId, productToken]
   );
   const { data, loading, error, filling, fromCache, cachedAt, fetchedAt } = use360Load(
     "/api/mikes-360/product" + suffix
@@ -93,8 +105,8 @@ export default function Product360Page() {
 
   const identity =
     (data && data.identity) ||
-    (product
-      ? { product: product, name: product, productLine: "", priceGroup: "", vendor: "", letter: "", letterLabel: "" }
+    (productSku
+      ? { product: productSku, name: productSku, productLine: "", priceGroup: "", vendor: "", letter: "", letterLabel: "" }
       : null);
   const sales = data && data.sales;
   const hrefs = (data && data.hrefs) || {};
@@ -104,6 +116,20 @@ export default function Product360Page() {
   const returns = data && data.returns && data.returns.data;
   const customers = data && data.customers && data.customers.data;
   const invKpis = (inventory && inventory.kpis) || {};
+  const stockOnHand =
+    inventory && inventory.kpis && inventory.kpis.totalOnHand != null ? Number(inventory.kpis.totalOnHand) : null;
+  const brief = useMemo(
+    function () {
+      return reconcileProductStockWarning(data && data.mikeBrief, {
+        onHand: stockOnHand,
+        ytd: Number(sales && sales.ytd) || 0,
+        inventoryHref: hrefs.inventory || "",
+        product: identity ? identity.product || identity.name : "",
+        hrefs: hrefs,
+      });
+    },
+    [data, stockOnHand, sales, hrefs, identity]
+  );
   const compare = [
     { name: "Sales", thisSpan: (sales && sales.ytd) || 0, priorSpan: (sales && sales.lytd) || 0 },
     { name: "GP", thisSpan: (sales && sales.gp) || 0, priorSpan: (sales && sales.gpLy) || 0 },
@@ -122,7 +148,7 @@ export default function Product360Page() {
     <div>
       <Mikes360Header
         title="Product 360"
-        blurb="One SKU, assembled from the tenant dashes you already have — invoices, margin, inventory, shorts, GMROI, returns, and open orders. Numbers are not invented."
+        blurb="Invoices, margin, inventory, shorts, returns, and open orders for this SKU."
         filterLine={
           (query.year ? query.year : "Last 3 years") +
           (query.month ? " · month " + query.month : "") +
@@ -140,7 +166,8 @@ export default function Product360Page() {
           emptyLabel="No matching products"
           noneLabel="Choose a product to open the 360"
           options={chooserOptions}
-          value={(identity && identity.product) || product}
+          value={(identity && identity.product) || productSku}
+          selectedName={identity && (identity.name || identity.product)}
           onChange={setProduct}
         />
       </div>
@@ -166,7 +193,7 @@ export default function Product360Page() {
             scoreHref={hrefs.inventory || "/inventory-dash/overview"}
             scoreTitle="Open Inventory Dash"
             prompt={"How healthy is " + (identity.name || identity.product) + ", and what should I do next?"}
-            brief={data && data.mikeBrief}
+            brief={brief}
             sources={(data && data.sources) || []}
             mikeSource={data && data.mikeSource}
             canAskMike={canAskMike}
@@ -206,7 +233,7 @@ export default function Product360Page() {
                 subtitle={sales && sales.invoices ? sales.invoices + " invoices" : "Invoice line amount"}
               />
             </KpiLink>
-            <KpiLink href={hrefs.invoices || "/invoice-dash/drilldown"}>
+            <KpiLink href={hrefs.lytdInvoices || hrefs.invoices || "/invoice-dash/drilldown"}>
               <KPICard
                 title="LYTD sales"
                 value={money(sales && sales.lytd)}
@@ -255,7 +282,7 @@ export default function Product360Page() {
                     <XAxis dataKey="month" tick={TICK} />
                     <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
                     <Tooltip formatter={function (v) { return compactMoney(Number(v || 0)); }} />
-                    <Bar dataKey="revenue" name="MDSE" fill="#c2185b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" name="Merchandise amount" fill="#c2185b" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

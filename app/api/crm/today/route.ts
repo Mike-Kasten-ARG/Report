@@ -32,6 +32,8 @@ function todayItemJson(row: CrmTodayItem) {
     phone: labels.phone,
     phoneNumber: labels.phone,
     phone_number: labels.phone,
+    activityId: row.activityId || "",
+    activity_id: row.activityId || "",
     nextAction: row.nextAction || row.next_action || reason,
     next_action: row.nextAction || row.next_action || reason,
     follow_up_at: row.followUpAt,
@@ -51,11 +53,12 @@ function todayListJson(rows: CrmTodayItem[]) {
 /** CRM #2 — follow-ups by America/New_York day: overdue / due today / upcoming. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       asOf: searchParams.get("date") || searchParams.get("asOf") || searchParams.get("as_of"),
       due: searchParams.get("due") || searchParams.get("bucket"),
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 100,

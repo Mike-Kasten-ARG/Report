@@ -14,6 +14,7 @@ import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -27,6 +28,8 @@ type PeerRow = {
   lines: number;
   ytd: number;
   lytd: number;
+  ytdGp: number;
+  lytdGp: number;
   growth: number;
   growthPct: number | null;
   fillPct: number | null;
@@ -79,6 +82,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const { searchParams } = new URL(request.url);
     const { startDate, endDate, salesman, branch, year, month } = parseYearMonth(request, undefined, scoped.salesmanScope);
@@ -131,6 +135,8 @@ export async function GET(request: Request) {
         x.lines,
         x.ytd,
         x.lytd,
+        x.ytd_gp,
+        x.lytd_gp,
         x.orig_qty,
         x.bo_qty,
         x.return_sales,
@@ -157,6 +163,8 @@ export async function GET(request: Request) {
           COUNT(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date AND line.qty > 0 THEN 1 END) as lines,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date AND line.qty > 0 THEN line.ext ELSE 0 END), 0) as ytd,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date AND line.qty > 0 THEN line.ext ELSE 0 END), 0) as lytd,
+          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date AND line.qty > 0 THEN line.gp ELSE 0 END), 0) as ytd_gp,
+          COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date AND line.qty > 0 THEN line.gp ELSE 0 END), 0) as lytd_gp,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN line.orig ELSE 0 END), 0) as orig_qty,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date THEN line.bo ELSE 0 END), 0) as bo_qty,
           COALESCE(SUM(CASE WHEN line.inv_date BETWEEN ${startDate}::date AND ${endDate}::date AND line.qty < 0 THEN ABS(line.ext) ELSE 0 END), 0) as return_sales,
@@ -195,10 +203,10 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."ORIG.ORD.QTY"), ',', ''), ' ', ''), '')::numeric, 0) as orig,
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as bo
           FROM public.nte_invoice_d d
-          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${scanStart}::date AND ${scanEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -226,8 +234,10 @@ export async function GET(request: Request) {
         gp: num(row.gp),
         gpPct: nullNum(row.gp_pct),
         lines: num(row.lines),
-        ytd: num(row.ytd),
-        lytd: num(row.lytd),
+    ytd: num(row.ytd),
+    lytd: num(row.lytd),
+    ytdGp: num(row.ytd_gp),
+    lytdGp: num(row.lytd_gp),
         growth: num(row.growth),
         growthPct: nullNum(row.growth_pct),
         fillPct: nullNum(row.fill_pct),
@@ -510,6 +520,8 @@ export async function GET(request: Request) {
         lines: selectedRow.lines,
         ytd: selectedRow.ytd,
         lytd: selectedRow.lytd,
+        ytdGp: selectedRow.ytdGp,
+        lytdGp: selectedRow.lytdGp,
         growth: selectedRow.growth,
         growthPct: selectedRow.growthPct,
         gp: selectedRow.gp,

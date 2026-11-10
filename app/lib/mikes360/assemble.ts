@@ -10,6 +10,7 @@ import {
 } from "../auth/salesmanFilter";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
+import { requestedTenantFromRequest, requestedTenantFromSearch } from "../tenant-scope";
 
 /**
  * Mike's 360 loaders must not fall open when peek/ALS is unbound.
@@ -60,6 +61,7 @@ export type Mikes360Filters = {
   branch: string;
   productLine?: string;
   priceGroup?: string;
+  tenant?: string;
 };
 
 export type Mikes360LoadMode = "core" | "slices" | "full";
@@ -94,6 +96,7 @@ export function filterParams(filters: Mikes360Filters, extra?: Record<string, st
   if (filters.branch && filters.branch !== "all") params.set("branch", filters.branch);
   if (filters.productLine && filters.productLine !== "all") params.set("productLine", filters.productLine);
   if (filters.priceGroup && filters.priceGroup !== "all") params.set("priceGroup", filters.priceGroup);
+  if (filters.tenant && filters.tenant !== "all") params.set("tenant", filters.tenant);
   if (extra) {
     const keys = Object.keys(extra);
     for (let i = 0; i < keys.length; i++) {
@@ -112,7 +115,16 @@ export function scopedRequest(
   filters: Mikes360Filters,
   extra?: Record<string, string | undefined>
 ) {
-  const qs = filterParams(filters, extra).toString();
+  const params = filterParams(filters, extra);
+  if (!params.get("tenant") && !params.get("tenantId") && !params.get("companyTag") && !params.get("_tenant")) {
+    try {
+      const inbound = requestedTenantFromRequest(request) || requestedTenantFromSearch(new URL(request.url).searchParams);
+      if (inbound) params.set("tenant", inbound);
+    } catch {
+      /* ignore */
+    }
+  }
+  const qs = params.toString();
   return new Request("http://360.local" + path + (qs ? "?" + qs : ""), {
     headers: request.headers,
     method: "GET",

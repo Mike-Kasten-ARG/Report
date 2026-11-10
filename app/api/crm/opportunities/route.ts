@@ -3,6 +3,8 @@ import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/account
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import { crmScopeSeesAll } from "../../../lib/auth/crmRoles";
 import { writeCrmAuditEvent, CRM_AUDIT_EVENT_TYPES } from "../../../lib/crm/auditWrite";
+import { emitOpportunityClosedStageAudit, ignoreCrmAuditWriteError } from "../../../lib/crm/audit";
+import { assertOpportunityContactOnAccount } from "../../../lib/crm/opportunityContactGuard";
 import { createCrmOpportunity, listCrmOpportunities } from "../../../lib/crm/opportunities";
 import {
   buildOpportunityPipeline,
@@ -10,7 +12,13 @@ import {
   parseOpportunityWrite,
   requireStageChangeNextAction,
 } from "../../../lib/crm/opportunityModel";
-import { crmOpportunityHref, ownerFilterFromParams, searchQueryFromParams, stageQueryFromParams } from "../../../lib/crm/opportunityRoutes";
+import {
+  accountKeysFromParams,
+  crmOpportunityHref,
+  ownerFilterFromParams,
+  searchQueryFromParams,
+  stageQueryFromParams,
+} from "../../../lib/crm/opportunityRoutes";
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
@@ -27,17 +35,20 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const q = searchQueryFromParams({ q: searchParams.get("q") || "" });
+    const accountKeys = accountKeysFromParams({ accountKeys: searchParams.get("accountKeys") || "" });
     const stage = stageQueryFromParams({ stage: searchParams.get("stage") || "" });
     const owner = ownerFilterFromParams(searchParams);
     const staleOnly = parseStaleOnly(searchParams.get("stale"));
     const staleDays = parseStaleDays(searchParams.get("staleDays"), DEFAULT_STALE_DAYS);
     const data = await listCrmOpportunities({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       q: q,
+      accountKeys: accountKeys,
       stage: stage,
       scope: gated.scope,
     });
@@ -71,7 +82,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const body = await request.json().catch(function () {
       return null;
@@ -90,6 +101,7 @@ export async function POST(request: Request) {
       }
       const account = await getCrmAccount({
         tenantId: gated.tenantId,
+        companyTag: gated.companyTag,
         nteCustomerId: nteCustomerId,
         scope: gated.scope,
       });
@@ -106,6 +118,14 @@ export async function POST(request: Request) {
     if (gate) {
       return NextResponse.json({ error: gate }, { status: 400 });
     }
+    const contactErr = await assertOpportunityContactOnAccount({
+      tenantId: gated.tenantId,
+      contactId: parsed.contactId,
+      nteCustomerId: parsed.nteCustomerId,
+    });
+    if (contactErr) {
+      return NextResponse.json({ error: contactErr.error }, { status: contactErr.status });
+    }
     const data = await createCrmOpportunity({
       tenantId: gated.tenantId,
       write: parsed,
@@ -113,21 +133,30 @@ export async function POST(request: Request) {
       actorId: gated.userId,
       actorLabel: gated.username,
     });
-    await writeCrmAuditEvent({
-      tenantId: gated.tenantId,
-      actorId: gated.userId,
-      actorLabel: gated.username,
-      eventType: CRM_AUDIT_EVENT_TYPES.opportunityCreated,
-      entityType: "opportunity",
-      entityId: data.opportunity.id,
-      entityHref: crmOpportunityHref(data.opportunity.id),
-      summary: "Created opportunity " + data.opportunity.name,
-      metadata: {
-        stage: data.opportunity.stage,
-        amount: data.opportunity.amount,
-        owner: data.opportunity.owner,
-        nteCustomerId: data.opportunity.nteCustomerId,
-      },
+    await ignoreCrmAuditWriteError("create-as-Won", async function () {
+      await writeCrmAuditEvent({
+        tenantId: gated.tenantId,
+        actorId: gated.userId,
+        actorLabel: gated.username,
+        eventType: CRM_AUDIT_EVENT_TYPES.opportunityCreated,
+        entityType: "opportunity",
+        entityId: data.opportunity.id,
+        entityHref: crmOpportunityHref(data.opportunity.id),
+        summary: "Created opportunity " + data.opportunity.name,
+        metadata: {
+          stage: data.opportunity.stage,
+          amount: data.opportunity.amount,
+          owner: data.opportunity.owner,
+          nteCustomerId: data.opportunity.nteCustomerId,
+        },
+      });
+      await emitOpportunityClosedStageAudit({
+        tenantId: gated.tenantId,
+        actorId: gated.userId,
+        actorLabel: gated.username,
+        previousStage: "",
+        opportunity: data.opportunity,
+      });
     });
     return NextResponse.json(
       { opportunity: data.opportunity, quotes: data.quotes, tenantId: gated.tenantId, source: data.source },

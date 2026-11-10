@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
-import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { requireCollectionsTenant, requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { noteTypeAuditLabel } from "../../../lib/collections/noteModel";
 import { createNote, listNotes } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
@@ -15,10 +15,10 @@ function clientError(msg: string) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireCollectionsTenant(request);
+    const scoped = await requireCollectionsTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
-    const notes = await listNotes(scoped.tenant.tenantId, {
+    const notes = await listNotes(scoped.scope.tenantIds, {
       customerId: searchParams.get("customerId") || searchParams.get("customer"),
       invoiceNum: searchParams.get("invoiceNum") || searchParams.get("invoice"),
       noteType: searchParams.get("type") || searchParams.get("noteType") || searchParams.get("note_type"),

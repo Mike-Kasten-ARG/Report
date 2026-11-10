@@ -2,6 +2,10 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
+import { askScheduleCollectionUrl, askScheduleItemUrl, askScheduleSendTestUrl } from "../lib/askSaved/urls";
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
+import { useSelectedTenantId } from "../lib/useTenantScope";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 function cadenceLabel(cadence: AskScheduleCadence) {
   return cadence === "daily" ? "Daily" : "Weekdays";
@@ -46,6 +50,7 @@ export default function AskMikeSchedules({
   filterPromptIds,
   heading,
   hint,
+  hidePickOneNotice,
 }: {
   open: boolean;
   prompts: { id: string; name: string }[];
@@ -54,6 +59,7 @@ export default function AskMikeSchedules({
   filterPromptIds?: string[] | null;
   heading?: string;
   hint?: string;
+  hidePickOneNotice?: boolean;
 }) {
   const [items, setItems] = useState<AskSchedule[]>([]);
   const [defaultEmail, setDefaultEmail] = useState("");
@@ -66,6 +72,7 @@ export default function AskMikeSchedules({
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [emailDraft, setEmailDraft] = useState("");
+  const tenantId = useSelectedTenantId();
   const promptKey = prompts
     .map(function (row) {
       return row.id;
@@ -86,7 +93,7 @@ export default function AskMikeSchedules({
       let cancelled = false;
       setLoading(true);
       setError(null);
-      fetch("/api/ask/schedules")
+      fetch(askScheduleCollectionUrl(tenantId))
         .then(function (res) {
           return res.json().then(function (data) {
             return { ok: res.ok, data: data };
@@ -114,7 +121,7 @@ export default function AskMikeSchedules({
         cancelled = true;
       };
     },
-    [open, promptKey]
+    [open, promptKey, tenantId]
   );
 
   useEffect(
@@ -174,7 +181,7 @@ export default function AskMikeSchedules({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/ask/schedules", {
+      const res = await fetch(askScheduleCollectionUrl(tenantId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),
@@ -201,7 +208,7 @@ export default function AskMikeSchedules({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/ask/schedules/" + id, {
+      const res = await fetch(askScheduleItemUrl(id, tenantId), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -231,7 +238,7 @@ export default function AskMikeSchedules({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/ask/schedules/" + id, { method: "DELETE" });
+      const res = await fetch(askScheduleItemUrl(id, tenantId), { method: "DELETE" });
       const data = await res.json().catch(function () {
         return {};
       });
@@ -254,7 +261,7 @@ export default function AskMikeSchedules({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/ask/schedules/" + row.id + "/send-test", {
+      const res = await fetch(askScheduleSendTestUrl(row.id, tenantId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -441,7 +448,12 @@ export default function AskMikeSchedules({
           {draft ? "Cancel" : "New schedule"}
         </button>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error && !(hidePickOneNotice && isPickOneTenantError(error)) ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
       {!prompts.length ? (
         <p className="text-[11px] text-m-text-muted">Save a prompt first, then you can email it on a schedule.</p>

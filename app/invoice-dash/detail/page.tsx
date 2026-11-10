@@ -20,6 +20,7 @@ import { useDrillMenu } from "../../components/ContextMenu";
 import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { formatMoneyCompact, formatMoneyExact, formatMonth } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -154,7 +155,7 @@ export default function InvoiceDetail() {
         <KPICard title="Revenue" value={compactMoney(data?.totalRevenue)} exactValue={exactMoney(data?.totalRevenue)} drilldown={{ metric: "totalRevenue" }} />
         <KPICard title="Invoices" value={data?.invoiceCount?.toLocaleString() || "0"} drilldown={{ metric: "invoiceCount" }} />
         <KPICard title="Avg Value" value={compactMoney(data?.avgInvoiceValue)} exactValue={exactMoney(data?.avgInvoiceValue)} drilldown={{ metric: "avgInvoiceValue" }} />
-        <KPICard title="GP %" value={data?.grossProfitPct ? data.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
+        <KPICard title="GP %" value={formatLevelPct(data?.grossProfitPct, true)} drilldown={{ metric: "grossProfit" }} />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <ChartContainer title="Invoice Forecast">

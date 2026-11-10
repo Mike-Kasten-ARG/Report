@@ -13,6 +13,7 @@ import {
   type OverPromiseRow,
   type OverPromiseSummary,
 } from "../lib/collections/overPromise";
+import { formatDate } from "../lib/format/display";
 
 type OverPromiseResponse = {
   customers?: ExceedingPromiseCustomer[];
@@ -33,8 +34,7 @@ function fmtMoney(n: number) {
 }
 
 function fmtDate(value: string | null | undefined) {
-  if (!value) return "—";
-  return String(value).slice(0, 10);
+  return formatDate(value);
 }
 
 function invoiceListLabel(row: ExceedingPromiseCustomer) {

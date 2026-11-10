@@ -12,6 +12,9 @@ import {
   softnessFromVariancePayload,
   sortVarianceRows,
   varianceDelta,
+  varianceListFootnote,
+  varianceListTitle,
+  varianceRowsForView,
   varianceDirection,
   variancePct,
 } from "./customerVariance";
@@ -90,6 +93,15 @@ test("product-line rollup and tone filter stay local to customer variance", func
   assert.equal(lines[1].direction, "up");
   const byPct = sortVarianceRows(payload.products, "pct", "asc");
   assert.ok((byPct[0].pct || 0) <= (byPct[1].pct || 0));
+  assert.equal(varianceListTitle("product", "down"), "Products they are down on");
+  assert.equal(varianceListTitle("product", "up"), "Products they are up on");
+  assert.equal(varianceListTitle("line", "up"), "Product lines they are up on");
+  assert.equal(varianceListTitle("product", "all"), "Products");
+  assert.equal(varianceListFootnote("down", false), "Top downs first · click headers to sort");
+  assert.equal(varianceListFootnote("up", false), "Top ups first · click headers to sort");
+  const ups = varianceRowsForView(payload.products, "up", null, "asc");
+  assert.ok(ups.length > 0);
+  assert.ok(ups[0].delta >= ups[ups.length - 1].delta);
 });
 
 test("softness summary keeps the worst-down product line next to the total", function () {
@@ -117,6 +129,41 @@ test("softness summary keeps the worst-down product line next to the total", fun
   });
   assert.equal(fromLines.delta, softness.delta);
   assert.equal(fromLines.topDownLine && fromLines.topDownLine.label, "WIRE");
+});
+
+test("account total stays on invoice headers when the SKU list is capped", function () {
+  const products = [];
+  for (let i = 0; i < 5; i++) {
+    products.push({
+      product: "SKU-" + i,
+      description: "Item " + i,
+      productLine: i < 2 ? "DOWN" : "UP",
+      ytd: i < 2 ? 10 : 1000,
+      lytd: i < 2 ? 500 : 100,
+    });
+  }
+  const payload = buildCustomerVariancePayload({
+    customer: "0000238",
+    customerName: "NET POWER",
+    invoices: 4,
+    period: customerVariancePeriod(2026, null, new Date("2026-10-21T16:00:00Z")),
+    products: products,
+    productLimit: 2,
+    account: { ytd: 1194624.67, lytd: 2188322, invoices: 1013 },
+    lineTotals: { ytd: 2020, lytd: 1200, invoices: 1009 },
+    productLine: "",
+    priceGroup: "",
+  });
+  assert.equal(payload.customerTotal.ytd, 1194624.67);
+  assert.equal(payload.customerTotal.invoices, 1013);
+  assert.equal(payload.customerTotal.pct, -45.4);
+  assert.equal(payload.products.length, 2);
+  assert.equal(payload.coverage.lineYtd, 2020);
+  assert.equal(payload.coverage.lineInvoices, 1009);
+  assert.equal(payload.coverage.excludedInvoices, 4);
+  assert.ok(payload.coverage.omittedYtd !== 0);
+  assert.equal(payload.coverage.skuShown, 2);
+  assert.equal(payload.coverage.skuRows, 5);
 });
 
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {

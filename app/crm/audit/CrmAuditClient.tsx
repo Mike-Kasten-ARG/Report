@@ -14,20 +14,13 @@ import {
   crmAuditEventLabel,
   type CrmAuditEvent,
 } from "../../lib/crm/auditModel";
+import { formatDateTimeET } from "../../lib/format/datetime";
 import { CRM_OPPORTUNITIES_HREF } from "../../lib/crm/nav";
 
 const PAGE_SIZE = 50;
 
 function fmtStamp(value: string) {
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return value || "—";
-  return d.toLocaleString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTimeET(value, value || "—");
 }
 
 export default function CrmAuditClient() {

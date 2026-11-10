@@ -1,5 +1,5 @@
 import type { BriefSection, ComposedBrief } from "../briefing/types";
-import { formatMoneyCompact } from "../format/display";
+import { formatAsOf, formatDate, formatMoneyCompact } from "../format/display";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -69,8 +69,11 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
       "Sales grade",
       (grade || "—") + (score ? " · " + score : "") + " · " + pts(exec && exec.momDelta) + " MoM"
     ),
-    kpiLine("AR", money(Number(exec && exec.ar) || 0) + " (" + money(Number(exec && exec.arOverdue) || 0) + " overdue)"),
-    kpiLine("Working capital", money(Number(exec && exec.workingCapital) || 0)),
+    kpiLine(
+      "AR",
+      ledgerMoney(exec && exec.ar) + (exec && exec.arOverdue == null ? "" : " (" + ledgerMoney(exec && exec.arOverdue) + " overdue)")
+    ),
+    kpiLine("Working capital", ledgerMoney(exec && exec.workingCapital)),
     kpiLine(
       "Fill rate",
       exec && exec.fillRate != null && Number.isFinite(Number(exec.fillRate))
@@ -88,7 +91,7 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
 
   const out: PdfLine[] = [];
   out.push({ text: "Morning Brief", size: 18, bold: true, gap: 20 });
-  out.push({ text: "As of " + (composed.asOf || "—"), size: 12, bold: true, gap: 16 });
+  out.push({ text: formatAsOf(composed.asOf), size: 12, bold: true, gap: 16 });
   const chips: string[] = [];
   if (health) chips.push("Health: " + health);
   if (grade) chips.push("Sales " + grade + (score ? " · " + score : ""));
@@ -184,7 +187,7 @@ function buildLines(composed: ComposedBrief): PdfLine[] {
   }
 
   out.push({ text: "", size: 8, gap: 10 });
-  out.push({ text: "Ask Mike BI  ·  tenant-scoped Morning Brief  ·  " + (composed.asOf || ""), size: 8, gap: 10 });
+  out.push({ text: "Ask Mike BI  ·  tenant-scoped Morning Brief  ·  " + formatDate(composed.asOf, ""), size: 8, gap: 10 });
   return out;
 }
 
@@ -194,6 +197,13 @@ function kpiLine(label: string, value: string) {
 
 function money(value: number) {
   return formatMoneyCompact(value, "$0");
+}
+
+function ledgerMoney(value: unknown) {
+  if (value == null || value === "") return "Unavailable";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "Unavailable";
+  return money(n);
 }
 
 function pct(value: unknown) {

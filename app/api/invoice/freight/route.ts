@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
+import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateFreight } from "../../../lib/whatIf/restate";
 import {
   FREIGHT_CUSTOMER_LIMIT,
   FREIGHT_EATER_LIMIT,
   FREIGHT_SHIPVIA_LIMIT,
   freightDashWindows,
   parseFreightCompare,
+  rankFreightEaters,
   shapeFreightCustomers,
-  shapeFreightEaters,
+  shapeFreightEater,
   shapeFreightHouse,
   shapeFreightShipVias,
+  type FreightEaterRow,
 } from "../../../lib/invoiceDashFreight";
 
 export const dynamic = "force-dynamic";
@@ -25,14 +30,14 @@ export const maxDuration = 30;
  */
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
     const { searchParams } = new URL(request.url);
-    const parsed = await parseYearMonthForApi(request, undefined, scoped.salesmanScope, scoped.companyTag);
+    const parsed = await parseYearMonthForApi(request, undefined, querySalesmanScope(scope), scope.primary.tag, scope);
     const compare = parseFreightCompare(searchParams.get("compare"));
     const windows = freightDashWindows(compare, parsed.year, parsed.month);
-    const sql = getSql() as any;
-    const companyTag = scoped.companyTag;
+    const sql = scopedSql(getSql() as any);
     const salesman = parsed.salesman;
     const branch = parsed.branch;
     const productLine = parsed.productLine;
@@ -61,7 +66,7 @@ export async function GET(request: Request) {
           COUNT(*) FILTER (WHERE h.inv_date::date BETWEEN ${priorStart}::date AND ${priorEnd}::date AND NULLIF(REPLACE(REPLACE(TRIM(h.freight_cost), ',', ''), ' ', ''), '') IS NOT NULL) as cost_invoices_prior
         FROM public.nte_invoice_h h
         WHERE 1=1
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND ${nteScopeFrag("h", scope)}
           AND h.inv_date IS NOT NULL
           AND (
             h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
@@ -72,14 +77,16 @@ export async function GET(request: Request) {
           AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
             SELECT 1 FROM public.nte_invoice_d ddim
             WHERE ddim."INVOICE#" = h.invoice_num
+            AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
             AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-              AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+              AND ${nteTenantFrag("ddim", scope)}
               AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
               AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
           ))
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.invoice,
           x.inv_date,
           x.cust,
@@ -93,6 +100,7 @@ export async function GET(request: Request) {
           x.sales
         FROM (
           SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.invoice_num), ''), 'Unknown') as invoice,
             TO_CHAR(h.inv_date::date, 'YYYY-MM-DD') as inv_date,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -106,7 +114,7 @@ export async function GET(request: Request) {
             COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0) as sales
           FROM public.nte_invoice_h h
           WHERE 1=1
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND ${nteScopeFrag("h", scope)}
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -114,8 +122,9 @@ export async function GET(request: Request) {
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
+              AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -126,6 +135,7 @@ export async function GET(request: Request) {
       `,
       sql`
         SELECT
+          x.tenant_tag,
           x.cust,
           x.name,
           x.invoices,
@@ -136,6 +146,7 @@ export async function GET(request: Request) {
           x.sales
         FROM (
           SELECT
+            TRIM(h.tenant_id::text) as tenant_tag,
             COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
             MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown'))) as name,
             COUNT(*) as invoices,
@@ -146,7 +157,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales
           FROM public.nte_invoice_h h
           WHERE 1=1
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND ${nteScopeFrag("h", scope)}
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -154,12 +165,13 @@ export async function GET(request: Request) {
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
+              AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
-          GROUP BY COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
+          GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
         ) x
         WHERE x.damage > 0
         ORDER BY x.damage DESC, x.name ASC
@@ -185,7 +197,7 @@ export async function GET(request: Request) {
             COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric, 0)), 0) as sales
           FROM public.nte_invoice_h h
           WHERE 1=1
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND ${nteScopeFrag("h", scope)}
             AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${currentStart}::date AND ${currentEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -193,8 +205,9 @@ export async function GET(request: Request) {
             AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
+              AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text)
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND ${nteTenantFrag("ddim", scope)}
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -228,14 +241,25 @@ export async function GET(request: Request) {
       }
     );
 
-    return demoJson({
+    const payload = {
       compare: windows.compare,
       windows: windows,
       house: house,
-      eaters: shapeFreightEaters(Array.isArray(eaterRows) ? eaterRows : []),
-      customers: shapeFreightCustomers(Array.isArray(customerRows) ? customerRows : []),
+      eaters: rankFreightEaters(
+        (Array.isArray(eaterRows) ? eaterRows : []).reduce(function (out: FreightEaterRow[], src: Record<string, unknown>) {
+          const row = shapeFreightEater(src);
+          if (row) out.push(attachTenantFields(scope, String(src.tenant_tag || ""), row) as FreightEaterRow);
+          return out;
+        }, [])
+      ),
+      customers: shapeFreightCustomers(Array.isArray(customerRows) ? customerRows : []).map(function (row, i) {
+        const src = (Array.isArray(customerRows) ? customerRows : [])[i] || {};
+        return attachTenantFields(scope, String(src.tenant_tag || ""), row);
+      }),
       shipVia: shapeFreightShipVias(Array.isArray(shipViaRows) ? shipViaRows : []),
-    });
+    };
+    const scales = await loadWhatIfScales(request);
+    return demoJson(scales ? restateFreight(payload, scales) : payload);
   } catch (error: any) {
     return NextResponse.json({ error: error && error.message ? error.message : "Freight failed" }, { status: 500 });
   }

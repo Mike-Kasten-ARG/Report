@@ -17,9 +17,11 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, FilterSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, FilterSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useApQuery } from "../../lib/useApQuery";
+import { clipCombinedLabel, combinedChartKey, combinedVendorChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const PAY_STATUS = ["On Time", "Late"];
@@ -69,10 +71,7 @@ export default function ApPaymentsPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">AP Payments</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -80,7 +79,8 @@ export default function ApPaymentsPage() {
   const kpis = data?.kpis || {};
   const vendors = (data?.vendors || []).map((row: any) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.name || row.vendor || ""),
+    label: clipCombinedLabel(combinedVendorChartLabel({ tenantTag: row.tenantTag || row.tenant, vendor: row.vendor, name: row.name }), 22),
   }));
   const discounts = data?.discounts || [];
   const timeline = data?.timeline || [];
@@ -145,7 +145,7 @@ export default function ApPaymentsPage() {
                       onClick={(item: any) => {
                         const row = item?.payload || item;
                         const vendor = String(row?.name || "").trim();
-                        if (vendor) go({ dash: "ap-paid", metric: "apPaidAmt", vendor });
+                        if (vendor) go(withRowTenant({ dash: "ap-paid", metric: "apPaidAmt", vendor }, row));
                       }}
                     />
                   </BarChart>

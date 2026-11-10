@@ -3,7 +3,8 @@
  * Workspace → Audit Trail). Preference is stored by user_id, not tenant_id.
  */
 import { NextResponse } from "next/server";
-import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
+import { requireApiSessionUser } from "../../../lib/auth/sessionTenant";
+import { canAccessTab } from "../../../lib/nav/tabs";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import {
   COLOR_SCHEMES,
@@ -37,12 +38,26 @@ function schemesPayload() {
   return out;
 }
 
+function themeAllowed(scoped: {
+  tenant: { isMaster: boolean; allowedTabs: string[] | null } | null;
+  isMaster: boolean;
+}) {
+  if (!scoped.tenant) return scoped.isMaster;
+  return canAccessTab(
+    { isMaster: scoped.tenant.isMaster, allowedTabs: scoped.tenant.allowedTabs },
+    "settings"
+  );
+}
+
 export async function GET() {
-  const scoped = await requireApiSessionTab("settings");
+  const scoped = await requireApiSessionUser();
   if (!scoped.ok) return scoped.response;
+  if (!themeAllowed(scoped)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   try {
-    const stored = await loadUserThemeId(scoped.tenant.userId);
+    const stored = await loadUserThemeId(scoped.userId);
     const response = NextResponse.json({
       themeId: stored,
       schemes: schemesPayload(),
@@ -61,8 +76,11 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
-  const scoped = await requireApiSessionTab("settings");
+  const scoped = await requireApiSessionUser();
   if (!scoped.ok) return scoped.response;
+  if (!themeAllowed(scoped)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   let body: { themeId?: unknown } = {};
   try {
@@ -75,8 +93,8 @@ export async function PUT(request: Request) {
 
   let prev: string | null = null;
   try {
-    prev = await loadUserThemeId(scoped.tenant.userId);
-    await saveUserThemeId(scoped.tenant.userId, next);
+    prev = await loadUserThemeId(scoped.userId);
+    await saveUserThemeId(scoped.userId, next);
   } catch (e: any) {
     const response = NextResponse.json({
       themeId: next,
@@ -86,7 +104,7 @@ export async function PUT(request: Request) {
     return themeCookie(response, next);
   }
 
-  if (prev !== next) {
+  if (prev !== next && scoped.tenant) {
     await writeAuditEvent({
       tenantId: scoped.tenant.tenantId,
       actorUserId: scoped.tenant.userId,

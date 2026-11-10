@@ -7,6 +7,30 @@ export const LATE_ROW_MAX = 400;
 export const RECEIPT_ROW_MAX = 400;
 export const VENDOR_ROW_MAX = 500;
 export const AGED_OPEN_DAYS = 14;
+
+/** A parsed promise/request date already before today. */
+export function pastDuePredicateSql(dueExpr) {
+  if (!dueExpr) return "FALSE";
+  return "(" + dueExpr + ") < CURRENT_DATE";
+}
+
+/** No parsed promise date, and the PO date is older than the age window. */
+export function agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays) {
+  const aged = Number(agedDays) || AGED_OPEN_DAYS;
+  const agedSql = poDateExpr ? poDateExpr + " < (CURRENT_DATE - " + aged + ")" : "FALSE";
+  if (!dueExpr) return agedSql;
+  if (!poDateExpr) return "FALSE";
+  return "((" + dueExpr + ") IS NULL AND " + agedSql + ")";
+}
+
+/** Past the due date, or aged from the PO date when that due date is missing. */
+export function lateOpenPredicateSql(dueExpr, poDateExpr, agedDays) {
+  const past = pastDuePredicateSql(dueExpr);
+  const aged = agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays);
+  if (past === "FALSE") return aged;
+  if (aged === "FALSE") return past;
+  return "(" + past + " OR " + aged + ")";
+}
 export const RECENT_RECEIPT_DAYS = 14;
 export const TOP_VENDORS = 5;
 export const MONTHLY_MONTHS = 12;
@@ -95,10 +119,29 @@ export function applyPurchasingOrderedScope(rows, scope) {
     const d = isoDay(row.poDate || row.po_date);
     if (!d || d < start || d > end) continue;
     if (branch && text(row.branch, "Unknown") !== branch) continue;
-    if (vendor && text(row.vendor, "Unknown").toLowerCase() !== vendor) continue;
+    if (vendor) {
+      const name = text(row.vendor, "").toLowerCase();
+      const num = text(row.vendorNum || row.vendor_num, "").toLowerCase();
+      if (name !== vendor && num !== vendor) continue;
+    }
     if (buyer && text(row.buyer).toLowerCase() !== buyer) continue;
     if (warehouse && text(row.whse || row.warehouse, "Unknown").toLowerCase() !== warehouse) continue;
-    if (companyTag && String(row.companyTag || row.tenant_id || "").trim() !== String(companyTag).trim()) continue;
+    const tags = scope && Array.isArray(scope.tenantTags) && scope.tenantTags.length
+      ? scope.tenantTags
+      : companyTag
+        ? [companyTag]
+        : [];
+    if (tags.length) {
+      const rowTag = String(row.companyTag || row.tenant_id || "").trim().toLowerCase();
+      let allowed = false;
+      for (let t = 0; t < tags.length; t++) {
+        if (String(tags[t] || "").trim().toLowerCase() === rowTag) {
+          allowed = true;
+          break;
+        }
+      }
+      if (!allowed) continue;
+    }
     out.push(row);
   }
   return out;

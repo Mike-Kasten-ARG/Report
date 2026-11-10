@@ -15,10 +15,13 @@ import {
   type FreightShipViaRow,
   type FreightSlice,
 } from "../../lib/invoiceDashFreight";
+import { invoiceRowDrill, withRowTenant } from "../../lib/combinedChartLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
+import { datetimeEtColumnProps, formatDateColumn } from "../../lib/format/datetime";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
+import { UiError } from "../../components/UiStates";
 
 function money(n: unknown) {
   return formatMoneyExact(n, "signed", "$0.00");
@@ -294,10 +297,7 @@ export default function InvoiceFreightPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Freight</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
@@ -393,7 +393,7 @@ export default function InvoiceFreightPage() {
               <RankedDamage
                 rows={eaterBars}
                 onSelect={function (row) {
-                  if (row && row.invoice) go({ metric: "invoices", invoice: row.invoice });
+                  if (row && row.invoice) go(invoiceRowDrill(row));
                 }}
               />
             </ChartContainer>
@@ -401,7 +401,7 @@ export default function InvoiceFreightPage() {
               <RankedDamage
                 rows={shipBars}
                 onSelect={function (row) {
-                  if (row && row.shipVia) go({ metric: "invoices", shipVia: row.shipVia });
+                  if (row && row.shipVia) go(withRowTenant({ metric: "invoices", shipVia: row.shipVia }, row));
                 }}
               />
             </ChartContainer>
@@ -412,7 +412,7 @@ export default function InvoiceFreightPage() {
               <DataTable
                 columns={[
                   { key: "invoice", label: "Invoice" },
-                  { key: "invDate", label: "Date" },
+                  { key: "invDate", label: "Date", format: (v) => formatDateColumn(v), ...datetimeEtColumnProps() },
                   { key: "name", label: "Customer" },
                   { key: "shipVia", label: "Ship Via" },
                   { key: "salesman", label: "Salesman" },
@@ -423,7 +423,7 @@ export default function InvoiceFreightPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={eaters}
-                drilldown={(row) => ({ metric: "invoices", invoice: row.invoice })}
+                drilldown={(row) => invoiceRowDrill(row)}
               />
             ) : (
               <EmptyFreight title="" />
@@ -439,7 +439,7 @@ export default function InvoiceFreightPage() {
             <RankedDamage
               rows={customerBars}
               onSelect={function (row) {
-                if (row && row.cust) go({ metric: "invoices", cust: row.cust });
+                if (row && row.cust) go(withRowTenant({ metric: "invoices", cust: row.cust }, row));
               }}
             />
           </ChartContainer>
@@ -458,7 +458,7 @@ export default function InvoiceFreightPage() {
                   { key: "sales", label: "Sales", format: (v: number) => money(v) },
                 ]}
                 data={customers}
-                drilldown={(row) => ({ metric: "invoices", cust: row.cust })}
+                drilldown={(row) => withRowTenant({ metric: "invoices", cust: row.cust }, row)}
               />
             ) : (
               <EmptyFreight title="" />

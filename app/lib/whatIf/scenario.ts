@@ -1,0 +1,262 @@
+import { roundPct, type WhatIfHold, type WhatIfKind, type WhatIfScenario, type WhatIfSlice } from "./apply";
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+export type { WhatIfHold, WhatIfKind, WhatIfScenario, WhatIfSlice };
+
+function trimNum(n: number) {
+  const rounded = Math.round(Math.abs(n) * 100) / 100;
+  return String(rounded);
+}
+
+export function moneyWords(n: number) {
+  const rounded = Math.round(Number(n) || 0);
+  const sign = rounded < 0 ? "-" : "";
+  return sign + "$" + Math.abs(rounded).toLocaleString("en-US");
+}
+
+export function whatIfWindowLabel(year: number | null, month: number | null) {
+  if (year && month && month >= 1 && month <= 12) return MONTHS[month - 1] + " " + year;
+  if (year) return String(year);
+  return "the invoice window on screen";
+}
+
+function amountAllowed(kind: WhatIfKind, amount: number) {
+  if (!Number.isFinite(amount)) return false;
+  if (kind === "gp-target") return amount >= -200 && amount <= 99;
+  if (kind === "gp-points") return amount !== 0 && amount >= -80 && amount <= 80;
+  return amount !== 0 && amount >= -90 && amount <= 500;
+}
+
+export function encodeWhatIf(scenario: WhatIfScenario) {
+  const amount = String(Math.round(scenario.amount * 100) / 100);
+  if (scenario.kind === "gp-points" || scenario.kind === "gp-target") {
+    return scenario.kind + ":" + amount + ":" + (scenario.hold === "sales" ? "sales" : "cost");
+  }
+  return scenario.kind + ":" + amount;
+}
+
+export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario | null {
+  const text = String(raw || "").trim();
+  const match = /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct):(-?\d+(?:\.\d+)?)(?::(cost|sales))?$/.exec(
+    text
+  );
+  if (!match) return null;
+  const kind = match[1] as WhatIfKind;
+  const amount = Number(match[2]);
+  if (!amountAllowed(kind, amount)) return null;
+  return {
+    kind: kind,
+    amount: amount,
+    hold: match[3] === "sales" ? "sales" : "cost",
+  };
+}
+
+export function scenarioFromRequest(request: Request): WhatIfScenario | null {
+  try {
+    return parseWhatIfParam(new URL(request.url).searchParams.get("whatIf"));
+  } catch {
+    return null;
+  }
+}
+
+function direction(window: string, amount: number) {
+  const neg = /lower|less|down|decrease|decreased|drop|dropped|cut|reduc|cheaper|decline|fell|falling/.test(window);
+  const pos = /higher|more|up|increase|increased|raise|raised|above|gain|grew|growth/.test(window);
+  if (neg && !pos) return -Math.abs(amount);
+  return Math.abs(amount);
+}
+
+function classify(
+  question: string,
+  window: string,
+  amount: number,
+  unit: string,
+  hold: WhatIfHold
+): WhatIfScenario | null {
+  const pointsUnit = /point|pts/.test(unit);
+  const pctUnit = /%|percent/.test(unit);
+  const gpHere = /gross profit|\bgp\b|margin/.test(window);
+  const gpQuestion = /gross profit|\bgp\b|margin/.test(question);
+  const marginHeld = /margin (stays|stay|stayed|unchanged)|same margin|gp stays|gross profit stays|margin rate stay/.test(
+    question
+  );
+  const dirWord = /higher|lower|more|less|up|down|increase|decrease|raise|raised|drop|dropped|cut|reduc|gain|grew|fell/.test(
+    window
+  );
+  const price = /\bprices?\b/.test(window);
+  const cost = /\bcosts?\b/.test(window);
+  const volume = /\bvolume\b|\bunits?\b|\bqty\b|quantit/.test(window);
+  const sales = /\bsales\b|merchandise|\brevenue\b/.test(window);
+
+  if (pointsUnit && (gpHere || gpQuestion)) {
+    return { kind: "gp-points", amount: direction(window, amount), hold: hold };
+  }
+  if (!marginHeld && gpHere && pctUnit && dirWord) {
+    return { kind: "gp-points", amount: direction(window, amount), hold: hold };
+  }
+  if (!marginHeld && gpHere && pctUnit && !dirWord) {
+    return { kind: "gp-target", amount: Math.abs(amount), hold: hold };
+  }
+  if (!marginHeld && gpHere && !pctUnit && dirWord) {
+    return { kind: "gp-points", amount: direction(window, amount), hold: hold };
+  }
+  if (price) return { kind: "price-pct", amount: direction(window, amount), hold: "cost" };
+  if (cost) return { kind: "cost-pct", amount: direction(window, amount), hold: "cost" };
+  if (volume) return { kind: "volume-pct", amount: direction(window, amount), hold: "cost" };
+  if (sales && pctUnit) return { kind: "sales-pct", amount: direction(window, amount), hold: "cost" };
+  return null;
+}
+
+/** Plain-English what-if. "Impact on sales" keeps cost fixed so merchandise sales move. */
+export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
+  const q = String(text || "")
+    .toLowerCase()
+    .replace(/,/g, "");
+  if (!q.trim()) return null;
+  const hold: WhatIfHold =
+    /same sales|sales stay|sales stayed|sales unchanged|without changing sales|hold sales|prices stay|price stayed|selling price stays|selling prices stay/.test(
+      q
+    )
+      ? "sales"
+      : "cost";
+
+  const re = /(\d+(?:\.\d+)?)\s*(%|percentage points|percent|points|pts)?/g;
+  let match: RegExpExecArray | null;
+  let best: WhatIfScenario | null = null;
+  while ((match = re.exec(q))) {
+    const amount = Number(match[1]);
+    const unit = match[2] || "";
+    const window = q.slice(Math.max(0, match.index - 70), Math.min(q.length, match.index + match[0].length + 70));
+    const scenario = classify(q, window, amount, unit, hold);
+    if (!scenario || !amountAllowed(scenario.kind, scenario.amount)) continue;
+    if (!best || scenario.kind === "gp-points" || scenario.kind === "gp-target") best = scenario;
+  }
+  return best;
+}
+
+function pointsPhrase(amount: number) {
+  const n = trimNum(amount);
+  const unit = Math.abs(amount) === 1 ? "point" : "points";
+  return n + " " + unit + (amount < 0 ? " lower" : " higher");
+}
+
+function pctPhrase(amount: number) {
+  return trimNum(amount) + "%" + (amount < 0 ? " lower" : " higher");
+}
+
+export function whatIfAssumption(scenario: WhatIfScenario) {
+  if (scenario.kind === "gp-points") {
+    if (scenario.hold === "sales") {
+      return (
+        "If gross profit were " +
+        pointsPhrase(scenario.amount) +
+        " and sales stayed the same, the difference would come out of product cost."
+      );
+    }
+    return (
+      "If gross profit were " +
+      pointsPhrase(scenario.amount) +
+      " and product cost stayed the same, the selling price would move."
+    );
+  }
+  if (scenario.kind === "gp-target") {
+    const rate = trimNum(scenario.amount) + "%";
+    if (scenario.hold === "sales") {
+      return "If gross profit were " + rate + " and sales stayed the same, the difference would come out of product cost.";
+    }
+    return "If gross profit were " + rate + " and product cost stayed the same, the selling price would move.";
+  }
+  if (scenario.kind === "price-pct") {
+    return "If selling prices were " + pctPhrase(scenario.amount) + " and product cost stayed the same.";
+  }
+  if (scenario.kind === "cost-pct") {
+    return "If product cost were " + pctPhrase(scenario.amount) + " and selling prices stayed the same.";
+  }
+  if (scenario.kind === "volume-pct") {
+    return "If units sold were " + pctPhrase(scenario.amount) + " and prices stayed the same.";
+  }
+  return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
+}
+
+export function whatIfLabel(scenario: WhatIfScenario) {
+  if (scenario.kind === "gp-points") return "Gross profit " + pointsPhrase(scenario.amount);
+  if (scenario.kind === "gp-target") return "Gross profit at " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "price-pct") return "Prices " + pctPhrase(scenario.amount);
+  if (scenario.kind === "cost-pct") return "Product cost " + pctPhrase(scenario.amount);
+  if (scenario.kind === "volume-pct") return "Units " + pctPhrase(scenario.amount);
+  return "Sales " + pctPhrase(scenario.amount);
+}
+
+function salesLine(slice: WhatIfSlice) {
+  const delta = roundPct(slice.sales - slice.actualSales);
+  if (Math.abs(delta) < 1) return "Merchandise sales stay at " + moneyWords(slice.actualSales) + ".";
+  const dir = delta > 0 ? "more" : "less";
+  return (
+    "Merchandise sales would be " +
+    moneyWords(slice.sales) +
+    " instead of " +
+    moneyWords(slice.actualSales) +
+    ", " +
+    moneyWords(Math.abs(delta)) +
+    " " +
+    dir +
+    "."
+  );
+}
+
+function gpLine(slice: WhatIfSlice) {
+  return (
+    "Gross profit would be " +
+    moneyWords(slice.gp) +
+    " instead of " +
+    moneyWords(slice.actualGp) +
+    " (" +
+    trimNum(slice.gpPct) +
+    "% instead of " +
+    trimNum(slice.actualGpPct) +
+    "%)."
+  );
+}
+
+export function describeWhatIf(input: {
+  scenario: WhatIfScenario;
+  windowLabel: string;
+  window: WhatIfSlice;
+  ytd: WhatIfSlice;
+}) {
+  const parts = [
+    "For " + input.windowLabel + ".",
+    whatIfAssumption(input.scenario),
+    salesLine(input.window),
+    gpLine(input.window),
+  ];
+  if (Math.abs(input.window.actualSales - input.ytd.actualSales) > 1) {
+    parts.push(
+      "Year to date, merchandise sales would be " +
+        moneyWords(input.ytd.sales) +
+        " instead of " +
+        moneyWords(input.ytd.actualSales) +
+        "."
+    );
+  }
+  if (input.window.note) parts.push(input.window.note);
+  return {
+    label: whatIfLabel(input.scenario),
+    assumption: whatIfAssumption(input.scenario),
+    sentence: parts.join(" "),
+  };
+}

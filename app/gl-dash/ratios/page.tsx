@@ -14,11 +14,25 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
+import { formatDate } from "../../lib/format/display";
 import { fmtAcct, fmtCard, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function sumMarked(rows: any[], key: string) {
+  let total = 0;
+  let any = false;
+  for (let i = 0; i < rows.length; i++) {
+    const n = Number(rows[i] && rows[i][key]);
+    if (rows[i] == null || rows[i][key] == null || !Number.isFinite(n)) continue;
+    any = true;
+    total += n;
+  }
+  return any ? total : null;
+}
 
 export default function GlRatiosPage() {
   const query = useGlQuery();
@@ -50,10 +64,7 @@ export default function GlRatiosPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Financial Ratios</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -75,7 +86,7 @@ export default function GlRatiosPage() {
     <div>
       <h1 className="text-2xl font-bold text-white mb-1">Financial Ratios</h1>
       <p className="text-sm text-m-text-muted mb-2">
-        Wholesale distribution metrics from GL actuals as of {data?.asOf || "—"}. Future / budget months after as-of are excluded from KPIs, YTD, and variance. Inventory, AR, AP, and sales drive cash conversion.
+        Wholesale distribution metrics from GL actuals as of {formatDate(data?.asOf) || "—"}. Future / budget months after as-of are excluded from KPIs, YTD, and variance. Inventory, AR, AP, and sales drive cash conversion.
       </p>
       {futureNote ? <p className="text-xs text-m-text-muted mb-6">{futureNote}</p> : <div className="mb-6" />}
 
@@ -84,7 +95,7 @@ export default function GlRatiosPage() {
           <KPICard
             key={card.key}
             title={card.label}
-            value={fmtCard(card.format, card.value)}
+            value={card.insufficientData ? "insufficient data" : fmtCard(card.format, card.value)}
             subtitle={card.hint}
             trend={card.momPct != null ? fmtPct(card.momPct) + " MoM" : undefined}
             trendUp={card.mom != null ? card.mom >= 0 : undefined}
@@ -145,7 +156,9 @@ export default function GlRatiosPage() {
               {cards.map((card: any) => (
                 <tr key={card.key} className="border-b border-m-border/50">
                   <td className="px-3 py-2 text-white">{card.label}</td>
-                  <td className="px-3 py-2 text-right text-white font-medium">{fmtCard(card.format, card.value)}</td>
+                  <td className="px-3 py-2 text-right text-white font-medium">
+                    {card.insufficientData ? "insufficient data" : fmtCard(card.format, card.value)}
+                  </td>
                   <td className="px-3 py-2 text-right text-m-text-muted">{card.momPct == null ? "—" : fmtPct(card.momPct)}</td>
                   <td className="px-3 py-2 text-m-text-muted">{card.hint}</td>
                 </tr>
@@ -162,10 +175,14 @@ export default function GlRatiosPage() {
             Current liabilities {fmtAcct(data?.currentLiabilities)} · Net sales YTD {compactMoney(data?.netSales || 0)}
           </p>
           <div className="overflow-x-auto">
+            <p className="text-[10px] text-m-text-muted mb-3">
+              Working capital is current assets minus current liabilities. A marked cell is in that total.
+              Taxes payable (TAXPAY) and other current liabilities (OTHCURLI) are current liabilities, with AP, cards, deposits, payroll, accruals, rent, and the current-liability control.
+            </p>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-m-border text-m-text-muted text-left">
-                  <th className="px-2 py-2">GROUP</th>
+                  <th className="px-2 py-2">Account group</th>
                   <th className="px-2 py-2 text-right">Cash</th>
                   <th className="px-2 py-2 text-right">Current assets</th>
                   <th className="px-2 py-2 text-right">CA − inventory</th>
@@ -187,6 +204,17 @@ export default function GlRatiosPage() {
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t border-m-border text-white">
+                  <td className="px-2 py-2 font-medium">Marked total</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "cash"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentAssets"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentAssetsExInv"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "currentLiabilities"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "inventory"))}</td>
+                  <td className="px-2 py-2 text-right">{fmtAcct(sumMarked(groups, "value"))}</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </ChartContainer>

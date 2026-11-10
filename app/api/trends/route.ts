@@ -4,6 +4,9 @@ import { parseInvoiceYearMonth, parseSlsmanCodesField } from "../../lib/invoiceS
 import { yoyYearWindow, ytdLytdWindow } from "../../lib/years";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
+import { scaleMoney } from "../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +47,7 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenant(request);
     if (!scoped.ok) return scoped.response;
     const companyTag = scoped.companyTag;
+    const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
     const sql = getSql();
     const demoMode = await sessionDemoEnabled();
     const { startDate, endDate, salesman, branch, year, month, productLine, priceGroup } = await parseInvoiceYearMonth(
@@ -76,7 +80,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${histStart}::date AND ${histEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -85,7 +89,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -109,7 +113,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -118,7 +122,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -139,7 +143,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -148,7 +152,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -175,7 +179,7 @@ export async function GET(request: Request) {
             NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric as amt
           FROM public.nte_invoice_h h
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
             AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -184,7 +188,7 @@ export async function GET(request: Request) {
               SELECT 1 FROM public.nte_invoice_d ddim
               WHERE ddim."INVOICE#" = h.invoice_num
               AND TRIM(ddim."PROD") IS DISTINCT FROM 'SP'
-                AND (${companyTag}::text IS NULL OR TRIM(ddim.tenant_id::text) = ${companyTag})
+                AND TRIM(ddim.tenant_id::text) = ANY(${tenantTags}::text[])
                 AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
                 AND (${priceGroup}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroup}::text, ',')) AS x))
             ))
@@ -200,9 +204,22 @@ export async function GET(request: Request) {
       `,
     ]);
 
+    const scales = await loadWhatIfScales(request);
     const byMonth: Record<string, { revenue: number; invoices: number }> = {};
     monthly.forEach((row: any) => {
-      byMonth[String(row.month)] = { revenue: num(row.revenue), invoices: num(row.invoices) };
+      const key = String(row.month);
+      let revenue = num(row.revenue);
+      if (scales) {
+        const year = parseInt(key.slice(0, 4), 10);
+        const factor =
+          year === compareYear
+            ? scales.ytd.salesFactor
+            : year === priorYear
+              ? scales.lytd.salesFactor
+              : scales.window.salesFactor;
+        revenue = scaleMoney(revenue, factor);
+      }
+      byMonth[key] = { revenue: revenue, invoices: num(row.invoices) };
     });
 
     let lastCompareMonth = 0;
@@ -279,8 +296,12 @@ export async function GET(request: Request) {
     });
 
     const mapMover = (row: any, nameKey: string) => {
-      const current = num(row.current_amt);
-      const previous = num(row.previous_amt);
+      let current = num(row.current_amt);
+      let previous = num(row.previous_amt);
+      if (scales) {
+        current = scaleMoney(current, scales.ytd.salesFactor);
+        previous = scaleMoney(previous, scales.lytd.salesFactor);
+      }
       return {
         name: String(row[nameKey] || "Unknown"),
         current,
@@ -306,14 +327,22 @@ export async function GET(request: Request) {
     const cooling = salesmanMovers.filter((row: any) => row.delta < 0).slice(-6).reverse();
 
     const customerMovers = customerRows
-      .map((row: any) => ({
-        cust: String(row.cust_num || "Unknown"),
-        name: String(row.cust_nm || row.cust_num || "Unknown"),
-        current: num(row.current_amt),
-        previous: num(row.previous_amt),
-        delta: num(row.current_amt) - num(row.previous_amt),
-        pct: pctChange(num(row.current_amt), num(row.previous_amt)),
-      }))
+      .map((row: any) => {
+        let current = num(row.current_amt);
+        let previous = num(row.previous_amt);
+        if (scales) {
+          current = scaleMoney(current, scales.ytd.salesFactor);
+          previous = scaleMoney(previous, scales.lytd.salesFactor);
+        }
+        return {
+          cust: String(row.cust_num || "Unknown"),
+          name: String(row.cust_nm || row.cust_num || "Unknown"),
+          current: current,
+          previous: previous,
+          delta: current - previous,
+          pct: pctChange(current, previous),
+        };
+      })
       .sort((a: any, b: any) => Math.abs(b.delta) - Math.abs(a.delta));
     const customerSwings = customerMovers.slice(0, 10).sort((a: any, b: any) => b.delta - a.delta);
 
@@ -325,7 +354,18 @@ export async function GET(request: Request) {
       if (!mixMap[y]) mixMap[y] = { year: y, under500: 0, from500: 0, from2k: 0, from10k: 0 };
       const bucket = String(row.bucket);
       if (bucket === "under500" || bucket === "from500" || bucket === "from2k" || bucket === "from10k") {
-        mixMap[y][bucket] = num(row.revenue);
+        let amount = num(row.revenue);
+        if (scales) {
+          const yearNum = parseInt(y, 10);
+          const factor =
+            yearNum === compareYear
+              ? scales.ytd.salesFactor
+              : yearNum === priorYear
+                ? scales.lytd.salesFactor
+                : scales.window.salesFactor;
+          amount = scaleMoney(amount, factor);
+        }
+        mixMap[y][bucket] = amount;
       }
     });
     mixYears.sort();

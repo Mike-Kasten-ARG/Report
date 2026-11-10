@@ -1,6 +1,9 @@
 import type { NextAuthConfig } from "next-auth";
+import { applyPreviewAuthUrl, rewriteAbsoluteAuthUrl } from "./app/lib/auth/authUrl";
 import { sessionTenantOpts } from "./app/lib/auth/tenantFilter";
 import { parseDemoFlag } from "./app/lib/demo/persist";
+
+applyPreviewAuthUrl();
 
 function copyAuthFields(
   target: Record<string, unknown>,
@@ -12,15 +15,14 @@ function copyAuthFields(
   if (source.isMaster != null) target.isMaster = source.isMaster;
   if (source.forceDemo != null) target.forceDemo = !!source.forceDemo;
   if ("demoMode" in source) target.demoMode = parseDemoFlag(source.demoMode);
-  if ("tenantId" in source) target.tenantId = source.tenantId;
-  if ("tenantCompanyTag" in source) target.tenantCompanyTag = source.tenantCompanyTag;
-  if ("tenantName" in source) target.tenantName = source.tenantName;
-  if (source.allowedTenantIds != null) target.allowedTenantIds = source.allowedTenantIds;
   if (source.allowedTabs != null) target.allowedTabs = source.allowedTabs;
   if (source.allowedProducts != null) target.allowedProducts = source.allowedProducts;
+  if (source.productsByTenant != null) target.productsByTenant = source.productsByTenant;
+  if (source.tabsByTenant != null) target.tabsByTenant = source.tabsByTenant;
+  if (source.productsAt != null) target.productsAt = source.productsAt;
   if (source.userType != null) target.userType = source.userType;
   if (source.slsmanCodes != null) target.slsmanCodes = source.slsmanCodes;
-  if (Array.isArray(source.tenants)) target.tenants = sessionTenantOpts(source.tenants);
+  if (source.hasGlAccess != null) target.hasGlAccess = !!source.hasGlAccess;
   return target;
 }
 
@@ -30,9 +32,14 @@ export const authConfig = {
   session: { strategy: "jwt" },
   providers: [],
   callbacks: {
-    jwt({ token, user }) {
+    jwt({ token, user, trigger }) {
+      if (trigger === "update") return token;
       copyAuthFields(token as Record<string, unknown>, user as unknown as Record<string, unknown> | undefined);
       return token;
+    },
+    redirect({ url, baseUrl }) {
+      const dest = rewriteAbsoluteAuthUrl(url) || rewriteAbsoluteAuthUrl(baseUrl) || baseUrl;
+      return dest;
     },
     session({ session, token }) {
       if (session.user) {
@@ -42,6 +49,7 @@ export const authConfig = {
         session.user.forceDemo = !!token.forceDemo;
         session.user.demoMode = !!token.forceDemo || (!!token.isMaster && parseDemoFlag(token.demoMode));
         session.user.tenantId = token.tenantId ? String(token.tenantId) : null;
+        session.user.tenantSelection = token.tenantSelection ? String(token.tenantSelection) : null;
         session.user.tenantCompanyTag = token.tenantCompanyTag ? String(token.tenantCompanyTag) : null;
         session.user.tenantName = token.tenantName ? String(token.tenantName) : null;
         const allowed = Array.isArray(token.allowedTenantIds) ? token.allowedTenantIds : [];
@@ -67,6 +75,13 @@ export const authConfig = {
           }
           session.user.allowedProducts = productIds;
         }
+        if (token.productsByTenant && typeof token.productsByTenant === "object" && !Array.isArray(token.productsByTenant)) {
+          session.user.productsByTenant = token.productsByTenant as Record<string, string[]>;
+        }
+        if (token.tabsByTenant && typeof token.tabsByTenant === "object" && !Array.isArray(token.tabsByTenant)) {
+          session.user.tabsByTenant = token.tabsByTenant as Record<string, string[] | null>;
+        }
+        if (typeof token.productsAt === "number") session.user.productsAt = token.productsAt;
         session.user.tenants = sessionTenantOpts(token.tenants);
         session.user.userType = token.userType ? String(token.userType) : "tenant_admin";
         const slsmanCodes: string[] = [];
@@ -77,6 +92,7 @@ export const authConfig = {
           }
         }
         session.user.slsmanCodes = slsmanCodes;
+        session.user.hasGlAccess = token.hasGlAccess !== false;
       }
       return session;
     },

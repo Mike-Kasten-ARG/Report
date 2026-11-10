@@ -305,6 +305,7 @@ export async function listBriefingTenantSettings(): Promise<TenantBriefingSettin
     FROM public.morning_brief_settings s
     INNER JOIN public.tenants t ON t.id = s.tenant_id
     WHERE t.active IS TRUE
+      AND t.deleted_at IS NULL
   `;
   const out: TenantBriefingSettings[] = [];
   for (let i = 0; i < rows.length; i++) {

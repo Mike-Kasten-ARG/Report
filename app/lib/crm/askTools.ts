@@ -1,5 +1,5 @@
 import type { CrmBookScope } from "../auth/crmRoles";
-import { canUseCrmAsk } from "../auth/crmAcl";
+import { canUseCrmAsk, scopeCrmOpportunities } from "../auth/crmAcl";
 import { canViewCrmCoaching, compactCrmCoachingForAsk } from "./coachingModel";
 import { loadCrmCoaching } from "./coachingLoad";
 import {
@@ -15,7 +15,7 @@ import {
   listCrmTerritories,
 } from "./assignmentStore";
 import { listCrmAccounts, getCrmAccount } from "./accounts";
-import { resolveCrmTenantId } from "./accountsModel";
+import { resolveCrmPredictTenants, resolveCrmTenantId } from "./accountsModel";
 import { loadCrmAccountPrep } from "./accountPrepLoad";
 import { namedAccountFromPrepMeetingQuestion } from "./meetingBrief";
 import { loadCrmMeetingPrep } from "./meetingPrepLoad";
@@ -33,6 +33,7 @@ import {
   compactAuditForAsk,
   compactContactsForAsk,
   compactOpenOppsDashForAsk,
+  markAskCrmOpenOppsDash,
   compactOpportunitiesForAsk,
   compactProspectsForAsk,
   compactQuotesForAsk,
@@ -46,14 +47,17 @@ import {
 } from "./opportunityRoutes";
 import { crmAccountsHref } from "./accountsRoutes";
 import { crmContactsByAccountHref } from "./routes";
+import type { TenantScope } from "../tenant-scope";
 
 type CrmAskCtx = {
   request?: Request;
   companyTag: string | null;
   tenantId?: string | null;
+  tenantScope?: TenantScope | null;
   customer?: string;
   isMaster?: boolean;
   scope?: CrmBookScope | null;
+  crmProductAllowed?: boolean;
   question?: string;
 };
 
@@ -76,20 +80,36 @@ export type CrmAskToolDef = {
   run: (ctx: CrmAskCtx, args: Record<string, unknown>) => Promise<CrmAskToolResult>;
 };
 
-function requireTenant(
+export function crmAskRequireTenant(
   ctx: CrmAskCtx
-): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope | null } {
-  if (ctx.scope && !canUseCrmAsk(ctx.scope)) {
+): { ok: false; error: string } | { ok: true; tenantId: string; scope: CrmBookScope } {
+  if (ctx.crmProductAllowed === false) {
+    return { ok: false, error: "CRM is not available for this login." };
+  }
+  if (!ctx.scope || !canUseCrmAsk(ctx.scope)) {
     return { ok: false, error: "CRM book is not available for this login." };
   }
   const tenantId = resolveCrmTenantId({
     tenantId: ctx.tenantId,
     tenantCompanyTag: ctx.companyTag,
   });
-  if (!String(tenantId || "").trim()) {
+  if (!tenantId) {
     return { ok: false, error: "Select a tenant" };
   }
-  return { ok: true, tenantId: tenantId, scope: ctx.scope || null };
+  return { ok: true, tenantId: tenantId, scope: ctx.scope };
+}
+
+export function crmAskPredictScope(ctx: CrmAskCtx) {
+  return resolveCrmPredictTenants({
+    companyTag: ctx.companyTag,
+    tenantId: String(ctx.companyTag || "").trim() ? ctx.tenantId : null,
+    tenantTags: ctx.tenantScope ? ctx.tenantScope.tenantTags : null,
+    tenantIds: ctx.tenantScope ? ctx.tenantScope.tenantIds : null,
+  });
+}
+
+function requireTenant(ctx: CrmAskCtx) {
+  return crmAskRequireTenant(ctx);
 }
 
 function argText(args: Record<string, unknown>, key: string) {
@@ -138,6 +158,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });
@@ -193,6 +214,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         request: ctx.request || new Request("https://local.invalid/api/ask"),
         tenantId: gated.tenantId,
         companyTag: ctx.companyTag,
+        tenantScope: ctx.tenantScope || null,
         accountId: nteCustomerId,
         scope: gated.scope,
       });
@@ -235,7 +257,12 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       if (!gated.ok) return gated;
       const nteCustomerId = scopedAccount(ctx, args);
       if (nteCustomerId && !argText(args, "q")) {
-        const account = await getCrmAccount({ tenantId: gated.tenantId, nteCustomerId: nteCustomerId, scope: gated.scope });
+        const account = await getCrmAccount({
+          tenantId: gated.tenantId,
+          companyTag: ctx.companyTag,
+          nteCustomerId: nteCustomerId,
+          scope: gated.scope,
+        });
         const data = compactAccountsForAsk(account ? [account] : []);
         return {
           ok: true,
@@ -250,6 +277,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       }
       const listed = await listCrmAccounts({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q") || nteCustomerId,
         limit: 40,
         scope: gated.scope,
@@ -293,6 +321,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
         pageSize: 20,
         lite: true,
         tenantId: ctx.tenantId,
+        companyTag: ctx.companyTag,
         scope: gated.scope,
       });
       return {
@@ -352,6 +381,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       const stage = argText(args, "stage");
       const loaded = await listCrmOpportunities({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q") || scopedAccount(ctx, args),
         stage: stage,
         limit: 80,
@@ -386,6 +416,7 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
       if (!gated.ok) return gated;
       const loaded = await listCrmQuotes({
         tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
         q: argText(args, "q"),
         status: argText(args, "status") || null,
         opportunityId: argText(args, "opportunityId"),
@@ -417,11 +448,17 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
     run: async function (ctx) {
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
-      const loaded = await listCrmOpportunities({ tenantId: gated.tenantId, limit: 400, scope: gated.scope });
-      const dash = buildOpenOpportunitiesDash(loaded.opportunities);
+      const loaded = await listCrmOpportunities({
+        tenantId: gated.tenantId,
+        companyTag: ctx.companyTag,
+        limit: 400,
+        scope: gated.scope,
+      });
+      const scoped = scopeCrmOpportunities(loaded.opportunities, gated.scope);
+      const dash = buildOpenOpportunitiesDash(scoped);
       return {
         ok: true,
-        data: compactOpenOppsDashForAsk(dash),
+        data: markAskCrmOpenOppsDash(compactOpenOppsDashForAsk(dash)),
         sources: [src("Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF, "open $ / weighted / aging")],
         nextSteps: [
           step("Open Manager Dashboard", CRM_OPPORTUNITIES_DASH_HREF),
@@ -481,11 +518,14 @@ export const CRM_ASK_TOOLS: CrmAskToolDef[] = [
     run: async function (ctx, args) {
       const gated = requireTenant(ctx);
       if (!gated.ok) return gated;
+      const predictScope = crmAskPredictScope(ctx);
+      if (!predictScope.ok) return predictScope;
       const wanted = argText(args, "type").toLowerCase();
       const result = await runCrmPredictions({
         request: ctx.request || new Request("https://local.invalid/api/predict?surface=crm"),
-        companyTag: ctx.companyTag,
-        tenantId: gated.tenantId,
+        companyTag: predictScope.tenantTags[0] || null,
+        tenantId: predictScope.tenantId,
+        tenantTags: predictScope.tenantTags,
         year: "all",
         month: "all",
         salesman: "all",

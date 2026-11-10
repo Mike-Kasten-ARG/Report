@@ -1,6 +1,7 @@
 "use client";
 
-import { CSS_PX_PER_PT } from "../../lib/reports/geometry";
+import { useLayoutEffect, useRef, useState } from "react";
+import { CSS_PX_PER_PT, previewReportScale } from "../../lib/reports/geometry";
 import { PAPER_THEME, type LaidItem, type LaidOutPage } from "../../lib/reports/layout";
 
 function css(pt: number) {
@@ -75,9 +76,8 @@ function ItemView({ item }: { item: LaidItem }) {
           : '"Segoe UI", Helvetica, Arial, sans-serif',
         lineHeight: 1.15,
         textAlign: item.align || "left",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
+        whiteSpace: "normal",
+        overflowWrap: "anywhere",
       }}
     >
       {item.text}
@@ -85,17 +85,36 @@ function ItemView({ item }: { item: LaidItem }) {
   );
 }
 
+const ZOOM_STEPS = [1, 1.25, 1.5, 2, 2.5];
+
+function zoomStep(current: number, dir: -1 | 1) {
+  let nearest = 0;
+  let best = Infinity;
+  for (let i = 0; i < ZOOM_STEPS.length; i++) {
+    const gap = Math.abs(ZOOM_STEPS[i] - current);
+    if (gap < best) {
+      best = gap;
+      nearest = i;
+    }
+  }
+  const next = Math.min(ZOOM_STEPS.length - 1, Math.max(0, nearest + dir));
+  return ZOOM_STEPS[next];
+}
+
 export default function ReportCanvas({
   pages,
   scale = 1,
+  fit = false,
   selected = false,
   loading = false,
 }: {
   pages: LaidOutPage[];
   scale?: number;
+  fit?: boolean;
   selected?: boolean;
   loading?: boolean;
 }) {
+  const [zoom, setZoom] = useState(1);
   if (loading && !pages.length) {
     return (
       <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -115,38 +134,130 @@ export default function ReportCanvas({
     );
   }
   return (
-    <div className="flex flex-col items-center gap-8 py-2">
-      {pages.map(function (page, idx) {
-        const w = css(page.width);
-        const h = css(page.height);
-        return (
-          <div
-            key={idx}
-            className="relative shadow-2xl"
-            style={{
-              width: w * scale,
-              height: h * scale,
-              outline: selected ? "2px solid rgb(var(--m-accent))" : undefined,
+    <div className="flex w-full min-w-0 max-w-full flex-col gap-3">
+      {fit ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Preview zoom">
+          <button
+            type="button"
+            className="min-h-9 rounded-lg border border-m-border px-2.5 text-sm text-white hover:border-m-accent/70"
+            onClick={function () {
+              setZoom(function (current) {
+                return zoomStep(current, -1);
+              });
+            }}
+            aria-label="Zoom out"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="min-h-9 rounded-lg border border-m-border px-2.5 text-xs font-medium text-white hover:border-m-accent/70 disabled:opacity-60"
+            disabled={zoom === 1}
+            aria-pressed={zoom === 1}
+            onClick={function () {
+              setZoom(1);
             }}
           >
-            <div
-              style={{
-                width: w,
-                height: h,
-                transform: "scale(" + scale + ")",
-                transformOrigin: "top left",
-                background: PAPER_THEME.paper,
-                position: "relative",
-                overflow: "hidden",
-              }}
-            >
-              {page.items.map(function (item, i) {
-                return <ItemView key={i} item={item} />;
-              })}
-            </div>
-          </div>
-        );
-      })}
+            Fit width
+          </button>
+          <span className="text-xs text-m-text-muted">{zoom === 1 ? "Fit" : Math.round(zoom * 100) + "% of fit"}</span>
+          <button
+            type="button"
+            className="min-h-9 rounded-lg border border-m-border px-2.5 text-sm text-white hover:border-m-accent/70"
+            onClick={function () {
+              setZoom(function (current) {
+                return zoomStep(current, 1);
+              });
+            }}
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+        </div>
+      ) : null}
+      <FittedPages pages={pages} fit={fit} fixedScale={scale} zoom={zoom} selected={selected} />
+    </div>
+  );
+}
+
+function FittedPages({
+  pages,
+  fit,
+  fixedScale,
+  zoom,
+  selected,
+}: {
+  pages: LaidOutPage[];
+  fit: boolean;
+  fixedScale: number;
+  zoom: number;
+  selected: boolean;
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [frameWidth, setFrameWidth] = useState(0);
+
+  useLayoutEffect(
+    function () {
+      const node = frameRef.current;
+      if (!node) return;
+      function measure() {
+        setFrameWidth(node ? node.clientWidth : 0);
+      }
+      measure();
+      if (typeof ResizeObserver === "undefined") return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return function () {
+        observer.disconnect();
+      };
+    },
+    [pages.length]
+  );
+
+  return (
+    <div ref={frameRef} className="w-full min-w-0 overflow-auto">
+      {frameWidth > 0 ? (
+        <div className="flex w-max min-w-full flex-col items-center gap-8 py-2">
+          {pages.map(function (page, idx) {
+            const w = css(page.width);
+            const h = css(page.height);
+            const pageScale = fit
+              ? previewReportScale(Math.max(0, frameWidth - 24), w, zoom)
+              : fixedScale * zoom;
+            return (
+              <div
+                key={idx}
+                className="relative shrink-0 overflow-hidden shadow-2xl"
+                style={{
+                  width: Math.max(1, w * pageScale),
+                  height: Math.max(1, h * pageScale),
+                  outline: selected ? "2px solid rgb(var(--m-accent))" : undefined,
+                }}
+              >
+                <div
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    width: w,
+                    height: h,
+                    transform: "scale(" + pageScale + ")",
+                    transformOrigin: "top left",
+                    background: PAPER_THEME.paper,
+                    overflow: "hidden",
+                  }}
+                >
+                  {page.items.map(function (item, i) {
+                    return <ItemView key={i} item={item} />;
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="min-h-[40vh]" />
+      )}
     </div>
   );
 }

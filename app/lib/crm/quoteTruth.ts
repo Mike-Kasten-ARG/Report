@@ -11,8 +11,11 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
+import { TenantAuthError } from "../auth/sessionTenant";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
-import { crmTenantMatchers } from "./accountsModel";
+import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
+import { requireNteTenantMatchers } from "./accountsModel";
+import { warehouseOwnerWhere } from "./quoteOwnerSql";
 import { getCrmSql } from "./db";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityAccountHref } from "./opportunityRoutes";
@@ -59,6 +62,8 @@ type CustomerJoin = {
   tenantId: string | null;
 };
 
+type ScopedCustomerJoin = CustomerJoin & { tenantId: string };
+
 const CUST_ID = ["id", "nte_customer_id", "customer_id"];
 const CUST_NAME = ["name", "customer_name", "cust_name", "cust_nm"];
 const CUST_NUM = ["inform_customer_id", "inform_cust_id", "cust_num", "account_number", "account_no"];
@@ -67,6 +72,37 @@ const CUST_INFORM = ["inform_customer_id", "inform_cust_id", "cust_num"];
 const CUST_TENANT = ["tenant_id"];
 
 let cachedCustomerJoin: CustomerJoin | null | undefined;
+let warnedMissingCustomerTenant = false;
+
+function warnMissingCustomerTenantOnce() {
+  if (warnedMissingCustomerTenant) return;
+  warnedMissingCustomerTenant = true;
+  console.warn("[quoteTruth] nte_customer has no tenant column; skipping customer join");
+}
+
+/** Join only when nte_customer can be tenant-scoped. Missing tenant → no unscoped DISTINCT ON. */
+function scopedCustomerJoin(cust: CustomerJoin | null): ScopedCustomerJoin | null {
+  if (!cust) return null;
+  if (!cust.tenantId) {
+    warnMissingCustomerTenantOnce();
+    return null;
+  }
+  return cust as ScopedCustomerJoin;
+}
+
+/** Same gate as the join: tenant column plus a cust_num/account key. */
+function usableCustomerJoin(cust: CustomerJoin | null): ScopedCustomerJoin | null {
+  const scoped = scopedCustomerJoin(cust);
+  if (!scoped) return null;
+  if (!(scoped.informCustomerId || scoped.accountNumber)) return null;
+  return scoped;
+}
+
+/** Test hook: reset the customer-join cache and the once-per-process warning. */
+export function resetQuoteTruthCustomerJoinForTests() {
+  cachedCustomerJoin = undefined;
+  warnedMissingCustomerTenant = false;
+}
 
 function ident(name: string): string {
   if (!/^[A-Za-z0-9_#.]+$/.test(name)) {
@@ -156,7 +192,7 @@ async function loadCustomerJoin(sql: any): Promise<CustomerJoin | null> {
 }
 
 function tenantIn(columnSql: string, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -174,12 +210,13 @@ function moneySql(column: string, alias: string): string {
   );
 }
 
-function quoteHeaderSelect(cust: CustomerJoin | null): string {
-  const accountName = cust
-    ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
+export function quoteHeaderSelect(cust: CustomerJoin | null): string {
+  const scoped = usableCustomerJoin(cust);
+  const accountName = scoped
+    ? "COALESCE(NULLIF(TRIM(c." + ident(scoped.name) + "::text), ''), NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
     : "COALESCE(NULLIF(TRIM(h.cust_name), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
-  const customerId = cust
-    ? "c." + ident(cust.id) + "::text AS nte_customer_id"
+  const customerId = scoped
+    ? "c." + ident(scoped.id) + "::text AS nte_customer_id"
     : "NULL::text AS nte_customer_id";
   return [
     "NULLIF(TRIM(h.order_num), '') AS quote_number",
@@ -188,6 +225,7 @@ function quoteHeaderSelect(cust: CustomerJoin | null): string {
     "NULLIF(TRIM(h.cust_name), '') AS cust_name",
     "NULLIF(TRIM(h.name), '') AS name",
     "NULLIF(TRIM(h.all_status), '') AS all_status",
+    "NULLIF(TRIM(h.slsman), '') AS salesman",
     "NULLIF(TRIM(h.quote_date), '') AS quote_date",
     "NULLIF(TRIM(h.exp_date), '') AS exp_date",
     moneySql("ord_val", "ord_val"),
@@ -222,14 +260,18 @@ function convertedJoin(matchers: string[], params: unknown[]): string {
   );
 }
 
-function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
-  if (!cust) return "";
-  const joinKey = cust.informCustomerId || cust.accountNumber;
+export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: unknown[]): string {
+  const scoped = usableCustomerJoin(cust);
+  if (!scoped) return "";
+  const joinKey = scoped.informCustomerId || scoped.accountNumber;
   if (!joinKey) return "";
-  const tenant =
-    cust.tenantId && matchers.length ? " WHERE " + tenantIn("c." + ident(cust.tenantId), matchers, params) : "";
+  if (!matchers.length) throw new TenantAuthError(403, EMPTY_TENANT_SCOPE);
+  const tenantCol = scoped.tenantId;
+  const tenant = " WHERE " + tenantIn("c." + ident(tenantCol), matchers, params);
   // 1:1 hash join on TRIM(cust_num). The previous OR-equality LEFT JOIN nested-looped
   // every quote against every customer (~12k × ~4k) and timed the RSC out to a blank page.
+  // Fail closed: never emit this DISTINCT ON without the tenant WHERE — a matching
+  // cust_num in another tenant must not attach.
   return (
     " LEFT JOIN (" +
     "SELECT DISTINCT ON (LOWER(TRIM(c." +
@@ -239,16 +281,16 @@ function customerJoinSql(cust: CustomerJoin | null, matchers: string[], params: 
     ident(joinKey) +
     "::text)) AS cust_key," +
     " c." +
-    ident(cust.id) +
+    ident(scoped.id) +
     "," +
     " c." +
-    ident(cust.name) +
+    ident(scoped.name) +
     " FROM public.nte_customer c" +
     tenant +
     " ORDER BY LOWER(TRIM(c." +
     ident(joinKey) +
     "::text)), c." +
-    ident(cust.id) +
+    ident(scoped.id) +
     ") c ON c.cust_key = LOWER(TRIM(h.cust_num))"
   );
 }
@@ -283,11 +325,7 @@ function searchSql(q: string, params: unknown[]): string {
   );
 }
 
-/** Salesperson book = DISTINCT cust_num from nte_so_h, matched onto nte_quotes_h.cust_num. */
-function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
-  if (crmScopeSeesAll(scope)) return "TRUE";
-  const nums = scope && scope.customerNums ? scope.customerNums : [];
-  if (!nums.length) return "FALSE";
+function custNumInAssigned(params: unknown[], nums: string[]): string {
   params.push(nums.join("\u001f"));
   return (
     "LOWER(TRIM(COALESCE(h.cust_num, ''))) IN (" +
@@ -295,6 +333,24 @@ function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unkn
     params.length +
     "::text, chr(31))) AS x WHERE NULLIF(TRIM(x), '') IS NOT NULL)"
   );
+}
+
+/** Signed-in book only. Owner chip is warehouseOwnerWhere — do not fold it in here. */
+function warehouseBookWhere(scope: CrmBookScope | null | undefined, params: unknown[]): string {
+  if (crmScopeSeesAll(scope)) return "TRUE";
+  const nums = scope && scope.customerNums ? scope.customerNums : [];
+  if (!nums.length) return "FALSE";
+  return custNumInAssigned(params, nums);
+}
+
+/** Book scope AND owner chip, owner applied before the list LIMIT. */
+function warehouseQuoteWhere(
+  scope: CrmBookScope | null | undefined,
+  owner: string | null | undefined,
+  assignedNums: string[] | null | undefined,
+  params: unknown[]
+): string {
+  return warehouseBookWhere(scope, params) + " AND " + warehouseOwnerWhere(owner, assignedNums, params);
 }
 
 async function ensureQuoteTables(sql: any): Promise<void> {
@@ -321,6 +377,7 @@ export function asCrmQuote(row: CrmWarehouseQuote): CrmQuote {
     createdAt: row.createdAt,
     href: row.href,
     custNum: row.custNum,
+    salesman: row.salesman,
     quoteDate: row.quoteDate,
     allStatus: row.allStatus,
     converted: row.converted,
@@ -409,9 +466,13 @@ function soValueJoin(matchers: string[], params: unknown[]): string {
 
 export async function summarizeWarehouseQuotes(opts: {
   tenantId: string;
+  companyTag?: string | null;
   scope?: CrmBookScope | null;
   conversion?: boolean;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<CrmWarehouseQuoteSummary> {
+  const matchers = requireNteTenantMatchers(opts.tenantId, opts.companyTag);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
@@ -420,10 +481,12 @@ export async function summarizeWarehouseQuotes(opts: {
       await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
     }
     const params: unknown[] = [];
-    const matchers = crmTenantMatchers(opts.tenantId);
     const convJoin = convertedJoin(matchers, params);
     const soJoin = includeConversion ? soValueJoin(matchers, params) : "";
-    const where = tenantIn("h.tenant_id", matchers, params) + " AND " + warehouseBookWhere(opts.scope, params);
+    const where =
+      tenantIn("h.tenant_id", matchers, params) +
+      " AND " +
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params);
     const status = statusSql();
     const amount = quoteAmountSql();
     const days = daysToConvertSql();
@@ -490,6 +553,7 @@ export async function summarizeWarehouseQuotes(opts: {
 
 export async function listWarehouseQuotes(opts: {
   tenantId: string;
+  companyTag?: string | null;
   q?: string | null;
   status?: string | null;
   custNum?: string | null;
@@ -497,6 +561,8 @@ export async function listWarehouseQuotes(opts: {
   limit?: number;
   skipSummary?: boolean;
   scope?: CrmBookScope | null;
+  owner?: string | null;
+  assignedNums?: string[] | null;
 }): Promise<{
   quotes: CrmWarehouseQuote[];
   summary: CrmWarehouseQuoteSummary;
@@ -504,17 +570,42 @@ export async function listWarehouseQuotes(opts: {
   limit: number;
   source: { env: "CRM_DATABASE_URL"; table: typeof CRM_WAREHOUSE_QUOTES_H; ignored: string[] };
 }> {
+  const matchers = requireNteTenantMatchers(opts.tenantId, opts.companyTag);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
-    const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
+    const nteCustomerId = textField(opts.nteCustomerId);
+    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
+    if (nteCustomerId && !cust) {
+      const summary = opts.skipSummary
+        ? emptyWarehouseQuoteSummary()
+        : await summarizeWarehouseQuotes({
+            tenantId: opts.tenantId,
+            companyTag: opts.companyTag,
+            scope: opts.scope,
+            conversion: true,
+            owner: opts.owner,
+            assignedNums: opts.assignedNums,
+          });
+      return {
+        quotes: [],
+        summary: summary,
+        truncated: false,
+        limit: limit,
+        source: {
+          env: "CRM_DATABASE_URL",
+          table: CRM_WAREHOUSE_QUOTES_H,
+          ignored: ["public.quotes_header", "public.quotes_converted", "public.quotes_detail"],
+        },
+      };
+    }
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
     const where = [
       tenantIn("h.tenant_id", matchers, params),
-      warehouseBookWhere(opts.scope, params),
+      warehouseQuoteWhere(opts.scope, opts.owner, opts.assignedNums, params),
       searchSql(textField(opts.q), params),
     ];
     const status = parseQuoteStatusFilter(opts.status);
@@ -527,12 +618,10 @@ export async function listWarehouseQuotes(opts: {
       params.push(custNum);
       where.push("TRIM(h.cust_num) = $" + params.length);
     }
-    const nteCustomerId = textField(opts.nteCustomerId);
     if (nteCustomerId && cust) {
       params.push(nteCustomerId);
       where.push("TRIM(c." + ident(cust.id) + "::text) = $" + params.length);
     }
-    const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 500) : 200;
     params.push(limit + 1);
     const listP = queryRows(
       sql,
@@ -550,7 +639,14 @@ export async function listWarehouseQuotes(opts: {
     );
     const summaryP = opts.skipSummary
       ? Promise.resolve(emptyWarehouseQuoteSummary())
-      : summarizeWarehouseQuotes({ tenantId: opts.tenantId, scope: opts.scope, conversion: true });
+      : summarizeWarehouseQuotes({
+          tenantId: opts.tenantId,
+          companyTag: opts.companyTag,
+          scope: opts.scope,
+          conversion: true,
+          owner: opts.owner,
+          assignedNums: opts.assignedNums,
+        });
     const [rows, summary] = await Promise.all([listP, summaryP]);
     const quotes: CrmWarehouseQuote[] = [];
     for (let i = 0; i < rows.length && quotes.length < limit; i++) {
@@ -573,17 +669,18 @@ export async function listWarehouseQuotes(opts: {
 
 export async function getWarehouseQuote(opts: {
   tenantId: string;
+  companyTag?: string | null;
   quoteId: string;
   scope?: CrmBookScope | null;
 }): Promise<CrmWarehouseQuoteDetail | null> {
   const quoteId = textField(opts.quoteId);
   if (!quoteId) return null;
+  const matchers = requireNteTenantMatchers(opts.tenantId, opts.companyTag);
   return wrapCrmDb(CRM_WAREHOUSE_QUOTES_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await ensureQuoteTables(sql);
     await requireCrmTable(sql, "nte_quotes_d", "SELECT", { inform: true });
-    const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const convJoin = convertedJoin(matchers, params);
     const custJoin = customerJoinSql(cust, matchers, params);
@@ -610,10 +707,16 @@ export async function getWarehouseQuote(opts: {
     const lines = await listQuoteLines({
       sql: sql,
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
       orderNum: header.quoteNumber,
     });
     const bookedSo = header.soOrderNum
-      ? await getBookedSalesOrder({ tenantId: opts.tenantId, orderNum: header.soOrderNum, includeLines: true })
+      ? await getBookedSalesOrder({
+          tenantId: opts.tenantId,
+          companyTag: opts.companyTag,
+          orderNum: header.soOrderNum,
+          includeLines: true,
+        })
       : null;
     return {
       ...header,
@@ -623,11 +726,16 @@ export async function getWarehouseQuote(opts: {
   }, { inform: true });
 }
 
-async function listQuoteLines(opts: { sql: any; tenantId: string; orderNum: string }): Promise<CrmQuoteLine[]> {
+async function listQuoteLines(opts: {
+  sql: any;
+  tenantId: string;
+  companyTag?: string | null;
+  orderNum: string;
+}): Promise<CrmQuoteLine[]> {
   const params: unknown[] = [opts.orderNum];
   const where = [
     "NULLIF(TRIM(d.order_num), '') = $1",
-    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+    tenantIn("d.tenant_id", requireNteTenantMatchers(opts.tenantId, opts.companyTag), params),
   ];
   const rows = await queryRows(
     opts.sql,
@@ -666,22 +774,25 @@ function soMoneySql(column: string, alias: string): string {
 
 export async function getBookedSalesOrder(opts: {
   tenantId: string;
+  companyTag?: string | null;
   orderNum: string;
   includeLines?: boolean;
 }): Promise<CrmBookedSo | null> {
   const orderNum = textField(opts.orderNum);
   if (!orderNum) return null;
+  const matchers = requireNteTenantMatchers(opts.tenantId, opts.companyTag);
   return wrapCrmDb(CRM_WAREHOUSE_SO_H, "SELECT", async function () {
     const sql = getCrmSql() as any;
     await requireCrmTable(sql, "nte_so_h", "SELECT", { inform: true });
-    const cust = await loadCustomerJoin(sql);
-    const matchers = crmTenantMatchers(opts.tenantId);
+    const cust = usableCustomerJoin(await loadCustomerJoin(sql));
     const params: unknown[] = [];
     const custJoin = customerJoinSql(cust, matchers, params);
     params.push(orderNum);
     const where = ["NULLIF(TRIM(h.order_num), '') = $" + params.length, tenantIn("h.tenant_id", matchers, params)];
-    const customerId = cust ? "c." + ident(cust.id) + "::text AS nte_customer_id" : "NULL::text AS nte_customer_id";
-    const accountName = cust
+    const customerId = cust && custJoin
+      ? "c." + ident(cust.id) + "::text AS nte_customer_id"
+      : "NULL::text AS nte_customer_id";
+    const accountName = cust && custJoin
       ? "COALESCE(NULLIF(TRIM(c." + ident(cust.name) + "::text), ''), NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name"
       : "COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), '')) AS account_name";
     const rows = await queryRows(
@@ -736,7 +847,12 @@ export async function getBookedSalesOrder(opts: {
     const nteCustomerId = textField(row.nte_customer_id);
     let lines: CrmQuoteLine[] = [];
     if (opts.includeLines !== false) {
-      lines = await listSoLines({ sql: sql, tenantId: opts.tenantId, orderNum: orderNum });
+      lines = await listSoLines({
+        sql: sql,
+        tenantId: opts.tenantId,
+        companyTag: opts.companyTag,
+        orderNum: orderNum,
+      });
     }
     return {
       orderNum: orderNum,
@@ -758,7 +874,12 @@ export async function getBookedSalesOrder(opts: {
   }, { inform: true });
 }
 
-async function listSoLines(opts: { sql: any; tenantId: string; orderNum: string }): Promise<CrmQuoteLine[]> {
+async function listSoLines(opts: {
+  sql: any;
+  tenantId: string;
+  companyTag?: string | null;
+  orderNum: string;
+}): Promise<CrmQuoteLine[]> {
   await requireCrmTable(opts.sql, "nte_so_d", "SELECT", { inform: true });
   const available = await loadTableColumns(opts.sql, "nte_so_d");
   const orderCol = pickColumn(available, ["ORDER#", "order_num", "ord_num"]) || "ORDER#";
@@ -773,7 +894,7 @@ async function listSoLines(opts: { sql: any; tenantId: string; orderNum: string 
   const params: unknown[] = [opts.orderNum];
   const where = [
     "NULLIF(TRIM(d." + ident(orderCol) + "::text), '') = $1",
-    tenantIn("d.tenant_id", crmTenantMatchers(opts.tenantId), params),
+    tenantIn("d.tenant_id", requireNteTenantMatchers(opts.tenantId, opts.companyTag), params),
   ];
   const numExpr = function (column: string | null, alias: string) {
     if (!column) return "NULL::numeric AS " + ident(alias);

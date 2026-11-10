@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { formatDate as formatDisplayDate, formatMoneyExact, formatPct, UNAVAILABLE_LABEL } from "./format/display";
+import { stampImpliedFilterTenant } from "./tenantQualifiedFilter";
 
 export type DrilldownDash =
   | "invoice"
@@ -25,6 +26,7 @@ export type DrilldownQuery = {
   shpvia?: string;
   product?: string;
   vendor?: string;
+  exceptVendors?: string;
   buyer?: string;
   invoice?: string;
   order?: string;
@@ -59,6 +61,13 @@ export type DrilldownQuery = {
   to?: string;
   page?: string | number;
   po?: string;
+  tenant?: string;
+  tenantTag?: string;
+  whatIf?: string;
+  /** Opt-in Backorder Report line grain (QTY.BO > 0, no SP, $ = QTY.BO × NET.PRICE). */
+  bo?: string;
+  /** With bo=1, keep only backorder lines whose PO# is blank. */
+  nopo?: string;
 };
 
 export const EXPORT_ROW_MAX = 100000;
@@ -154,8 +163,9 @@ export function drilldownPath(dash?: string | null) {
 }
 
 export function buildDrilldownHref(q: DrilldownQuery): string {
+  const stamped = stampImpliedFilterTenant(q);
   const params = new URLSearchParams();
-  Object.entries(q).forEach(([key, value]) => {
+  Object.entries(stamped).forEach(([key, value]) => {
     if (value == null) return;
     const text = String(value).trim();
     if (!text || text === "all") return;

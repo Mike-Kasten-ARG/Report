@@ -3,13 +3,20 @@ import {
   TENANT_USER_TYPES,
 } from "../auth/userTypes";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../auth/roles";
+import { parseTenantUserType } from "../auth/userTypes";
+import { validateAssignedSalesmanCodes } from "../auth/salesmanFilter";
 import {
   loadAllUserSalesmanScopes,
   loadAvailableSalesmanCodes,
   saveUserSalesmanScope,
   deleteUserSalesmanScopesNotIn,
 } from "../auth/userSalesmanScope";
-import { findActiveTenantById, listActiveTenants, type ListedUser } from "../auth/users";
+import {
+  findActiveTenantById,
+  listActiveTenants,
+  listInactiveMembershipTenantIds,
+  type ListedUser,
+} from "../auth/users";
 import { GRANTABLE_TABS } from "../nav/tabs";
 import {
   filterUserMasterRows,
@@ -60,27 +67,73 @@ export async function attachUserSalesmanScopes(users: ListedUser[]): Promise<Lis
   });
 }
 
-export async function saveMembershipSalesmanScopes(
+async function planMembershipSalesmanScopes(
   userId: string,
   items: Array<{ tenantId: string; userType?: unknown; slsmanCodes?: unknown; role?: string }>
 ) {
-  const keep: string[] = [];
+  const inactiveIds = await listInactiveMembershipTenantIds(userId);
+  const inactive: Record<string, boolean> = {};
+  for (let i = 0; i < inactiveIds.length; i++) inactive[inactiveIds[i]] = true;
+
+  const keep: string[] = inactiveIds.slice();
+  const writes: Array<{
+    tenantId: string;
+    userType: unknown;
+    slsmanCodes: unknown;
+    availableCodes: Awaited<ReturnType<typeof loadAvailableSalesmanCodes>>;
+  }> = [];
+
   for (let i = 0; i < items.length; i++) {
     const tenantId = String(items[i].tenantId || "").trim();
     if (!tenantId) continue;
+    if (inactive[tenantId]) continue;
     keep.push(tenantId);
     if (items[i].userType == null && items[i].slsmanCodes == null) continue;
     const tenant = await findActiveTenantById(tenantId);
-    const available = tenant ? await loadAvailableSalesmanCodes(tenant.company_tag) : [];
-    await saveUserSalesmanScope({
-      userId: userId,
+    if (!tenant) throw new Error("Tenant not found or inactive");
+    const available = await loadAvailableSalesmanCodes(tenant.company_tag);
+    const userType = items[i].userType != null ? items[i].userType : "tenant_admin";
+    const parsed = parseTenantUserType(userType);
+    if (parsed === "salesman") {
+      const checked = validateAssignedSalesmanCodes(items[i].slsmanCodes, available);
+      if (!checked.ok) throw new Error(checked.error);
+      if (!checked.codes.length) {
+        throw new Error("Salesman users need at least one salesperson code from this company's books.");
+      }
+    }
+    writes.push({
       tenantId: tenantId,
-      userType: items[i].userType != null ? items[i].userType : "tenant_admin",
+      userType: userType,
       slsmanCodes: items[i].slsmanCodes,
       availableCodes: available,
     });
   }
-  await deleteUserSalesmanScopesNotIn(userId, keep);
+  return { keep: keep, writes: writes };
+}
+
+export async function validateMembershipSalesmanScopes(
+  userId: string,
+  items: Array<{ tenantId: string; userType?: unknown; slsmanCodes?: unknown; role?: string }>
+) {
+  await planMembershipSalesmanScopes(userId, items);
+}
+
+export async function saveMembershipSalesmanScopes(
+  userId: string,
+  items: Array<{ tenantId: string; userType?: unknown; slsmanCodes?: unknown; role?: string }>
+) {
+  const plan = await planMembershipSalesmanScopes(userId, items);
+  for (let i = 0; i < plan.writes.length; i++) {
+    const item = plan.writes[i];
+    await saveUserSalesmanScope({
+      userId: userId,
+      tenantId: item.tenantId,
+      userType: item.userType,
+      slsmanCodes: item.slsmanCodes,
+      availableCodes: item.availableCodes,
+    });
+  }
+  await deleteUserSalesmanScopesNotIn(userId, plan.keep);
 }
 
 export function listedToMasterRows(users: ListedUser[]) {
@@ -90,6 +143,7 @@ export function listedToMasterRows(users: ListedUser[]) {
       username: u.username,
       active: u.active,
       isMaster: u.isMaster,
+      email: u.email || null,
       memberships: u.memberships,
     };
   });

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
 import CrmContactsClient from "./CrmContactsClient";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,7 @@ function firstParam(value?: string | string[]): string {
   return String(raw || "").trim();
 }
 
-export default function CrmContactsPage({
+export default async function CrmContactsPage({
   searchParams,
 }: {
   searchParams: {
@@ -32,6 +34,9 @@ export default function CrmContactsPage({
   const nteCustomerId =
     firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id);
   const contactId = firstParam(searchParams.id);
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Contacts" />;
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">

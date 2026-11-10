@@ -14,9 +14,18 @@ import {
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
-import { FilterSelect, clip, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { useOpenOrderQuery } from "../../lib/useOpenOrderQuery";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
+import {
+  clipCombinedLabel,
+  combinedChartKey,
+  combinedCustomerChartLabel,
+  withRowTenant,
+} from "../../lib/combinedChartLabel";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -34,7 +43,8 @@ function Ranked({
   const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.cust || row.name || ""),
+    label: clipCombinedLabel(combinedCustomerChartLabel(row), 22),
     rankValue: Number(row[valueKey] || 0),
   }));
   return (
@@ -56,8 +66,8 @@ function Ranked({
                 cursor="pointer"
                 onClick={(item: any) => {
                   const row = item?.payload || item;
-                  const customer = String(row?.cust || row?.name || "").trim();
-                  if (customer) go({ dash: "quotes", metric: "quoted", customer });
+                  const customer = String(row?.cust || "").trim();
+                  if (customer) go(withRowTenant({ dash: "quotes", metric: "quoted", customer }, row));
                 }}
               />
             </BarChart>
@@ -109,20 +119,10 @@ export default function QuoteCustomerBreakdownPage() {
   }
 
   if (error) {
-    return (
-      <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Customer Breakdown</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
-      </div>
-    );
+    return <UiError title="Customer Breakdown" error={error} />;
   }
 
   const kpis = data?.kpis || {};
-  const formatPct = (n: number) => Number(n || 0).toFixed(1) + "%";
-
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
@@ -135,6 +135,7 @@ export default function QuoteCustomerBreakdownPage() {
           onChange={(v) => setParam("customer", v)}
         />
       </div>
+      <ProductExclusionNote exclusions={data?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted -mt-2 mb-4" />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
@@ -142,7 +143,7 @@ export default function QuoteCustomerBreakdownPage() {
         </div>
         <div className="xl:col-span-4 space-y-4">
           <KPICard title="Average Quote $" value={compactMoney(kpis.avgQuote || 0)} drilldown={{ dash: "quotes", metric: "avgQuote" }} />
-          <KPICard title="% Quotes Fulfilled" value={formatPct(kpis.fulfilledPct || 0)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
+          <KPICard title="% Quotes Fulfilled" value={formatLevelPct(kpis.fulfilledPct, true)} drilldown={{ dash: "quotes", metric: "quoteFulfilled" }} />
         </div>
       </div>
 
@@ -151,7 +152,7 @@ export default function QuoteCustomerBreakdownPage() {
           title="Top & Bottom Customers (Quote Fulfillment)"
           rows={[].concat(data?.topFulfillment || [], data?.bottomFulfillment || [])}
           valueKey="fulfilledPct"
-          format={formatPct}
+          format={function (n: number) { return formatLevelPct(n, true); }}
         />
         <Ranked
           title="Top & Bottom Customers (Avg Quote $)"

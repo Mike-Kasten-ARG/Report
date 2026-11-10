@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import CrmManagerExceptionsPanel from "../../components/crm/CrmManagerExceptionsPanel";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import { canViewCrmManagerExceptions } from "../../lib/auth/crmRoles";
-import { resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
+import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import { crmRouteHref } from "../../lib/crm/fieldSales";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
 import { loadCrmInactivityExceptionsSafe } from "../../lib/crm/inactivityExceptions";
@@ -45,6 +46,9 @@ export default async function CrmTodayPage({
   };
 }) {
   const date = parseIsoDateParam(firstParam(searchParams.date), localIsoDate());
+  if (await crmPageCombinedDenied()) {
+    return <CrmPickOneCompany title="Today" />;
+  }
   const ctx = await resolveCrmPageContext();
   const showManagerExceptions = canViewCrmManagerExceptions(ctx.scope);
   let exceptions = null;
@@ -58,7 +62,7 @@ export default async function CrmTodayPage({
     <div className="mx-auto w-full min-w-0 max-w-xl overflow-x-hidden px-4 py-5 sm:max-w-3xl sm:px-6">
       <CrmPageHeader title="Today">
         Calls and follow-ups due today. Each card shows the customer, contact, phone, reason, related opportunity, and
-        due time. Call, Log, Reschedule, or Open in one tap. Near me puts the closest stop first.{" "}
+        due time. Call, Log, Reschedule, Complete, or Open in one tap. Near me puts the closest stop first.{" "}
         <Link href={crmRouteHref({ date: date })} className="text-m-accent hover:underline">
           Route
         </Link>{" "}

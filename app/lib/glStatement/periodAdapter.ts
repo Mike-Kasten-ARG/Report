@@ -23,7 +23,8 @@ import {
   type ReportingPeriod,
   type ReportingPeriodQuery,
 } from "../financial-reporting";
-import type { GlPeriod } from "../glLib";
+import { periodsForCombinedView, type GlPeriod } from "../glLib";
+import type { GlLoadScope } from "../glScope";
 
 export type { ReportingPeriod, ReportingPeriodQuery };
 
@@ -61,18 +62,30 @@ export function statementCalendarAsOf(period: ReportingPeriod | null, query: Rep
   };
 }
 
+let resolveStatementPeriodForTests:
+  | ((request: Request, load: GlLoadScope) => Promise<ResolvedStatementPeriod>)
+  | null = null;
+
+export function setResolveStatementPeriodForTests(
+  reader: ((request: Request, load: GlLoadScope) => Promise<ResolvedStatementPeriod>) | null
+) {
+  resolveStatementPeriodForTests = reader;
+}
+
 export async function resolveStatementPeriod(
   request: Request,
-  companyTag: string | null
+  load: GlLoadScope
 ): Promise<ResolvedStatementPeriod> {
+  if (resolveStatementPeriodForTests) return resolveStatementPeriodForTests(request, load);
   const query = parseStatementPeriodQuery(request);
-  const loaded = await loadGlPeriodsForReporting(companyTag, query.fiscalYear);
-  const catalog = catalogReportingPeriods(loaded.periods);
-  const period = resolveReportingPeriod(catalog, query, { periods: loaded.periods });
+  const loaded = await loadGlPeriodsForReporting(load, query.fiscalYear);
+  const periods = periodsForCombinedView(loaded.periods, load.mode);
+  const catalog = catalogReportingPeriods(periods);
+  const period = resolveReportingPeriod(catalog, query, { periods: periods });
   return {
     query: query,
     catalog: catalog,
     period: period,
-    periods: loaded.periods,
+    periods: periods,
   };
 }

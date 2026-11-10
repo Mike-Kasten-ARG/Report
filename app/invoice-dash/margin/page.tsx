@@ -19,8 +19,12 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
+import TenantChartLegend from "../../components/charts/TenantChartLegend";
+import { combinedChartFill, combinedCustomerChartLabel, combinedProductChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoney, formatMoneyExact, formatMonth } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import ProductFilterChip from "../../components/ProductFilterChip";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -33,9 +37,7 @@ function exactMoney(n: unknown) {
 }
 
 function pct(n: unknown) {
-  const value = Number(n);
-  if (n == null || Number.isNaN(value)) return "0.0%";
-  return value.toFixed(1) + "%";
+  return formatLevelPct(n, true);
 }
 
 function TrendTooltip({ active, payload, label }: any) {
@@ -68,7 +70,7 @@ function CustomerTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.name}</p>
+      <p className="text-white mb-1">{combinedCustomerChartLabel(row)}</p>
       <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
       <p className="text-m-text-muted">GP%: {pct(Number(row.marginPct) || 0)}</p>
@@ -81,7 +83,7 @@ function ProductTooltip({ active, payload }: any) {
   const row = payload[0].payload || {};
   return (
     <div className="bg-m-dark border border-m-border rounded px-3 py-2 text-xs">
-      <p className="text-white mb-1">{row.product}</p>
+      <p className="text-white mb-1">{combinedProductChartLabel(row)}</p>
       {row.description ? <p className="text-m-text-muted mb-1">{row.description}</p> : null}
       <p className="text-m-accent">Sales: {compactMoney(Number(row.sales) || 0)}</p>
       <p className="text-green-400">GP$: {compactMoney(Number(row.margin) || 0)}</p>
@@ -117,13 +119,19 @@ function RankedBars({
   onSelect: (row: any) => void;
 }) {
   return (
-    <CategoryBarChart
-      rows={rows}
-      bars={[{ dataKey: "rankValue", name: "GP$", fill: fill }]}
-      tickFormatter={compactMoney}
-      tooltip={tooltip}
-      onSelect={onSelect}
-    />
+    <>
+      <CategoryBarChart
+        rows={rows}
+        bars={[{ dataKey: "rankValue", name: "GP$", fill: fill }]}
+        tickFormatter={compactMoney}
+        tooltip={tooltip}
+        onSelect={onSelect}
+        fillForRow={function (row) {
+          return combinedChartFill(row, fill);
+        }}
+      />
+      <TenantChartLegend rows={rows} />
+    </>
   );
 }
 
@@ -172,7 +180,10 @@ export default function InvoiceMargin() {
   if (error)
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
+        <div className="flex flex-wrap items-center gap-3 mb-6">
+          <h1 className="text-2xl font-bold text-white">Margin Report</h1>
+          <ProductFilterChip />
+        </div>
         <UiError error={error} />
       </div>
     );
@@ -189,22 +200,22 @@ export default function InvoiceMargin() {
   ];
   const topCustomers = (data?.topCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.name,
+    label: combinedCustomerChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const bottomCustomers = (data?.bottomCustomers || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.name,
+    label: combinedCustomerChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const topProducts = (data?.topProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.product,
+    label: combinedProductChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const bottomProducts = (data?.bottomProducts || []).slice(0, 12).map((row: any) => ({
     ...row,
-    label: row.product,
+    label: combinedProductChartLabel(row),
     rankValue: Number(row.margin) || 0,
   }));
   const attention = (data?.needsAttention || []).slice(0, 12).map((row: any) => ({
@@ -215,7 +226,10 @@ export default function InvoiceMargin() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Margin Report</h1>
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <h1 className="text-2xl font-bold text-white">Margin Report</h1>
+        <ProductFilterChip />
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Sales $ YTD" value={compactMoney(data?.salesYtd)} exactValue={exactMoney(data?.salesYtd)} drilldown={{ metric: "totalRevenue" }} />
@@ -293,7 +307,7 @@ export default function InvoiceMargin() {
           rows={topCustomers}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
+          onSelect={(row) => row.cust && go(withRowTenant({ metric: "invoices", cust: row.cust }, row))}
         />
       </ChartContainer>
 
@@ -303,7 +317,7 @@ export default function InvoiceMargin() {
           rows={bottomCustomers}
           tooltip={<CustomerTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.cust && go({ metric: "invoices", cust: row.cust })}
+          onSelect={(row) => row.cust && go(withRowTenant({ metric: "invoices", cust: row.cust }, row))}
         />
       </ChartContainer>
 
@@ -313,7 +327,7 @@ export default function InvoiceMargin() {
           rows={topProducts}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+          onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
         />
       </ChartContainer>
 
@@ -323,7 +337,7 @@ export default function InvoiceMargin() {
           rows={bottomProducts}
           tooltip={<ProductTooltip />}
           fill="#c2185b"
-          onSelect={(row) => row.product && go({ metric: "lines", product: row.product })}
+          onSelect={(row) => row.product && go(withRowTenant({ metric: "lines", product: row.product }, row))}
         />
       </ChartContainer>
 
@@ -334,8 +348,8 @@ export default function InvoiceMargin() {
           tooltip={<DropTooltip />}
           fill="#ef4444"
           onSelect={(row) => {
-            if (row.kind === "product" && row.key) go({ metric: "lines", product: row.key });
-            else if (row.key) go({ metric: "invoices", cust: row.key });
+            if (row.kind === "product" && row.key) go(withRowTenant({ metric: "lines", product: row.key }, row));
+            else if (row.key) go(withRowTenant({ metric: "invoices", cust: row.key }, row));
           }}
         />
       </ChartContainer>

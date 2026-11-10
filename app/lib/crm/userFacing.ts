@@ -4,6 +4,7 @@
  * IDs stay on hrefs / API params; they do not belong in UI text.
  */
 
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { isCrmSetupMessage } from "./schemaErrors";
 
 const UUID_RE =
@@ -40,6 +41,7 @@ export function crmUserFacingError(error: unknown, fallback = "Something went wr
       : String(error == null ? "" : error);
   const text = msg.trim();
   if (!text) return fallback;
+  if (text === PICK_ONE_COMPANY || text.indexOf(PICK_ONE_TENANT) >= 0) return PICK_ONE_COMPANY;
   if (!isCrmSetupMessage(text) && !crmLooksInternal(text) && !/\b\w+Id is required\b/i.test(text)) {
     return text;
   }

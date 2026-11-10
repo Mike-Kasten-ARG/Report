@@ -89,6 +89,8 @@ test("owner filter matches Inform codes and hides Unassigned from a salesperson 
   assert.equal(accountMatchesOwnerFilter({ salesman: "", informCustomerId: "1001" }, "Unassigned", ["1001"]), false);
   assert.equal(quoteMatchesOwnerFilter({ custNum: "1001" }, "H", ["1001"]), true);
   assert.equal(quoteMatchesOwnerFilter({ custNum: "9" }, "H", ["1001"]), false);
+  assert.equal(quoteMatchesOwnerFilter({ salesman: "Sb", custNum: "1001" }, "H", ["1001"]), false);
+  assert.equal(quoteMatchesOwnerFilter({ salesman: "Sb", custNum: "1001" }, "Sb", ["sb-1"]), true);
 });
 
 test("list hrefs keep owner=H|Ct|Sb|Unassigned", function () {

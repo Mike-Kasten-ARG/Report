@@ -1,10 +1,14 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
+
+applyPreviewAuthUrl();
 import {
   canAccessAnyTab,
   canAccessTab,
   firstAllowedHref,
+  tabAccessFromUser,
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
@@ -49,11 +53,12 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   return NextResponse.redirect(url);
 }
 
-function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
-  return {
-    isMaster: !!(user && user.isMaster),
-    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
-  };
+function tabAccess(user: {
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+  hasGlAccess?: boolean | null;
+} | undefined) {
+  return tabAccessFromUser(user);
 }
 
 function productAccess(user: {
@@ -84,6 +89,7 @@ const authMiddleware = auth((req) => {
 
   const user = req.auth && req.auth.user;
   const tenantId = user && user.tenantId ? String(user.tenantId) : "";
+  const tenantSelection = user && user.tenantSelection ? String(user.tenantSelection) : "";
   const isMaster = !!(user && user.isMaster);
   const signedOut = hasSignedOutMarker(req.cookies.get(SIGNED_OUT_COOKIE)?.value);
   const sessionLoggedIn = !!(user && (user.userId || user.username));
@@ -93,12 +99,18 @@ const authMiddleware = auth((req) => {
     sessionLoggedIn &&
     !signedOutBlocksPath({ path: path, method: req.method, signedOut: signedOut });
 
+  // Route Handler clears leftover JWT cookies. Must not bounce to / or /login.
+  if (path.startsWith("/login/expired")) {
+    return;
+  }
+
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     const gate = loginGateRedirect({
       path: path,
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -111,6 +123,7 @@ const authMiddleware = auth((req) => {
       method: req.method,
       loggedIn: loggedIn,
       tenantId: tenantId,
+      tenantSelection: tenantSelection,
       signedOut: signedOut,
     });
     if (gate) return redirectTo(req, gate);
@@ -156,7 +169,16 @@ const authMiddleware = auth((req) => {
     return;
   }
 
-  if (!tenantId) {
+  const allowedTenantIds = Array.isArray(user && user.allowedTenantIds)
+    ? user.allowedTenantIds.filter(Boolean)
+    : [];
+  const forceDemo = !!(user && user.forceDemo);
+  const allowAllTenants =
+    tenantSelection.toLowerCase() === "all" &&
+    allowedTenantIds.length > 1 &&
+    !isMaster &&
+    !forceDemo;
+  if (!tenantId && !allowAllTenants) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ error: "Select a tenant" }, { status: 403 });
     }

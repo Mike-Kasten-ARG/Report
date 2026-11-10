@@ -28,6 +28,12 @@ test("parseCreateTaskBody requires customerId and followUpAt ISO date", function
   assert.equal(parsed.taskId, "cust:C9");
   assert.equal(customerKeyFromTaskId("cust:C9"), "C9");
   assert.equal(promiseTaskId("C9"), "cust:C9");
+  const fromListId = parseCreateTaskBody({
+    customerId: "cust:aa|1001",
+    followUpAt: "2026-09-20",
+  });
+  assert.equal(fromListId.customerId, "1001");
+  assert.equal(fromListId.taskId, "cust:1001");
 });
 
 test("taskFromFollowUp synthesizes a calendar row without aging balances", function () {

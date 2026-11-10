@@ -137,6 +137,9 @@ export function letterInvoiceFromEligible(invoice: CollectionsAgingInvoice): Let
     bucket: invoice.bucketId,
     daysPastDue: invoice.daysPastDue,
     status: invoice.overdue ? "Overdue" : "Open",
+    tenantTag: invoice.tenantTag,
+    tenantId: invoice.tenantId,
+    tenantLabel: invoice.tenantLabel,
   };
 }
 
@@ -176,12 +179,13 @@ export function arAgingRowsFromEligibleInvoices(invoices: CollectionsAgingInvoic
   const scoped = eligibleInvoicesOnly(invoices);
   for (let i = 0; i < scoped.length; i++) {
     const invoice = scoped[i];
-    const key = invoice.customerKey;
+    const key = invoice.tenantTag ? invoice.tenantTag + "|" + invoice.customerKey : invoice.customerKey;
     let row = byKey[key];
     if (!row) {
       row = {
-        customerKey: key,
+        customerKey: invoice.customerKey,
         customerName: invoice.customerName,
+        tenantTag: invoice.tenantTag,
         balance: 0,
         overdueBalance: 0,
         invoiceCount: 0,
@@ -253,7 +257,10 @@ export function summarizeEligibleTaskExclusion(rows: ArAgingCustomerRow[]): Elig
  * Task List uses the same eligible invoices. Current-only customers stay in the
  * queue (Current / normal) so All matches Aging / Letters. Overdue filters still apply.
  */
-export function tasksFromEligibleInvoices(invoices: CollectionsAgingInvoice[]): {
+export function tasksFromEligibleInvoices(
+  invoices: CollectionsAgingInvoice[],
+  combined?: boolean
+): {
   tasks: CollectionTask[];
   exclusion: EligibleTaskExclusion;
   population: CollectionsAgingTotals;
@@ -265,7 +272,7 @@ export function tasksFromEligibleInvoices(invoices: CollectionsAgingInvoice[]): 
     if (!isCollectionsWork(rows[i])) currentOnly.push(rows[i]);
   }
   return {
-    tasks: tasksFromArAging(rows),
+    tasks: tasksFromArAging(rows, combined),
     exclusion: summarizeEligibleTaskExclusion(currentOnly),
     population: population.totals,
   };

@@ -5,7 +5,7 @@
  */
 
 import { listCrmAccounts } from "../crm/accounts";
-import { resolveCrmTenantId } from "../crm/accountsModel";
+import { resolveCrmPredictTenants } from "../crm/accountsModel";
 import { loadCrmContacts } from "../crm/contacts";
 import { listCrmOpportunities, listCrmQuotes } from "../crm/opportunities";
 import { listCrmProspects } from "../crm/prospects";
@@ -41,13 +41,17 @@ async function safeItems(label: string, run: () => Promise<Prediction[]>): Promi
 export async function runCrmPredictions(ctx: PredictContext): Promise<PredictResult> {
   const asOf = todayYmd();
   const skipped: PredictorGroup[] = [];
-  const tenantId = resolveCrmTenantId({
+  const predictScope = resolveCrmPredictTenants({
+    companyTag: ctx.companyTag,
     tenantId: ctx.tenantId,
-    tenantCompanyTag: ctx.companyTag,
+    tenantTags: ctx.tenantTags,
+    tenantIds: ctx.tenantIds,
   });
-  if (!String(tenantId || "").trim()) {
+  const tenantId = predictScope.ok ? predictScope.tenantId : "";
+  if (!tenantId) {
+    const reason = predictScope.ok ? "Select a tenant" : predictScope.error;
     for (let i = 0; i < CRM_PREDICTORS.length; i++) {
-      skipped.push(groupOf(CRM_PREDICTORS[i].id, [], "Select a tenant"));
+      skipped.push(groupOf(CRM_PREDICTORS[i].id, [], reason));
     }
     return {
       asOf: asOf,
@@ -62,10 +66,10 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
     listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "opportunities failed", opportunities: [] as any[] };
     }),
-    listCrmQuotes({ tenantId: tenantId, limit: 200, scope: ctx.scope }).catch(function (e: any) {
+    listCrmQuotes({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "quotes failed", quotes: [] as any[] };
     }),
-    listCrmAccounts({ tenantId: tenantId, limit: 200, lite: true, scope: ctx.scope }).catch(function (e: any) {
+    listCrmAccounts({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, lite: true, scope: ctx.scope }).catch(function (e: any) {
       return { error: e && e.message ? String(e.message) : "accounts failed", accounts: [] as any[] };
     }),
     listCrmProspects({ tenantId: tenantId, limit: 80 }).catch(function (e: any) {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   classifyDollarRecon,
   classifyGlBooksVariance,
+  classifyStatementBooksVariance,
   displayDollarDiffLabel,
   dollarDiff,
   dollarReconStatusLabel,
@@ -225,6 +226,16 @@ test("GL books compare magnitudes so a signed credit total is not subtracted fro
   assert.notEqual(books.variance, -110800000);
   assert.equal(glBooksStatusLabel("review_required"), "REVIEW REQUIRED");
   assert.equal(formatVariancePct(books.percent), "4.21%");
+});
+
+test("statement books flag |diff| over $1 even when under 0.1%", function () {
+  const hidden = glBooksVariance(12936718.62, 12930489.15);
+  assert.ok(hidden.percent < 0.1);
+  assert.ok(hidden.absVariance > 1);
+  assert.equal(classifyGlBooksVariance(hidden), "reconciled");
+  assert.equal(classifyStatementBooksVariance(hidden), "review_required");
+  const penny = glBooksVariance(100, 100.5);
+  assert.equal(classifyStatementBooksVariance(penny), "reconciled");
 });
 
 test("GL books within 0.1% are RECONCILED; over 0.1% is REVIEW REQUIRED", function () {

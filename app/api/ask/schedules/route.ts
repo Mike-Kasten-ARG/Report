@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
-import { ASK_MIKE_TAB_ID } from "../../../lib/nav/tabs";
+import { askSavedTenantIds, requireAskSavedSession } from "../../../lib/askSaved/session";
 import { createAskSchedule, lastOwnerEmail, listAskSchedules } from "../../../lib/askSchedules";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
+    const tenantIds = askSavedTenantIds(scoped.scope, scoped.tenant.tenantId);
     const [schedules, defaultEmail] = await Promise.all([
-      listAskSchedules(scoped.tenant.tenantId, scoped.tenant.userId),
-      lastOwnerEmail(scoped.tenant.tenantId, scoped.tenant.userId),
+      listAskSchedules(tenantIds, scoped.tenant.userId),
+      lastOwnerEmail(tenantIds, scoped.tenant.userId),
     ]);
     return NextResponse.json({ schedules: schedules, defaultEmail: defaultEmail });
   } catch (e: any) {
@@ -27,13 +27,13 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiSessionTab(ASK_MIKE_TAB_ID);
+    const scoped = await requireAskSavedSession(request);
     if (!scoped.ok) return scoped.response;
     const body = await request.json().catch(function () {
       return {};
     });
     const saved = await createAskSchedule({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: askSavedTenantIds(scoped.scope, scoped.tenant.tenantId),
       userId: scoped.tenant.userId,
       savedPromptId: body && body.savedPromptId,
       cadence: body && body.cadence,

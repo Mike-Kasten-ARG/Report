@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   briefSalesScanStart,
   capIsoToNyToday,
+  defaultAskYear,
   executiveWindows,
   explicitDateRange,
   inclusiveIsoDays,
@@ -12,6 +13,7 @@ import {
   invoiceKpiTrend,
   INVOICE_KPI_NO_PRIOR_LABEL,
   nyCalendarIso,
+  withCurrentYearFilter,
   parseExplicitIsoDay,
   priorEquivalentPeriod,
   shiftIsoOneYear,
@@ -66,6 +68,24 @@ test("week windows straddle year-end on early January as-of dates", function () 
   );
 });
 
+test("NY New Year's Eve: defaultAskYear and exec windows stay on 2026 until midnight ET", function () {
+  const nyeEt = new Date("2027-01-01T04:30:00Z");
+  assert.equal(defaultAskYear("", nyeEt), "2026");
+  const nyeWin = executiveWindows(null, null, nyeEt);
+  assert.equal(nyeWin.asOf, "2026-12-31");
+  assert.equal(nyeWin.mtdStart, "2026-12-01");
+  assert.equal(nyeWin.mtdEnd, "2026-12-31");
+  assert.equal(nyeWin.ytdStart, "2026-01-01");
+  assert.equal(nyeWin.ytdEnd, "2026-12-31");
+
+  const newYearEt = new Date("2027-01-01T05:30:00Z");
+  assert.equal(defaultAskYear("", newYearEt), "2027");
+  const nyWin = executiveWindows(null, null, newYearEt);
+  assert.equal(nyWin.asOf, "2027-01-01");
+  assert.equal(nyWin.mtdStart, "2027-01-01");
+  assert.equal(nyWin.ytdStart, "2027-01-01");
+});
+
 test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   const stillTueNy = executiveWindows(null, null, new Date("2026-09-16T03:30:00Z"));
   assert.equal(stillTueNy.asOf, "2026-09-15");
@@ -80,6 +100,21 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(wedNy.thisWeekEnd, "2026-09-16");
   assert.equal(wedNy.lastWeekStart, "2026-09-06");
   assert.equal(wedNy.lastWeekEnd, "2026-09-12");
+});
+
+test("executiveWindows YTD is Jan 1 through the named month, not the month window", function () {
+  const past = executiveWindows(2026, 9, new Date("2026-10-19T16:00:00.000Z"));
+  assert.equal(past.mtdStart, "2026-09-01");
+  assert.equal(past.mtdEnd, "2026-09-30");
+  assert.equal(past.ytdStart, "2026-01-01");
+  assert.equal(past.ytdEnd, "2026-09-30");
+  assert.notEqual(past.ytdStart, past.mtdStart);
+
+  const current = executiveWindows(2026, 10, new Date("2026-10-19T16:00:00.000Z"));
+  assert.equal(current.mtdStart, "2026-10-01");
+  assert.equal(current.mtdEnd, "2026-10-19");
+  assert.equal(current.ytdStart, "2026-01-01");
+  assert.equal(current.ytdEnd, "2026-10-19");
 });
 
 test("ytdLytdWindow is calendar YTD vs the same day-of-year last year", function () {
@@ -240,4 +275,12 @@ test("sidebar month as-of still uses Sunday–Saturday weeks through that month"
   assert.equal(jan.lastWeekStart, "2026-01-18");
   assert.equal(jan.lastWeekEnd, "2026-01-24");
   assert.equal(briefSalesScanStart(jan), jan.ytdStart);
+});
+
+test("withCurrentYearFilter sets the New York calendar year and keeps an existing year", function () {
+  const now = new Date("2026-01-01T04:30:00.000Z");
+  assert.equal(withCurrentYearFilter("/", now), "/?year=2025");
+  assert.equal(withCurrentYearFilter("/invoice-dash/overview", new Date("2026-11-09T16:00:00.000Z")), "/invoice-dash/overview?year=2026");
+  assert.equal(withCurrentYearFilter("/?month=3", new Date("2026-11-09T16:00:00.000Z")), "/?month=3&year=2026");
+  assert.equal(withCurrentYearFilter("/dashboards/x?year=2024", new Date("2026-11-09T16:00:00.000Z")), "/dashboards/x?year=2024");
 });

@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { GET as getTopCustomers } from "../../api/top-customers/route";
 import { GET as getTopProducts } from "../../api/top-products/route";
 import { GET as getInvoiceMargin } from "../../api/invoice/margin/route";
 import { GET as getInventoryOverview } from "../../api/inventory/overview/route";
@@ -26,6 +25,7 @@ import {
 import { listProductLinesLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 import {
   buildProductLine360Brief,
   defaultProductLine360Sources,
@@ -45,6 +45,7 @@ export type ProductLine360LoadOpts = Mikes360Filters & {
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 function singleLine(value: string) {
@@ -58,6 +59,82 @@ function dimExtra(line: string, priceGroup?: string) {
     productLine: line,
     priceGroup: priceGroup && priceGroup !== "all" ? priceGroup : undefined,
   };
+}
+
+/** Line EXT in the calendar YTD window, same grain as the product-line YTD KPI. */
+async function loadLineYtdCustomers(
+  request: Request,
+  filters: Mikes360Filters,
+  companyTag: string | null,
+  line: string,
+  priceGroup: string | undefined,
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: { tenantTags?: string[] | null } | null
+) {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
+  const extra = dimExtra(line, priceGroup);
+  const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
+  const sql = getSql();
+  const parsed = parseYearMonth(scoped, undefined, resolve360SalesmanScope(salesmanScope));
+  const ytd = ytdLytdWindow(parsed.year, parsed.month);
+  const salesman = parsed.salesman;
+  const branch = parsed.branch;
+  const productLine = parsed.productLine;
+  const priceGroupCsv = parsed.priceGroup;
+  const ytdStart = ytd.ytdStart;
+  const ytdEnd = ytd.ytdEnd;
+  const lytdStart = ytd.lytdStart;
+  const lytdEnd = ytd.lytdEnd;
+  const rows = await sql`
+    SELECT
+      COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
+      MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) as sales,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${lytdStart}::date AND ${lytdEnd}::date THEN line.sales ELSE 0 END), 0) as lytd,
+      COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.gp ELSE 0 END), 0) as gp
+    FROM (
+      SELECT
+        d."INVOICE#" as invoice_num,
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."LINE.EXT"), ',', ''), ' ', ''), '')::numeric, 0) as sales,
+        COALESCE(
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.NET.GP$"), ',', ''), ' ', ''), '')::numeric,
+          NULLIF(REPLACE(REPLACE(TRIM(d."LINE.GP$"), ',', ''), ' ', ''), '')::numeric,
+          0
+        ) as gp
+      FROM public.nte_invoice_d d
+      WHERE 1=1
+      AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
+        AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
+    ) line
+    INNER JOIN public.nte_invoice_h h
+      ON h.invoice_num = line.invoice_num
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+    WHERE h.inv_date IS NOT NULL
+      AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
+      AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
+      AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
+    GROUP BY 1
+    HAVING COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date THEN line.sales ELSE 0 END), 0) <> 0
+    ORDER BY sales DESC NULLS LAST
+    LIMIT 8
+  `;
+  const customers: { cust: string; name: string; sales: number; gp: number; gpPct: number | null; growthPct: number | null }[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const sales = num(rows[i].sales);
+    const lytd = num(rows[i].lytd);
+    const gp = num(rows[i].gp);
+    customers.push({
+      cust: text(rows[i].cust),
+      name: text(rows[i].name) || text(rows[i].cust),
+      sales: sales,
+      gp: gp,
+      gpPct: sales > 0 ? Math.round((gp / sales) * 1000) / 10 : null,
+      growthPct: lytd > 0 ? Math.round(((sales - lytd) / lytd) * 1000) / 10 : null,
+    });
+  }
+  return customers;
 }
 
 async function polishBrief(request: Request, snap: ProductLine360Snap, brief: ProductLine360Brief) {
@@ -76,8 +153,10 @@ async function loadLineCore(
   companyTag: string | null,
   line: string,
   priceGroup?: string,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  tenantScope?: { tenantTags?: string[] | null } | null
 ) {
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag, tenantScope: tenantScope });
   const extra = dimExtra(line, priceGroup);
   const scoped = scopedRequest(request, "/api/mikes-360/product-line", filters, extra);
   const sql = getSql();
@@ -117,13 +196,13 @@ async function loadLineCore(
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
       ) line
       INNER JOIN public.nte_invoice_h h
         ON h.invoice_num = line.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${lytdStart}::date AND ${ytdEnd}::date
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -147,13 +226,13 @@ async function loadLineCore(
         FROM public.nte_invoice_d d
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
           AND (${priceGroupCsv}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PRICE.GROUP"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${priceGroupCsv}::text, ',')) AS x))
       ) line
       INNER JOIN public.nte_invoice_h h
         ON h.invoice_num = line.invoice_num
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE h.inv_date IS NOT NULL
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -190,6 +269,7 @@ async function loadLineCore(
 }
 
 export async function loadProductLine360(opts: ProductLine360LoadOpts) {
+  resolveScopedTenantTags(scopeTagOpts(opts));
   const selected = singleLine(opts.productLine);
   const incomingLine = incomingRequestLabels(opts.request, ["productLine", "line"]);
   const demoMode = await sessionDemoEnabled();
@@ -200,6 +280,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     month: opts.month,
     salesman: opts.salesman,
     branch: opts.branch,
+    tenant: text(opts.companyTag),
   };
   const extra = dimExtra(selected, opts.priceGroup);
 
@@ -207,7 +288,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     let productLines: { id: string; name: string }[] = [];
     let listError = "";
     try {
-      productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope);
+      productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
       listError = e && e.message ? String(e.message) : "Product line list failed";
     }
@@ -259,12 +340,22 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
   };
 
   const coreCall = function () {
-    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope);
+    return loadLineCore(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope, opts.tenantScope);
   };
   const sliceCalls = function () {
     return Promise.all([
       callGet(getTopProducts, opts.request, "/api/top-products", filters, Object.assign({ limit: "12" }, extra)),
-      callGet(getTopCustomers, opts.request, "/api/top-customers", filters, Object.assign({ limit: "10" }, extra)),
+      loadLineYtdCustomers(opts.request, filters, opts.companyTag, selected, opts.priceGroup, opts.salesmanScope, opts.tenantScope)
+        .then(function (customers) {
+          return { ok: true as const, error: "", data: { vsLabel: "YTD", customers: customers } };
+        })
+        .catch(function (e: any) {
+          return {
+            ok: false as const,
+            error: e && e.message ? String(e.message) : "YTD customers failed",
+            data: null,
+          };
+        }),
       callGet(getInvoiceMargin, opts.request, "/api/invoice/margin", filters, extra),
       callGet(getInventoryOverview, opts.request, "/api/inventory/overview", filters, extra),
       callGet(getInventoryGmroi, opts.request, "/api/inventory/gmroi", filters, extra),
@@ -277,7 +368,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
           const q = Object.assign(
             {},
             parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, extra)),
-            { companyTag: opts.companyTag }
+            { companyTag: opts.companyTag, tenantScope: opts.tenantScope }
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {
@@ -352,6 +443,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     branch: filters.branch,
     productLine: selected,
     priceGroup: extra.priceGroup,
+    tenant: filters.tenant,
   };
   const hrefs = {
     invoices: dashHref("/invoice-dash/overview", hrefFilters),
@@ -504,8 +596,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
         "There is no product-line scorecard. The letter grade is a YoY sales + GP% mix, not a peer rank.",
       inventoryLine:
         "Inventory line labels come from invoice history, not the inventory extract, so stock slices can miss SKUs that never billed in the window.",
-      topCustomers:
-        "Top customers use invoice headers that contain at least one line in this product line, so account $ can include mixed-invoice merchandise.",
+      topCustomers: "Top customers are this product line's YTD line sales, the same window and grain as the YTD header.",
       ordersQuotes: "Open orders and quotes are header-level and are omitted here — they do not reliably carry product line.",
     },
   };
