@@ -2,7 +2,7 @@
  * Ask Mike chrome + compact tool payloads for Ask Mike Collections.
  * Reuses the existing drawer / saved-prompt / schedule APIs.
  * UI mounts in CollectionsShell + a light panel on Collections pages.
- * Do not fold this into Aging cards, Task List, letter PDF, or blast email.
+ * Do not fold this into Aging cards, Task List, or letter PDF.
  */
 
 import { customerKeyFromTaskId } from "./createTask";

@@ -25,8 +25,7 @@ export default function CollectionLettersChrome({
         All aging is the same eligible open AR book as the Aging Dashboard (balance &gt; 0, no silent row cap).
         Select invoices by bucket, assign a letter type, and print the PDF statement. Every selected invoice
         prints — there is no 250-invoice cutoff; long statements continue across pages. Same-customer invoices
-        share one letter with a line table, totals, due/promise context, and a remit CTA. Blast email stays one send
-        per customer, with recipient / message / PDF preview and a dry-run or mock record — live bulk email is blocked.
+        share one letter with a line table, totals, due/promise context, and a remit CTA.
         Company letterhead lives on{" "}
         <Link href={COLLECTIONS_LETTERHEAD_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">
           Document settings

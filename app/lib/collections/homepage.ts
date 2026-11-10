@@ -202,7 +202,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       name: "Letters",
       href: COLLECTIONS_LETTERS_HREF,
       icon: "mail",
-      blurb: "Assign, print, and blast collection letters.",
+      blurb: "Assign and print collection letters.",
       metric: formatCollectionsHomepageCount(kpis.lettersSent),
       metricLabel: "sent",
     },

@@ -211,7 +211,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_letters",
     description:
-      "Collection letter status from assign / print / email history plus the outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send blast email. Live bulk send is blocked. Master-only.",
+      "Collection letter status from assign / print / email history plus the outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send email. Master-only.",
     parameters: {
       type: "object",
       properties: {

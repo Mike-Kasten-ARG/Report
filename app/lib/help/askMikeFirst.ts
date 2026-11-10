@@ -185,7 +185,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "Quote a dash you are not allowed to open. He only reads tabs you can access.",
             "Talk about BI sales or inventory from inside CRM, or about collections aging from inside CRM — he will send you to the right product.",
             "Talk about CRM pipeline from inside Collections, or the other way around.",
-            "Print a letter, blast email, or build a report layout. Those stay on their own screens.",
+            "Print a letter or build a report layout. Those stay on their own screens.",
           ],
         },
         {
