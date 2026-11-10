@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
+import OpsOverviewSliceRetry from "../components/OpsOverviewSliceRetry";
 import {
   mergeOpsOverview,
   OPS_CORE_KPI_KEYS,
@@ -11,6 +15,7 @@ import {
   opsOverviewChartState,
   opsOverviewLoadMode,
   opsOverviewSliceErrorMessage,
+  opsOverviewSlicesErrorJson,
   progressiveOpsOverviewUrls,
 } from "./opsOverviewMode";
 import { briefFiltersDeferMs } from "./executiveOverviewMode";
@@ -108,7 +113,7 @@ test("a failed or timed-out slice is an error, not a No-invoice-lines empty stat
     }),
     "ready"
   );
-  assert.equal(opsOverviewSliceErrorMessage({ error: "statement timeout" }), "statement timeout");
+  assert.equal(opsOverviewSliceErrorMessage({ error: "statement timeout" }), OPS_SLICES_ERROR);
   assert.equal(opsOverviewSliceErrorMessage(null, { name: "AbortError", message: "aborted" }), null);
   assert.equal(opsOverviewSliceErrorMessage(null, { message: "Unexpected token <" }), OPS_SLICES_ERROR);
   assert.equal(opsOverviewSliceErrorMessage({}, null, 504), OPS_SLICES_ERROR);
@@ -144,4 +149,47 @@ test("slice retry chrome shows Retry and never a false empty label", function ()
   assert.match(charts, /invoicesState === "error"/);
   assert.equal(charts.indexOf("No invoice lines for this filter.") >= 0, true);
   assert.match(charts, /ratesState === "empty"/);
+});
+
+test("ops overview slices 500 JSON is generic and never the raw exception", function () {
+  const raw = 'relation "public.nte_invoice_d" does not exist';
+  assert.deepEqual(opsOverviewSlicesErrorJson(), { error: OPS_SLICES_ERROR });
+  assert.equal(OPS_SLICES_ERROR, "Couldn't load this chart. Retry");
+  assert.equal(JSON.stringify(opsOverviewSlicesErrorJson()).indexOf(raw), -1);
+  assert.equal(opsOverviewSliceErrorMessage({ error: raw }), OPS_SLICES_ERROR);
+  assert.equal(opsOverviewSliceErrorMessage({ error: raw }).indexOf("nte_invoice_d"), -1);
+  const src = readRepo("app/api/ops/overview/route.ts");
+  const slicesStart = src.indexOf('if (mode === "slices")');
+  const afterSlices = src.indexOf("return demoJson(await loadOverview(q))", slicesStart);
+  assert.equal(slicesStart >= 0, true);
+  assert.equal(afterSlices > slicesStart, true);
+  const slicesBlock = src.slice(slicesStart, afterSlices);
+  assert.equal(slicesBlock.indexOf("e.message"), -1);
+  assert.equal(slicesBlock.indexOf("err.message"), -1);
+  assert.equal(slicesBlock.indexOf("opsOverviewSlicesErrorJson") >= 0, true);
+  assert.equal(slicesBlock.indexOf("console.error") >= 0, true);
+});
+
+test("raw database error text is never rendered on the slice retry chrome", function () {
+  (globalThis as any).React = React;
+  const raw = 'relation "public.nte_invoice_d" does not exist';
+  const origError = console.error;
+  console.error = function () {};
+  let html = "";
+  try {
+    html = renderToStaticMarkup(
+      createElement(OpsOverviewSliceRetry, {
+        error: raw,
+        onRetry: function () {},
+        kicker: "Fill and backorder rates",
+      })
+    );
+  } finally {
+    console.error = origError;
+  }
+  assert.equal(html.indexOf(raw), -1);
+  assert.equal(html.indexOf("nte_invoice_d"), -1);
+  assert.equal(html.indexOf("does not exist"), -1);
+  assert.match(html, /Couldn(?:'|&#x27;|&apos;)t load this chart\. Retry/);
+  assert.match(html, />Retry</);
 });

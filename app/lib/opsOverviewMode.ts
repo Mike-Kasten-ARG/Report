@@ -3,7 +3,7 @@ export type OpsOverviewChartState = "loading" | "ready" | "empty" | "error";
 
 export const OPS_SLICES_START_DELAY_MS = 250;
 export const OPS_FILTERS_DEFER_MS = 800;
-export const OPS_SLICES_ERROR = "Failed to load charts";
+export const OPS_SLICES_ERROR = "Couldn't load this chart. Retry";
 
 /** First-paint KPI keys that slices must not overwrite. */
 export const OPS_CORE_KPI_KEYS = ["fillRate", "backorderRate", "ordered", "shipped", "boQty"];
@@ -51,10 +51,15 @@ export function opsOverviewSliceErrorMessage(
   status?: number
 ) {
   if (err && err.name === "AbortError") return null;
-  if (d && d.error) return String(d.error);
+  if (d && d.error) return OPS_SLICES_ERROR;
   if (typeof status === "number" && status >= 400) return OPS_SLICES_ERROR;
   if (err) return OPS_SLICES_ERROR;
   return null;
+}
+
+/** 500 JSON for /api/ops/overview?slices=1 — never the raw exception text. */
+export function opsOverviewSlicesErrorJson() {
+  return { error: OPS_SLICES_ERROR };
 }
 
 /** Empty rows after a failed/timed-out slice are an error, not "No …". */
