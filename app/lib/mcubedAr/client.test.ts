@@ -166,6 +166,28 @@ test("Invoices tab offers Send only for open invoices and Templates tab calls /r
   assert.match(templates, /run\?dryRun=1|Preview run/);
 });
 
+test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate", function () {
+  const fields = readFileSync(join(root, "app/components/admin/McubedArFields.tsx"), "utf8");
+  const invoices = readFileSync(join(root, "app/components/admin/McubedArInvoicesTab.tsx"), "utf8");
+  const payables = readFileSync(join(root, "app/components/admin/McubedArPayablesTab.tsx"), "utf8");
+  const templates = readFileSync(join(root, "app/components/admin/McubedArTemplatesTab.tsx"), "utf8");
+  const modal = readFileSync(join(root, "app/components/admin/McubedArModal.tsx"), "utf8");
+  assert.match(fields, /disabled:cursor-not-allowed disabled:opacity-50/);
+  assert.match(fields, /arRowBtnClass/);
+  assert.match(fields, /text-alert-critical/);
+  assert.match(fields, /Held · CPO/);
+  assert.match(fields, /whitespace-nowrap/);
+  assert.doesNotMatch(fields, /bg-m-card px-2 py-0\.5 text-xs font-medium text-m-text-muted/);
+  assert.match(invoices, /arRowBtnClass/);
+  assert.match(invoices, /whitespace-nowrap font-medium text-m-text/);
+  assert.match(invoices, /flex flex-nowrap items-center gap-1/);
+  assert.match(payables, /arRowBtnClass/);
+  assert.match(templates, /Held · CPO|ArSendGateBadge/);
+  assert.match(templates, /ArCell nowrap/);
+  assert.match(modal, /arBtnClass/);
+  assert.match(modal, /arBtnPrimaryClass/);
+});
+
 test("manual invoices and rows with no recipient never show Send", function () {
   const openManual = { status: "open", source: "manual", email: null };
   const openManualEmptyEmail = { status: "open", source: "manual", email: { toEmail: "mike@nipseytech.com" } };

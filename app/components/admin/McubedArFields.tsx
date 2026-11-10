@@ -32,6 +32,12 @@ export const arInputClass =
 
 export const arFormShellClass = "card-shell mb-8 p-4 sm:p-5";
 
+/** Match sibling admin disabled styling without changing shared `.ui-btn`. */
+export const arBtnClass = "ui-btn disabled:cursor-not-allowed disabled:opacity-50";
+export const arBtnPrimaryClass = "ui-btn-primary disabled:cursor-not-allowed disabled:opacity-50";
+export const arRowBtnClass =
+  "ui-btn shrink-0 px-2 py-1 text-xs min-h-8 disabled:cursor-not-allowed disabled:opacity-50";
+
 /** Compact action/form error. Keeps tables intact (no full-page error shell). */
 export function ArInlineError({ message }: { message: string }) {
   if (!message) return null;
@@ -47,7 +53,11 @@ export function ArStatusBadge({ status }: { status: InvoiceStatus | string }) {
     return <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-300">Paid</span>;
   }
   if (status === "void") {
-    return <span className="rounded-full bg-m-card px-2 py-0.5 text-xs font-medium text-m-text-muted ring-1 ring-inset ring-m-border">Void</span>;
+    return (
+      <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-medium text-alert-critical ring-1 ring-inset ring-red-500/40">
+        Void
+      </span>
+    );
   }
   if (status === "open") {
     return <span className="rounded-full bg-m-accent/15 px-2 py-0.5 text-xs font-medium text-m-accent">Open</span>;
@@ -66,7 +76,11 @@ export function ArEmailStatusLabel({
 }) {
   if (!status) return <span className="text-m-text-muted">—</span>;
   if (status === "held") {
-    return <span className="font-medium text-forecast">Held: needs CPO approval</span>;
+    return (
+      <span className="whitespace-nowrap font-medium text-forecast" title="Held: needs CPO approval">
+        Held · CPO
+      </span>
+    );
   }
   const label = status.charAt(0).toUpperCase() + status.slice(1);
   return (
@@ -83,8 +97,11 @@ export function ArEmailStatusLabel({
 export function ArSendGateBadge({ gate }: { gate: SendGate }) {
   if (gate === "held") {
     return (
-      <span className="rounded-full bg-m-accent-2/15 px-2 py-0.5 text-xs font-medium text-forecast">
-        Held: needs CPO approval
+      <span
+        className="inline-block whitespace-nowrap rounded-full bg-m-accent-2/15 px-2 py-0.5 text-xs font-medium text-forecast"
+        title="Held: needs CPO approval"
+      >
+        Held · CPO
       </span>
     );
   }

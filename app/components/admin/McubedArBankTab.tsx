@@ -4,7 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
-import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
+import {
+  ArCell,
+  ArField,
+  ArInlineError,
+  ArMoney,
+  ArRow,
+  ArTable,
+  arBtnClass,
+  arBtnPrimaryClass,
+  arInputClass,
+} from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
 import {
   catchArError,
@@ -130,7 +140,7 @@ export default function McubedArBankTab() {
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Bank balance</p>
             <p className="kpi-card-value mt-2 text-3xl font-semibold tracking-tight text-m-text">{formatCentsUsd(summary.balanceCents)}</p>
             <p className="mt-1 text-sm text-m-text-muted">As of {formatEtDate(summary.asOf)}</p>
-            <button type="button" className="ui-btn-primary mt-4" disabled={!!pending} onClick={openEdit}>
+            <button type="button" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending} onClick={openEdit}>
               Edit balance
             </button>
           </div>
@@ -207,7 +217,7 @@ export default function McubedArBankTab() {
         </ArTable>
       )}
       {nextCursor ? (
-        <button type="button" className="ui-btn mt-3" disabled={!!pending} onClick={loadMore}>
+        <button type="button" className={arBtnClass + " mt-3"} disabled={!!pending} onClick={loadMore}>
           {pending === "more" ? "Loading…" : "Load more"}
         </button>
       ) : null}

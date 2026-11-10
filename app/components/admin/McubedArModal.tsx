@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useEffect } from "react";
+import { arBtnClass, arBtnPrimaryClass } from "./McubedArFields";
 
 export default function McubedArModal({
   title,
@@ -32,7 +33,7 @@ export default function McubedArModal({
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-m-border bg-m-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold tracking-tight text-m-text">{title}</h2>
-          <button type="button" className="ui-btn min-h-11 px-3 text-sm" onClick={onClose}>
+          <button type="button" className={arBtnClass + " min-h-11 px-3 text-sm"} onClick={onClose}>
             Close
           </button>
         </div>
@@ -76,10 +77,10 @@ export function McubedArFormModal({
       <form onSubmit={onForm}>
         {children}
         <div className="mt-5 flex flex-wrap justify-end gap-2">
-          <button type="button" className="ui-btn" disabled={pending} onClick={onClose}>
+          <button type="button" className={arBtnClass} disabled={pending} onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="ui-btn-primary" disabled={pending || !!disabled}>
+          <button type="submit" className={arBtnPrimaryClass} disabled={pending || !!disabled}>
             {pending ? "Saving…" : submitLabel}
           </button>
         </div>

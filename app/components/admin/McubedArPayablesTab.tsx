@@ -4,7 +4,18 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
-import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arFormShellClass, arInputClass } from "./McubedArFields";
+import {
+  ArCell,
+  ArField,
+  ArInlineError,
+  ArMoney,
+  ArRow,
+  ArTable,
+  arBtnPrimaryClass,
+  arFormShellClass,
+  arInputClass,
+  arRowBtnClass,
+} from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
 import { catchArError, createArPayable, formatArHttpError, loadArPayables, voidArPayable } from "../../lib/mcubedAr/client";
 import { defaultEtDateInput, formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/uiDates";
@@ -181,7 +192,7 @@ export default function McubedArPayablesTab() {
             />
           </ArField>
         </div>
-        <button type="submit" className="ui-btn-primary mt-4" disabled={!!pending}>
+        <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Add payable"}
         </button>
       </form>
@@ -214,7 +225,7 @@ export default function McubedArPayablesTab() {
                 <ArCell nowrap>
                   <button
                     type="button"
-                    className="ui-btn px-3 text-xs"
+                    className={arRowBtnClass}
                     disabled={!!pending || voided}
                     onClick={function () {
                       setFormError("");

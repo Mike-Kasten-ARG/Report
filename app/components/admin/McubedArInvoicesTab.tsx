@@ -13,8 +13,11 @@ import {
   ArRow,
   ArStatusBadge,
   ArTable,
+  arBtnClass,
+  arBtnPrimaryClass,
   arFormShellClass,
   arInputClass,
+  arRowBtnClass,
 } from "./McubedArFields";
 import McubedArModal, { McubedArFormModal } from "./McubedArModal";
 import {
@@ -321,7 +324,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             />
           </ArField>
         </div>
-        <button type="submit" className="ui-btn-primary mt-4" disabled={!!pending}>
+        <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Record invoice"}
         </button>
       </form>
@@ -380,7 +383,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
       {!loading && rows.length ? (
         <ArTable
           columns={["Number", "Customer", "Amount", "Invoice date", "Period", "Paid", "Status", "Email", ""]}
-          minWidth="72rem"
+          minWidth="84rem"
         >
           {rows.map(function (row) {
             const period =
@@ -391,12 +394,12 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             return (
               <ArRow key={row.id}>
                 <ArCell>
-                  <span className="font-medium text-m-text">{row.displayNumber || "—"}</span>
+                  <span className="whitespace-nowrap font-medium text-m-text">{row.displayNumber || "—"}</span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
                 </ArCell>
-                <ArCell>{row.customerName}</ArCell>
+                <ArCell nowrap>{row.customerName}</ArCell>
                 <ArCell>
                   <ArMoney cents={row.amountCents} />
                 </ArCell>
@@ -413,13 +416,13 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                     toEmail={row.email ? row.email.toEmail : null}
                   />
                 </ArCell>
-                <ArCell>
+                <ArCell nowrap>
                   <div className="flex flex-col items-start gap-1">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-nowrap items-center gap-1">
                       {row.status === "open" ? (
                         <button
                           type="button"
-                          className="ui-btn px-3 text-xs"
+                          className={arRowBtnClass}
                           disabled={busy}
                           onClick={function () {
                             setFormError("");
@@ -433,7 +436,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       {row.status === "paid" ? (
                         <button
                           type="button"
-                          className="ui-btn px-3 text-xs"
+                          className={arRowBtnClass}
                           disabled={busy}
                           onClick={function () {
                             onUndo(row.id);
@@ -444,7 +447,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       ) : null}
                       <button
                         type="button"
-                        className="ui-btn px-3 text-xs"
+                        className={arRowBtnClass}
                         disabled={busy || row.status === "paid" || row.status === "void"}
                         title={row.status === "paid" ? "Un-pay first" : undefined}
                         onClick={function () {
@@ -458,7 +461,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       {canSendArInvoice(row) ? (
                         <button
                           type="button"
-                          className="ui-btn px-3 text-xs"
+                          className={arRowBtnClass}
                           disabled={busy}
                           onClick={function () {
                             setFormError("");
@@ -469,7 +472,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                         </button>
                       ) : null}
                       <a
-                        className="ui-btn px-3 text-xs"
+                        className={arRowBtnClass}
                         href={arInvoicePdfUrl(row.id)}
                         target="_blank"
                         rel="noreferrer"
@@ -565,7 +568,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             <>
               <button
                 type="button"
-                className="ui-btn"
+                className={arBtnClass}
                 disabled={pending === "send"}
                 onClick={function () {
                   setSendId("");
@@ -574,7 +577,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               >
                 Cancel
               </button>
-              <button type="button" className="ui-btn-primary" disabled={pending === "send"} onClick={onSend}>
+              <button type="button" className={arBtnPrimaryClass} disabled={pending === "send"} onClick={onSend}>
                 {pending === "send" ? "Sending…" : "Send email"}
               </button>
             </>

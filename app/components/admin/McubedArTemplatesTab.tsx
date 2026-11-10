@@ -12,8 +12,11 @@ import {
   ArRow,
   ArSendGateBadge,
   ArTable,
+  arBtnClass,
+  arBtnPrimaryClass,
   arFormShellClass,
   arInputClass,
+  arRowBtnClass,
 } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
 import {
@@ -290,10 +293,10 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="ui-btn" disabled={!!pending} onClick={onPreviewRun}>
+          <button type="button" className={arBtnClass} disabled={!!pending} onClick={onPreviewRun}>
             {pending === "preview" ? "Previewing…" : "Preview run"}
           </button>
-          <button type="button" className="ui-btn-primary" disabled={!!pending} onClick={onRunDue}>
+          <button type="button" className={arBtnPrimaryClass} disabled={!!pending} onClick={onRunDue}>
             {pending === "run" ? "Running…" : "Run due invoices"}
           </button>
         </div>
@@ -425,7 +428,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
           />
           Auto-send (allowlist-gated; only MG to mike@nipseytech.com is approved)
         </label>
-        <button type="submit" className="ui-btn-primary mt-4" disabled={!!pending}>
+        <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Add template"}
         </button>
       </form>
@@ -465,7 +468,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                     "—"
                   )}
                 </ArCell>
-                <ArCell>
+                <ArCell nowrap>
                   <ArSendGateBadge gate={row.sendGate} />
                   {row.autoSend ? (
                     <span className="mt-1 block text-xs text-m-text-muted">Auto-send on</span>
@@ -475,10 +478,10 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                 </ArCell>
                 <ArCell>
                   <div className="flex flex-col items-start gap-1">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-nowrap items-center gap-1">
                       <button
                         type="button"
-                        className="ui-btn px-3 text-xs"
+                        className={arRowBtnClass}
                         disabled={busy}
                         onClick={function () {
                           openEdit(row);
@@ -488,7 +491,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                       </button>
                       <button
                         type="button"
-                        className="ui-btn px-3 text-xs"
+                        className={arRowBtnClass}
                         disabled={busy}
                         onClick={function () {
                           toggleActive(row);
