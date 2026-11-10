@@ -167,6 +167,7 @@ test("parsers accept Coder 4 camelCase and snake_case activity / follow-up rows"
   assert.ok(activityToday);
   assert.equal(activityToday.kind, "call");
   assert.equal(activityToday.accountId, "1001");
+  assert.equal(activityToday.accountCustNum, "1001");
   const oppToday = parseCrmFieldFollowUp({
     id: "opp-next:9",
     kind: "opportunity",
@@ -180,6 +181,26 @@ test("parsers accept Coder 4 camelCase and snake_case activity / follow-up rows"
   assert.equal(oppToday.kind, "next_action");
   assert.equal(oppToday.opportunityId, "opp-9");
   assert.equal(oppToday.accountId, "1001");
+  assert.equal(oppToday.accountCustNum, "1001");
+  const uuidAccount = parseCrmFieldFollowUp({
+    id: "act-uuid",
+    kind: "call",
+    accountId: "15f130a1-65a2-45c3-8368-7c6f2acca868",
+    accountCustNum: "0000238",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(uuidAccount);
+  assert.equal(uuidAccount.accountId, "15f130a1-65a2-45c3-8368-7c6f2acca868");
+  assert.equal(uuidAccount.accountCustNum, "0000238");
+  const uuidOnly = parseCrmFieldFollowUp({
+    id: "act-uuid-only",
+    kind: "call",
+    accountId: "15f130a1-65a2-45c3-8368-7c6f2acca868",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(uuidOnly);
+  assert.equal(uuidOnly.accountId, "15f130a1-65a2-45c3-8368-7c6f2acca868");
+  assert.equal(uuidOnly.accountCustNum, "");
   const asOfFeed = parseCrmFieldFollowUpList({ asOf: "2026-09-18", followUps: [activityToday] });
   assert.equal(asOfFeed.date, "2026-09-18");
 
