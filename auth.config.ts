@@ -29,6 +29,10 @@ function copyAuthFields(
 export const authConfig = {
   trustHost: true,
   pages: { signIn: "/login" },
+  // Auth.js default session cookie is SameSite=Lax. Do not set
+  // cookies.sessionToken.options.sameSite to "none": PATCH /api/me/email
+  // allows a request with no Origin/Referer only because a cross-site
+  // browser cannot send that cookie.
   session: { strategy: "jwt" },
   providers: [],
   callbacks: {

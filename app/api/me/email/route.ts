@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { adminUserWriteErrorResponse } from "../../../lib/admin/userEmailWrite";
-import { auditUserEmailChange } from "../../../lib/audit";
-import { verifyPassword } from "../../../lib/auth/passwords";
 import { selfEmailOriginAllowed } from "../../../lib/auth/selfEmailOrigin";
 import {
-  countRecentSelfEmailChanges,
-  SELF_EMAIL_CHANGE_RATE_MAX,
-  SELF_EMAIL_RATE_LIMITED,
+  commitSelfEmailChange,
+  hashClientIp,
+  trustedClientIp,
+  verifySelfEmailPassword,
 } from "../../../lib/auth/selfEmailRateLimit";
 import { getAuthSession } from "../../../lib/auth/sessionTenant";
 import {
@@ -14,12 +13,11 @@ import {
   decideSelfUserEmailWrite,
   isUserEmailError,
   maskUserEmail,
-  SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
   storedUserEmail,
 } from "../../../lib/auth/userEmail";
 import { notifyOldAddressOfEmailChange } from "../../../lib/auth/userEmailChangeNotice";
-import { findUserById, setUserEmail } from "../../../lib/auth/users";
+import { findUserById } from "../../../lib/auth/users";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -84,29 +82,28 @@ export async function PATCH(request: Request) {
     if (!password) {
       return NextResponse.json({ error: SELF_EMAIL_PASSWORD_REQUIRED }, { status: 401 });
     }
-    const passwordOk = await verifyPassword(password, dbUser.password_hash);
-    if (!passwordOk) {
-      return NextResponse.json({ error: SELF_EMAIL_PASSWORD_INCORRECT }, { status: 401 });
+    const verified = await verifySelfEmailPassword({
+      userId: userId,
+      username: actorUsername,
+      password: password,
+      passwordHash: dbUser.password_hash,
+      ipHash: hashClientIp(trustedClientIp(request)),
+    });
+    if (!verified.ok) {
+      return NextResponse.json({ error: verified.error }, { status: verified.status });
+    }
+    const committed = await commitSelfEmailChange({
+      userId: userId,
+      username: actorUsername,
+      tenantId: sessionUser && sessionUser.tenantId ? String(sessionUser.tenantId) : null,
+      beforeEmail: dbUser.email,
+      nextEmail: nextEmail,
+    });
+    if (!committed.ok) {
+      return NextResponse.json({ error: committed.error }, { status: committed.status });
     }
     const beforeEmail = storedUserEmail(dbUser.email);
     const changed = beforeEmail !== storedUserEmail(nextEmail);
-    if (changed) {
-      const recent = await countRecentSelfEmailChanges(userId);
-      if (recent >= SELF_EMAIL_CHANGE_RATE_MAX) {
-        return NextResponse.json({ error: SELF_EMAIL_RATE_LIMITED }, { status: 429 });
-      }
-    }
-    await setUserEmail(userId, nextEmail);
-    await auditUserEmailChange({
-      request: request,
-      tenantId: sessionUser && sessionUser.tenantId ? String(sessionUser.tenantId) : null,
-      actorUserId: userId,
-      actorUsername: actorUsername,
-      targetUserId: userId,
-      targetUsername: dbUser.username,
-      beforeEmail: dbUser.email,
-      afterEmail: nextEmail,
-    });
     if (changed) {
       await notifyOldAddressOfEmailChange({
         oldEmail: dbUser.email,

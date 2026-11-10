@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import {
@@ -15,6 +16,10 @@ const FULL_EMAIL = "pat@example.com";
 const NEXT_EMAIL = "new@example.com";
 const CURRENT_PASSWORD = "correct-horse";
 const WRONG_PASSWORD = "wrong-password";
+const CLIENT_IP = "203.0.113.9";
+const EMAIL_RATE_COPY = "Too many email changes. Try again later.";
+const REAUTH_RATE_COPY = "Too many password attempts. Try again later.";
+const SAVE_UNAVAILABLE = "Couldn't save right now. Try again later.";
 
 let userRow: Record<string, unknown> | null = {
   id: USER_ID,
@@ -27,23 +32,69 @@ let userRow: Record<string, unknown> | null = {
 };
 let findFails = false;
 let emailChangeCount = 0;
+let reauthUserCount = 0;
+let reauthIpCount = 0;
+let countShouldThrow = false;
 const updates: { email: unknown; id: unknown }[] = [];
 const auditCalls: Record<string, unknown>[] = [];
+const auditInserts: { action: string; values: unknown[] }[] = [];
 const mailCalls: Record<string, unknown>[] = [];
 const cryptCalls: unknown[][] = [];
+const lockCalls: unknown[][] = [];
 let mailerOn = true;
 let mailShouldFail = false;
 const logs: unknown[][] = [];
 const originalConsoleError = console.error;
 
+function expectedIpHash(ip: string) {
+  return createHash("sha256").update("self-email-reauth:" + ip, "utf8").digest("hex");
+}
+
 function createSql() {
-  const sql = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
+  const sql: any = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     const text = parts.join(" ");
-    if (/UPDATE\s+public\.users/i.test(text) && /SET email/i.test(text)) {
-      updates.push({ email: values[0], id: values[1] });
-      if (userRow) userRow.email = values[0] as string | null;
-      return Promise.resolve([]);
+    if (countShouldThrow && /audit_events/i.test(text)) {
+      throw new Error('relation "audit_events" does not exist');
+    }
+    if (/pg_advisory_xact_lock/i.test(text)) {
+      lockCalls.push(values.slice());
+      return Promise.resolve([{}]);
+    }
+    if (/self_email_reauth_verify/.test(text)) {
+      const limited = reauthUserCount >= 5 || reauthIpCount >= 20;
+      if (limited) {
+        return Promise.resolve([
+          { user_n: reauthUserCount, ip_n: reauthIpCount, limited: true, pw_ok: null },
+        ]);
+      }
+      cryptCalls.push(values.slice());
+      const pwOk = values.indexOf(CURRENT_PASSWORD) >= 0;
+      if (!pwOk) {
+        auditInserts.push({ action: "user.email_change_reauth_failed", values: values.slice() });
+      }
+      return Promise.resolve([
+        { user_n: reauthUserCount, ip_n: reauthIpCount, limited: false, pw_ok: pwOk },
+      ]);
+    }
+    if (/self_email_change_commit/.test(text)) {
+      const nextEmail = values[0] as string | null;
+      const snap = userEmailAuditPayload(userRow && userRow.email, nextEmail);
+      if (snap.changed && emailChangeCount >= 3) {
+        return Promise.resolve([{ n: emailChangeCount, updated_id: null }]);
+      }
+      updates.push({ email: nextEmail, id: USER_ID });
+      if (userRow) userRow.email = nextEmail;
+      if (snap.changed) {
+        auditCalls.push({
+          action: "user.email_change",
+          targetUserId: USER_ID,
+          before: snap.before,
+          after: snap.after,
+        });
+        auditInserts.push({ action: "user.email_change", values: values.slice() });
+      }
+      return Promise.resolve([{ n: emailChangeCount, updated_id: USER_ID }]);
     }
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
       if (findFails) throw new Error("secret db detail");
@@ -56,10 +107,12 @@ function createSql() {
       const expected = userRow ? String(userRow.password_hash || "") : "";
       return Promise.resolve([{ ok: !!plain && plain === CURRENT_PASSWORD && hash === expected }]);
     }
-    if (/FROM\s+public\.audit_events/i.test(text) && /COUNT/i.test(text)) {
-      return Promise.resolve([{ n: emailChangeCount }]);
-    }
     return Promise.resolve([]);
+  };
+  sql.transaction = async function (queries: Promise<unknown>[]) {
+    const out = [];
+    for (let i = 0; i < queries.length; i++) out.push(await queries[i]);
+    return out;
   };
   return sql;
 }
@@ -138,12 +191,17 @@ afterEach(function () {
   setSessionAuthForTests(null);
   findFails = false;
   emailChangeCount = 0;
+  reauthUserCount = 0;
+  reauthIpCount = 0;
+  countShouldThrow = false;
   mailerOn = true;
   mailShouldFail = false;
   updates.length = 0;
   auditCalls.length = 0;
+  auditInserts.length = 0;
   mailCalls.length = 0;
   cryptCalls.length = 0;
+  lockCalls.length = 0;
   logs.length = 0;
   console.error = originalConsoleError;
   userRow = {
@@ -442,10 +500,100 @@ test("PATCH /api/me/email is 429 after 3 successful changes in 24h", async funct
   emailChangeCount = 3;
   const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
   assert.equal(res.status, 429);
-  assert.deepEqual(await res.json(), { error: "Too many email changes. Try again later." });
+  assert.deepEqual(await res.json(), { error: EMAIL_RATE_COPY });
   assert.equal(updates.length, 0);
   assert.equal(auditCalls.length, 0);
   assert.equal(mailCalls.length, 0);
+  assert.ok(lockCalls.length >= 1);
+});
+
+test("PATCH /api/me/email is 503 when the rate-limit count fails closed", async function () {
+  asPat();
+  countShouldThrow = true;
+  console.error = function (...args: unknown[]) {
+    logs.push(args);
+  };
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { error: SAVE_UNAVAILABLE });
+  assert.equal(updates.length, 0);
+  assert.equal(auditCalls.length, 0);
+  assert.equal(mailCalls.length, 0);
+  const joined = logs
+    .map(function (args) {
+      return args.map(String).join(" ");
+    })
+    .join("\n");
+  assert.equal(joined.indexOf(CURRENT_PASSWORD), -1);
+  assert.equal(joined.indexOf(FULL_EMAIL), -1);
+});
+
+test("PATCH /api/me/email is 429 after 5 failed re-auth attempts per user in 15 minutes", async function () {
+  asPat();
+  reauthUserCount = 5;
+  const res = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" })
+  );
+  assert.equal(res.status, 429);
+  assert.deepEqual(await res.json(), { error: REAUTH_RATE_COPY });
+  assert.equal(cryptCalls.length, 0);
+  assert.equal(updates.length, 0);
+  assert.equal(mailCalls.length, 0);
+  assert.ok(lockCalls.length >= 1);
+});
+
+test("PATCH /api/me/email is 429 after 20 failed re-auth attempts per IP in 15 minutes", async function () {
+  asPat();
+  reauthIpCount = 20;
+  const res = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" })
+  );
+  assert.equal(res.status, 429);
+  assert.deepEqual(await res.json(), { error: REAUTH_RATE_COPY });
+  assert.equal(cryptCalls.length, 0);
+  assert.equal(updates.length, 0);
+});
+
+test("PATCH /api/me/email hashes the first x-forwarded-for hop on a failed re-auth", async function () {
+  asPat();
+  const res = await PATCH(
+    jsonPatch(
+      { email: NEXT_EMAIL, password: WRONG_PASSWORD },
+      { "x-forwarded-for": CLIENT_IP + ", 10.0.0.1" }
+    )
+  );
+  assert.equal(res.status, 401);
+  assert.equal(auditInserts.length, 1);
+  assert.equal(auditInserts[0].action, "user.email_change_reauth_failed");
+  const after = auditInserts[0].values.find(function (v) {
+    return typeof v === "string" && v.indexOf("ipHash") >= 0;
+  });
+  assert.equal(after, JSON.stringify({ ipHash: expectedIpHash(CLIENT_IP) }));
+  assert.equal(String(after).indexOf(CLIENT_IP), -1);
+  assert.equal(String(after).indexOf("10.0.0.1"), -1);
+  assert.equal(String(after).indexOf(WRONG_PASSWORD), -1);
+});
+
+test("PATCH /api/me/email ignores x-forwarded-host for same-origin", async function () {
+  asPat();
+  const blocked = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), {
+      origin: "https://evil.example",
+      host: "local.test",
+      "x-forwarded-host": "evil.example",
+    })
+  );
+  assert.equal(blocked.status, 403);
+  assert.equal(updates.length, 0);
+  const allowed = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), {
+      origin: "https://local.test:443",
+      host: "local.test",
+      "x-forwarded-host": "evil.example",
+    })
+  );
+  assert.equal(allowed.status, 200);
+  assert.equal(updates.length, 1);
 });
 
 test("PATCH /api/me/email is 403 for a cross-origin browser request", async function () {

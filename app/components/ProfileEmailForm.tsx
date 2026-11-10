@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import AskMikeAdminErrorState from "./admin/AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./admin/AskMikeAdminLoading";
-import { profileEmailPatch403Message } from "../lib/auth/profileEmailErrors";
+import { profileEmailPatchSaveMessage } from "../lib/auth/profileEmailErrors";
 import { PROFILE_EMAIL_API } from "../lib/auth/profileHref";
 import {
   SELF_EMAIL_PASSWORD_REQUIRED,
@@ -84,17 +84,13 @@ export default function ProfileEmailForm() {
       } catch {
         data = {};
       }
-      if (res.status === 403) {
-        setError(profileEmailPatch403Message(data.error));
-        return;
-      }
       if (!res.ok) {
         const field = adminUserEmailFieldError(data.error);
         if (field) {
           setFieldError(field);
           return;
         }
-        setError(String(data.error || SAVE_ERROR));
+        setError(profileEmailPatchSaveMessage(res.status, data.error));
         return;
       }
       const masked = data.maskedEmail ? String(data.maskedEmail) : null;
@@ -123,9 +119,9 @@ export default function ProfileEmailForm() {
       className="space-y-5"
     >
       {error ? (
-        <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
-        </div>
+        <p className="mb-4 text-sm text-alert-critical" role="alert" data-testid="profile-email-save-error">
+          {error}
+        </p>
       ) : null}
       {notice ? (
         <p className="mb-4 text-sm text-alert-ok" role="status" data-testid="profile-email-notice">
