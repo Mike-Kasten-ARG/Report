@@ -565,11 +565,15 @@ test("Demo vendor 360 keeps a numeric vendor code and the AP href", async functi
     await handlers.vendor360!(req("/api/mikes-360/vendor", "vendor=" + VENDOR_CODE + "&core=1&skipNarrative=1"))
   );
   assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
-  assert.equal(sqlHasValue(VENDOR_CODE), true);
   assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), false);
+  // 360 core omits single=1, so vendor-scorecard binds vendorMatch as null and
+  // does not put the code in SQL. The code is the JS selectedKey (search param)
+  // and is copied onto payload, identity, scorecard.selected, and the AP href.
   assert.equal(demo.body.selectedVendor, VENDOR_CODE);
   assert.equal(demo.body.identity && demo.body.identity.vendor, VENDOR_CODE);
+  assert.equal(demo.body.scorecard && demo.body.scorecard.selected && demo.body.scorecard.selected.vendor, VENDOR_CODE);
   assert.equal(hrefVendor(demo.body.hrefs && demo.body.hrefs.ap), VENDOR_CODE);
+  assert.equal(hrefVendor(demo.body.hrefs && demo.body.hrefs.scorecard), VENDOR_CODE);
 });
 
 test("Demo vendor scorecard keeps a numeric vendor code on selected.vendor", async function () {

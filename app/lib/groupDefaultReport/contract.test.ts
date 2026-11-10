@@ -87,7 +87,7 @@ test("Home button and home-screen landing are unchanged", function () {
   const sidebar = read("app/components/Sidebar.tsx");
   const homePage = read("app/page.tsx");
   const homeLanding = read("app/lib/homeDashboard/landing.ts");
-  assert.match(sidebar, /href="\/"/);
+  assert.match(sidebar, /href=\{buildHref\("\/"\)\}/);
   assert.match(sidebar, /<span className="flex-1 text-left">Home<\/span>/);
   assert.match(sidebar, /Icon name="home"/);
   assert.doesNotMatch(homePage, /resolvePostLogin/);

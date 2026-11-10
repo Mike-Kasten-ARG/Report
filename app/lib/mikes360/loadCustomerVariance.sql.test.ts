@@ -49,7 +49,7 @@ test("variance SQL filters headers by customer before joining lines; raises stat
 
   const page = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
   assert.doesNotMatch(page, /fetch\(["']\/api\/customer-scorecard/);
-  assert.match(page, /enabled=\{!loading\}/);
+  assert.match(page, /enabled=\{!loading && !fromCache\}/);
   const overlay = readFileSync(join(process.cwd(), "app/lib/demo/overlay.ts"), "utf8");
   assert.match(overlay, /IDENTITY_DICT_CATALOG_KEYS/);
   assert.match(overlay, /skipIdentityDictCatalog/);
