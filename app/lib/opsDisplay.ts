@@ -34,6 +34,45 @@ export function warehouseChartLabel(value: unknown, row?: Record<string, unknown
 }
 
 /** Chart rows use fillPct so Recharts cannot treat Fill % as SVG paint. */
+export type FillRatesChartRow = {
+  yearmonth: string;
+  fillPct: number;
+  bo: number;
+  invoices: number;
+};
+
+/** Shared Fill & Rates line row — core, slices, and the chart all emit fillPct, never fill. */
+export function fillRatesChartRow(
+  yearmonth: string,
+  fillRate: number | null,
+  boRate: number | null,
+  invoices?: number
+): FillRatesChartRow {
+  return {
+    yearmonth: yearmonth,
+    fillPct: fillRate == null ? 0 : fillRate * 100,
+    bo: boRate == null ? 0 : boRate * 100,
+    invoices: invoices || 0,
+  };
+}
+
+export function fillRatesChartRows(rates: unknown): { yearmonth: string; fillPct: number; bo: number }[] {
+  const src = Array.isArray(rates) ? rates : [];
+  const rows: { yearmonth: string; fillPct: number; bo: number }[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const row = src[i] && typeof src[i] === "object" ? (src[i] as Record<string, unknown>) : {};
+    const fillPct = Number(row.fillPct);
+    const bo = Number(row.bo);
+    rows.push({
+      yearmonth: String(row.yearmonth == null ? "" : row.yearmonth),
+      fillPct: Number.isFinite(fillPct) ? fillPct : 0,
+      bo: Number.isFinite(bo) ? bo : 0,
+    });
+  }
+  return rows;
+}
+
+/** Chart rows use fillPct so Recharts cannot treat Fill % as SVG paint. */
 export type WarehouseHeatChartRow = {
   warehouse: unknown;
   warehouseLabel: string;

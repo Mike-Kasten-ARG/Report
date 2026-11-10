@@ -3,9 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Bar, BarChart } from "recharts";
+import { Bar, BarChart, Line, LineChart } from "recharts";
 import { test } from "node:test";
-import { warehouseChartLabel, warehouseHeatChartRows } from "./opsDisplay";
+import { formatLevelPct } from "./formatSigned";
+import { mergeOpsOverview, opsOverviewChartState } from "./opsOverviewMode";
+import { fillRatesChartRow, fillRatesChartRows, warehouseChartLabel, warehouseHeatChartRows } from "./opsDisplay";
 
 function collectTs(dir: string, out: string[]) {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -133,6 +135,88 @@ test("ops charts do not feed Recharts reserved fill/stroke/color dataKeys", func
   assert.match(overview, /dataKey="fillPct"/);
   assert.match(overview, /stroke="#60a5fa"/);
   const slices = readFileSync("app/lib/opsOverviewSlices.ts", "utf8");
-  assert.match(slices, /fillPct:/);
+  const overviewCore = readFileSync("app/lib/opsOverviewCore.ts", "utf8");
+  const display = readFileSync("app/lib/opsDisplay.ts", "utf8");
+  assert.match(slices, /fillRatesChartRow/);
+  assert.match(overviewCore, /fillRatesChartRow/);
+  assert.match(display, /fillPct: fillRate == null \? 0 : fillRate \* 100/);
   assert.doesNotMatch(slices, /fill: fill == null \? 0 : fill \* 100/);
+  assert.doesNotMatch(overviewCore, /fill: fillMonth == null \? 0 : fillMonth \* 100/);
+});
+
+function lineCurveDs(html: string) {
+  const out: string[] = [];
+  const re = /<path\b[^>]*class="[^"]*recharts-line-curve[^"]*"[^>]*>/g;
+  let tag: RegExpExecArray | null;
+  while ((tag = re.exec(html))) {
+    const d = / d="([^"]*)"/.exec(tag[0]);
+    out.push(d ? d[1] : "");
+  }
+  return out;
+}
+
+test("Fill & Rates plots non-zero fillPct from core-only rows when slices fail", function () {
+  const coreSrc = readFileSync("app/lib/opsOverviewCore.ts", "utf8");
+  assert.match(coreSrc, /fillRatesChartRow\(/);
+  assert.match(coreSrc, /fillPct/);
+  assert.doesNotMatch(coreSrc, /fill: fillMonth == null \? 0 : fillMonth \* 100/);
+
+  const FILL_RATE = 0.561;
+  const BO_RATE = 0.021;
+  const FILL_PCT = FILL_RATE * 100;
+  const BO_PCT = BO_RATE * 100;
+  assert.equal(formatLevelPct(FILL_RATE), "56.1%");
+  assert.equal(formatLevelPct(BO_RATE), "2.1%");
+  assert.equal(Number(FILL_PCT.toFixed(1)), 56.1);
+  assert.equal(Number(BO_PCT.toFixed(1)), 2.1);
+
+  const built = fillRatesChartRow("2026-10", FILL_RATE, BO_RATE, 40);
+  assert.equal(built.fillPct, FILL_PCT);
+  assert.ok(built.fillPct > 0);
+  assert.equal(built.fillPct, FILL_RATE * 100);
+  assert.equal(Number(built.fillPct.toFixed(1)), 56.1);
+  assert.equal(built.bo, BO_PCT);
+  assert.equal("fill" in built, false);
+
+  const coreRates = [
+    fillRatesChartRow("2026-09", FILL_RATE, BO_RATE, 38),
+    fillRatesChartRow("2026-10", FILL_RATE, BO_RATE, 40),
+  ];
+  const merged = mergeOpsOverview(
+    {
+      partial: "core",
+      kpis: { fillRate: FILL_RATE, backorderRate: BO_RATE, ordered: 1000, shipped: 561, boQty: 21 },
+      rates: coreRates,
+      invoices: [{ yearmonth: "2026-10", invoices: 40 }],
+    },
+    { partial: "slices", kpis: { avgOrderAge: null }, rates: [], invoices: [], orderAge: [] }
+  );
+  assert.equal(opsOverviewChartState({ filling: false, failed: true, rows: merged.rates }), "ready");
+  assert.equal(merged.rates.length, 2);
+  assert.equal(merged.rates[0].fillPct, FILL_PCT);
+  assert.equal(merged.rates[1].fillPct, FILL_RATE * 100);
+  assert.equal(Number(merged.rates[0].fillPct.toFixed(1)), 56.1);
+  assert.equal("fill" in merged.rates[0], false);
+  assert.equal("fill" in merged.rates[1], false);
+
+  const chartRows = fillRatesChartRows(merged.rates);
+  assert.equal(chartRows.length, 2);
+  assert.equal(chartRows[0].fillPct, FILL_PCT);
+  assert.equal(chartRows[1].fillPct, FILL_RATE * 100);
+  assert.equal(Number(chartRows[0].fillPct.toFixed(1)), 56.1);
+  assert.ok(chartRows.every(function (row) { return row.fillPct > 0; }));
+  assert.equal("fill" in chartRows[0], false);
+
+  const html = renderToStaticMarkup(
+    createElement(
+      LineChart,
+      { width: 400, height: 200, data: chartRows },
+      createElement(Line, { type: "monotone", dataKey: "fillPct", name: "Fill %", isAnimationActive: false, dot: false }),
+      createElement(Line, { type: "monotone", dataKey: "bo", name: "Backorder %", isAnimationActive: false, dot: false })
+    )
+  );
+  const curves = lineCurveDs(html);
+  assert.ok(curves.length >= 1, "Fill % series path missing");
+  assert.ok(curves[0].length > 1, "Fill % series path is empty");
+  assert.equal(/NaN/.test(curves[0]), false);
 });

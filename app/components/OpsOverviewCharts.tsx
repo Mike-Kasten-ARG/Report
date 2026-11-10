@@ -16,6 +16,7 @@ import ChartContainer from "./ChartContainer";
 import OpsOverviewSliceRetry from "./OpsOverviewSliceRetry";
 import { compactCount } from "./OpenOrderControls";
 import { formatMonth } from "../lib/format/display";
+import { fillRatesChartRows } from "../lib/opsDisplay";
 import { opsOverviewChartState } from "../lib/opsOverviewMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -58,7 +59,7 @@ export default function OpsOverviewCharts({
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={(rates || []).map(function (row) {
+                data={fillRatesChartRows(rates).map(function (row) {
                   return { yearmonth: formatMonth(row.yearmonth), fillPct: row.fillPct, bo: row.bo };
                 })}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}

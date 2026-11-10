@@ -104,7 +104,7 @@ test("mergeOpsOverview keeps core chart series when slices return empty arrays",
     {
       partial: "core",
       kpis: { fillRate: 0.632, backorderRate: 0.026, ordered: 100, shipped: 63, boQty: 3 },
-      rates: [{ yearmonth: "2026-10", fill: 63.2, bo: 2.6 }],
+      rates: [{ yearmonth: "2026-10", fillPct: 63.2, bo: 2.6 }],
       invoices: [{ yearmonth: "2026-10", invoices: 40 }],
     },
     { partial: "slices", kpis: { avgOrderAge: null }, rates: [], invoices: [], orderAge: [] }
@@ -112,7 +112,8 @@ test("mergeOpsOverview keeps core chart series when slices return empty arrays",
   assert.equal(merged.partial, "full");
   assert.equal(merged.kpis.fillRate, 0.632);
   assert.equal(merged.rates.length, 1);
-  assert.equal(merged.rates[0].fill, 63.2);
+  assert.equal(merged.rates[0].fillPct, 63.2);
+  assert.equal("fill" in merged.rates[0], false);
   assert.equal(merged.invoices.length, 1);
   assert.equal(merged.invoices[0].invoices, 40);
 });
@@ -125,7 +126,7 @@ test("a failed or timed-out slice is an error, not a No-invoice-lines empty stat
     opsOverviewChartState({
       filling: false,
       failed: true,
-      rows: [{ yearmonth: "2026-10", fill: 63.2, bo: 2.6 }],
+      rows: [{ yearmonth: "2026-10", fillPct: 63.2, bo: 2.6 }],
     }),
     "ready"
   );

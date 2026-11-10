@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, labels, num, opsInvoiceScanStart, text, type OpsQuery } from "./opsQuery";
 import { OPS_OVERVIEW_RULE } from "./opsOverviewCore";
+import { fillRatesChartRow } from "./opsDisplay";
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 function sortWhse(a: string, b: string) {
@@ -234,12 +235,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
     const row = monthQty[ym];
     const fill = clampRate(row.shp, row.ord);
     const bo = clampRate(row.bo, row.ord);
-    rates.push({
-      yearmonth: ym,
-      fillPct: fill == null ? 0 : fill * 100,
-      bo: bo == null ? 0 : bo * 100,
-      invoices: invoiceMap[ym] || 0,
-    });
+    rates.push(fillRatesChartRow(ym, fill, bo, invoiceMap[ym] || 0));
   }
   yearMonths.sort();
 
