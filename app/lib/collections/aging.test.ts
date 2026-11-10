@@ -7,11 +7,16 @@ import {
   agingLettersPath,
   agingSummaryFromBucketRows,
   bucketIdFromDaysPastDue,
+  bucketIdFromDueDate,
   buildAgingBucketDetail,
   buildAgingSummary,
   COLLECTIONS_AGING_BUCKETS,
   COLLECTIONS_AGING_API,
+  COLLECTIONS_AGING_TODAY_SQL,
   COLLECTIONS_LETTERS_PATH,
+  collectionsAgingDaysPastDueSql,
+  collectionsAgingTodaySql,
+  daysPastDueOnNyCalendar,
   displayDaysPastDue,
   invoiceIsOverdue,
   normalizeAgingInvoice,
@@ -20,6 +25,8 @@ import {
   parseAgingBucketParam,
   type CollectionsAgingInvoice,
 } from "./aging";
+import { collectionsBucketSqlCase } from "./buckets";
+import { nyCalendarIso } from "../years";
 import { parseLetterTemplateCode } from "./letters";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 
@@ -255,6 +262,93 @@ test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", 
   const cards = toHomepageAgingBuckets(summary);
   assert.equal(cards.totals.openAmount, 590);
   assert.equal(cards.buckets[1].lettersPath, agingLettersPath("1-30"));
+});
+
+test("JS days past due uses America/New_York, so due-today stays Current after 7 PM ET", function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(nyCalendarIso(after7pmEt), "2026-11-10");
+  assert.equal(daysPastDueOnNyCalendar("2026-11-10", after7pmEt), 0);
+  assert.equal(bucketIdFromDueDate("2026-11-10", after7pmEt), "current");
+  assert.equal(daysPastDueOnNyCalendar("2026-11-09", after7pmEt), 1);
+  assert.equal(bucketIdFromDueDate("2026-11-09", after7pmEt), "1-30");
+  assert.equal(daysPastDueOnNyCalendar("2026-10-12", after7pmEt), 29);
+  assert.equal(bucketIdFromDueDate("2026-10-12", after7pmEt), "1-30");
+  assert.equal(daysPastDueOnNyCalendar("2026-10-11", after7pmEt), 30);
+  assert.equal(bucketIdFromDueDate("2026-10-11", after7pmEt), "30-60");
+  assert.equal(daysPastDueOnNyCalendar(null, after7pmEt), null);
+  assert.equal(bucketIdFromDueDate(null, after7pmEt), "current");
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, collectionsAgingTodaySql());
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+});
+
+test("PGlite NY clock after 7 PM ET keeps due-today in Current (UTC date is already tomorrow)", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    const nowExpr = "'2026-11-11 00:30:00+00'::timestamptz";
+    const daysSql = collectionsAgingDaysPastDueSql("due_date", nowExpr);
+    const bucketSql = collectionsBucketSqlCase("(" + daysSql + ")");
+    const result = await db.query<{
+      invoice_num: string;
+      utc_days: number | null;
+      ny_days: number | null;
+      bucket_id: string;
+      inv_date_bucket: string;
+    }>(
+      "SELECT invoice_num," +
+        " CASE WHEN due_date IS NULL THEN NULL ELSE ((" +
+        nowExpr +
+        " AT TIME ZONE 'UTC')::date - due_date) END as utc_days," +
+        " " +
+        daysSql +
+        " as ny_days," +
+        " " +
+        bucketSql +
+        " as bucket_id," +
+        " " +
+        collectionsBucketSqlCase("((" + nowExpr + " AT TIME ZONE 'America/New_York')::date - inv_date)") +
+        " as inv_date_bucket" +
+        " FROM (VALUES" +
+        " ('due-today'::text, '2026-11-10'::date, '2026-10-01'::date)," +
+        " ('due-1'::text, '2026-11-09'::date, '2026-10-01'::date)," +
+        " ('due-29'::text, '2026-10-12'::date, '2026-09-01'::date)," +
+        " ('due-30'::text, '2026-10-11'::date, '2026-09-01'::date)," +
+        " ('unknown-due'::text, NULL::date, '2020-01-01'::date)" +
+        " ) AS t(invoice_num, due_date, inv_date)"
+    );
+    const byNum: Record<string, (typeof result.rows)[number]> = {};
+    for (let i = 0; i < result.rows.length; i++) byNum[result.rows[i].invoice_num] = result.rows[i];
+    assert.equal(Number(byNum["due-today"].utc_days), 1);
+    assert.equal(Number(byNum["due-today"].ny_days), 0);
+    assert.equal(byNum["due-today"].bucket_id, "current");
+    assert.equal(Number(byNum["due-1"].ny_days), 1);
+    assert.equal(byNum["due-1"].bucket_id, "1-30");
+    assert.equal(Number(byNum["due-29"].ny_days), 29);
+    assert.equal(byNum["due-29"].bucket_id, "1-30");
+    assert.equal(Number(byNum["due-30"].ny_days), 30);
+    assert.equal(byNum["due-30"].bucket_id, "30-60");
+    assert.equal(byNum["unknown-due"].ny_days, null);
+    assert.equal(byNum["unknown-due"].bucket_id, "current");
+    assert.equal(byNum["unknown-due"].inv_date_bucket, "120+");
+  } finally {
+    await db.close();
+  }
+});
+
+test("Aging, Letters, and manager strip SQL age on America/New_York today, not CURRENT_DATE", function () {
+  const eligible = readFileSync(join(process.cwd(), "app/lib/collections/loadEligibleInvoices.ts"), "utf8");
+  const strip = readFileSync(join(process.cwd(), "app/lib/collections/loadManagerStrip.ts"), "utf8");
+  const context = readFileSync(join(process.cwd(), "app/lib/collections/contextCustomers.ts"), "utf8");
+  assert.equal(eligible.indexOf(COLLECTIONS_AGING_TODAY_SQL) >= 0, true);
+  assert.equal(eligible.indexOf("CURRENT_DATE - x.due_date") < 0, true);
+  assert.equal(eligible.indexOf("CURRENT_DATE::text as as_of") < 0, true);
+  assert.equal(strip.indexOf(COLLECTIONS_AGING_TODAY_SQL) >= 0, true);
+  assert.equal(strip.indexOf("CURRENT_DATE - due_date") < 0, true);
+  assert.equal(context.indexOf(COLLECTIONS_AGING_TODAY_SQL) >= 0, true);
+  assert.equal(context.indexOf("CURRENT_DATE - due_date") < 0, true);
+  assert.equal(context.indexOf("CURRENT_DATE - inv_date") < 0, true);
+  assert.equal(context.indexOf("WHEN due_date IS NULL THEN NULL") >= 0, true);
 });
 
 test("coming-soon aging stub is gone; invoices route stays a static path", function () {

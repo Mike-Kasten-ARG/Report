@@ -93,9 +93,8 @@ export async function loadContextCustomers(opts: {
       SELECT
         *,
         CASE
-          WHEN due_date IS NOT NULL THEN CURRENT_DATE - due_date
-          WHEN inv_date IS NOT NULL THEN CURRENT_DATE - inv_date
-          ELSE NULL
+          WHEN due_date IS NULL THEN NULL
+          ELSE (now() AT TIME ZONE 'America/New_York')::date - due_date
         END as days_past_due
       FROM parsed
     ),

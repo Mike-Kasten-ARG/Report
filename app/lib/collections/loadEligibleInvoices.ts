@@ -46,11 +46,11 @@ export async function loadEligibleOpenArInvoices(opts: {
     const sql = getSql();
     const rows = await sql`
       SELECT
-        CURRENT_DATE::text as as_of,
+        (now() AT TIME ZONE 'America/New_York')::date::text as as_of,
         x.invoice_num,
         x.inv_date,
         x.due_date,
-        CASE WHEN x.due_date IS NULL THEN NULL ELSE CURRENT_DATE - x.due_date END as days_past_due_raw,
+        CASE WHEN x.due_date IS NULL THEN NULL ELSE (now() AT TIME ZONE 'America/New_York')::date - x.due_date END as days_past_due_raw,
         x.customer_key,
         x.customer_name,
         x.balance,
@@ -95,7 +95,7 @@ export async function loadEligibleOpenArInvoices(opts: {
           AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
       ) x
       WHERE x.balance > 0
-      ORDER BY CASE WHEN x.due_date IS NULL THEN NULL ELSE CURRENT_DATE - x.due_date END DESC NULLS LAST, x.customer_name, x.invoice_num
+      ORDER BY CASE WHEN x.due_date IS NULL THEN NULL ELSE (now() AT TIME ZONE 'America/New_York')::date - x.due_date END DESC NULLS LAST, x.customer_name, x.invoice_num
     `;
     const invoices: CollectionsAgingInvoice[] = [];
     let asOf: string | null = null;

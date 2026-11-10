@@ -158,4 +158,6 @@ test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and
   assert.equal(/LIMIT \$\{limit\}/.test(aging), false);
   assert.equal(loader.indexOf("WHERE x.balance > 0") >= 0, true);
   assert.equal(loader.indexOf("ALTER") < 0, true);
+  assert.equal(loader.indexOf("(now() AT TIME ZONE 'America/New_York')::date - x.due_date") >= 0, true);
+  assert.equal(loader.indexOf("CURRENT_DATE - x.due_date") < 0, true);
 });

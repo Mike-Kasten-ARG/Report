@@ -131,7 +131,7 @@ export function isLetterBucketId(value: string): value is LetterBucketId {
   return STRIP_AGING_BUCKET_IDS.indexOf(value as LetterBucketId) >= 0;
 }
 
-/** Map Coder 1 days-past-due (CURRENT_DATE - due_date) onto Current + overdue buckets. */
+/** Map Coder 1 days-past-due (America/New_York today - due_date) onto Current + overdue buckets. */
 export function stripBucketFromDaysPastDue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): LetterBucketId {
   return bucketIdFromDaysPastDue(daysPastDueRaw, unknownDue);
 }
