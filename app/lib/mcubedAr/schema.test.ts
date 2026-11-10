@@ -104,9 +104,11 @@ test("every AR admin route calls requireMcubedArAdmin", function () {
   }
   const files = walk(root, []);
   assert.ok(files.length >= 12, "expected AR admin routes");
+  const bOwned = /\/(send|pdf|run)\/route\.ts$/;
   for (let i = 0; i < files.length; i++) {
     const src = readFileSync(files[i], "utf8");
     assert.match(src, /requireMcubedArAdmin/, files[i] + " must call requireMcubedArAdmin");
+    if (bOwned.test(files[i])) continue;
     assert.doesNotMatch(src, /\/send|\/pdf|\/run/, files[i] + " PR A leaves send/pdf/run to PR B");
   }
 });
