@@ -24,6 +24,8 @@ export const CATALOG_EXCLUDES: CatalogExclude[] = [
   { path: "/settings", reason: "tenant settings, out of combined matrix", prefix: true },
   { path: "/briefing", reason: "later batch (Ask Mike brief)" },
   { path: "/crm", reason: "later batch (CRM product)", prefix: true },
+  { path: "/cycle-count", reason: "master-only Coming Soon shell", prefix: true },
+  { path: "/truck-routing", reason: "master-only Coming Soon shell", prefix: true },
   { path: "/mikes-builder", reason: "later batch (dashboard builder)", prefix: true },
   { path: "/mikes-report-builder", reason: "later batch (report builder)", prefix: true },
   { path: "/warehouse-dash", reason: "later batch (warehouse)" },
