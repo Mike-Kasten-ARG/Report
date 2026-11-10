@@ -8,6 +8,8 @@ import {
   FORBIDDEN_TENANT,
   INVALID_SALESMAN,
   isPickOneTenantError,
+  PICK_ONE_COMPANY,
+  PICK_ONE_TENANT,
   SALESMAN_NOT_IN_SCOPE,
   TENANT_NOT_IN_MEMBERSHIPS,
 } from "../tenantScopeConstants";
@@ -29,6 +31,12 @@ const CURATED_ADMIN_COPY = [
   "This tenant is missing or could not be loaded.",
   "This account does not have Master access. Ask Mike Admin is limited to Master users.",
   "Couldn't save: invalid email",
+  "Salesman users need at least one salesperson code from this company's books.",
+  "Tenant not found or inactive",
+  "User not found",
+  "Tenant not found",
+  "User is not on this tenant",
+  "tenantId is required",
   EMPTY_TENANT_SCOPE,
   FORBIDDEN_TENANT,
   TENANT_NOT_IN_MEMBERSHIPS,
@@ -52,9 +60,16 @@ export function publicErrorText(error: unknown): string {
   return String(error);
 }
 
+/** Pick-one matches return the constant, never a substring that also contains SQL/stack. */
+function pickOneUiConstant(error: unknown): string {
+  const text = publicErrorText(error);
+  if (text.indexOf(PICK_ONE_COMPANY) >= 0) return PICK_ONE_COMPANY;
+  return PICK_ONE_TENANT;
+}
+
 /** Non-Pick-one dashboard/CRM boxes always use this. */
 export function publicUiErrorText(error: unknown): string {
-  if (isPickOneTenantError(error)) return publicErrorText(error);
+  if (isPickOneTenantError(error)) return pickOneUiConstant(error);
   return PUBLIC_UI_ERROR_MESSAGE;
 }
 
@@ -63,9 +78,8 @@ export function publicUiErrorText(error: unknown): string {
  * everything else (500s, SQL, JSON parse) is generic.
  */
 export function adminUiErrorText(error: unknown): string {
-  if (isPickOneTenantError(error)) return publicErrorText(error);
+  if (isPickOneTenantError(error)) return pickOneUiConstant(error);
   const text = publicErrorText(error);
-  if (text.indexOf("Couldn't save:") === 0) return text;
   for (let i = 0; i < CURATED_ADMIN_COPY.length; i++) {
     if (text === CURATED_ADMIN_COPY[i]) return text;
   }

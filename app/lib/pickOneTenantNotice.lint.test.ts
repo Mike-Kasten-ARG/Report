@@ -133,6 +133,47 @@ function siteExemptFormError(rel: string, src: string, index: number) {
   return false;
 }
 
+function jsxBraceExpr(src: string, from: number) {
+  const start = src.indexOf("{", from);
+  if (start < 0) return "";
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    const ch = src.charCodeAt(i);
+    if (ch === 123) depth += 1;
+    else if (ch === 125) {
+      depth -= 1;
+      if (depth === 0) return src.slice(start, i + 1);
+    }
+  }
+  return src.slice(start);
+}
+
+test("PickOneOrFallback fallbacks must not interpolate a raw error variable", function () {
+  const files: string[] = [];
+  walk(join(ROOT, "app"), files);
+  const offenders: string[] = [];
+  const openRe = /<PickOneOrFallback\b/g;
+  const rawVar = /\{(?:error|message|err)(?:\s|\||\}|\?)/;
+  for (let i = 0; i < files.length; i++) {
+    const rel = relPath(files[i]);
+    if (rel.endsWith(".test.ts") || rel.endsWith(".test.tsx")) continue;
+    const src = readFileSync(files[i], "utf8");
+    openRe.lastIndex = 0;
+    let m;
+    while ((m = openRe.exec(src))) {
+      const fbAt = src.indexOf("fallback=", m.index);
+      if (fbAt < 0 || fbAt > m.index + 1600) continue;
+      const expr = jsxBraceExpr(src, fbAt);
+      if (rawVar.test(expr)) offenders.push(rel + ":" + lineAt(src, m.index));
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    "PickOneOrFallback fallback must not render {error} / {message}:\n" + offenders.join("\n")
+  );
+});
+
 test("shared page error helpers map Pick one tenant to the friendly notice", function () {
   const ui = readFileSync(join(ROOT, "app/components/UiStates.tsx"), "utf8");
   const notice = readFileSync(join(ROOT, "app/components/PickOneTenantNotice.tsx"), "utf8");

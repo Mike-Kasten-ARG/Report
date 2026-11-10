@@ -189,5 +189,5 @@ test("voided Pick-one still returns the standard 400 body", async function () {
   });
   assert.equal(res.status, PICK_ONE_TENANT_STATUS);
   assert.equal(body.error, PICK_ONE_TENANT);
-  assert.ok(body.code === PICK_ONE_TENANT_CODE || body.code == null);
+  assert.equal(body.code, PICK_ONE_TENANT_CODE);
 });
