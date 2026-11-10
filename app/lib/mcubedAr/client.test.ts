@@ -237,7 +237,10 @@ test("Invoices tab offers Send only for open invoices and Templates tab calls /r
   assert.match(invoices, /isArResendConfirmError/);
   assert.match(invoices, /Manual invoices never email/);
   assert.match(invoices, /Email this invoice to/);
-  assert.match(invoices, /AR_HELD_TITLE/);
+  assert.match(invoices, /Recipients off the send allowlist stay/);
+  assert.match(invoices, /\. The invoice is already recorded\./);
+  assert.match(invoices, /title=\{AR_HELD_TITLE\}>\s*\{AR_HELD_LABEL\}/);
+  assert.doesNotMatch(invoices, />\{AR_HELD_TITLE\}</);
   assert.doesNotMatch(invoices, /Held · CPO/);
   assert.doesNotMatch(invoices, /POST \/api\/admin\/ar/);
   assert.match(templates, /previewArRun/);

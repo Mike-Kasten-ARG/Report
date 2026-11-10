@@ -5,6 +5,7 @@ import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
 import {
+  AR_HELD_LABEL,
   AR_HELD_TITLE,
   ArCell,
   ArEmailStatusLabel,
@@ -639,7 +640,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             <p className="mt-3 text-sm text-m-text-muted">
               Recipients off the send allowlist stay{" "}
               <span className="text-forecast" title={AR_HELD_TITLE}>
-                {AR_HELD_TITLE}
+                {AR_HELD_LABEL}
               </span>
               . The invoice is already recorded.
             </p>
