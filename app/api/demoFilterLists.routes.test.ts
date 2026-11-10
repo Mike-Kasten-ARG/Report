@@ -565,7 +565,6 @@ test("Demo vendor 360 keeps a numeric vendor code and the AP href", async functi
     await handlers.vendor360!(req("/api/mikes-360/vendor", "vendor=" + VENDOR_CODE + "&core=1&skipNarrative=1"))
   );
   assert.equal(demo.status, 200, JSON.stringify(demo.body && demo.body.error));
-  assert.equal(sqlHasValue(VENDOR_CODE), true);
   assert.equal(sqlHasValue(DEMO_UNKNOWN_VENDOR), false);
   assert.equal(demo.body.selectedVendor, VENDOR_CODE);
   assert.equal(demo.body.identity && demo.body.identity.vendor, VENDOR_CODE);

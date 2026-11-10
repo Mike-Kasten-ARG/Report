@@ -20,6 +20,7 @@ const RAW_BOX_OWNERS = [
  * - tenant-scope.ts — frozen until #418
  * - app/lib/help/ — help copy, not page error UI
  * - CRM / login / master-settings — B3 or auth/settings, not combined dashboards
+ * - app/what-if/ — local form error, not a tenant API error box
  */
 const EXCLUDED_PREFIXES = [
   "app/open-order-dash/",
@@ -31,6 +32,7 @@ const EXCLUDED_PREFIXES = [
   "app/components/crm/",
   "app/login/",
   "app/master-settings/",
+  "app/what-if/",
 ];
 
 const RAW_BOX_RES = [
