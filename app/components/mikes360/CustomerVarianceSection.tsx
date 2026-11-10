@@ -11,6 +11,7 @@ import {
   varianceListFootnote,
   varianceListTitle,
   varianceRowsForView,
+  varianceTabChipLabel,
   type CustomerVarianceCoverage,
   type CustomerVarianceDirection,
   type CustomerVariancePayload,
@@ -121,6 +122,9 @@ function VarianceTable({
   rows,
   downRows,
   upRows,
+  allTotal,
+  downTotal,
+  upTotal,
   empty,
   kind,
   hrefFor,
@@ -131,6 +135,9 @@ function VarianceTable({
   rows: CustomerVarianceRow[];
   downRows?: CustomerVarianceRow[];
   upRows?: CustomerVarianceRow[];
+  allTotal?: number;
+  downTotal?: number;
+  upTotal?: number;
   empty: string;
   kind: "product" | "line";
   hrefFor?: (row: CustomerVarianceRow) => string;
@@ -197,9 +204,9 @@ function VarianceTable({
       <div className="flex flex-wrap items-center gap-2 mb-3">
         {(
           [
-            { id: "all", label: "All (" + rows.length + ")" },
-            { id: "down", label: "Down (" + downCount + ")" },
-            { id: "up", label: "Up (" + upCount + ")" },
+            { id: "all", label: varianceTabChipLabel("all", rows.length, allTotal) },
+            { id: "down", label: varianceTabChipLabel("down", downCount, downTotal) },
+            { id: "up", label: varianceTabChipLabel("up", upCount, upTotal) },
           ] as { id: CustomerVarianceTone; label: string }[]
         ).map(function (chip) {
           const active = tone === chip.id;
@@ -491,6 +498,9 @@ export default function CustomerVarianceSection({
                 rows={data.products}
                 downRows={data.downProducts}
                 upRows={data.upProducts}
+                allTotal={data.coverage ? data.coverage.skuRows : undefined}
+                downTotal={data.coverage ? data.coverage.skuDown : undefined}
+                upTotal={data.coverage ? data.coverage.skuUp : undefined}
                 currentLabel={period.currentKind}
                 priorLabel={"PY " + period.currentKind}
                 empty={
