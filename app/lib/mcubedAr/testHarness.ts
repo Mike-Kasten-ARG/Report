@@ -102,6 +102,7 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
       resend_id: email ? email.resend_id : null,
       to_email: email ? email.to_email : null,
       sent_at: email ? email.sent_at : null,
+      email_error: email ? email.error : null,
     };
   }
 

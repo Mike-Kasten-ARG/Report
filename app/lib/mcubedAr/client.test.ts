@@ -19,6 +19,7 @@ import {
   sendArInvoice,
 } from "./client";
 import { arInvoicePdfHref, arInvoiceSendPath, arRunPath } from "./routes";
+import { isArHeldSendResult } from "./emailCopy";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -155,7 +156,15 @@ test("send / pdf / run paths match PR B (#396) cookie-gated routes", async funct
       body: init && typeof init.body === "string" ? init.body : null,
     });
     const held = {
-      email: { status: "held", deliveryStatus: null, resendId: null, toEmail: "mike@nipseytech.com", sentAt: null },
+      email: {
+        status: "held",
+        deliveryStatus: null,
+        resendId: null,
+        toEmail: "mike@nipseytech.com",
+        sentAt: null,
+        error: "Held: needs CPO approval",
+        sendGate: "allowed",
+      },
     };
     const preview = { today: "2026-11-10", wouldCreate: [], wouldSend: [], held: [] };
     const live = { today: "2026-11-10", created: 0, sent: 0, held: 0, deliveryRefreshed: 0 };
@@ -166,6 +175,8 @@ test("send / pdf / run paths match PR B (#396) cookie-gated routes", async funct
   try {
     const sent = await sendArInvoice(id);
     assert.equal(sent.email.status, "held");
+    assert.equal(isArHeldSendResult(sent.email), true);
+    assert.equal(sent.email.error, "Held: needs CPO approval");
     const preview = await previewArRun();
     assert.equal(preview.today, "2026-11-10");
     const live = await runArDueInvoices();
@@ -237,10 +248,14 @@ test("Invoices tab offers Send only for open invoices and Templates tab calls /r
   assert.match(invoices, /isArResendConfirmError/);
   assert.match(invoices, /Manual invoices never email/);
   assert.match(invoices, /Email this invoice to/);
-  assert.match(invoices, /Recipients off the send allowlist stay/);
-  assert.match(invoices, /\. The invoice is already recorded\./);
-  assert.match(invoices, /title=\{AR_HELD_TITLE\}>\s*\{AR_HELD_LABEL\}/);
-  assert.doesNotMatch(invoices, />\{AR_HELD_TITLE\}</);
+  assert.match(invoices, /arOffListSendCopy/);
+  assert.match(invoices, /arSendModalAfterSend\(result\.email/);
+  assert.match(invoices, /if \(after\.stayOpen\)/);
+  assert.match(invoices, /setSendHeldMessage\(after\.heldMessage\)/);
+  assert.match(invoices, /hideHeaderClose=\{!!sendHeldMessage\}/);
+  assert.match(invoices, /isArRecipientOffList/);
+  assert.doesNotMatch(invoices, /Recipients off the send allowlist stay/);
+  assert.doesNotMatch(invoices, /allowlist-gated/);
   assert.doesNotMatch(invoices, /Held · CPO/);
   assert.doesNotMatch(invoices, /POST \/api\/admin\/ar/);
   assert.match(templates, /previewArRun/);
@@ -259,15 +274,18 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.match(fields, /disabled:cursor-not-allowed disabled:opacity-50/);
   assert.match(fields, /arRowBtnClass/);
   assert.match(fields, /text-alert-critical/);
-  assert.match(fields, /Held \(not on send allowlist\)/);
+  assert.match(fields, /arHeldTitle/);
+  assert.match(fields, /arSentDeliveryLabel/);
+  assert.match(fields, /break-all/);
   assert.doesNotMatch(fields, /Held · CPO/);
   assert.doesNotMatch(fields, /needs CPO approval/);
   assert.match(fields, /whitespace-nowrap/);
   assert.match(fields, /table-fixed/);
+  assert.match(fields, /fit \? "px-2\.5 py-2 overflow-hidden"/);
   assert.doesNotMatch(fields, /bg-m-card px-2 py-0\.5 text-xs font-medium text-m-text-muted/);
   assert.match(invoices, /arRowBtnClass/);
   assert.match(invoices, /whitespace-nowrap font-medium text-m-text/);
-  assert.match(invoices, /flex flex-nowrap items-center gap-1/);
+  assert.match(invoices, /flex flex-col items-start gap-1 xl:flex-row xl:flex-nowrap xl:items-center/);
   assert.match(invoices, /\bfit\b/);
   assert.match(invoices, /ArTruncate/);
   assert.doesNotMatch(invoices, /minWidth="84rem"/);
@@ -276,6 +294,28 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.match(payables, /ArRetryAction/);
   assert.match(invoices, /ArRetryAction/);
   assert.match(templates, /ArSendGateBadge/);
+  assert.doesNotMatch(templates, /allowlist-gated/);
+  assert.doesNotMatch(templates, /\bMG\b/);
+  assert.doesNotMatch(templates, /only mike@nipseytech\.com is approved/);
+  assert.match(templates, /arAutoSendAllowlistLabel\(sendAllowlist\)/);
+  const templatesRoute = readFileSync(join(root, "app/api/admin/ar/templates/route.ts"), "utf8");
+  assert.match(templatesRoute, /sendAllowlist: parseAllowlist\(process\.env\.MCUBED_AR_SEND_ALLOWLIST\)/);
+  const clientSrc = readFileSync(join(root, "app/lib/mcubedAr/client.ts"), "utf8");
+  assert.match(clientSrc, /sendAllowlist\?: string\[\]/);
+  assert.match(invoices, /xl:w-\[12rem\]/);
+  assert.match(invoices, /xl:w-\[16\.5rem\]/);
+  assert.match(invoices, /AR_INV_CUSTOMER_COL = "hidden min-w-0 xl:table-cell"/);
+  assert.match(invoices, /AR_INV_DATE_COL = "hidden w-\[7\.25rem\] xl:table-cell"/);
+  assert.match(invoices, /AR_INV_STATUS_COL = "hidden w-\[4\.5rem\] xl:table-cell"/);
+  assert.match(invoices, /label: "Customer", className: AR_INV_CUSTOMER_COL/);
+  assert.match(invoices, /label: "Date", className: AR_INV_DATE_COL/);
+  assert.match(invoices, /label: "Status", className: AR_INV_STATUS_COL/);
+  assert.match(invoices, /ArCell compact className=\{AR_INV_CUSTOMER_COL\}/);
+  assert.match(invoices, /ArCell compact className=\{AR_INV_DATE_COL\}/);
+  assert.match(invoices, /ArCell compact className=\{AR_INV_STATUS_COL\}/);
+  assert.match(invoices, /xl:hidden/);
+  assert.match(invoices, /order-first xl:order-none/);
+  assert.match(modal, /hideHeaderClose \? null/);
   assert.match(templates, /ArCell compact nowrap/);
   assert.match(templates, /\bfit\b/);
   assert.match(templates, /ArTruncate/);
