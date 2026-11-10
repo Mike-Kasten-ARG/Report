@@ -40,8 +40,6 @@
  *
  * GET  /api/collections/letters/sends
  *      complete outbound ledger (recipient, subject, status, bounce)
- * POST /api/collections/letters/sends/bounce
- *      mock-only bounce status — live webhooks rejected.
  *
  * Customer 360 from a letter row (do not invent a second 360 route):
  *   import { customer360Href } from "../mikes360/customerHref"

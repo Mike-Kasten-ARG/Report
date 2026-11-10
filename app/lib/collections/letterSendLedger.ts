@@ -1,7 +1,7 @@
 /**
  * Durable Collections letter send ledger — recipient, message, status, bounce.
  * App table public.collection_letter_sends. No nte_* ALTER.
- * Reads (and mock bounce updates) only — bulk letter send is gone.
+ * History reads only — bulk letter send is gone.
  */
 
 import { getSql } from "../db";
@@ -127,38 +127,5 @@ export async function listLetterSends(opts: {
     const out: LetterSendEvent[] = [];
     for (let i = 0; i < rows.length; i++) out.push(mapLetterSendRow(rows[i], catalog));
     return out;
-  }, letterSendDbSetupError);
-}
-
-export async function markLetterSendBounced(opts: {
-  tenantId: string;
-  sendId: string;
-  provider?: string | null;
-  error?: string | null;
-}): Promise<LetterSendEvent | null> {
-  const tenantId = String(opts.tenantId || "").trim();
-  const sendId = String(opts.sendId || "").trim();
-  if (!tenantId || !sendId) return null;
-  await ensureLetterSendSchema();
-  const sql = getSql();
-  const provider = String(opts.provider || "").trim().toLowerCase();
-  if (provider && provider !== "mock" && provider !== "none") {
-    throw new Error("Bounce updates accept only the mock provider. Live webhooks are not wired.");
-  }
-  return wrapCollectionsDb(async function () {
-    const rows = await sql`
-      UPDATE public.collection_letter_sends
-      SET status = 'bounced',
-          error = COALESCE(${String(opts.error || "").trim() || null}, error)
-      WHERE tenant_id = ${tenantId}::uuid
-        AND id = ${sendId}::uuid
-        AND provider IN ('mock', 'none')
-      RETURNING id, letter_type_id, customer_id, customer_name, invoice_ids, invoice_fingerprint,
-                recipient_email, email_status, email_source, subject, filename, message_text,
-                send_mode, status, skip_reason, error, provider, provider_message_id, duplicate_of,
-                created_by, created_by_user_id, created_at
-    `;
-    if (!rows.length) return null;
-    return mapLetterSendRow(rows[0]);
   }, letterSendDbSetupError);
 }

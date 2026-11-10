@@ -4,7 +4,6 @@
  */
 
 export const LETTERS_SENDS_PATH = "/api/collections/letters/sends";
-export const LETTERS_SENDS_BOUNCE_PATH = "/api/collections/letters/sends/bounce";
 
 export type LetterSendMode = "preview" | "dry_run" | "mock";
 export type LetterSendProvider = "none" | "mock";

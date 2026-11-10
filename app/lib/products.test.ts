@@ -191,7 +191,6 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/history"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/sends"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/letters/sends/bounce"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/chase-pause"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/promises"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/promises/summary"), true);

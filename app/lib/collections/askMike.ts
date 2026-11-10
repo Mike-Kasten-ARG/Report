@@ -146,7 +146,7 @@ Tools:
 - get_collections_collectors: collector ownership, balance, overdue follow-ups, broken promises, recovery.
 - get_collections_calendar: overdue, today, and upcoming calendar follow-ups.
 - get_collections_kpis: manager strip (aging $, open PTP, letters sent, overdue follow-ups, invoices exceeding promise).
-- get_collections_letters: letter assign / print / email history plus outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send. Live bulk email is blocked.
+- get_collections_letters: letter assign / print / email history plus outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send.
 - get_collections_promises: promise-to-pay, notes, and open disputes / exceptions (who broke PTP; what is not a normal late payment).
 - get_collections_over_promise: invoices whose open AR exceeds related PTP.
 - get_collections_letterhead: company sender name, whether a logo is set, and letter type names (not template bodies).

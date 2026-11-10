@@ -23,5 +23,5 @@ test("send history labels cover recorded ledger statuses", function () {
 
 test("letter send module does not call a live mailer", function () {
   const provider = readFileSync(join(process.cwd(), "app/lib/collections/letterSendSafeguards.ts"), "utf8");
-  assert.doesNotMatch(provider, /sendBriefEmail|api\.resend\.com|LIVE_COLLECTIONS_BULK_SEND_ENABLED|COLLECTIONS_LETTER_SEND_MODE/);
+  assert.doesNotMatch(provider, /sendBriefEmail|api\.resend\.com|LIVE_COLLECTIONS_BULK_SEND_ENABLED|COLLECTIONS_LETTER_SEND_MODE|sends\/bounce/);
 });
