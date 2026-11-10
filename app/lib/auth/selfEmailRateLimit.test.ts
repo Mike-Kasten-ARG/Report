@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, before, mock, test } from "node:test";
 import bcrypt from "bcryptjs";
 import { AUDIT_ACTIONS } from "../audit/actions";
@@ -169,6 +171,49 @@ test("failed re-auth caps are 5 per user and 20 per IP per 15 minutes", function
   assert.equal(SELF_EMAIL_REAUTH_WINDOW_MS, 15 * 60 * 1000);
   assert.equal(SELF_EMAIL_LOCK_NS, 872012);
   assert.equal(SELF_EMAIL_LOCK_NS === 872011, false);
+});
+
+test("Neon HTTP interpolations in the CTE are explicitly cast", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/auth/selfEmailRateLimit.ts"), "utf8");
+  assert.match(src, /\$\{passwordOk\}::boolean AS ok/);
+  assert.match(src, /\$\{changed\}::boolean = true/);
+  assert.match(src, /\$\{opts\.nextEmail\}::text AS email/);
+  assert.match(src, /\$\{SELF_EMAIL_LOCK_NS\}::int/);
+  assert.match(src, /\$\{SELF_EMAIL_REAUTH_USER_MAX\}::int/);
+  assert.match(src, /\$\{SELF_EMAIL_REAUTH_IP_MAX\}::int/);
+  assert.match(src, /\$\{SELF_EMAIL_CHANGE_RATE_MAX\}::int/);
+  assert.match(src, /\$\{ipHash\}::text/);
+  assert.match(src, /\$\{username\}::text/);
+  assert.match(src, /\$\{summary\}::text/);
+  assert.match(src, /\$\{id\}::uuid/);
+  assert.match(src, /\$\{id\}::text/);
+  assert.match(src, /\$\{userId\}::text/);
+  assert.match(src, /\$\{tenantId\}::uuid/);
+  assert.match(src, /\$\{since\}::timestamptz/);
+  assert.match(src, /\$\{reauthSince\}::timestamptz/);
+  assert.match(src, /\$\{changeSince\}::timestamptz/);
+  assert.match(src, /\$\{failAfterJson\}::jsonb/);
+  assert.match(src, /\$\{beforeJson\}::jsonb/);
+  assert.match(src, /\$\{afterJson\}::jsonb/);
+  assert.match(src, /\$\{AUDIT_ACTIONS\.USER_EMAIL_CHANGE\}::text/);
+  assert.match(src, /\$\{AUDIT_ACTIONS\.USER_EMAIL_CHANGE_REAUTH_FAILED\}::text/);
+  assert.match(src, /\$\{AUDIT_ACTIONS\.USER_EMAIL_CHANGE_REAUTH_OK\}::text/);
+  assert.match(src, /\(SELECT ok FROM pw\) = false/);
+  assert.doesNotMatch(src, /\$\{passwordOk\}\s+AS ok/);
+  assert.doesNotMatch(src, /\$\{changed\} = true/);
+});
+
+test("per-user failure count is only rows newer than last_ok within 15 minutes", function () {
+  const src = readFileSync(join(process.cwd(), "app/lib/auth/selfEmailRateLimit.ts"), "utf8");
+  assert.match(src, /WITH last_ok AS \(/);
+  assert.match(
+    src,
+    /created_at > COALESCE\(\(SELECT t FROM last_ok\), '-infinity'::timestamptz\)/
+  );
+  assert.match(src, /USER_EMAIL_CHANGE_REAUTH_OK/);
+  assert.match(src, /created_at >= \$\{since\}::timestamptz/);
+  assert.match(src, /created_at >= \$\{reauthSince\}::timestamptz/);
+  assert.equal(SELF_EMAIL_REAUTH_WINDOW_MS, 15 * 60 * 1000);
 });
 
 test("countRecentSelfEmailChanges reads masked user.email_change audit rows for the session user", async function () {

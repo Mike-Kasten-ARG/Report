@@ -106,7 +106,7 @@ async function runLocked(
 ): Promise<unknown> {
   requireTxn(sql);
   const results = await sql.transaction([
-    sql`SELECT pg_advisory_xact_lock(${SELF_EMAIL_LOCK_NS}::int, hashtext(${userId}))`,
+    sql`SELECT pg_advisory_xact_lock(${SELF_EMAIL_LOCK_NS}::int, hashtext(${userId}::text))`,
     query,
   ]);
   return Array.isArray(results) ? results[1] : results;
@@ -127,8 +127,8 @@ export async function countRecentSelfEmailChanges(userId: string, now?: Date): P
     SELECT COUNT(*)::int AS n
     FROM public.audit_events
     WHERE actor_user_id = ${id}::uuid
-      AND entity_id = ${id}
-      AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}
+      AND entity_id = ${id}::text
+      AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}::text
       AND created_at >= ${since}::timestamptz
   `) as { n?: unknown }[];
   const n = rows && rows[0] ? Number(rows[0].n) : NaN;
@@ -153,26 +153,26 @@ async function precheckReauthLockout(opts: {
       SELECT MAX(created_at) AS t
       FROM public.audit_events
       WHERE actor_user_id = ${id}::uuid
-        AND entity_id = ${id}
-        AND action IN (${SUCCESS_ACTIONS[0]}, ${SUCCESS_ACTIONS[1]})
+        AND entity_id = ${id}::text
+        AND action IN (${SUCCESS_ACTIONS[0]}::text, ${SUCCESS_ACTIONS[1]}::text)
     ),
     user_cnt AS (
       SELECT COUNT(*)::int AS n
       FROM public.audit_events
       WHERE actor_user_id = ${id}::uuid
-        AND entity_id = ${id}
-        AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
+        AND entity_id = ${id}::text
+        AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}::text
         AND created_at >= ${since}::timestamptz
         AND created_at > COALESCE((SELECT t FROM last_ok), '-infinity'::timestamptz)
     ),
     ip_cnt AS (
       SELECT CASE
-        WHEN ${ipHash} = '' THEN 0
+        WHEN ${ipHash}::text = '' THEN 0
         ELSE (
           SELECT COUNT(*)::int
           FROM public.audit_events
-          WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
-            AND after_json->>'ipHash' = ${ipHash}
+          WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}::text
+            AND after_json->>'ipHash' = ${ipHash}::text
             AND created_at >= ${since}::timestamptz
         )
       END AS n
@@ -181,8 +181,8 @@ async function precheckReauthLockout(opts: {
       (SELECT n FROM user_cnt) AS user_n,
       (SELECT n FROM ip_cnt) AS ip_n,
       (
-        (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}
-        OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}
+        (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}::int
+        OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}::int
       ) AS limited
   `;
   const row = firstRow(rows);
@@ -289,35 +289,35 @@ export async function commitSelfEmailChange(opts: {
       sql`
         /* self_email_change_commit */
         WITH pw AS (
-          SELECT ${passwordOk} AS ok
+          SELECT ${passwordOk}::boolean AS ok
         ),
         params AS (
-          SELECT ${opts.nextEmail} AS email
+          SELECT ${opts.nextEmail}::text AS email
         ),
         last_ok AS (
           SELECT MAX(created_at) AS t
           FROM public.audit_events
           WHERE actor_user_id = ${id}::uuid
-            AND entity_id = ${id}
-            AND action IN (${SUCCESS_ACTIONS[0]}, ${SUCCESS_ACTIONS[1]})
+            AND entity_id = ${id}::text
+            AND action IN (${SUCCESS_ACTIONS[0]}::text, ${SUCCESS_ACTIONS[1]}::text)
         ),
         user_cnt AS (
           SELECT COUNT(*)::int AS n
           FROM public.audit_events
           WHERE actor_user_id = ${id}::uuid
-            AND entity_id = ${id}
-            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
+            AND entity_id = ${id}::text
+            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}::text
             AND created_at >= ${reauthSince}::timestamptz
             AND created_at > COALESCE((SELECT t FROM last_ok), '-infinity'::timestamptz)
         ),
         ip_cnt AS (
           SELECT CASE
-            WHEN ${ipHash} = '' THEN 0
+            WHEN ${ipHash}::text = '' THEN 0
             ELSE (
               SELECT COUNT(*)::int
               FROM public.audit_events
-              WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}
-                AND after_json->>'ipHash' = ${ipHash}
+              WHERE action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}::text
+                AND after_json->>'ipHash' = ${ipHash}::text
                 AND created_at >= ${reauthSince}::timestamptz
             )
           END AS n
@@ -326,19 +326,19 @@ export async function commitSelfEmailChange(opts: {
           SELECT COUNT(*)::int AS n
           FROM public.audit_events
           WHERE actor_user_id = ${id}::uuid
-            AND entity_id = ${id}
-            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}
+            AND entity_id = ${id}::text
+            AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}::text
             AND created_at >= ${changeSince}::timestamptz
         ),
         gates AS (
           SELECT
             (
-              (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}
-              OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}
+              (SELECT n FROM user_cnt) >= ${SELF_EMAIL_REAUTH_USER_MAX}::int
+              OR (SELECT n FROM ip_cnt) >= ${SELF_EMAIL_REAUTH_IP_MAX}::int
             ) AS reauth_hit,
             (
-              ${changed} = true
-              AND (SELECT n FROM change_cnt) >= ${SELF_EMAIL_CHANGE_RATE_MAX}
+              ${changed}::boolean = true
+              AND (SELECT n FROM change_cnt) >= ${SELF_EMAIL_CHANGE_RATE_MAX}::int
             ) AS change_hit
         ),
         fail_ins AS (
@@ -358,10 +358,10 @@ export async function commitSelfEmailChange(opts: {
           SELECT
             NULL,
             ${id}::uuid,
-            ${username},
-            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED},
+            ${username}::text,
+            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_FAILED}::text,
             'user',
-            ${id},
+            ${id}::text,
             'Profile email re-auth failed',
             NULL,
             ${failAfterJson}::jsonb,
@@ -399,17 +399,17 @@ export async function commitSelfEmailChange(opts: {
           SELECT
             ${tenantId}::uuid,
             ${id}::uuid,
-            ${username},
-            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE},
+            ${username}::text,
+            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}::text,
             'user',
-            ${id},
-            ${summary},
+            ${id}::text,
+            ${summary}::text,
             ${beforeJson}::jsonb,
             ${afterJson}::jsonb,
             NULL,
             NULL
           FROM upd
-          WHERE ${changed} = true
+          WHERE ${changed}::boolean = true
           RETURNING id
         ),
         ok_ins AS (
@@ -429,10 +429,10 @@ export async function commitSelfEmailChange(opts: {
           SELECT
             ${tenantId}::uuid,
             ${id}::uuid,
-            ${username},
-            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK},
+            ${username}::text,
+            ${AUDIT_ACTIONS.USER_EMAIL_CHANGE_REAUTH_OK}::text,
             'user',
-            ${id},
+            ${id}::text,
             'Profile email re-auth succeeded',
             NULL,
             NULL,
