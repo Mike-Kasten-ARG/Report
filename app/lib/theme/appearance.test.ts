@@ -177,6 +177,35 @@ test("light theme remaps every #60a5fa series; Fill % stays an unfilled teal lin
   assert.match(charts, /fill="none"/);
 });
 
+test("light #60a5fa legend labels remap app-wide to forecast, not only on Fill & Rates", function () {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const selector = 'html[data-theme="light"] .recharts-legend-item-text[style*="60a5fa"]';
+  const idx = css.indexOf(selector);
+  assert.ok(idx >= 0, "missing app-wide light #60a5fa legend label remap");
+  const selectorChunk = css.slice(idx, css.indexOf("{", idx));
+  assert.doesNotMatch(selectorChunk, /ops-fill-rates-chart/, "legend remap must not be Fill & Rates-only");
+  const legend = css.slice(idx, css.indexOf("}", css.indexOf("{", idx)) + 1);
+  assert.match(legend, /color:\s*var\(--forecast-hex\)/);
+  assert.match(css, /recharts-legend-item-text\[style\*="96, 165, 250"\]/);
+  assert.match(css, /recharts-legend-item-text\[style\*="96,165,250"\]/);
+  assert.ok(contrastRatio("#60a5fa", "#ffffff") < 4.5, "raw legend blue fails AA on white");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, "#ffffff") >= 4.5, "forecast legend meets AA on white");
+  assert.equal(LIGHT_HIERARCHY.forecast.hex.toLowerCase(), "#0c657c");
+  const iconStrokeSel = 'html[data-theme="light"] .recharts-legend-icon[stroke="#60a5fa"]';
+  const iconStrokeIdx = css.indexOf(iconStrokeSel);
+  assert.ok(iconStrokeIdx >= 0, "missing app-wide light #60a5fa legend icon stroke remap");
+  const iconStrokeBlock = css.slice(iconStrokeIdx, css.indexOf("}", iconStrokeIdx) + 1);
+  assert.match(iconStrokeBlock, /--forecast-hex/);
+  assert.doesNotMatch(iconStrokeBlock, /fill:/);
+  const iconFillSel = 'html[data-theme="light"] .recharts-legend-icon[fill="#60a5fa"]';
+  const iconFillIdx = css.indexOf(iconFillSel);
+  assert.ok(iconFillIdx >= 0, "missing app-wide light #60a5fa legend icon fill remap");
+  const iconFillBlock = css.slice(iconFillIdx, css.indexOf("}", iconFillIdx) + 1);
+  assert.match(iconFillBlock, /--forecast-hex/);
+  assert.doesNotMatch(iconFillBlock, /stroke:/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*\.recharts-legend-item-text\[style\*=.60a5fa/);
+});
+
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
   const appear = readFileSync(join(process.cwd(), "app/lib/theme/appearance.ts"), "utf8");
   assert.doesNotMatch(appear, /NTE_/);
