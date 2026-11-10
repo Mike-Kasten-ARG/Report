@@ -245,6 +245,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const openPoTotals = (openPos.data && openPos.data.totals) || {};
   const receiptKpis = (receipts.data && receipts.data.kpis) || {};
+  const receiptFeedLoaded = !(receipts.ok && receipts.data && receipts.data.receiptFeedLoaded === false);
   const lateTotals = (lateInbound.data && lateInbound.data.totals) || {};
   const apKpis = (ap.data && ap.data.kpis) || {};
 
@@ -374,11 +375,12 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     },
     purchasing: sliceOf(
       {
+        receiptFeedLoaded: receiptFeedLoaded,
         kpis: {
           openCount: openPoCount,
           openValue: openPoValue,
-          receiptsYtd: receiptsYtd,
-          receiptsYtdCount: receiptsYtdCount,
+          receiptsYtd: receiptFeedLoaded ? receiptsYtd : null,
+          receiptsYtdCount: receiptFeedLoaded ? receiptsYtdCount : null,
           lateCount: lateCount,
           lateValue: lateValue,
           overdueOpens: overdueOpens,

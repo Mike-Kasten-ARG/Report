@@ -10,6 +10,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { UiError } from "../../components/UiStates";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -77,10 +78,15 @@ export default function PurchasingVendorsPage() {
 
   const catalogs = data?.catalogs || {};
   const rows = data?.rows || [];
+  const receiptFeedLoaded = data?.receiptFeedLoaded !== false;
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const lead = row.avgLeadDays == null ? "—" : Number(row.avgLeadDays).toFixed(1) + "d";
+    const lead = !receiptFeedLoaded
+      ? NO_RECEIPT_DATA_LOADED
+      : row.avgLeadDays == null
+        ? "—"
+        : Number(row.avgLeadDays).toFixed(1) + "d";
     rowItems.push(
       <tr
         key={row.vendor}
@@ -92,7 +98,7 @@ export default function PurchasingVendorsPage() {
         <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
         <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
         <td className="px-4 py-3">{kpiMoney(row.orderedYtd)}</td>
-        <td className="px-4 py-3">{kpiMoney(row.receivedYtd)}</td>
+        <td className="px-4 py-3">{receiptFeedLoaded ? kpiMoney(row.receivedYtd) : NO_RECEIPT_DATA_LOADED}</td>
         <td className="px-4 py-3">{lead}</td>
         <td className="px-4 py-3">{pctLabel(row.pctComplete)}</td>
         <td className="px-4 py-3">{kpiCount(row.overdueOpens)}</td>

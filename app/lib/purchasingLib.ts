@@ -30,6 +30,12 @@ import {
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { sqlBusinessDate } from "./sqlDate";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import {
+  NO_RECEIPT_DATA_DETAIL,
+  NO_RECEIPT_DATA_LOADED,
+  isReceiptFeedLoaded,
+  unloadedReceiptKpis,
+} from "./receiptFeed";
 
 function todoNote(_todos: string[]) {
   return "";
@@ -168,6 +174,35 @@ function tenantAnd(alias, q, params) {
   return " AND TRIM(" + alias + ".tenant_id::text) = ANY($" + params.length + "::text[])";
 }
 
+export async function countTenantReceiptRows(schema, q) {
+  if (!schema || !schema.hasReceipts) return 0;
+  const params: any[] = [];
+  const rows = await runSql(
+    "SELECT COUNT(*)::bigint as n FROM public.nte_po_receipts r WHERE 1=1" + tenantAnd("r", q, params),
+    params
+  );
+  return rows[0] ? numOrNull(rows[0].n) : 0;
+}
+
+function receiptFeedRuleNote() {
+  return NO_RECEIPT_DATA_LOADED + ". " + NO_RECEIPT_DATA_DETAIL;
+}
+
+function receiptFeedAttention() {
+  return {
+    id: "no-receipt-data",
+    title: NO_RECEIPT_DATA_LOADED,
+    detail: NO_RECEIPT_DATA_DETAIL,
+    href: "/purchasing-dash/receipts",
+  };
+}
+
+function purchasingOverviewRuleNote(receiptFeedLoaded: boolean) {
+  const base =
+    "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.";
+  return receiptFeedLoaded ? base : base + " " + receiptFeedRuleNote();
+}
+
 function headerFilters(schema, q, startParam: number) {
   const parts: string[] = [];
   const params: any[] = [];
@@ -259,6 +294,7 @@ export async function loadPurchasingOverview(q, opts?) {
       topVendors: [],
       monthly: [],
       needsAttention: [],
+      receiptFeedLoaded: false,
     };
   }
 
@@ -395,11 +431,12 @@ export async function loadPurchasingOverview(q, opts?) {
 
   const recDate = rIdent(schema, "recDate");
   const recAmt = receiptAmountSql(schema);
-  const recPo = rIdent(schema, "poNum");
   const recBranch = rIdent(schema, "branch");
   const recWhse = rIdent(schema, "whse");
   const recVendor = rIdent(schema, "vendor");
   const recVendorNum = rIdent(schema, "vendorNum");
+  const tenantReceiptRows = await countTenantReceiptRows(schema, q);
+  const receiptFeedLoaded = isReceiptFeedLoaded(tenantReceiptRows, schema.hasReceipts);
   let receivedYtdSql = "SELECT NULL::numeric as received_ytd";
   const receivedYtdParams: any[] = [];
   let receivedPrevSql = "SELECT NULL::numeric as received_prev";
@@ -409,7 +446,7 @@ export async function loadPurchasingOverview(q, opts?) {
   let recentReceiptSql = "SELECT 0::int as recent_count";
   const recentReceiptParams: any[] = [];
 
-  if (schema.hasReceipts && recDate && recAmt) {
+  if (receiptFeedLoaded && recDate && recAmt) {
     const recFilt: string[] = [];
     const receivedScope = purchasingKpiBounds(q);
     recFilt.push(sqlBetweenDates(sqlDate(recDate), 1));
@@ -469,7 +506,7 @@ export async function loadPurchasingOverview(q, opts?) {
       RECENT_RECEIPT_DAYS +
       ")" +
       tenantAnd("r", q, recentReceiptParams);
-  } else if (!schema.hasReceipts) {
+  } else if (!receiptFeedLoaded) {
     todos.push("TODO(backend): received YTD is null until nte_po_receipts is loaded.");
   } else {
     todos.push("TODO(backend): nte_po_receipts date/amount columns missing; received $ is null.");
@@ -508,7 +545,8 @@ export async function loadPurchasingOverview(q, opts?) {
     const openCount = openRows[0] ? numOrNull(openRows[0].open_count) : null;
     const openValue = openCol && openRows[0] ? numOrNull(openRows[0].open_value) : null;
     const orderedYtd = dateCol && totalCol && ytdRows[0] ? numOrNull(ytdRows[0].ordered_ytd) : null;
-    const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
+    const receivedYtd =
+      receiptFeedLoaded && recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
     const overdueCount = latePred !== "FALSE" && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
     const needsAttention = [];
     if (overdueCount != null && overdueCount > 0) {
@@ -519,14 +557,16 @@ export async function loadPurchasingOverview(q, opts?) {
         href: "/purchasing-dash/late-inbound",
       });
     }
+    if (!receiptFeedLoaded) needsAttention.push(receiptFeedAttention());
     return {
       partial: "core",
       windows: { ...windows, asOf },
       catalogs: emptyCatalogs(),
       todos,
-      ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
+      ruleNote: purchasingOverviewRuleNote(receiptFeedLoaded),
       kpiLabel: q.kpiLabel,
       vsLabel: q.vsLabel,
+      receiptFeedLoaded: receiptFeedLoaded,
       kpis: {
         openPoCount: openCount,
         openPoValue: openValue,
@@ -579,8 +619,10 @@ export async function loadPurchasingOverview(q, opts?) {
   const openValue = openCol && openRows[0] ? numOrNull(openRows[0].open_value) : null;
   const orderedYtd = dateCol && totalCol && ytdRows[0] ? numOrNull(ytdRows[0].ordered_ytd) : null;
   const orderedPrev = dateCol && totalCol && prevRows[0] ? numOrNull(prevRows[0].ordered_prev) : null;
-  const receivedYtd = recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
-  const receivedPrev = recDate && recAmt && receivedPrevRows[0] ? numOrNull(receivedPrevRows[0].received_prev) : null;
+  const receivedYtd =
+    receiptFeedLoaded && recDate && recAmt && receivedYtdRows[0] ? numOrNull(receivedYtdRows[0].received_ytd) : null;
+  const receivedPrev =
+    receiptFeedLoaded && recDate && recAmt && receivedPrevRows[0] ? numOrNull(receivedPrevRows[0].received_prev) : null;
   const overdueCount = latePred !== "FALSE" && overdueRows[0] ? numOrNull(overdueRows[0].overdue_count) : null;
   const completeN = completeRows[0] ? numOrNull(completeRows[0].complete_n) : null;
   const lineN = completeRows[0] ? numOrNull(completeRows[0].line_n) : null;
@@ -597,14 +639,14 @@ export async function loadPurchasingOverview(q, opts?) {
   for (let i = 0; i < receivedMonthRows.length; i++) {
     receivedMap[text(receivedMonthRows[i].yearmonth)] = num(receivedMonthRows[i].received);
   }
-  const monthly: { yearmonth: string; ordered: number; received: number }[] = [];
+  const monthly: { yearmonth: string; ordered: number; received: number | null }[] = [];
   for (let i = 0; i < months.length; i++) {
     const ym =
       months[i].year + "-" + (months[i].month < 10 ? "0" + months[i].month : String(months[i].month));
     monthly.push({
       yearmonth: ym,
       ordered: orderedMap[ym] || 0,
-      received: receivedMap[ym] || 0,
+      received: receiptFeedLoaded ? receivedMap[ym] || 0 : null,
     });
   }
 
@@ -627,7 +669,9 @@ export async function loadPurchasingOverview(q, opts?) {
     });
   }
   const recentCount = recentRows[0] ? num(recentRows[0].recent_count) : 0;
-  if (schema.hasReceipts && recDate && openCount != null && openCount > 0 && recentCount === 0) {
+  if (!receiptFeedLoaded) {
+    needsAttention.push(receiptFeedAttention());
+  } else if (schema.hasReceipts && recDate && openCount != null && openCount > 0 && recentCount === 0) {
     needsAttention.push({
       id: "no-receipts",
       title: "No recent receipts",
@@ -644,7 +688,8 @@ export async function loadPurchasingOverview(q, opts?) {
       warehouses: uniqueSorted(labels(catalogRows, "whse")),
     },
     todos,
-    ruleNote: "Open purchase orders are still open. Year-to-date ordered uses the purchase-order date; year-to-date received uses receipts.",
+    receiptFeedLoaded: receiptFeedLoaded,
+    ruleNote: purchasingOverviewRuleNote(receiptFeedLoaded),
     kpiLabel: q.kpiLabel,
     vsLabel: q.vsLabel,
     kpis: {
@@ -760,6 +805,8 @@ export function buildReceiptsListSql(opts) {
 export async function loadOpenPos(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
+  const tenantReceiptRows = await countTenantReceiptRows(schema, q);
+  const receiptFeedLoaded = isReceiptFeedLoaded(tenantReceiptRows, schema.hasReceipts);
   if (!schema.hasHeader) {
     return {
       todos,
@@ -767,6 +814,7 @@ export async function loadOpenPos(q) {
       rows: [],
       totals: { matching: 0, loaded: 0, openValue: null, poCount: 0 },
       detail: null,
+      receiptFeedLoaded: receiptFeedLoaded,
       ruleNote: todoNote(todos),
     };
   }
@@ -832,7 +880,7 @@ export async function loadOpenPos(q) {
   const catalogs = await runSql(catalogSql, filt.params);
 
   let detail = null;
-  if (q.po) detail = await loadPoDetail(schema, q.po, q);
+  if (q.po) detail = await loadPoDetail(schema, q.po, q, receiptFeedLoaded);
 
   return {
     todos,
@@ -849,12 +897,14 @@ export async function loadOpenPos(q) {
       poCount,
     },
     detail,
+    receiptFeedLoaded: receiptFeedLoaded,
     ruleNote:
-      "Open purchase orders are still open or not marked closed, complete, or cancelled. " + todoNote(todos),
+      "Open purchase orders are still open or not marked closed, complete, or cancelled. " +
+      (receiptFeedLoaded ? todoNote(todos) : receiptFeedRuleNote()),
   };
 }
 
-async function loadPoDetail(schema, po: string, q) {
+async function loadPoDetail(schema, po: string, q, receiptFeedLoaded = true) {
   const todos: string[] = [];
   const poCol = hIdent(schema, "poNum");
   if (!poCol) return { header: null, lines: [], receipts: [], todos: ["TODO(backend): cannot load PO detail without a PO number column."] };
@@ -911,13 +961,15 @@ async function loadPoDetail(schema, po: string, q) {
   }
 
   let receipts: any[] = [];
-  if (schema.hasReceipts && schema.r.poNum) {
+  if (receiptFeedLoaded && schema.hasReceipts && schema.r.poNum) {
     receipts = await loadReceiptRows(schema, { po: po, limit: 500, q: q });
+  } else if (!receiptFeedLoaded) {
+    todos.push(NO_RECEIPT_DATA_LOADED);
   } else {
     todos.push("TODO(backend): nte_po_receipts missing; PO receipts unavailable.");
   }
 
-  return { header, lines, receipts, todos };
+  return { header, lines, receipts, todos, receiptFeedLoaded: !!receiptFeedLoaded };
 }
 
 async function loadReceiptRows(schema, opts) {
@@ -1039,16 +1091,19 @@ export async function loadReceipts(q) {
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   const windows = emptyWindows(q);
-  if (!schema.hasReceipts) {
+  const tenantReceiptRows = await countTenantReceiptRows(schema, q);
+  const receiptFeedLoaded = isReceiptFeedLoaded(tenantReceiptRows, schema.hasReceipts);
+  if (!receiptFeedLoaded) {
     return {
       windows,
       todos,
       catalogs: emptyCatalogs(),
-      kpis: { mtdCount: null, mtdValue: null, ytdCount: null, ytdValue: null, distinctPos: null, avgLeadDays: null },
+      kpis: unloadedReceiptKpis(),
       monthly: [],
       rows: [],
       totals: { matching: 0, loaded: 0, totalValue: null, poCount: 0 },
-      ruleNote: todoNote(todos),
+      receiptFeedLoaded: false,
+      ruleNote: receiptFeedRuleNote(),
     };
   }
   const recDate = rIdent(schema, "recDate");
@@ -1184,6 +1239,7 @@ export async function loadReceipts(q) {
     monthly,
     rows,
     totals: { matching, loaded: rows.length, totalValue: recAmt ? receivedSum : null, poCount },
+    receiptFeedLoaded: true,
     ruleNote: "Receipt rows from posted purchase-order receipts. " + todoNote(todos),
   };
 }
@@ -1192,8 +1248,16 @@ export async function loadVendors(q) {
   q = { ...q, po: null, q: null };
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
+  const tenantReceiptRows = await countTenantReceiptRows(schema, q);
+  const receiptFeedLoaded = isReceiptFeedLoaded(tenantReceiptRows, schema.hasReceipts);
   if (!schema.hasHeader) {
-    return { todos, rows: [], catalogs: emptyCatalogs(), ruleNote: todoNote(todos) };
+    return {
+      todos,
+      rows: [],
+      catalogs: emptyCatalogs(),
+      receiptFeedLoaded: receiptFeedLoaded,
+      ruleNote: todoNote(todos),
+    };
   }
   const vendorExpr = vendorSql(schema);
   const openCol = hIdent(schema, "openValue");
@@ -1256,7 +1320,7 @@ export async function loadVendors(q) {
   const recDate = rIdent(schema, "recDate");
   const recVendor = rIdent(schema, "vendor");
   let receivedRows: any[] = [];
-  if (schema.hasReceipts && recAmt && recDate && recVendor) {
+  if (receiptFeedLoaded && recAmt && recDate && recVendor) {
     const recParams = [q.kpiStart, q.kpiEnd];
     receivedRows = await runSql(
       "SELECT " +
@@ -1276,7 +1340,7 @@ export async function loadVendors(q) {
   const hDate = hIdent(schema, "poDate");
   const recPo = rIdent(schema, "poNum");
   let leadRows: any[] = [];
-  if (schema.hasHeader && schema.hasReceipts && recPo && recDate && hPo && hDate) {
+  if (receiptFeedLoaded && schema.hasHeader && recPo && recDate && hPo && hDate) {
     const vendorLeadParams: any[] = [];
     leadRows = await runSql(
       "SELECT x.vendor as vendor, AVG(x.lead)::numeric as avg_lead FROM (" +
@@ -1372,8 +1436,8 @@ export async function loadVendors(q) {
       openCount: openCount[v] || 0,
       openValue: schema.h.openValue ? openValue[v] || 0 : null,
       orderedYtd: schema.h.totalValue && schema.h.poDate ? ordered[v] || 0 : null,
-      receivedYtd: schema.hasReceipts && recAmt ? received[v] || 0 : null,
-      avgLeadDays: lead[v] != null ? lead[v] : null,
+      receivedYtd: receiptFeedLoaded && recAmt ? received[v] || 0 : null,
+      avgLeadDays: receiptFeedLoaded && lead[v] != null ? lead[v] : null,
       pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
       completeCount: completeN[v] || 0,
       lineCount: lineN[v] || 0,
@@ -1388,7 +1452,10 @@ export async function loadVendors(q) {
     todos,
     rows: out,
     catalogs: { vendors: names.slice(), buyers: [], warehouses: [] },
-    ruleNote: "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos),
+    receiptFeedLoaded: receiptFeedLoaded,
+    ruleNote: receiptFeedLoaded
+      ? "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos)
+      : receiptFeedRuleNote(),
   };
 }
 

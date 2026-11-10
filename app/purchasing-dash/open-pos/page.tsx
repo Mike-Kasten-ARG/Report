@@ -12,6 +12,7 @@ import ExportButtons from "../../components/ExportButtons";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { mapPoDetailLines } from "../../lib/poLineMap";
 import { UiError } from "../../components/UiStates";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 
 function moneyOrDash(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -178,18 +179,22 @@ export default function PurchasingOpenPosPage() {
           </ChartContainer>
           <div className="mt-4">
             <ChartContainer title="Receipts">
-              <DataTable
-                pageSize={15}
-                columns={[
-                  { key: "recDate", label: "Date" },
-                  { key: "rcvngNum", label: "Rcvng#" },
-                  { key: "prod", label: "Product" },
-                  { key: "qty", label: "Qty", format: (v) => (v == null ? "—" : compactQty(Number(v))) },
-                  { key: "ext", label: "Ext $", format: (v) => moneyOrDash(v) },
-                  { key: "apInvoice", label: "AP invoice" },
-                ]}
-                data={detail.receipts || []}
-              />
+              {data?.receiptFeedLoaded === false ? (
+                <p className="text-sm text-m-text-muted px-4 py-6">{NO_RECEIPT_DATA_LOADED}</p>
+              ) : (
+                <DataTable
+                  pageSize={15}
+                  columns={[
+                    { key: "recDate", label: "Date" },
+                    { key: "rcvngNum", label: "Rcvng#" },
+                    { key: "prod", label: "Product" },
+                    { key: "qty", label: "Qty", format: (v) => (v == null ? "—" : compactQty(Number(v))) },
+                    { key: "ext", label: "Ext $", format: (v) => moneyOrDash(v) },
+                    { key: "apInvoice", label: "AP invoice" },
+                  ]}
+                  data={detail.receipts || []}
+                />
+              )}
             </ChartContainer>
           </div>
         </div>

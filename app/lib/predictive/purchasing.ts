@@ -6,6 +6,7 @@ import { loadPoSchema, qi, runSql, sqlDate, sqlText } from "../purchasingSchema"
 import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
+import { NO_RECEIPT_DATA_DETAIL, NO_RECEIPT_DATA_LOADED } from "../receiptFeed";
 import type { Prediction, PredictContext } from "./types";
 import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
@@ -37,6 +38,7 @@ export type PurchasingPredictBundle = {
   fillByVendor: Record<string, number>;
   onTimeByVendor: Record<string, number>;
   leadByVendor: VendorLeadMap;
+  receiptFeedLoaded?: boolean;
 };
 
 export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<PurchasingPredictBundle> {
@@ -62,8 +64,9 @@ export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<
     late: late,
     vendors: vendors,
     fillByVendor: fillByVendor,
-    onTimeByVendor: onTimeByVendor,
+    onTimeByVendor: vendors && vendors.receiptFeedLoaded === false ? {} : onTimeByVendor,
     leadByVendor: leadByVendor,
+    receiptFeedLoaded: !(vendors && vendors.receiptFeedLoaded === false),
   };
 }
 
@@ -278,6 +281,29 @@ export function predictSupplierReliability(
   let maxSample = 0;
   const calculatedAt = new Date().toISOString();
   const minSample = { required: 3, actual: 0, unit: "open POs or completed lines" };
+  const receiptFeedLoaded = bundle.receiptFeedLoaded !== false;
+  if (!receiptFeedLoaded) {
+    out.push(
+      makePrediction({
+        type: "supplier_reliability",
+        typeLabel: "Supplier reliability",
+        subjectKey: "no-receipt-data",
+        title: "Supplier reliability · " + NO_RECEIPT_DATA_LOADED.toLowerCase(),
+        forecast: NO_RECEIPT_DATA_DETAIL,
+        confidencePct: 0,
+        drivers: [NO_RECEIPT_DATA_LOADED],
+        action: "Open Import Health and confirm the receipt feed before scoring vendor reliability.",
+        href: href(ctx, "/settings/freshness"),
+        subject: { kind: "vendor-set", key: "no-receipt-data", name: "Supplier reliability" },
+        method: "rules",
+        insufficientData: true,
+        calculatedAt: calculatedAt,
+        minSample: minSample,
+        dataUsed: [NO_RECEIPT_DATA_LOADED],
+        confidenceReason: NO_RECEIPT_DATA_LOADED,
+      })
+    );
+  }
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const vendor = String(row.vendor || "").trim();
@@ -287,6 +313,7 @@ export function predictSupplierReliability(
     const risk = supplierRiskScore({
       openCount: Number(row.openCount) || 0,
       overdueOpens: row.overdueOpens == null ? null : Number(row.overdueOpens),
+      allowReceiptOnTimeProxy: receiptFeedLoaded,
       pctComplete: row.pctComplete == null ? null : Number(row.pctComplete),
       fillPct: bundle.fillByVendor[key] == null ? null : bundle.fillByVendor[key],
       onTimePct: bundle.onTimeByVendor[key] == null ? null : bundle.onTimeByVendor[key],
@@ -319,7 +346,9 @@ export function predictSupplierReliability(
           pctLabel(risk.fill, 0)
       );
     }
-    if (row.avgLeadDays != null) drivers.push("Avg PO→receipt lead " + daysLabel(Number(row.avgLeadDays)));
+    if (receiptFeedLoaded && row.avgLeadDays != null) {
+      drivers.push("Avg PO→receipt lead " + daysLabel(Number(row.avgLeadDays)));
+    }
     if (!drivers.length) continue;
 
     out.push(

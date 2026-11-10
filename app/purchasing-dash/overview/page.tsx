@@ -19,6 +19,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { UiError } from "../../components/UiStates";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
@@ -98,6 +99,7 @@ export default function PurchasingOverviewPage() {
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
   );
+  const receiptFeedLoaded = data?.receiptFeedLoaded !== false;
   const monthlyBody = !monthly.length ? (
     <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
   ) : (
@@ -114,7 +116,7 @@ export default function PurchasingOverviewPage() {
         <Tooltip formatter={(v) => compactMoney(Number(v || 0))} />
         <Legend />
         <Bar dataKey="ordered" name="Ordered" fill="#c2185b" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} />
+        {receiptFeedLoaded ? <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} /> : null}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -175,11 +177,12 @@ export default function PurchasingOverviewPage() {
         />
         <KPICard
           title={kpiLabel + " received"}
-          value={kpiMoney(kpis.receivedValueYtd)}
-          trend={kpis.receivedTrend}
-          trendUp={kpis.receivedTrendUp}
-          subtitle="By receipt date"
-          drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }}
+          value={receiptFeedLoaded ? kpiMoney(kpis.receivedValueYtd) : NO_RECEIPT_DATA_LOADED}
+          status={!receiptFeedLoaded}
+          trend={receiptFeedLoaded ? kpis.receivedTrend : undefined}
+          trendUp={receiptFeedLoaded ? kpis.receivedTrendUp : undefined}
+          subtitle={receiptFeedLoaded ? "By receipt date" : NO_RECEIPT_DATA_LOADED}
+          drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceivedYtd" } : undefined}
         />
         <KPICard
           title="% lines complete"
