@@ -18,19 +18,19 @@ function normalizeApiPath(path: string): string {
 }
 
 export function sessionIsMasterWithoutTenant(user?: {
-  isMaster?: boolean;
+  isMaster?: unknown;
   tenantId?: unknown;
 } | null): boolean {
-  if (!user || !user.isMaster) return false;
+  if (!user || user.isMaster !== true) return false;
   return !String(user.tenantId || "").trim();
 }
 
 export function allowsMasterNoTenantApi(opts: {
-  isMaster?: boolean;
+  isMaster?: unknown;
   method?: string;
   path?: string;
 }): boolean {
-  if (!opts.isMaster) return false;
+  if (opts.isMaster !== true) return false;
   const method = String(opts.method || "GET")
     .trim()
     .toUpperCase();

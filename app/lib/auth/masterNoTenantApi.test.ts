@@ -17,6 +17,8 @@ test("sessionIsMasterWithoutTenant is true only for Master with empty tenantId",
   assert.equal(sessionIsMasterWithoutTenant({ isMaster: true }), true);
   assert.equal(sessionIsMasterWithoutTenant({ isMaster: true, tenantId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }), false);
   assert.equal(sessionIsMasterWithoutTenant({ isMaster: false, tenantId: "" }), false);
+  assert.equal(sessionIsMasterWithoutTenant({ isMaster: 1, tenantId: "" }), false);
+  assert.equal(sessionIsMasterWithoutTenant({ isMaster: "true", tenantId: "" }), false);
   assert.equal(sessionIsMasterWithoutTenant(null), false);
 });
 
@@ -65,6 +67,14 @@ test("allowsMasterNoTenantApi is exact-path GET /api/me/email and POST /api/ask/
   );
   assert.equal(
     allowsMasterNoTenantApi({ isMaster: false, method: "POST", path: "/api/ask/send-to-me" }),
+    false
+  );
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: 1, method: "GET", path: "/api/me/email" }),
+    false
+  );
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: "true", method: "POST", path: "/api/ask/send-to-me" }),
     false
   );
 });
