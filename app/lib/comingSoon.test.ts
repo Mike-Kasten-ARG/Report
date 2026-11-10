@@ -13,8 +13,10 @@ import {
   TRUCK_ROUTING_PRODUCT_NAME,
 } from "./comingSoon";
 import {
+  isBareProductPath,
   isLoginMasterOnlyPath,
   PRODUCTS,
+  productFromPath,
   productsForSession,
   sessionCanAccessProductPath,
 } from "./products";
@@ -78,19 +80,21 @@ test("master sees Coming Soon switcher entries; non-master does not", function (
     sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi", "crm"] }, TRUCK_ROUTING_HREF),
     false
   );
+  assert.equal(productFromPath(CYCLE_COUNT_HREF).chrome, "app");
+  assert.equal(productFromPath(TRUCK_ROUTING_HREF).chrome, "app");
+  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), false);
+  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), false);
 });
 
-test("Coming Soon pages reuse the CRM placeholder shell and theme tokens", function () {
+test("Coming Soon pages reuse the CRM placeholder copy and theme tokens", function () {
   const shell = read("app/components/ComingSoonPage.tsx");
   const cyclePage = read("app/cycle-count/page.tsx");
   const truckPage = read("app/truck-routing/page.tsx");
-  assert.match(shell, /ProductSwitcher/);
-  assert.match(shell, /variant="stacked"/);
+  assert.doesNotMatch(shell, /ProductSwitcher/);
   assert.match(shell, /Coming soon/);
   assert.match(shell, /text-m-accent/);
   assert.match(shell, /text-m-text/);
   assert.match(shell, /text-m-text-muted/);
-  assert.match(shell, /bg-m-dark/);
   assert.match(shell, /bg-m-accent-2\/20/);
   assert.match(shell, /bg-m-accent\/15/);
   assert.doesNotMatch(shell, /text-white/);
