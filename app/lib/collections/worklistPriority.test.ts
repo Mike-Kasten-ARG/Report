@@ -153,6 +153,7 @@ test("fetchBrokenPtpLookup uses GET /api/collections/promises/summary", async fu
     assert.equal(String(input), BROKEN_PTP_COUNT_PATH);
     return new Response(
       JSON.stringify({
+        customers: [{ customerId: "1001", brokenPromiseCount: 3, openPromiseCount: 0, pauseChase: false }],
         byCustomerId: {
           "1001": { customerId: "1001", brokenPromiseCount: 3, openPromiseCount: 0, pauseChase: false },
         },

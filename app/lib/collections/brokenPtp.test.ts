@@ -29,8 +29,8 @@ test("join is byCustomerId[customer.id]?.brokenPromiseCount || 0", function () {
 
 test("parseBrokenPtpCountPayload ignores promise lists", function () {
   assert.equal(parseBrokenPtpCountPayload({ promises: [{ customerId: "C1", broken: true }] }), null);
-  assert.deepEqual(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), {});
-  assert.deepEqual(parseBrokenPtpCountPayload({ customerId: "C9", brokenPromiseCount: 5 }), { C9: 5 });
+  assert.equal(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), null);
+  assert.equal(parseBrokenPtpCountPayload({ customerId: "C9", brokenPromiseCount: 5 }), null);
 });
 
 test("empty { customers: [], byCustomerId: {} } is a live zero map", function () {
@@ -60,6 +60,84 @@ test("fetchBrokenPtpLookup 200 empty summary is LIVE with zero promises", async 
   assert.deepEqual(lookup.byCustomer, {});
   assert.equal(lookup.defaultCount, INTERIM_BROKEN_PTP);
   assert.equal(brokenPtpForCustomer(lookup, "anyone"), 0);
+});
+
+test("malformed 200 { customers: [] } alone is not live zeros", function () {
+  assert.equal(parseBrokenPtpCountPayload({ customers: [] }), null);
+});
+
+test("malformed 200 { byCustomerId: {} } alone is not live zeros", function () {
+  assert.equal(parseBrokenPtpCountPayload({ byCustomerId: {} }), null);
+  assert.equal(
+    parseBrokenPtpCountPayload({
+      byCustomerId: { C1: { customerId: "C1", brokenPromiseCount: 3 } },
+    }),
+    null
+  );
+});
+
+test("malformed 200 wrong-type published keys stay interim", function () {
+  assert.equal(parseBrokenPtpCountPayload({ customers: {}, byCustomerId: {} }), null);
+  assert.equal(parseBrokenPtpCountPayload({ customers: [], byCustomerId: [] }), null);
+});
+
+test("malformed 200 customers with brokenPromises lists is not live zeros", function () {
+  assert.equal(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), null);
+});
+
+test("malformed 200 customer items with no counts stay interim", function () {
+  assert.equal(
+    parseBrokenPtpCountPayload({
+      customers: [{ customerId: "C1" }, { id: "X" }],
+      byCustomerId: {},
+    }),
+    null
+  );
+});
+
+test("malformed 200 byCustomerId rows missing brokenPromiseCount stay interim", function () {
+  assert.equal(
+    parseBrokenPtpCountPayload({
+      customers: [],
+      byCustomerId: { C1: { customerId: "C1", openPromiseCount: 1, pauseChase: false } },
+    }),
+    null
+  );
+});
+
+test("fetchBrokenPtpLookup 401 and 403 stay interim", async function () {
+  const unauthorized = await fetchBrokenPtpLookup(async function () {
+    return new Response("no", { status: 401 });
+  });
+  assert.equal(unauthorized.source, "interim");
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual(unauthorized.byCustomer, {});
+
+  const forbidden = await fetchBrokenPtpLookup(async function () {
+    return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+  });
+  assert.equal(forbidden.source, "interim");
+  assert.equal(forbidden.status, 403);
+  assert.deepEqual(forbidden.byCustomer, {});
+});
+
+test("fetchBrokenPtpLookup malformed 200 stays interim", async function () {
+  const customersOnly = await fetchBrokenPtpLookup(async function () {
+    return new Response(JSON.stringify({ customers: [] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  assert.equal(customersOnly.source, "interim");
+  assert.deepEqual(customersOnly.byCustomer, {});
+
+  const mapOnly = await fetchBrokenPtpLookup(async function () {
+    return new Response(JSON.stringify({ byCustomerId: {} }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  assert.equal(mapOnly.source, "interim");
 });
 
 test("fetchBrokenPtpLookup 404 stays interim without inventing counts", async function () {

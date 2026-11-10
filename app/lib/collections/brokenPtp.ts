@@ -13,8 +13,11 @@
  *   GET /api/collections/promises?customerId=
  *
  * A 200 with `{ customers: [], byCustomerId: {} }` is live zeros (no rows yet).
- * Interim / not-live is only a real failure (4xx/5xx, throw) or a missing
- * endpoint (404/501). Never .length of promises[].
+ * Both published keys are required (`customers` array AND `byCustomerId` object).
+ * Entries without a parsable numeric brokenPromiseCount stay interim — do not
+ * fail open as live-with-zero. Interim / not-live is a real failure (4xx/5xx,
+ * throw), a missing endpoint (404/501), or a malformed 200.
+ * Never .length of promises[].
  * Do not mount PromiseNotesPanel. Aging homepage and letter PDF stay out.
  */
 
@@ -88,14 +91,20 @@ function countFromSummaryValue(value: unknown): number | null {
 }
 
 function isPublishedSummaryEnvelope(wrapped: Record<string, unknown>): boolean {
-  return asRecord(wrapped.byCustomerId) != null || Array.isArray(wrapped.customers);
+  return Array.isArray(wrapped.customers) && asRecord(wrapped.byCustomerId) != null;
+}
+
+function isEmptyPublishedSummary(wrapped: Record<string, unknown>): boolean {
+  if (!isPublishedSummaryEnvelope(wrapped)) return false;
+  const map = asRecord(wrapped.byCustomerId);
+  return Array.isArray(wrapped.customers) && wrapped.customers.length === 0 && !!map && Object.keys(map).length === 0;
 }
 
 /**
  * Parse Coder 5 summary `{ byCustomerId, customers }` (explicit numbers only).
  * Ignores promise row lists. Empty `{ customers: [], byCustomerId: {} }` is a
- * live zero map. Returns `null` when the payload is not a summary envelope
- * and no explicit count field is present.
+ * live zero map. Half-envelopes and entries without a parsable
+ * brokenPromiseCount return `null` (interim).
  */
 export function parseBrokenPtpCountPayload(payload: unknown): Record<string, number> | null {
   const wrapped = asRecord(payload);
@@ -132,8 +141,9 @@ export function parseBrokenPtpCountPayload(payload: unknown): Record<string, num
     found = true;
   }
 
+  if (!isPublishedSummaryEnvelope(wrapped)) return null;
   if (found) return out;
-  if (isPublishedSummaryEnvelope(wrapped)) return out;
+  if (isEmptyPublishedSummary(wrapped)) return out;
   return null;
 }
 
