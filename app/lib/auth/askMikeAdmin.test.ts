@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
+import { isIconName } from "../icons";
 import {
   ASK_MIKE_ADMIN_API_PREFIX,
   ASK_MIKE_ADMIN_CHROME_LABEL,
@@ -14,6 +15,7 @@ import {
   ASK_MIKE_ADMIN_KICKER,
   ASK_MIKE_ADMIN_LOGIN_HREF,
   ASK_MIKE_ADMIN_NAV,
+  ASK_MIKE_ADMIN_AR_HREF,
   ASK_MIKE_ADMIN_USAGE_HREF,
   ASK_MIKE_ADMIN_USERS_HREF,
   askMikeAdminActor,
@@ -39,6 +41,9 @@ test("Ask Mike Admin route and deny hrefs are stable", function () {
   assert.equal(ASK_MIKE_ADMIN_HREF, "/admin");
   assert.equal(ASK_MIKE_ADMIN_USERS_HREF, "/admin/users");
   assert.equal(ASK_MIKE_ADMIN_USAGE_HREF, "/admin/usage");
+  assert.equal(ASK_MIKE_ADMIN_AR_HREF, "/admin/ar");
+  assert.equal(askMikeAdminHref("ar"), "/admin/ar");
+  assert.equal(askMikeAdminApiHref("ar"), "/api/admin/ar");
   assert.equal(askMikeAdminHref("usage"), "/admin/usage");
   assert.equal(askMikeAdminApiHref("usage"), "/api/admin/usage");
   assert.equal(ASK_MIKE_ADMIN_DENIED_HREF, "/forbidden");
@@ -85,6 +90,7 @@ test("overview nav is the only ready Coder 1 item and stays exact on /admin", fu
   assert.deepEqual(readyAskMikeAdminNav(), [
     { id: "overview", name: "Overview", path: "/admin", owner: "coder-1", ready: true },
     { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
+    { id: "ar", name: "AR", path: "/admin/ar", owner: "coder-3", ready: true },
     { id: "tenants", name: "Tenants", path: "/admin/tenants", owner: "coder-2", ready: true },
     { id: "users", name: "Users", path: "/admin/users", owner: "coder-3", ready: true },
     { id: "crm-users", name: "CRM Users", path: "/admin/crm-users", owner: "coder-3", ready: true },
@@ -94,7 +100,9 @@ test("overview nav is the only ready Coder 1 item and stays exact on /admin", fu
     if (ASK_MIKE_ADMIN_NAV[i].owner === "coder-1") coder1 += 1;
   }
   assert.equal(coder1, 1);
-  assert.equal(ASK_MIKE_ADMIN_NAV.length, 5);
+  assert.equal(ASK_MIKE_ADMIN_NAV.length, 6);
+  assert.equal(askMikeAdminNavActive("/admin/ar", ASK_MIKE_ADMIN_AR_HREF), true);
+  assert.equal(askMikeAdminNavActive("/admin/ar", ASK_MIKE_ADMIN_HREF), false);
   assert.equal(askMikeAdminNavActive("/admin", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/", ASK_MIKE_ADMIN_HREF), true);
   assert.equal(askMikeAdminNavActive("/admin/users", ASK_MIKE_ADMIN_HREF, [ASK_MIKE_ADMIN_HREF, ASK_MIKE_ADMIN_USERS_HREF]), false);
@@ -131,6 +139,13 @@ test("overview launchpad lists ready sibling pages and keeps empty copy", functi
       icon: "bar-chart-3",
     },
     {
+      id: "ar",
+      name: "AR",
+      path: "/admin/ar",
+      blurb: "Internal M Cubed bank, payables, invoices, and billing templates.",
+      icon: "banknote",
+    },
+    {
       id: "tenants",
       name: "Tenants",
       path: "/admin/tenants",
@@ -157,6 +172,12 @@ test("overview launchpad lists ready sibling pages and keeps empty copy", functi
   assert.equal(ASK_MIKE_ADMIN_EMPTY_TITLE, "Nothing to show yet");
   assert.match(ASK_MIKE_ADMIN_EMPTY_BODY, /no rows/);
   assert.equal(ASK_MIKE_ADMIN_ERROR_TITLE, "This page could not load");
+  assert.equal(isIconName("banknote"), true);
+  const tiles = askMikeAdminOverviewTiles();
+  const arTile = tiles.filter(function (tile) {
+    return tile.id === "ar";
+  })[0];
+  assert.equal(arTile.icon, "banknote");
 });
 
 test("shell, deny page, and middleware reuse existing Master session gates", function () {
@@ -180,6 +201,9 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   const denied = read("app/forbidden/page.tsx");
   const middleware = read("middleware.ts");
   const usersApi = read("app/api/admin/users/route.ts");
+  const arPage = read("app/admin/ar/page.tsx");
+  const arLayout = read("app/admin/ar/layout.tsx");
+  const arGuard = read("app/lib/mcubedAr/guard.ts");
   const tabs = read("app/lib/nav/tabs.ts");
   assert.doesNotMatch(contract, /from ["']\.\.\/\.\.\/\.\.\/auth["']/);
   assert.doesNotMatch(contract, /from ["']\.\/sessionTenant["']/);
@@ -216,6 +240,12 @@ test("shell, deny page, and middleware reuse existing Master session gates", fun
   assert.match(middleware, /redirectTo\(req, "\/forbidden"\)/);
   assert.match(middleware, /path === "\/forbidden"/);
   assert.match(usersApi, /requireAskMikeAdminApi/);
+  assert.match(arPage, /requireMcubedArAdminPage/);
+  assert.match(arLayout, /requireMcubedArAdminPage/);
+  assert.match(arGuard, /requireMcubedArAdminPage/);
+  assert.match(arGuard, /canAccessMcubedArAdmin/);
+  assert.doesNotMatch(arPage + arLayout + arGuard, /CREATE TABLE/i);
+  assert.doesNotMatch(arPage + arLayout + arGuard, /NTE_/);
   assert.match(tabs, /\{ name: "Ask Mike Admin", path: "\/admin" \}/);
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /CREATE TABLE/i);
   assert.doesNotMatch(contract + gate + layout + page + chrome + denied, /ALTER TABLE/i);

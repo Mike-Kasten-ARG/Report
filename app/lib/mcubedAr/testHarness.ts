@@ -591,8 +591,12 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
     return [];
   }
 
-  function sql(strings: TemplateStringsArray, ...values: unknown[]) {
-    const query = String.raw({ raw: strings });
+  function sql(stringsOrText: TemplateStringsArray | string, ...values: unknown[]) {
+    if (typeof stringsOrText === "string") {
+      const params = values.length === 1 && Array.isArray(values[0]) ? (values[0] as unknown[]) : values;
+      return Promise.resolve(handle(stringsOrText, params));
+    }
+    const query = String.raw({ raw: stringsOrText });
     return Promise.resolve(handle(query, values));
   }
 
