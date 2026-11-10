@@ -274,12 +274,12 @@ test("AR paid KPI period/month filter is also applied to Adjustments by GL, and 
   assert.ok(lateralAt < betweenAt, "parse must happen before BETWEEN");
   assert.equal(kpi.indexOf("TRIM(p.paid_date)"), -1);
   assert.ok((kpi.match(/nte_accounting_invoice_paid/g) || []).length === 1);
-  const paidAt = src.indexOf("nte_accounting_invoice_paid");
-  const unnestAt = src.indexOf("unnest(", paidAt);
+  const paidAt = kpi.indexOf("nte_accounting_invoice_paid");
+  const unnestAt = kpi.indexOf("unnest(", paidAt);
   assert.ok(unnestAt > paidAt);
   assert.ok(unnestAt - paidAt <= 2500, "unnest too far from invoice_paid: " + (unnestAt - paidAt));
-  const payAt = src.indexOf("nte_accounting_payments_ar");
-  const payUnnestAt = src.indexOf("unnest(", payAt);
+  const payAt = gl.indexOf("nte_accounting_payments_ar");
+  const payUnnestAt = gl.indexOf("unnest(", payAt);
   assert.ok(payUnnestAt > payAt);
   assert.ok(payUnnestAt - payAt <= 2500, "unnest too far from payments_ar: " + (payUnnestAt - payAt));
   assert.match(route, /mapWithConcurrency\(scope\.tenantTags, AR_PAID_TENANT_CONCURRENCY/);
