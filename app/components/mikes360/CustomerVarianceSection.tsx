@@ -119,6 +119,8 @@ function querySuffix(filters?: Filters) {
 
 function VarianceTable({
   rows,
+  downRows,
+  upRows,
   empty,
   kind,
   hrefFor,
@@ -127,6 +129,8 @@ function VarianceTable({
   blurb,
 }: {
   rows: CustomerVarianceRow[];
+  downRows?: CustomerVarianceRow[];
+  upRows?: CustomerVarianceRow[];
   empty: string;
   kind: "product" | "line";
   hrefFor?: (row: CustomerVarianceRow) => string;
@@ -142,21 +146,24 @@ function VarianceTable({
 
   const filtered = useMemo(
     function () {
-      return varianceRowsForView(rows, tone, sortKey, sortDir);
+      const scoped =
+        tone === "down" ? downRows || filterVarianceRows(rows, "down") : tone === "up" ? upRows || filterVarianceRows(rows, "up") : rows;
+      return varianceRowsForView(scoped, tone, sortKey, sortDir);
     },
-    [rows, tone, sortKey, sortDir]
+    [rows, downRows, upRows, tone, sortKey, sortDir]
   );
 
   useEffect(
     function () {
       setPage(0);
     },
-    [tone, sortKey, sortDir, rows]
+    [tone, sortKey, sortDir, rows, downRows, upRows]
   );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
-  const downCount = filterVarianceRows(rows, "down").length;
+  const downCount = downRows ? downRows.length : filterVarianceRows(rows, "down").length;
+  const upCount = upRows ? upRows.length : filterVarianceRows(rows, "up").length;
 
   function toggleSort(key: CustomerVarianceSortKey) {
     if (sortKey === key) {
@@ -192,7 +199,7 @@ function VarianceTable({
           [
             { id: "all", label: "All (" + rows.length + ")" },
             { id: "down", label: "Down (" + downCount + ")" },
-            { id: "up", label: "Up (" + filterVarianceRows(rows, "up").length + ")" },
+            { id: "up", label: "Up (" + upCount + ")" },
           ] as { id: CustomerVarianceTone; label: string }[]
         ).map(function (chip) {
           const active = tone === chip.id;
@@ -482,6 +489,8 @@ export default function CustomerVarianceSection({
                 kind="product"
                 blurb={"SKU · $ and % vs " + period.priorLabel + "."}
                 rows={data.products}
+                downRows={data.downProducts}
+                upRows={data.upProducts}
                 currentLabel={period.currentKind}
                 priorLabel={"PY " + period.currentKind}
                 empty={
