@@ -12,7 +12,9 @@
  *   GET /api/collections/context?customerId=
  *   GET /api/collections/promises?customerId=
  *
- * 404 until #123 lands: count 0 so score uses (1 + 0). Never .length of promises[].
+ * A 200 with `{ customers: [], byCustomerId: {} }` is live zeros (no rows yet).
+ * Interim / not-live is only a real failure (4xx/5xx, throw) or a missing
+ * endpoint (404/501). Never .length of promises[].
  * Do not mount PromiseNotesPanel. Aging homepage and letter PDF stay out.
  */
 
@@ -85,9 +87,15 @@ function countFromSummaryValue(value: unknown): number | null {
   return explicitCount(row);
 }
 
+function isPublishedSummaryEnvelope(wrapped: Record<string, unknown>): boolean {
+  return asRecord(wrapped.byCustomerId) != null || Array.isArray(wrapped.customers);
+}
+
 /**
  * Parse Coder 5 summary `{ byCustomerId, customers }` (explicit numbers only).
- * Ignores promise row lists. Returns `null` when no count field is present.
+ * Ignores promise row lists. Empty `{ customers: [], byCustomerId: {} }` is a
+ * live zero map. Returns `null` when the payload is not a summary envelope
+ * and no explicit count field is present.
  */
 export function parseBrokenPtpCountPayload(payload: unknown): Record<string, number> | null {
   const wrapped = asRecord(payload);
@@ -124,7 +132,9 @@ export function parseBrokenPtpCountPayload(payload: unknown): Record<string, num
     found = true;
   }
 
-  return found ? out : null;
+  if (found) return out;
+  if (isPublishedSummaryEnvelope(wrapped)) return out;
+  return null;
 }
 
 export async function fetchBrokenPtpLookup(

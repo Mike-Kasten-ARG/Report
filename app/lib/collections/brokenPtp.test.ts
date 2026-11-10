@@ -29,8 +29,37 @@ test("join is byCustomerId[customer.id]?.brokenPromiseCount || 0", function () {
 
 test("parseBrokenPtpCountPayload ignores promise lists", function () {
   assert.equal(parseBrokenPtpCountPayload({ promises: [{ customerId: "C1", broken: true }] }), null);
-  assert.equal(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), null);
+  assert.deepEqual(parseBrokenPtpCountPayload({ customers: [{ id: "X", brokenPromises: [{}, {}] }] }), {});
   assert.deepEqual(parseBrokenPtpCountPayload({ customerId: "C9", brokenPromiseCount: 5 }), { C9: 5 });
+});
+
+test("empty { customers: [], byCustomerId: {} } is a live zero map", function () {
+  assert.deepEqual(parseBrokenPtpCountPayload({ customers: [], byCustomerId: {} }), {});
+  assert.deepEqual(
+    parseBrokenPtpCountPayload({
+      field: "followUpAt",
+      promisedAtField: "promisedAt",
+      customers: [],
+      byCustomerId: {},
+    }),
+    {}
+  );
+});
+
+test("fetchBrokenPtpLookup 200 empty summary is LIVE with zero promises", async function () {
+  const lookup = await fetchBrokenPtpLookup(async function (input) {
+    assert.equal(String(input), BROKEN_PTP_COUNT_PATH);
+    return new Response(JSON.stringify({ customers: [], byCustomerId: {} }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  });
+  assert.equal(lookup.source, "coder5");
+  assert.equal(lookup.status, 200);
+  assert.equal(lookup.error, null);
+  assert.deepEqual(lookup.byCustomer, {});
+  assert.equal(lookup.defaultCount, INTERIM_BROKEN_PTP);
+  assert.equal(brokenPtpForCustomer(lookup, "anyone"), 0);
 });
 
 test("fetchBrokenPtpLookup 404 stays interim without inventing counts", async function () {
@@ -40,4 +69,45 @@ test("fetchBrokenPtpLookup 404 stays interim without inventing counts", async fu
   });
   assert.equal(lookup.source, "interim");
   assert.deepEqual(lookup.byCustomer, {});
+});
+
+test("fetchBrokenPtpLookup failure stays interim / not-live", async function () {
+  const missing = await fetchBrokenPtpLookup(async function () {
+    return new Response("no", { status: 501 });
+  });
+  assert.equal(missing.source, "interim");
+  assert.equal(missing.status, 501);
+
+  const failed = await fetchBrokenPtpLookup(async function () {
+    return new Response(JSON.stringify({ error: "db down" }), { status: 500 });
+  });
+  assert.equal(failed.source, "interim");
+  assert.equal(failed.status, 500);
+  assert.match(failed.error || "", /db down/);
+
+  const threw = await fetchBrokenPtpLookup(async function () {
+    throw new Error("network down");
+  });
+  assert.equal(threw.source, "interim");
+  assert.equal(threw.status, 0);
+  assert.match(threw.error || "", /network down/);
+});
+
+test("fetchBrokenPtpLookup 200 with rows keeps brokenPromiseCount per customer", async function () {
+  const lookup = await fetchBrokenPtpLookup(async function () {
+    return new Response(
+      JSON.stringify({
+        customers: [{ customerId: "C1", brokenPromiseCount: 2, openPromiseCount: 1, pauseChase: false }],
+        byCustomerId: {
+          C1: { customerId: "C1", brokenPromiseCount: 2, openPromiseCount: 1, pauseChase: false },
+          C2: { customerId: "C2", brokenPromiseCount: 0, openPromiseCount: 0, pauseChase: false },
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  });
+  assert.equal(lookup.source, "coder5");
+  assert.equal(brokenPtpForCustomer(lookup, "C1"), 2);
+  assert.equal(brokenPtpForCustomer(lookup, "C2"), 0);
+  assert.equal(brokenPtpForCustomer(lookup, "C-missing"), 0);
 });
