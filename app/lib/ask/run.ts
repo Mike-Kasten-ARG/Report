@@ -71,12 +71,12 @@ import {
   type AskSalesBook,
   type AskSalesRow,
 } from "./salesAnswer";
-import { isAskFillBackorderQuestion } from "./opsAnswer";
 import {
-  isAskYtdSalesAndArOverdueQuestion,
-  pickAskYtdSalesAndArOverdueSources,
-  pickAskYtdSalesAndArOverdueSteps,
-} from "./salesArAnswer";
+  isAskMultiMetricQuestion,
+  pickAskRequestedMetricSources,
+  pickAskRequestedMetricSteps,
+  toolsForRequestedAskMetrics,
+} from "./metrics";
 import { defaultAskYear } from "../years";
 
 export type { AskChatMsg } from "./history";
@@ -528,11 +528,11 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       roster: roster,
       crmScope: crmScope,
     });
-    const citedSources = isAskYtdSalesAndArOverdueQuestion(question)
-      ? pickAskYtdSalesAndArOverdueSources(sourcesIn)
+    const citedSources = isAskMultiMetricQuestion(question)
+      ? pickAskRequestedMetricSources(question, sourcesIn)
       : sourcesIn;
-    const citedSteps = isAskYtdSalesAndArOverdueQuestion(question)
-      ? pickAskYtdSalesAndArOverdueSteps(nextStepsIn)
+    const citedSteps = isAskMultiMetricQuestion(question)
+      ? pickAskRequestedMetricSteps(question, nextStepsIn)
       : nextStepsIn;
     let outAnswer = polishAskAnswer(answer);
     let outSources = sanitizeAskLinkList(citedSources.slice(0, 6));
@@ -844,69 +844,40 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     if (customerResult.ok && customerResult.data) customerData = customerResult.data;
   }
 
-  if (isAskFillBackorderQuestion(question)) {
-    const needed = ["get_operations_overview", "get_ops_backorders"];
-    for (let i = 0; i < needed.length; i++) {
-      const name = needed[i];
-      if (toolsCalled.indexOf(name) >= 0) continue;
-      const rawOps = await runAskTool(name, ctx, {});
-      if (isAskToolAuthDenied(rawOps)) {
-        const status = rawOps.status === 403 ? 403 : 401;
-        return {
-          ok: false,
-          status: status,
-          error: String(rawOps.error || (status === 403 ? "Forbidden" : "Unauthorized")),
-        };
-      }
-      let opsResult = overlayDemo ? applyDemoOverlay(rawOps, undefined, undefined, ctx.companyTag || null) : rawOps;
-      if (overlayDemo) {
-        opsResult = Object.assign({}, opsResult, {
-          sources: overlayAskLinkList(opsResult.sources),
-          nextSteps: overlayAskLinkList(opsResult.nextSteps),
-        });
-      }
-      toolsCalled.push(name);
-      sources = mergeAskSources(sources, opsResult.sources);
-      nextSteps = mergeAskNextSteps(nextSteps, opsResult.nextSteps);
-      toolPayloads.push(opsResult.data != null ? opsResult.data : opsResult);
+  const neededTools = toolsForRequestedAskMetrics(question);
+  for (let i = 0; i < neededTools.length; i++) {
+    const name = neededTools[i];
+    if (toolsCalled.indexOf(name) >= 0) continue;
+    const rawExtra = await runAskTool(name, ctx, {});
+    if (isAskToolAuthDenied(rawExtra)) {
+      const status = rawExtra.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawExtra.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
     }
-  }
-
-  if (isAskYtdSalesAndArOverdueQuestion(question)) {
-    const needed = ["get_sales", "get_ar_ap_summary"];
-    for (let i = 0; i < needed.length; i++) {
-      const name = needed[i];
-      if (toolsCalled.indexOf(name) >= 0) continue;
-      const rawExtra = await runAskTool(name, ctx, {});
-      if (isAskToolAuthDenied(rawExtra)) {
-        const status = rawExtra.status === 403 ? 403 : 401;
-        return {
-          ok: false,
-          status: status,
-          error: String(rawExtra.error || (status === 403 ? "Forbidden" : "Unauthorized")),
-        };
-      }
-      let extraResult = overlayDemo
-        ? applyDemoOverlay(rawExtra, undefined, undefined, ctx.companyTag || null)
-        : rawExtra;
-      if (overlayDemo) {
-        extraResult = Object.assign({}, extraResult, {
-          sources: overlayAskLinkList(extraResult.sources),
-          nextSteps: overlayAskLinkList(extraResult.nextSteps),
-        });
-      }
-      toolsCalled.push(name);
-      sources = mergeAskSources(sources, extraResult.sources);
-      nextSteps = mergeAskNextSteps(nextSteps, extraResult.nextSteps);
-      toolPayloads.push(extraResult.data != null ? extraResult.data : extraResult);
-      if (name === "get_sales" && extraResult.ok && extraResult.data) {
-        if (Array.isArray(extraResult.data.roster)) salesRoster = extraResult.data.roster;
-        salesBook = shapeAskSalesBook(extraResult.data, {
-          scope: ctx.tenantScope,
-          sortDesc: period.sortDesc,
-          question: question,
-        });
-      }
+    let extraResult = overlayDemo ? applyDemoOverlay(rawExtra, undefined, undefined, ctx.companyTag || null) : rawExtra;
+    if (overlayDemo) {
+      extraResult = Object.assign({}, extraResult, {
+        sources: overlayAskLinkList(extraResult.sources),
+        nextSteps: overlayAskLinkList(extraResult.nextSteps),
+      });
+    }
+    toolsCalled.push(name);
+    sources = mergeAskSources(sources, extraResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, extraResult.nextSteps);
+    toolPayloads.push(extraResult.data != null ? extraResult.data : extraResult);
+    if (name === "get_sales" && extraResult.ok && extraResult.data) {
+      if (Array.isArray(extraResult.data.roster)) salesRoster = extraResult.data.roster;
+      salesBook = shapeAskSalesBook(extraResult.data, {
+        scope: ctx.tenantScope,
+        sortDesc: period.sortDesc,
+        question: question,
+      });
+    }
+    if (name === "get_top_customers" && extraResult.ok && extraResult.data) {
+      customerData = extraResult.data;
     }
   }
 

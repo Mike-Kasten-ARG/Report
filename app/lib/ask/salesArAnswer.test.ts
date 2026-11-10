@@ -132,10 +132,10 @@ test("each source chip is attached to the figure it supports, never AP Open", fu
 
 test("run.ts forces both tools and finishAskResult pins sources to the two figures", function () {
   const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
-  assert.match(src, /isAskYtdSalesAndArOverdueQuestion/);
-  assert.match(src, /pickAskYtdSalesAndArOverdueSources/);
-  assert.match(src, /get_ar_ap_summary/);
+  assert.match(src, /toolsForRequestedAskMetrics/);
+  assert.match(src, /pickAskRequestedMetricSources/);
+  assert.match(src, /isAskMultiMetricQuestion/);
   const sales = readFileSync(new URL("./salesAnswer.ts", import.meta.url), "utf8");
-  assert.match(sales, /isAskYtdSalesAndArOverdueQuestion\(question\)/);
-  assert.match(sales, /renderAskYtdSalesAndArOverdue/);
+  assert.match(sales, /isAskMultiMetricQuestion\(question\)/);
+  assert.match(sales, /renderAskRequestedMetrics/);
 });

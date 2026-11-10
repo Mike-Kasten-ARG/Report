@@ -1,6 +1,10 @@
 import { isAskCrmPipelineQuestion } from "./ask/crmPipelineIntent";
 import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
-import { ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION } from "./ask/salesArAnswer";
+import {
+  ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION,
+  ASK_YTD_SALES_AND_INVENTORY_QUESTION,
+  toolsForRequestedAskMetrics,
+} from "./ask/metrics";
 
 export type AskEvalCase = {
   id: string;
@@ -113,6 +117,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     domain: "Invoice / AR",
     expectedTools: ["get_sales", "get_ar_ap_summary"],
     chip: "YTD sales / AR overdue %",
+  },
+  {
+    id: "ytd-sales-inventory",
+    question: ASK_YTD_SALES_AND_INVENTORY_QUESTION,
+    domain: "Invoice / Inventory",
+    expectedTools: ["get_sales", "get_inventory_overview"],
+    chip: "YTD sales / inventory value",
   },
   {
     id: "gl-ratio",
@@ -322,7 +333,9 @@ export function suggestAskTools(question: string): string[] {
   if (/\bytd\b/.test(q) && /\bmtd\b/.test(q)) addTool(hits, "get_executive_overview");
   if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_executive_overview");
   if (!hits.length) addTool(hits, "get_executive_overview");
-  return hits.slice(0, 4);
+  const needed = toolsForRequestedAskMetrics(question);
+  for (let i = 0; i < needed.length; i++) addTool(hits, needed[i]);
+  return hits.slice(0, Math.max(4, needed.length));
 }
 
 export function needsGrounding(question: string) {
