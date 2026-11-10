@@ -22,6 +22,51 @@ const here = dirname(fileURLToPath(import.meta.url));
 const schemaSql = readFileSync(join(here, "schema.sql"), "utf8");
 const liveUrl = String(process.env.MCUBED_AR_TEST_DATABASE_URL || "").trim();
 
+function stripSqlLineComments(text: string) {
+  return text
+    .split("\n")
+    .map(function (line) {
+      const idx = line.indexOf("--");
+      return idx >= 0 ? line.slice(0, idx) : line;
+    })
+    .join("\n");
+}
+
+/** Split on ';' without cutting dollar-quoted bodies (DO $$ ... $$). */
+function splitSqlStatements(text: string) {
+  const out: string[] = [];
+  let buf = "";
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === "$") {
+      const tagMatch = text.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
+      if (tagMatch) {
+        const tag = tagMatch[0];
+        const close = text.indexOf(tag, i + tag.length);
+        if (close < 0) {
+          buf += text.slice(i);
+          break;
+        }
+        buf += text.slice(i, close + tag.length);
+        i = close + tag.length;
+        continue;
+      }
+    }
+    if (text[i] === ";") {
+      const trimmed = buf.trim();
+      if (trimmed) out.push(trimmed);
+      buf = "";
+      i += 1;
+      continue;
+    }
+    buf += text[i];
+    i += 1;
+  }
+  const trimmed = buf.trim();
+  if (trimmed) out.push(trimmed);
+  return out;
+}
+
 type MemoryRow = {
   id: string;
   user_id: string;
@@ -273,6 +318,22 @@ test("failed and rate_limited rows do not consume the window", async function ()
   }).length, 1);
 });
 
+test("live schema apply keeps dollar-quoted DO blocks as one statement", function () {
+  const chunks = splitSqlStatements(stripSqlLineComments(schemaSql));
+  const doChunks = chunks.filter(function (chunk) {
+    return /^DO\s+\$\$/i.test(chunk);
+  });
+  assert.equal(doChunks.length, 3);
+  for (let i = 0; i < doChunks.length; i++) {
+    assert.match(doChunks[i], /\$\$[\s\S]*END\s*\$\$/);
+    assert.match(doChunks[i], /pg_roles WHERE rolname = /);
+    assert.match(doChunks[i], /;/);
+  }
+  assert.ok(chunks.some(function (chunk) {
+    return chunk === "REVOKE ALL ON public.ask_mike_send_log FROM PUBLIC";
+  }));
+});
+
 test(
   "live pg: 10 concurrent reserves produce at most 5 sends",
   { skip: !liveUrl },
@@ -281,16 +342,7 @@ test(
     const sql = neon(liveUrl) as any;
     setAskSendSqlForTests(sql);
     resetAskSendLogProbeForTests();
-    const withoutComments = schemaSql
-      .split("\n")
-      .map(function (line) {
-        const idx = line.indexOf("--");
-        return idx >= 0 ? line.slice(0, idx) : line;
-      })
-      .join("\n");
-    const chunks = withoutComments.split(";").map(function (part) {
-      return part.trim();
-    }).filter(Boolean);
+    const chunks = splitSqlStatements(stripSqlLineComments(schemaSql));
     function runSql(text: string, params?: unknown[]) {
       return typeof sql.query === "function" ? sql.query(text, params || []) : sql(text, params || []);
     }

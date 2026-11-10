@@ -1,7 +1,8 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { ArHttpError } from "./errors";
-import { countEmailLogForInvoice, createManualInvoice, listInvoices, voidInvoice } from "./invoices";
+import { countEmailLogForInvoice, createManualInvoice, listInvoices, mapInvoice, voidInvoice } from "./invoices";
+import { AR_HELD_AUTOSEND_OFF, AR_HELD_NOT_OPEN, AR_HELD_OFF_LIST, arHeldTitle } from "./emailCopy";
 import { setMcubedArSqlForTests } from "./sql";
 import { createMemoryArSql, createMemoryArStore } from "./testHarness";
 
@@ -90,4 +91,75 @@ test("manual invoice never writes an email_log row", async function () {
   assert.equal(listed[0].email, null);
   const voided = await voidInvoice(invoice.id, { reason: "test" });
   assert.equal(voided.status, "void");
+});
+
+test("invoice email maps hold error and sendGate from the API row", function () {
+  const offList = mapInvoice({
+    id: "11111111-1111-1111-1111-111111111111",
+    source: "template",
+    customer_name: "Acme",
+    customer_key: "acme",
+    amount_cents: 1000,
+    invoice_date: "2026-11-10",
+    status: "open",
+    email_status: "held",
+    to_email: "qa-offlist@qa.invalid",
+    email_error: "Held: needs CPO approval",
+  });
+  assert.equal(offList.email && offList.email.error, "Held: needs CPO approval");
+  assert.equal(offList.email && offList.email.sendGate, "held");
+  assert.equal(
+    arHeldTitle({
+      error: offList.email && offList.email.error,
+      sendGate: offList.email && offList.email.sendGate,
+      invoiceStatus: offList.status,
+      emailStatus: offList.email && offList.email.status,
+    }),
+    AR_HELD_OFF_LIST
+  );
+
+  const autosendOff = mapInvoice({
+    id: "11111111-1111-1111-1111-111111111112",
+    source: "template",
+    customer_name: "Acme",
+    customer_key: "acme",
+    amount_cents: 1000,
+    invoice_date: "2026-11-10",
+    status: "open",
+    email_status: "held",
+    to_email: "mike@nipseytech.com",
+    email_error: "Held: needs CPO approval",
+  });
+  assert.equal(autosendOff.email && autosendOff.email.sendGate, "allowed");
+  assert.equal(
+    arHeldTitle({
+      error: autosendOff.email && autosendOff.email.error,
+      sendGate: autosendOff.email && autosendOff.email.sendGate,
+      invoiceStatus: autosendOff.status,
+      emailStatus: autosendOff.email && autosendOff.email.status,
+    }),
+    AR_HELD_AUTOSEND_OFF
+  );
+
+  const notOpen = mapInvoice({
+    id: "11111111-1111-1111-1111-111111111113",
+    source: "template",
+    customer_name: "Acme",
+    customer_key: "acme",
+    amount_cents: 1000,
+    invoice_date: "2026-11-10",
+    status: "paid",
+    email_status: "held",
+    to_email: "mike@nipseytech.com",
+    email_error: "Invoice is not open",
+  });
+  assert.equal(
+    arHeldTitle({
+      error: notOpen.email && notOpen.email.error,
+      sendGate: notOpen.email && notOpen.email.sendGate,
+      invoiceStatus: notOpen.status,
+      emailStatus: notOpen.email && notOpen.email.status,
+    }),
+    AR_HELD_NOT_OPEN
+  );
 });

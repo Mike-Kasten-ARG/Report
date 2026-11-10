@@ -11,6 +11,11 @@ import {
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
+import {
+  SELECT_TENANT_PATH,
+  SELECT_TENANT_SESSION_RELOAD_KEY,
+  selectTenantClientSessionPlan,
+} from "../../lib/auth/selectTenantClientSession";
 import { switchSessionTenant } from "../../lib/auth/tenantSelection";
 import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
 import { withCurrentYearFilter } from "../../lib/years";
@@ -27,9 +32,40 @@ export default function SelectTenantPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (status === "unauthenticated") {
+    let alreadyReloaded = false;
+    try {
+      alreadyReloaded = sessionStorage.getItem(SELECT_TENANT_SESSION_RELOAD_KEY) === "1";
+    } catch {
+      alreadyReloaded = false;
+    }
+    const plan = selectTenantClientSessionPlan({
+      status: status,
+      alreadyReloaded: alreadyReloaded,
+    });
+    if (plan === "hard-reload") {
+      try {
+        sessionStorage.setItem(SELECT_TENANT_SESSION_RELOAD_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+      window.location.replace(SELECT_TENANT_PATH);
+      return;
+    }
+    if (plan === "go-login") {
+      try {
+        sessionStorage.removeItem(SELECT_TENANT_SESSION_RELOAD_KEY);
+      } catch {
+        /* ignore */
+      }
       router.replace("/login");
       return;
+    }
+    if (status === "authenticated") {
+      try {
+        sessionStorage.removeItem(SELECT_TENANT_SESSION_RELOAD_KEY);
+      } catch {
+        /* ignore */
+      }
     }
     // Masters may switch tenant mid-session here; onContinue lands on that tenant's home screen.
     // Skip the bounce while Continue is in flight so update({tenantId}) cannot race to `/`.
