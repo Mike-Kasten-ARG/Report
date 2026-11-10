@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  PROFILE_EMAIL_DEMO_ERROR,
+  PROFILE_EMAIL_SELECT_TENANT_ERROR,
+  profileEmailPatch403Message,
+} from "./profileEmailErrors";
+
+test("profile PATCH 403 uses demo copy only for Forbidden, else select-a-tenant", function () {
+  assert.equal(PROFILE_EMAIL_DEMO_ERROR, "Ask Mike cannot change email for this login.");
+  assert.equal(PROFILE_EMAIL_SELECT_TENANT_ERROR, "Couldn't save: select a tenant first.");
+  assert.equal(profileEmailPatch403Message("Forbidden"), PROFILE_EMAIL_DEMO_ERROR);
+  assert.equal(profileEmailPatch403Message("Select a tenant"), PROFILE_EMAIL_SELECT_TENANT_ERROR);
+  assert.equal(profileEmailPatch403Message("Forbidden tenant"), PROFILE_EMAIL_SELECT_TENANT_ERROR);
+  assert.equal(profileEmailPatch403Message(""), PROFILE_EMAIL_SELECT_TENANT_ERROR);
+  assert.equal(profileEmailPatch403Message(undefined), PROFILE_EMAIL_SELECT_TENANT_ERROR);
+
+  const form = readFileSync(join(process.cwd(), "app/components/ProfileEmailForm.tsx"), "utf8");
+  assert.match(form, /profileEmailPatch403Message\(data\.error\)/);
+  assert.match(form, /res\.status === 403/);
+  assert.doesNotMatch(form, /if \(res\.status === 403\) \{\s*setError\(DEMO_ERROR\)/);
+});

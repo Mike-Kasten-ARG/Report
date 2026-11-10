@@ -35,7 +35,10 @@ test("profile page is a self-serve email form styled like admin pages", function
   assert.match(form, /Email saved\./);
   assert.match(form, /Email cleared\./);
   assert.match(form, /Couldn't save email\./);
-  assert.match(form, /Ask Mike cannot change email for this login\./);
+  assert.match(form, /profileEmailPatch403Message/);
+  const patch403 = read("app/lib/auth/profileEmailErrors.ts");
+  assert.match(patch403, /Ask Mike cannot change email for this login\./);
+  assert.match(patch403, /Couldn't save: select a tenant first\./);
   assert.match(form, /Failed to load email/);
   assert.match(form, /method: "PATCH"/);
   assert.match(form, /PROFILE_EMAIL_API/);

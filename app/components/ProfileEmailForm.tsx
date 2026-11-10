@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import AskMikeAdminErrorState from "./admin/AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./admin/AskMikeAdminLoading";
+import { profileEmailPatch403Message } from "../lib/auth/profileEmailErrors";
 import { PROFILE_EMAIL_API } from "../lib/auth/profileHref";
 import { USER_EMAIL_MAX, adminUserEmailFieldError } from "../lib/auth/userEmail";
 
@@ -10,7 +11,6 @@ const SAVE_NOTICE = "Email saved.";
 const CLEAR_NOTICE = "Email cleared.";
 const LOAD_ERROR = "Failed to load email";
 const SAVE_ERROR = "Couldn't save email.";
-const DEMO_ERROR = "Ask Mike cannot change email for this login.";
 const CURRENT_NONE = "No email on file";
 const HELPER = "Stored lowercase. Leave blank to clear.";
 
@@ -73,7 +73,7 @@ export default function ProfileEmailForm() {
         data = {};
       }
       if (res.status === 403) {
-        setError(DEMO_ERROR);
+        setError(profileEmailPatch403Message(data.error));
         return;
       }
       if (!res.ok) {

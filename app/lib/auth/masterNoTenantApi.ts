@@ -2,12 +2,16 @@
  * Exact-path API exemptions for an authenticated Master with no tenant selected.
  *
  * Fail-closed: match exact method+path only, never a /api/me prefix wildcard.
- * Future /api/me writes must opt in here. Non-Masters keep the existing
- * tenant-required 403, aside from the multi-tenant all exemption in middleware.
+ * Trailing slashes are stripped; query strings are not part of the path
+ * (middleware matches req.nextUrl.pathname). Other methods and nearby
+ * paths stay tenant-gated. Future /api/me writes must still opt in here.
+ * Non-Masters keep the existing tenant-required 403, aside from the
+ * multi-tenant all exemption in middleware.
  */
 
 export const MASTER_NO_TENANT_API_EXEMPTIONS = [
   { method: "GET", path: "/api/me/email" },
+  { method: "PATCH", path: "/api/me/email" },
   { method: "POST", path: "/api/ask/send-to-me" },
 ] as const;
 

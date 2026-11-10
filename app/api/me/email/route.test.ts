@@ -171,6 +171,28 @@ test("PATCH /api/me/email is 401 without a session", async function () {
   assert.equal(updates.length, 0);
 });
 
+test("PATCH /api/me/email no-tenant Master saves only their own users row", async function () {
+  setSessionAuthForTests(async function () {
+    return {
+      user: { userId: USER_ID, username: "master", isMaster: true, tenantId: "", forceDemo: false },
+    };
+  });
+  const res = await PATCH(jsonPatch({ email: "  New@Example.com " }));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.deepEqual(data, { hasEmail: true, maskedEmail: "n***@example.com" });
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].email, "new@example.com");
+  assert.equal(updates[0].id, USER_ID);
+  assert.equal(updates[0].id === OTHER_ID, false);
+  assert.equal(auditCalls.length, 1);
+  assert.equal(auditCalls[0].targetUserId, USER_ID);
+
+  const blocked = await PATCH(jsonPatch({ email: NEXT_EMAIL, userId: OTHER_ID }));
+  assert.equal(blocked.status, 400);
+  assert.equal(updates.length, 1);
+});
+
 test("PATCH /api/me/email sets the session user's email and returns the mask", async function () {
   asPat();
   const res = await PATCH(jsonPatch({ email: "  New@Example.com " }));

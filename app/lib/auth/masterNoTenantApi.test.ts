@@ -12,6 +12,22 @@ function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
 }
 
+/** Same pathname middleware uses (query stripped; encoding left as-is). */
+function requestPathname(urlPath: string): string {
+  return new URL("http://local.test" + urlPath).pathname;
+}
+
+function noTenantMasterApiGate(method: string, urlPath: string) {
+  const path = requestPathname(urlPath);
+  if (allowsMasterNoTenantApi({ isMaster: true, method: method, path: path })) {
+    return { allow: true as const };
+  }
+  if (path.startsWith("/api/")) {
+    return { status: 403 as const, error: "Select a tenant" };
+  }
+  return { redirect: "/login/select-tenant" as const };
+}
+
 test("sessionIsMasterWithoutTenant is true only for Master with empty tenantId", function () {
   assert.equal(sessionIsMasterWithoutTenant({ isMaster: true, tenantId: "" }), true);
   assert.equal(sessionIsMasterWithoutTenant({ isMaster: true }), true);
@@ -79,10 +95,78 @@ test("allowsMasterNoTenantApi is exact-path GET /api/me/email and POST /api/ask/
   );
 });
 
-test("exemption list is locked to two exact paths; middleware uses it without a prefix wildcard", function () {
-  assert.equal(MASTER_NO_TENANT_API_EXEMPTIONS.length, 2);
+test("PATCH /api/me/email is allowed for a no-tenant Master; other methods and path variants stay gated", function () {
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: true, method: "PATCH", path: "/api/me/email" }),
+    true
+  );
+  assert.deepEqual(noTenantMasterApiGate("PATCH", "/api/me/email"), { allow: true });
+
+  // Trailing slash: same normalize as GET (strip /+$). Allowed, not a prefix match.
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: true, method: "PATCH", path: "/api/me/email/" }),
+    true
+  );
+  assert.deepEqual(noTenantMasterApiGate("PATCH", "/api/me/email/"), { allow: true });
+
+  // Query string: middleware matches req.nextUrl.pathname, so ?x=1 is allowed.
+  assert.equal(requestPathname("/api/me/email?x=1"), "/api/me/email");
+  assert.deepEqual(noTenantMasterApiGate("PATCH", "/api/me/email?x=1"), { allow: true });
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: true, method: "PATCH", path: "/api/me/email?x=1" }),
+    false,
+    "helper is exact pathname; query is not in the path middleware passes"
+  );
+
+  const still403 = [
+    { method: "PUT", url: "/api/me/email" },
+    { method: "POST", url: "/api/me/email" },
+    { method: "DELETE", url: "/api/me/email" },
+  ];
+  for (let i = 0; i < still403.length; i++) {
+    const row = still403[i];
+    assert.deepEqual(
+      noTenantMasterApiGate(row.method, row.url),
+      { status: 403, error: "Select a tenant" },
+      row.method + " " + row.url
+    );
+  }
+
+  const stillGated = [
+    { method: "PATCH", url: "/API/me/email" },
+    { method: "PATCH", url: "/api/me/%65mail" },
+    { method: "PATCH", url: "//api/me/email" },
+    { method: "PATCH", url: "/api/me/email/x" },
+  ];
+  for (let i = 0; i < stillGated.length; i++) {
+    const row = stillGated[i];
+    const outcome = noTenantMasterApiGate(row.method, row.url);
+    const gated =
+      (outcome as { status?: number }).status === 403 ||
+      (outcome as { redirect?: string }).redirect === "/login/select-tenant";
+    assert.equal(gated, true, row.method + " " + row.url + " " + JSON.stringify(outcome));
+    assert.equal("allow" in outcome, false, row.method + " " + row.url);
+  }
+
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: false, method: "PATCH", path: "/api/me/email" }),
+    false
+  );
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: 1, method: "PATCH", path: "/api/me/email" }),
+    false
+  );
+  assert.equal(
+    allowsMasterNoTenantApi({ isMaster: "true", method: "PATCH", path: "/api/me/email" }),
+    false
+  );
+});
+
+test("exemption list is locked to GET+PATCH /api/me/email and POST send-to-me; no prefix wildcard", function () {
+  assert.equal(MASTER_NO_TENANT_API_EXEMPTIONS.length, 3);
   assert.deepEqual(MASTER_NO_TENANT_API_EXEMPTIONS, [
     { method: "GET", path: "/api/me/email" },
+    { method: "PATCH", path: "/api/me/email" },
     { method: "POST", path: "/api/ask/send-to-me" },
   ]);
 
