@@ -6,12 +6,15 @@ import {
   AR_HELD_LABEL,
   AR_HELD_NOT_OPEN,
   AR_HELD_OFF_LIST,
+  arAutoSendAllowlistLabel,
   arHeldTitle,
   arOffListSendCopy,
+  arSendModalAfterSend,
   arSentDeliveryLabel,
   isArHeldSendResult,
   isArRecipientOffList,
 } from "./emailCopy";
+import { DEFAULT_AR_SEND_ALLOWLIST } from "./types";
 
 test("held tooltip maps API error and sendGate to user-facing copy", function () {
   assert.equal(
@@ -81,9 +84,59 @@ test("a 200 send with email.status held is not a successful send", function () {
   assert.equal(isArHeldSendResult(null), false);
 });
 
+test("held 200 keeps the send modal open with the reason", function () {
+  const offList = arSendModalAfterSend(
+    { status: "held", error: "Held: needs CPO approval", sendGate: "held" },
+    "open"
+  );
+  assert.equal(offList.stayOpen, true);
+  assert.equal(offList.heldMessage, AR_HELD_OFF_LIST);
+
+  const autosendOff = arSendModalAfterSend(
+    { status: "held", error: "Held: needs CPO approval", sendGate: "allowed" },
+    "open"
+  );
+  assert.equal(autosendOff.stayOpen, true);
+  assert.equal(autosendOff.heldMessage, AR_HELD_AUTOSEND_OFF);
+
+  const notOpen = arSendModalAfterSend(
+    { status: "held", error: "Invoice is not open", sendGate: "allowed" },
+    "paid"
+  );
+  assert.equal(notOpen.stayOpen, true);
+  assert.equal(notOpen.heldMessage, AR_HELD_NOT_OPEN);
+
+  const sent = arSendModalAfterSend({ status: "sent", sendGate: "allowed", error: null }, "open");
+  assert.equal(sent.stayOpen, false);
+  assert.equal(sent.heldMessage, "");
+
+  const failed = arSendModalAfterSend({ status: "failed", error: "Request failed" }, "open");
+  assert.equal(failed.stayOpen, false);
+  assert.equal(failed.heldMessage, "");
+});
+
 test("sent rows label deliveryStatus", function () {
   assert.deepEqual(arSentDeliveryLabel("delivered"), { text: "Sent · Delivered", warn: false });
   assert.deepEqual(arSentDeliveryLabel("bounced"), { text: "Sent · Bounced", warn: true });
   assert.equal(arSentDeliveryLabel(null), null);
   assert.equal(arSentDeliveryLabel("sending"), null);
+});
+
+test("Auto-send checkbox label uses the send allowlist, not a hardcoded address", function () {
+  assert.equal(
+    arAutoSendAllowlistLabel([DEFAULT_AR_SEND_ALLOWLIST]),
+    "Auto-send (only " + DEFAULT_AR_SEND_ALLOWLIST + " is approved to receive email)"
+  );
+  assert.equal(
+    arAutoSendAllowlistLabel([]),
+    "Auto-send (only " + DEFAULT_AR_SEND_ALLOWLIST + " is approved to receive email)"
+  );
+  assert.equal(
+    arAutoSendAllowlistLabel(["qa-one@qa.invalid", "qa-two@qa.invalid"]),
+    "Auto-send (only qa-one@qa.invalid, qa-two@qa.invalid are approved to receive email)"
+  );
+  assert.equal(
+    arAutoSendAllowlistLabel(["a@x.com", "b@x.com", "c@x.com", "d@x.com"]),
+    "Auto-send (4 addresses are approved to receive email)"
+  );
 });

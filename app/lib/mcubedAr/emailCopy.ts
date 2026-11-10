@@ -1,4 +1,4 @@
-import type { SendGate } from "./types";
+import { DEFAULT_AR_SEND_ALLOWLIST, type SendGate } from "./types";
 
 /** Visible chip/label. Full reason lives in the tooltip / modal body. */
 export const AR_HELD_LABEL = "Held";
@@ -42,6 +42,46 @@ export function isArRecipientOffList(email?: { sendGate?: string | null } | null
 
 export function isArHeldSendResult(email?: { status?: string | null } | null): boolean {
   return String((email && email.status) || "").trim().toLowerCase() === "held";
+}
+
+/** Held 200 is not success: keep the Send modal open and show the reason. */
+export function arSendModalAfterSend(
+  email?: { status?: string | null; error?: string | null; sendGate?: string | null } | null,
+  invoiceStatus?: string | null
+): { stayOpen: boolean; heldMessage: string } {
+  if (!isArHeldSendResult(email)) {
+    return { stayOpen: false, heldMessage: "" };
+  }
+  return {
+    stayOpen: true,
+    heldMessage: arHeldTitle({
+      error: email && email.error,
+      invoiceStatus: invoiceStatus,
+      sendGate: email && email.sendGate,
+      emailStatus: email && email.status,
+    }),
+  };
+}
+
+/** Checkbox copy from the #396 allowlist (server-supplied). Never reads client env. */
+export function arAutoSendAllowlistLabel(emails?: string[] | null): string {
+  const list: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const raw = emails && emails.length ? emails : [DEFAULT_AR_SEND_ALLOWLIST];
+  for (let i = 0; i < raw.length; i++) {
+    const email = String(raw[i] || "").trim().toLowerCase();
+    if (!email || seen[email]) continue;
+    seen[email] = true;
+    list.push(email);
+  }
+  if (!list.length) list.push(DEFAULT_AR_SEND_ALLOWLIST);
+  if (list.length === 1) {
+    return "Auto-send (only " + list[0] + " is approved to receive email)";
+  }
+  if (list.length <= 3) {
+    return "Auto-send (only " + list.join(", ") + " are approved to receive email)";
+  }
+  return "Auto-send (" + list.length + " addresses are approved to receive email)";
 }
 
 export function arSentDeliveryLabel(deliveryStatus?: string | null): { text: string; warn: boolean } | null {

@@ -36,17 +36,22 @@ import {
   voidArInvoice,
 } from "../../lib/mcubedAr/client";
 import {
-  arHeldTitle,
   arOffListSendCopy,
-  isArHeldSendResult,
+  arSendModalAfterSend,
   isArRecipientOffList,
 } from "../../lib/mcubedAr/emailCopy";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
 
-/** Hide the Customer column below xl; the name sits under the invoice number instead. */
+/** Hide extra columns below xl; stacked fields live in the Number/Amount cells instead. */
+const AR_INV_NUMBER_COL = "xl:w-[7.75rem]";
 const AR_INV_CUSTOMER_COL = "hidden min-w-0 xl:table-cell";
+const AR_INV_AMOUNT_COL = "w-[5.5rem]";
+const AR_INV_DATE_COL = "hidden w-[7.25rem] xl:table-cell";
+const AR_INV_STATUS_COL = "hidden w-[4.5rem] xl:table-cell";
+const AR_INV_EMAIL_COL = "min-w-0 xl:w-[12rem]";
+const AR_INV_ACTIONS_COL = "w-[6.75rem] xl:w-[16.5rem]";
 
 export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[] }) {
   const [rows, setRows] = useState<InvoiceRow[]>([]);
@@ -243,15 +248,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
     try {
       const result = await sendArInvoice(sendId, { confirm: true });
       await reload();
-      if (isArHeldSendResult(result.email)) {
-        setSendHeldMessage(
-          arHeldTitle({
-            error: result.email && result.email.error,
-            invoiceStatus: sendTarget ? sendTarget.status : null,
-            sendGate: result.email && result.email.sendGate,
-            emailStatus: result.email && result.email.status,
-          })
-        );
+      const after = arSendModalAfterSend(result.email, sendTarget ? sendTarget.status : null);
+      if (after.stayOpen) {
+        setSendHeldMessage(after.heldMessage);
       } else {
         setSendId("");
         setSendHeldMessage("");
@@ -427,13 +426,13 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         <ArTable
           fit
           columns={[
-            { label: "Number", className: "w-[7.75rem]" },
+            { label: "Number", className: AR_INV_NUMBER_COL },
             { label: "Customer", className: AR_INV_CUSTOMER_COL },
-            { label: "Amount", className: "w-[5.5rem]" },
-            { label: "Date", className: "w-[7.25rem]" },
-            { label: "Status", className: "w-[4.5rem]" },
-            { label: "Email", className: "w-[12rem]" },
-            { label: "", className: "w-[16.5rem]" },
+            { label: "Amount", className: AR_INV_AMOUNT_COL },
+            { label: "Date", className: AR_INV_DATE_COL },
+            { label: "Status", className: AR_INV_STATUS_COL },
+            { label: "Email", className: AR_INV_EMAIL_COL },
+            { label: "", className: AR_INV_ACTIONS_COL },
           ]}
         >
           {rows.map(function (row) {
@@ -452,6 +451,12 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                   >
                     {row.customerName}
                   </span>
+                  <span className="mt-0.5 block xl:hidden">
+                    <ArStatusBadge status={row.status} />
+                    {row.paidDate ? (
+                      <span className="mt-0.5 block text-[11px] text-m-text-muted">{formatEtDate(row.paidDate)}</span>
+                    ) : null}
+                  </span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
@@ -459,10 +464,13 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                 <ArCell compact className={AR_INV_CUSTOMER_COL}>
                   <ArTruncate text={row.customerName} className="font-medium text-m-text" />
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_AMOUNT_COL}>
                   <ArMoney cents={row.amountCents} />
+                  <span className="mt-0.5 block whitespace-nowrap text-[11px] text-m-text-muted xl:hidden">
+                    {formatEtDate(row.invoiceDate)}
+                  </span>
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_DATE_COL}>
                   <span className="whitespace-nowrap">{formatEtDate(row.invoiceDate)}</span>
                   {period ? (
                     <span className="mt-0.5 block text-[11px] leading-snug text-m-text-muted" title={period}>
@@ -470,13 +478,13 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                     </span>
                   ) : null}
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_STATUS_COL}>
                   <ArStatusBadge status={row.status} />
                   {row.paidDate ? (
                     <span className="mt-0.5 block text-[11px] text-m-text-muted">{formatEtDate(row.paidDate)}</span>
                   ) : null}
                 </ArCell>
-                <ArCell compact className="min-w-0">
+                <ArCell compact className={AR_INV_EMAIL_COL}>
                   <ArEmailStatusLabel
                     status={row.email ? row.email.status : null}
                     sentAt={row.email ? row.email.sentAt : null}
@@ -487,9 +495,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                     invoiceStatus={row.status}
                   />
                 </ArCell>
-                <ArCell compact nowrap>
+                <ArCell compact className={AR_INV_ACTIONS_COL}>
                   <div className="flex flex-col items-start gap-1">
-                    <div className="flex flex-nowrap items-center gap-1">
+                    <div className="flex flex-col items-start gap-1 xl:flex-row xl:flex-nowrap xl:items-center">
                       {row.status === "open" ? (
                         <button
                           type="button"
@@ -532,7 +540,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       {canSendArInvoice(row) ? (
                         <button
                           type="button"
-                          className={arRowBtnClass}
+                          className={arRowBtnClass + " order-first xl:order-none"}
                           disabled={busy}
                           onClick={function () {
                             setFormError("");
@@ -630,6 +638,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
       {sendTarget && canSendArInvoice(sendTarget) ? (
         <McubedArModal
           title={"Send email · " + sendTarget.displayNumber}
+          hideHeaderClose={!!sendHeldMessage}
           onClose={function () {
             if (pending !== "send") {
               setSendId("");

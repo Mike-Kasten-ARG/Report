@@ -501,6 +501,48 @@ test("send response email shape uses InvoiceEmail camelCase", async function () 
   assert.equal(shape!.resendId, "re_test_1");
   assert.equal(shape!.toEmail, TEST_TO);
   assert.ok(shape!.sentAt);
+  assert.equal(shape!.error, null);
+  assert.equal(shape!.sendGate, "allowed");
+});
+
+test("serializeArEmail includes error, sendGate, and deliveryStatus for the admin UI", function () {
+  const held = serializeArEmail({
+    id: "e-held",
+    invoice_id: "i-held",
+    to_email: "qa-offlist@qa.invalid",
+    idempotency_key: "k-held",
+    status: "held",
+    resend_id: null,
+    error: HELD_CPO_LABEL,
+    attempts: 0,
+    sent_at: null,
+    delivery_status: null,
+    delivery_checked_at: null,
+  });
+  assert.ok(held);
+  assert.equal(held!.status, "held");
+  assert.equal(held!.error, HELD_CPO_LABEL);
+  assert.equal(held!.sendGate, "held");
+  assert.equal(held!.deliveryStatus, null);
+
+  const bounced = serializeArEmail({
+    id: "e-bounce",
+    invoice_id: "i-bounce",
+    to_email: TEST_TO,
+    idempotency_key: "k-bounce",
+    status: "sent",
+    resend_id: "re_bounce",
+    error: null,
+    attempts: 1,
+    sent_at: "2026-11-10T15:00:00.000Z",
+    delivery_status: "bounced",
+    delivery_checked_at: "2026-11-10T15:01:00.000Z",
+  });
+  assert.ok(bounced);
+  assert.equal(bounced!.error, null);
+  assert.equal(bounced!.sendGate, "allowed");
+  assert.equal(bounced!.deliveryStatus, "bounced");
+  assert.equal(serializeArEmail(null), null);
 });
 
 test("delivery refresh updates non-terminal last_event and swallows retrieve errors", async function () {

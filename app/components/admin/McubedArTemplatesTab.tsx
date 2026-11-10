@@ -32,6 +32,7 @@ import {
   type ArRunLive,
   type ArRunPreview,
 } from "../../lib/mcubedAr/client";
+import { arAutoSendAllowlistLabel } from "../../lib/mcubedAr/emailCopy";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { formatCentsInput, formatCentsUsd, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, GenerateWouldCreate, TemplateCycle, TemplateRow } from "../../lib/mcubedAr/types";
@@ -72,6 +73,7 @@ function formFromTemplate(row: TemplateRow): TemplateForm {
 
 export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow[] }) {
   const [rows, setRows] = useState<TemplateRow[]>([]);
+  const [sendAllowlist, setSendAllowlist] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorTitle, setErrorTitle] = useState("");
@@ -88,6 +90,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
   const reload = useCallback(async function () {
     const data = await loadArTemplates();
     setRows(data.rows || []);
+    setSendAllowlist(Array.isArray(data.sendAllowlist) ? data.sendAllowlist : []);
     setError("");
     setErrorTitle("");
   }, []);
@@ -447,7 +450,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
               setField("autoSend", e.target.checked);
             }}
           />
-          Auto-send (only mike@nipseytech.com is approved to receive email)
+          {arAutoSendAllowlistLabel(sendAllowlist)}
         </label>
         <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Add template"}
@@ -666,7 +669,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                   });
                 }}
               />
-              Auto-send
+              {arAutoSendAllowlistLabel(sendAllowlist)}
             </label>
           </div>
         </McubedArFormModal>
