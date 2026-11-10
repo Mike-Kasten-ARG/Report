@@ -16,7 +16,7 @@ import KPICard from "../../components/KPICard";
 import ExportButtons from "../../components/ExportButtons";
 import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
-import { warehouseChartLabel } from "../../lib/opsDisplay";
+import { warehouseHeatChartRows } from "../../lib/opsDisplay";
 import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
@@ -47,10 +47,7 @@ export default function OpsWarehousePage() {
   }
 
   const catalogs = data?.catalogs || {};
-  const heatRows = (data?.heat || []).map((row: any) => ({
-    ...row,
-    warehouseLabel: warehouseChartLabel(row.warehouse, row),
-  }));
+  const heatRows = warehouseHeatChartRows(data?.heat);
   const kpis = data?.kpis || {};
   const showFill = kpis.fillFromStock != null || !filling;
   const showExceptions = kpis.exceptionSkus != null || !filling;
@@ -122,7 +119,7 @@ export default function OpsWarehousePage() {
                 <Bar yAxisId="left" dataKey="boQty" name="Backordered quantity" fill="#c2185b" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="left" dataKey="oh" name="OH" fill="#60a5fa" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="left" dataKey="committed" name="Committed" fill="#a78bfa" radius={[4, 4, 0, 0]} />
-                <Bar yAxisId="right" dataKey="fill" name="Fill %" fill="#22c55e" radius={[4, 4, 0, 0]} />
+                <Bar yAxisId="right" dataKey="fillPct" name="Fill %" fill="#22c55e" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}

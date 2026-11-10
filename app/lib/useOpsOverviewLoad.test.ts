@@ -33,7 +33,7 @@ test("mergeOpsOverview keeps core MTD fill/BO when slices overlay charts", funct
     {
       partial: "slices",
       kpis: { avgOrderAge: 11.4, prevFill: 0.9, prevBo: 0.1, fillRate: 0.5 },
-      rates: [{ yearmonth: "2026-01", fill: 92, bo: 8 }],
+      rates: [{ yearmonth: "2026-01", fillPct: 92, bo: 8 }],
       catalogs: { warehouses: ["1"], writers: ["Ann"], yearMonths: ["2026-01"] },
     }
   );
