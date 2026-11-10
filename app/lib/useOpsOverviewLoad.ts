@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
-import { mergeOpsOverview, OPS_OVERVIEW_ERROR, OPS_SLICES_START_DELAY_MS, progressiveOpsOverviewUrls } from "./opsOverviewMode";
+import {
+  mergeOpsOverview,
+  OPS_OVERVIEW_ERROR,
+  OPS_SLICES_ERROR,
+  OPS_SLICES_START_DELAY_MS,
+  opsOverviewSliceErrorMessage,
+  progressiveOpsOverviewUrls,
+} from "./opsOverviewMode";
 
 export function useOpsOverviewLoad(suffix: string) {
   const [data, setData] = useState<any>(null);
@@ -12,6 +19,7 @@ export function useOpsOverviewLoad(suffix: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [slicesFailed, setSlicesFailed] = useState(false);
   const [seenSuffix, setSeenSuffix] = useState(suffix);
   const [retryNonce, setRetryNonce] = useState(0);
   const skipCacheRef = useRef(false);
@@ -25,6 +33,7 @@ export function useOpsOverviewLoad(suffix: string) {
     setFromCache(false);
     setCachedAt(null);
     setFetchedAt(null);
+    setSlicesFailed(false);
   }
 
   useEffect(
@@ -36,6 +45,7 @@ export function useOpsOverviewLoad(suffix: string) {
       const skipCache = skipCacheRef.current;
       skipCacheRef.current = false;
       setError(null);
+      setSlicesFailed(false);
       if (cached && cached.data && !skipCache) {
         setData(cached.data);
         setFromCache(true);
@@ -54,11 +64,12 @@ export function useOpsOverviewLoad(suffix: string) {
       let coreFailed = false;
       let pendingSlices: any = null;
       let slicesDone = false;
+      let sliceError: string | null = null;
 
       function apply(d: any) {
         if (d && d.error) setError(OPS_OVERVIEW_ERROR);
         else {
-          setError(null);
+          if (!sliceError) setError(null);
           setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
             const next = mergeOpsOverview(prev, d);
@@ -78,11 +89,19 @@ export function useOpsOverviewLoad(suffix: string) {
         setFilling(false);
       }
 
+      function failSlices(msg: string) {
+        sliceError = msg;
+        slicesDone = true;
+        setSlicesFailed(true);
+        setError(msg);
+        setFilling(false);
+      }
+
       function applySlices(d: any) {
         if (!d || ac.signal.aborted || coreFailed) return;
-        if (d.error) {
-          slicesDone = true;
-          setFilling(false);
+        const msg = opsOverviewSliceErrorMessage(d);
+        if (msg) {
+          failSlices(msg);
           return;
         }
         if (!coreApplied) {
@@ -91,6 +110,7 @@ export function useOpsOverviewLoad(suffix: string) {
         }
         apply(d);
         slicesDone = true;
+        setSlicesFailed(false);
         setFilling(false);
       }
 
@@ -123,13 +143,28 @@ export function useOpsOverviewLoad(suffix: string) {
         if (ac.signal.aborted) return;
         fetch(urls.slices, { signal: ac.signal })
           .then(function (r) {
-            return r.json();
+            return r.json().then(
+              function (d) {
+                return { status: r.status, body: d };
+              },
+              function () {
+                return { status: r.status, body: { error: OPS_SLICES_ERROR } };
+              }
+            );
           })
-          .then(applySlices)
+          .then(function (got) {
+            if (ac.signal.aborted || coreFailed) return;
+            const msg = opsOverviewSliceErrorMessage(got.body, null, got.status);
+            if (msg) {
+              failSlices(msg);
+              return;
+            }
+            applySlices(got.body);
+          })
           .catch(function (err) {
-            if (err && err.name === "AbortError") return;
-            slicesDone = true;
-            setFilling(false);
+            const msg = opsOverviewSliceErrorMessage(null, err);
+            if (!msg) return;
+            failSlices(msg);
           });
       }, OPS_SLICES_START_DELAY_MS);
 
@@ -162,6 +197,7 @@ export function useOpsOverviewLoad(suffix: string) {
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    slicesFailed: slicesFailed,
     retry: retry,
   };
 }

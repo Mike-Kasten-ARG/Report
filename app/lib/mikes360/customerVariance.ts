@@ -67,6 +67,8 @@ export type CustomerVarianceCoverage = {
   priceGroup: string;
   skuRows: number;
   skuShown: number;
+  skuDown: number;
+  skuUp: number;
   omittedYtd: number;
   omittedLytd: number;
   skuListYtd: number;
@@ -267,6 +269,39 @@ export function filterVarianceRows(rows: CustomerVarianceRow[], tone: CustomerVa
   return rows;
 }
 
+/**
+ * Cap All / Down / Up independently so a down-first sort cannot hide growth SKUs.
+ * Header / coverage counts stay on the uncapped set; `shown` is the union of the tab caps.
+ */
+export function capVarianceRowsByDirection(rows: CustomerVarianceRow[], limit: number) {
+  const cap = Math.floor(Number(limit));
+  const downs: CustomerVarianceRow[] = [];
+  const ups: CustomerVarianceRow[] = [];
+  const flats: CustomerVarianceRow[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const direction = rows[i].direction;
+    if (direction === "down") downs.push(rows[i]);
+    else if (direction === "up") ups.push(rows[i]);
+    else flats.push(rows[i]);
+  }
+  const skuDown = downs.length;
+  const skuUp = ups.length;
+  if (!rows.length) {
+    return { shown: [] as CustomerVarianceRow[], skuDown: 0, skuUp: 0 };
+  }
+  if (!Number.isFinite(cap) || cap < 0 || rows.length <= cap) {
+    return { shown: rows.slice(), skuDown: skuDown, skuUp: skuUp };
+  }
+  const shownDowns = downs.length > cap ? sortVarianceRows(downs).slice(0, cap) : downs;
+  const shownFlats = flats.slice(0, cap);
+  const shownUps = ups.length > cap ? sortVarianceRows(ups, "delta", "desc").slice(0, cap) : ups;
+  return {
+    shown: shownDowns.concat(shownFlats).concat(shownUps),
+    skuDown: skuDown,
+    skuUp: skuUp,
+  };
+}
+
 export function rollupVarianceProductLines(products: CustomerVarianceRow[]) {
   const byLine: Record<string, { ytd: number; lytd: number }> = {};
   for (let i = 0; i < products.length; i++) {
@@ -332,7 +367,8 @@ export function buildCustomerVariancePayload(opts: {
   const products = sortVarianceRows(shaped);
   const productLines = rollupVarianceProductLines(products);
   const limit = opts.productLimit != null ? opts.productLimit : 400;
-  const shown = products.length > limit ? products.slice(0, limit) : products;
+  const capped = capVarianceRowsByDirection(products, limit);
+  const shown = capped.shown;
   let shownYtd = 0;
   let shownLytd = 0;
   for (let i = 0; i < shown.length; i++) {
@@ -364,6 +400,8 @@ export function buildCustomerVariancePayload(opts: {
     priceGroup: asText(opts.priceGroup),
     skuRows: products.length,
     skuShown: shown.length,
+    skuDown: capped.skuDown,
+    skuUp: capped.skuUp,
     omittedYtd: ytd - shownYtd,
     omittedLytd: lytd - shownLytd,
     skuListYtd: ytd,
@@ -432,6 +470,27 @@ export type CustomerVarianceSoftness = {
   topDownLine: CustomerVarianceSoftnessLine | null;
 };
 
+export function softnessFromVariancePayload(payload: CustomerVariancePayload): CustomerVarianceSoftness {
+  const downLines = filterVarianceRows(payload.productLines, "down");
+  const top = downLines[0] || null;
+  return {
+    customer: payload.customer,
+    customerName: payload.customerName,
+    direction: payload.customerTotal.direction,
+    ytd: payload.customerTotal.ytd,
+    lytd: payload.customerTotal.lytd,
+    delta: payload.customerTotal.delta,
+    pct: payload.customerTotal.pct,
+    currentKind: payload.period.currentKind,
+    vsLabel: payload.period.vsLabel,
+    productsDown: payload.coverage.skuDown,
+    linesDown: downLines.length,
+    topDownLine: top
+      ? { label: top.productLine || top.label, delta: top.delta, pct: top.pct }
+      : null,
+  };
+}
+
 export function buildVarianceSoftness(opts: {
   customer: string;
   customerName?: string;
@@ -458,39 +517,5 @@ export function buildVarianceSoftness(opts: {
       };
     }),
   });
-  const downLines = filterVarianceRows(payload.productLines, "down");
-  const top = downLines[0] || null;
-  return {
-    customer: payload.customer,
-    customerName: payload.customerName,
-    direction: payload.customerTotal.direction,
-    ytd: payload.customerTotal.ytd,
-    lytd: payload.customerTotal.lytd,
-    delta: payload.customerTotal.delta,
-    pct: payload.customerTotal.pct,
-    currentKind: payload.period.currentKind,
-    vsLabel: payload.period.vsLabel,
-    productsDown: filterVarianceRows(payload.products, "down").length,
-    linesDown: downLines.length,
-    topDownLine: top
-      ? { label: top.productLine || top.label, delta: top.delta, pct: top.pct }
-      : null,
-  };
-}
-
-export function softnessFromVariancePayload(payload: CustomerVariancePayload): CustomerVarianceSoftness {
-  return buildVarianceSoftness({
-    customer: payload.customer,
-    customerName: payload.customerName,
-    period: payload.period,
-    products: payload.products.map(function (row) {
-      return {
-        product: row.sku || row.key,
-        description: row.description,
-        productLine: row.productLine,
-        ytd: row.ytd,
-        lytd: row.lytd,
-      };
-    }),
-  });
+  return softnessFromVariancePayload(payload);
 }

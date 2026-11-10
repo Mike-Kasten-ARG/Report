@@ -29,6 +29,18 @@ test("schema.sql is additive ask_mike_send_log only", function () {
   assert.match(schema, /ALTER TABLE public\.ask_mike_send_log ADD CONSTRAINT ask_mike_send_log_status_ck/);
 });
 
+test("schema.sql revokes PUBLIC/anon/authenticated and grants authenticator", function () {
+  assert.match(schema, /REVOKE ALL ON public\.ask_mike_send_log FROM PUBLIC/);
+  assert.match(schema, /REVOKE ALL ON public\.ask_mike_send_log FROM anonymous/);
+  assert.match(schema, /REVOKE ALL ON public\.ask_mike_send_log FROM authenticated/);
+  assert.match(schema, /pg_roles WHERE rolname = 'anonymous'/);
+  assert.match(schema, /pg_roles WHERE rolname = 'authenticated'/);
+  assert.match(schema, /pg_roles WHERE rolname = 'authenticator'/);
+  assert.match(schema, /GRANT SELECT, INSERT, UPDATE ON public\.ask_mike_send_log TO authenticator/);
+  assert.doesNotMatch(schema, /GRANT SELECT, INSERT, UPDATE, DELETE ON public\.ask_mike_send_log/);
+  assert.doesNotMatch(schema, /GRANT[\s\S]*DELETE ON public\.ask_mike_send_log/);
+});
+
 test("store probes only and never CREATE TABLE", function () {
   assert.match(store, /probeAskSendLogSchema/);
   assert.match(store, /pg_advisory_xact_lock/);

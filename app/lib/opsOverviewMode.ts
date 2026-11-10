@@ -1,7 +1,9 @@
 export type OpsOverviewLoadMode = "core" | "slices" | "full";
+export type OpsOverviewChartState = "loading" | "ready" | "empty" | "error";
 
 export const OPS_SLICES_START_DELAY_MS = 250;
 export const OPS_FILTERS_DEFER_MS = 800;
+export const OPS_SLICES_ERROR = "Couldn't load this chart. Retry";
 
 /** Client-facing 500 copy for Fill & Rates core / slices / full. Log the real error server-side. */
 export const OPS_OVERVIEW_ERROR = "Couldn't load this chart. Retry";
@@ -12,6 +14,7 @@ export function opsOverviewErrorJson() {
 
 /** First-paint KPI keys that slices must not overwrite. */
 export const OPS_CORE_KPI_KEYS = ["fillRate", "backorderRate", "ordered", "shipped", "boQty"];
+const OPS_CORE_SERIES_KEYS = ["rates", "invoices", "orderAge"] as const;
 
 export function opsOverviewLoadMode(searchParams: URLSearchParams): OpsOverviewLoadMode {
   if (searchParams.get("core") === "1") return "core";
@@ -48,6 +51,43 @@ function emptyCatalogs() {
   return { warehouses: [] as string[], writers: [] as string[], yearMonths: [] as string[] };
 }
 
+/** Slice JSON error, HTTP failure, or fetch throw — never AbortError. */
+export function opsOverviewSliceErrorMessage(
+  d: any,
+  err?: { name?: string; message?: string } | null,
+  status?: number
+) {
+  if (err && err.name === "AbortError") return null;
+  if (d && d.error) return OPS_SLICES_ERROR;
+  if (typeof status === "number" && status >= 400) return OPS_SLICES_ERROR;
+  if (err) return OPS_SLICES_ERROR;
+  return null;
+}
+
+/** 500 JSON for /api/ops/overview?slices=1 — never the raw exception text. */
+export function opsOverviewSlicesErrorJson() {
+  return { error: OPS_SLICES_ERROR };
+}
+
+/** Empty rows after a failed/timed-out slice are an error, not "No …". */
+export function opsOverviewChartState(opts: {
+  filling?: boolean;
+  failed?: boolean;
+  rows?: unknown[] | null;
+}): OpsOverviewChartState {
+  const rows = opts.rows || [];
+  if (rows.length) return "ready";
+  if (opts.filling) return "loading";
+  if (opts.failed) return "error";
+  return "empty";
+}
+
+function keepCoreSeries(coreArr: any, sliceArr: any) {
+  if (Array.isArray(sliceArr) && sliceArr.length) return sliceArr;
+  if (Array.isArray(coreArr) && coreArr.length) return coreArr;
+  return Array.isArray(sliceArr) ? sliceArr : coreArr || [];
+}
+
 export function emptyOpsOverviewChrome(extra?: Record<string, unknown>) {
   return Object.assign(
     {
@@ -63,8 +103,9 @@ export function emptyOpsOverviewChrome(extra?: Record<string, unknown>) {
 }
 
 /**
- * Overlay slices (charts, catalogs, LMTD trend, avg order age) onto core MTD
- * fill/BO. Core qty KPIs win so a 3-year chart scan cannot replace MTD.
+ * Overlay slices (catalogs, LMTD trend, avg order age, extra chart months)
+ * onto core MTD fill/BO and KPI-window series. Core qty KPIs win. Empty
+ * slice series do not wipe core charts.
  */
 export function mergeOpsOverview(prev: any, next: any) {
   if (!next) return prev;
@@ -90,6 +131,10 @@ export function mergeOpsOverview(prev: any, next: any) {
     merged.kpis.fillTrendUp = fillTrend.up;
     merged.kpis.boTrend = boTrend.text;
     merged.kpis.boTrendUp = boTrend.up === false;
+    for (let i = 0; i < OPS_CORE_SERIES_KEYS.length; i++) {
+      const key = OPS_CORE_SERIES_KEYS[i];
+      merged[key] = keepCoreSeries(core[key], slices[key]);
+    }
     return merged;
   }
   return next;
