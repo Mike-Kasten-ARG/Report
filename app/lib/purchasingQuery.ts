@@ -31,6 +31,93 @@ export function lateOpenPredicateSql(dueExpr, poDateExpr, agedDays) {
   if (aged === "FALSE") return past;
   return "(" + past + " OR " + aged + ")";
 }
+
+/**
+ * Shared SELECT list for Overview KPIs, Late Inbound totals, and Morning Brief.
+ * Same past-promise / aged-no-date predicates; optional open-$ sums when a money expr exists.
+ * Callers attach FROM nte_po_h and the tenant filter in purchasingLib.
+ */
+export function lateOpenSplitSelectSql(dueExpr, poDateExpr, agedDays, openValueExpr) {
+  const past = pastDuePredicateSql(dueExpr);
+  const aged = agedMissingDuePredicateSql(dueExpr, poDateExpr, agedDays);
+  const pastValue = openValueExpr
+    ? "COALESCE(SUM(" + openValueExpr + ") FILTER (WHERE " + past + "), 0)"
+    : "NULL::numeric";
+  const agedValue = openValueExpr
+    ? "COALESCE(SUM(" + openValueExpr + ") FILTER (WHERE " + aged + "), 0)"
+    : "NULL::numeric";
+  return (
+    "COUNT(*)::int as overdue_count, " +
+    "COUNT(*) FILTER (WHERE " +
+    past +
+    ")::int as past_promise, " +
+    "COUNT(*) FILTER (WHERE " +
+    aged +
+    ")::int as aged_no_due, " +
+    pastValue +
+    " as past_promise_value, " +
+    agedValue +
+    " as aged_no_due_value"
+  );
+}
+
+function parsedIsoDay(value) {
+  const t = isoDay(value);
+  return /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t) ? t : "";
+}
+
+function addIsoDays(iso, days) {
+  const parts = parsedIsoDay(iso).split("-");
+  if (parts.length !== 3) return "";
+  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  d.setUTCDate(d.getUTCDate() + Number(days));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * JS mirror of pastDuePredicateSql / agedMissingDuePredicateSql / stillDue (open $ > 0).
+ * Used so Overview, Late Inbound, and tests classify the same fixture rows.
+ */
+export function classifyLateOpenRow(row, asOf, agedDays) {
+  const open = Number(row && row.openValue);
+  if (!(open > 0)) return null;
+  const today = parsedIsoDay(asOf);
+  if (!today) return null;
+  const due = parsedIsoDay(row.dueDate || row.reqDate || row.estDel);
+  const poDate = parsedIsoDay(row.poDate);
+  const aged = Number(agedDays) || AGED_OPEN_DAYS;
+  if (due) return due < today ? "past_promise" : null;
+  if (!poDate) return null;
+  const cutoff = addIsoDays(today, -aged);
+  return cutoff && poDate < cutoff ? "aged_no_due" : null;
+}
+
+export function summarizeLateOpenSplit(rows, asOf, agedDays) {
+  let pastPromisePos = 0;
+  let agedNoDuePos = 0;
+  let pastPromiseValue = 0;
+  let agedNoDueValue = 0;
+  const list = rows || [];
+  for (let i = 0; i < list.length; i++) {
+    const kind = classifyLateOpenRow(list[i], asOf, agedDays);
+    const open = Number(list[i].openValue) || 0;
+    if (kind === "past_promise") {
+      pastPromisePos += 1;
+      pastPromiseValue += open;
+    } else if (kind === "aged_no_due") {
+      agedNoDuePos += 1;
+      agedNoDueValue += open;
+    }
+  }
+  return {
+    overdueOpenPos: pastPromisePos + agedNoDuePos,
+    pastPromisePos: pastPromisePos,
+    agedNoDuePos: agedNoDuePos,
+    pastPromiseValue: pastPromiseValue,
+    agedNoDueValue: agedNoDueValue,
+  };
+}
+
 export const RECENT_RECEIPT_DAYS = 14;
 export const TOP_VENDORS = 5;
 export const MONTHLY_MONTHS = 12;

@@ -17,7 +17,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Overview — Open POs, Open PO $, YTD/MTD ordered and received, % lines complete, Overdue open POs. Ordered vs received (last 12 months), top vendors by open $, Needs attention.",
+            "Overview — Open POs, Open PO $, YTD/MTD ordered and received, % lines complete, Past promise, No promise date (aged 14+). Ordered vs received (last 12 months), top vendors by open $, Needs attention.",
             "Open POs — searchable/sortable PO list. Click a row for lines and receipts.",
             "Receipts — MTD/YTD receipt counts and dollars, distinct POs, Avg PO → first receipt. Search PO / product / receiving #.",
             "Vendors — vendor rollup; click through to Open POs for that vendor.",
@@ -34,7 +34,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Morning Brief Needs attention pointed at Late inbound POs.",
-            "You need open PO dollars, overdue POs, or receipt pace.",
+            "You need open PO dollars, late inbound POs, or receipt pace.",
             "Ask Mike for the purchasing overview; open Late inbound or Open POs to work the list.",
             "Vendor 360 already assembled POs, receipts, and AP — use this dash for the full table and export.",
           ],
