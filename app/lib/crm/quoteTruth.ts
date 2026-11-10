@@ -28,7 +28,6 @@ import {
   CRM_WAREHOUSE_QUOTES_H,
   CRM_WAREHOUSE_SO_D,
   CRM_WAREHOUSE_SO_H,
-  deriveQuoteStatus,
   emptyQuoteDollars,
   mapQuoteDollars,
   mapQuoteLine,
@@ -295,11 +294,22 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
   );
 }
 
-function statusSql(): string {
+/** Product "today" for CRM quote expiry. Implemented in CRM, not imported from BI. */
+export const CRM_QUOTE_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+
+export function statusSql(): string {
+  const exp = informDateSql("h.exp_date");
   return (
     "CASE" +
     " WHEN conv.quote_num IS NOT NULL THEN 'converted'" +
     " WHEN position('E' in COALESCE(h.all_status, '')) > 0 THEN 'expired'" +
+    " WHEN " +
+    exp +
+    " IS NOT NULL AND " +
+    exp +
+    " < " +
+    CRM_QUOTE_TODAY_SQL +
+    " THEN 'expired'" +
     " ELSE 'open'" +
     " END"
   );
