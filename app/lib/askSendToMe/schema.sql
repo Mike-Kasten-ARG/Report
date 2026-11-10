@@ -32,5 +32,30 @@ ALTER TABLE public.ask_mike_send_log ADD CONSTRAINT ask_mike_send_log_status_ck
   CHECK (status IN ('sent', 'failed', 'rate_limited', 'reserved'));
 COMMIT;
 
--- Replace authenticator with the role in DATABASE_URL if different.
-GRANT SELECT, INSERT, UPDATE ON public.ask_mike_send_log TO authenticator;
+-- Lock down default grants. Idempotent. Skip missing roles on fresh DBs.
+REVOKE ALL ON public.ask_mike_send_log FROM PUBLIC;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anonymous') THEN
+    REVOKE ALL ON public.ask_mike_send_log FROM anonymous;
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON public.ask_mike_send_log FROM authenticated;
+  END IF;
+END
+$$;
+
+-- App uses SELECT/INSERT/UPDATE only (no DELETE). Skip if authenticator is missing.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticator') THEN
+    GRANT SELECT, INSERT, UPDATE ON public.ask_mike_send_log TO authenticator;
+  END IF;
+END
+$$;

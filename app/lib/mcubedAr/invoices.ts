@@ -3,6 +3,7 @@ import { requireIsoOrToday } from "./ledger";
 import { ArHttpError, isUniqueViolation } from "./errors";
 import { asInt, asIsoDay, asIsoStamp, asNullableText, asText, getArSql } from "./sql";
 import { requirePositiveCents, requireExistingTenantId, requireUuid } from "./validate";
+import { sendGateForEmail } from "./templates";
 import type {
   ArActor,
   EmailDeliveryStatus,
@@ -29,12 +30,15 @@ function mapEmail(row: Record<string, unknown>): InvoiceEmail | null {
   if (!status && !toEmail && row.email_status == null && row.to_email == null) return null;
   if (!status && !toEmail) return null;
   const delivery = asNullableText(row.delivery_status);
+  const error = asNullableText(row.email_error != null ? row.email_error : row.error);
   return {
     status: (status || "pending") as EmailSendStatus,
     deliveryStatus: delivery as EmailDeliveryStatus | null,
     resendId: asNullableText(row.resend_id),
     toEmail: toEmail,
     sentAt: row.sent_at == null ? null : asIsoStamp(row.sent_at),
+    error: error,
+    sendGate: sendGateForEmail(toEmail),
   };
 }
 
@@ -81,7 +85,8 @@ export async function listInvoices(filters?: {
       i.id, i.source, i.tenant_id, i.customer_name, i.customer_key, i.mcbi_number,
       i.external_inv_no, i.amount_cents, i.invoice_date, i.period_start, i.period_end,
       i.template_id, i.status, i.paid_date, i.paid_ledger_id, i.created_by, i.created_at,
-      e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at
+      e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at,
+      e.error AS email_error
     FROM public.mcubed_ar_invoices i
     LEFT JOIN public.mcubed_ar_email_log e ON e.invoice_id = i.id
     ORDER BY i.invoice_date DESC, i.created_at DESC
@@ -108,7 +113,8 @@ export async function getInvoice(id: string): Promise<InvoiceRow | null> {
       i.id, i.source, i.tenant_id, i.customer_name, i.customer_key, i.mcbi_number,
       i.external_inv_no, i.amount_cents, i.invoice_date, i.period_start, i.period_end,
       i.template_id, i.status, i.paid_date, i.paid_ledger_id, i.created_by, i.created_at,
-      e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at
+      e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at,
+      e.error AS email_error
     FROM public.mcubed_ar_invoices i
     LEFT JOIN public.mcubed_ar_email_log e ON e.invoice_id = i.id
     WHERE i.id = ${invoiceId}::uuid

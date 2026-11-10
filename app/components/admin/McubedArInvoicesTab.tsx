@@ -5,8 +5,6 @@ import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
 import {
-  AR_HELD_LABEL,
-  AR_HELD_TITLE,
   ArCell,
   ArEmailStatusLabel,
   ArField,
@@ -37,9 +35,23 @@ import {
   undoArInvoicePaid,
   voidArInvoice,
 } from "../../lib/mcubedAr/client";
+import {
+  arOffListSendCopy,
+  arSendModalAfterSend,
+  isArRecipientOffList,
+} from "../../lib/mcubedAr/emailCopy";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
+
+/** Hide extra columns below xl; stacked fields live in the Number/Amount cells instead. */
+const AR_INV_NUMBER_COL = "xl:w-[7.75rem]";
+const AR_INV_CUSTOMER_COL = "hidden min-w-0 xl:table-cell";
+const AR_INV_AMOUNT_COL = "w-[5.5rem]";
+const AR_INV_DATE_COL = "hidden w-[7.25rem] xl:table-cell";
+const AR_INV_STATUS_COL = "hidden w-[4.5rem] xl:table-cell";
+const AR_INV_EMAIL_COL = "min-w-0 xl:w-[12rem]";
+const AR_INV_ACTIONS_COL = "w-[6.75rem] xl:w-[16.5rem]";
 
 export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[] }) {
   const [rows, setRows] = useState<InvoiceRow[]>([]);
@@ -64,6 +76,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
   const [voidId, setVoidId] = useState("");
   const [voidReason, setVoidReason] = useState("");
   const [sendId, setSendId] = useState("");
+  const [sendHeldMessage, setSendHeldMessage] = useState("");
 
   const reload = useCallback(
     async function () {
@@ -231,10 +244,17 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
     if (!sendId || pending) return;
     setPending("send");
     setFormError("");
+    setSendHeldMessage("");
     try {
-      await sendArInvoice(sendId, { confirm: true });
-      setSendId("");
+      const result = await sendArInvoice(sendId, { confirm: true });
       await reload();
+      const after = arSendModalAfterSend(result.email, sendTarget ? sendTarget.status : null);
+      if (after.stayOpen) {
+        setSendHeldMessage(after.heldMessage);
+      } else {
+        setSendId("");
+        setSendHeldMessage("");
+      }
     } catch (err) {
       if (isArResendConfirmError(err)) {
         setFormError(
@@ -263,8 +283,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         <h2 className="mb-2 text-sm font-semibold text-m-text">Record a manual invoice</h2>
         <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-m-text">
           This records the invoice only. Manual invoices never email. Use{" "}
-          <span className="font-semibold">Send email</span> on a template invoice when a recipient is on file
-          (allowlist-gated).
+          <span className="font-semibold">Send email</span> on a template invoice when a recipient is on file.
         </div>
         {formError && !paidId && !voidId && !sendId ? (
           <div className="mb-3">
@@ -407,13 +426,13 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         <ArTable
           fit
           columns={[
-            { label: "Number", className: "w-[7.75rem]" },
-            { label: "Customer" },
-            { label: "Amount", className: "w-[5.5rem]" },
-            { label: "Date", className: "w-[7.25rem]" },
-            { label: "Status", className: "w-[4.5rem]" },
-            { label: "Email", className: "w-[5.5rem]" },
-            { label: "", className: "w-[18rem]" },
+            { label: "Number", className: AR_INV_NUMBER_COL },
+            { label: "Customer", className: AR_INV_CUSTOMER_COL },
+            { label: "Amount", className: AR_INV_AMOUNT_COL },
+            { label: "Date", className: AR_INV_DATE_COL },
+            { label: "Status", className: AR_INV_STATUS_COL },
+            { label: "Email", className: AR_INV_EMAIL_COL },
+            { label: "", className: AR_INV_ACTIONS_COL },
           ]}
         >
           {rows.map(function (row) {
@@ -426,17 +445,32 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               <ArRow key={row.id}>
                 <ArCell compact>
                   <span className="whitespace-nowrap font-medium text-m-text">{row.displayNumber || "—"}</span>
+                  <span
+                    className="mt-0.5 block min-w-0 break-words text-xs font-medium leading-snug text-m-text xl:hidden"
+                    title={row.customerName}
+                  >
+                    {row.customerName}
+                  </span>
+                  <span className="mt-0.5 block xl:hidden">
+                    <ArStatusBadge status={row.status} />
+                    {row.paidDate ? (
+                      <span className="mt-0.5 block text-[11px] text-m-text-muted">{formatEtDate(row.paidDate)}</span>
+                    ) : null}
+                  </span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
                 </ArCell>
-                <ArCell compact className="min-w-0">
+                <ArCell compact className={AR_INV_CUSTOMER_COL}>
                   <ArTruncate text={row.customerName} className="font-medium text-m-text" />
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_AMOUNT_COL}>
                   <ArMoney cents={row.amountCents} />
+                  <span className="mt-0.5 block whitespace-nowrap text-[11px] text-m-text-muted xl:hidden">
+                    {formatEtDate(row.invoiceDate)}
+                  </span>
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_DATE_COL}>
                   <span className="whitespace-nowrap">{formatEtDate(row.invoiceDate)}</span>
                   {period ? (
                     <span className="mt-0.5 block text-[11px] leading-snug text-m-text-muted" title={period}>
@@ -444,22 +478,26 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                     </span>
                   ) : null}
                 </ArCell>
-                <ArCell compact>
+                <ArCell compact className={AR_INV_STATUS_COL}>
                   <ArStatusBadge status={row.status} />
                   {row.paidDate ? (
                     <span className="mt-0.5 block text-[11px] text-m-text-muted">{formatEtDate(row.paidDate)}</span>
                   ) : null}
                 </ArCell>
-                <ArCell compact className="min-w-0">
+                <ArCell compact className={AR_INV_EMAIL_COL}>
                   <ArEmailStatusLabel
                     status={row.email ? row.email.status : null}
                     sentAt={row.email ? row.email.sentAt : null}
                     toEmail={row.email ? row.email.toEmail : null}
+                    deliveryStatus={row.email ? row.email.deliveryStatus : null}
+                    error={row.email ? row.email.error : null}
+                    sendGate={row.email ? row.email.sendGate : null}
+                    invoiceStatus={row.status}
                   />
                 </ArCell>
-                <ArCell compact nowrap>
+                <ArCell compact className={AR_INV_ACTIONS_COL}>
                   <div className="flex flex-col items-start gap-1">
-                    <div className="flex flex-nowrap items-center gap-1">
+                    <div className="flex flex-col items-start gap-1 xl:flex-row xl:flex-nowrap xl:items-center">
                       {row.status === "open" ? (
                         <button
                           type="button"
@@ -502,10 +540,11 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       {canSendArInvoice(row) ? (
                         <button
                           type="button"
-                          className={arRowBtnClass}
+                          className={arRowBtnClass + " order-first xl:order-none"}
                           disabled={busy}
                           onClick={function () {
                             setFormError("");
+                            setSendHeldMessage("");
                             setSendId(row.id);
                           }}
                         >
@@ -599,29 +638,46 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
       {sendTarget && canSendArInvoice(sendTarget) ? (
         <McubedArModal
           title={"Send email · " + sendTarget.displayNumber}
+          hideHeaderClose={!!sendHeldMessage}
           onClose={function () {
             if (pending !== "send") {
               setSendId("");
               setFormError("");
+              setSendHeldMessage("");
             }
           }}
           footer={
-            <>
+            sendHeldMessage ? (
               <button
                 type="button"
-                className={arBtnClass}
-                disabled={pending === "send"}
+                className={arBtnPrimaryClass}
                 onClick={function () {
                   setSendId("");
                   setFormError("");
+                  setSendHeldMessage("");
                 }}
               >
-                Cancel
+                Close
               </button>
-              <button type="button" className={arBtnPrimaryClass} disabled={pending === "send"} onClick={onSend}>
-                {pending === "send" ? "Sending…" : "Send email"}
-              </button>
-            </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className={arBtnClass}
+                  disabled={pending === "send"}
+                  onClick={function () {
+                    setSendId("");
+                    setFormError("");
+                    setSendHeldMessage("");
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="button" className={arBtnPrimaryClass} disabled={pending === "send"} onClick={onSend}>
+                  {pending === "send" ? "Sending…" : "Send email"}
+                </button>
+              </>
+            )
           }
         >
           {formError ? (
@@ -629,21 +685,21 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               <ArInlineError message={formError} />
             </div>
           ) : null}
-          <p className="text-sm text-m-text">
-            Email this invoice to {sendTarget.email && sendTarget.email.toEmail ? sendTarget.email.toEmail : "the recipient"}?
-          </p>
-          {sendTarget.email && sendTarget.email.status === "failed" ? (
-            <p className="mt-3 text-sm text-m-text-muted">
-              The last send failed. Sending again will retry it.
+          {sendHeldMessage ? (
+            <p className="text-sm text-m-text">{sendHeldMessage}</p>
+          ) : isArRecipientOffList(sendTarget.email) ? (
+            <p className="text-sm text-m-text">
+              {arOffListSendCopy(sendTarget.email && sendTarget.email.toEmail)}
             </p>
           ) : (
-            <p className="mt-3 text-sm text-m-text-muted">
-              Recipients off the send allowlist stay{" "}
-              <span className="text-forecast" title={AR_HELD_TITLE}>
-                {AR_HELD_LABEL}
-              </span>
-              . The invoice is already recorded.
-            </p>
+            <>
+              <p className="text-sm text-m-text">
+                Email this invoice to {sendTarget.email && sendTarget.email.toEmail ? sendTarget.email.toEmail : "the recipient"}?
+              </p>
+              {sendTarget.email && sendTarget.email.status === "failed" ? (
+                <p className="mt-3 text-sm text-m-text-muted">The last send failed. Sending again will retry it.</p>
+              ) : null}
+            </>
           )}
         </McubedArModal>
       ) : null}
