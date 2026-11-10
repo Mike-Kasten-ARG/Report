@@ -48,7 +48,7 @@ export default function AskMikeAdminEntry({
         aria-label={ASK_MIKE_ADMIN_KICKER}
         title={ASK_MIKE_ADMIN_KICKER}
         className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-          active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+          active ? "bg-m-card text-m-text" : "text-m-text hover:bg-m-card/50 hover:text-m-text"
         }${extra}`}
       >
         <span className="icon-well icon-well-nav" aria-hidden="true">
@@ -66,7 +66,7 @@ export default function AskMikeAdminEntry({
       aria-current={active ? "page" : undefined}
       aria-label={ASK_MIKE_ADMIN_KICKER}
       className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-        active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+        active ? "bg-m-card text-m-text" : "text-m-text hover:bg-m-card/50 hover:text-m-text"
       }${extra}`}
     >
       {ASK_MIKE_ADMIN_CHROME_LABEL}

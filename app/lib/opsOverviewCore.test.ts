@@ -39,12 +39,25 @@ test("Fill & Rates core route stays a thin lambda on the slim loader", function 
   assert.equal(src.indexOf("maxDuration = 15") >= 0, true);
 });
 
+test("Fill & Rates core charts group the same KPI-window invoice book by month", function () {
+  const src = readRepo("app/lib/opsOverviewCore.ts");
+  assert.equal(src.indexOf("GROUP BY 1") >= 0, true);
+  assert.equal(src.indexOf("TO_CHAR(h.inv_date::date, 'YYYY-MM')") >= 0, true);
+  assert.equal(src.indexOf("rates: rates") >= 0, true);
+  assert.equal(src.indexOf("invoices: invoiceSeries") >= 0, true);
+  assert.equal(src.indexOf('dwh."LINE.ITEM.WHSE"') >= 0, true);
+  assert.equal(src.indexOf("COUNT(DISTINCT"), -1);
+});
+
 test("Fill & Rates slices drive from headers and do not REGEXP qty columns", function () {
   const src = readRepo("app/lib/opsOverviewSlices.ts");
   assert.equal(src.indexOf('NULLIF(REGEXP_REPLACE(TRIM(d."QTY.SHP")'), -1);
   assert.equal(src.indexOf('NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP")') >= 0, true);
   assert.equal(src.indexOf("FROM public.nte_invoice_h h") >= 0, true);
   assert.equal(src.indexOf("h.inv_date::date >=") >= 0, true);
+  assert.equal(src.indexOf("opsInvoiceScanStart") >= 0, true);
+  assert.equal(src.indexOf('dwh."LINE.ITEM.WHSE"') >= 0, true);
+  assert.equal(src.indexOf("soStartDate"), -1);
   assert.equal(/SELECT\s+\*\s+FROM/i.test(src), false);
 });
 

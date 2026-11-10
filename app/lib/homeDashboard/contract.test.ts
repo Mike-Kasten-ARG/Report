@@ -86,15 +86,15 @@ test("post-login landing is continue + tenant pick only; Home nav still opens ov
   const middleware = read("middleware.ts");
   assert.match(continuePage, /loginContinueGate/);
   assert.match(continuePage, /resolvePostLoginPath/);
-  assert.match(selectTenant, /router\.replace\(href\)/);
+  assert.match(selectTenant, /router\.replace\(withCurrentYearFilter\(href\)\)/);
   assert.match(selectTenant, /!pending/);
   assert.match(selectTenant, /!data\.user\.isMaster/);
-  assert.match(selectTenant, /router\.replace\("\/"\)/);
+  assert.match(selectTenant, /router\.replace\(withCurrentYearFilter\("\/"\)\)/);
   assert.match(middleware, /\/login\/select-tenant"\) \|\| path\.startsWith\("\/login\/continue"\)/);
   assert.doesNotMatch(middleware, /\/login\/continue[\s\S]{0,80}redirectTo\(req, "\/"\)/);
   assert.doesNotMatch(homePage, /resolvePostLogin/);
   assert.doesNotMatch(homePage, /home-screen/);
-  assert.match(sidebar, /href="\/"/);
+  assert.match(sidebar, /href=\{buildHref\("\/"\)\}/);
   assert.match(sidebar, /<span className="flex-1 text-left">Home<\/span>/);
   assert.match(sidebar, /Icon name="home"/);
   assert.match(middleware, /\/login\/continue/);

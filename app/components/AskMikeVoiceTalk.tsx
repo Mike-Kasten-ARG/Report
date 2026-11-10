@@ -21,7 +21,7 @@ export function useAskMikeVoiceTalk({
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
-  onSendToMe?: () => void;
+  onSendToMe?: (hit: { remainder: string; next: string }) => void;
 }) {
   const [state, setState] = useState<VoiceTalkState>("idle");
   const [interim, setInterim] = useState("");
@@ -49,7 +49,11 @@ export function useAskMikeVoiceTalk({
     rec.onresult = function (event) {
       const out = transcriptFromResults(event.results, event.resultIndex);
       if (out.finalText) {
-        onChangeRef.current(applyVoiceFinalTranscript(valueRef.current, out.finalText, onSendToMeRef.current));
+        const hit = applyVoiceFinalTranscript(valueRef.current, out.finalText);
+        onChangeRef.current(hit.next);
+        if (hit.isCommand && onSendToMeRef.current) {
+          onSendToMeRef.current({ remainder: hit.remainder, next: hit.next });
+        }
       }
       setInterim(out.interimText);
     };
@@ -233,7 +237,7 @@ export default function AskMikeVoiceTalk({
   value: string;
   onChange: (next: string) => void;
   enabled: boolean;
-  onSendToMe?: () => void;
+  onSendToMe?: (hit: { remainder: string; next: string }) => void;
 }) {
   const voice = useAskMikeVoiceTalk({
     value: value,
