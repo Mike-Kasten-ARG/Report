@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 import {
   mergeOpsOverview,
+  OPS_OVERVIEW_ERROR,
   OPS_SLICES_ERROR,
   OPS_SLICES_START_DELAY_MS,
   opsOverviewSliceErrorMessage,
@@ -66,7 +67,7 @@ export function useOpsOverviewLoad(suffix: string) {
       let sliceError: string | null = null;
 
       function apply(d: any) {
-        if (d && d.error) setError(d.error);
+        if (d && d.error) setError(OPS_OVERVIEW_ERROR);
         else {
           if (!sliceError) setError(null);
           setFetchedAt(new Date().toISOString());
@@ -83,7 +84,7 @@ export function useOpsOverviewLoad(suffix: string) {
 
       function fail(err: any) {
         if (err && err.name === "AbortError") return;
-        setError(err && err.message ? err.message : "Failed to fetch data");
+        setError(OPS_OVERVIEW_ERROR);
         setLoading(false);
         setFilling(false);
       }
@@ -122,7 +123,7 @@ export function useOpsOverviewLoad(suffix: string) {
           if (ac.signal.aborted) return;
           if (d && d.error) {
             coreFailed = true;
-            setError(d.error);
+            setError(OPS_OVERVIEW_ERROR);
             setLoading(false);
             setFilling(false);
             return;
@@ -175,6 +176,19 @@ export function useOpsOverviewLoad(suffix: string) {
     [suffix, retryNonce]
   );
 
+  function retry() {
+    skipCacheRef.current = true;
+    setError(null);
+    setData(null);
+    setLoading(true);
+    setFilling(true);
+    setFromCache(false);
+    setCachedAt(null);
+    setRetryNonce(function (n) {
+      return n + 1;
+    });
+  }
+
   return {
     data: data,
     loading: loading,
@@ -184,11 +198,6 @@ export function useOpsOverviewLoad(suffix: string) {
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
     slicesFailed: slicesFailed,
-    retry: function () {
-      skipCacheRef.current = true;
-      setRetryNonce(function (n) {
-        return n + 1;
-      });
-    },
+    retry: retry,
   };
 }

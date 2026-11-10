@@ -20,6 +20,11 @@ import { opsOverviewChartState } from "../lib/opsOverviewMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
+function fillRatesLegendLabel(value: any, entry: any) {
+  const key = entry && (entry.dataKey != null ? entry.dataKey : entry.payload && entry.payload.dataKey);
+  return <span data-series={key == null ? "" : String(key)}>{value}</span>;
+}
+
 export default function OpsOverviewCharts({
   rates,
   invoices,
@@ -45,7 +50,7 @@ export default function OpsOverviewCharts({
     <>
       <ChartContainer title="Fill and backorder rates" loading={ratesState === "loading"}>
         <p className="text-[10px] text-m-text-muted mb-2">Rates are shown from 0–100%.</p>
-        <div className="h-64">
+        <div className="h-64 ops-fill-rates-chart">
           {ratesState === "error" ? (
             <OpsOverviewSliceRetry error={error} onRetry={onRetry} kicker="Fill and backorder rates" />
           ) : ratesState === "empty" ? (
@@ -62,8 +67,8 @@ export default function OpsOverviewCharts({
                 <XAxis dataKey="yearmonth" tick={TICK} />
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
-                <Legend />
-                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} />
+                <Legend formatter={fillRatesLegendLabel} />
+                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} fill="none" />
                 <Line type="monotone" dataKey="bo" name="Backorder %" stroke="#c2185b" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>

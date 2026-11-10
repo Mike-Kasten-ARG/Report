@@ -166,8 +166,12 @@ const authMiddleware = auth((req) => {
   const products = productAccess(user);
   const productId = gatedProductIdForPath(path);
 
-  // Master keeps CRM/Collections without an active tenant (legacy master-only gate).
-  if (isMaster && (productId === "crm" || productId === "collections")) {
+  // Master keeps CRM/Collections pages without an active tenant (legacy master-only gate).
+  // CRM APIs fall through so no-tenant Masters get { error: "Select a tenant" }, not data.
+  if (isMaster && productId === "collections") {
+    return;
+  }
+  if (isMaster && productId === "crm" && !path.startsWith("/api/")) {
     return;
   }
 
