@@ -7,10 +7,12 @@ import {
   AR_RESEND_CONFIRM_ERROR,
   arErrorMessage,
   arInvoicePdfUrl,
+  arRequestFailedMessage,
   canSendArInvoice,
   catchArError,
   formatArHttpError,
   isArResendConfirmError,
+  loadArSummary,
   McubedArApiError,
   previewArRun,
   runArDueInvoices,
@@ -52,6 +54,79 @@ test("formatArHttpError maps 404 / 409 / 500 from {error} statuses", function ()
   assert.equal(boom.message, "relation does not exist");
   assert.equal(catchArError(new McubedArApiError("db down", 500), "Failed"), "Something went wrong. db down");
   assert.equal(catchArError(new McubedArApiError("network", 0), "Failed"), "Something went wrong. network");
+});
+
+test("non-JSON 500/504 bodies do not leak into the UI", async function () {
+  assert.equal(arRequestFailedMessage(500), "Request failed (500)");
+  assert.equal(arRequestFailedMessage(504), "Request failed (504)");
+  assert.equal(arRequestFailedMessage(), "Request failed");
+  const orig = globalThis.fetch;
+  const html =
+    "<html>Error: NeonDbError: relation \"mcubed_ar_ledger\" does not exist at Object.query (/var/task/node_modules/@neondatabase/serverless/index.js:12345)</html>";
+  globalThis.fetch = async function () {
+    return new Response(html, { status: 500, headers: { "Content-Type": "text/html" } });
+  } as typeof fetch;
+  try {
+    await assert.rejects(
+      function () {
+        return loadArSummary();
+      },
+      function (err: unknown) {
+        assert.equal(err instanceof McubedArApiError, true);
+        const api = err as McubedArApiError;
+        assert.equal(api.status, 500);
+        assert.equal(api.message, "Request failed (500)");
+        assert.doesNotMatch(api.message, /NeonDbError|mcubed_ar_ledger|Object\.query|<html>/);
+        const formatted = formatArHttpError(api, "Failed to load bank");
+        assert.equal(formatted.title, "Something went wrong");
+        assert.equal(formatted.message, "Request failed (500)");
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = orig;
+  }
+
+  globalThis.fetch = async function () {
+    return new Response("Gateway Timeout", { status: 504, headers: { "Content-Type": "text/plain" } });
+  } as typeof fetch;
+  try {
+    await assert.rejects(
+      function () {
+        return loadArSummary();
+      },
+      function (err: unknown) {
+        const api = err as McubedArApiError;
+        assert.equal(api.status, 504);
+        assert.equal(api.message, "Request failed (504)");
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = orig;
+  }
+
+  globalThis.fetch = async function () {
+    return new Response(JSON.stringify({ error: "Duplicate external invoice number for this customer" }), {
+      status: 409,
+      headers: { "Content-Type": "application/json" },
+    });
+  } as typeof fetch;
+  try {
+    await assert.rejects(
+      function () {
+        return sendArInvoice("11111111-1111-4111-8111-111111111111");
+      },
+      function (err: unknown) {
+        const api = err as McubedArApiError;
+        assert.equal(api.status, 409);
+        assert.equal(api.message, "Duplicate external invoice number for this customer");
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = orig;
+  }
 });
 
 test("AR admin UI has no sample-data stub after rebasing onto PR A", function () {
@@ -161,9 +236,13 @@ test("Invoices tab offers Send only for open invoices and Templates tab calls /r
   assert.match(invoices, /confirm:\s*true/);
   assert.match(invoices, /isArResendConfirmError/);
   assert.match(invoices, /Manual invoices never email/);
+  assert.match(invoices, /Email this invoice to/);
+  assert.doesNotMatch(invoices, /POST \/api\/admin\/ar/);
   assert.match(templates, /previewArRun/);
   assert.match(templates, /runArDueInvoices/);
-  assert.match(templates, /run\?dryRun=1|Preview run/);
+  assert.match(templates, /Preview run/);
+  assert.doesNotMatch(templates, /POST \/api\/admin\/ar/);
+  assert.doesNotMatch(templates, /dryRun=1/);
 });
 
 test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate", function () {
@@ -187,11 +266,18 @@ test("AR tabs: disabled buttons, Void contrast, invoice nowrap, held send-gate",
   assert.doesNotMatch(invoices, /minWidth="84rem"/);
   assert.doesNotMatch(invoices, /"Period"/);
   assert.match(payables, /arRowBtnClass/);
+  assert.match(payables, /ArRetryAction/);
+  assert.match(invoices, /ArRetryAction/);
   assert.match(templates, /Held · CPO|ArSendGateBadge/);
   assert.match(templates, /ArCell compact nowrap/);
   assert.match(templates, /\bfit\b/);
   assert.match(templates, /ArTruncate/);
+  assert.match(templates, /ArRetryAction/);
   assert.doesNotMatch(templates, /minWidth="72rem"/);
+  const bank = readFileSync(join(root, "app/components/admin/McubedArBankTab.tsx"), "utf8");
+  assert.match(bank, /ArRetryAction/);
+  assert.match(bank, /error \? null/);
+  assert.match(invoices, /error \|\| loading \? null/);
   assert.match(modal, /arBtnClass/);
   assert.match(modal, /arBtnPrimaryClass/);
 });
@@ -205,6 +291,31 @@ test("manual invoices and rows with no recipient never show Send", function () {
     status: "open",
     source: "template",
     email: { toEmail: "mike@nipseytech.com" },
+  };
+  const pendingTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "pending", toEmail: "mike@nipseytech.com" },
+  };
+  const heldTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "held", toEmail: "mike@nipseytech.com" },
+  };
+  const failedTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "failed", toEmail: "mike@nipseytech.com" },
+  };
+  const sentTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "sent", toEmail: "mike@nipseytech.com" },
+  };
+  const sendingTemplate = {
+    status: "open",
+    source: "template",
+    email: { status: "sending", toEmail: "mike@nipseytech.com" },
   };
   const paidTemplate = {
     status: "paid",
@@ -221,6 +332,11 @@ test("manual invoices and rows with no recipient never show Send", function () {
   assert.equal(canSendArInvoice(openTemplateNoTo), false);
   assert.equal(canSendArInvoice(openTemplateNullEmail), false);
   assert.equal(canSendArInvoice(openTemplate), true);
+  assert.equal(canSendArInvoice(pendingTemplate), true);
+  assert.equal(canSendArInvoice(heldTemplate), true);
+  assert.equal(canSendArInvoice(failedTemplate), true);
+  assert.equal(canSendArInvoice(sentTemplate), false);
+  assert.equal(canSendArInvoice(sendingTemplate), false);
   assert.equal(canSendArInvoice(paidTemplate), false);
   assert.equal(canSendArInvoice(voidTemplate), false);
 });

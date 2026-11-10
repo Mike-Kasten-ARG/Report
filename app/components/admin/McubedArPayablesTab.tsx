@@ -11,6 +11,7 @@ import {
   ArMoney,
   ArRow,
   ArTable,
+  ArRetryAction,
   arBtnPrimaryClass,
   arFormShellClass,
   arInputClass,
@@ -37,11 +38,26 @@ export default function McubedArPayablesTab() {
   const [voidReason, setVoidReason] = useState("");
 
   const reload = useCallback(async function () {
-    setError("");
-    setErrorTitle("");
     const data = await loadArPayables();
     setRows(data.rows || []);
+    setError("");
+    setErrorTitle("");
   }, []);
+
+  async function onRetry() {
+    if (pending) return;
+    setPending("retry");
+    setLoading(true);
+    try {
+      await reload();
+    } catch (err) {
+      const formatted = formatArHttpError(err, "Failed to load payables");
+      setErrorTitle(formatted.title);
+      setError(formatted.message);
+    }
+    setPending("");
+    setLoading(false);
+  }
 
   useEffect(
     function () {
@@ -123,7 +139,11 @@ export default function McubedArPayablesTab() {
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
+          <AskMikeAdminErrorState
+            title={errorTitle || undefined}
+            error={error}
+            action={<ArRetryAction onRetry={onRetry} disabled={!!pending} />}
+          />
         </div>
       ) : null}
       {formError && !voidId ? (
@@ -197,8 +217,8 @@ export default function McubedArPayablesTab() {
         </button>
       </form>
 
-      <h2 className="mb-3 text-sm font-semibold text-m-text">Payables</h2>
-      {!rows.length ? (
+      {error ? null : <h2 className="mb-3 text-sm font-semibold text-m-text">Payables</h2>}
+      {error ? null : !rows.length ? (
         <AskMikeAdminEmptyState title="No payables" body="Add a payee, amount, date, and optional memo." />
       ) : (
         <ArTable columns={["Date", "Payee", "Amount", "Memo", "Status", ""]} minWidth="52rem">

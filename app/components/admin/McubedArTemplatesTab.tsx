@@ -11,6 +11,7 @@ import {
   ArMoney,
   ArRow,
   ArSendGateBadge,
+  ArRetryAction,
   ArTable,
   ArTruncate,
   arBtnClass,
@@ -85,11 +86,26 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
   const [runError, setRunError] = useState("");
 
   const reload = useCallback(async function () {
-    setError("");
-    setErrorTitle("");
     const data = await loadArTemplates();
     setRows(data.rows || []);
+    setError("");
+    setErrorTitle("");
   }, []);
+
+  async function onRetry() {
+    if (pending) return;
+    setPending("retry");
+    setLoading(true);
+    try {
+      await reload();
+    } catch (err) {
+      const formatted = formatArHttpError(err, "Failed to load templates");
+      setErrorTitle(formatted.title);
+      setError(formatted.message);
+    }
+    setPending("");
+    setLoading(false);
+  }
 
   useEffect(
     function () {
@@ -273,7 +289,11 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
+          <AskMikeAdminErrorState
+            title={errorTitle || undefined}
+            error={error}
+            action={<ArRetryAction onRetry={onRetry} disabled={!!pending} />}
+          />
         </div>
       ) : null}
       {formError && !editId ? (
@@ -285,8 +305,8 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
       <section className={arFormShellClass}>
         <h2 className="mb-2 text-sm font-semibold text-m-text">Run due invoices</h2>
         <p className="mb-3 text-sm text-m-text-muted">
-          Calls POST /api/admin/ar/run (same generate + send-pending + delivery poll as cron). Preview uses{" "}
-          <code className="text-m-text">?dryRun=1</code> and does not write. Live run creates due template invoices.
+          Preview lists invoices due today without writing anything. Run due invoices creates them and emails allowlisted
+          recipients.
         </p>
         {runError ? (
           <div className="mb-3">
@@ -434,8 +454,8 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
         </button>
       </form>
 
-      <h2 className="mb-3 text-sm font-semibold text-m-text">Templates</h2>
-      {!rows.length ? (
+      {error ? null : <h2 className="mb-3 text-sm font-semibold text-m-text">Templates</h2>}
+      {error ? null : !rows.length ? (
         <AskMikeAdminEmptyState title="No templates" body="Add a cycle, amount, recipient, and start date. Next run is computed, not stored." />
       ) : (
         <ArTable

@@ -44,6 +44,11 @@ export class McubedArApiError extends Error {
   }
 }
 
+export function arRequestFailedMessage(status?: number): string {
+  if (typeof status === "number" && status > 0) return "Request failed (" + status + ")";
+  return "Request failed";
+}
+
 export function arErrorMessage(data: unknown, fallback = "Request failed"): string {
   if (data && typeof data === "object") {
     const err = (data as { error?: unknown }).error;
@@ -77,7 +82,7 @@ async function readBody(res: Response): Promise<unknown> {
   try {
     return JSON.parse(text);
   } catch {
-    return { error: text.slice(0, 180) || res.statusText };
+    return null;
   }
 }
 
@@ -97,7 +102,7 @@ async function liveJson<T>(method: string, path: string, body?: unknown): Promis
   });
   const data = await readBody(res);
   if (!res.ok) {
-    throw new McubedArApiError(arErrorMessage(data, res.statusText || "Request failed"), res.status);
+    throw new McubedArApiError(arErrorMessage(data, arRequestFailedMessage(res.status)), res.status);
   }
   return data as T;
 }
@@ -194,17 +199,21 @@ export async function voidArInvoice(id: string, reason: string): Promise<{ invoi
 /**
  * Manual invoices never write an email_log (#395). Template invoices always
  * get a recipient on the joined email row. Send only when open, not manual,
- * and a recipient is on file — otherwise #396 returns 400 "Recipient email is required".
+ * a recipient is on file, and #396 can still send: pending / held / failed.
+ * Already-sent rows 409 "Invoice already sent"; sending-in-flight 409 too.
  */
 export function canSendArInvoice(row: {
   status?: string | null;
   source?: string | null;
-  email?: { toEmail?: string | null } | null;
+  email?: { status?: string | null; toEmail?: string | null } | null;
 }): boolean {
   if (String(row.status || "") !== "open") return false;
   if (String(row.source || "") === "manual") return false;
   const to = row.email && String(row.email.toEmail || "").trim();
-  return !!to;
+  if (!to) return false;
+  const emailStatus = String((row.email && row.email.status) || "").toLowerCase();
+  if (emailStatus === "sent" || emailStatus === "sending") return false;
+  return true;
 }
 
 /** #396 409 when a failed email_log is resent without confirm. */

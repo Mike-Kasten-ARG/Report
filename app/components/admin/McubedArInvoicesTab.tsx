@@ -11,6 +11,7 @@ import {
   ArInlineError,
   ArMoney,
   ArRow,
+  ArRetryAction,
   ArStatusBadge,
   ArTable,
   ArTruncate,
@@ -64,17 +65,32 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
 
   const reload = useCallback(
     async function () {
-      setError("");
-      setErrorTitle("");
       const data = await loadArInvoices({
         status: status,
         source: source,
         customer: customerQ.trim(),
       });
       setRows(data.rows || []);
+      setError("");
+      setErrorTitle("");
     },
     [status, source, customerQ]
   );
+
+  async function onRetry() {
+    if (pending) return;
+    setPending("retry");
+    setLoading(true);
+    try {
+      await reload();
+    } catch (err) {
+      const formatted = formatArHttpError(err, "Failed to load invoices");
+      setErrorTitle(formatted.title);
+      setError(formatted.message);
+    }
+    setPending("");
+    setLoading(false);
+  }
 
   useEffect(
     function () {
@@ -233,7 +249,11 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
+          <AskMikeAdminErrorState
+            title={errorTitle || undefined}
+            error={error}
+            action={<ArRetryAction onRetry={onRetry} disabled={!!pending} />}
+          />
         </div>
       ) : null}
 
@@ -377,11 +397,11 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         </ArField>
       </div>
 
-      {loading ? <AskMikeAdminLoading label="Loading invoices" /> : null}
-      {!loading && !rows.length ? (
+      {error ? null : loading ? <AskMikeAdminLoading label="Loading invoices" /> : null}
+      {error || loading ? null : !rows.length ? (
         <AskMikeAdminEmptyState title="No invoices" body="Record a manual invoice, or wait for a template run to create an MCBI number." />
       ) : null}
-      {!loading && rows.length ? (
+      {error || loading ? null : rows.length ? (
         <ArTable
           fit
           columns={[
@@ -607,20 +627,18 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
               <ArInlineError message={formError} />
             </div>
           ) : null}
-          <p className="text-sm text-m-text-muted">
-            This calls POST /api/admin/ar/invoices/{sendTarget.id}/send with {"{ confirm: true }"}. Recipients off the send
-            allowlist stay <span className="text-forecast">Held: needs CPO approval</span> — the invoice is already
-            recorded. Paid and void invoices cannot be emailed from this screen.
+          <p className="text-sm text-m-text">
+            Email this invoice to {sendTarget.email && sendTarget.email.toEmail ? sendTarget.email.toEmail : "the recipient"}?
           </p>
           {sendTarget.email && sendTarget.email.status === "failed" ? (
-            <p className="mt-3 text-sm text-m-text">
-              Previous send failed{sendTarget.email.toEmail ? " to " + sendTarget.email.toEmail : ""}. Confirming resends
-              it (Resend idempotency keys expire after 24 hours).
+            <p className="mt-3 text-sm text-m-text-muted">
+              The last send failed. Sending again will retry it.
             </p>
-          ) : sendTarget.email && sendTarget.email.toEmail ? (
-            <p className="mt-3 text-sm text-m-text">Recipient: {sendTarget.email.toEmail}</p>
           ) : (
-            <p className="mt-3 text-sm text-m-text">No stored recipient on this invoice. The API will apply the send gate.</p>
+            <p className="mt-3 text-sm text-m-text-muted">
+              Recipients off the send allowlist stay <span className="text-forecast">Held · CPO</span> — the invoice is
+              already recorded.
+            </p>
           )}
         </McubedArModal>
       ) : null}

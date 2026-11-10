@@ -38,6 +38,14 @@ export const arBtnPrimaryClass = "ui-btn-primary disabled:cursor-not-allowed dis
 export const arRowBtnClass =
   "ui-btn shrink-0 px-1.5 py-1 text-xs min-h-8 disabled:cursor-not-allowed disabled:opacity-50";
 
+export function ArRetryAction({ onRetry, disabled }: { onRetry: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className={arBtnClass} disabled={disabled} onClick={onRetry}>
+      Retry
+    </button>
+  );
+}
+
 /** Compact action/form error. Keeps tables intact (no full-page error shell). */
 export function ArInlineError({ message }: { message: string }) {
   if (!message) return null;

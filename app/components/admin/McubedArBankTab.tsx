@@ -10,6 +10,7 @@ import {
   ArInlineError,
   ArMoney,
   ArRow,
+  ArRetryAction,
   ArTable,
   arBtnClass,
   arBtnPrimaryClass,
@@ -52,14 +53,29 @@ export default function McubedArBankTab() {
   const [formError, setFormError] = useState("");
 
   const reload = useCallback(async function () {
-    setError("");
-    setErrorTitle("");
     const [sum, aud, led] = await Promise.all([loadArSummary(), loadArBalanceAudit(), loadArLedger({ limit: 25 })]);
     setSummary(sum);
     setAudit(aud.rows || []);
     setLedger(led.rows || []);
     setNextCursor(led.nextCursor || null);
+    setError("");
+    setErrorTitle("");
   }, []);
+
+  async function onRetry() {
+    if (pending) return;
+    setPending("retry");
+    setLoading(true);
+    try {
+      await reload();
+    } catch (err) {
+      const formatted = formatArHttpError(err, "Failed to load bank");
+      setErrorTitle(formatted.title);
+      setError(formatted.message);
+    }
+    setPending("");
+    setLoading(false);
+  }
 
   useEffect(
     function () {
@@ -130,11 +146,15 @@ export default function McubedArBankTab() {
     <div>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState title={errorTitle || undefined} error={error} />
+          <AskMikeAdminErrorState
+            title={errorTitle || undefined}
+            error={error}
+            action={<ArRetryAction onRetry={onRetry} disabled={!!pending} />}
+          />
         </div>
       ) : null}
 
-      {summary ? (
+      {error ? null : summary ? (
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="ui-card ui-kpi-primary p-5 sm:col-span-2">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Bank balance</p>
@@ -163,8 +183,8 @@ export default function McubedArBankTab() {
         </div>
       ) : null}
 
-      <h2 className="mb-3 text-sm font-semibold text-m-text">Balance audit</h2>
-      {!audit.length ? (
+      {error ? null : <h2 className="mb-3 text-sm font-semibold text-m-text">Balance audit</h2>}
+      {error ? null : !audit.length ? (
         <div className="mb-8">
           <AskMikeAdminEmptyState title="No balance edits yet" body="Edit balance writes an adjustment plus an audit row with a required note." />
         </div>
@@ -193,8 +213,8 @@ export default function McubedArBankTab() {
         </div>
       )}
 
-      <h2 className="mb-3 text-sm font-semibold text-m-text">Ledger</h2>
-      {!ledger.length ? (
+      {error ? null : <h2 className="mb-3 text-sm font-semibold text-m-text">Ledger</h2>}
+      {error ? null : !ledger.length ? (
         <AskMikeAdminEmptyState title="No ledger rows" body="Opening, adjustments, payables, and invoice paid/undo rows appear here with a running balance." />
       ) : (
         <ArTable columns={["Date", "Created", "Type", "Memo", "Amount", "Running balance"]} minWidth="56rem">
@@ -216,7 +236,7 @@ export default function McubedArBankTab() {
           })}
         </ArTable>
       )}
-      {nextCursor ? (
+      {error ? null : nextCursor ? (
         <button type="button" className={arBtnClass + " mt-3"} disabled={!!pending} onClick={loadMore}>
           {pending === "more" ? "Loading…" : "Load more"}
         </button>
