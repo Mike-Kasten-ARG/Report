@@ -28,6 +28,7 @@ import { parseYearMonth } from "./parseYearMonth";
 import { invoiceSalesmanDrillValue } from "./salesmanFilterUi";
 import { nteScopeFrag, scopedSql, tenantNameForTag } from "./scope-sql";
 import type { TenantScope } from "./tenant-scope";
+import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 export { invoiceSalesmanDrillValue };
 
@@ -93,13 +94,14 @@ export async function loadInvoiceSalesmanCatalog(
     `;
     return catalogFromInvoiceRows(rows, scope);
   }
+  const tenantTags = resolveScopedTenantTags({ companyTag: companyTag });
   const rows = await sql`
     SELECT DISTINCT
       NULLIF(TRIM(h.slsman), '') as slsman,
       COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), 'Unknown') as name
     FROM public.nte_invoice_h h
     WHERE NULLIF(TRIM(h.slsman), '') IS NOT NULL
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
   `;
   return catalogFromInvoiceRows(rows);
 }

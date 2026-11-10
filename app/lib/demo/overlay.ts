@@ -687,6 +687,9 @@ const DICT_SKIP_APPLY: Record<string, true> = {
   selectedProductLines: true,
   allowedTabs: true,
   allowedProducts: true,
+  productsByTenant: true,
+  tabsByTenant: true,
+  productsAt: true,
   allowedTenantIds: true,
   tenants: true,
   username: true,
@@ -898,6 +901,41 @@ function overlayStringList(value: unknown, overlayFn: (raw: string) => string): 
   return out;
 }
 
+function isTenantFilterCatalog(value: unknown): boolean {
+  if (!Array.isArray(value) || !value.length) return false;
+  const first = value[0];
+  if (!first || typeof first !== "object") return false;
+  const rec = first as Record<string, unknown>;
+  return rec.value != null && rec.tenant != null && rec.label != null;
+}
+
+function overlayFilterCatalog(value: unknown, overlayFn: (raw: string) => string): unknown {
+  if (isStringArray(value)) return overlayStringList(value, overlayFn);
+  if (!isTenantFilterCatalog(value)) return value;
+  if (!Array.isArray(value) || !value.length) return value;
+  const first = value[0];
+  if (!first || typeof first !== "object") return value;
+  const out: unknown[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    if (!item || typeof item !== "object") {
+      out.push(item);
+      continue;
+    }
+    const rec = { ...(item as Record<string, unknown>) };
+    const rawValue = str(rec.value);
+    const sep = rawValue.indexOf(":") >= 0 ? rawValue.indexOf(":") : rawValue.indexOf("|");
+    const code = sep > 0 ? rawValue.slice(sep + 1) : rawValue || str(rec.label);
+    const overlaid = overlayFn(code);
+    const tag = str(rec.tenant);
+    if (typeof rec.label === "string" && rec.label.trim()) {
+      rec.label = tag ? tag.toUpperCase() + " · " + overlaid : overlaid;
+    }
+    out.push(rec);
+  }
+  return out;
+}
+
 function overlayUniqueStringList(value: unknown, overlayFn: (raw: string) => string): unknown {
   if (!isStringArray(value)) return value;
   const out: string[] = [];
@@ -1050,10 +1088,14 @@ function overlayHrefIdentity(value: string): string {
 }
 
 function overlayCatalogIdentityLists(rec: Record<string, unknown>): Record<string, unknown> {
-  if (isStringArray(rec.customers)) rec.customers = overlayUniqueStringList(rec.customers, overlayCustomerFilterAlias) as string[];
+  if (isStringArray(rec.customers) || isTenantFilterCatalog(rec.customers)) {
+    rec.customers = overlayFilterCatalog(rec.customers, overlayCustomerFilterAlias) as typeof rec.customers;
+  }
   if (isStringArray(rec.products)) rec.products = overlayStringList(rec.products, overlaySku) as string[];
   if (isStringArray(rec.skus)) rec.skus = overlayStringList(rec.skus, overlaySku) as string[];
-  if (isStringArray(rec.writers)) rec.writers = overlayStringList(rec.writers, overlaySalesmanName) as string[];
+  if (isStringArray(rec.writers) || isTenantFilterCatalog(rec.writers)) {
+    rec.writers = overlayFilterCatalog(rec.writers, overlaySalesmanName) as typeof rec.writers;
+  }
   if (isStringArray(rec.buyers)) rec.buyers = overlayStringList(rec.buyers, overlaySalesmanName) as string[];
   return rec;
 }
@@ -1250,6 +1292,9 @@ const SKIP_KEYS: Record<string, true> = {
   selectedSalesman: true,
   allowedTabs: true,
   allowedProducts: true,
+  productsByTenant: true,
+  tabsByTenant: true,
+  productsAt: true,
   allowedTenantIds: true,
   tenants: true,
   username: true,
@@ -1393,6 +1438,10 @@ function overlayRecord(
       out[key] = overlayCustomerFilterAlias(value);
       continue;
     }
+    if (key === "selectedCustomerName" && typeof value === "string" && value.trim()) {
+      out[key] = overlayCustomerName(str(obj.selectedCustomer) || str(obj.cust) || value);
+      continue;
+    }
     if (key === "selectedProductLines" && Array.isArray(value)) {
       const next: unknown[] = [];
       for (let s = 0; s < value.length; s++) {
@@ -1433,8 +1482,8 @@ function overlayRecord(
       out[key] = opts;
       continue;
     }
-    if (key === "writers" && isStringArray(value)) {
-      out[key] = overlayStringList(value, overlaySalesmanName);
+    if (key === "writers" && (isStringArray(value) || isTenantFilterCatalog(value))) {
+      out[key] = overlayFilterCatalog(value, overlaySalesmanName);
       continue;
     }
     if (key === "buyers" && isStringArray(value)) {
@@ -1481,6 +1530,10 @@ function overlayRecord(
     }
     if (key === "customers" && isStringArray(value)) {
       out[key] = overlayUniqueStringList(value, overlayCustomerFilterAlias);
+      continue;
+    }
+    if (key === "customers" && isTenantFilterCatalog(value)) {
+      out[key] = overlayFilterCatalog(value, overlayCustomerFilterAlias);
       continue;
     }
     if ((key === "productLines" || key === "priceGroups") && Array.isArray(value)) {

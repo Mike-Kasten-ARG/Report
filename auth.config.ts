@@ -17,8 +17,12 @@ function copyAuthFields(
   if ("demoMode" in source) target.demoMode = parseDemoFlag(source.demoMode);
   if (source.allowedTabs != null) target.allowedTabs = source.allowedTabs;
   if (source.allowedProducts != null) target.allowedProducts = source.allowedProducts;
+  if (source.productsByTenant != null) target.productsByTenant = source.productsByTenant;
+  if (source.tabsByTenant != null) target.tabsByTenant = source.tabsByTenant;
+  if (source.productsAt != null) target.productsAt = source.productsAt;
   if (source.userType != null) target.userType = source.userType;
   if (source.slsmanCodes != null) target.slsmanCodes = source.slsmanCodes;
+  if (source.hasGlAccess != null) target.hasGlAccess = !!source.hasGlAccess;
   return target;
 }
 
@@ -71,6 +75,13 @@ export const authConfig = {
           }
           session.user.allowedProducts = productIds;
         }
+        if (token.productsByTenant && typeof token.productsByTenant === "object" && !Array.isArray(token.productsByTenant)) {
+          session.user.productsByTenant = token.productsByTenant as Record<string, string[]>;
+        }
+        if (token.tabsByTenant && typeof token.tabsByTenant === "object" && !Array.isArray(token.tabsByTenant)) {
+          session.user.tabsByTenant = token.tabsByTenant as Record<string, string[] | null>;
+        }
+        if (typeof token.productsAt === "number") session.user.productsAt = token.productsAt;
         session.user.tenants = sessionTenantOpts(token.tenants);
         session.user.userType = token.userType ? String(token.userType) : "tenant_admin";
         const slsmanCodes: string[] = [];
@@ -81,6 +92,7 @@ export const authConfig = {
           }
         }
         session.user.slsmanCodes = slsmanCodes;
+        session.user.hasGlAccess = token.hasGlAccess !== false;
       }
       return session;
     },

@@ -5,10 +5,11 @@ export type CollectionTaskPriority = "high" | "medium" | "normal";
 export type AgingBucket = "Current" | "1-30" | "31-60" | "61-90" | "91-150" | "150+";
 
 export type CollectionTask = {
-  /** Internal queue id (`cust:<customerKey>`). Not the 360 query value. */
+  /** Internal queue id (`cust:<customerKey>` or `cust:<tag>|<customerKey>`). */
   id: string;
   /** Open-AR cust_num. Deep-link with customer360Href({ customerKey }). */
   customerKey: string;
+  tenantTag?: string;
   customerName: string;
   balance: number;
   overdueBalance: number;
@@ -36,6 +37,7 @@ export type CollectionTask = {
 export type ArAgingCustomerRow = {
   customerKey: string;
   customerName: string;
+  tenantTag?: string;
   balance: number;
   overdueBalance: number;
   invoiceCount: number;
@@ -122,14 +124,52 @@ export function isCollectionsWork(row: ArAgingCustomerRow): boolean {
   return bucket !== "Current";
 }
 
-export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
+export function collectionTaskIdCombined(scope?: { mode?: string } | null): boolean {
+  return !!(scope && scope.mode === "combined");
+}
+
+export function collectionTaskId(
+  tag: string | undefined | null,
+  customerKey: string,
+  combined?: boolean
+): string {
+  let cust = String(customerKey || "").trim();
+  if (cust.slice(0, 5).toLowerCase() === "cust:") cust = cust.slice(5).trim();
+  const pipe = cust.indexOf("|");
+  let existingTag = "";
+  if (pipe > 0) {
+    existingTag = cust.slice(0, pipe).trim();
+    cust = cust.slice(pipe + 1).trim();
+  }
+  if (!combined) return "cust:" + cust;
+  const t = String(tag || existingTag || "").trim();
+  return t ? "cust:" + t + "|" + cust : "cust:" + cust;
+}
+
+export function collectionTaskCustomerKey(taskId: string): string {
+  let key = String(taskId || "").trim();
+  if (key.slice(0, 5).toLowerCase() === "cust:") key = key.slice(5).trim();
+  const pipe = key.indexOf("|");
+  return pipe > 0 ? key.slice(pipe + 1).trim() : key;
+}
+
+export function collectionTaskTenantTag(taskId: string): string {
+  let key = String(taskId || "").trim();
+  if (key.slice(0, 5).toLowerCase() === "cust:") key = key.slice(5).trim();
+  const pipe = key.indexOf("|");
+  return pipe > 0 ? key.slice(0, pipe).trim() : "";
+}
+
+export function taskFromArAgingRow(row: ArAgingCustomerRow, combined?: boolean): CollectionTask {
   const customerKey = text(row.customerKey, "Unknown");
+  const tenantTag = combined ? text(row.tenantTag, "") || undefined : undefined;
   const agingBucket = agingBucketFromDue(row);
   const daysPastDue = Math.max(0, int(row.daysPastDue));
   const overdueBalance = money(row.overdueBalance);
   return {
-    id: "cust:" + customerKey,
+    id: collectionTaskId(text(row.tenantTag, ""), customerKey, combined === true),
     customerKey: customerKey,
+    tenantTag: tenantTag,
     customerName: text(row.customerName, customerKey),
     balance: money(row.balance),
     overdueBalance: overdueBalance,
@@ -149,14 +189,14 @@ export function taskFromArAgingRow(row: ArAgingCustomerRow): CollectionTask {
   };
 }
 
-export function tasksFromArAging(rows: ArAgingCustomerRow[]): CollectionTask[] {
+export function tasksFromArAging(rows: ArAgingCustomerRow[], combined?: boolean): CollectionTask[] {
   const out: CollectionTask[] = [];
   const list = Array.isArray(rows) ? rows : [];
   for (let i = 0; i < list.length; i++) {
     const row = list[i];
     if (!row || money(row.balance) <= 0) continue;
     if (!isCollectionsWork(row)) continue;
-    out.push(taskFromArAgingRow(row));
+    out.push(taskFromArAgingRow(row, combined));
   }
   out.sort(function (a, b) {
     if (a.priority !== b.priority) {

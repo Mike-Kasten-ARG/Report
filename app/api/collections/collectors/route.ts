@@ -19,6 +19,7 @@ export async function GET(request: Request) {
       tenantId: scoped.tenant.tenantId,
       username: scoped.username,
       owner: searchParams.get("owner"),
+      scope: scoped.scope,
     });
     return demoJson(data);
   } catch (e: unknown) {

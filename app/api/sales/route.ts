@@ -4,6 +4,8 @@ import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scop
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth, shapeInvoiceSalesRows } from "../../lib/invoiceSalesmanResolve";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { restateSalesRows } from "../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,7 +61,8 @@ export async function GET(request: Request) {
       const tag = result[i] && result[i].tenant_tag != null ? String(result[i].tenant_tag) : "";
       rows.push(attachTenantFields(scope, tag, shaped[i]));
     }
-    return demoJson(rows);
+    const scales = await loadWhatIfScales(request);
+    return demoJson(scales ? restateSalesRows(rows, scales.window) : rows);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

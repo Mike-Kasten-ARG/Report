@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
-import { tenantDisplayLabel } from "../../../../lib/auth/tenantFilter";
+import { glScopeCustomer, requireGlRead, requireGlWrite } from "../../../../lib/glScope";
 import { emptyMapping } from "../../../../lib/glStatement";
 import { parseStatementLayoutKind } from "../../../../lib/glStatementLayout";
 import {
@@ -16,28 +15,24 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function customerFrom(tenant: { tenantId: string; tenantName?: string; tenantCompanyTag?: string } | null) {
-  if (!tenant || !tenant.tenantId) return null;
-  const companyTag = String(tenant.tenantCompanyTag || "").trim();
-  const name = String(tenant.tenantName || "").trim();
-  return {
-    tenantId: tenant.tenantId,
-    name: name,
-    companyTag: companyTag,
-    displayLabel: tenantDisplayLabel({ name: name, companyTag: companyTag }),
-  };
-}
-
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
-    const tenantId = scoped.tenant && scoped.tenant.tenantId;
-    if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     const url = new URL(request.url);
     const kind = parseStatementLayoutKind(url.searchParams.get("kind"));
     const id = String(url.searchParams.get("id") || "").trim();
-    const customer = customerFrom(scoped.tenant);
+    const customer = glScopeCustomer(scoped.scope);
+    if (scoped.load.mode === "combined") {
+      return NextResponse.json({
+        customer: customer,
+        kind: kind,
+        active: null,
+        layouts: [],
+      });
+    }
+    const tenantId = scoped.load.primaryId;
+    if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     if (id) {
       const saved = await loadStatementLayout(tenantId, id);
       if (!saved || saved.kind !== kind) {
@@ -60,9 +55,9 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlWrite(request);
     if (!scoped.ok) return scoped.response;
-    const tenantId = scoped.tenant && scoped.tenant.tenantId;
+    const tenantId = scoped.load.primaryId;
     if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     const body = await request.json();
     const kind = parseStatementLayoutKind(body && body.kind);
@@ -102,9 +97,9 @@ export async function PUT(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlWrite(request);
     if (!scoped.ok) return scoped.response;
-    const tenantId = scoped.tenant && scoped.tenant.tenantId;
+    const tenantId = scoped.load.primaryId;
     if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     const body = await request.json().catch(function () {
       return {};
@@ -131,9 +126,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlWrite(request);
     if (!scoped.ok) return scoped.response;
-    const tenantId = scoped.tenant && scoped.tenant.tenantId;
+    const tenantId = scoped.load.primaryId;
     if (!tenantId) return NextResponse.json({ error: "Select a tenant" }, { status: 400 });
     const id = String(new URL(request.url).searchParams.get("id") || "").trim();
     if (!id) return NextResponse.json({ error: "Layout id is required" }, { status: 400 });

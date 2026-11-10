@@ -10,10 +10,12 @@ import {
   DEMAND_TYPE_NOTE,
   demandTypeOf,
   groupTopN,
+  aggregateLabeledValues,
   matchesList,
   type InventoryQuery,
 } from "./inventoryQuery";
 import { skuInventoryRatios, annualizedTurns, annualizedGmroi } from "./inventoryRatios";
+import { resolveScopedTenantTags, type ScopeTagOpts } from "./tenantScopeQuery";
 import {
   compareNullableNumber,
   fillAndSortDemandSeries,
@@ -108,19 +110,24 @@ function rankOf(meta: ProductMeta | undefined, cell: WarehouseCell) {
 
 let bundleCache: { at: number; tag: string; data: InventoryBundle } | null = null;
 
-export async function loadInventoryBundle(companyTag?: string | null): Promise<InventoryBundle> {
-  const tag = companyTag == null ? "" : String(companyTag);
+export async function loadInventoryBundle(
+  companyTag?: string | null,
+  scopeOpts?: ScopeTagOpts | null
+): Promise<InventoryBundle> {
+  const tenantTags = resolveScopedTenantTags(Object.assign({ companyTag: companyTag }, scopeOpts || {}));
+  const tag = tenantTags.slice().sort().join(",");
   if (bundleCache && bundleCache.tag === tag && Date.now() - bundleCache.at < 30000) return bundleCache.data;
-  const data = await loadInventoryBundleFresh(companyTag == null ? null : tag);
+  const data = await loadInventoryBundleFresh(tenantTags);
   bundleCache = { at: Date.now(), tag: tag, data: data };
   return data;
 }
 
-async function loadInventoryBundleFresh(companyTag: string | null): Promise<InventoryBundle> {
+async function loadInventoryBundleFresh(tenantTags: string[]): Promise<InventoryBundle> {
   const sql = getSql();
   const [stockRows, statusRows, weeklyRows] = await Promise.all([
     sql`
       SELECT
+        COALESCE(NULLIF(TRIM(v.tenant_id::text), ''), '') as tenant,
         COALESCE(NULLIF(TRIM(v.prod_num), ''), 'Unknown') as prod,
         COALESCE(NULLIF(LTRIM(TRIM(w.whse_raw), '0'), ''), '0') as warehouse,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) as oh,
@@ -131,7 +138,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
           v.*
         FROM public.nte_inventory_value v
-        WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+        WHERE TRIM(v.tenant_id::text) = ANY(${tenantTags}::text[])
         ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
       ) v
       CROSS JOIN LATERAL (
@@ -145,7 +152,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
           ('07', v."07_oh", v."07_stock_value"),
           ('08', v."08_oh", v."08_stock_value")
       ) AS w(whse_raw, oh_raw, val_raw)
-      WHERE (${companyTag}::text IS NULL OR TRIM(v.tenant_id::text) = ${companyTag})
+      WHERE TRIM(v.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
           COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.oh_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(w.val_raw), ',', ''), ' ', ''), '')::numeric, 0) <> 0
@@ -153,6 +160,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
     `,
     sql`
       SELECT
+        COALESCE(NULLIF(TRIM(s.tenant_id::text), ''), '') as tenant,
         COALESCE(NULLIF(TRIM(s.prod_num), ''), 'Unknown') as prod,
         CASE
           WHEN NULLIF(TRIM(s.whse_num), '') IS NULL THEN 'Unknown'
@@ -171,7 +179,7 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
       FROM public.nte_inventory_status s
     
       WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(s.tenant_id::text) = ${companyTag})
+        AND TRIM(s.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
           COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.oh), ',', ''), ' ', ''), '')::numeric, 0) <> 0
           OR COALESCE(NULLIF(REPLACE(REPLACE(TRIM(s.comm_av), ',', ''), ' ', ''), '')::numeric, 0) <> 0
@@ -191,10 +199,10 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
         MAX(NULLIF(TRIM(d."PRICE.GROUP"), '')) as price_group,
         MAX(COALESCE(NULLIF(TRIM(d."MAIN.VNAME"), ''), NULLIF(TRIM(d."PRIMARY.VENDOR"), ''))) as vendor
       FROM public.nte_invoice_d d
-      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${DEMAND_WEEKS * 7}))::date
         AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
@@ -207,12 +215,12 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
   const cellMap: Record<string, WarehouseCell> = {};
   const rankByProd: Record<string, string> = {};
 
-  function cellKey(prod: string, warehouse: string) {
-    return prod + "\t" + warehouse;
+  function cellKey(tenant: string, prod: string, warehouse: string) {
+    return tenant + "\t" + prod + "\t" + warehouse;
   }
 
-  function ensureCell(prod: string, warehouse: string) {
-    const key = cellKey(prod, warehouse);
+  function ensureCell(tenant: string, prod: string, warehouse: string) {
+    const key = cellKey(tenant, prod, warehouse);
     if (!cellMap[key]) {
       cellMap[key] = {
         prod: prod,
@@ -234,9 +242,10 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
 
   for (let i = 0; i < stockRows.length; i++) {
     const row = stockRows[i];
+    const tenant = text(row.tenant, "");
     const prod = text(row.prod, "Unknown");
     const warehouse = normalizeWarehouseKey(row.warehouse);
-    const cell = ensureCell(prod, warehouse);
+    const cell = ensureCell(tenant, prod, warehouse);
     const oh = num(row.oh);
     const value = num(row.stock_value);
     cell.oh = oh;
@@ -248,9 +257,10 @@ async function loadInventoryBundleFresh(companyTag: string | null): Promise<Inve
 
   for (let i = 0; i < statusRows.length; i++) {
     const row = statusRows[i];
+    const tenant = text(row.tenant, "");
     const prod = text(row.prod, "Unknown");
     const warehouse = normalizeWarehouseKey(row.warehouse);
-    const cell = ensureCell(prod, warehouse);
+    const cell = ensureCell(tenant, prod, warehouse);
     if (!cell.oh) cell.oh = num(row.oh);
     cell.onPo = num(row.on_po);
     cell.inbound = num(row.inbound);
@@ -862,19 +872,9 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
     }
   }
 
-  const vendorMap: Record<string, number> = {};
-  const vendorLabels: string[] = [];
+  const vendorRows: { label: string; value: number }[] = [];
   for (let i = 0; i < atRisk.length; i++) {
-    const vendor = atRisk[i].vendor || "Unknown";
-    if (!vendorMap[vendor]) {
-      vendorMap[vendor] = 0;
-      vendorLabels.push(vendor);
-    }
-    vendorMap[vendor] += atRisk[i].shortValue;
-  }
-  const vendorSlices: { label: string; value: number }[] = [];
-  for (let i = 0; i < vendorLabels.length; i++) {
-    if (vendorMap[vendorLabels[i]] > 0) vendorSlices.push({ label: vendorLabels[i], value: vendorMap[vendorLabels[i]] });
+    vendorRows.push({ label: atRisk[i].vendor || "Unknown", value: atRisk[i].shortValue });
   }
 
   const incoming = rolled
@@ -945,7 +945,7 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
       shortQty: row.shortQty,
     })),
     incoming: incoming,
-    vendorShort: groupTopN(vendorSlices, DONUT_SLICE_MAX),
+    vendorShort: groupTopN(aggregateLabeledValues(vendorRows), DONUT_SLICE_MAX),
     catalogs: catalogsFrom(bundle),
   };
 }

@@ -72,7 +72,10 @@ export type PredictorGroup = {
 export type PredictContext = {
   request: Request;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
+  tenantTags?: string[] | null;
   tenantId?: string | null;
+  tenantIds?: string[] | null;
   year: string;
   month: string;
   salesman: string;
@@ -114,7 +117,7 @@ export const PREDICTORS: PredictorDef[] = [
 ];
 
 export const PREDICT_DISCLAIMER =
-  "These are rule-based forecasts from tenant dashboards — predictions, not hard facts.";
+  "Forecasts are estimates from recent history, not booked results.";
 
 export const CRM_PREDICTORS: PredictorDef[] = [
   { id: "crm_pipeline_slip", typeLabel: "Pipeline slip / aging opps", category: "crm", tabId: "crm" },

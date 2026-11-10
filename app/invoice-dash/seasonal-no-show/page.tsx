@@ -14,9 +14,16 @@ import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import KPICard from "../../components/KPICard";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
-import { combinedChartLabel, combinedCustomerChartLabel } from "../../lib/combinedChartLabel";
-import { formatSeasonalSalesmanLabel } from "../../lib/seasonalSalesmanLabel";
+import { clipCombinedLabel, combinedChartLabel, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { datetimeEtColumnProps } from "../../lib/format/datetime";
+import {
+  formatSeasonalInvoiceThisSeason,
+  formatSeasonalSalesmanLabel,
+  SEASONAL_SALESMAN_NOTE,
+  showSeasonalSalesmanNote,
+} from "../../lib/seasonalSalesmanLabel";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -30,12 +37,6 @@ function compactMoney(n: number) {
   if (abs >= 1000000) return sign + "$" + (abs / 1000000).toFixed(1) + "M";
   if (abs >= 1000) return sign + "$" + (abs / 1000).toFixed(1) + "K";
   return sign + "$" + abs.toLocaleString("en-US", { maximumFractionDigits: 0 });
-}
-
-function clip(text: string, n: number) {
-  const value = String(text || "");
-  if (value.length <= n) return value;
-  return value.slice(0, n - 1) + "…";
 }
 
 function MoneyTooltip({ active, payload }: any) {
@@ -69,7 +70,7 @@ function PatternChart({ rows }: { rows: { name: string; label: string; dollars: 
 }
 
 export default function SeasonalNoShowPage() {
-  const { year, month, suffix } = useInvoiceQuery();
+  const { year, month, salesman, suffix } = useInvoiceQuery();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,10 +109,7 @@ export default function SeasonalNoShowPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Seasonal patterns</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -131,11 +129,15 @@ export default function SeasonalNoShowPage() {
   const products = Array.isArray(data && data.products) ? data.products : [];
   const seasonName = windowInfo.seasonName || "Season";
   const patternSeasons = Array.isArray(windowInfo.patternSeasons) ? windowInfo.patternSeasons : [];
+  const showSalesmanNote = showSeasonalSalesmanNote({
+    salesmanFilter: salesman,
+    salesmanRestricted: data && data.salesmanScoped,
+  });
   const customerBars = customers.slice(0, 12).map(function (row: any) {
     return {
       name: row.name,
-      label: clip(row.name, 24),
-      dollars: Number(row.priorSales) || 0,
+      label: clipCombinedLabel(row.name, 24),
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -147,8 +149,8 @@ export default function SeasonalNoShowPage() {
     );
     return {
       name: name,
-      label: clip(combinedChartLabel(row, row.product), 24),
-      dollars: Number(row.priorSales) || 0,
+      label: clipCombinedLabel(combinedChartLabel(row, row.product), 24),
+      dollars: Number(row.predictedSales) || 0,
       predictedSales: Number(row.predictedSales) || 0,
       tenantTag: row.tenantTag,
     };
@@ -174,7 +176,12 @@ export default function SeasonalNoShowPage() {
             .join(" · ")}
         </p>
       ) : null}
-      <p className="text-sm text-m-text-muted mb-6 max-w-3xl">{windowInfo.definition}</p>
+      <p className={"text-sm text-m-text-muted max-w-3xl " + (showSalesmanNote ? "mb-2" : "mb-6")}>
+        {windowInfo.definition}
+      </p>
+      {showSalesmanNote ? (
+        <p className="text-xs text-m-text-muted mb-6 max-w-3xl">{SEASONAL_SALESMAN_NOTE}</p>
+      ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard
@@ -224,16 +231,21 @@ export default function SeasonalNoShowPage() {
             { key: "salesman", label: "Salesman" },
             { key: "branch", label: "Branch" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
-            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => v || "None" },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "lastInvoice", label: "Invoice this season", format: (v: string) => formatSeasonalInvoiceThisSeason(v), ...datetimeEtColumnProps() },
           ]}
           data={customers}
-          drilldown={(row) => ({
-            metric: "invoices",
-            customer: row.customer,
-            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
-            month: windowInfo.month ? String(windowInfo.month) : undefined,
-          })}
+          drilldown={(row) =>
+            withRowTenant(
+              {
+                metric: "invoices",
+                customer: row.customer,
+                year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+                month: windowInfo.month ? String(windowInfo.month) : undefined,
+              },
+              row
+            )
+          }
         />
       </div>
 
@@ -247,15 +259,20 @@ export default function SeasonalNoShowPage() {
             { key: "product", label: "Product" },
             { key: "description", label: "Description" },
             { key: "seasons", label: seasonName + " seasons" },
-            { key: "priorSales", label: "Missed $", format: (v: number) => money(v) },
+            { key: "predictedSales", label: "Missed $", format: (v: number) => money(v) },
           ]}
           data={products}
-          drilldown={(row) => ({
-            metric: "lines",
-            product: row.product,
-            year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
-            month: windowInfo.month ? String(windowInfo.month) : undefined,
-          })}
+          drilldown={(row) =>
+            withRowTenant(
+              {
+                metric: "lines",
+                product: row.product,
+                year: patternSeasons[0] ? String(patternSeasons[0].year) : undefined,
+                month: windowInfo.month ? String(windowInfo.month) : undefined,
+              },
+              row
+            )
+          }
         />
       </div>
     </div>

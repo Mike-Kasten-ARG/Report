@@ -5,6 +5,8 @@ import { ytdLytdWindow } from "../../lib/years";
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
+import { scaleGp, scaleMoney } from "../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -238,25 +240,42 @@ export async function GET(request: Request) {
       `,
     ]);
 
+    const scales = await loadWhatIfScales(request);
     return demoJson({
       by,
       dir,
       vsLabel: ytd.vsLabel,
-      customers: ranked.map((r: any) =>
-        attachTenantFields(scope, String(r.tenant_tag || ""), {
+      customers: ranked.map((r: any) => {
+        const growthMode = by === "growth";
+        const currentSlice = growthMode ? scales && scales.ytd : scales && scales.window;
+        const actualSales = num(r.sales);
+        const actualGp = num(r.gp);
+        const sales = currentSlice ? scaleMoney(actualSales, currentSlice.salesFactor) : actualSales;
+        const previous = scales && growthMode ? scaleMoney(num(r.previous), scales.lytd.salesFactor) : num(r.previous);
+        const gp = currentSlice ? scaleGp(actualSales, actualGp, currentSlice) : actualGp;
+        const growth = scales && growthMode ? Math.round((sales - previous) * 100) / 100 : num(r.growth);
+        const growthPct =
+          scales && growthMode
+            ? previous
+              ? Math.round(((sales - previous) / previous) * 1000) / 10
+              : null
+            : r.growth_pct == null
+              ? null
+              : num(r.growth_pct);
+        return attachTenantFields(scope, String(r.tenant_tag || ""), {
           cust: String(r.cust || "Unknown"),
           name: String(r.name || r.cust || "Unknown"),
           category: String(r.category || "Unknown"),
           state: String(r.state || "Unknown"),
-          sales: num(r.sales),
-          previous: num(r.previous),
-          growth: num(r.growth),
-          growthPct: r.growth_pct == null ? null : num(r.growth_pct),
-          gp: num(r.gp),
-          gpPct: num(r.gp_pct),
+          sales: sales,
+          previous: previous,
+          growth: growth,
+          growthPct: growthPct,
+          gp: gp,
+          gpPct: scales ? (sales ? Math.round((gp / sales) * 1000) / 10 : 0) : num(r.gp_pct),
           invoices: num(r.invoices),
-        })
-      ),
+        });
+      }),
       categories: labels(categoryRows, "label"),
       states: labels(stateRows, "label"),
     });

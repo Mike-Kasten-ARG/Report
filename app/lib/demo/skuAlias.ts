@@ -15,6 +15,7 @@ import {
   peekRememberedProductLineCandidates,
   resolveInformProductLine,
 } from "./productLineAlias";
+import { splitTenantQualifiedFilter } from "../tenantQualifiedFilter";
 
 /** SQL sentinel: Demo real-SKU / unknown alias filters match zero warehouse rows. */
 export const DEMO_UNKNOWN_SKU = "__demo_unknown_sku__";
@@ -84,9 +85,8 @@ function prefixList(candidates?: string[] | null, companyTag?: string | null): s
   return rememberedProductLineCodes(companyTag);
 }
 
-/** Forward SKU for Demo display / hrefs. Prefix uses the same map invert will use. */
-export function overlaySkuAlias(sku: string, candidates?: string[] | null, companyTag?: string | null): string {
-  const raw = str(sku);
+function overlaySkuCode(code: string, candidates?: string[] | null, companyTag?: string | null): string {
+  const raw = str(code);
   if (!raw) return raw;
   if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") return raw;
   if (isDemoSkuAlias(raw)) return raw;
@@ -98,13 +98,26 @@ export function overlaySkuAlias(sku: string, candidates?: string[] | null, compa
   return overlayProductLineAliasForCandidates(prefix, list, companyTag) + rest;
 }
 
+/** Forward SKU for Demo display / hrefs. Prefix uses the same map invert will use. */
+export function overlaySkuAlias(sku: string, candidates?: string[] | null, companyTag?: string | null): string {
+  const raw = str(sku);
+  if (!raw) return raw;
+  if (raw.toLowerCase() === "all" || raw.toLowerCase() === "unknown") return raw;
+  const parts = splitTenantQualifiedFilter(raw);
+  const code = parts.value || raw;
+  const overlaid = overlaySkuCode(code, candidates, companyTag);
+  if (!parts.tenant || !overlaid) return overlaid;
+  if (overlaid.indexOf(":") >= 0 || overlaid.indexOf("|") >= 0) return overlaid;
+  return parts.tenant + ":" + overlaid;
+}
+
 /**
  * Invert a Demo SKU. With candidates (Demo path), only alias-shaped values
  * map back through the prefix reverse map; real warehouse SKUs become
  * DEMO_UNKNOWN_SKU. Without candidates (non-Demo) the token is passed through.
  */
-export function resolveInformSku(query: string, candidates?: string[] | null): string {
-  const key = str(query);
+function resolveInformSkuCode(code: string, candidates?: string[] | null): string {
+  const key = str(code);
   if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
   if (!Array.isArray(candidates)) return key;
   const split = splitDemoSku(key);
@@ -112,6 +125,17 @@ export function resolveInformSku(query: string, candidates?: string[] | null): s
   const real = resolveInformProductLine(split.alias, candidates);
   if (!real || real === DEMO_UNKNOWN_PRODUCT_LINE) return DEMO_UNKNOWN_SKU;
   return real + split.rest;
+}
+
+export function resolveInformSku(query: string, candidates?: string[] | null): string {
+  const key = str(query);
+  if (!key || key.toLowerCase() === "all" || key.toLowerCase() === "unknown") return key;
+  const parts = splitTenantQualifiedFilter(key);
+  const decoded = resolveInformSkuCode(parts.value || key, candidates);
+  if (!parts.tenant || !decoded) return decoded;
+  if (decoded === DEMO_UNKNOWN_SKU) return decoded;
+  if (decoded.indexOf(":") >= 0 || decoded.indexOf("|") >= 0) return decoded;
+  return parts.tenant + ":" + decoded;
 }
 
 export function decodeSkuParam(value: string, candidates?: string[] | null): string {

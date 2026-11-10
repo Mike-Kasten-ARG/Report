@@ -105,7 +105,7 @@ export function formatAlertSeverity(value: string | null | undefined): AlertSeve
 export function formatForecastConfidence(band: string | null | undefined): string {
   const key = String(band || "").trim().toLowerCase();
   const label = key === "high" ? "High" : key === "low" ? "Low" : "Medium";
-  return "Rule-based: " + label;
+  return label;
 }
 
 export function formatForecastKind(source: string | null | undefined): ForecastKindLabel {
@@ -132,7 +132,7 @@ export const COPY = {
   emptyExceptions: "No exceptions on the books right now.",
   emptyForecasts: "No forecast signal from the current books.",
   ruleBasedConfidenceExplain:
-    "Rule-based signal from recent sales consistency and volume, not a statistical probability.",
+    "Estimate from recent sales consistency and volume, not a statistical probability.",
   unavailableExceptions: "Needs attention is unavailable. The books did not finish loading.",
   unavailableOverdue: "Overdue is unavailable.",
   unavailableGrowth: "Growth versus last year is unavailable.",

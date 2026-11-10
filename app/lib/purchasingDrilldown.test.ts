@@ -19,7 +19,7 @@ test("purchasing drill-through header drops GP and merchandise amount", function
 
 test("sales drill-through header still uses merchandise amount and GP", function () {
   const page = read("app/components/RawDataPage.tsx");
-  assert.match(page, /Merchandise Amount/);
+  assert.match(page, /Merchandise amount/);
   assert.match(page, /gpLabel \|\| ["']GP \$["']/);
 });
 
@@ -65,7 +65,7 @@ test("ContextMenu copies buyer onto purchasing drills", function () {
 test("drilldown GET stays on the explicit salesmanScope path and demoJson", function () {
   const route = read("app/api/drilldown/route.ts");
   assert.match(route, /requireApiTenant/);
-  assert.match(route, /salesmanScope:\s*scoped\.salesmanScope/);
+  assert.match(route, /querySalesmanScope\(scoped\.scope\)/);
   assert.match(route, /return demoJson\(data\)/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /parsePurchasingQuery\(request,\s*options && options\.salesmanScope\)/);
@@ -167,6 +167,15 @@ test("open and overdue drills use the same unbounded CROSS JOIN header totals", 
   assert.match(lateFn, /sumExpr:\s*schema\.h\.openValue \? ["']open_value["'] : null/);
   assert.doesNotMatch(openFn, /COUNT\(\*\) OVER\(\)/);
   assert.doesNotMatch(lateFn, /COUNT\(\*\) OVER\(\)/);
+});
+
+test("late inbound detail tenant bind does not stick to the header param list", function () {
+  const lib = read("app/lib/purchasingLib.ts");
+  const lateFn = lib.slice(lib.indexOf("export async function loadLateInbound"), lib.indexOf("export function buildOrderedPosListSql"));
+  assert.match(lateFn, /const lineParams = filt\.params\.slice\(\)/);
+  assert.match(lateFn, /tenantAnd\("d", q, lineParams\)/);
+  assert.match(lateFn, /runSql\(lineSql, lineParams\)/);
+  assert.equal(lateFn.includes('tenantAnd("d", q, filt.params)'), false);
 });
 
 test("ordered drill-through does not touch PO line-detail loading", function () {

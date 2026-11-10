@@ -8,7 +8,10 @@ import {
   ALL_TENANTS_SELECTION,
   TENANT_QUERY_PARAM,
   TENANT_REQUEST_PARAM_KEYS,
+  tenantContextReady,
 } from "./tenantScopeConstants";
+
+export { tenantContextReady };
 
 export { ALL_TENANTS_LABEL, ALL_TENANTS_SELECTION, TENANT_QUERY_PARAM };
 
@@ -41,6 +44,12 @@ export function useSelectedTenantId() {
   if (selection && selection.toLowerCase() !== ALL_TENANTS_SELECTION) return selection;
   if (selection.toLowerCase() === ALL_TENANTS_SELECTION) return "";
   return selectedTenantId(data && data.user);
+}
+
+export function useTenantContextReady() {
+  const tenantId = useSelectedTenantId();
+  const { status } = useSession();
+  return tenantContextReady(status, tenantId);
 }
 
 export function useShowAllTenantsOption() {

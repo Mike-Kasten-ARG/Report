@@ -7,6 +7,7 @@ import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
 import type { Prediction, PredictContext } from "./types";
+import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
 function href(ctx: PredictContext, path: string, extra?: Record<string, string>) {
   return dashHref(
@@ -41,6 +42,8 @@ export type PurchasingPredictBundle = {
 export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<PurchasingPredictBundle> {
   const q = Object.assign({}, parsePurchasingQuery(predictRequest(ctx)), {
     companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope,
+    tenantTags: ctx.tenantTags,
   });
   const [late, vendors, fillByVendor, onTimeByVendor] = await Promise.all([
     loadLateInbound(q),
@@ -73,6 +76,7 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
     Number.isInteger(monthRaw) ? monthRaw : null
   );
   const companyTag = ctx.companyTag;
+  const tenantTags = resolveScopedTenantTags(scopeTagOpts(ctx));
   const rows = await sql`
     SELECT
       x.vendor,
@@ -84,10 +88,10 @@ async function loadInvoiceFillByVendor(ctx: PredictContext): Promise<Record<stri
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(d."QTY.BO"), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as bo_qty
       FROM public.nte_invoice_d d
       INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#"
-        AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-        AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+        AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date
       GROUP BY 1
@@ -122,10 +126,9 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
     const dueCol = req || est;
     if (!recDate || !recPo || !hPo || !vendor || !dueCol) return {};
     const due = req && est ? "COALESCE(" + sqlDate(req) + ", " + sqlDate(est) + ")" : sqlDate(dueCol);
-    const tag = ctx.companyTag ? String(ctx.companyTag).replace(/'/g, "''") : "";
-    const tenant = tag
-      ? " AND TRIM(h.tenant_id::text) = '" + tag + "' AND TRIM(r.tenant_id::text) = '" + tag + "'"
-      : "";
+    const tags = resolveScopedTenantTags(scopeTagOpts(ctx));
+    const tenant =
+      " AND TRIM(h.tenant_id::text) = ANY($1::text[]) AND TRIM(r.tenant_id::text) = ANY($1::text[])";
     const rows = await runSql(
       "SELECT x.vendor as vendor, CASE WHEN x.n > 0 THEN x.on_time / x.n ELSE NULL END as on_time FROM (" +
         " SELECT " +
@@ -152,7 +155,7 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
         ", " +
         due +
         ") x GROUP BY 1) x WHERE x.n >= 3",
-      []
+      [tags]
     );
     const map: Record<string, number> = {};
     for (let i = 0; i < rows.length; i++) {
@@ -164,6 +167,33 @@ async function loadReceiptOnTimeByVendor(ctx: PredictContext): Promise<Record<st
   } catch {
     return {};
   }
+}
+
+function lateInboundForecast(matching: number, totals: any) {
+  const past = Number(totals && totals.pastPromise) || 0;
+  const aged = Number(totals && totals.agedNoDue) || 0;
+  if (past > 0 && aged > 0) {
+    return (
+      String(past) +
+      " open POs are past promise and " +
+      String(aged) +
+      " are aged 14+ days with no promise date. Inbound risk stays elevated if those do not move in."
+    );
+  }
+  if (aged > 0 && past === 0) {
+    return (
+      String(aged) +
+      " open POs are aged 14+ days with no promise date. That is age, not a confirmed missed date."
+    );
+  }
+  return String(matching) + " open POs are already past promise — inbound risk stays elevated if those dates do not move in.";
+}
+
+function lateInboundDriver(matching: number, totals: any) {
+  const past = Number(totals && totals.pastPromise) || 0;
+  const aged = Number(totals && totals.agedNoDue) || 0;
+  if (past > 0 || aged > 0) return String(past) + " past promise, " + String(aged) + " aged 14+ days with no promise date";
+  return String(matching) + " still-open POs past request/promise (or aged 14+ days)";
 }
 
 export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBundle): Prediction[] {
@@ -180,12 +210,10 @@ export function predictLatePos(ctx: PredictContext, bundle: PurchasingPredictBun
         typeLabel: "Late PO / inbound risk",
         subjectKey: "rollup",
         title: "Forecast inbound risk · " + String(matching) + " late open POs",
-        forecast:
-          String(matching) +
-          " open POs are already past promise — inbound risk stays elevated if those dates do not move in.",
+        forecast: lateInboundForecast(matching, bundle.late && bundle.late.totals),
         confidencePct: score,
         drivers: [
-          String(matching) + " still-open POs past request/promise (or aged 14+ days)",
+          lateInboundDriver(matching, bundle.late && bundle.late.totals),
           openValue ? "Open value on the late list " + moneyLabel(openValue) : "Open value is not available on this book",
           bundle.late && bundle.late.ruleNote ? String(bundle.late.ruleNote).split(" TODO")[0] : "Late inbound rule from Purchasing",
         ],

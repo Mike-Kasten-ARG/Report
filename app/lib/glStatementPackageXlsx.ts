@@ -101,7 +101,7 @@ function budgetRowsOrEmpty(cmp: PackageBudgetComparison, rows: PackageBudgetMone
     return [
       {
         glNum: "",
-        glDesc: cmp.emptyReason || "No stored budget.",
+        glDesc: cmp.emptyReason || "insufficient data",
         groupCode: "",
         periodLabel: cmp.periodLabel,
         actual: "",
@@ -115,7 +115,7 @@ function budgetRowsOrEmpty(cmp: PackageBudgetComparison, rows: PackageBudgetMone
     return [
       {
         glNum: "",
-        glDesc: "No budget lines in this period. Budget comparisons were not invented.",
+        glDesc: "insufficient data",
         groupCode: "",
         periodLabel: cmp.periodLabel,
         actual: "",
@@ -186,13 +186,13 @@ export function statementPackageWorkbookSheets(input: {
     },
     {
       sheetName: "Profit & Loss",
-      columns: statementExportColumns(),
+      columns: statementExportColumns(input.pl),
       rows: statementExportRows(input.pl),
       note: input.pl.asOf.label + " · " + input.pl.recon.label,
     },
     {
       sheetName: "Balance Sheet",
-      columns: statementExportColumns(),
+      columns: statementExportColumns(input.bs),
       rows: statementExportRows(input.bs),
       note: input.bs.asOf.label + " · " + input.bs.recon.label,
     },
@@ -235,7 +235,7 @@ export function statementPackageWorkbookSheets(input: {
         : [
             {
               selected: "",
-              name: input.budget.emptyReason || "No stored budget versions for this fiscal year.",
+              name: input.budget.emptyReason || "insufficient data",
               fiscalYear: input.budget.year ? String(input.budget.year) : "",
               status: "",
               lineCount: "",

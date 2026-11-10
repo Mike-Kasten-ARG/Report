@@ -4,8 +4,10 @@ import ChartContainer from "../../components/ChartContainer";
 import DataTable from "../../components/DataTable";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import Drillable from "../../components/Drillable";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact } from "../../lib/format/display";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 export default function ShipVia() {
   const { year, month, suffix } = useInvoiceQuery();
@@ -41,10 +43,7 @@ export default function ShipVia() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Ship Via Breakdown</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
@@ -59,7 +58,7 @@ export default function ShipVia() {
             {shipVia.map((s: any, i: number) => {
               const amount = Number(s.total) || 0;
               return (
-                <Drillable key={i} className="flex items-center gap-3" drilldown={{ metric: "invoices", shipVia: s.ship_via || s.label }}>
+                <Drillable key={i} className="flex items-center gap-3" drilldown={withRowTenant({ metric: "invoices", shipVia: s.ship_via || s.label }, s)}>
                   <span className="w-24 sm:w-40 min-w-0 shrink text-sm text-m-text truncate" title={s.ship_via || s.label}>
                     {s.ship_via || s.label}
                   </span>
@@ -84,7 +83,7 @@ export default function ShipVia() {
             { key: "count", label: "Invoice Count" },
           ]}
           data={shipVia}
-          drilldown={(row) => ({ metric: "invoices", shipVia: row.ship_via })}
+          drilldown={(row) => withRowTenant({ metric: "invoices", shipVia: row.ship_via }, row)}
         />
       </div>
     </div>

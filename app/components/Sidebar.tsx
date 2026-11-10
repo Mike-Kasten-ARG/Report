@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import AskMikeAdminEntry from "./admin/AskMikeAdminEntry";
 import AskMike from "./AskMike";
 import { DemoChromeCluster, DemoSidebarSlot } from "./DemoModeControls";
@@ -11,7 +11,13 @@ import ProductSwitcher from "./ProductSwitcher";
 import SidebarAuth from "./SidebarAuth";
 import SidebarFilters from "./SidebarFilters";
 import { parseDimensionFilters, setCsvParam } from "../lib/dimensionFilters";
-import { parseSalesmanSearchParam, salesmanAllOptionLabel, writeSalesmanSearchParam } from "../lib/salesmanFilterUi";
+import {
+  normalizeSalesmanOptions,
+  parseSalesmanSearchParam,
+  pruneSalesmanSelection,
+  salesmanAllOptionLabel,
+  writeSalesmanSearchParam,
+} from "../lib/salesmanFilterUi";
 import {
   homeNavMatches,
   matchingNavSubtabs,
@@ -28,6 +34,10 @@ import {
   tenantsForFilterSelect,
   type FilterTenant,
 } from "../lib/auth/tenantFilter";
+import { switchSessionTenant } from "../lib/auth/tenantSelection";
+import { clearAllDashCache } from "../lib/format/dashCache";
+import { parseProductFilter, sidebarTenantFromSearch } from "../lib/productFilter";
+import { applyTenantToSearchParams } from "../lib/tenantScopeConstants";
 import { sidebarYears } from "../lib/years";
 import {
   applySearchParam,
@@ -38,8 +48,16 @@ import {
 } from "../lib/urlSearchMerge";
 import { briefFiltersDeferMs } from "../lib/executiveOverviewMode";
 import { useSession } from "next-auth/react";
-import { groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
-import { ASK_MIKE_TAB_ID, canAccessTab, expandedSectionName, NAV_SECTIONS, tabIdForPagePath } from "../lib/nav/tabs";
+import { flattenedGroupSubtabs, groupNavSections, navGroupForSectionId, navSectionSearchName } from "../lib/nav/groups";
+import {
+  ASK_MIKE_TAB_ID,
+  canAccessTab,
+  expandedSectionName,
+  NAV_SECTIONS,
+  tabAccessFromUser,
+  tabIdForPagePath,
+  uniqueNavSubtabs,
+} from "../lib/nav/tabs";
 import {
   GROUP_DEFAULT_REPORT_API_PATH,
   GROUP_DEFAULT_REPORT_CHANGED_EVENT,
@@ -59,8 +77,7 @@ export default function Sidebar() {
   const router = useRouter();
   const { data: session, update: updateSession } = useSession();
   const isMaster = !!(session && session.user && session.user.isMaster);
-  const allowedTabs = session && session.user ? session.user.allowedTabs : null;
-  const tabAccess = { isMaster: isMaster, allowedTabs: allowedTabs };
+  const tabAccess = tabAccessFromUser(session && session.user);
   const canAskMike = canAccessTab(tabAccess, ASK_MIKE_TAB_ID);
   const visibleDashboards = dashboards.filter(function (dash) {
     return canAccessTab(tabAccess, dash.id);
@@ -75,6 +92,9 @@ export default function Sidebar() {
   const [salesmen, setSalesmen] = useState<string[]>([]);
   const [salesmanUserTypeFromApi, setSalesmanUserTypeFromApi] = useState<string | null>(null);
   const [salesmanAssignedFromApi, setSalesmanAssignedFromApi] = useState<string[]>([]);
+  const [filterListsTenant, setFilterListsTenant] = useState<string | undefined>(undefined);
+  const [salesmenCatalogTenant, setSalesmenCatalogTenant] = useState<string | null>(null);
+  const filtersFetchSeq = useRef(0);
   const [branches, setBranches] = useState<string[]>([]);
   const [productLineOptions, setProductLineOptions] = useState<string[]>([]);
   const [priceGroupOptions, setPriceGroupOptions] = useState<string[]>([]);
@@ -82,7 +102,7 @@ export default function Sidebar() {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(function () {
     const tabId = tabIdForPagePath(pathname);
     const group = tabId ? navGroupForSectionId(tabId) : null;
-    return { [group ? group.id : "overview"]: true };
+    return { [group ? group.id : "briefings"]: true };
   });
   const [tenants, setTenants] = useState<FilterTenant[]>([]);
   const [tenantsLoaded, setTenantsLoaded] = useState(false);
@@ -92,7 +112,6 @@ export default function Sidebar() {
   const selectedYear = searchParams.get("year") || "all";
   const selectedMonth = searchParams.get("month") || "all";
   const selectedSalesmen = parseSalesmanSearchParam(searchParams);
-  const selectedSalesman = selectedSalesmen.length ? selectedSalesmen.join(",") : "all";
   const selectedBranch = searchParams.get("branch") || "all";
   const dimFilters = parseDimensionFilters(searchParams);
   const selectedProductLines = dimFilters.productLines;
@@ -100,8 +119,11 @@ export default function Sidebar() {
   const selectedCustomer = searchParams.get("customer") || "";
   const selectedVendor = searchParams.get("vendor") || "";
   const selectedProduct = searchParams.get("product") || searchParams.get("prod") || "";
+  const whatIf = searchParams.get("whatIf") || "";
   const yearOptions = useMemo(() => sidebarYears(), []);
-  const urlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
+  const skuTenant = parseProductFilter(searchParams).productTenant;
+  const rawUrlTenant = String(searchParams.get("tenant") || searchParams.get("tenantId") || "").trim();
+  const urlTenant = sidebarTenantFromSearch({ urlTenant: rawUrlTenant, productTenant: skuTenant });
   const currentTenantId = urlTenant && urlTenant.toLowerCase() !== "all"
     ? urlTenant
     : session && session.user && session.user.tenantSelection && session.user.tenantSelection !== "all"
@@ -134,6 +156,19 @@ export default function Sidebar() {
         : session && session.user && session.user.tenantSelection === "all"
           ? "all"
           : currentTenantId;
+
+  if (filterListsTenant !== selectedFilterTenantId) {
+    setFilterListsTenant(selectedFilterTenantId);
+    if (filterListsTenant !== undefined) {
+      setSalesmen([]);
+      setSalesmenCatalogTenant(null);
+      filtersFetchSeq.current += 1;
+    }
+  }
+
+  const salesmanOptionsNow = normalizeSalesmanOptions(salesmen);
+  const prunedSalesmen = pruneSalesmanSelection(selectedSalesmen, salesmanOptionsNow);
+  const prunedSalesmanCsv = prunedSalesmen.length ? prunedSalesmen.join(",") : "all";
 
   syncLiveSearchParams(searchParams.toString());
 
@@ -170,6 +205,9 @@ export default function Sidebar() {
       const nextId = String(tenantId || "").trim();
       if (!nextId || nextId === selectedFilterTenantId || tenantPending) return;
       setTenantPending(true);
+      setSalesmen([]);
+      setSalesmenCatalogTenant(null);
+      filtersFetchSeq.current += 1;
       try {
         const params = liveSearchParams(searchParams);
         params.delete("salesman");
@@ -177,12 +215,14 @@ export default function Sidebar() {
         params.delete("productLine");
         params.delete("priceGroup");
         params.delete("line");
-        if (nextId === "all") {
-          params.delete("tenant");
-          params.delete("_tenant");
-        } else {
-          params.set("tenant", nextId);
-        }
+        const switched = await switchSessionTenant({
+          nextId: nextId,
+          isMaster: isMaster,
+          updateSession: updateSession,
+        });
+        if (!switched.ok) return;
+        clearAllDashCache();
+        applyTenantToSearchParams(params, switched.urlTenant);
         commitLiveSearchParams(params);
         router.replace(hrefFromSearchParams(pathname, params));
         router.refresh();
@@ -190,7 +230,7 @@ export default function Sidebar() {
         setTenantPending(false);
       }
     },
-    [selectedFilterTenantId, tenantPending, searchParams, pathname, router]
+    [selectedFilterTenantId, tenantPending, searchParams, pathname, router, isMaster, updateSession]
   );
 
   const buildHref = useCallback(
@@ -198,15 +238,24 @@ export default function Sidebar() {
       const params = new URLSearchParams();
       if (selectedYear !== "all") params.set("year", selectedYear);
       if (selectedMonth !== "all") params.set("month", selectedMonth);
-      if (selectedSalesmen.length && path !== "/mikes-360/salesman") params.set("salesman", selectedSalesmen.join(","));
+      if (prunedSalesmen.length && path !== "/mikes-360/salesman") params.set("salesman", prunedSalesmen.join(","));
       if (selectedBranch !== "all") params.set("branch", selectedBranch);
       if (selectedProductLines.length) params.set("productLine", selectedProductLines.join(","));
       if (selectedPriceGroups.length) params.set("priceGroup", selectedPriceGroups.join(","));
       if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
+      if (
+        selectedProduct &&
+        (path === "/invoice-dash/margin" || path === "/open-order-dash/orders")
+      ) {
+        params.set("product", selectedProduct);
+      }
+      if (whatIf && (path === "/what-if" || path.indexOf("/what-if/") === 0 || path.indexOf("/invoice-dash") === 0)) {
+        params.set("whatIf", whatIf);
+      }
       const qs = params.toString();
       return qs ? `${path}?${qs}` : path;
     },
-    [selectedYear, selectedMonth, selectedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId]
+    [selectedYear, selectedMonth, prunedSalesmen, selectedBranch, selectedProductLines, selectedPriceGroups, selectedFilterTenantId, selectedProduct, whatIf]
   );
 
   useEffect(() => {
@@ -214,7 +263,7 @@ export default function Sidebar() {
     setMobileOpen(false);
     const tabId = tabIdForPagePath(pathname);
     const group = tabId ? navGroupForSectionId(tabId) : null;
-    const groupId = group ? group.id : "overview";
+    const groupId = group ? group.id : "briefings";
     setOpenGroups(function (prev) {
       if (prev[groupId]) return prev;
       return Object.assign({}, prev, { [groupId]: true });
@@ -309,22 +358,25 @@ export default function Sidebar() {
 
   useEffect(() => {
     let cancelled = false;
+    const requestTenant = selectedFilterTenantId;
+    const seq = ++filtersFetchSeq.current;
     const params = new URLSearchParams();
     if (selectedYear !== "all") params.set("year", selectedYear);
     if (selectedMonth !== "all") params.set("month", selectedMonth);
     if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
     const qs = params.toString();
     const timer = setTimeout(function () {
-      fetch(`/api/filters${qs ? `?${qs}` : ""}`)
+      fetch(`/api/filters${qs ? `?${qs}` : ""}`, { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
-          if (cancelled || d?.error) return;
+          if (cancelled || seq !== filtersFetchSeq.current || d?.error) return;
           setSalesmen(Array.isArray(d.salesmanOptions) && d.salesmanOptions.length ? d.salesmanOptions : Array.isArray(d.salesmen) ? d.salesmen : []);
           setBranches(Array.isArray(d.branches) ? d.branches : []);
           setProductLineOptions(Array.isArray(d.productLines) ? d.productLines : []);
           setPriceGroupOptions(Array.isArray(d.priceGroups) ? d.priceGroups : []);
           setSalesmanUserTypeFromApi(d.salesmanUserType ? String(d.salesmanUserType) : null);
           setSalesmanAssignedFromApi(Array.isArray(d.salesmanAssignedCodes) ? d.salesmanAssignedCodes : []);
+          setSalesmenCatalogTenant(requestTenant);
         })
         .catch(() => {});
     }, briefFiltersDeferMs(pathname));
@@ -333,6 +385,13 @@ export default function Sidebar() {
       clearTimeout(timer);
     };
   }, [selectedYear, selectedMonth, pathname, currentTenantId, selectedFilterTenantId]);
+
+  useEffect(() => {
+    if (salesmenCatalogTenant !== selectedFilterTenantId) return;
+    const next = pruneSalesmanSelection(selectedSalesmen, normalizeSalesmanOptions(salesmen));
+    if (next.join("\0") === selectedSalesmen.join("\0")) return;
+    updateList("salesman", next);
+  }, [salesmenCatalogTenant, selectedFilterTenantId, selectedSalesmen, salesmen, updateList]);
 
   return (
     <>
@@ -435,8 +494,8 @@ export default function Sidebar() {
         onTenantChange={onTenantChange}
         selectedYear={selectedYear}
         selectedMonth={selectedMonth}
-        selectedSalesman={selectedSalesman}
-        selectedSalesmen={selectedSalesmen}
+        selectedSalesman={prunedSalesmanCsv}
+        selectedSalesmen={prunedSalesmen}
         salesmanAllLabel={salesmanAllOptionLabel(salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null))}
         salesmanUserType={salesmanUserTypeFromApi || (session && session.user ? session.user.userType : null)}
         salesmanAssignedCodes={salesmanAssignedFromApi.length ? salesmanAssignedFromApi : session && session.user ? session.user.slsmanCodes : []}
@@ -472,7 +531,7 @@ export default function Sidebar() {
         <div className="flex-1 min-h-0 overflow-y-auto px-2 py-2">
         {showHome ? (
         <Link
-          href="/"
+          href={buildHref("/")}
           aria-current={pathname === "/" ? "page" : undefined}
           className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
             pathname === "/"
@@ -488,6 +547,12 @@ export default function Sidebar() {
         ) : null}
         {groupedDashboards.map(function (bucket) {
           const groupOpen = searching || !!openGroups[bucket.group.id];
+          const flatSubs = showLabels ? flattenedGroupSubtabs(bucket.group, bucket.sections) : null;
+          const flatLinks = flatSubs
+            ? searching
+              ? matchingNavSubtabs({ name: bucket.group.name, subtabs: flatSubs }, navQuery)
+              : flatSubs
+            : null;
           return (
           <div key={bucket.group.id} className="mb-1" data-testid="bi-nav-group" data-nav-group={bucket.group.id}>
             {showLabels ? (
@@ -505,15 +570,45 @@ export default function Sidebar() {
                 <Icon name={groupOpen ? "chevron-down" : "chevron-right"} size={16} className="text-commentary" />
               </button>
             ) : null}
-            {groupOpen || !showLabels
+            {flatLinks && groupOpen ? (
+              <div className="mt-0.5 mb-1 space-y-0.5">
+                {flatLinks.map(function (tab) {
+                  return (
+                    <Link
+                      key={tab.path}
+                      href={buildHref(tab.path)}
+                      className={`block rounded-lg px-3 py-2.5 pl-11 text-sm transition-colors min-h-11 ${
+                        navSubtabActive(
+                          pathname,
+                          tab.path,
+                          flatLinks.map(function (row) {
+                            return row.path;
+                          })
+                        )
+                          ? "bg-m-accent/10 text-m-accent font-medium"
+                          : "text-m-text hover:text-white hover:bg-m-card/40"
+                      }`}
+                    >
+                      {tab.name}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+            {!flatLinks && (groupOpen || !showLabels)
               ? bucket.sections.map(function (dash) {
                   const sectionOpen = searching || expanded === dash.name;
-                  const subtabs = searching
+                  const matched = searching
                     ? matchingNavSubtabs(
                         { name: navSectionSearchName(dash), subtabs: dash.subtabs },
                         navQuery
                       )
                     : dash.subtabs;
+                  const subtabs = uniqueNavSubtabs({
+                    name: dash.name,
+                    href: dash.href,
+                    subtabs: matched,
+                  });
                   return (
                   <div key={dash.id} className="mb-0.5">
                     {dash.path && !dash.subtabs.length ? (
@@ -608,7 +703,7 @@ export default function Sidebar() {
       onClose={() => setAskOpen(false)}
       year={selectedYear}
       month={selectedMonth}
-      salesman={selectedSalesman}
+      salesman={prunedSalesmanCsv}
       branch={selectedBranch}
       productLine={selectedProductLines.join(",")}
       priceGroup={selectedPriceGroups.join(",")}

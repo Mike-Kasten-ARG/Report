@@ -1,4 +1,6 @@
 import { runAskQuestion } from "../ask/run";
+import type { SalesmanScope } from "../auth/salesmanFilter";
+import type { SessionTenant } from "../auth/sessionTenant";
 import { isPredictMode } from "../askSaved/normalize";
 import { getSavedPrompt, listSavedPrompts } from "../askSaved/store";
 import type { SavedPrompt } from "../askSaved/types";
@@ -100,6 +102,9 @@ export type RunCustomBriefOpts = {
   priceGroup?: unknown;
   allowedTabs?: string[] | null;
   isMaster?: boolean;
+  salesmanScope?: SalesmanScope | null;
+  ownerUserId?: string | null;
+  sessionTenant?: SessionTenant | null;
 };
 
 export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<CustomBriefSection[]> {
@@ -126,6 +131,9 @@ export async function runCustomBriefSections(opts: RunCustomBriefOpts): Promise<
         isMaster: !!opts.isMaster,
         tenantId: opts.tenantId,
         surface: "custom-brief",
+        salesmanScope: opts.salesmanScope,
+        sessionTenant: opts.sessionTenant,
+        briefOwnerUserId: opts.ownerUserId,
       });
       if (!asked.ok) {
         sections.push(sectionFromAskError(meta, asked.error));
@@ -158,6 +166,8 @@ export async function loadCustomBriefEmailSections(opts: {
   enabled: boolean;
   ownerUserId: string | null;
   promptIds: string[];
+  isMaster?: boolean;
+  salesmanScope?: SalesmanScope | null;
 }): Promise<BriefSection[]> {
   if (!opts.enabled) return [];
   const ids = normalizeCustomBriefPromptIds(opts.promptIds);
@@ -170,7 +180,9 @@ export async function loadCustomBriefEmailSections(opts: {
       tenantId: opts.tenantId,
       prompts: prompts,
       allowedTabs: null,
-      isMaster: true,
+      isMaster: opts.isMaster === true,
+      salesmanScope: opts.salesmanScope,
+      ownerUserId: opts.ownerUserId,
     });
     return customBriefSectionsToEmail(sections) as BriefSection[];
   } catch (e: unknown) {

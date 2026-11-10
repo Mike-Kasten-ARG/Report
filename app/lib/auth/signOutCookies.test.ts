@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEMO_COOKIE } from "../demo/persist";
+import { withCurrentYearFilter } from "../years";
 import {
   AUTHJS_COOKIE_BASES,
   apexFromHost,
@@ -230,7 +231,17 @@ test("(ii) middleware with a stale marker plus a valid session lets /login/conti
       tenantId: "yb",
       signedOut: false,
     }),
-    "/"
+    withCurrentYearFilter("/")
+  );
+  assert.equal(
+    loginGateRedirect({
+      path: "/login/expired",
+      method: "GET",
+      loggedIn: true,
+      tenantId: "yb",
+      signedOut: false,
+    }),
+    null
   );
 
   const mw = read("middleware.ts");
@@ -243,9 +254,10 @@ test("(ii) middleware with a stale marker plus a valid session lets /login/conti
   assert.match(mw, /applySignedOutMarkerExpireToHeaders/);
 });
 
-test("(iv) nothing other than logout sets the signed-out marker", function () {
+test("(iv) nothing other than logout and /login/expired sets the signed-out marker", function () {
   const setMarker = /setMarker:\s*true/;
   assert.match(read("app/api/auth/logout/route.ts"), setMarker);
+  assert.match(read("app/login/expired/route.ts"), setMarker);
   const others = [
     "middleware.ts",
     "app/api/auth/[...nextauth]/route.ts",
@@ -303,6 +315,7 @@ test("leftover Demo session chunks after logout must not authenticate GET /", fu
   assert.equal(signedOutBlocksPath({ path: "/login", method: "GET", signedOut: true }), false);
   assert.equal(signedOutBlocksPath({ path: "/login", method: "POST", signedOut: true }), false);
   assert.equal(signedOutBlocksPath({ path: "/login/continue", method: "GET", signedOut: true }), false);
+  assert.equal(signedOutBlocksPath({ path: "/login/expired", method: "GET", signedOut: true }), false);
   assert.equal(signedOutBlocksPath({ path: "/login/select-tenant", method: "GET", signedOut: true }), true);
   assert.equal(signedOutBlocksPath({ path: "/", method: "GET", signedOut: false }), false);
 

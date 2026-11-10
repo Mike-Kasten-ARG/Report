@@ -20,6 +20,19 @@ export function combinedArUnavailable() {
   };
 }
 
+/** A missing or failed ledger is null. A successful zero stays zero. */
+export function ledgerAmount(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Working capital is null when any of AR, inventory, or AP did not load. */
+export function ledgerWorkingCapital(ar: number | null, inventory: number | null, ap: number | null): number | null {
+  if (ar == null || inventory == null || ap == null) return null;
+  return ar + inventory - ap;
+}
+
 export function applyCombinedUnconverted(
   payload: Record<string, unknown> | null,
   scope: { mode: string } | null | undefined
@@ -98,6 +111,7 @@ export function pickBriefSlicePayload(payload: Record<string, unknown>) {
   if ("lmtd" in payload) out.lmtd = payload.lmtd;
   if ("lytd" in payload) out.lytd = payload.lytd;
   if ("lytdGp" in payload) out.lytdGp = payload.lytdGp;
+  if ("salesScoreTotals" in payload && payload.salesScoreTotals) out.salesScoreTotals = payload.salesScoreTotals;
   if ("momDelta" in payload) out.momDelta = payload.momDelta;
   if ("monthScore" in payload) out.monthScore = payload.monthScore;
   if ("priorMonthScore" in payload) out.priorMonthScore = payload.priorMonthScore;

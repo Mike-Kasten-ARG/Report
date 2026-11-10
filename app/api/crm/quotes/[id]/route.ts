@@ -32,15 +32,20 @@ function bodyFields(body: Record<string, unknown>): string[] {
   return out;
 }
 
-export async function GET(_request: Request, context: { params: { id: string } }) {
+export async function GET(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const quoteId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!quoteId) {
       return NextResponse.json({ error: "quoteId is required" }, { status: 400 });
     }
-    const data = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
+    const data = await getCrmQuote({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      quoteId: quoteId,
+      scope: gated.scope,
+    });
     if (!data) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
@@ -60,7 +65,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 
 export async function PATCH(request: Request, context: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const quoteId = decodeURIComponent(String((context.params && context.params.id) || "")).trim();
     if (!quoteId) {
@@ -80,12 +85,18 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (!fields.length) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
-    const existing = await getCrmQuote({ tenantId: gated.tenantId, quoteId: quoteId, scope: gated.scope });
+    const existing = await getCrmQuote({
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      quoteId: quoteId,
+      scope: gated.scope,
+    });
     if (!existing) {
       return NextResponse.json({ error: "Quote not found" }, { status: 404 });
     }
     const quote = await updateCrmQuote({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       quoteId: quoteId,
       patch: parsed,
       fields: fields,

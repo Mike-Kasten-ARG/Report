@@ -24,15 +24,18 @@ function hygieneErrorResponse(e: unknown) {
   );
 }
 
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     const id = String((params && params.id) || "").trim();
     if (!id) {
       return NextResponse.json({ error: "Contact id is required" }, { status: 400 });
     }
-    const data = await loadCrmContact(decodeURIComponent(id), { tenantId: gated.tenantId });
+    const data = await loadCrmContact(decodeURIComponent(id), {
+      tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+    });
     if (!data) {
       return NextResponse.json({ error: "Contact not found" }, { status: 404 });
     }
@@ -45,7 +48,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 /** PATCH hygiene on nte_contacts and/or email, phone, job title on crm_contact_overrides. */
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const gated = await requireCrmAccountsApi();
+    const gated = await requireCrmAccountsApi(request);
     if (!gated.ok) return gated.response;
     if (!canEditCrmContactDetails({ isMaster: gated.isMaster, role: gated.scope.role })) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -63,6 +66,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
     const data = await updateCrmContact(id, parsed, {
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       actorId: gated.userId,
     });
     return demoJson(data);

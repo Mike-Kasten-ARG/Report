@@ -36,22 +36,58 @@ export function salesGradeFromBriefWindows(
     lytd?: unknown;
     ytdGp?: unknown;
     lytdGp?: unknown;
+    salesScoreTotals?: {
+      sales?: unknown;
+      salesLy?: unknown;
+      gp?: unknown;
+      gpLy?: unknown;
+      invoices?: unknown;
+      invoicesLy?: unknown;
+      customers?: unknown;
+      customersLy?: unknown;
+    } | null;
   },
   weights?: SalesScoreWeights | null
 ) {
-  const ytd = Number(input && input.ytd) || 0;
-  const lytd = finiteNumberOrNull(input && input.lytd);
-  if (lytd == null) {
-    return { score: null as number | null, letter: "—", label: "Unscored vs last year", usableWeight: 0 };
-  }
-  const ytdGp = finiteNumberOrNull(input && input.ytdGp);
-  const lytdGp = finiteNumberOrNull(input && input.lytdGp);
-  const useGp = ytdGp != null && lytdGp != null;
+  const scoreTotals = input && input.salesScoreTotals;
   const mix =
     weights &&
     weights.sales + weights.gp + weights.gpPct + weights.customers + weights.avgInvoice === 100
       ? weights
       : DEFAULT_SALES_SCORE_WEIGHTS;
+  if (scoreTotals && finiteNumberOrNull(scoreTotals.salesLy) != null) {
+    const built = salesScoreFromTotals(
+      {
+        sales: Number(scoreTotals.sales) || 0,
+        salesLy: Number(scoreTotals.salesLy) || 0,
+        gp: Number(scoreTotals.gp) || 0,
+        gpLy: Number(scoreTotals.gpLy) || 0,
+        invoices: Number(scoreTotals.invoices) || 0,
+        invoicesLy: Number(scoreTotals.invoicesLy) || 0,
+        customers: Number(scoreTotals.customers) || 0,
+        customersLy: Number(scoreTotals.customersLy) || 0,
+      },
+      mix
+    );
+    const score = built.usableWeight > 0 ? built.score : null;
+    const grade = salesLetterGrade(score);
+    return { score: score, letter: grade.letter, label: grade.label, usableWeight: built.usableWeight };
+  }
+  const ytd = Number(input && input.ytd) || 0;
+  const lytd = finiteNumberOrNull(input && input.lytd);
+  if (lytd == null) {
+    return {
+      score: null as number | null,
+      letter: "—",
+      label: "Unscored vs last year",
+      usableWeight: 0,
+      partial: false,
+      scopeNote: "",
+    };
+  }
+  const ytdGp = finiteNumberOrNull(input && input.ytdGp);
+  const lytdGp = finiteNumberOrNull(input && input.lytdGp);
+  const useGp = ytdGp != null && lytdGp != null;
   // $0 GP on a billed book looks like 0% margin. Only pass GP when both years exist.
   const built = useGp
     ? salesScoreFromTotals(
@@ -100,7 +136,14 @@ export function salesGradeFromBriefWindows(
       );
   const score = built.usableWeight > 0 ? built.score : null;
   const grade = salesLetterGrade(score);
-  return { score: score, letter: grade.letter, label: grade.label, usableWeight: built.usableWeight };
+  return {
+    score: score,
+    letter: grade.letter,
+    label: grade.label,
+    usableWeight: built.usableWeight,
+    partial: true,
+    scopeNote: "Sales and GP only. The Sales Scorecard also scores customers and average invoice.",
+  };
 }
 
 const SALES_EXCEPTION_IDS: Record<string, boolean> = {
@@ -125,15 +168,23 @@ function sortExceptions(rows: ExecutiveException[]) {
 export function applyMergedBriefSalesGrade(merged: any, weights?: SalesScoreWeights | null) {
   if (!merged) return merged;
   const lytd = finiteNumberOrNull(merged.lytd);
-  if (lytd == null) return merged;
+  const scoreLy =
+    merged.salesScoreTotals && merged.salesScoreTotals.salesLy != null
+      ? finiteNumberOrNull(merged.salesScoreTotals.salesLy)
+      : null;
+  if (lytd == null && scoreLy == null) return merged;
 
   const graded = salesGradeFromBriefWindows(merged, weights);
   merged.gradeLetter = graded.letter;
   merged.gradeScore = graded.score;
   merged.gradeLabel = graded.label;
-  // Always derive from the merged windows. A leftover Number(null)===0 would
-  // print "0.0% ahead of LYTD" while the KPI cards show +10%.
-  merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);
+  merged.gradePartial = graded.partial === true;
+  merged.gradeScopeNote = graded.scopeNote || "";
+  // Derive from the merged windows once LYTD is present. Passing a missing
+  // LYTD through ytdVsLytdPctFromWindows reports 100% ahead.
+  if (lytd != null) {
+    merged.ytdVsLytdPct = ytdVsLytdPctFromWindows(Number(merged.ytd) || 0, lytd);
+  }
 
   const kept: any[] = [];
   const existing = Array.isArray(merged.exceptions) ? merged.exceptions : [];

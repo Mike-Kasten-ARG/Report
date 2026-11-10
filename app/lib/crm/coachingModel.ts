@@ -20,6 +20,7 @@ import {
 } from "./activitiesMvpModel";
 import type { CrmSalespersonException } from "./inactivityExceptionsModel";
 import { formatCrmMoney, isOpenOpportunityStage, parseDateField, textField } from "./opportunityModel";
+import { opportunityWonMonth } from "./wonDate";
 import {
   buildOpenOpportunitiesDash,
   formatPct,
@@ -167,7 +168,7 @@ function inMonth(value: string, month: string): boolean {
   return key.length >= 7 && key.slice(0, 7) === month;
 }
 
-function closedOnDate(opp: { closeDate?: string; updatedAt?: string; createdAt?: string }): string {
+function lostOnDate(opp: { closeDate?: string; updatedAt?: string; createdAt?: string }): string {
   if (parseDateField(opp.closeDate || "")) return parseDateField(opp.closeDate || "");
   if (parseDateField(opp.updatedAt || "")) return parseDateField(opp.updatedAt || "");
   return parseDateField(opp.createdAt || "");
@@ -442,14 +443,14 @@ export function buildCrmCoaching(opts: {
     const who = person(opp.owner);
     if (opp.stage === "Won") {
       who.wonCount += 1;
-      if (inMonth(closedOnDate(opp), month)) {
+      if (opportunityWonMonth(opp) === month) {
         who.wonMtdCount += 1;
         who.wonMtdAmount += money(opp.amount);
       }
     }
     if (opp.stage === "Lost") {
       who.lostCount += 1;
-      if (inMonth(closedOnDate(opp), month)) {
+      if (inMonth(lostOnDate(opp), month)) {
         who.lostMtdCount += 1;
         who.lostMtdAmount += money(opp.amount);
       }

@@ -105,7 +105,7 @@ export function monthsForLineAccounts(
       const row = rows[i];
       const key = monthKey(row.endDate);
       if (!key) continue;
-      const role = cashFlowRole(row.groupCode, row.statement, null, row.glNum);
+      const role = cashFlowRole(row.groupCode, row.statement, null, row.glNum, row.glDesc);
       const side = naturalBalance(row.groupCode, row.statement);
       const isBs = row.statement === "BS" || role === "op_asset" || role === "op_liab" || role === "invest" || role === "finance";
       let impact = 0;
@@ -215,9 +215,11 @@ export function attachCashFlowLineDrills(statement: CashFlowStatement, periods: 
   return Object.assign({}, statement, { sections: sections });
 }
 
-export function cashFlowActivityHref(glNum: string, querySuffix?: string) {
+export function cashFlowActivityHref(glNum: string, querySuffix?: string, tenant?: string | null) {
   const params = new URLSearchParams(querySuffix && querySuffix.charAt(0) === "?" ? querySuffix.slice(1) : querySuffix || "");
   params.set("item", glNum);
   params.set("kind", "cf");
+  const tag = String(tenant || "").trim();
+  if (tag) params.set("tenant", tag);
   return "/gl-dash/cash-flow/activity?" + params.toString();
 }

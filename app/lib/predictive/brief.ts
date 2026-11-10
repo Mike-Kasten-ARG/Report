@@ -13,7 +13,8 @@ export function applyPredictionsToBrief(brief: MorningBrief, predictions: Predic
   });
   const top = topPredictions(usable, 1)[0];
   if (!top) return brief;
-  const forecastDriver = "Forecast (not a fact): " + top.forecast;
+  const forecastBody = String(top.forecast || "").replace(/^(prediction|forecast)\s*:\s*/i, "");
+  const forecastDriver = "Forecast: " + forecastBody;
   const drivers = brief.drivers ? brief.drivers.slice() : [];
   let hasForecast = false;
   for (let i = 0; i < drivers.length; i++) {

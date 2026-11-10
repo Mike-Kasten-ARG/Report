@@ -223,6 +223,7 @@ export async function listEnabledReportJobs(): Promise<ScheduledReportJob[]> {
       INNER JOIN public.tenants t ON t.id = s.tenant_id
       WHERE s.enabled IS TRUE
         AND t.active IS TRUE
+        AND t.deleted_at IS NULL
     `;
     const out: ScheduledReportJob[] = [];
     for (let i = 0; i < rows.length; i++) {

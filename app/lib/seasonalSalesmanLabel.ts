@@ -4,6 +4,34 @@
  * formatSalesmanOptionLabel (`Name (code)` / pair labels).
  */
 
+import { formatDateColumn } from "./format/datetime";
+
+export const SEASONAL_SALESMAN_NOTE =
+  "Counts only seasons sold under the selected salesman code. Customers recently moved from another rep may not appear until they have two seasons under this code.";
+
+export function showSeasonalSalesmanNote(input: {
+  salesmanFilter?: string | null;
+  salesmanRestricted?: boolean | null;
+}): boolean {
+  const filter = String(input && input.salesmanFilter ? input.salesmanFilter : "").trim();
+  if (filter && filter.toLowerCase() !== "all") return true;
+  return !!(input && input.salesmanRestricted);
+}
+
+export function seasonalSalesmanNoteText(input: {
+  salesmanFilter?: string | null;
+  salesmanRestricted?: boolean | null;
+}): string | null {
+  return showSeasonalSalesmanNote(input) ? SEASONAL_SALESMAN_NOTE : null;
+}
+
+export function formatSeasonalInvoiceThisSeason(value: unknown): string {
+  if (value == null || value === "") return "None";
+  const text = String(value).trim();
+  if (!text) return "None";
+  return formatDateColumn(text, "None");
+}
+
 function str(value: unknown): string {
   return String(value == null ? "" : value).trim();
 }

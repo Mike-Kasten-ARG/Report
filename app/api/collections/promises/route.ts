@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
-import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { requireCollectionsTenant, requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../lib/collections/ptpWorkflow";
 import { brokenPtpRows } from "../../../lib/collections/ptpContract";
@@ -22,11 +22,11 @@ function clientError(msg: string) {
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireCollectionsTenant(request);
+    const scoped = await requireCollectionsTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const { searchParams } = new URL(request.url);
     const customerId = searchParams.get("customerId") || searchParams.get("customer");
-    const promises = await listPromises(scoped.tenant.tenantId, {
+    const promises = await listPromises(scoped.scope.tenantIds, {
       customerId: customerId,
       invoiceNum: searchParams.get("invoiceNum") || searchParams.get("invoice"),
       status: searchParams.get("status"),
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     });
     const capabilities = await getPromiseWorkflowCaps();
     const history = customerId
-      ? await listNotes(scoped.tenant.tenantId, {
+      ? await listNotes(scoped.scope.tenantIds, {
           customerId: customerId,
           noteType: "promise_note",
           limit: 200,

@@ -4,6 +4,9 @@ import { parseYearMonthForApi, resolveDemoVendorFilter } from "../../lib/demo/re
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
 import { demoJson } from "../../lib/demo/session";
+import { scaleGp, scaleMoney } from "../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { restateUnits } from "../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -175,23 +178,28 @@ export async function GET(request: Request) {
       `,
     ]);
 
+    const scales = await loadWhatIfScales(request);
     return demoJson({
       by,
       dir,
-      products: ranked.map((r: any) =>
-        attachTenantFields(scope, String(r.tenant_tag || ""), {
+      products: ranked.map((r: any) => {
+        const actualSales = num(r.sales);
+        const actualGp = num(r.gp);
+        const sales = scales ? scaleMoney(actualSales, scales.window.salesFactor) : actualSales;
+        const gp = scales ? scaleGp(actualSales, actualGp, scales.window) : actualGp;
+        return attachTenantFields(scope, String(r.tenant_tag || ""), {
           product: String(r.product || "Unknown"),
           description: String(r.description || ""),
           productLine: String(r.product_line || "Unknown"),
           priceGroup: String(r.price_group || "Unknown"),
           vendor: String(r.vendor || "Unknown"),
-          sales: num(r.sales),
-          units: num(r.units),
+          sales: sales,
+          units: restateUnits(num(r.units), scales),
           hits: num(r.hits),
-          gp: num(r.gp),
-          gpPct: num(r.gp_pct),
-        })
-      ),
+          gp: gp,
+          gpPct: scales ? (sales ? Math.round((gp / sales) * 1000) / 10 : 0) : num(r.gp_pct),
+        });
+      }),
       productLines: labels(lineRows, "label"),
       priceGroups: labels(groupRows, "label"),
       vendors: labels(vendorRows, "label"),

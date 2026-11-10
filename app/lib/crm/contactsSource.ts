@@ -3,6 +3,9 @@
  * Prefer that table via CRM_DATABASE_URL. Do not hard-depend on crm_contacts.
  */
 
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import { nteJoinAny, requireNteTenantMatchers } from "./accountsModel";
 import { parseLiteFlag } from "./chromeLoad";
 import { parseContactType } from "./contactHygiene";
 import { parseGeoSearchParams, type AccountGeoSelect, type GeoPoint } from "./geo";
@@ -169,11 +172,13 @@ export type CustomerAccountJoin = {
   table: string;
   id: string;
   name: string;
+  tenantId: string | null;
   columns?: string[];
 };
 
 const CUSTOMER_ID_ALIASES = ["id", "nte_customer_id", "customer_id"];
 const CUSTOMER_NAME_ALIASES = ["name", "customer_name", "cust_name", "cust_nm"];
+const CUSTOMER_TENANT_ALIASES = ["tenant_id"];
 
 /** Prefer public.nte_customer (Accounts / Opportunities), then nte_customers. */
 export function pickCustomerAccountTable(tables: ContactTableHit[]): ContactTableHit | null {
@@ -188,7 +193,11 @@ export function pickCustomerAccountTable(tables: ContactTableHit[]): ContactTabl
   return plural;
 }
 
-export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { id: string; name: string } | null {
+export function pickCustomerAccountColumns(columns: Array<{ name: string }>): {
+  id: string;
+  name: string;
+  tenantId: string | null;
+} | null {
   const byNorm: Record<string, string> = {};
   for (let i = 0; i < columns.length; i++) {
     const name = String(columns[i].name || "").trim();
@@ -199,6 +208,7 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { 
   }
   let id = "";
   let named = "";
+  let tenantId: string | null = null;
   for (let i = 0; i < CUSTOMER_ID_ALIASES.length; i++) {
     const hit = byNorm[normalizeIdent(CUSTOMER_ID_ALIASES[i])];
     if (hit) {
@@ -213,19 +223,53 @@ export function pickCustomerAccountColumns(columns: Array<{ name: string }>): { 
       break;
     }
   }
+  for (let i = 0; i < CUSTOMER_TENANT_ALIASES.length; i++) {
+    const hit = byNorm[normalizeIdent(CUSTOMER_TENANT_ALIASES[i])];
+    if (hit) {
+      tenantId = hit;
+      break;
+    }
+  }
   if (!id || !named) return null;
-  return { id: id, name: named };
+  return { id: id, name: named, tenantId: tenantId };
 }
+
+const CONTACT_TENANT_NORMS: Record<string, true> = {
+  tenantid: true,
+  tenant: true,
+  companytag: true,
+};
+
+function contactJoinTenantColumn(
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">
+): string | null {
+  const col = String((map && map.tenantId) || "").trim();
+  if (!col) return null;
+  return CONTACT_TENANT_NORMS[normalizeIdent(col)] ? col : null;
+}
+
+export type WrapAccountNameTenant = {
+  tenantId: string;
+  companyTag?: string | null;
+  params: unknown[];
+};
 
 /** Join customer account name without aliasing contact WHERE/ORDER columns. */
 export function wrapWithAccountName(
   innerSql: string,
-  map: Pick<ContactColumnMap, "nteCustomerId">,
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">,
   join: CustomerAccountJoin | null,
   mode: "subquery" | "cte" = "subquery",
-  extras?: AccountGeoSelect[]
+  extras?: AccountGeoSelect[],
+  tenant?: WrapAccountNameTenant
 ): string {
   if (!join || !map.nteCustomerId) return innerSql;
+  if (!tenant) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  const matchers = requireNteTenantMatchers(tenant.tenantId, tenant.companyTag);
+  // Contact-side tenant ANY is skipped when the contacts source has no
+  // tenant_id / tenant / company_tag column. The nte_customer join is still
+  // bound via nteJoinAny so account names stay on the session matchers.
+  const contactTenant = contactJoinTenantColumn(map);
   let extraSql = "";
   if (extras && extras.length) {
     for (let i = 0; i < extras.length; i++) {
@@ -234,10 +278,17 @@ export function wrapWithAccountName(
     }
   }
   const select = "SELECT t.*, c." + quoteIdent(join.name) + "::text AS account_name" + extraSql + " FROM ";
-  const joinSql =
+  let joinSql =
     " LEFT JOIN " +
     quoteRelation(join.schema, join.table) +
-    " c ON TRIM(c." +
+    " c ON " +
+    nteJoinAny("c", join.tenantId, matchers, tenant.params);
+  if (contactTenant) {
+    joinSql +=
+      " AND TRIM(t." + quoteIdent(contactTenant) + "::text) = ANY($" + tenant.params.length + "::text[])";
+  }
+  joinSql +=
+    " AND TRIM(c." +
     quoteIdent(join.id) +
     "::text) = TRIM(t." +
     quoteIdent(map.nteCustomerId) +

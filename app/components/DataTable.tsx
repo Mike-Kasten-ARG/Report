@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDrillMenu } from "./ContextMenu";
+import { withRowTenant } from "../lib/combinedChartLabel";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { displayCell, displayLabel } from "../lib/displayCell";
+import { formatCellTimestamp } from "../lib/format/datetime";
 import { formatSignedMoney, formatSignedNumber, finiteNumber } from "../lib/formatSigned";
 import DataStaleBadge from "./DataStaleBadge";
 import {
@@ -23,12 +25,27 @@ import {
   type TableSortDir,
 } from "../lib/tableViews";
 import { UiEmpty } from "./UiStates";
+import {
+  stickyColumnOffsets,
+  tableColumnFitWidthPx,
+  tableColumnRole,
+  tableFixedCellClass,
+  tableScrollCellClass,
+  tableStickyEdgeStyle,
+  tableStickyFillClass,
+  type TableColumnRole,
+} from "../lib/tableLayout";
 
 interface Column {
   key: string;
   label: string;
-  format?: (value: any) => string;
+  format?: (value: any, row?: Record<string, unknown>) => string;
   total?: boolean;
+  className?: string;
+  /** Column-level min width; does not change the default role percentages. */
+  minWidth?: string;
+  uomKey?: string;
+  hintKey?: string;
 }
 
 interface DataTableProps {
@@ -40,6 +57,16 @@ interface DataTableProps {
   toolbar?: boolean;
   savedViews?: boolean;
   filename?: string;
+  /** Page rows from a larger drilldown, rather than the full filtered set. */
+  totalScope?: "page";
+  /** Client-side Export view / Export all. Drilldowns use the page toolbar instead. */
+  showExports?: boolean;
+  /** Keep these keys visible while the table scrolls horizontally. */
+  stickyKeys?: string[];
+  /** Min-width columns + horizontal scroll instead of table-fixed squeeze. */
+  scrollLayout?: boolean;
+  /** The parent already searches the full result set. Hide the in-table page filter. */
+  serverSearch?: boolean;
 }
 
 function defaultCell(key: string, value: unknown): string {
@@ -51,13 +78,42 @@ function defaultCell(key: string, value: unknown): string {
     }
     return formatSignedNumber(n, { digits: Math.abs(n) >= 100 ? 0 : 1 });
   }
+  const stamped = formatCellTimestamp(value);
+  if (stamped) return stamped;
   return displayCell(value);
 }
 
 function cellText(col: Column, row: Record<string, unknown>): string {
   const raw = row[col.key];
-  if (col.format) return displayCell(raw, col.format(raw));
+  if (col.format) return displayCell(raw, col.format(raw, row));
   return defaultCell(col.key, raw);
+}
+
+type ColumnRole = TableColumnRole;
+
+function columnRole(col: Column): ColumnRole {
+  return tableColumnRole(col.key, String(col.label || ""));
+}
+
+function columnWidth(role: ColumnRole): string {
+  if (role === "name") return "24%";
+  if (role === "money") return "11%";
+  if (role === "date") return "10%";
+  return "8%";
+}
+
+function columnClass(role: ColumnRole, extra?: string, scrollLayout?: boolean, fit?: boolean): string {
+  if (fit && !scrollLayout) {
+    const align = role === "money" ? "text-right tabular-nums " : "";
+    return "px-2 py-1.5 align-middle " + align + "whitespace-nowrap" + (extra ? " " + extra : "");
+  }
+  const clip = scrollLayout ? tableScrollCellClass(role) : tableFixedCellClass(role);
+  return "px-2 py-1.5 align-middle " + clip + (extra ? " " + extra : "");
+}
+
+function colStyle(col: Column): { width: string; minWidth?: string } {
+  if (col.minWidth) return { width: col.minWidth, minWidth: col.minWidth };
+  return { width: columnWidth(columnRole(col)) };
 }
 
 export default function DataTable({
@@ -69,6 +125,11 @@ export default function DataTable({
   toolbar = true,
   savedViews = true,
   filename,
+  totalScope,
+  showExports = true,
+  stickyKeys,
+  scrollLayout = false,
+  serverSearch = false,
 }: DataTableProps) {
   const tableId = viewId || columns.map(function (col) { return col.key; }).join("-").slice(0, 80) || "table";
   const [sortKey, setSortKey] = useState<string | null>(null);
@@ -211,13 +272,69 @@ export default function DataTable({
   }
 
   const sizes = pageSizeOptions(pageSize);
+  const wide = scrollLayout || Boolean(stickyKeys && stickyKeys.length);
+  const stick = wide ? stickyKeys || [] : [];
+  const minWidths: Record<string, number> = {};
+  for (let i = 0; i < visibleCols.length; i++) {
+    const col = visibleCols[i];
+    const header = displayLabel(col.label, col.key);
+    const values: string[] = [];
+    if (wide) {
+      for (let r = 0; r < filtered.length; r++) {
+        const text = cellText(col, filtered[r]);
+        const hint = col.hintKey ? String(filtered[r][col.hintKey] || "").trim() : "";
+        values.push(hint ? text + " " + hint : text);
+      }
+    }
+    minWidths[col.key] = wide
+      ? tableColumnFitWidthPx(col.key, header, values)
+      : tableColumnFitWidthPx(col.key, header, []);
+  }
+  const stickyLeft = stickyColumnOffsets(
+    visibleCols.map(function (col) {
+      return col.key;
+    }),
+    stick,
+    minWidths
+  );
+  const lastSticky = stick.length ? stick[stick.length - 1] : "";
+
+  function cellLayout(col: Column, role: ColumnRole, extra?: string, header?: boolean) {
+    const isSticky = stick.indexOf(col.key) >= 0;
+    const left = stickyLeft[col.key];
+    const z = header ? (isSticky ? "z-30" : "z-20") : isSticky ? "z-10" : "";
+    const stickyBg = wide ? "bg-[rgb(var(--m-card))] " : "bg-m-card ";
+    const fill = tableStickyFillClass(wide, isSticky, header);
+    const edgeStyle = tableStickyEdgeStyle(wide, isSticky && col.key === lastSticky);
+    return {
+      className:
+        (header ? "sticky top-0 " + stickyBg : isSticky ? "sticky " + stickyBg : "") +
+        (isSticky ? "left-0 " : "") +
+        z +
+        " " +
+        columnClass(role, extra, wide, !!col.minWidth) +
+        (fill ? " " + fill : ""),
+      style: wide
+        ? {
+            minWidth: minWidths[col.key] + "px",
+            width: minWidths[col.key] + "px",
+            left: isSticky ? (left || 0) + "px" : undefined,
+            boxShadow: edgeStyle.boxShadow,
+          }
+        : col.minWidth
+          ? { width: col.minWidth, minWidth: col.minWidth }
+          : undefined,
+    };
+  }
 
   return (
     <div>
       {toolbar ? (
         <div className="flex flex-wrap items-center gap-2 mb-3">
+          {serverSearch ? null : (
+            <>
           <label className="sr-only" htmlFor={"dt-search-" + tableId}>
-            Search results
+            Search this page
           </label>
           <input
             id={"dt-search-" + tableId}
@@ -227,9 +344,11 @@ export default function DataTable({
               setPage(0);
               setActiveView("");
             }}
-            placeholder="Search this table"
-            className="ui-input min-h-9 py-1.5 text-xs w-44 sm:w-56"
+            placeholder="Search this page"
+            className="ui-input min-h-9 py-1.5 text-sm w-44 sm:w-56"
           />
+            </>
+          )}
           <label className="text-[11px] text-m-text-muted flex items-center gap-1">
             Rows
             <select
@@ -285,12 +404,16 @@ export default function DataTable({
               </div>
             ) : null}
           </div>
-          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("view"); }}>
-            Export view
-          </button>
-          <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
-            Export all
-          </button>
+          {showExports ? (
+            <>
+              <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("view"); }}>
+                Export view
+              </button>
+              <button type="button" className="ui-btn text-xs min-h-9 py-1.5" onClick={function () { exportRows("all"); }}>
+                Export all
+              </button>
+            </>
+          ) : null}
           <DataStaleBadge />
           {savedViews ? (
             <div className="flex items-center gap-1 ml-auto">
@@ -305,7 +428,7 @@ export default function DataTable({
                   const hit = views.filter(function (v) { return v.name === name; })[0];
                   if (hit) applyView(hit);
                 }}
-                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-white max-w-[9rem]"
+                className="bg-m-dark border border-m-border rounded px-2 py-1.5 text-xs text-m-text max-w-[9rem]"
                 aria-label="Saved views"
               >
                 <option value="">Saved views</option>
@@ -346,10 +469,26 @@ export default function DataTable({
       ) : null}
 
       <div className="overflow-auto table-scroll max-h-[32rem]">
-        <table className="w-full text-sm min-w-[36rem]">
+        <table className={wide ? "w-max min-w-full text-sm whitespace-nowrap table-wide" : "w-full table-fixed text-sm"}>
+          <colgroup>
+            {visibleCols.map(function (col) {
+              return (
+                <col
+                  key={col.key}
+                  style={
+                    wide
+                      ? { minWidth: minWidths[col.key] + "px", width: minWidths[col.key] + "px" }
+                      : colStyle(col)
+                  }
+                />
+              );
+            })}
+          </colgroup>
           <thead>
             <tr className="border-b border-m-border">
               {visibleCols.map(function (col) {
+                const role = columnRole(col);
+                const layout = cellLayout(col, role, "text-m-text-muted font-medium cursor-pointer hover:text-m-text", true);
                 return (
                   <th
                     key={col.key}
@@ -357,7 +496,9 @@ export default function DataTable({
                       setSortKey(col.key);
                       setSortDir(sortKey === col.key && sortDir === "asc" ? "desc" : "asc");
                     }}
-                    className="sticky top-0 z-20 bg-m-card px-4 py-3 text-left text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap"
+                    className={layout.className}
+                    style={layout.style}
+                    title={displayLabel(col.label, col.key)}
                   >
                     {displayLabel(col.label, col.key)} {sortKey === col.key ? (sortDir === "asc" ? "↑" : "↓") : ""}
                   </th>
@@ -367,7 +508,8 @@ export default function DataTable({
           </thead>
           <tbody>
             {paged.map(function (row, i) {
-              const query = drilldown ? drilldown(row) : null;
+              const raw = drilldown ? drilldown(row) : null;
+              const query = raw ? withRowTenant(raw, row) : null;
               const href = query ? hrefFor(query) : "";
               return (
                 <tr
@@ -392,9 +534,14 @@ export default function DataTable({
                   }
                 >
                   {visibleCols.map(function (col) {
+                    const role = columnRole(col);
+                    const text = cellText(col, row);
+                    const hint = col.hintKey ? String(row[col.hintKey] || "").trim() : "";
+                    const layout = cellLayout(col, role, "text-m-text/90" + (col.className ? " " + col.className : ""));
                     return (
-                      <td key={col.key} className="px-4 py-3 text-white/90">
-                        {cellText(col, row)}
+                      <td key={col.key} className={layout.className} style={layout.style} title={role === "name" || wide ? text : undefined}>
+                        {text}
+                        {hint ? <span className="ml-1 text-[10px] font-normal text-m-text-muted">{hint}</span> : null}
                       </td>
                     );
                   })}
@@ -408,13 +555,18 @@ export default function DataTable({
                 {visibleCols.map(function (col, idx) {
                   const canTotal = totalable[col.key];
                   const sum = canTotal ? sumColumn(filtered, col.key) : null;
+                  const role = columnRole(col);
+                  const layout = cellLayout(col, role, "text-xs text-m-text-muted font-medium");
+                  const footerRow = Object.assign({}, filtered[0] || {}, { [col.key]: sum, pricingUom: "", stockUom: "", costBasis: "" });
                   return (
-                    <td key={col.key} className="px-4 py-2 text-xs text-m-text-muted font-medium">
+                    <td key={col.key} className={layout.className} style={layout.style}>
                       {idx === 0 && !canTotal
-                        ? "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
+                        ? totalScope === "page"
+                          ? "Page subtotal · " + filtered.length.toLocaleString("en-US") + " rows"
+                          : "Total · " + filtered.length.toLocaleString("en-US") + " filtered"
                         : sum == null
                           ? ""
-                          : cellText(col, Object.assign({}, filtered[0] || {}, { [col.key]: sum }))}
+                          : cellText(col, footerRow)}
                     </td>
                   );
                 })}
@@ -424,7 +576,9 @@ export default function DataTable({
         </table>
       </div>
       {sorted.length === 0 ? (
-        <p className="text-sm text-m-text-muted mt-3">No rows match “{q}”.</p>
+        <p className="text-sm text-m-text mt-3">
+          {q ? "No rows on this page match “" + q + "”." : "No rows to show."}
+        </p>
       ) : (
         <div className="flex justify-between items-center mt-4 px-1 sm:px-4 gap-3">
           <span className="text-sm text-m-text-muted">

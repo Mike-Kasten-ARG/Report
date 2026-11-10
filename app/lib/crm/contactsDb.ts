@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { registerPgDateParser } from "../pgDate";
 
 /**
  * Contacts reads public.nte_contacts through CRM_DATABASE_URL (same Hermes
@@ -18,5 +19,6 @@ export function crmContactsDatabaseUrlFromEnv(env: NodeJS.Dict<string> = process
 }
 
 export function getContactsSql() {
+  registerPgDateParser();
   return neon(crmContactsDatabaseUrlFromEnv());
 }

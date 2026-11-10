@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ChartContainer from "../../components/ChartContainer";
 import { overlayAskSalesmanHref } from "../../lib/ask/display";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { dashHref } from "../../lib/dashHref";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import {
@@ -27,6 +28,7 @@ import { whyDownContextFromFilters } from "../../lib/bi/whyDown";
 import { formatMoney } from "../../lib/format/display";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
 
 function compactMoney(n: number) {
   return formatMoney(n, { compact: true, empty: "$0" });
@@ -318,12 +320,16 @@ export default function InvoiceVariancePage() {
 
   function invoiceHref(row: InvoiceVarianceRow) {
     if (by === "customer") {
-      return dashHref("/invoice-dash/drilldown", filters, { metric: "invoices", cust: row.id });
+      return dashHref(
+        "/invoice-dash/drilldown",
+        filters,
+        withRowTenant({ metric: "invoices", cust: row.id }, row)
+      );
     }
     const href = dashHref(
       "/invoice-dash/drilldown",
       { ...filters, salesman: invoiceSalesmanDrillValue(row) || row.id },
-      { metric: "invoices" }
+      withRowTenant({ metric: "invoices" }, row)
     );
     return demoMode ? overlayAskSalesmanHref(href) : href;
   }
@@ -381,15 +387,23 @@ export default function InvoiceVariancePage() {
       </div>
 
       {error ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <div className="mb-6">
+          <UiError error={error} />
         </div>
       ) : null}
 
       <ChartContainer title={by === "customer" ? "Variance by customer" : "Variance by salesman"} loading={false}>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full table-fixed text-sm">
+            <colgroup>
+              <col className="w-8" />
+              <col className="w-[28%]" />
+              <col />
+              <col />
+              <col />
+              <col className="w-[4.5rem]" />
+              <col className="w-[5.5rem]" />
+            </colgroup>
             <thead className="text-[10px] uppercase tracking-wide text-m-text-muted border-b border-m-border">
               <tr>
                 <th className="w-8 px-2 py-2" />
@@ -501,42 +515,42 @@ function VarianceBody({
             {open ? "▾" : "▸"}
           </button>
         </td>
-        <td className="px-3 py-2">
-          <Link href={entityHref} className="text-white hover:text-m-accent">
-            {row.name}
-          </Link>
-          {row.tenant ? <span className="ml-2 text-[10px] text-m-text-muted">{row.tenant}</span> : null}
-          {row.down ? <span className="ml-2 text-[10px] uppercase tracking-wide text-red-400">Down</span> : null}
-          {row.down ? (
-            <WhyDownChip
-              className="ml-1 min-h-11 text-[11px] font-medium text-red-300 hover:text-white"
-              context={whyDownContextFromFilters("invoice-variance", "invoice_sales", compare, filters, {
-                label: row.name + " invoice sales",
-                current: row.current,
-                prior: row.prior,
-                delta: row.delta,
-                pct: row.pct,
-                currentLabel: undefined,
-                priorLabel: undefined,
-                entityKind: by,
-                entityId: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : row.id,
-                entityName: row.name,
-                customer: by === "customer" ? row.id : undefined,
-                salesman: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : undefined,
-              })}
-            />
-          ) : null}
-          <div className="text-[10px] text-m-text-muted">
-            <Link href={invoiceHref} className="hover:text-m-accent">
+        <td className="px-2 py-1.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link href={entityHref} title={row.name} className="min-w-0 truncate text-white hover:text-m-accent">
+              {row.name}
+            </Link>
+            {row.tenant ? <span className="shrink-0 text-[10px] text-m-text-muted">{row.tenant}</span> : null}
+            {row.down ? <span className="shrink-0 text-[10px] uppercase tracking-wide text-red-400">Down</span> : null}
+            {row.down ? (
+              <WhyDownChip
+                className="ml-1 min-h-11 shrink-0 text-[11px] font-medium text-red-300 hover:text-white"
+                context={whyDownContextFromFilters("invoice-variance", "invoice_sales", compare, filters, {
+                  label: row.name + " invoice sales",
+                  current: row.current,
+                  prior: row.prior,
+                  delta: row.delta,
+                  pct: row.pct,
+                  currentLabel: undefined,
+                  priorLabel: undefined,
+                  entityKind: by,
+                  entityId: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : row.id,
+                  entityName: row.name,
+                  customer: by === "customer" ? row.id : undefined,
+                  salesman: by === "salesman" ? invoiceSalesmanDrillValue(row) || row.id : undefined,
+                })}
+              />
+            ) : null}
+            <Link href={invoiceHref} className="shrink-0 text-[10px] text-m-text-muted hover:text-m-accent">
               Invoices
             </Link>
           </div>
         </td>
-        <td className="px-3 py-2 text-right text-white">{compactMoney(row.current)}</td>
-        <td className="px-3 py-2 text-right text-m-text-muted">{compactMoney(row.prior)}</td>
-        <td className={"px-3 py-2 text-right " + tone}>{compactMoney(row.delta)}</td>
-        <td className={"px-3 py-2 text-right font-medium " + tone}>{formatVariancePct(row.pct)}</td>
-        <td className="px-3 py-2 text-right text-m-text-muted">{row.invoices.toLocaleString("en-US")}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-white">{compactMoney(row.current)}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-m-text-muted">{compactMoney(row.prior)}</td>
+        <td className={"whitespace-nowrap px-2 py-1.5 text-right tabular-nums " + tone}>{compactMoney(row.delta)}</td>
+        <td className={"whitespace-nowrap px-2 py-1.5 text-right tabular-nums font-medium " + tone}>{formatVariancePct(row.pct)}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-m-text-muted">{row.invoices.toLocaleString("en-US")}</td>
       </tr>
       {open ? (
         <tr className="border-b border-m-border/50 bg-m-dark/40">
@@ -556,7 +570,11 @@ function VarianceBody({
                   title="Product downs"
                   rows={breakdown.products}
                   hrefFor={function (prod) {
-                    return dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: prod.id });
+                    return dashHref(
+                      "/invoice-dash/drilldown",
+                      filters,
+                      withRowTenant({ metric: "lines", product: prod.id }, prod)
+                    );
                   }}
                 />
               </div>

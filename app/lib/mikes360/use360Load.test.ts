@@ -153,6 +153,25 @@ function quotePanel(count: number, kpis?: { openQuotes: number; openQuoted: numb
   };
 }
 
+test("merge360 slices cannot replace the sales growth bundle", function () {
+  const prev = {
+    partial: "core",
+    sales: { ytd: 1769, lytd: 1000, growthPct: 76.9 },
+    mikeBrief: { headline: "76.9% ahead" },
+    ar: { data: { kpis: { balance: 1 } } },
+  };
+  const merged = merge360(prev, {
+    partial: "slices",
+    sales: { ytd: 1765, lytd: 1000, growthPct: 76.5 },
+    mikeBrief: { headline: "76.5% ahead" },
+    ar: { data: { kpis: { balance: 9 } } },
+  });
+  assert.equal(merged.sales.growthPct, 76.9);
+  assert.equal(merged.mikeBrief.headline, "76.9% ahead");
+  assert.equal(merged.ar.data.kpis.balance, 9);
+  assert.equal(merged.partial, "full");
+});
+
 test("merge360 slices replace an 8-row cached quotes table with all 12 open quotes", function () {
   const cached = {
     identity: { cust: "0007287" },
@@ -167,6 +186,24 @@ test("merge360 slices replace an 8-row cached quotes table with all 12 open quot
   assert.equal(merged.quotes.data.recent.length, 12);
   assert.equal(merged.quotes.data.recent[11].quoteNum, "Q070051");
   assert.equal(merged.partial, "full");
+});
+
+test("merge360 core keeps settled purchasing and AP until slices replace them", function () {
+  const cached = {
+    identity: { vendor: "EATON" },
+    purchasing: { ok: true, data: { kpis: { openValue: 3300000, openCount: 12 } }, pending: false },
+    ap: { ok: true, data: { kpis: { balance: 1040000, invoices: 40 } }, pending: false },
+  };
+  const core = {
+    partial: "core",
+    identity: { vendor: "EATON" },
+    purchasing: { ok: true, error: "", data: null, pending: true },
+    ap: { ok: true, error: "", data: null, pending: true },
+  };
+  const merged = merge360(cached, core);
+  assert.equal(merged.purchasing.data.kpis.openValue, 3300000);
+  assert.equal(merged.ap.data.kpis.invoices, 40);
+  assert.equal(merged.purchasing.pending, false);
 });
 
 test("merge360 core does not wipe a longer quotes table before slices arrive", function () {

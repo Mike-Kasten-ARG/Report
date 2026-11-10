@@ -28,12 +28,40 @@ import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../../components/DashLoadStates";
+import { Mikes360SliceGate } from "../../components/mikes360/shell";
+import { customer360Period, scorecardDriverPeriod, sidebarScopeLabel } from "../../lib/mikes360/customer360Period";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import { UiError } from "../../components/UiStates";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
+import { formatDate } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
 function money(n: any) {
   return compactMoney(Number(n) || 0);
+}
+
+function shownMoney(pending: boolean, filling: boolean, n: any) {
+  if (pending) return filling ? "Loading" : "—";
+  return money(n);
+}
+
+function shownCount(pending: boolean, filling: boolean, n: any, noun: string, fallback: string) {
+  if (pending) return filling ? "Loading" : fallback;
+  if (n == null || !Number.isFinite(Number(n))) return fallback;
+  return Number(n).toLocaleString("en-US") + " " + noun;
+}
+
+function vendorSidebarLine(query: any, demoMode: boolean) {
+  return (
+    "Sidebar · " +
+    sidebarScopeLabel(query.year, query.month) +
+    (query.salesman
+      ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman)
+      : " · All salesmen") +
+    (query.branch ? " · branch " + query.branch : " · All branches")
+  );
 }
 
 function trendText(pct: any, vs: any) {
@@ -43,8 +71,7 @@ function trendText(pct: any, vs: any) {
 }
 
 function fmtDate(value: any) {
-  const text = String(value || "").slice(0, 10);
-  return text || "—";
+  return formatDate(value);
 }
 
 function KpiLink({ href, children }: { href: string; children: any }) {
@@ -56,7 +83,7 @@ function KpiLink({ href, children }: { href: string; children: any }) {
 }
 
 function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error) return null;
+  if (!error || isPickOneTenantError(error)) return null;
   return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
 }
 
@@ -171,6 +198,9 @@ export default function Vendor360Page() {
   const compare = [
     { name: "Sell-through", thisSpan: (sell && sell.ytd) || 0, priorSpan: (sell && sell.lytd) || 0 },
   ];
+  const bookPeriod = customer360Period(query.year, query.month);
+  const purchasingPending = !(data && data.purchasing && data.purchasing.data && !data.purchasing.pending);
+  const apPending = !(data && data.ap && data.ap.data && !data.ap.pending);
 
   return (
     <div>
@@ -179,23 +209,20 @@ export default function Vendor360Page() {
           <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold">Mike&apos;s 360 Data</p>
           <h1 className="text-2xl font-bold text-white mt-1">Vendor 360</h1>
           <p className="text-sm text-m-text-muted mt-1 max-w-3xl">
-            One supplier, assembled from the tenant dashes you already have — open POs, receipts, late inbound, AP, and
-            the vendor scorecard. Numbers are not invented.
+            Open purchase orders, receipts, late inbound, payables, and the scorecard for this supplier.
           </p>
-          <p className="text-xs text-m-text-muted mt-1">
-            {(query.year ? query.year : "Last 3 years") +
-              (query.month ? " · month " + query.month : "") +
-              (query.salesman
-                ? " · " + (demoMode ? overlaySalesmanName(query.salesman) : query.salesman)
-                : " · All salesmen") +
-              (query.branch ? " · branch " + query.branch : " · All branches")}
-          </p>
+          <p className="text-xs text-m-text-muted mt-1">{vendorSidebarLine(query, demoMode)}</p>
         </div>
         {identity ? <ScorecardDigIn model={digIn} /> : null}
       </div>
 
       <div className="mb-6">
-        <VendorChooser vendors={(data && data.vendors) || []} value={(identity && identity.vendor) || vendor} onChange={setVendor} />
+        <VendorChooser
+          vendors={(data && data.vendors) || []}
+          value={(identity && identity.vendor) || vendor}
+          selectedName={identity && identity.name}
+          onChange={setVendor}
+        />
       </div>
 
       <DataTimestamp
@@ -203,7 +230,7 @@ export default function Vendor360Page() {
         calculatedAt={fetchedAt}
         cachedAt={fromCache ? cachedAt : null}
         refreshing={!!(fromCache && (loading || filling))}
-        extra="360 numbers come from the same tenant dashes — not invented."
+        extra="These totals come from the dashboards you already use."
       />
       <LoadStatus
         loading={loading && !data}
@@ -220,9 +247,8 @@ export default function Vendor360Page() {
         }
       />
       {error && !data ? (
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4 mb-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
+        <div className="mb-6">
+          <UiError error={error} />
         </div>
       ) : null}
       {loading && !data ? <DashPageSkeleton kpis={4} charts={1} tables={1} /> : null}
@@ -273,93 +299,122 @@ export default function Vendor360Page() {
             </div>
           </div>
 
-          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Purchasing</h2>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+            <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide">Purchasing</h2>
+            <p className="text-xs text-m-text-muted">
+              Open POs and late inbound · current book. Receipts and ordered $ · {bookPeriod.currentLabel}
+            </p>
+          </div>
+          <Mikes360SliceGate ready={!purchasingPending} filling={filling && purchasingPending} kind="kpis">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <KpiLink href={hrefs.openPos || "/purchasing-dash/open-pos"}>
               <KPICard
                 title="Open POs"
-                value={money(purchasing && purchasing.kpis && purchasing.kpis.openValue)}
-                subtitle={
-                  purchasing && purchasing.kpis
-                    ? purchasing.kpis.openCount + " POs"
-                    : "Open purchase orders"
-                }
+                value={shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.openValue)}
+                subtitle={shownCount(
+                  purchasingPending,
+                  filling,
+                  purchasing && purchasing.kpis && purchasing.kpis.openCount,
+                  "POs",
+                  "Open purchase orders"
+                )}
               />
             </KpiLink>
             <KpiLink href={hrefs.receipts || "/purchasing-dash/receipts"}>
               <KPICard
-                title="Receipts YTD"
-                value={money(purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)}
-                subtitle={
-                  purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount
-                    ? purchasing.kpis.receiptsYtdCount + " receipts"
-                    : "From Purchasing receipts"
-                }
+                title={bookPeriod.currentKind + " receipts"}
+                value={shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)}
+                subtitle={shownCount(
+                  purchasingPending,
+                  filling,
+                  purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount,
+                  "receipts",
+                  bookPeriod.currentLabel
+                )}
               />
             </KpiLink>
             <KpiLink href={hrefs.lateInbound || "/purchasing-dash/late-inbound"}>
               <KPICard
                 title="Late inbound"
-                value={money(purchasing && purchasing.kpis && purchasing.kpis.lateValue)}
-                subtitle={
-                  purchasing && purchasing.kpis
-                    ? purchasing.kpis.lateCount + " late POs"
-                    : "Open POs past due"
-                }
+                value={shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.lateValue)}
+                subtitle={shownCount(
+                  purchasingPending,
+                  filling,
+                  purchasing && purchasing.kpis && purchasing.kpis.lateCount,
+                  "late POs",
+                  "Open POs past due"
+                )}
               />
             </KpiLink>
             <KpiLink href={hrefs.vendors || "/purchasing-dash/vendors"}>
               <KPICard
-                title="YTD ordered"
+                title={bookPeriod.currentKind + " ordered"}
                 value={
-                  purchasing && purchasing.kpis && purchasing.kpis.orderedYtd != null
-                    ? money(purchasing.kpis.orderedYtd)
-                    : "—"
+                  purchasingPending
+                    ? shownMoney(true, filling, 0)
+                    : purchasing && purchasing.kpis && purchasing.kpis.orderedYtd != null
+                      ? money(purchasing.kpis.orderedYtd)
+                      : "—"
                 }
-                subtitle="Purchasing vendor rollup"
+                subtitle={purchasingPending ? (filling ? "Loading" : "Purchasing vendor rollup") : "Purchasing vendor rollup · " + bookPeriod.currentLabel}
               />
             </KpiLink>
           </div>
+          </Mikes360SliceGate>
           <SliceError label="Purchasing" error={data && data.purchasing && data.purchasing.error} />
 
-          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">AP</h2>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+            <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide">AP</h2>
+            <p className="text-xs text-m-text-muted">Current open payables</p>
+          </div>
+          <Mikes360SliceGate ready={!apPending} filling={filling && apPending} kind="kpis">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <KpiLink href={hrefs.ap || "/ar-ap-dash/ap-open"}>
               <KPICard
                 title="Open AP"
-                value={money(ap && ap.kpis && ap.kpis.balance)}
-                subtitle={ap && ap.kpis ? ap.kpis.invoices + " invoices" : "Current payables"}
+                value={shownMoney(apPending, filling, ap && ap.kpis && ap.kpis.balance)}
+                subtitle={shownCount(apPending, filling, ap && ap.kpis && ap.kpis.invoices, "invoices", "Current payables")}
               />
             </KpiLink>
             <KpiLink href={hrefs.apOverdue || "/ar-ap-dash/ap-open"}>
               <KPICard
                 title="Overdue"
-                value={money(ap && ap.kpis && ap.kpis.overdueAmt)}
+                value={shownMoney(apPending, filling, ap && ap.kpis && ap.kpis.overdueAmt)}
                 subtitle={ap && ap.kpis && ap.kpis.overduePct != null ? ap.kpis.overduePct.toFixed(0) + "% of open AP" : "Past due"}
               />
             </KpiLink>
             <KpiLink href={hrefs.ap || "/ar-ap-dash/ap-open"}>
               <KPICard
                 title="Open discount"
-                value={money(ap && ap.kpis && ap.kpis.discount)}
+                value={shownMoney(apPending, filling, ap && ap.kpis && ap.kpis.discount)}
                 subtitle="From AP Open"
               />
             </KpiLink>
             <KpiLink href={hrefs.apOverdue || "/ar-ap-dash/ap-open"}>
               <KPICard
                 title="Overdue invoices"
-                value={ap && ap.kpis && ap.kpis.overdueInvoices != null ? String(ap.kpis.overdueInvoices) : "—"}
+                value={
+                  apPending
+                    ? shownMoney(true, filling, 0)
+                    : ap && ap.kpis && ap.kpis.overdueInvoices != null
+                      ? String(ap.kpis.overdueInvoices)
+                      : "—"
+                }
                 subtitle="Past-due AP invoices"
               />
             </KpiLink>
           </div>
+          </Mikes360SliceGate>
           <SliceError label="AP" error={data && data.ap && data.ap.error} />
 
-          <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide mb-3">Scorecard sell-through</h2>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-3">
+            <h2 className="text-sm font-medium text-m-text-muted uppercase tracking-wide">Scorecard sell-through</h2>
+            <p className="text-xs text-m-text-muted">{bookPeriod.currentLabel}</p>
+          </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
               <KPICard
-                title="YTD sell-through"
+                title={bookPeriod.currentKind + " sell-through"}
                 value={money(sell && sell.ytd)}
                 trend={trendText(sell && sell.growthPct, sell && sell.vsLabel ? sell.vsLabel : "LYTD")}
                 trendUp={!sell || sell.growthPct == null || sell.growthPct >= 0}
@@ -367,11 +422,15 @@ export default function Vendor360Page() {
               />
             </KpiLink>
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
-              <KPICard title="LYTD sell-through" value={money(sell && sell.lytd)} subtitle={sell && sell.vsLabel ? "Same span " + sell.vsLabel : "Last year to date"} />
+              <KPICard
+                title={(bookPeriod.currentKind === "MTD" ? "LMTD" : "LYTD") + " sell-through"}
+                value={money(sell && sell.lytd)}
+                subtitle={bookPeriod.priorLabel}
+              />
             </KpiLink>
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
               <KPICard
-                title="YTD GP"
+                title={bookPeriod.currentKind + " GP"}
                 value={money(sell && sell.gp)}
                 subtitle={sell && sell.gpPct != null ? sell.gpPct.toFixed(1) + "% of sell-through" : "Gross profit $"}
               />
@@ -379,7 +438,7 @@ export default function Vendor360Page() {
             <KpiLink href={hrefs.scorecard || "/executive-scorecards/vendor"}>
               <KPICard
                 title="Fill %"
-                value={sell && sell.fillPct != null ? Number(sell.fillPct).toFixed(1) + "%" : "—"}
+                value={formatLevelPct(sell && sell.fillPct, true)}
                 subtitle={
                   sell && sell.returnPct != null
                     ? "Returns " + Number(sell.returnPct).toFixed(1) + "%"
@@ -390,8 +449,10 @@ export default function Vendor360Page() {
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8">
-            <ChartContainer title="YTD vs LYTD sell-through">
-              <p className="text-[10px] text-m-text-muted mb-2">Invoice lines for this vendor&apos;s product from the vendor scorecard — this span vs last year.</p>
+            <ChartContainer title={bookPeriod.currentKind + " vs " + bookPeriod.vsLabel + " sell-through"}>
+              <p className="text-[10px] text-m-text-muted mb-2">
+                {bookPeriod.currentLabel} vs {bookPeriod.priorLabel}. Invoice lines for this vendor&apos;s product.
+              </p>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={compare} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -407,7 +468,7 @@ export default function Vendor360Page() {
               </div>
             </ChartContainer>
             <ChartContainer title="Open AP aging">
-              <p className="text-[10px] text-m-text-muted mb-2">Balance by days-open from AP Open invoices.</p>
+              <p className="text-[10px] text-m-text-muted mb-2">Current open position · balance by days-open from AP Open invoices.</p>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={(ap && ap.aging) || []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -477,6 +538,7 @@ export default function Vendor360Page() {
                 columns={[
                   { key: "poNum", label: "PO #" },
                   { key: "dueDate", label: "Due", format: "date" },
+                  { key: "whyLate", label: "Why" },
                   { key: "ageDays", label: "Age" },
                   { key: "status", label: "Status" },
                   { key: "openValue", label: "Open $", format: "money" },
@@ -508,7 +570,16 @@ export default function Vendor360Page() {
             </div>
             <div className="bg-m-card rounded-lg border border-m-border p-5">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
+                <div>
+                  <h3 className="text-sm font-medium text-m-text-muted">Scorecard drivers</h3>
+                  <p className="text-[11px] text-m-text-muted">
+                    {scorecardDriverPeriod(
+                      query.year,
+                      query.month,
+                      bookPeriod.currentLabel + " vs " + bookPeriod.priorLabel
+                    )}
+                  </p>
+                </div>
                 <Link href={hrefs.scorecard || "#"} className="text-[11px] text-m-accent">
                   Full scorecard →
                 </Link>

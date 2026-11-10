@@ -21,7 +21,7 @@ function setupStatus(msg: string) {
 /** Master-only CRM notes + last-touch. CRM_DATABASE_URL / public.crm_activities. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const filters = {
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const body = await request.json().catch(function () {
       return {};

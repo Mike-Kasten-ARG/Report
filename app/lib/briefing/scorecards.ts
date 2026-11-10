@@ -31,7 +31,7 @@ async function readHandlerJson(handler: (req: Request) => Promise<Response>, req
 
 function handlerRequest(ctx: BriefContext, path: string) {
   const search = ctx.search && ctx.search !== "?" ? (ctx.search.charAt(0) === "?" ? ctx.search : "?" + ctx.search) : "";
-  return internalBriefRequest(ctx.request, path + search, ctx.companyTag);
+  return internalBriefRequest(ctx.request, path + search, ctx.companyTag, ctx.salesmanActor);
 }
 
 function numOrNull(value: unknown): number | null {

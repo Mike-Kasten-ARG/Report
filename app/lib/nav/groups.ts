@@ -11,13 +11,17 @@ import {
   MIKES_BUILDER_TAB_ID,
   NAV_SECTIONS,
   SETTINGS_TAB_ID,
+  uniqueNavSubtabs,
   type NavSection,
+  type NavSubtab,
 } from "./tabs";
 
 export type NavGroupId =
+  | "briefings"
   | "overview"
   | "mikes-360"
   | "sales"
+  | "what-if"
   | "finance"
   | "inventory-ops"
   | "build"
@@ -31,9 +35,11 @@ export type NavGroup = {
 };
 
 export const NAV_GROUP_NAMES = [
+  "Briefings",
   "Overview",
   "Mike's 360",
   "Sales",
+  "What If",
   "Finance",
   "Inventory & Operations",
   "Build",
@@ -43,9 +49,14 @@ export const NAV_GROUP_NAMES = [
 
 export const NAV_GROUPS: NavGroup[] = [
   {
+    id: "briefings",
+    name: "Briefings",
+    sectionIds: ["executive-overview"],
+  },
+  {
     id: "overview",
     name: "Overview",
-    sectionIds: ["executive-overview", "executive-scorecards"],
+    sectionIds: ["executive-scorecards"],
   },
   {
     id: MIKES_360_TAB_ID,
@@ -56,6 +67,11 @@ export const NAV_GROUPS: NavGroup[] = [
     id: "sales",
     name: "Sales",
     sectionIds: ["invoice-dash", "returns-dash", "open-order-dash"],
+  },
+  {
+    id: "what-if",
+    name: "What If",
+    sectionIds: ["what-if"],
   },
   {
     id: "finance",
@@ -142,4 +158,19 @@ export function navSectionById(sectionId: string): NavSection | null {
     if (NAV_SECTIONS[i].id === sectionId) return NAV_SECTIONS[i];
   }
   return null;
+}
+
+/**
+ * A group whose only section repeats the group name (Briefings, Mike's 360)
+ * shows that section's pages as subcategories, the same way Finance's pages
+ * sit under Finance. Other groups keep a section row (GL Dashboard, Invoice).
+ */
+export function flattenedGroupSubtabs<T extends { name: string; subtabs: NavSubtab[] }>(
+  group: { name: string },
+  sections: T[]
+): NavSubtab[] | null {
+  if (sections.length !== 1) return null;
+  if (sections[0].name !== group.name) return null;
+  const rows = uniqueNavSubtabs(sections[0]);
+  return rows.length ? rows : null;
 }

@@ -98,7 +98,7 @@ test("P&L and balance-sheet layouts stay identical across consolidated and branc
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 80, branch: "01" }),
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 20, branch: "02" }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 30, branch: "01" }),
-    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 50, branch: "01" }),
+    period({ glNum: "1000", groupCode: "B CASH", statement: "BS", period: 12, endBal: 100, branch: "01" }),
     period({ glNum: "2000", groupCode: "B AP", statement: "BS", period: 12, endBal: 50, branch: "01" }),
   ];
   const consolidated = resolveStatementScope(parseStatementScope("all"), periods);

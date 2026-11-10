@@ -1,4 +1,11 @@
 import { dashHref } from "../dashHref";
+import {
+  product360InventoryHref,
+  product360MarginHref,
+  product360OrdersHref,
+  product360ReturnsHref,
+  product360SalesDrillHref,
+} from "./productDrillHref";
 import { getSql, parseYearMonth } from "../db";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
@@ -19,7 +26,16 @@ import {
 } from "./assemble";
 import { listProductsLite } from "./lists";
 import { displayFilterLabel, incomingRequestLabels } from "../demo/incomingFilterLabel";
+import { resolveDemoSkuFilter } from "../demo/resolveIdentityFilter";
 import { sessionDemoEnabled } from "../demo/session";
+import { parseProductToken, product360SkuHrefsAllowed, resolveProductCompanyTag } from "../productFilter";
+import { PICK_ONE_TENANT } from "../tenantScopeConstants";
+import { requireScopeForRequest } from "../tenantScopeRequest";
+import type { TenantScope } from "../tenant-scope";
+import {
+  resolveProduct360TenantQuery,
+  selectedProduct360CompanyTag,
+} from "./product360Scope";
 import {
   buildProduct360Brief,
   defaultProduct360Sources,
@@ -34,7 +50,10 @@ import {
 export type Product360LoadOpts = Mikes360Filters & {
   request: Request;
   companyTag: string | null;
+  tenantScope?: TenantScope | null;
   product: string;
+  /** Tenant tag from `tag:SKU` when the caller already parsed the token. */
+  productTenant?: string;
   skipNarrative?: boolean;
   mode?: Mikes360LoadMode;
   salesmanScope?: SalesmanScope | null;
@@ -55,13 +74,13 @@ async function polishBrief(request: Request, snap: Product360Snap, brief: Produc
 }
 
 async function loadOpenOrdersForProduct(opts: {
-  companyTag: string | null;
+  tenantTags: string[];
   product: string;
   salesman: string | null;
   branch: string | null;
 }) {
   const sql = getSql();
-  const companyTag = opts.companyTag;
+  const tenantTags = opts.tenantTags;
   const product = opts.product;
   const salesman = opts.salesman;
   const branch = opts.branch;
@@ -85,9 +104,9 @@ async function loadOpenOrdersForProduct(opts: {
     FROM public.nte_so_d d
     INNER JOIN public.nte_so_h h
       ON NULLIF(TRIM(h.order_num), '') = NULLIF(TRIM(d."ORDER#"), '')
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
       AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.OPEN"), ',', ''), ' ', ''), '')::numeric, 0) > 0
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -133,7 +152,7 @@ async function loadOpenOrdersForProduct(opts: {
 
 async function loadTopCustomersForProduct(opts: {
   request: Request;
-  companyTag: string | null;
+  tenantTags: string[];
   product: string;
   ytdStart: string;
   ytdEnd: string;
@@ -141,7 +160,7 @@ async function loadTopCustomersForProduct(opts: {
 }) {
   const sql = getSql();
   const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
-  const companyTag = opts.companyTag;
+  const tenantTags = opts.tenantTags;
   const product = opts.product;
   const salesman = parsed.salesman;
   const branch = parsed.branch;
@@ -162,10 +181,10 @@ async function loadTopCustomersForProduct(opts: {
     FROM public.nte_invoice_d d
     INNER JOIN public.nte_invoice_h h
       ON h.invoice_num = d."INVOICE#"
-      AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+      AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
     WHERE 1=1
     AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-      AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+      AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
       AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
       AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -191,8 +210,39 @@ async function loadTopCustomersForProduct(opts: {
   return out;
 }
 
+async function resolveProduct360Query(
+  opts: Product360LoadOpts,
+  sku?: { product?: string; productTenant?: string }
+) {
+  let tenantScope = opts.tenantScope || null;
+  if (!tenantScope && !selectedProduct360CompanyTag(opts.companyTag)) {
+    try {
+      tenantScope = await requireScopeForRequest(opts.request);
+    } catch {
+      tenantScope = null;
+    }
+  }
+  return resolveProduct360TenantQuery({
+    companyTag: opts.companyTag,
+    tenantScope: tenantScope,
+    product: sku && sku.product != null ? sku.product : opts.product,
+    productTenant: sku && sku.productTenant != null ? sku.productTenant : opts.productTenant,
+  });
+}
+
 export async function loadProduct360(opts: Product360LoadOpts) {
   const parsed = parseYearMonth(opts.request, undefined, resolve360SalesmanScope(opts.salesmanScope));
+  const token = parseProductToken(opts.product);
+  const productTenant = String(opts.productTenant || token.productTenant || "").trim();
+  const rawSku = text(token.product);
+  const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
+  const incomingSku = text(parseProductToken(incomingProduct).product);
+  const demoMode = await sessionDemoEnabled();
+  const product = demoMode ? text(await resolveDemoSkuFilter(rawSku, opts.companyTag)) : rawSku;
+  const displayProduct = demoMode ? displayFilterLabel(incomingSku || rawSku, null) : null;
+  const sqlCompanyTag = resolveProductCompanyTag(opts.companyTag, productTenant);
+  const query = await resolveProduct360Query(opts, { product: product, productTenant: productTenant });
+  const tenantTags = query.tenantTags;
   const filters: Mikes360Filters = {
     year: opts.year,
     month: opts.month,
@@ -200,21 +250,24 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     branch: opts.branch,
     productLine: opts.productLine || parsed.productLine || "",
     priceGroup: opts.priceGroup || parsed.priceGroup || "",
-    tenant: text(opts.companyTag),
+    tenant: query.mismatch ? "" : text(query.companyTag),
   };
-  const product = text(opts.product);
-  const incomingProduct = incomingRequestLabels(opts.request, ["product", "prod"]);
-  const demoMode = await sessionDemoEnabled();
-  const displayProduct = demoMode ? displayFilterLabel(incomingProduct, product) : null;
+  const sliceFilters: Mikes360Filters = Object.assign({}, filters, {
+    tenant: query.mismatch ? sqlCompanyTag || filters.tenant : query.companyTag || filters.tenant,
+  });
   const mode: Mikes360LoadMode = opts.mode === "core" || opts.mode === "slices" ? opts.mode : "full";
 
   if (!product) {
     let products: { product: string; name: string; productLine: string; vendor: string }[] = [];
     let listError = "";
-    try {
-      products = await listProductsLite(opts.request, opts.companyTag, opts.salesmanScope);
-    } catch (e: any) {
-      listError = e && e.message ? String(e.message) : "Product list failed";
+    if (!query.companyTag) {
+      listError = PICK_ONE_TENANT;
+    } else {
+      try {
+        products = await listProductsLite(opts.request, query.companyTag, opts.salesmanScope);
+      } catch (e: any) {
+        listError = e && e.message ? String(e.message) : "Product list failed";
+      }
     }
     return {
       products: products,
@@ -242,7 +295,6 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const lytdStart = ytd.lytdStart;
   const lytdEnd = ytd.lytdEnd;
   const vsLabel = ytd.vsLabel || "LYTD";
-  const companyTag = opts.companyTag;
   const salesman = parsed.salesman;
   const branch = parsed.branch;
   const productLine = parsed.productLine;
@@ -281,10 +333,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         FROM public.nte_invoice_d d
         INNER JOIN public.nte_invoice_h h
           ON h.invoice_num = d."INVOICE#"
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
           AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -304,10 +356,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         FROM public.nte_invoice_d d
         INNER JOIN public.nte_invoice_h h
           ON h.invoice_num = d."INVOICE#"
-          AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+          AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         WHERE 1=1
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
-          AND (${companyTag}::text IS NULL OR TRIM(d.tenant_id::text) = ${companyTag})
+          AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
           AND LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${product})
           AND h.inv_date::date BETWEEN ${ytdStart}::date AND ${ytdEnd}::date
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
@@ -321,7 +373,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     return { totals: totals[0] || {}, monthly: monthly };
   };
 
-  const invoiceReq = scopedRequest(opts.request, "/api/drilldown", filters, {
+  const invoiceReq = scopedRequest(opts.request, "/api/drilldown", sliceFilters, {
     dash: "invoice",
     metric: "lines",
     product: product,
@@ -329,7 +381,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   });
 
   const sliceCalls = async function () {
-    const invReq = scopedRequest(opts.request, "/api/inventory/overview", filters, { prod: product });
+    const invReq = scopedRequest(opts.request, "/api/inventory/overview", sliceFilters, { prod: product });
     return Promise.all([
       loadInvoiceDrilldown(invoiceReq, {
         salesmanScope: resolve360SalesmanScope(opts.salesmanScope),
@@ -338,9 +390,12 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
       }),
       (async function () {
+        if (!query.companyTag) {
+          return { ok: false, error: PICK_ONE_TENANT };
+        }
         try {
-          const q = Object.assign({}, parseInventoryQuery(invReq), { companyTag: opts.companyTag });
-          const bundle = await loadInventoryBundle(opts.companyTag);
+          const q = Object.assign({}, parseInventoryQuery(invReq), { companyTag: query.companyTag });
+          const bundle = await loadInventoryBundle(query.companyTag);
           return {
             ok: true,
             error: "",
@@ -353,11 +408,14 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         }
       })(),
       (async function () {
+        if (!query.companyTag) {
+          return { ok: false, error: PICK_ONE_TENANT, data: null };
+        }
         try {
           const q = Object.assign(
             {},
-            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", filters, { product: product })),
-            { companyTag: opts.companyTag }
+            parseReturnsQuery(scopedRequest(opts.request, "/api/returns/overview", sliceFilters, { product: product })),
+            { companyTag: query.companyTag }
           );
           return { ok: true, error: "", data: await loadReturnsOverview(q) };
         } catch (e: any) {
@@ -365,7 +423,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         }
       })(),
       loadOpenOrdersForProduct({
-        companyTag: opts.companyTag,
+        tenantTags: tenantTags,
         product: product,
         salesman: parsed.salesman,
         branch: parsed.branch,
@@ -379,7 +437,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       ),
       loadTopCustomersForProduct({
         request: opts.request,
-        companyTag: opts.companyTag,
+        tenantTags: tenantTags,
         product: product,
         ytdStart: ytdStart,
         ytdEnd: ytdEnd,
@@ -439,17 +497,32 @@ export async function loadProduct360(opts: Product360LoadOpts) {
   const vendor = text(t.vendor) || "Unknown";
   const letter = productLetterFromSales(growthPct, gpPct, ytdSales);
 
-  const hrefs = {
-    invoices: dashHref("/invoice-dash/drilldown", filters, { metric: "lines", product: product }),
-    topProducts: dashHref("/invoice-dash/top-products", filters, {}),
-    margin: dashHref("/invoice-dash/margin", filters, {}),
-    inventory: dashHref("/inventory-dash/overview", filters, { prod: product }),
-    gmroi: dashHref("/inventory-dash/gmroi", filters, { prod: product }),
-    shorts: dashHref("/inventory-dash/shorts", filters, { prod: product }),
-    returns: dashHref("/returns-dash/products", filters, { product: product }),
-    orders: dashHref("/open-order-dash/orders", filters, {}),
-    vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
-  };
+  const hrefSku = displayProduct || product;
+  const hrefs = !query.mismatch && product360SkuHrefsAllowed(opts.companyTag, productTenant)
+    ? {
+        invoices: product360SalesDrillHref(filters, hrefSku, ytdStart, ytdEnd),
+        lytdInvoices: product360SalesDrillHref(filters, hrefSku, lytdStart, lytdEnd),
+        topProducts: dashHref("/invoice-dash/top-products", filters, { from: ytdStart, to: ytdEnd }),
+        margin: product360MarginHref(filters, hrefSku, ytdStart, ytdEnd),
+        inventory: product360InventoryHref(filters, hrefSku, "/inventory-dash/overview"),
+        gmroi: product360InventoryHref(filters, hrefSku, "/inventory-dash/gmroi"),
+        shorts: product360InventoryHref(filters, hrefSku, "/inventory-dash/shorts"),
+        returns: product360ReturnsHref(filters, hrefSku),
+        orders: product360OrdersHref(filters, hrefSku),
+        vendor: vendor && vendor !== "Unknown" ? dashHref("/mikes-360/vendor", filters, { vendor: vendor }) : "",
+      }
+    : {
+        invoices: "",
+        lytdInvoices: "",
+        topProducts: "",
+        margin: "",
+        inventory: "",
+        gmroi: "",
+        shorts: "",
+        returns: "",
+        orders: "",
+        vendor: "",
+      };
 
   const overviewKpis = (inventory && inventory.overview && inventory.overview.kpis) || {};
   const gmroiKpis = (inventory && inventory.gmroi && inventory.gmroi.kpis) || {};
@@ -474,7 +547,10 @@ export async function loadProduct360(opts: Product360LoadOpts) {
     units: num(t.units),
     customers: num(t.customers),
     inventoryValue: num(overviewKpis.totalValue),
-    onHand: num(overviewKpis.totalOnHand),
+    onHand:
+      overviewKpis.totalOnHand != null && overviewKpis.totalOnHand !== ""
+        ? num(overviewKpis.totalOnHand)
+        : null,
     gmroi: gmroiKpis.gmroi != null && Number.isFinite(Number(gmroiKpis.gmroi)) ? Number(gmroiKpis.gmroi) : null,
     turns: gmroiKpis.turns != null && Number.isFinite(Number(gmroiKpis.turns)) ? Number(gmroiKpis.turns) : null,
     shortValue: num(lackingKpis.shortValue),

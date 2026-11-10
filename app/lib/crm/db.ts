@@ -21,6 +21,7 @@
  */
 
 import { neon } from "@neondatabase/serverless";
+import { registerPgDateParser } from "../pgDate";
 
 export const CRM_DATABASE_URL_ENV = "CRM_DATABASE_URL";
 
@@ -67,5 +68,6 @@ export function crmDatabaseStatus(env: NodeJS.Dict<string> = process.env): { con
 }
 
 export function getCrmSql(env: NodeJS.Dict<string> = process.env) {
+  registerPgDateParser();
   return neon(crmDatabaseUrlFromEnv(env));
 }

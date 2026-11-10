@@ -18,6 +18,7 @@ import {
   moneyLabel,
   pipelineSlipScore,
   prospectStallScore,
+  classifyQuoteExpiry,
   quoteExpiryScore,
 } from "./rules";
 import type { Prediction } from "./types";
@@ -142,6 +143,8 @@ export function predictCrmQuoteExpiry(
     const row = quotes[i];
     const until = ymdOf(String(row.validUntil || ""));
     const daysToExpiry = until ? daysBetween(today, until) : null;
+    // Expiry risk is future-only: expiry date >= today and inside the window.
+    if (classifyQuoteExpiry(daysToExpiry) !== "future_risk") continue;
     const score = quoteExpiryScore({
       daysToExpiry: daysToExpiry,
       status: String(row.status || ""),
@@ -150,12 +153,7 @@ export function predictCrmQuoteExpiry(
     const id = String(row.id || "");
     const label = String(row.quoteNumber || row.name || id || "Quote");
     const opp = String(row.opportunityName || row.opportunityId || "pipeline");
-    const when =
-      daysToExpiry != null && daysToExpiry < 0
-        ? "expired " + daysLabel(Math.abs(daysToExpiry)) + " ago"
-        : until
-          ? "expires " + dateLabel(until)
-          : "has no valid-until";
+    const when = until ? "expires " + dateLabel(until) : "has no valid-until";
     out.push(
       makePrediction({
         type: "crm_quote_expiry",

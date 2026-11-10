@@ -58,10 +58,9 @@ const SMALL_WORDS: Record<string, true> = {
   by: true,
 };
 
+/** Legal / geo tokens only. Ltd, Inc, and Co title-case. LLC stays uppercase. */
 const COMPANY_ACRONYMS: Record<string, true> = {
   llc: true,
-  inc: true,
-  co: true,
   usa: true,
   us: true,
   uk: true,
@@ -71,9 +70,6 @@ const COMPANY_ACRONYMS: Record<string, true> = {
   ct: true,
   ma: true,
   dc: true,
-  gp: true,
-  po: true,
-  so: true,
 };
 
 const STATUS_MAP: Record<string, string> = {

@@ -8,6 +8,7 @@ import {
   canAccessAnyTab,
   canAccessTab,
   firstAllowedHref,
+  tabAccessFromUser,
   tabIdForPagePath,
   tabIdsForApiPath,
 } from "./app/lib/nav/tabs";
@@ -52,11 +53,12 @@ function redirectTo(req: { nextUrl: URL; headers: Headers; url: string }, pathna
   return NextResponse.redirect(url);
 }
 
-function tabAccess(user: { isMaster?: boolean; allowedTabs?: string[] | null } | undefined) {
-  return {
-    isMaster: !!(user && user.isMaster),
-    allowedTabs: user && Array.isArray(user.allowedTabs) ? user.allowedTabs : null,
-  };
+function tabAccess(user: {
+  isMaster?: boolean;
+  allowedTabs?: string[] | null;
+  hasGlAccess?: boolean | null;
+} | undefined) {
+  return tabAccessFromUser(user);
 }
 
 function productAccess(user: {
@@ -96,6 +98,11 @@ const authMiddleware = auth((req) => {
   const loggedIn =
     sessionLoggedIn &&
     !signedOutBlocksPath({ path: path, method: req.method, signedOut: signedOut });
+
+  // Route Handler clears leftover JWT cookies. Must not bounce to / or /login.
+  if (path.startsWith("/login/expired")) {
+    return;
+  }
 
   if (path.startsWith("/login/select-tenant") || path.startsWith("/login/continue")) {
     const gate = loginGateRedirect({

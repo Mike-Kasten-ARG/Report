@@ -7,6 +7,7 @@ import ReturnsFilters from "../../components/ReturnsFilters";
 import { compactCount, compactMoney, compactQty } from "../../components/OpenOrderControls";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
+import { UiError } from "../../components/UiStates";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -79,10 +80,7 @@ export default function ReturnsLinesPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Return Lines</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -138,8 +136,14 @@ export default function ReturnsLinesPage() {
         />
       </div>
       <p className="text-sm text-m-text-muted mb-4">
-        Showing {kpiCount(totals.loaded)}
-        {extraCount} return lines. Click an invoice for detail; customer and product filters apply.
+        {extraCount
+          ? "Most recent " +
+            kpiCount(totals.loaded) +
+            extraCount +
+            " lines. Voided invoices (number ending in V) are excluded. The cap is the newest lines by invoice date, then this sort. Click an invoice for detail; customer and product filters apply."
+          : "Showing " +
+            kpiCount(totals.loaded) +
+            " return lines. Voided invoices (number ending in V) are excluded. Click an invoice for detail; customer and product filters apply."}
       </p>
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <label className="flex flex-col gap-1 text-[10px] uppercase tracking-wide text-m-text-muted">

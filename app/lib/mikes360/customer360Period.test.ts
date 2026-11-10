@@ -11,6 +11,8 @@ import {
   customer360GpPct,
   customer360InvoiceDrillHref,
   customer360Period,
+  scorecardDriverPeriod,
+  sidebarScopeLabel,
   hrefFromTo,
   invoiceTotalsInRange,
   salesCardsFrom360Sources,
@@ -35,6 +37,17 @@ function read(rel: string) {
 function req(qs: string) {
   return new Request("http://local.test/api/drilldown" + (qs ? "?" + qs : ""));
 }
+
+test("sidebar scope and scorecard drivers name different windows", function () {
+  assert.match(sidebarScopeLabel("", "", NOW), /Last 3 years/);
+  assert.match(sidebarScopeLabel("", "", NOW), /Jan 1, 2024/);
+  assert.match(sidebarScopeLabel("", "", NOW), /Oct 18, 2026/);
+  assert.equal(sidebarScopeLabel("2026", "", NOW), "Calendar year 2026");
+  const drivers = scorecardDriverPeriod("", "", "YTD Jan 1, 2026 – Oct 18, 2026 vs Prior-year YTD Jan 1, 2025 – Oct 18, 2025", NOW);
+  assert.match(drivers, /Last 3 years/);
+  assert.match(drivers, /Growth · YTD Jan 1, 2026/);
+  assert.match(drivers, /on-time/);
+});
 
 test("YTD card revenue, GP, and margin share the same calendar YTD range", function () {
   const period = customer360Period(null, null, NOW);

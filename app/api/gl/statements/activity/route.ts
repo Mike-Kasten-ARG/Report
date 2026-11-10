@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { loadCoaAlignment } from "../../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../../lib/glScope";
 import { loadAccountActivity } from "../../../../lib/glStatementLoad";
 
 export const dynamic = "force-dynamic";
@@ -7,16 +8,18 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const glNum = String(new URL(request.url).searchParams.get("item") || "").trim();
     if (!glNum) return NextResponse.json({ error: "item is required" }, { status: 400 });
     const data = await loadAccountActivity({
       request: request,
-      companyTag: scoped.companyTag,
+      load: scoped.load,
       glNum: glNum,
     });
-    return NextResponse.json(data);
+    const qYear = Number(new URL(request.url).searchParams.get("year") || "") || null;
+    const aligned = await loadCoaAlignment(scoped.scope, qYear);
+    return NextResponse.json(withGlAlign(data, aligned.aligned));
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load activity" }, { status: 500 });
   }

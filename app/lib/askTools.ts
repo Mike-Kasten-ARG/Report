@@ -4,7 +4,7 @@ import { GET as getSalespersonScorecard } from "../api/salesperson-scorecard/rou
 import { GET as getCustomerScorecard } from "../api/customer-scorecard/route";
 import { GET as getVendorScorecard } from "../api/vendor-scorecard/route";
 import { GET as getInvoiceKpis } from "../api/kpis/route";
-import { GET as getSales } from "../api/sales/route";
+import { GET as getWhatIfSummary } from "../api/what-if/summary/route";
 import { GET as getTopCustomers } from "../api/top-customers/route";
 import { GET as getTopProducts } from "../api/top-products/route";
 import { GET as getOpenOrders } from "../api/open-orders/route";
@@ -37,11 +37,19 @@ import { loadProductLine360 } from "./mikes360/productLine360";
 import { loadSalesman360 } from "./mikes360/salesman360";
 import { loadVendor360 } from "./mikes360/vendor360";
 import { loadProduct360 } from "./mikes360/product360";
+import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
+import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "./auth/salesmanFilter";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorFromScope,
+  nestedInternalBriefRequest,
+  readInternalBriefActor,
+} from "./auth/sessionTenant";
 import {
   ALL_TENANTS_SELECTION,
   isPickOneTenantError,
@@ -50,11 +58,16 @@ import {
   TENANT_REQUEST_PARAM_KEYS,
 } from "./tenantScopeConstants";
 import { defaultAskYear } from "./years";
+import { querySalesmanScope, salesmanUiFromTenantScope } from "./tenant-scope";
 import type { TenantScope } from "./tenant-scope";
+import { resolveScopedTenantTags, withScopedTenantTags } from "./tenantScopeQuery";
 import { loadWhyDownDrivers, whyDownLoadInputFromContext } from "./bi/whyDownLoad";
 import { decodeProductLineParam } from "./demo/productLineAlias";
-import { decodeSkuParam } from "./demo/skuAlias";
+import { overlaySkuAlias, decodeSkuParam } from "./demo/skuAlias";
 import { loadProductLineCandidates, peekProductLineCandidates, peekSkuPrefixCandidates } from "./demo/resolveIdentityFilter";
+import { peekRememberedProductLineCandidates } from "./demo/productLineAlias";
+import { parseProductToken } from "./productFilter";
+import { splitTenantQualifiedFilter } from "./tenantQualifiedFilter";
 import { sessionDemoEnabled } from "./demo/session";
 import {
   applyScorecardWhyDownHouse,
@@ -62,7 +75,13 @@ import {
   overlayWhyDownAskPayload,
   parseWhyDownCompare,
 } from "./bi/whyDown";
-import { overlayAskSalesmanHref } from "./ask/display";
+import { hrefHasProductFilter, overlayAskSalesmanHref } from "./ask/display";
+import { askTopN, namedRepFromQuestion, rangeFromYearMonth, type AskPeriodKey } from "./ask/period";
+import { askSalesHrefRange, matchAskSalesmanRow, shapeAskSalesBook } from "./ask/salesAnswer";
+import { getSql } from "./db";
+import { loadInvoiceOverviewRepNames, loadInvoiceOverviewSales } from "./invoiceOverviewLoad";
+import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
+import { GL_ROLE_DENIED, hasGlAccessFromSalesmanByTenant } from "./glAccess";
 
 export type AskSource = { label: string; href: string; metric?: string };
 export type AskNextStep = { label: string; href: string };
@@ -70,10 +89,18 @@ export type AskNextStep = { label: string; href: string };
 export type AskToolResult = {
   ok: boolean;
   error?: string;
+  status?: number;
   data?: any;
   sources?: AskSource[];
   nextSteps?: AskNextStep[];
 };
+
+export function isAskToolAuthDenied(result: { ok: boolean; status?: number; error?: string }): boolean {
+  if (result.ok) return false;
+  if (result.status === 401 || result.status === 403) return true;
+  const err = String(result.error || "").trim().toLowerCase();
+  return err === "unauthorized" || err === "forbidden";
+}
 
 export type AskContext = {
   request: Request;
@@ -95,6 +122,15 @@ export type AskContext = {
   question?: string;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  hasGlAccess?: boolean;
+  from?: string;
+  to?: string;
+  periodKey?: AskPeriodKey | string;
+  periodLabel?: string;
+  sortDesc?: boolean;
+  periodLocked?: boolean;
+  crmProductAllowed?: boolean;
+  demo?: boolean;
 };
 
 export type AskToolDef = {
@@ -145,6 +181,18 @@ function inboundAskTenant(ctx: AskContext): string | undefined {
   return undefined;
 }
 
+function askTenantOpts(ctx: AskContext) {
+  return {
+    companyTag: ctx.companyTag,
+    tenantScope: ctx.tenantScope || null,
+    tenantTags: ctx.tenantScope && ctx.tenantScope.tenantTags ? ctx.tenantScope.tenantTags : undefined,
+  };
+}
+
+function denyEmptyAskScope(ctx: AskContext) {
+  resolveScopedTenantTags(askTenantOpts(ctx));
+}
+
 function askTenantParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
   if (scope && scope.mode === "combined") return undefined;
@@ -157,37 +205,88 @@ function askTenantParam(ctx: AskContext): string | undefined {
   return inboundAskTenant(ctx);
 }
 
-function askSalesmanParam(ctx: AskContext): string | undefined {
+function askProductCandidates(companyTag?: string | null) {
+  return (
+    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
+    peekProductLineCandidates(companyTag == null ? null : companyTag) ||
+    peekRememberedProductLineCandidates(companyTag == null ? null : companyTag)
+  );
+}
+
+/** Decoded warehouse SKU for API / SQL. Never use this on visible chip hrefs. */
+export function askProductParam(ctx: AskContext): string | undefined {
+  const raw = String(ctx.product || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return undefined;
+  const decoded = decodeAskSku(raw, ctx.companyTag, ctx.demo);
+  if (!decoded || decoded.toLowerCase() === "all") return undefined;
+  return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, decoded);
+}
+
+/** Page / Demo alias for chip and source hrefs. Overlay a real SKU only in Demo. */
+export function askProductHrefParam(ctx: AskContext): string | undefined {
+  const raw = String(ctx.product || "").trim();
+  if (!raw || raw.toLowerCase() === "all") return undefined;
+  if (!ctx.demo) return tenantQualifiedSku({ tenant: askTenantParam(ctx) }, raw);
+  const parts = splitTenantQualifiedFilter(raw);
+  const code = parts.value || raw;
+  const cached = askProductCandidates(ctx.companyTag);
+  const visible = cached ? overlaySkuAlias(code, cached, ctx.companyTag) : code;
+  if (!visible || visible.toLowerCase() === "all") return undefined;
+  return tenantQualifiedSku({ tenant: parts.tenant || askTenantParam(ctx) }, visible);
+}
+
+export function askSalesmanParam(ctx: AskContext): string | undefined {
   const scope = ctx.tenantScope;
-  // Combined: the bound TenantScope already carries the pair lock. Emitting
-  // cpg:X would re-narrow and zero out unrestricted tenants (BF admin + CPG salesman).
-  if (scope && scope.mode === "combined") return undefined;
+  if (scope && scope.mode === "combined") {
+    // Fully restricted: emit every assigned pair (cpg:44,bf:18). Mixed /
+    // unrestricted combined stays omitted so a leftover JWT code cannot
+    // re-narrow the other tenant.
+    const ui = salesmanUiFromTenantScope(scope);
+    if (ui.salesmanUserType === "salesman" && ui.salesmanAssignedCodes.length) {
+      return ui.salesmanAssignedCodes.join(",");
+    }
+    return undefined;
+  }
   const raw = String(ctx.salesman || "").trim();
   if (raw && raw.toLowerCase() !== "all") return raw;
   return undefined;
 }
 
 function withFilters(ctx: AskContext, args: Record<string, unknown>): AskContext {
+  // periodLocked is sales-book + explicit period only. Other tools (GP% in 2025) keep year/month overrides.
+  const locked = !!ctx.periodLocked;
   return {
     request: ctx.request,
     companyTag: ctx.companyTag,
     tenantScope: ctx.tenantScope,
     tenantId: ctx.tenantId,
-    year: overrideFilter(ctx.year, args.year),
-    month: overrideFilter(ctx.month, args.month),
-    salesman: scopedSalesmanFilterValue(overrideFilter(ctx.salesman, args.salesman), ctx.salesmanScope),
+    year: locked ? ctx.year : overrideFilter(ctx.year, args.year),
+    month: locked ? ctx.month : overrideFilter(ctx.month, args.month),
+    salesman: scopedSalesmanFilterValue(
+      overrideFilter(ctx.salesman, args.salesman),
+      ctx.tenantScope ? querySalesmanScope(ctx.tenantScope) : ctx.salesmanScope
+    ),
     branch: overrideFilter(ctx.branch, args.branch),
     productLine: decodeAskProductLine(overrideFilter(ctx.productLine || "", args.productLine), ctx.companyTag),
     priceGroup: decodeAskProductLine(overrideFilter(ctx.priceGroup || "", args.priceGroup), ctx.companyTag),
     customer: overrideFilter(ctx.customer || "", args.customer),
     vendor: overrideFilter(ctx.vendor || "", args.vendor),
-    product: decodeAskSku(overrideFilter(ctx.product || "", args.product), ctx.companyTag),
+    product: overrideFilter(ctx.product || "", args.product),
     allowedTabs: ctx.allowedTabs,
     isMaster: ctx.isMaster,
     scope: ctx.scope,
     question: ctx.question,
     whyDownContext: ctx.whyDownContext,
     salesmanScope: ctx.salesmanScope,
+    hasGlAccess: ctx.hasGlAccess,
+    from: ctx.from,
+    to: ctx.to,
+    periodKey: ctx.periodKey,
+    periodLabel: ctx.periodLabel,
+    sortDesc: ctx.sortDesc,
+    periodLocked: ctx.periodLocked,
+    crmProductAllowed: ctx.crmProductAllowed,
+    demo: ctx.demo,
   };
 }
 
@@ -199,19 +298,18 @@ function scopedVendor(ctx: AskContext, args: Record<string, unknown>) {
   return argText(args, "vendor") || (ctx.vendor && ctx.vendor !== "all" ? String(ctx.vendor).trim() : "");
 }
 
-function scopedProduct(ctx: AskContext, args: Record<string, unknown>) {
+function scopedProductFilter(ctx: AskContext, args: Record<string, unknown>) {
   const raw =
     argText(args, "product") || argText(args, "prod") || (ctx.product && ctx.product !== "all" ? String(ctx.product).trim() : "");
-  if (!raw) return "";
-  return decodeAskSku(raw, ctx.companyTag);
+  const parsed = parseProductToken(raw);
+  return { product: parsed.product || "", productTenant: parsed.productTenant };
 }
 
-function decodeAskSku(value: string, companyTag?: string | null): string {
+function decodeAskSku(value: string, companyTag?: string | null, demoOn?: boolean): string {
   const raw = String(value || "").trim();
   if (!raw || raw.toLowerCase() === "all") return raw;
-  const cached =
-    peekSkuPrefixCandidates(companyTag == null ? null : companyTag) ||
-    peekProductLineCandidates(companyTag == null ? null : companyTag);
+  if (!demoOn) return raw;
+  const cached = askProductCandidates(companyTag);
   if (!cached) return raw;
   return decodeSkuParam(raw, cached);
 }
@@ -237,14 +335,25 @@ function argText(args: Record<string, unknown>, key: string) {
   return text && text !== "all" ? text : "";
 }
 
-function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefined>) {
+export function askSearchParams(
+  ctx: AskContext,
+  extra?: Record<string, string | undefined>,
+  opts?: { omitSalesman?: boolean }
+) {
   const params = new URLSearchParams();
   const tenant = askTenantParam(ctx);
   if (tenant) params.set(TENANT_QUERY_PARAM, tenant);
-  const year = defaultAskYear(ctx.year);
-  if (year) params.set("year", year);
-  if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
-  const salesman = askSalesmanParam(ctx);
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  if (extraFrom && extraTo) {
+    params.set("from", String(extraFrom).trim());
+    params.set("to", String(extraTo).trim());
+  } else {
+    const year = defaultAskYear(ctx.year);
+    if (year) params.set("year", year);
+    if (ctx.month && ctx.month !== "all") params.set("month", ctx.month);
+  }
+  const salesman = opts && opts.omitSalesman ? "" : askSalesmanParam(ctx);
   if (salesman) params.set("salesman", salesman);
   if (ctx.branch && ctx.branch !== "all") params.set("branch", ctx.branch);
   if (ctx.productLine && ctx.productLine !== "all") params.set("productLine", ctx.productLine);
@@ -261,21 +370,27 @@ function askSearchParams(ctx: AskContext, extra?: Record<string, string | undefi
   return params;
 }
 
+function nestedActor(ctx: AskContext) {
+  return readInternalBriefActor(ctx.request) || internalBriefActorFromScope(ctx.salesmanScope) || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+}
+
 function askRequest(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
-  const qs = askSearchParams(ctx, extra).toString();
-  return new Request("http://ask.local" + path + (qs ? "?" + qs : ""), {
-    headers: ctx.request.headers,
-    method: "GET",
-  });
+  const omitSalesman = path.indexOf("/api/gl/") === 0;
+  const qs = askSearchParams(ctx, extra, omitSalesman ? { omitSalesman: true } : undefined).toString();
+  const pathWithQs = path + (qs ? "?" + qs : "");
+  return nestedInternalBriefRequest(ctx.request, pathWithQs, ctx.companyTag, nestedActor(ctx));
 }
 
 function href(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  const extraFrom = extra && extra.from;
+  const extraTo = extra && extra.to;
+  const useRange = !!(extraFrom && extraTo);
   return dashHref(
     path,
     {
-      year: defaultAskYear(ctx.year),
-      month: ctx.month,
-      salesman: askSalesmanParam(ctx) || ctx.salesman,
+      year: useRange ? "" : defaultAskYear(ctx.year),
+      month: useRange ? "" : ctx.month,
+      salesman: askSalesmanParam(ctx),
       branch: ctx.branch,
       productLine: ctx.productLine,
       priceGroup: ctx.priceGroup,
@@ -283,6 +398,27 @@ function href(ctx: AskContext, path: string, extra?: Record<string, string | und
     },
     extra
   );
+}
+
+export function askDashHref(ctx: AskContext, path: string, extra?: Record<string, string | undefined>) {
+  return href(ctx, path, extra);
+}
+
+const PRODUCT_ARG = {
+  type: "string",
+  description: "Optional product/SKU; uses the page-selected product when omitted",
+};
+
+function askProductQueryExtra(ctx: AskContext, extra?: Record<string, string | undefined>) {
+  const product = askProductParam(ctx);
+  if (!product) return extra;
+  return Object.assign({}, extra || {}, { product: product });
+}
+
+function askProductHrefExtra(ctx: AskContext, extra?: Record<string, string | undefined>) {
+  const product = askProductHrefParam(ctx);
+  if (!product) return extra;
+  return Object.assign({}, extra || {}, { product: product });
 }
 
 function visibleHref(
@@ -322,7 +458,11 @@ async function callGet(
     const res = await handler(askRequest(ctx, path, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: askFailedError((data && data.error) || "Request failed") };
+      return {
+        ok: false,
+        status: res.status,
+        error: askFailedError((data && data.error) || "Request failed"),
+      };
     }
     return { ok: true, data: data };
   } catch (e: any) {
@@ -332,6 +472,22 @@ async function callGet(
 
 function failed(error: string): AskToolResult {
   return { ok: false, error: askFailedError(error) };
+}
+
+function isAskGlTool(name: string): boolean {
+  return name === "get_gl_overview" || name === "get_gl_ratios" || name === "get_gl_cash_flow";
+}
+
+/** Same salesman lock as requireGlRead. Own restriction only — never the sidebar selection. */
+export function refuseGl(ctx: AskContext): AskToolResult | null {
+  if (ctx.hasGlAccess === false) {
+    return { ok: false, status: 403, error: GL_ROLE_DENIED };
+  }
+  if (ctx.hasGlAccess === true) return null;
+  const scope = ctx.tenantScope;
+  if (!scope) return null;
+  if (hasGlAccessFromSalesmanByTenant(scope.tenantTags, scope.salesmanByTenant)) return null;
+  return { ok: false, status: 403, error: GL_ROLE_DENIED };
 }
 
 function source(label: string, hrefValue: string, metric?: string): AskSource {
@@ -397,6 +553,22 @@ function withDefaultSteps(existing: AskNextStep[], extras: AskNextStep[]) {
   return out.slice(0, 3);
 }
 
+function whatIfAllowed(ctx: AskContext) {
+  if (ctx.isMaster) return true;
+  if (!Array.isArray(ctx.allowedTabs)) return true;
+  return ctx.allowedTabs.indexOf("what-if") >= 0;
+}
+
+function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, question: string) {
+  const fromQuestion = parseWhatIfQuestion(String((args && args.question) || question || ""));
+  if (fromQuestion) return fromQuestion;
+  const kind = String((args && args.kind) || "");
+  const amount = Number(args && args.amount);
+  const hold = args && args.hold === "sales" ? "sales" : "cost";
+  if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
+  return parseWhatIfParam(kind + ":" + amount);
+}
+
 const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
@@ -443,61 +615,159 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_sales",
-    description: "Sales $ / invoice count / average by salesman for the sidebar window.",
+    description:
+      "Sales $ by salesman (net of credits) for a server-resolved America/New_York range: today, yday/yesterday, this week (Monday through today), last week, last N days / past N days (today-(N-1) through today), MTD, QTD, Q1–Q4, YTD, last month, last year, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, total, lastInvoiceDate, and per-rep rows that sum to the total. Today with no invoices is $0.00 plus the last invoice date. Restricted reps see only their own book. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getSales, scoped, "/api/sales");
-      if (!result.ok) return result;
-      const kpis = await callGet(getInvoiceKpis, scoped, "/api/kpis");
-      const rows = Array.isArray(result.data) ? result.data : [];
-      const kpiData = kpis.ok && kpis.data ? kpis.data : null;
-      if (!kpis.ok || !kpiData || kpiData.totalRevenue == null) {
-        return {
-          ok: false,
-          error: (kpis && kpis.error) || "Sales total unavailable",
-          data: { rows: rows, partial: true },
-        };
+      if (!scoped.tenantScope) {
+        return { ok: false, status: 400, error: PICK_ONE_TENANT };
       }
-      const total = Number(kpiData.totalRevenue) || 0;
-      const count = kpiData.invoiceCount != null ? Number(kpiData.invoiceCount) || 0 : 0;
+      const fallbackRange = rangeFromYearMonth(scoped.year, scoped.month === "all" ? "" : scoped.month);
+      const from = String(scoped.from || "").trim() || fallbackRange.startDate;
+      const to = String(scoped.to || "").trim() || fallbackRange.endDate;
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const overviewHref = href(scoped, "/invoice-dash/overview", range);
+      const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+      const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+      const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+      const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+      const cacheKey = runtimeCacheKey([
+        "ask-sales-book",
+        scoped.tenantScope.cacheKey,
+        from,
+        to,
+        salesman,
+        branch,
+        productLine,
+        priceGroup,
+      ]);
+      const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+        return loadInvoiceOverviewSales({
+          sql: getSql() as any,
+          scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          startDate: from,
+          endDate: to,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+        });
+      });
+      const book = shapeAskSalesBook(
+        {
+          rows: loaded.rows,
+          total: loaded.total,
+          invoiceCount: loaded.invoiceCount,
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: loaded.startDate || scoped.from,
+          endDate: loaded.endDate || scoped.to,
+          lastInvoiceDate: loaded.lastInvoiceDate,
+        },
+        {
+          scope: scoped.tenantScope,
+          sortDesc: scoped.sortDesc !== false,
+          topN: askTopN(String(scoped.question || "")),
+          question: scoped.question,
+        }
+      );
+      const named = namedRepFromQuestion(String(scoped.question || ""));
+      let roster: unknown = null;
+      if (named && !matchAskSalesmanRow(book.rows, named)) {
+        const rosterKey = runtimeCacheKey([
+          "ask-sales-roster",
+          scoped.tenantScope.cacheKey,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        roster = await runtimeCacheGetOrLoad(rosterKey, function () {
+          return loadInvoiceOverviewRepNames({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+          });
+        });
+      }
       return {
         ok: true,
-        data: {
-          total: total,
-          invoiceCount: count,
-          rows: rows,
-        },
-        sources: [source("Sales by salesman", href(scoped, "/invoice-dash/overview"), "sales $ / invoices")],
+        data: roster ? Object.assign({}, book, { roster: roster }) : book,
+        sources: [source("Sales by salesman", overviewHref, "sales $ / invoices")],
         nextSteps: [
-          step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
-          step("Top customers", href(scoped, "/invoice-dash/top-customers")),
+          step("Open Invoice Overview", overviewHref),
+          step("Top customers", href(scoped, "/invoice-dash/top-customers", range)),
         ],
       };
     },
   },
   {
     name: "get_top_customers",
-    description: "Top customers by sales $, GP$, or growth for the sidebar window.",
+    description:
+      "Top customers by sales $ for a server-resolved America/New_York range: today, last N days, MTD, YTD, last month, named months, or explicit from/to. Period is set in code from the question — do not pass year/month. Returns period, startDate, endDate, the full period total, and per-customer rows. Always scoped to the session TenantScope.",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getTopCustomers, scoped, "/api/top-customers");
+      const from = String(scoped.from || "").trim();
+      const to = String(scoped.to || "").trim();
+      const range = from && to ? askSalesHrefRange({ startDate: from, endDate: to }) : undefined;
+      const askedN = askTopN(String(scoped.question || ""));
+      const limit = askedN ? Math.min(askedN, 25) : 12;
+      const extra: Record<string, string | undefined> = {};
+      if (askedN) extra.limit = String(limit);
+      if (from && to) {
+        extra.from = from;
+        extra.to = to;
+      }
+      const result = await callGet(getTopCustomers, scoped, "/api/top-customers", extra);
       if (!result.ok) return result;
       const d = result.data || {};
       const customers = Array.isArray(d.customers) ? d.customers : [];
       let total = 0;
       for (let i = 0; i < customers.length; i++) total += Number(customers[i] && customers[i].sales) || 0;
+      if (from && to && scoped.tenantScope) {
+        const salesman = scoped.tenantScope.mode === "combined" ? null : askSalesmanParam(scoped) || null;
+        const branch = scoped.branch && scoped.branch !== "all" ? scoped.branch : null;
+        const productLine = scoped.productLine && scoped.productLine !== "all" ? scoped.productLine : null;
+        const priceGroup = scoped.priceGroup && scoped.priceGroup !== "all" ? scoped.priceGroup : null;
+        const cacheKey = runtimeCacheKey([
+          "ask-sales-book",
+          scoped.tenantScope.cacheKey,
+          from,
+          to,
+          salesman,
+          branch,
+          productLine,
+          priceGroup,
+        ]);
+        const loaded = await runtimeCacheGetOrLoad(cacheKey, function () {
+          return loadInvoiceOverviewSales({
+            sql: getSql() as any,
+            scope: scoped.tenantScope as NonNullable<typeof scoped.tenantScope>,
+            startDate: from,
+            endDate: to,
+            salesman: salesman,
+            branch: branch,
+            productLine: productLine,
+            priceGroup: priceGroup,
+          });
+        });
+        if (loaded && Number.isFinite(Number(loaded.total))) total = Number(loaded.total) || 0;
+      }
       return {
         ok: true,
         data: {
           total: total,
-          customers: firstN(customers, 12),
+          customers: firstN(customers, limit),
+          periodKey: scoped.periodKey,
+          periodLabel: scoped.periodLabel,
+          startDate: from || undefined,
+          endDate: to || undefined,
         },
-        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers"), "customer sales $")],
+        sources: [source("Top Customers", href(scoped, "/invoice-dash/top-customers", range), "customer sales $")],
         nextSteps: [
-          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers")),
-          step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
+          step("Open Top Customers", href(scoped, "/invoice-dash/top-customers", range)),
+          step("Invoice Overview", href(scoped, "/invoice-dash/overview", range)),
         ],
       };
     },
@@ -604,9 +874,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadCustomer360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -666,9 +938,11 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadSalesman360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -762,9 +1036,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const vendor = scopedVendor(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadVendor360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -822,22 +1098,29 @@ const ASK_TOOLS: AskToolDef[] = [
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const product = scopedProduct(scoped, args);
+      const sku = scopedProductFilter(scoped, args);
       try {
         const data = await loadProduct360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
           branch: scoped.branch,
           productLine: scoped.productLine,
           priceGroup: scoped.priceGroup,
-          product: product,
+          product: sku.product,
+          productTenant: sku.productTenant,
           skipNarrative: true,
         });
-        const selectedHref = data.identity
-          ? href(scoped, "/mikes-360/product", { product: data.identity.product })
+        const hrefProduct =
+          askProductHrefParam(scoped) ||
+          (data.identity
+            ? tenantQualifiedSku({ tenant: askTenantParam(scoped) || sku.productTenant }, data.identity.product)
+            : undefined);
+        const selectedHref = hrefProduct
+          ? href(scoped, "/mikes-360/product", { product: hrefProduct })
           : href(scoped, "/mikes-360/product");
         return {
           ok: true,
@@ -862,13 +1145,17 @@ const ASK_TOOLS: AskToolDef[] = [
           sources: data.sources && data.sources.length ? data.sources : [source("Product 360", selectedHref, "assembled tenant dashes")],
           nextSteps: withDefaultSteps(
             (data.mikeBrief && data.mikeBrief.actions
-              ? data.mikeBrief.actions.map(function (row: { label: string; href: string }) {
-                  return step(row.label, row.href);
-                })
+              ? data.mikeBrief.actions
+                  .filter(function (row: { label: string; href: string }) {
+                    return String(row && row.href ? row.href : "").trim();
+                  })
+                  .map(function (row: { label: string; href: string }) {
+                    return step(row.label, row.href);
+                  })
               : []) as AskNextStep[],
             [
               step("Open Product 360", selectedHref),
-              step("Inventory Overview", href(scoped, "/inventory-dash/overview", data.identity ? { prod: data.identity.product } : undefined)),
+              step("Inventory Overview", href(scoped, "/inventory-dash/overview", hrefProduct ? { prod: hrefProduct } : undefined)),
             ]
           ),
         };
@@ -888,9 +1175,11 @@ const ASK_TOOLS: AskToolDef[] = [
       const scoped = withFilters(ctx, args);
       const productLine = scopedProductLine(scoped, args);
       try {
+        denyEmptyAskScope(scoped);
         const data = await loadProductLine360({
           request: scoped.request,
           companyTag: scoped.companyTag,
+          tenantScope: scoped.tenantScope,
           year: scoped.year,
           month: scoped.month,
           salesman: scoped.salesman,
@@ -942,6 +1231,50 @@ const ASK_TOOLS: AskToolDef[] = [
     },
   },
   {
+    name: "run_what_if",
+    description:
+      "Restate invoice merchandise sales and gross profit for a plain-English what-if, such as GP 5 points higher. Quote data.sentence. Do not invent the impact.",
+    parameters: schema({
+      question: { type: "string", description: "The user's what-if, in their words" },
+      kind: { type: "string", description: "gp-points, gp-target, sales-pct, price-pct, cost-pct, or volume-pct" },
+      amount: { type: "number", description: "Points, target GP%, or percent change" },
+      hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
+    }),
+    run: async function (ctx, args) {
+      const scenario = scenarioFromToolArgs(args as Record<string, unknown>, String(ctx.question || ""));
+      if (!scenario) {
+        return { ok: false, error: "Say what should change, such as gross profit 5 points higher." };
+      }
+      const code = encodeWhatIf(scenario);
+      const result = await callGet(getWhatIfSummary, ctx, "/api/what-if/summary", { whatIf: code });
+      if (!result.ok) return result;
+      const data = result.data || {};
+      const root = whatIfAllowed(ctx) ? "/what-if/invoice" : "/invoice-dash";
+      const overview = href(ctx, root + "/overview", { whatIf: code });
+      const margin = href(ctx, root + "/margin", { whatIf: code });
+      const trends = href(ctx, root + "/trends", { whatIf: code });
+      return {
+        ok: true,
+        data: {
+          sentence: data.sentence,
+          label: data.label,
+          assumption: data.assumption,
+          window: data.window,
+          ytd: data.ytd,
+        },
+        sources: [
+          source("Invoice overview", overview, "merchandise sales"),
+          source("Margin report", margin, "gross profit"),
+        ],
+        nextSteps: [
+          step("Open the what-if dashboard", overview),
+          step("Margin report", margin),
+          step("Trends", trends),
+        ],
+      };
+    },
+  },
+  {
     name: "get_invoice_kpis",
     description: "Invoice Dash KPIs: merchandise $, invoice count, GP%, active customers, and YoY for the sidebar window.",
     parameters: schema(),
@@ -973,7 +1306,10 @@ const ASK_TOOLS: AskToolDef[] = [
         nextSteps: [
           step("Open Invoice Overview", href(scoped, "/invoice-dash/overview")),
           step("Invoice Variance", href(scoped, "/invoice-dash/variance")),
-          step("Margin Report", href(scoped, "/invoice-dash/margin")),
+          step(
+            askProductHrefParam(scoped) ? "Margin Report for this SKU" : "Margin Report",
+            href(scoped, "/invoice-dash/margin", askProductHrefExtra(scoped))
+          ),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
         ],
@@ -987,9 +1323,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), askTenantOpts(scoped));
         const data = await loadPurchasingOverview(q);
         return {
           ok: true,
@@ -1026,9 +1360,10 @@ const ASK_TOOLS: AskToolDef[] = [
       try {
         const customer = scopedCustomer(scoped, args);
         const extra = customer ? { customer: customer } : undefined;
-        const q = Object.assign({}, parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseReturnsQuery(askRequest(scoped, "/api/returns/overview", extra), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadReturnsOverview(q);
         return {
           ok: true,
@@ -1068,10 +1403,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/overview")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/overview")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildOverview(bundle, q);
         return {
           ok: true,
@@ -1102,9 +1435,10 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/overview"), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseOpsQuery(askRequest(scoped, "/api/ops/overview"), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadOpsOverview(q);
         return {
           ok: true,
@@ -1129,14 +1463,17 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "Open sales-order $ / count / GP and quote $ / conversion / expired share.",
     parameters: schema({
       customer: { type: "string", description: "Optional customer number or name" },
+      product: PRODUCT_ARG,
     }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       const customer = scopedCustomer(scoped, args);
-      const extra = customer ? { customer: customer } : undefined;
+      const customerExtra = customer ? { customer: customer } : undefined;
+      const ordersQueryExtra = askProductQueryExtra(scoped, customerExtra);
+      const ordersHrefExtra = askProductHrefExtra(scoped, customerExtra);
       const [orders, quotes] = await Promise.all([
-        callGet(getOpenOrders, scoped, "/api/open-orders", extra),
-        callGet(getQuotes, scoped, "/api/quotes", extra),
+        callGet(getOpenOrders, scoped, "/api/open-orders", ordersQueryExtra),
+        callGet(getQuotes, scoped, "/api/quotes", customerExtra),
       ]);
       if (!orders.ok && !quotes.ok) {
         return failed(orders.error || quotes.error || "Open orders and quotes failed");
@@ -1144,15 +1481,15 @@ const ASK_TOOLS: AskToolDef[] = [
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
       if (orders.ok) {
-        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders", extra), "open SO $ / aging"));
-        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", extra)));
+        sources.push(source("Open Orders", href(scoped, "/open-order-dash/orders", ordersHrefExtra), "open SO $ / aging"));
+        nextSteps.push(step("Open Orders", href(scoped, "/open-order-dash/orders", ordersHrefExtra)));
       }
       if (quotes.ok) {
-        sources.push(source("Quotes", href(scoped, "/open-order-dash/quotes", extra), "quote $ / conversion / expired"));
+        sources.push(source("Quotes", href(scoped, "/open-order-dash/quotes", customerExtra), "quote $ / conversion / expired"));
         nextSteps.push(
           step(
             "Quotes expiring in 14 days",
-            href(scoped, "/open-order-dash/quotes", Object.assign({ expireDays: "14" }, extra || {}))
+            href(scoped, "/open-order-dash/quotes", Object.assign({ expireDays: "14" }, customerExtra || {}))
           )
         );
       }
@@ -1222,6 +1559,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlOverview, scoped, "/api/gl/overview");
       if (!result.ok) return result;
@@ -1252,10 +1591,14 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_invoice_margin",
     description: "Invoice Margin Report: YTD/MTD GP$, GP%, top/bottom customers and products, and the largest margin drops vs last year.",
-    parameters: schema(),
+    parameters: schema({
+      product: PRODUCT_ARG,
+    }),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
-      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin");
+      const queryExtra = askProductQueryExtra(scoped);
+      const hrefExtra = askProductHrefExtra(scoped);
+      const result = await callGet(getInvoiceMargin, scoped, "/api/invoice/margin", queryExtra);
       if (!result.ok) return result;
       const d = result.data || {};
       const drops = firstN(d.needsAttention, 8).map(function (row: any) {
@@ -1282,9 +1625,9 @@ const ASK_TOOLS: AskToolDef[] = [
           bottomProducts: firstN(d.bottomProducts, 5),
           largestDrops: drops,
         },
-        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin"), "YTD/MTD GP$ and GP%")],
+        sources: [source("Margin Report", href(scoped, "/invoice-dash/margin", hrefExtra), "YTD/MTD GP$ and GP%")],
         nextSteps: [
-          step("Open Margin Report", href(scoped, "/invoice-dash/margin")),
+          step("Open Margin Report", href(scoped, "/invoice-dash/margin", hrefExtra)),
           step("Invoice Freight", href(scoped, "/invoice-dash/freight")),
           step("Invoice Margin Leak", href(scoped, "/invoice-dash/margin-leak")),
           step("Invoice Overview", href(scoped, "/invoice-dash/overview")),
@@ -1412,6 +1755,7 @@ const ASK_TOOLS: AskToolDef[] = [
           customer: scoped.customer,
           whyDownContext: scoped.whyDownContext as any,
           salesmanScope: scoped.salesmanScope,
+          tenantScope: scoped.tenantScope,
         }, scoped.salesmanScope);
         if (args.compare != null) input.compare = parseWhyDownCompare(args.compare);
         let data = await loadWhyDownDrivers(input);
@@ -1459,10 +1803,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/lacking")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildLacking(bundle, q);
         return {
           ok: true,
@@ -1493,10 +1835,8 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), {
-          companyTag: scoped.companyTag,
-        });
-        const bundle = await loadInventoryBundle(scoped.companyTag);
+        const q = withScopedTenantTags(parseInventoryQuery(askRequest(scoped, "/api/inventory/gmroi")), askTenantOpts(scoped));
+        const bundle = await loadInventoryBundle(scoped.companyTag, askTenantOpts(scoped));
         const data = buildGmroi(bundle, q);
         return {
           ok: true,
@@ -1531,14 +1871,30 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parseOpsQuery(askRequest(scoped, "/api/ops/backorders"), scoped.salesmanScope), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(
+          parseOpsQuery(askRequest(scoped, "/api/ops/backorders"), scoped.salesmanScope),
+          askTenantOpts(scoped)
+        );
         const data = await loadBackorders(q);
+        const totals = data.totals || {};
+        const previewLines = Array.isArray(data.openOrders) ? data.openOrders.length : 0;
+        const matchingLines = Number(totals.matchingLines || totals.lines || 0);
+        const limited = matchingLines > previewLines;
         return {
           ok: true,
           data: {
-            totals: data.totals,
+            totals: totals,
+            scope: limited
+              ? "Totals cover every matching open backorder line (" +
+                matchingLines +
+                " lines, $ " +
+                totals.openAmt +
+                ", average age " +
+                totals.orderAge +
+                " days). openOrders is only the oldest " +
+                previewLines +
+                " lines. Do not sum that list or treat its average age as the book."
+              : "Totals cover every matching open backorder line.",
             byWarehouse: firstN(data.byWarehouse, 8),
             byProd: firstN(data.byProd, 8),
             openOrders: firstN(data.openOrders, 6),
@@ -1561,9 +1917,7 @@ const ASK_TOOLS: AskToolDef[] = [
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
       try {
-        const q = Object.assign({}, parsePurchasingQuery(askRequest(scoped, "/api/purchasing/late-inbound")), {
-          companyTag: scoped.companyTag,
-        });
+        const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/late-inbound")), askTenantOpts(scoped));
         const data = await loadLateInbound(q);
         return {
           ok: true,
@@ -1589,6 +1943,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL financial ratios as-of: quick/cash ratio, DSO/DIO/DPO, cash conversion cycle, GMROI, working capital.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlRatios, scoped, "/api/gl/ratios");
       if (!result.ok) return result;
@@ -1618,6 +1974,8 @@ const ASK_TOOLS: AskToolDef[] = [
     description: "GL cash-flow statement: begin/end cash, period activity, RECONCILED rollforward, operating/investing/financing, net income, and the largest source/use.",
     parameters: schema(),
     run: async function (ctx, args) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
       const scoped = withFilters(ctx, args);
       const result = await callGet(getGlCashFlow, scoped, "/api/gl/cash-flow");
       if (!result.ok) return result;
@@ -1676,6 +2034,8 @@ const ASK_TOOLS: AskToolDef[] = [
       const result = await runPredictions({
         request: scoped.request,
         companyTag: scoped.companyTag,
+        tenantScope: scoped.tenantScope,
+        tenantTags: scoped.tenantScope && scoped.tenantScope.tenantTags,
         year: scoped.year,
         month: scoped.month,
         salesman: scoped.salesman,
@@ -1733,10 +2093,11 @@ for (let i = 0; i < ASK_TOOLS.length; i++) {
   BY_NAME[ASK_TOOLS[i].name] = ASK_TOOLS[i];
 }
 
-export function openaiAskTools(opts?: { surface?: string }) {
+export function openaiAskTools(opts?: { surface?: string; allowCrm?: boolean }) {
   const surface = opts && String(opts.surface || "").trim();
   const collectionsOnly = surface === "collections";
   const crmOnly = surface === "crm";
+  const allowCrm = !opts || opts.allowCrm !== false;
   const out: {
     type: "function";
     function: { name: string; description: string; parameters: AskToolDef["parameters"] };
@@ -1745,7 +2106,16 @@ export function openaiAskTools(opts?: { surface?: string }) {
     const tool = ASK_TOOLS[i];
     if (collectionsOnly && tool.name.indexOf("get_collections_") !== 0) continue;
     if (crmOnly && tool.name.indexOf("get_crm_") !== 0) continue;
-    if (!collectionsOnly && !crmOnly && tool.name.indexOf("get_crm_") === 0) continue;
+    if (tool.name.indexOf("get_crm_") === 0 && !allowCrm) continue;
+    if (
+      !collectionsOnly &&
+      !crmOnly &&
+      tool.name.indexOf("get_crm_") === 0 &&
+      tool.name !== "get_crm_open_opps_dash" &&
+      tool.name !== "get_crm_coaching"
+    ) {
+      continue;
+    }
     out.push({
       type: "function",
       function: {
@@ -1764,6 +2134,75 @@ export function askToolNames() {
   return out;
 }
 
+export function askToolAcceptsProduct(name: string) {
+  const tool = BY_NAME[name];
+  return !!(tool && tool.parameters && tool.parameters.properties && tool.parameters.properties.product);
+}
+
+export { hrefHasProductFilter };
+
+function hrefPathname(href: string) {
+  const raw = String(href || "").trim();
+  const q = raw.indexOf("?");
+  return q >= 0 ? raw.slice(0, q) : raw;
+}
+
+function isMarginOrOrdersHref(href: string) {
+  const path = hrefPathname(href);
+  return path === "/invoice-dash/margin" || path === "/open-order-dash/orders";
+}
+
+export function scopeAskSkuChipLinks<T extends { href?: string | null; label?: string | null }>(
+  rows?: T[] | null,
+  product?: string,
+  matchPool?: { href?: string | null }[] | null
+): T[] {
+  const list = Array.isArray(rows) ? rows : [];
+  const sku = String(product || "").trim();
+  const pool = Array.isArray(matchPool) ? matchPool : list;
+  let skuTurn = !!(sku && sku.toLowerCase() !== "all");
+  if (!skuTurn) {
+    for (let i = 0; i < pool.length; i++) {
+      if (hrefHasProductFilter(String(pool[i] && pool[i].href ? pool[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  if (!skuTurn) return list.slice();
+
+  const scopedByPath: Record<string, string> = {};
+  for (let i = 0; i < pool.length; i++) {
+    const href = String(pool[i] && pool[i].href ? pool[i].href : "");
+    if (!hrefHasProductFilter(href)) continue;
+    const path = hrefPathname(href);
+    if (!scopedByPath[path]) scopedByPath[path] = href;
+  }
+
+  const out: T[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    if (!row) continue;
+    const href = String(row.href || "");
+    if (!isMarginOrOrdersHref(href)) {
+      out.push(row);
+      continue;
+    }
+    if (hrefHasProductFilter(href)) {
+      out.push(row);
+      continue;
+    }
+    const match = scopedByPath[hrefPathname(href)];
+    if (match) {
+      out.push(Object.assign({}, row, { href: match }));
+      continue;
+    }
+    // Unscoped margin/orders on a SKU turn would reopen company-wide data
+    // ($27.18M / 540 orders). Prefer the scoped sibling; otherwise drop.
+  }
+  return out;
+}
+
 export async function runAskTool(
   name: string,
   ctx: AskContext,
@@ -1772,10 +2211,18 @@ export async function runAskTool(
   const tool = BY_NAME[name];
   if (!tool) return { ok: false, error: "Unknown tool" };
   try {
-    if (await sessionDemoEnabled()) {
-      await loadProductLineCandidates(ctx.companyTag == null ? null : ctx.companyTag);
+    if (isAskGlTool(name)) {
+      const denied = refuseGl(ctx);
+      if (denied) return denied;
     }
-    return await tool.run(ctx, args || {});
+    const demoOn = await sessionDemoEnabled();
+    if (demoOn) {
+      const tag = ctx.companyTag == null ? "" : String(ctx.companyTag).trim();
+      if (tag && !askProductCandidates(tag)) {
+        await loadProductLineCandidates(tag);
+      }
+    }
+    return await tool.run(Object.assign({}, ctx, { demo: demoOn }), args || {});
   } catch (e: any) {
     return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
   }
@@ -1801,18 +2248,19 @@ export function mergeAskSources(existing: AskSource[], next?: AskSource[]) {
 
 export function mergeAskNextSteps(existing: AskNextStep[], next?: AskNextStep[]) {
   const out = existing.slice();
-  if (!next) return out;
-  for (let i = 0; i < next.length; i++) {
-    const stepRow = next[i];
-    if (!stepRow || !stepRow.href || !stepRow.label) continue;
-    let found = false;
-    for (let j = 0; j < out.length; j++) {
-      if (out[j].href === stepRow.href) {
-        found = true;
-        break;
+  if (next) {
+    for (let i = 0; i < next.length; i++) {
+      const stepRow = next[i];
+      if (!stepRow || !stepRow.href || !stepRow.label) continue;
+      let found = false;
+      for (let j = 0; j < out.length; j++) {
+        if (out[j].href === stepRow.href) {
+          found = true;
+          break;
+        }
       }
+      if (!found) out.push(stepRow);
     }
-    if (!found) out.push(stepRow);
   }
-  return out.slice(0, 3);
+  return scopeAskSkuChipLinks(out).slice(0, 3);
 }

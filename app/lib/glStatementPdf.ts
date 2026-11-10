@@ -8,9 +8,11 @@ import { formatDate } from "./format/display";
 import { fmtAcct, fmtPct } from "./glFormat";
 import {
   STATEMENT_MONEY_COLUMNS,
+  statementColumnsFor,
   statementColumnValue,
   type BuiltStatement,
   type StatementLineRow,
+  type StatementMoneyColumn,
 } from "./glStatement";
 import { statementPackageFilename, statementPackageScopeLabel } from "./glStatementPackage";
 import type { PackageBudgetComparison, PackageBudgetMoneyRow } from "./glStatementPackageBudget";
@@ -30,11 +32,15 @@ const COL = {
 };
 const MONEY_COL_W = 52;
 
-function moneyColX(index: number) {
-  return PAGE_W - MARGIN - (STATEMENT_MONEY_COLUMNS.length - 1 - index) * MONEY_COL_W;
+function moneyColWidth(count: number) {
+  return count <= 4 ? 88 : MONEY_COL_W;
 }
 
-function formatStatementCell(key: (typeof STATEMENT_MONEY_COLUMNS)[number]["key"], format: "money" | "pct", moneyRow: StatementLineRow["money"]) {
+function moneyColX(index: number, count = STATEMENT_MONEY_COLUMNS.length) {
+  return PAGE_W - MARGIN - (count - 1 - index) * moneyColWidth(count);
+}
+
+function formatStatementCell(key: StatementMoneyColumn["key"], format: "money" | "pct", moneyRow: StatementLineRow["money"]) {
   const value = statementColumnValue(moneyRow, key);
   if (format === "pct") return value == null ? "-" : fmtPct(value);
   return value == null ? "-" : fmtAcct(value);
@@ -197,7 +203,7 @@ function writeWrapped(flow: Flow, text: string, size: number, opts?: { bold?: bo
   }
 }
 
-function drawColumnHeads(flow: Flow) {
+function drawColumnHeads(flow: Flow, columns: StatementMoneyColumn[]) {
   ensureSpace(flow, 16);
   flow.y -= 14;
   addOp(flow, {
@@ -210,12 +216,12 @@ function drawColumnHeads(flow: Flow) {
     gray: 0.35,
     align: "left",
   });
-  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
+  for (let i = 0; i < columns.length; i++) {
     addOp(flow, {
       t: "text",
-      x: moneyColX(i),
+      x: moneyColX(i, columns.length),
       y: flow.y,
-      text: STATEMENT_MONEY_COLUMNS[i].pdfLabel,
+      text: columns[i].pdfLabel,
       size: 7,
       bold: true,
       gray: 0.35,
@@ -226,11 +232,11 @@ function drawColumnHeads(flow: Flow) {
   flow.y -= 6;
 }
 
-function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: Flow) => void) {
+function writeStatementRow(flow: Flow, row: StatementLineRow, columns: StatementMoneyColumn[], onNewPage: (next: Flow) => void) {
   if (row.kind === "spacer") return;
   const indent = row.indent ? row.indent * 10 : 0;
   const labelX = COL.label + indent;
-  const labelW = moneyColX(0) - labelX - 8;
+  const labelW = moneyColX(0, columns.length) - labelX - 8;
   const isHead = row.kind === "header";
   const bold = row.kind === "total" || row.kind === "subtotal" || isHead;
   const size = row.kind === "total" ? 9 : 8;
@@ -247,11 +253,11 @@ function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: 
     gray: isHead ? 0.35 : 0,
   });
   if (isHead) return;
-  for (let i = 0; i < STATEMENT_MONEY_COLUMNS.length; i++) {
-    const col = STATEMENT_MONEY_COLUMNS[i];
+  for (let i = 0; i < columns.length; i++) {
+    const col = columns[i];
     addOp(flow, {
       t: "text",
-      x: moneyColX(i),
+      x: moneyColX(i, columns.length),
       y: flow.y,
       text: formatStatementCell(col.key, col.format, row.money),
       size: size > 8 ? 7.5 : 7,
@@ -265,12 +271,13 @@ function writeStatementRow(flow: Flow, row: StatementLineRow, onNewPage: (next: 
 }
 
 function writeBuiltStatement(flow: Flow, built: BuiltStatement) {
+  const columns = statementColumnsFor(built);
   const onNewPage = function () {
-    drawColumnHeads(flow);
+    drawColumnHeads(flow, columns);
   };
-  drawColumnHeads(flow);
+  drawColumnHeads(flow, columns);
   for (let i = 0; i < built.lines.length; i++) {
-    writeStatementRow(flow, built.lines[i], onNewPage);
+    writeStatementRow(flow, built.lines[i], columns, onNewPage);
   }
   addRule(flow, 0.7, 12);
   writeWrapped(flow, built.recon.note, 8, { gray: 0.25, gap: 11 });
@@ -564,7 +571,7 @@ function writeBudgetMoneyRow(
 
 function writeBudgetComparison(flow: Flow, cmp: PackageBudgetComparison) {
   if (!cmp.hasBudget) {
-    writeWrapped(flow, cmp.emptyReason || "No stored budget for this period.", 10, { bold: true, gap: 16 });
+    writeWrapped(flow, cmp.emptyReason || "insufficient data", 10, { bold: true, gap: 16 });
     writeWrapped(
       flow,
       "The P&L, Balance Sheet, and Cash Flow in this package are unchanged. Ask Mike will not invent a budget.",
@@ -590,7 +597,7 @@ function writeBudgetComparison(flow: Flow, cmp: PackageBudgetComparison) {
   };
   drawBudgetHeads(flow);
   if (!cmp.periodRows.length) {
-    addText(flow, "No budget lines in this period. Budget comparisons were not invented.", {
+    addText(flow, "insufficient data", {
       x: MARGIN,
       size: 8,
       gray: 0.35,
@@ -822,11 +829,16 @@ function assemblePdf(pages: Page[]): Buffer {
 }
 
 function statementMeta(built: BuiltStatement) {
+  const colHint =
+    built.kind === "pl" && built.columnLayout === "trailing"
+      ? "  ·  Month / YTD / Prior YTD / Last 12 months"
+      : "";
   return (
     built.asOf.label +
     "  ·  " +
     built.layoutName +
     (built.savedLayout ? " (saved for this tenant)" : "") +
+    colHint +
     "  ·  " +
     built.recon.label
   );
@@ -926,7 +938,7 @@ export function buildStatementPackagePdf(input: {
       meta:
         (input.budgetComparison.hasBudget
           ? input.budgetComparison.budgetName + "  ·  " + input.budgetComparison.periodLabel
-          : "No stored budget") +
+          : "insufficient data") +
         "  ·  Actual vs Budget",
       ctx: ctx,
     });

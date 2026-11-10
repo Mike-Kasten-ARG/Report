@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatLevelPct,
   formatSignedInt,
   formatSignedMoney,
   formatSignedNumber,
@@ -39,6 +40,24 @@ test("pct snaps tiny negatives to 0.0%", function () {
   assert.equal(formatSignedPct(-0.0004, true), "0.0%");
   assert.equal(formatSignedPct(-0.082, false), "−8.2%");
   assert.equal(formatSignedPct(8.2, true), "+8.2%");
+});
+
+test("level pct drops the plus on rates and keeps a minus on negatives", function () {
+  assert.equal(formatLevelPct(0.562, false), "56.2%");
+  assert.equal(formatLevelPct(56.2, true), "56.2%");
+  assert.equal(formatLevelPct(0.724, false), "72.4%");
+  assert.equal(formatLevelPct(-0.0004, true), "0.0%");
+  assert.equal(formatLevelPct(-0.082, false), "−8.2%");
+  assert.equal(formatLevelPct(0, true), "0.0%");
+  assert.notEqual(formatLevelPct(0.562, false)[0], "+");
+  assert.notEqual(formatLevelPct(56.2, true), formatSignedPct(56.2, true));
+  assert.equal(formatLevelPct(12.345, { alreadyPercent: true, digits: 2 }), "12.35%");
+  assert.equal(formatLevelPct(12.34, { alreadyPercent: true, digits: 2, empty: "0.00%", suffix: "" }), "12.34");
+  assert.equal(formatLevelPct(null, { alreadyPercent: true, digits: 2, empty: "0.00%" }), "0.00%");
+  assert.equal(formatLevelPct(0, { alreadyPercent: true, digits: 2, empty: "0.00%" }), "0.00%");
+  assert.equal(formatLevelPct("", { alreadyPercent: true, digits: 2, empty: "0.00", suffix: "" }), "0.00");
+  assert.equal(formatLevelPct(0, { alreadyPercent: true, digits: 2, empty: "0.00", suffix: "" }), "0.00");
+  assert.notEqual(String(formatLevelPct(12.34, { alreadyPercent: true, digits: 2 }))[0], "+");
 });
 
 test("snappedZero collapses signed zero", function () {

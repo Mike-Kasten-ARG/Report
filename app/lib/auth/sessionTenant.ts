@@ -1,16 +1,41 @@
 import { NextResponse } from "next/server";
-import { canAccessProduct, masterProductIds, type ProductAccessId } from "./productAccess";
+import {
+  canAccessProduct,
+  effectiveProductsForSelection,
+  productIdsForTenantClaim,
+  sessionAllowsDemoProducts,
+  sessionAllowsMaster,
+  type ProductAccessId,
+} from "./productAccess";
+import { loadAllowedProductIds } from "./productAccessStore";
 import { gatedProductIdForPath } from "../products";
 import { canAccessTab } from "../nav/tabs";
 import {
   resolveRequestSalesmanScope,
-  salesmanScopeFromSession,
-  UNRESTRICTED_SALESMAN_SCOPE,
+  uniqueSlsmanCodes,
   type SalesmanScope,
 } from "./salesmanFilter";
 import { bindRequestSalesmanScope } from "./salesmanRequestScope";
 import { peekBoundTenantScopeForRequest } from "./tenantRequestScope";
-import { PICK_ONE_TENANT, PICK_ONE_TENANT_STATUS } from "../tenantScopeConstants";
+import {
+  ALL_TENANTS_SELECTION,
+  PICK_ONE_TENANT,
+  PICK_ONE_TENANT_STATUS,
+  TENANT_NOT_IN_MEMBERSHIPS,
+} from "../tenantScopeConstants";
+import { TenantAuthError } from "./tenantAuthError";
+
+export { TenantAuthError };
+import {
+  installLiveSessionTenantForTests,
+  runWithActiveTenantRequestCache,
+} from "./activeSessionTenantState";
+import {
+  assertLiveSessionUser,
+  installLiveSessionUserForTests,
+  isLiveSessionUserTestHook,
+  runWithLiveSessionUserRequestCache,
+} from "./liveSessionUser";
 /**
  * How dashboards read the selected tenant (BI 1.1 filter contract).
  * `tenantId` / `tenantCompanyTag` come from the Auth.js session (JWT), set by
@@ -32,9 +57,12 @@ export type SessionTenant = {
   allowedTenantIds: string[];
   allowedTabs: string[] | null;
   allowedProducts: string[] | null;
+  productsByTenant?: Record<string, string[]>;
   userType: string;
   slsmanCodes: string[];
   salesmanScope: SalesmanScope;
+  /** Membership-wide. false when every tenant has a salesman restriction. */
+  hasGlAccess?: boolean;
 };
 
 function sessionSlsmanCodes(value: unknown): string[] {
@@ -42,16 +70,221 @@ function sessionSlsmanCodes(value: unknown): string[] {
   return allowedIds(value);
 }
 
-export class TenantAuthError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-    this.name = "TenantAuthError";
+export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+export const INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER = "x-mcubed-salesman-scope";
+/** Same header PR #404 verifies with timingSafeEqual; strip it on non-internal nested GETs. */
+export const INTERNAL_BRIEF_SECRET_HEADER = "x-mcubed-internal-secret";
+
+export function headersWithoutInternalBriefSecret(headers: Headers): Headers {
+  const next = new Headers(headers);
+  next.delete(INTERNAL_BRIEF_SECRET_HEADER);
+  return next;
+}
+
+/**
+ * Actor carried on briefing.internal requests. `company` is unrestricted
+ * (cron / tenant-wide jobs that already require master/admin). `user` is the
+ * JWT salesman fields for that tenant — same mapping as getSessionTenant.
+ */
+export type InternalBriefActor = {
+  kind: "company" | "user";
+  /** Owner user id. Combined internal requests resolve per-tenant rows from this. */
+  userId?: string;
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+};
+
+export const COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR: InternalBriefActor = { kind: "company" };
+
+export const FAIL_CLOSED_INTERNAL_BRIEF_ACTOR: InternalBriefActor = {
+  kind: "user",
+  userType: "salesman",
+  slsmanCodes: [],
+};
+
+export function internalBriefActorFromSession(user: {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+}): InternalBriefActor {
+  return {
+    kind: "user",
+    isMaster: !!user.isMaster,
+    forceDemo: !!user.forceDemo,
+    userType: String(user.userType || "tenant_admin"),
+    slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+  };
+}
+
+/** Nested handlers: never upgrade to company-level / isMaster unless the parent already was. */
+export function internalBriefActorFromScope(scope: SalesmanScope | null | undefined): InternalBriefActor {
+  if (!scope) return FAIL_CLOSED_INTERNAL_BRIEF_ACTOR;
+  if (scope.mode === "forced") {
+    return {
+      kind: "user",
+      userType: "salesman",
+      slsmanCodes: uniqueSlsmanCodes(scope.assignedCodes),
+    };
+  }
+  return {
+    kind: "user",
+    isMaster: scope.userType === "master",
+    forceDemo: scope.userType === "demo",
+    userType: scope.userType === "salesman" ? "salesman" : "tenant_admin",
+    slsmanCodes: [],
+  };
+}
+
+export function readInternalBriefActor(request: Request): InternalBriefActor | null {
+  return parseInternalBriefSalesmanScopeHeader(request.headers.get(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER));
+}
+
+/**
+ * Nested GET for Ask/report tools. Only stays on briefing.internal when the
+ * parent is already a verified internal request (same check requireApiTenant
+ * uses). Never promotes a user/session request. Re-applies companyTag + actor
+ * via internalBriefRequest so PR #404's secret header rebases in one place.
+ */
+export function nestedInternalBriefRequest(
+  request: Request,
+  path: string,
+  companyTag: string | null | undefined,
+  actor: InternalBriefActor | null
+): Request {
+  if (!isInternalBriefRequest(request)) {
+    return new Request("http://ask.local" + path, {
+      headers: headersWithoutInternalBriefSecret(request.headers),
+      method: "GET",
+    });
+  }
+  return internalBriefRequest(request, path, String(companyTag || "").trim(), actor);
+}
+
+function actorBindUser(actor: InternalBriefActor): {
+  isMaster?: boolean;
+  forceDemo?: boolean;
+  userType?: string | null;
+  slsmanCodes?: string[] | null;
+} {
+  if (actor.kind === "company") return { isMaster: true };
+  return {
+    isMaster: !!actor.isMaster,
+    forceDemo: !!actor.forceDemo,
+    userType: actor.userType,
+    slsmanCodes: Array.isArray(actor.slsmanCodes) ? actor.slsmanCodes : [],
+  };
+}
+
+export function encodeInternalBriefSalesmanScope(actor: InternalBriefActor | null | undefined): string | null {
+  if (!actor || (actor.kind !== "company" && actor.kind !== "user")) return null;
+  if (actor.kind === "company") return JSON.stringify({ kind: "company" });
+  const userId = String(actor.userId || "").trim();
+  const payload: Record<string, unknown> = {
+    kind: "user",
+    isMaster: !!actor.isMaster,
+    forceDemo: !!actor.forceDemo,
+    userType: String(actor.userType || "tenant_admin"),
+    slsmanCodes: uniqueSlsmanCodes(actor.slsmanCodes),
+  };
+  if (userId) payload.userId = userId;
+  return JSON.stringify(payload);
+}
+
+export function parseInternalBriefSalesmanScopeHeader(value: string | null): InternalBriefActor | null {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const kind = String(parsed.kind || "").trim();
+    if (kind === "company") return { kind: "company" };
+    if (kind !== "user") return null;
+    if (parsed.slsmanCodes != null && !Array.isArray(parsed.slsmanCodes)) return null;
+    const userId = String(parsed.userId || "").trim();
+    const actor: InternalBriefActor = {
+      kind: "user",
+      isMaster: !!parsed.isMaster,
+      forceDemo: !!parsed.forceDemo,
+      userType: String(parsed.userType || "tenant_admin"),
+      slsmanCodes: uniqueSlsmanCodes(parsed.slsmanCodes),
+    };
+    if (userId) actor.userId = userId;
+    return actor;
+  } catch {
+    return null;
   }
 }
 
-export const INTERNAL_BRIEF_COMPANY_TAG_HEADER = "x-mcubed-company-tag";
+export const OWNER_LACKS_ACCESS = "owner lacks access";
+
+export type InternalBriefOwnerActor =
+  | { ok: true; actor: InternalBriefActor }
+  | { ok: false; error: string };
+
+/** Session send-test may use a schedule tenant only if it is still in the user's allowed set. */
+export function sessionMayAccessOwnedTenant(opts: {
+  isMaster?: boolean;
+  allowedTenantIds?: string[] | null;
+  tenantId: string;
+}): boolean {
+  if (opts.isMaster) return true;
+  const wanted = String(opts.tenantId || "").trim();
+  if (!wanted) return false;
+  const allowed = Array.isArray(opts.allowedTenantIds) ? opts.allowedTenantIds : [];
+  for (let i = 0; i < allowed.length; i++) {
+    if (String(allowed[i] || "").trim() === wanted) return true;
+  }
+  return false;
+}
+
+/**
+ * Cron / scheduled-on-behalf-of-owner: skip when the owner is inactive or
+ * cannot activate the tenant. Scope is the same snapshot auth.ts writes into
+ * the JWT (resolveSessionSalesmanScope), including the no-row default.
+ */
+export async function internalBriefActorForOwner(opts: {
+  userId?: string | null;
+  tenantId?: string | null;
+}): Promise<InternalBriefOwnerActor> {
+  const userId = String(opts.userId || "").trim();
+  const tenantId = String(opts.tenantId || "").trim();
+  if (!userId || !tenantId) return { ok: false, error: OWNER_LACKS_ACCESS };
+  try {
+    const { findUserById, userCanActivateTenant } = await import("./users");
+    const { resolveSessionSalesmanScope } = await import("./userSalesmanScope");
+    const user = await findUserById(userId);
+    if (!user || !user.active) return { ok: false, error: OWNER_LACKS_ACCESS };
+    const tenant = await userCanActivateTenant({
+      userId: userId,
+      isMaster: !!user.is_master,
+      tenantId: tenantId,
+    });
+    if (!tenant) return { ok: false, error: OWNER_LACKS_ACCESS };
+    const resolved = await resolveSessionSalesmanScope({
+      userId: userId,
+      tenantId: tenant.id,
+      isMaster: !!user.is_master,
+      forceDemo: !!user.force_demo,
+      username: user.username || "",
+    });
+    return {
+      ok: true,
+      actor: {
+        kind: "user",
+        userId: userId,
+        isMaster: !!user.is_master,
+        forceDemo: !!user.force_demo,
+        userType: resolved.userType,
+        slsmanCodes: resolved.slsmanCodes,
+      },
+    };
+  } catch {
+    return { ok: false, error: OWNER_LACKS_ACCESS };
+  }
+}
 
 type AuthUser = {
   userId?: string;
@@ -67,8 +300,10 @@ type AuthUser = {
   allowedTenantIds?: unknown;
   allowedTabs?: unknown;
   allowedProducts?: unknown;
+  productsByTenant?: unknown;
   userType?: unknown;
   slsmanCodes?: unknown;
+  hasGlAccess?: unknown;
 };
 type AuthSession = { user?: AuthUser } | null;
 type AuthReader = () => Promise<AuthSession>;
@@ -78,6 +313,10 @@ let authReaderForTests: AuthReader | null = null;
 /** Test hook so regression tests can call the real getSessionTenant without NextAuth. */
 export function setSessionAuthForTests(reader: AuthReader | null) {
   authReaderForTests = reader;
+  if (reader) {
+    installLiveSessionTenantForTests();
+    installLiveSessionUserForTests();
+  }
 }
 
 async function readAuth(): Promise<AuthSession> {
@@ -133,6 +372,27 @@ function bindAndScope(
   return scope;
 }
 
+/**
+ * Internal briefing.internal actor → bound SalesmanScope, same mapping as
+ * requireApiTenant. Missing actor fail-closes. Only kind "company" (and
+ * master/Demo/tenant_admin via salesmanScopeFromSession) is tenant-wide.
+ */
+export function applyInternalBriefActorOrDeny(request: Request):
+  | { ok: true; salesmanScope: SalesmanScope }
+  | { ok: false } {
+  const actor = readInternalBriefActor(request);
+  if (!actor) {
+    bindAndScope(null, true);
+    return { ok: false };
+  }
+  return { ok: true, salesmanScope: bindAndScope(actorBindUser(actor), true) };
+}
+
+export function salesmanByTenantCodesFromScope(scope: SalesmanScope): string[] | null {
+  if (scope.mode === "forced") return uniqueSlsmanCodes(scope.assignedCodes);
+  return null;
+}
+
 export function isInternalBriefRequest(request: Request) {
   try {
     return new URL(request.url).hostname === "briefing.internal";
@@ -141,10 +401,18 @@ export function isInternalBriefRequest(request: Request) {
   }
 }
 
-export function internalBriefRequest(request: Request, path: string, companyTag: string) {
+export function internalBriefRequest(
+  request: Request,
+  path: string,
+  companyTag: string,
+  actor: InternalBriefActor | null
+) {
   const headers = new Headers(request.headers);
+  headers.delete(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER);
   const tag = String(companyTag || "").trim();
   if (tag) headers.set(INTERNAL_BRIEF_COMPANY_TAG_HEADER, tag);
+  const encoded = encodeInternalBriefSalesmanScope(actor);
+  if (encoded) headers.set(INTERNAL_BRIEF_SALESMAN_SCOPE_HEADER, encoded);
   return new Request("http://briefing.internal" + path, { headers: headers });
 }
 
@@ -172,6 +440,19 @@ function sessionAllowedProducts(value: unknown): string[] | null {
   return allowedIds(value);
 }
 
+function sessionProductsByTenant(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const rec = value as Record<string, unknown>;
+  const out: Record<string, string[]> = {};
+  const keys = Object.keys(rec);
+  for (let i = 0; i < keys.length; i++) {
+    const id = String(keys[i] || "").trim();
+    if (!id) continue;
+    out[id] = allowedIds(rec[keys[i]]);
+  }
+  return out;
+}
+
 export async function resolveCompanyTag(request: Request): Promise<string | null> {
   if (isInternalBriefRequest(request)) {
     const companyTag = internalBriefCompanyTag(request);
@@ -184,31 +465,107 @@ export async function resolveCompanyTag(request: Request): Promise<string | null
   return tenant.tenantCompanyTag;
 }
 
+/**
+ * Cached live-membership check for the JWT login tenant.
+ * Masters / Demo / empty JWT tenant skip. Empty tenant is not a revoke.
+ * Non-masters: login tenant must still be in the live list.
+ * Returns live ids when the check ran; null when skipped.
+ */
+export async function assertLiveLoginTenantMembership(user: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+}): Promise<string[] | null> {
+  if (user.isMaster) return null;
+  if (user.forceDemo || user.demoMode) return null;
+  const tenantId = String(user.tenantId || "").trim();
+  if (!tenantId) return null;
+  const userId = String(user.userId || "").trim();
+  if (!userId) {
+    throw new TenantAuthError(401, "Unauthorized");
+  }
+  const scopeMod = await import("../tenant-scope");
+  if (!scopeMod.hasTenantScopeMembershipLoaderForTests() && isLiveSessionUserTestHook()) {
+    return null;
+  }
+  const liveMemberships = await scopeMod.listLiveMembershipTenants(userId);
+  if (!liveMemberships.length) {
+    throw new TenantAuthError(403, scopeMod.EMPTY_TENANT_SCOPE);
+  }
+  const ids: string[] = [];
+  let loginInLive = false;
+  for (let i = 0; i < liveMemberships.length; i++) {
+    ids.push(liveMemberships[i].id);
+    if (liveMemberships[i].id === tenantId) loginInLive = true;
+  }
+  if (!loginInLive) {
+    throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
+  }
+  return ids;
+}
+
+/** Live user + login-tenant membership. Empty JWT tenant is a no-op (#456). */
+export async function assertLiveSessionTenant(user?: {
+  userId?: unknown;
+  isMaster?: unknown;
+  forceDemo?: unknown;
+  demoMode?: unknown;
+  tenantId?: unknown;
+} | null): Promise<void> {
+  let next = user;
+  if (!next) {
+    const session = await getAuthSession();
+    next = session && session.user;
+  }
+  if (!next || !next.userId) return;
+  await assertLiveSessionUser(String(next.userId));
+  await assertLiveLoginTenantMembership(next);
+}
+
 /** JWT snapshot without combined-mode fail-closed. Converted routes use this + resolveTenantScope. */
 export async function loadSessionTenant(): Promise<SessionTenant> {
+  return runWithActiveTenantRequestCache(function () {
+    return runWithLiveSessionUserRequestCache(function () {
+      return loadSessionTenantInner();
+    });
+  });
+}
+
+async function loadSessionTenantInner(): Promise<SessionTenant> {
   const session = await readAuth();
   const user = session && session.user;
   if (!user || !user.userId) {
     throw new TenantAuthError(401, "Unauthorized");
   }
+  await assertLiveSessionUser(String(user.userId));
   const tenantId = String(user.tenantId || "").trim();
   const tenantCompanyTag = String(user.tenantCompanyTag || "").trim();
   if (!tenantId || !tenantCompanyTag) {
     throw new TenantAuthError(403, "Select a tenant");
   }
+  const { lookupActiveSessionTenant } = await import("./activeSessionTenant");
+  const live = await lookupActiveSessionTenant(tenantId);
+  if (!live) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
+  const jwtAllowed = allowedIds(user.allowedTenantIds);
   if (!user.isMaster) {
-    const allowed = allowedIds(user.allowedTenantIds);
     let ok = false;
-    for (let i = 0; i < allowed.length; i++) {
-      if (allowed[i] === tenantId) {
+    for (let i = 0; i < jwtAllowed.length; i++) {
+      if (jwtAllowed[i] === tenantId) {
         ok = true;
         break;
       }
     }
     if (!ok) {
-      throw new TenantAuthError(403, "Tenant is not in your memberships");
+      throw new TenantAuthError(403, TENANT_NOT_IN_MEMBERSHIPS);
     }
   }
+  let allowedTenantIds = jwtAllowed;
+  const liveIds = await assertLiveLoginTenantMembership(user);
+  if (liveIds) allowedTenantIds = liveIds;
   const tenant: SessionTenant = {
     userId: String(user.userId),
     username: String(user.username || ""),
@@ -219,11 +576,13 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
     tenantCompanyTag: tenantCompanyTag,
     tenantName: String(user.tenantName || "").trim(),
     tenantSelection: String(user.tenantSelection || "").trim() || null,
-    allowedTenantIds: allowedIds(user.allowedTenantIds),
+    allowedTenantIds: allowedTenantIds,
     allowedTabs: sessionAllowedTabs(user.allowedTabs),
     allowedProducts: sessionAllowedProducts(user.allowedProducts),
+    productsByTenant: sessionProductsByTenant(user.productsByTenant),
     userType: String(user.userType || "tenant_admin"),
     slsmanCodes: sessionSlsmanCodes(user.slsmanCodes),
+    hasGlAccess: user.hasGlAccess !== false,
     salesmanScope: bindAndScope(
       {
         isMaster: !!user.isMaster,
@@ -242,12 +601,19 @@ export async function loadSessionTenant(): Promise<SessionTenant> {
  * 400 "Pick one tenant". Converted routes must call requireApiTenantScope.
  */
 export async function getSessionTenant(request?: Request): Promise<SessionTenant> {
+  return runWithActiveTenantRequestCache(function () {
+    return getSessionTenantInner(request);
+  });
+}
+
+async function getSessionTenantInner(request?: Request): Promise<SessionTenant> {
   const tenant = await loadSessionTenant();
   const scopeMod = await import("../tenant-scope");
   if (request) {
     await scopeMod.assertRequestTenantParams(tenant, request);
   }
-  if (scopeMod.shouldBlockLegacyCombined(tenant, request)) {
+  const combinedSafe = scopeMod.isCombinedSafeLegacyPath(request);
+  if (scopeMod.shouldBlockLegacyCombined(tenant, request) && !combinedSafe) {
     throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
   }
   const requested = scopeMod.requestedTenantFromRequest(request);
@@ -257,7 +623,10 @@ export async function getSessionTenant(request?: Request): Promise<SessionTenant
     scope = await scopeMod.applyRequestSalesmanSelection(scope, request);
   }
   if (scope.mode === "combined") {
-    throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+    if (!combinedSafe) {
+      throw new TenantAuthError(scopeMod.PICK_ONE_TENANT_STATUS, scopeMod.PICK_ONE_TENANT);
+    }
+    return tenant;
   }
   return overlayTenantFromScope(tenant, scope);
 }
@@ -269,7 +638,63 @@ export type ApiTenantOk = {
   salesmanScope: SalesmanScope;
 };
 
+export async function sessionTenantAllowsProduct(tenant: SessionTenant, productId: string): Promise<boolean> {
+  if (
+    sessionAllowsMaster({ isMaster: tenant.isMaster }) ||
+    sessionAllowsDemoProducts({
+      isMaster: tenant.isMaster,
+      forceDemo: !!tenant.forceDemo,
+      username: tenant.username,
+    })
+  ) {
+    return true;
+  }
+  const selection = String(tenant.tenantSelection || "").trim();
+  const isAll = !selection || selection.toLowerCase() === ALL_TENANTS_SELECTION;
+  if (isAll) {
+    const map = tenant.productsByTenant;
+    const hasMap = !!(map && Object.keys(map).length);
+    if (hasMap) {
+      const union = effectiveProductsForSelection({
+        productsByTenant: map,
+        selection: ALL_TENANTS_SELECTION,
+        activeTenantId: tenant.tenantId,
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        username: tenant.username,
+      });
+      for (let i = 0; i < union.length; i++) {
+        if (union[i] === productId) return true;
+      }
+      return false;
+    }
+    return canAccessProduct(
+      {
+        isMaster: tenant.isMaster,
+        forceDemo: !!tenant.forceDemo,
+        username: tenant.username,
+        allowedProducts: tenant.allowedProducts,
+      },
+      productId
+    );
+  }
+  const fromClaim = productIdsForTenantClaim(tenant.productsByTenant, tenant.tenantId);
+  const ids = fromClaim != null ? fromClaim : await loadAllowedProductIds(tenant.tenantId);
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] === productId) return true;
+  }
+  return false;
+}
+
 export async function requireApiTenant(request: Request): Promise<
+  ApiTenantOk | { ok: false; response: NextResponse }
+> {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiTenantInner(request);
+  });
+}
+
+async function requireApiTenantInner(request: Request): Promise<
   ApiTenantOk | { ok: false; response: NextResponse }
 > {
   const peeked = peekBoundTenantScopeForRequest(request);
@@ -288,14 +713,23 @@ export async function requireApiTenant(request: Request): Promise<
       if (!companyTag) {
         return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 403 }) };
       }
-      const tenant = peeked.tenant ? overlayTenantFromScope(peeked.tenant, scope) : null;
-      const salesmanScope = tenant
-        ? tenant.salesmanScope
-        : scopeMod.salesmanScopeFromTenantScope(scope);
-      if (!tenant) {
-        bindRequestSalesmanScope({ hasSession: false, scope: salesmanScope });
+      if (!peeked.tenant) {
+        if (isInternalBriefRequest(request)) {
+          const applied = applyInternalBriefActorOrDeny(request);
+          if (!applied.ok) {
+            return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+          }
+          return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: applied.salesmanScope };
+        }
+        return {
+          ok: true,
+          tenant: null,
+          companyTag: companyTag,
+          salesmanScope: scopeMod.querySalesmanScope(scope),
+        };
       }
-      return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: salesmanScope };
+      const tenant = overlayTenantFromScope(peeked.tenant, scope);
+      return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };
     } catch (e) {
       if (e instanceof TenantAuthError) {
         return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
@@ -308,7 +742,12 @@ export async function requireApiTenant(request: Request): Promise<
     if (!companyTag) {
       return { ok: false, response: NextResponse.json({ error: "Select a tenant" }, { status: 400 }) };
     }
-    const salesmanScope = bindAndScope({ isMaster: true }, false);
+    const actor = readInternalBriefActor(request);
+    if (!actor) {
+      bindAndScope(null, true);
+      return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+    const salesmanScope = bindAndScope(actorBindUser(actor), true);
     return { ok: true, tenant: null, companyTag: companyTag, salesmanScope: salesmanScope };
   }
   try {
@@ -324,18 +763,7 @@ export async function requireApiTenant(request: Request): Promise<
       productPath = "";
     }
     const productId = productPath ? gatedProductIdForPath(productPath) : null;
-    if (
-      productId &&
-      !canAccessProduct(
-        {
-          isMaster: tenant.isMaster,
-          forceDemo: !!tenant.forceDemo,
-          username: tenant.username,
-          allowedProducts: tenant.allowedProducts,
-        },
-        productId
-      )
-    ) {
+    if (productId && !(await sessionTenantAllowsProduct(tenant, productId))) {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
     }
     return { ok: true, tenant: tenant, companyTag: companyTag, salesmanScope: tenant.salesmanScope };
@@ -364,6 +792,14 @@ export async function requireApiTenantTab(
 export async function requireApiSessionTenant(request?: Request): Promise<
   { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
 > {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiSessionTenantInner(request);
+  });
+}
+
+async function requireApiSessionTenantInner(request?: Request): Promise<
+  { ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }
+> {
   try {
     const tenant = await getSessionTenant(request);
     return { ok: true, tenant: tenant };
@@ -382,6 +818,15 @@ export async function requireApiSessionTenant(request?: Request): Promise<
  * (tenant is null); data routes that need NTE still use requireApiTenantScope.
  */
 export async function requireApiSessionUser(request?: Request): Promise<
+  | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
+  | { ok: false; response: NextResponse }
+> {
+  return runWithActiveTenantRequestCache(function () {
+    return requireApiSessionUserInner(request);
+  });
+}
+
+async function requireApiSessionUserInner(request?: Request): Promise<
   | { ok: true; tenant: SessionTenant | null; userId: string; username: string; isMaster: boolean }
   | { ok: false; response: NextResponse }
 > {
@@ -416,6 +861,9 @@ export async function requireApiSessionUser(request?: Request): Promise<
     };
   } catch (e) {
     if (e instanceof TenantAuthError) {
+      if (isMaster && e.message === "Select a tenant") {
+        return { ok: true, tenant: null, userId: userId, username: username, isMaster: true };
+      }
       return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
     }
     throw e;
@@ -423,9 +871,10 @@ export async function requireApiSessionUser(request?: Request): Promise<
 }
 
 export async function requireApiSessionTab(
-  tabId: string
+  tabId: string,
+  request?: Request
 ): Promise<{ ok: true; tenant: SessionTenant } | { ok: false; response: NextResponse }> {
-  const scoped = await requireApiSessionTenant();
+  const scoped = await requireApiSessionTenant(request);
   if (!scoped.ok) return scoped;
   if (
     !canAccessTab(
@@ -436,6 +885,28 @@ export async function requireApiSessionTab(
     return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   }
   return scoped;
+}
+
+/** Morning Brief test-send / recipient edits: salesman-restricted sessions get 403. */
+export function restrictedSalesmanResponse(tenant: Pick<SessionTenant, "salesmanScope">): NextResponse | null {
+  if (tenant.salesmanScope.mode === "forced") {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  return null;
+}
+
+async function liveSessionUserOrResponse(
+  userId: string
+): Promise<{ ok: true } | { ok: false; response: NextResponse }> {
+  try {
+    await assertLiveSessionUser(userId);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
 }
 
 /**
@@ -450,6 +921,8 @@ export async function requireMasterSession(): Promise<
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
   }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
   if (!user.isMaster) {
     return { ok: false, response: NextResponse.json({ error: "Master only" }, { status: 403 }) };
   }
@@ -457,6 +930,14 @@ export async function requireMasterSession(): Promise<
 }
 
 export async function requireMasterAdmin(): Promise<
+  { ok: true; userId: string; username: string; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
+> {
+  return runWithActiveTenantRequestCache(function () {
+    return requireMasterAdminInner();
+  });
+}
+
+async function requireMasterAdminInner(): Promise<
   { ok: true; userId: string; username: string; tenant: SessionTenant | null } | { ok: false; response: NextResponse }
 > {
   const gated = await requireMasterSession();
@@ -468,26 +949,18 @@ export async function requireMasterAdmin(): Promise<
   if (!tenantId || !tenantCompanyTag) {
     return { ok: true, userId: gated.userId, username: gated.username, tenant: null };
   }
-  return {
-    ok: true,
-    userId: gated.userId,
-    username: gated.username,
-    tenant: {
-      userId: gated.userId,
-      username: gated.username,
-      isMaster: true,
-      forceDemo: !!(user && user.forceDemo),
-      tenantId: tenantId,
-      tenantCompanyTag: tenantCompanyTag,
-      tenantName: String((user && user.tenantName) || "").trim(),
-      allowedTenantIds: allowedIds(user && user.allowedTenantIds),
-      allowedTabs: sessionAllowedTabs(user && user.allowedTabs),
-      allowedProducts: masterProductIds(),
-      userType: "tenant_admin",
-      slsmanCodes: [],
-      salesmanScope: salesmanScopeFromSession({ isMaster: true }),
-    },
-  };
+  try {
+    const tenant = await loadSessionTenant();
+    return { ok: true, userId: gated.userId, username: gated.username, tenant: tenant };
+  } catch (e) {
+    if (e instanceof TenantAuthError && e.message === "Select a tenant") {
+      return { ok: true, userId: gated.userId, username: gated.username, tenant: null };
+    }
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
+  }
 }
 
 /**
@@ -504,6 +977,16 @@ export async function requireProductSession(
   const user = session && session.user;
   if (!user || !user.userId) {
     return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+  }
+  const live = await liveSessionUserOrResponse(String(user.userId));
+  if (!live.ok) return live;
+  try {
+    await assertLiveLoginTenantMembership(user);
+  } catch (e) {
+    if (e instanceof TenantAuthError) {
+      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+    }
+    throw e;
   }
   const access = {
     isMaster: !!user.isMaster,

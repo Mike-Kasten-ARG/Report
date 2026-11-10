@@ -29,6 +29,7 @@ function invoice(partial: {
   daysPastDue?: number | null;
   status?: string;
   bucket?: string;
+  tenantTag?: string;
 }) {
   return {
     invoiceId: partial.invoiceId,
@@ -41,6 +42,7 @@ function invoice(partial: {
     status: partial.status,
     bucket: partial.bucket,
     found: true,
+    tenantTag: partial.tenantTag,
   };
 }
 
@@ -54,6 +56,7 @@ function promise(partial: {
   customerId?: string;
   customerName?: string;
   broken?: boolean;
+  tenantTag?: string;
 }) {
   return {
     id: partial.id,
@@ -65,6 +68,7 @@ function promise(partial: {
     status: partial.status,
     followUpAt: partial.followUpAt,
     broken: partial.broken,
+    tenantTag: partial.tenantTag,
   };
 }
 
@@ -276,4 +280,92 @@ test("exceeding KPI uses invoice count and excess $", function () {
   const filtered = filterExceedingPromiseCustomers(customers, "INV-2");
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].customerId, "C2");
+});
+
+test("shared invoice# does not cross-attach CPG promise cover onto a BF row", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [
+      invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "cpg" }),
+      invoice({ invoiceId: "386", openAmount: 80, customerId: "1001", tenantTag: "bf" }),
+    ],
+    promises: [
+      promise({
+        id: "p-cpg",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "open",
+        followUpAt: "2026-09-20",
+        tenantTag: "cpg",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].tenantTag, "cpg");
+  assert.equal(rows[0].promisedAmount, 100);
+  assert.equal(rows[0].openAmount, 500);
+
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [
+      invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "cpg" }),
+      invoice({ invoiceId: "386", openAmount: 80, customerId: "2099", tenantTag: "bf" }),
+    ],
+    promises: [
+      promise({
+        id: "p-cpg",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "broken",
+        followUpAt: "2026-09-01",
+        tenantTag: "cpg",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0].customerId, "1001");
+  assert.equal(customers[0].invoices.length, 1);
+  assert.equal(customers[0].invoices[0].promisedAmount, 100);
+});
+
+test("single mode with no scope still matches untagged promises to tagged invoices", function () {
+  const rows = buildOverPromiseRows({
+    invoices: [invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "aa" })],
+    promises: [
+      promise({
+        id: "p-aa",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "open",
+        followUpAt: "2026-09-20",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].invoiceId, "386");
+  assert.equal(rows[0].promisedAmount, 100);
+  assert.equal(rows[0].openAmount, 500);
+
+  const customers = buildExceedingPromiseCustomers({
+    invoices: [invoice({ invoiceId: "386", openAmount: 500, customerId: "1001", tenantTag: "aa" })],
+    promises: [
+      promise({
+        id: "p-aa",
+        invoiceIds: ["386"],
+        amount: 100,
+        status: "open",
+        followUpAt: "2026-09-20",
+        customerId: "1001",
+      }),
+    ],
+    today: TODAY,
+  });
+  assert.equal(customers.length, 1);
+  assert.equal(customers[0].customerId, "1001");
+  assert.equal(customers[0].openAmount, 500);
+  assert.equal(customers[0].promisedAmount, 100);
 });

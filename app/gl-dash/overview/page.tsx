@@ -19,10 +19,23 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import { UiError } from "../../components/UiStates";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
-import { fmtAcct, fmtPct, fmtRatio } from "../../lib/glFormat";
+import { formatLevelPct } from "../../lib/formatSigned";
+import { formatDate } from "../../lib/format/display";
+import { fmtAcct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
+
+function accountGroupName(row: { group?: string; label?: string }) {
+  const code = String(row.group || "").trim();
+  const desc = String(row.label || "").trim();
+  const technical =
+    !desc ||
+    desc.toUpperCase() === code.toUpperCase() ||
+    /catch-all|dedupe|\bSQL\b|TODO\(backend\)/i.test(desc);
+  if (technical) return code.toUpperCase() === "IS" ? "Income summary" : "Other";
+  return desc;
+}
 
 export default function GlOverviewPage() {
   const query = useGlQuery();
@@ -125,7 +138,7 @@ export default function GlOverviewPage() {
             onChange={(v) => setParam("report", v)}
           />
           <FilterMultiSelect
-            title="Group"
+            title="Account group"
             values={query.groups}
             options={data?.groups || []}
             allLabel="All groups"
@@ -134,7 +147,7 @@ export default function GlOverviewPage() {
         </div>
       </div>
       <p className="text-lg text-m-text-muted mb-2">
-        {query.groupLabel} · as of {kpis.asOf || "—"} (actuals)
+        {query.groupLabel} · as of {formatDate(kpis.asOf) || "—"} (actuals)
       </p>
       {futureNote ? (
         <p className="text-xs text-m-text-muted mb-6">{futureNote}</p>
@@ -144,9 +157,21 @@ export default function GlOverviewPage() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard title={(kpis.acYear || "") + " End Balance"} value={fmtAcct(kpis.endBalance)} subtitle="Selected groups, latest actual period" />
-        <KPICard title="Net Sales YTD" value={compactMoney(kpis.netSales || 0)} subtitle="Actuals through as-of · PSI + other sales + discounts" />
-        <KPICard title="Gross Margin %" value={fmtPct(kpis.grossMarginPct)} subtitle="Actuals through as-of · sales after COS" />
-        <KPICard title="Quick Ratio" value={fmtRatio(kpis.quickRatio)} subtitle="(Current assets − inventory) / current liabilities" />
+        <KPICard
+          title="Net Sales YTD"
+          value={kpis.netSalesInsufficient ? "insufficient data" : compactMoney(kpis.netSales || 0)}
+          subtitle="Actuals through the as-of month"
+        />
+        <KPICard
+          title="Gross Margin %"
+          value={kpis.grossMarginInsufficient ? "insufficient data" : formatLevelPct(kpis.grossMarginPct)}
+          subtitle="Actuals through the as-of month, after cost of sales"
+        />
+        <KPICard
+          title="Quick Ratio"
+          value={kpis.quickRatioInsufficient ? "insufficient data" : fmtRatio(kpis.quickRatio)}
+          subtitle="(Current assets − inventory) / current liabilities"
+        />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
@@ -195,20 +220,26 @@ export default function GlOverviewPage() {
         </div>
       </div>
 
-      <ChartContainer title={"Total Value by GROUP · " + (kpis.pyYear || "PY") + " vs " + (kpis.acYear || "AC")}>
+      <ChartContainer title={"Account groups · " + (kpis.pyYear || "Prior year") + " vs " + (kpis.acYear || "This year")}>
         {!compare.length ? (
           <p className="text-sm text-m-text-muted">No groups for this filter.</p>
         ) : (
           <div style={{ height: Math.max(260, compare.length * 36) }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={compare} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 4 }}>
+              <BarChart
+                data={compare.map(function (row: any) {
+                  return Object.assign({}, row, { name: accountGroupName(row) });
+                })}
+                layout="vertical"
+                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
+              >
                 <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                 <XAxis type="number" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
-                <YAxis type="category" dataKey="group" tick={TICK} width={120} interval={0} />
+                <YAxis type="category" dataKey="name" tick={TICK} width={160} interval={0} />
                 <Tooltip formatter={(v: any) => fmtAcct(Number(v || 0))} />
                 <Legend />
-                <Bar dataKey="py" name="PY" fill="#6d2b78" radius={[0, 4, 4, 0]} />
-                <Bar dataKey="ac" name="AC" fill="#c2185b" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="py" name={String(kpis.pyYear || "Prior year")} fill="#6d2b78" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="ac" name={String(kpis.acYear || "This year")} fill="#c2185b" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

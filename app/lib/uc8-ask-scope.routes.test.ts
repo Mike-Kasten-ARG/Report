@@ -1,7 +1,7 @@
 /**
  * Ask tools must use the identical gated TenantScope as /api/kpis.
  * CPG / BF / Combined fixtures match Wave 1 Sep KPIs; AR is CPG-only when
- * ?tenant=cpg (legacy AR still refuses true combined).
+ * ?tenant=cpg. Wave 2 AR/AP reads are TenantScope, so combined Ask AR sums CPG+BF.
  */
 import assert from "node:assert/strict";
 import { after, afterEach, before, mock, test } from "node:test";
@@ -233,21 +233,25 @@ function createFixtureSql(calls: SqlCall[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     calls.push({ strings: parts, values: values });
     const text = parts.join(" ");
+    if (/FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text) && /deleted_at IS NULL/i.test(text)) {
+      const id = String(values[0] || "").trim();
+      return Promise.resolve(id ? [{ id: id, name: id, slug: null, company_tag: id, active: true }] : []);
+    }
     const key = fixtureKey(values);
     if (/nte_glb|nte_gl_group/i.test(text)) return Promise.resolve(glRows(key));
     if (/GROUP BY/i.test(text) && /slmn_name_full/i.test(text) && / as total/i.test(text)) {
-      const rows = [];
-      for (let i = 0; i < 21; i++) {
-        rows.push({
-          tenant_tag: key === "combined" ? (i % 2 ? "bf" : "cpg") : key,
-          salesman: "Rep " + i,
-          slsman_codes: String(i),
-          total: 1,
-          count: 1,
-          avg: 1,
-        });
-      }
-      return Promise.resolve(rows);
+      const amount = hasJan1(values) ? YTD[key].totalRevenue : SEP[key].totalRevenue;
+      const count = hasJan1(values) ? YTD[key].invoiceCount : SEP[key].invoiceCount;
+      return Promise.resolve([
+        {
+          tenant_tag: key === "combined" ? "cpg" : key,
+          salesman: key === "bf" ? "BF Rep" : "CPG Rep",
+          slsman_codes: key === "bf" ? "18" : "14",
+          total: amount,
+          count: count,
+          avg: count ? amount / count : 0,
+        },
+      ]);
     }
     return Promise.resolve([kitchenRow(key, values)]);
   }
@@ -439,8 +443,20 @@ test("mt_cpg_bf Ask invoice_kpis / AR / totals match /api/kpis for CPG, BF, Comb
     const salesScore = await runAskTool("get_sales_scorecard", ctx, {});
     const personScore = await runAskTool("get_salesperson_scorecard", ctx, {});
     if (scope === "combined") {
-      assert.equal(ar.ok, false, "combined get_ar_ap_summary should refuse");
-      assert.equal(ar.error, PICK_ONE_TENANT, "combined AR/AP must say Pick one tenant, not cannot retrieve");
+      assert.equal(ar.ok, true, "combined get_ar_ap_summary " + String(ar.error || ""));
+      resetRequestTenantScopeForTests();
+      const arApi = await readRes(await handlers.ar!(req("/api/ar/open")));
+      assert.equal(arApi.status, 200, "combined /api/ar/open " + String(arApi.body.error || ""));
+      resetRequestTenantScopeForTests();
+      await gate(scope);
+      const arAgain = await runAskTool("get_ar_ap_summary", askCtx(gated), {});
+      assert.equal(arAgain.data.ar.error, undefined, "combined AR error " + String(arAgain.data.ar && arAgain.data.ar.error));
+      assert.equal(arAgain.data.ar.kpis.balance, arApi.body.kpis.balance, "combined AR vs open AR");
+      assert.equal(
+        arAgain.data.ar.kpis.balance,
+        AR.cpg.balance + AR.bf.balance,
+        "combined AR fixture"
+      );
       assert.equal(salesScore.ok, false, "combined get_sales_scorecard should refuse");
       assert.equal(salesScore.error, PICK_ONE_TENANT, "combined sales scorecard must say Pick one tenant");
       assert.equal(personScore.ok, false, "combined get_salesperson_scorecard should refuse");
@@ -597,11 +613,13 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
 
   const salesMonth = await runAskTool("get_sales", askCtx(gatedMonth), {});
   assert.equal(salesMonth.ok, true, String(salesMonth.error || ""));
-  assert.equal(salesMonth.data.total, monthSum, "combined Sales overview total is kpis, not top-20 row sum");
-  assert.ok(Array.isArray(salesMonth.data.rows) && salesMonth.data.rows.length === 21);
+  assert.equal(salesMonth.data.total, monthSum, "combined Sales overview total equals CPG+BF");
+  assert.ok(Array.isArray(salesMonth.data.rows) && salesMonth.data.rows.length >= 1);
   let rowSum = 0;
-  for (let i = 0; i < salesMonth.data.rows.length; i++) rowSum += Number(salesMonth.data.rows[i].total) || 0;
-  assert.notEqual(rowSum, monthSum);
+  for (let i = 0; i < salesMonth.data.rows.length; i++) {
+    rowSum += Number(salesMonth.data.rows[i].amount != null ? salesMonth.data.rows[i].amount : salesMonth.data.rows[i].total) || 0;
+  }
+  assert.equal(Math.round(rowSum * 100) / 100, salesMonth.data.total);
 
   resetRequestTenantScopeForTests();
   const cpgYear = await readRes(await handlers.kpis!(req("/api/kpis", "year=2026&tenant=cpg")));
@@ -627,7 +645,7 @@ test("unrestricted combined exec MTD/YTD equals CPG+BF and combined /api/kpis", 
     {}
   );
   assert.equal(salesYear.ok, true, String(salesYear.error || ""));
-  assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD is kpis, not top-20 row sum");
+  assert.equal(salesYear.data.total, yearSum, "combined Sales overview YTD equals CPG+BF");
   assert.equal(salesYear.data.total, combinedYear.body.totalRevenue);
 });
 

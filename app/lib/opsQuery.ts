@@ -49,6 +49,8 @@ export type OpsQuery = {
   vsLabel: string;
   kpiLabel: string;
   companyTag?: string | null;
+  tenantTags?: string[] | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
 };
 
 export function opsKpiWindow(year: number | null, month: number | null) {
@@ -60,11 +62,8 @@ export function opsKpiWindow(year: number | null, month: number | null) {
     const w = ytdLytdWindow(year, null);
     return { ...w, kpiLabel: "YTD" };
   }
-  const asOf = ytdLytdWindow(null, null);
-  const parts = asOf.ytdEnd.split("-");
-  const currentMonth = parseInt(parts[1], 10);
-  const w = ytdLytdWindow(null, currentMonth);
-  return { ...w, kpiLabel: "MTD" };
+  const w = ytdLytdWindow(null, null);
+  return { ...w, kpiLabel: "YTD" };
 }
 
 export function parseOpsQuery(request: Request, scope?: SalesmanScope | null): OpsQuery {
@@ -137,6 +136,49 @@ export function groupTopN(rows: { label: string; value: number }[], n: number) {
   for (let i = n; i < sorted.length; i++) other += sorted[i].value;
   if (other > 0) top.push({ label: "Other", value: other });
   return top;
+}
+
+/**
+ * Open-backorder headline totals. The line list is capped (oldest first);
+ * dollars, qty, line count, and average age come from the full matching book
+ * when the SQL window aggregates are present.
+ */
+export function openBackorderBookTotals(
+  first: {
+    total_rows?: unknown;
+    total_open_amt?: unknown;
+    total_qty?: unknown;
+    total_avg_age?: unknown;
+  } | null,
+  preview: { orderNum: string; orderAge: number; openAmt: number; qtyBo: number }[]
+) {
+  const previewLines = preview.length;
+  const matching = first && first.total_rows != null && first.total_rows !== "" ? num(first.total_rows) : previewLines;
+  const book = !!(first && first.total_rows != null && first.total_rows !== "");
+  const seen: Record<string, boolean> = {};
+  let orders = 0;
+  let previewAge = 0;
+  let previewAmt = 0;
+  let previewQty = 0;
+  for (let i = 0; i < preview.length; i++) {
+    const row = preview[i];
+    if (!seen[row.orderNum]) {
+      seen[row.orderNum] = true;
+      orders += 1;
+    }
+    previewAge += row.orderAge;
+    previewAmt += row.openAmt;
+    previewQty += row.qtyBo;
+  }
+  return {
+    orders: orders,
+    lines: matching,
+    previewLines: previewLines,
+    matchingLines: matching,
+    orderAge: book ? num(first && first.total_avg_age) : previewLines ? previewAge / previewLines : 0,
+    openAmt: book ? num(first && first.total_open_amt) : previewAmt,
+    qtyBo: book ? num(first && first.total_qty) : previewQty,
+  };
 }
 
 export function trendLabel(current: number | null, previous: number | null, vsLabel: string) {

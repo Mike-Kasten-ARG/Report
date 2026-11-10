@@ -15,10 +15,12 @@ import ChartContainer from "../../components/ChartContainer";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
 import { useChartDensity } from "../../components/charts/useContainerWidth";
 import { useDrillMenu } from "../../components/ContextMenu";
+import { withRowTenant } from "../../lib/combinedChartLabel";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { formatMoney, formatMoneyExact } from "../../lib/format/display";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const MIX_COLORS = {
@@ -173,10 +175,7 @@ export default function InvoiceTrends() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Trends</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
 
@@ -315,7 +314,7 @@ export default function InvoiceTrends() {
                 return Number(row.delta) >= 0 ? "#22c55e" : "#ef4444";
               }}
               onSelect={function (row) {
-                if (row && row.cust) go({ metric: "invoices", cust: row.cust });
+                if (row && row.cust) go(withRowTenant({ metric: "invoices", cust: row.cust }, row));
               }}
             />
           )}

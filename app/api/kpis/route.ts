@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { pickAsOfStamp } from "../../lib/format/display";
 import { calendarIsoDay, invoiceKpiCompare, invoiceKpiCompareWithCoverage, invoiceKpiTrend, ytdLytdWindow } from "../../lib/years";
-import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
+import { querySalesmanScope, requireApiTenantScope, withProductExclusions } from "../../lib/tenant-scope";
 import { kpiFromTotals, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
+import { scaleGp, scaleMoney } from "../../lib/whatIf/apply";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
 
@@ -122,24 +124,49 @@ export async function GET(request: Request) {
       totalGp: Number(gp[0]?.total_gp) || 0,
       activeCustomers: Number(kpi[0]?.active_customers) || 0,
     });
-    const totalRev = shaped.totalRevenue;
     const invCount = shaped.invoiceCount;
-    const totalGp = shaped.totalGp;
-    const currentRevenue = Number(yoy[0]?.current_mdse) || 0;
-    const previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
+    const scales = await loadWhatIfScales(request);
+    let totalRev = shaped.totalRevenue;
+    let totalGp = shaped.totalGp;
+    let currentRevenue = Number(yoy[0]?.current_mdse) || 0;
+    let previousRevenue = Number(yoy[0]?.prev_mdse) || 0;
     const currentInvoices = Number(yoy[0]?.current_count) || 0;
     const previousInvoices = Number(yoy[0]?.prev_count) || 0;
-    const priorPeriodRevenue = Number(yoy[0]?.prior_period_mdse) || 0;
+    let priorPeriodRevenue = Number(yoy[0]?.prior_period_mdse) || 0;
     const priorPeriodInvoices = Number(yoy[0]?.prior_period_count) || 0;
+    let monthlyRevenue = m.map((row: any) => ({
+      month: row.month,
+      revenue: Number(row.revenue) || 0,
+      invoices: Number(row.invoices) || 0,
+    }));
+    if (scales) {
+      const actualRev = totalRev;
+      totalRev = scaleMoney(actualRev, scales.window.salesFactor);
+      totalGp = scaleGp(actualRev, totalGp, scales.window);
+      currentRevenue = scaleMoney(currentRevenue, scales.ytd.salesFactor);
+      previousRevenue = scaleMoney(previousRevenue, scales.lytd.salesFactor);
+      priorPeriodRevenue = scaleMoney(priorPeriodRevenue, scales.prior.salesFactor);
+      monthlyRevenue = monthlyRevenue.map((row: { month: string; revenue: number; invoices: number }) => ({
+        month: row.month,
+        revenue: scaleMoney(row.revenue, scales.window.salesFactor),
+        invoices: row.invoices,
+      }));
+    }
+    const restated = kpiFromTotals({
+      invoiceCount: invCount,
+      totalRevenue: totalRev,
+      totalGp: totalGp,
+      activeCustomers: shaped.activeCustomers,
+    });
     const revTrend = invoiceKpiTrend(totalRev, priorPeriodRevenue, compare);
     const invTrend = invoiceKpiTrend(invCount, priorPeriodInvoices, compare);
     const periodSuffix = year && month ? `-${String(month).padStart(2, "0")}` : "";
-    return NextResponse.json({
+    return NextResponse.json(withProductExclusions({
       totalRevenue: totalRev,
       invoiceCount: invCount,
-      avgInvoiceValue: shaped.avgInvoiceValue,
+      avgInvoiceValue: restated.avgInvoiceValue,
       activeCustomers: shaped.activeCustomers,
-      grossProfitPct: shaped.grossProfitPct,
+      grossProfitPct: restated.grossProfitPct,
       revenueTrend: revTrend.text,
       revenueTrendUp: revTrend.up,
       revenueTrendTitle: revTrend.title,
@@ -163,15 +190,11 @@ export async function GET(request: Request) {
       previousRevenue,
       currentInvoices,
       previousInvoices,
-      monthlyRevenue: m.map((row: any) => ({
-        month: row.month,
-        revenue: Number(row.revenue) || 0,
-        invoices: Number(row.invoices) || 0,
-      })),
+      monthlyRevenue: monthlyRevenue,
       asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]),
       windows: { asOf: pickAsOfStamp([kpi[0]?.max_inv_date, yoyEnd, endDate]) },
       cacheKey: scope.cacheKey,
-    });
+    }, scoped.productExclusions));
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

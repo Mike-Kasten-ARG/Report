@@ -20,8 +20,11 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { useDrillMenu } from "../../components/ContextMenu";
 import DonutChart from "../../components/DonutChart";
 import KPICard from "../../components/KPICard";
-import { FilterSearchSelect, clip, compactCount, compactMoney } from "../../components/OpenOrderControls";
+import { FilterSearchSelect, compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { useArQuery } from "../../lib/useArQuery";
+import { formatLevelPct } from "../../lib/formatSigned";
+import { clipCombinedLabel, combinedChartKey, combinedCustomerChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -35,7 +38,8 @@ function Ranked({
   const { go } = useDrillMenu();
   const data = (rows || []).map((row) => ({
     ...row,
-    label: clip(row.name, 22),
+    chartKey: combinedChartKey(row, row.cust || row.name || ""),
+    label: clipCombinedLabel(combinedCustomerChartLabel({ tenantTag: row.tenantTag || row.tenant, cust: row.cust, name: row.name }), 22),
     rankValue: Number(row.pct || 0),
   }));
   return (
@@ -58,7 +62,7 @@ function Ranked({
                 onClick={(item: any) => {
                   const row = item?.payload || item;
                   const customer = String(row?.cust || row?.name || "").trim();
-                  if (customer) go({ dash: "ar-paid", metric: "arPaid", customer });
+                  if (customer) go(withRowTenant({ dash: "ar-paid", metric: "arPaid", customer }, row));
                 }}
               />
             </BarChart>
@@ -114,10 +118,7 @@ export default function ArPaidInvoicesPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">AR Paid Invoices</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -144,7 +145,7 @@ export default function ArPaidInvoicesPage() {
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
         <KPICard title="Invoices Paid" value={compactCount(kpis.invoices || 0)} drilldown={{ dash: "ar-paid", metric: "arPaid" }} />
         <KPICard title="$ Paid" value={compactMoney(kpis.paid || 0)} drilldown={{ dash: "ar-paid", metric: "arPaidAmt" }} />
-        <KPICard title="AR % Paid on Time" value={(kpis.onTimePct || 0).toFixed(2) + "%"} drilldown={{ dash: "ar-paid", metric: "arPaidOnTime", paidOnTime: "1" }} />
+        <KPICard title="AR % Paid on Time" value={formatLevelPct(kpis.onTimePct, { alreadyPercent: true, digits: 2, empty: "0.00%" })} drilldown={{ dash: "ar-paid", metric: "arPaidOnTime", paidOnTime: "1" }} />
         <KPICard title="Discounts Applied" value={compactMoney(kpis.discount || 0)} drilldown={{ dash: "ar-paid", metric: "arDiscTaken" }} />
         <KPICard title="DPO" value={Number(kpis.dpo || 0).toFixed(2)} drilldown={{ dash: "ar-paid", metric: "arDpo" }} />
       </div>

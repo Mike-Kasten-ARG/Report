@@ -50,6 +50,7 @@ export default function GlProfitLossPage() {
       data={data}
       kind="pl"
       querySuffix={query.suffix}
+      dataReady={!loading}
       onLayoutChange={function () {
         setReload(function (n) {
           return n + 1;

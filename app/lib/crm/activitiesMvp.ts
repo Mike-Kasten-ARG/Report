@@ -34,6 +34,7 @@ import {
   type CrmTodayDueFilter,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
+import { dedupeTodayFollowUps } from "./followUpComplete";
 import { loadCrmContact, loadCrmContacts } from "./contacts";
 import { getCrmSql } from "./db";
 import { getCrmOpportunity, listCrmOpportunityStages, listCrmOpportunityTodayLabels } from "./opportunities";
@@ -199,7 +200,7 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
 }
 
 function tenantInSql(cols: ActivityColumns, matchers: string[], params: unknown[]): string {
-  if (!matchers.length) return "TRUE";
+  if (!matchers.length) throw new Error("Select a tenant");
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -266,6 +267,7 @@ export type ListCrmFollowUpsOpts = {
   /** Inform cust_num text plus legacy nteCustomerId aliases. */
   accountCustNums?: string[] | null;
   opportunityId?: string | null;
+  activityId?: string | null;
   dueOnOrBefore?: string | null;
   dueOnly?: boolean;
   due?: CrmTodayDueFilter | "all" | null;
@@ -297,6 +299,11 @@ function listWhere(cols: ActivityColumns, opts: ListCrmFollowUpsOpts, params: un
   const accountKeys = Array.isArray(opts.accountCustNums) ? opts.accountCustNums.slice() : [];
   const accountCustNum = text(opts.accountCustNum);
   if (accountCustNum) accountKeys.unshift(accountCustNum);
+  const activityId = text(opts.activityId);
+  if (activityId) {
+    params.push(activityId);
+    parts.push(ident(cols.id) + "::text = $" + params.length);
+  }
   const opportunityId = text(opts.opportunityId);
   if (accountKeys.length) parts.push(accountMatchSql(cols, accountKeys, params));
   if (opportunityId) {
@@ -348,6 +355,18 @@ async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<List
     }
   }
   return { ...opts, accountCustNum: keys[0] || opts.accountCustNum, accountCustNums: keys };
+}
+
+export async function getCrmFollowUp(opts: { tenantId: string; activityId: string }): Promise<CrmFollowUp | null> {
+  const activityId = text(opts.activityId);
+  if (!activityId) return null;
+  const rows = await listCrmFollowUps({
+    tenantId: opts.tenantId,
+    activityId: activityId,
+    dueOnly: false,
+    limit: 1,
+  });
+  return rows[0] || null;
 }
 
 export async function listCrmFollowUps(opts: ListCrmFollowUpsOpts): Promise<CrmFollowUp[]> {
@@ -713,6 +732,7 @@ function pickAccountContact(contacts: Array<{ name?: string; phone?: string; isP
 
 async function stampTodaySalespersonLabels(opts: {
   tenantId: string;
+  companyTag?: string | null;
   items: CrmTodayItem[];
   scope?: CrmBookScope | null;
 }): Promise<CrmTodayItem[]> {
@@ -744,7 +764,11 @@ async function stampTodaySalespersonLabels(opts: {
 
   let oppLabels: Awaited<ReturnType<typeof listCrmOpportunityTodayLabels>> = {};
   try {
-    oppLabels = await listCrmOpportunityTodayLabels({ tenantId: opts.tenantId, opportunityIds: opportunityIds });
+    oppLabels = await listCrmOpportunityTodayLabels({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      opportunityIds: opportunityIds,
+    });
   } catch {
     oppLabels = {};
   }
@@ -789,7 +813,7 @@ async function stampTodaySalespersonLabels(opts: {
 
   const contacts: Record<string, { contactName: string; phone: string }> = {};
   const contactJobs = contactIds.slice(0, 16).map(function (contactId) {
-    return loadCrmContact(contactId, { tenantId: opts.tenantId })
+    return loadCrmContact(contactId, { tenantId: opts.tenantId, companyTag: opts.companyTag })
       .then(function (loaded) {
         if (!loaded || !loaded.contact) return;
         const packed = {
@@ -837,6 +861,7 @@ async function stampTodaySalespersonLabels(opts: {
       pageSize: 5,
       lite: true,
       tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
     })
       .then(function (page) {
         const picked = pickAccountContact(page.contacts || []);
@@ -887,6 +912,7 @@ async function stampTodaySalespersonLabels(opts: {
 
 export async function listCrmTodayFollowUps(opts: {
   tenantId: string;
+  companyTag?: string | null;
   asOf?: string | null;
   due?: unknown;
   limit?: number;
@@ -928,6 +954,7 @@ export async function listCrmTodayFollowUps(opts: {
     const row = activities[i];
     items.push({
       ...row,
+      activityId: row.id,
       kind: row.type,
       label: crmActivityTypeLabel(row.type),
       due: classifyCrmTodayDue(row.followUpAt, asOf),
@@ -951,10 +978,16 @@ export async function listCrmTodayFollowUps(opts: {
   });
   let labeled = liveItems;
   try {
-    labeled = await stampTodaySalespersonLabels({ tenantId: opts.tenantId, items: liveItems, scope: opts.scope });
+    labeled = await stampTodaySalespersonLabels({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      items: liveItems,
+      scope: opts.scope,
+    });
   } catch {
     labeled = liveItems;
   }
+  labeled = dedupeTodayFollowUps(labeled);
   labeled.sort(compareCrmTodayItems);
   const overdue: CrmTodayItem[] = [];
   const dueToday: CrmTodayItem[] = [];

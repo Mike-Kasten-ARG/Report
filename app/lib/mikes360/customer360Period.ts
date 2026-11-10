@@ -6,6 +6,9 @@
  */
 
 import { dashHref } from "../dashHref";
+import { growthPctFromSpans } from "../growthPct";
+import { formatDate } from "../format/display";
+import { yoyYearWindow } from "../years";
 import type { Mikes360Filters } from "./assemble";
 import { customerVariancePeriod, type CustomerVariancePeriod } from "./customerVariance";
 
@@ -66,6 +69,24 @@ export function filterYearMonth(year: unknown, month: unknown): {
 export function customer360Period(year: unknown, month: unknown, now?: Date): Customer360Period {
   const parsed = filterYearMonth(year, month);
   return customerVariancePeriod(parsed.year, parsed.month, now || new Date());
+}
+
+/** Sidebar year control. Empty year is the three-year book, not the YTD cards. */
+export function sidebarScopeLabel(year: unknown, month: unknown, now = new Date()): string {
+  const parsed = filterYearMonth(year, month);
+  if (parsed.year && parsed.month) return "Month " + parsed.month + " " + parsed.year;
+  if (parsed.year) return "Calendar year " + String(parsed.year);
+  const yoy = yoyYearWindow(now);
+  return "Last 3 years · " + formatDate(yoy.startDate) + " – " + formatDate(yoy.endDate);
+}
+
+/**
+ * Scorecard sales, GP%, on-time, and quotes follow the sidebar range.
+ * Growth inside that score is the YTD / LYTD span on the sales cards.
+ */
+export function scorecardDriverPeriod(year: unknown, month: unknown, salesLabel?: string | null, now = new Date()): string {
+  const growth = salesLabel && String(salesLabel).trim() ? String(salesLabel).trim() : "YTD vs prior-year YTD";
+  return "Sales, GP%, on-time, and quotes · " + sidebarScopeLabel(year, month, now) + ". Growth · " + growth + ".";
 }
 
 /** Margin within one explicit window. Null when revenue is 0. */
@@ -134,8 +155,13 @@ export function buildCustomer360SalesCards(opts: {
   const gp = asNumber(opts.ytdGp);
   const lytdGp = asNumber(opts.lytdGp);
   const kind = opts.period.currentKind;
+  const spanGrowth = growthPctFromSpans(ytd, lytd);
   const growthPct =
-    opts.growthPct != null && Number.isFinite(Number(opts.growthPct)) ? Number(opts.growthPct) : null;
+    spanGrowth != null
+      ? spanGrowth
+      : opts.growthPct != null && Number.isFinite(Number(opts.growthPct))
+        ? Number(opts.growthPct)
+        : null;
   return {
     ytd: ytd,
     lytd: lytd,

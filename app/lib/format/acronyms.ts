@@ -1,0 +1,56 @@
+/**
+ * Shared known-acronym list for field labels and report KPIs.
+ * Company names use a short legal/geo list in quality.ts so BI, GL, ET,
+ * AP, AR, and BO are not uppercased inside names.
+ */
+
+export const KNOWN_ACRONYMS = [
+  "YTD",
+  "LYTD",
+  "MTD",
+  "LMTD",
+  "QTD",
+  "GP",
+  "GP%",
+  "AR",
+  "AP",
+  "SKU",
+  "UOM",
+  "PO",
+  "SO",
+  "BO",
+  "OH",
+  "ID",
+  "ET",
+  "US",
+  "USA",
+  "LLC",
+  "YOY",
+  "DSO",
+  "KPI",
+  "CSV",
+  "PDF",
+  "GL",
+  "CRM",
+  "BI",
+] as const;
+
+export type KnownAcronym = (typeof KNOWN_ACRONYMS)[number];
+
+function tokenKey(value: string): string {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9%]+/g, "");
+}
+
+export const ACRONYM_LOOKUP: Record<string, true> = {};
+for (let i = 0; i < KNOWN_ACRONYMS.length; i++) {
+  const key = tokenKey(KNOWN_ACRONYMS[i]);
+  if (key) ACRONYM_LOOKUP[key] = true;
+}
+
+export function isAcronym(token: unknown): boolean {
+  const key = tokenKey(String(token == null ? "" : token));
+  return !!key && !!ACRONYM_LOOKUP[key];
+}

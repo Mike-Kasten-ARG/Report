@@ -1,20 +1,30 @@
 import { needsGrounding, suggestAskTools } from "../askEval";
+import { selectAskHistory } from "./history";
 import {
   type AskContext,
   type AskNextStep,
   type AskSource,
+  askToolAcceptsProduct,
+  hrefHasProductFilter,
+  isAskToolAuthDenied,
   mergeAskNextSteps,
   mergeAskSources,
   openaiAskTools,
   runAskTool,
+  scopeAskSkuChipLinks,
 } from "../askTools";
 import {
   collectionsAskSystemPrompt,
   isCollectionsAskSurface,
   suggestCollectionsAskTools,
 } from "../collections/askMike";
-import { resolveSessionCrmScope } from "../crm/accountsAuth";
-import { crmAskSystemPrompt, isCrmAskSurface, suggestCrmAskTools } from "../crm/askMike";
+import { resolveCrmTenantId } from "../crm/accountsModel";
+import {
+  ASK_CRM_UNAVAILABLE,
+  isAskCrmPipelineQuestion,
+  resolveAskCrmActor,
+} from "./crmPipelineAnswer";
+import { crmAskSystemPrompt, isCrmAskSurface, markAskCrmOpenOppsDash, suggestCrmAskTools } from "../crm/askMike";
 import { namedAccountFromPrepMeetingQuestion } from "../crm/meetingBrief";
 import { sanitizeAccountPrepContext } from "../crm/accountPrep";
 import {
@@ -28,6 +38,7 @@ import {
   overlayAskSalesmanMentions,
   polishAskAnswer,
   sanitizeAskLinkList,
+  scopeAskProseDashLinks,
 } from "./display";
 import { scopedSalesmanFilterValue, type SalesmanScope } from "../auth/salesmanFilter";
 import type { SessionTenant } from "../auth/sessionTenant";
@@ -43,9 +54,27 @@ import {
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
+import {
+  askDeniedTenantMessage,
+  askPeriodLocked,
+  deniedAskTenantFromQuestion,
+  isAskByBranchQuestion,
+  isAskSalesBookQuestion,
+  isAskTopCustomersQuestion,
+  namedRepFromQuestion,
+  resolveAskPeriod,
+} from "./period";
+import {
+  ASK_SALES_BY_BRANCH_UNSUPPORTED,
+  applyAskSalesFinalAnswer,
+  shapeAskSalesBook,
+  type AskSalesBook,
+  type AskSalesRow,
+} from "./salesAnswer";
+import { isAskFillBackorderQuestion } from "./opsAnswer";
 import { defaultAskYear } from "../years";
 
-export type AskChatMsg = { role: "user" | "assistant"; content: string };
+export type { AskChatMsg } from "./history";
 
 export type AskQuestionInput = {
   request: Request;
@@ -71,6 +100,8 @@ export type AskQuestionInput = {
   prepContext?: unknown;
   whyDownContext?: unknown;
   salesmanScope?: SalesmanScope | null;
+  hasGlAccess?: boolean;
+  briefOwnerUserId?: string | null;
 };
 
 export type AskQuestionOk = {
@@ -90,6 +121,47 @@ export type AskQuestionErr = {
 
 export type AskQuestionResult = AskQuestionOk | AskQuestionErr;
 
+export function applyAskSkuLinkGuard(
+  answer: string,
+  sources: AskSource[],
+  nextSteps: AskNextStep[],
+  opts?: { product?: string; tools?: string[] }
+): { answer: string; sources: AskSource[]; nextSteps: AskNextStep[] } {
+  const sku = String((opts && opts.product) || "").trim();
+  const tools = (opts && opts.tools) || [];
+  let skuTurn = !!(sku && sku.toLowerCase() !== "all") || tools.indexOf("get_product_360") >= 0;
+  if (!skuTurn) {
+    for (let i = 0; i < sources.length; i++) {
+      if (hrefHasProductFilter(String(sources[i] && sources[i].href ? sources[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  if (!skuTurn) {
+    for (let i = 0; i < nextSteps.length; i++) {
+      if (hrefHasProductFilter(String(nextSteps[i] && nextSteps[i].href ? nextSteps[i].href : ""))) {
+        skuTurn = true;
+        break;
+      }
+    }
+  }
+  let outSources = sources;
+  let outSteps = nextSteps;
+  let outAnswer = answer;
+  if (skuTurn) {
+    const pool = sources.concat(nextSteps);
+    outSources = scopeAskSkuChipLinks(sources, sku, pool);
+    outSteps = scopeAskSkuChipLinks(nextSteps, sku, pool).slice(0, 3);
+    outAnswer = scopeAskProseDashLinks(answer, outSteps, outSources);
+  }
+  return {
+    answer: outAnswer,
+    sources: outSources,
+    nextSteps: outSteps,
+  };
+}
+
 function parseArgs(raw: string) {
   try {
     return JSON.parse(raw || "{}");
@@ -97,6 +169,8 @@ function parseArgs(raw: string) {
     return {};
   }
 }
+
+export { applyAskSalesFinalAnswer } from "./salesAnswer";
 
 export function openaiAskConfig(request: Request) {
   const oidc = request.headers.get("x-vercel-oidc-token") || process.env.VERCEL_OIDC_TOKEN || "";
@@ -125,7 +199,8 @@ function systemPrompt(
   priceGroup?: string,
   product?: string,
   surface?: string,
-  demoMode?: boolean
+  demoMode?: boolean,
+  periodLine?: string
 ) {
   if (isCrmAskSurface(surface)) {
     return crmAskSystemPrompt({ account: customer, predict: predictMode });
@@ -187,13 +262,14 @@ function systemPrompt(
   return `You are Mike, the Ask Mike BI analyst for the signed-in tenant.
 
 Rules:
-- Every number must come from a tool result. Never invent, estimate, round-up from memory, or reuse figures from chat history unless a tool just returned them.
-- Cite the metric name and the window from the tool JSON (MTD, YTD, LYTD, LMTD, or as-of date).
+- Every number must come from a tool result. Never invent, estimate, re-add, round, or reuse figures from chat history unless a tool just returned them. Copy currency strings verbatim.
+- Cite the metric name and the window from the tool JSON (today, yesterday, MTD, QTD, YTD, last month, or the startDate/endDate pair). Do not pass year/month to override a resolved period.
 - Name the source dash in plain language (example: "from Purchasing overview"). The UI also shows source chips.
 - When useful, include 1-3 next steps that match tool "nextSteps" / "sources" links (same dashboards the Overview pages drill into).
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
 - If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
 - Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
+- What-if questions must call run_what_if. Quote data.sentence. The links open the invoice dashboards rebuilt with that what-if.
 - Cross-domain questions should call more than one tool.
 - “Why is this down?” / sales grade slipping: call get_kpi_why_down. Quote its summary and ranked customers / lines / invoices / salesmen. If metric is scorecard or sales_grade, explain the pts / grade move — never say house sales are up when the chip is a pts drop. Quote the pts delta, not the current score, as the amount it dropped. If sparse, say so and point at Invoice Variance or Sales Scorecard. Use only in-app paths from tool nextSteps/sources (/executive-scorecards/sales, /invoice-dash/variance, /executive-overview). Never example.com, your-dashboard-url, or other placeholder hosts. Never invent names or amounts.${
     demoMode
@@ -204,6 +280,7 @@ Rules:
 - Customer 360 health: ${CUSTOMER_360_HEALTH_PROMPT_RULES} Quote brief.headline / risks.why. Do not infer Healthy from an empty risk list.
 
 Sidebar filters already applied unless you override them with tool arguments: year=${year || "all"}, month=${month || "all"}, salesman=${shownSalesman || "all"}, branch=${branch || "all"}, productLine=${shownProductLine || "all"}, priceGroup=${shownPriceGroup || "all"}.
+${periodLine || ""}
 ${customerLine}
 ${vendorLine}
 ${salesmanLine}
@@ -229,7 +306,7 @@ function fallbackArgs(
   if (customer && name.indexOf("customer") >= 0) args.customer = customer;
   if (customer && name.indexOf("get_crm_") === 0) args.nteCustomerId = customer;
   if (vendor && name.indexOf("vendor") >= 0) args.vendor = vendor;
-  if (product && name === "get_product_360") args.product = product;
+  if (product && askToolAcceptsProduct(name)) args.product = product;
   if (productLine && productLine !== "all" && name.indexOf("product_line") >= 0) args.productLine = productLine;
   if (!args.nteCustomerId && (name === "get_crm_meeting_prep" || name === "get_crm_account_prep")) {
     const named = namedAccountFromPrepMeetingQuestion(String(question || ""));
@@ -243,6 +320,7 @@ function fallbackArgs(
     if (why.entityKind === "salesman" && why.entityId) args.salesman = scopedSalesmanFilterValue(why.entityId, salesmanScope);
     else if (why.salesman) args.salesman = scopedSalesmanFilterValue(why.salesman, salesmanScope);
   }
+  if (name === "run_what_if" && question) args.question = question;
   return Object.keys(args).length ? JSON.stringify(args) : "{}";
 }
 
@@ -255,21 +333,28 @@ function fallbackToolCalls(
   productLine?: string,
   surface?: string,
   whyDownContext?: unknown,
-  salesmanScope?: SalesmanScope | null
+  salesmanScope?: SalesmanScope | null,
+  allowCrm?: boolean
 ) {
   const names = isCrmAskSurface(surface)
     ? suggestCrmAskTools(question)
     : isCollectionsAskSurface(surface)
       ? suggestCollectionsAskTools(question)
       : suggestAskTools(question);
-  if (predictMode && isCrmAskSurface(surface) && names.indexOf("get_crm_predictions") < 0) {
+  if (allowCrm === false) {
+    for (let i = names.length - 1; i >= 0; i--) {
+      if (names[i].indexOf("get_crm_") === 0) names.splice(i, 1);
+    }
+  }
+  if (predictMode && isCrmAskSurface(surface) && allowCrm !== false && names.indexOf("get_crm_predictions") < 0) {
     names.unshift("get_crm_predictions");
   }
   if (
     predictMode &&
     !isCollectionsAskSurface(surface) &&
     !isCrmAskSurface(surface) &&
-    names.indexOf("get_predictions") < 0
+    names.indexOf("get_predictions") < 0 &&
+    names.indexOf("run_what_if") < 0
   ) {
     names.unshift("get_predictions");
   }
@@ -308,48 +393,64 @@ function rawSalesmanTokens(ctx: AskContext): string[] {
   return out;
 }
 
-function historyFromBody(value: unknown): AskChatMsg[] {
-  if (!Array.isArray(value)) return [];
-  const out: AskChatMsg[] = [];
-  const slice = value.slice(-8);
-  for (let i = 0; i < slice.length; i++) {
-    const row = slice[i] as { role?: unknown; content?: unknown };
-    const role = row && row.role === "assistant" ? "assistant" : row && row.role === "user" ? "user" : null;
-    if (!role) continue;
-    out.push({ role: role, content: String(row.content || "") });
-  }
-  return out;
-}
-
 export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuestionResult> {
   if (input.tenantScope) {
     bindRequestTenantScope({ scope: input.tenantScope, tenant: input.sessionTenant || null });
-  }
-  const { key: apiKey, url, model } = openaiAskConfig(input.request);
-  if (!apiKey) {
-    return {
-      ok: false,
-      status: 503,
-      error:
-        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
-    };
   }
 
   const question = String(input.question || "").trim();
   if (!question) {
     return { ok: false, status: 400, error: "Ask a question first." };
   }
-  const crmSurface = isCrmAskSurface(String(input.surface || "").trim());
-  const crmScope = crmSurface
-    ? await resolveSessionCrmScope({
-        isMaster: !!input.isMaster,
-        tenantId: input.tenantId != null ? String(input.tenantId) : "",
-        companyTag: input.companyTag || "",
-      })
-    : null;
+  if (isAskByBranchQuestion(question)) {
+    return {
+      ok: true,
+      answer: ASK_SALES_BY_BRANCH_UNSUPPORTED,
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
+  const deniedTenant = deniedAskTenantFromQuestion(question, input.tenantScope && input.tenantScope.tenantTags);
+  if (deniedTenant) {
+    return {
+      ok: true,
+      answer: askDeniedTenantMessage(deniedTenant),
+      sources: [],
+      nextSteps: [],
+      tools: [],
+      chart: null,
+    };
+  }
+  const session = input.sessionTenant || null;
+  const crmTenantId = resolveCrmTenantId({
+    tenantId: session ? session.tenantId : input.tenantId,
+    tenantCompanyTag: session ? session.tenantCompanyTag : input.companyTag,
+  });
+  const crmCompanyTag = (session && session.tenantCompanyTag) || input.companyTag || "";
+  const actor = await resolveAskCrmActor({
+    sessionTenant: session,
+    briefOwnerUserId: input.briefOwnerUserId,
+    tenantId: crmTenantId,
+    companyTag: crmCompanyTag,
+  });
+  const crmScope = actor.crmScope;
 
   const year = defaultAskYear(input.year);
   const month = strOrAll(input.month);
+  const period = resolveAskPeriod(question, { year: input.year, month: input.month }, new Date());
+  const salesBookQuestion = isAskSalesBookQuestion(question);
+  const namedRepQuestion = !!namedRepFromQuestion(question);
+  const topCustomersQuestion = isAskTopCustomersQuestion(question);
+  const periodLine =
+    "Resolved period (America/New_York, already applied to sales tools; do not override with year/month): " +
+    period.label +
+    " " +
+    period.startDate +
+    " to " +
+    period.endDate +
+    ".";
   const salesmanScope = input.salesmanScope;
   const salesmanRaw = String(input.salesman == null ? "" : input.salesman).trim();
   const salesman =
@@ -366,7 +467,12 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
   const product = String(input.product || "").trim();
   const predictMode = !!input.predict;
   const surface = String(input.surface || "").trim();
-  const history = historyFromBody(input.history);
+  const selectedHistory = selectAskHistory(input.history, {
+    dataAnswer: needsGrounding(question),
+    scope: input.tenantScope,
+    salesman: salesman,
+  });
+  const history = selectedHistory.forModel;
   const ctx: AskContext = {
     request: input.request,
     companyTag: input.companyTag,
@@ -387,9 +493,123 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     question: question,
     whyDownContext: sanitizeWhyDownContext(input.whyDownContext),
     salesmanScope: salesmanScope,
+    hasGlAccess: input.hasGlAccess,
+    from: period.startDate,
+    to: period.endDate,
+    periodKey: period.key,
+    periodLabel: period.label,
+    sortDesc: period.sortDesc,
+    periodLocked: askPeriodLocked(period, salesBookQuestion || topCustomersQuestion || namedRepQuestion),
+    crmProductAllowed: actor.productAllowed,
   };
   const whyCtx = (ctx.whyDownContext || null) as WhyDownContext | null;
   const overlayDemo = await sessionDemoEnabled();
+
+  function finishAskResult(
+    rawAnswer: string,
+    sourcesIn: AskSource[],
+    nextStepsIn: AskNextStep[],
+    toolsIn: string[],
+    payloadsIn: unknown[],
+    book: AskSalesBook | null,
+    roster: AskSalesRow[] | null,
+    customers: unknown
+  ): AskQuestionOk {
+    const dataForAnswer = topCustomersQuestion ? customers : book;
+    const answer = applyAskSalesFinalAnswer(question, rawAnswer, dataForAnswer, payloadsIn, ctx.tenantScope, {
+      leak: selectedHistory.leak,
+      history: selectedHistory.raw,
+      roster: roster,
+      crmScope: crmScope,
+    });
+    let outAnswer = polishAskAnswer(answer);
+    let outSources = sanitizeAskLinkList(sourcesIn.slice(0, 6));
+    let outSteps = sanitizeAskLinkList(nextStepsIn.slice(0, 3));
+    const guarded = applyAskSkuLinkGuard(outAnswer, outSources, outSteps, {
+      product: product,
+      tools: toolsIn,
+    });
+    outAnswer = guarded.answer;
+    outSources = guarded.sources;
+    outSteps = guarded.nextSteps;
+    if (overlayDemo) {
+      outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
+      outSources = overlayAskLinkList(outSources);
+      outSteps = overlayAskLinkList(outSteps);
+    }
+    return {
+      ok: true,
+      answer: outAnswer,
+      sources: outSources,
+      nextSteps: outSteps,
+      tools: toolsIn,
+      chart: null,
+    };
+  }
+
+  // Deterministic CRM pipeline answers run before the OpenAI key check so
+  // "What is my open pipeline?" still returns Manager Dashboard figures
+  // when no key / AI Gateway is configured. Main Ask and CRM Ask both
+  // resolve crmScope on the server (never from client input).
+  if (isAskCrmPipelineQuestion(question)) {
+    if (!actor.productAllowed) {
+      return {
+        ok: true,
+        answer: ASK_CRM_UNAVAILABLE,
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
+    if (!actor.allowCrmTools) {
+      return {
+        ok: true,
+        answer: actor.denyReason || "I do not have a complete answer from the dashboards.",
+        sources: [],
+        nextSteps: [],
+        tools: [],
+        chart: null,
+      };
+    }
+    const rawDash = await runAskTool("get_crm_open_opps_dash", ctx, {});
+    if (isAskToolAuthDenied(rawDash)) {
+      const status = rawDash.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawDash.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let dashResult = overlayDemo ? applyDemoOverlay(rawDash, undefined, undefined, ctx.companyTag || null) : rawDash;
+    if (overlayDemo) {
+      dashResult = Object.assign({}, dashResult, {
+        sources: overlayAskLinkList(dashResult.sources),
+        nextSteps: overlayAskLinkList(dashResult.nextSteps),
+      });
+    }
+    const dashPayload = dashResult.data != null ? dashResult.data : dashResult;
+    return finishAskResult(
+      "",
+      dashResult.sources || [],
+      dashResult.nextSteps || [],
+      ["get_crm_open_opps_dash"],
+      [dashPayload && typeof dashPayload === "object" ? markAskCrmOpenOppsDash(dashPayload) : dashPayload],
+      null,
+      null,
+      null
+    );
+  }
+
+  const { key: apiKey, url, model } = openaiAskConfig(input.request);
+  if (!apiKey) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        "Ask Mike has no OpenAI credentials. In Vercel: set OPENAI_API_KEY for Production, or enable AI Gateway (OIDC), then Redeploy.",
+    };
+  }
 
   const messages: any[] = [
     {
@@ -406,7 +626,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         priceGroup,
         product,
         surface,
-        overlayDemo
+        overlayDemo,
+        periodLine
       ),
     },
     ...history.map(function (m) {
@@ -442,11 +663,15 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     });
   }
 
-  const tools = openaiAskTools({ surface: surface });
+  const tools = openaiAskTools({ surface: surface, allowCrm: actor.allowCrmTools });
   let answer = "";
   let sources: AskSource[] = [];
   let nextSteps: AskNextStep[] = [];
   const toolsCalled: string[] = [];
+  const toolPayloads: unknown[] = [];
+  let salesBook: AskSalesBook | null = null;
+  let salesRoster: AskSalesRow[] | null = null;
+  let customerData: unknown = null;
   let usedFallback = false;
 
   for (let i = 0; i < 8; i++) {
@@ -458,7 +683,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
       },
       body: JSON.stringify({
         model: model,
-        temperature: 0.1,
+        temperature: 0,
+        seed: 0,
         messages: messages,
         tools: tools,
       }),
@@ -485,7 +711,8 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         productLine,
         surface,
         ctx.whyDownContext,
-        salesmanScope
+        salesmanScope,
+        actor.allowCrmTools
       );
       messages.push({
         role: "assistant",
@@ -502,7 +729,18 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         const name = String((call.function && call.function.name) || "");
         if (name && toolsCalled.indexOf(name) < 0) toolsCalled.push(name);
         const args = parseArgs(call.function && call.function.arguments);
-        const rawResult = await runAskTool(name, ctx, args);
+        const rawResult =
+          name.indexOf("get_crm_") === 0 && !actor.allowCrmTools
+            ? { ok: false, error: actor.denyReason || ASK_CRM_UNAVAILABLE }
+            : await runAskTool(name, ctx, args);
+        if (isAskToolAuthDenied(rawResult)) {
+          const status = rawResult.status === 403 ? 403 : 401;
+          return {
+            ok: false,
+            status: status,
+            error: String(rawResult.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+          };
+        }
         let result = overlayDemo ? applyDemoOverlay(rawResult, undefined, undefined, ctx.companyTag || null) : rawResult;
         if (overlayDemo) {
           result = Object.assign({}, result, {
@@ -512,6 +750,18 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
         }
         sources = mergeAskSources(sources, result.sources);
         nextSteps = mergeAskNextSteps(nextSteps, result.nextSteps);
+        toolPayloads.push(result.data != null ? result.data : result);
+        if (name === "get_sales" && result.ok && result.data) {
+          if (Array.isArray(result.data.roster)) salesRoster = result.data.roster;
+          salesBook = shapeAskSalesBook(result.data, {
+            scope: ctx.tenantScope,
+            sortDesc: period.sortDesc,
+            question: question,
+          });
+        }
+        if (name === "get_top_customers" && result.ok && result.data) {
+          customerData = result.data;
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -525,26 +775,94 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     break;
   }
 
+  if ((salesBookQuestion || namedRepQuestion) && !salesBook) {
+    const rawSales = await runAskTool("get_sales", ctx, {});
+    if (isAskToolAuthDenied(rawSales)) {
+      const status = rawSales.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawSales.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let salesResult = overlayDemo ? applyDemoOverlay(rawSales, undefined, undefined, ctx.companyTag || null) : rawSales;
+    if (overlayDemo) {
+      salesResult = Object.assign({}, salesResult, {
+        sources: overlayAskLinkList(salesResult.sources),
+        nextSteps: overlayAskLinkList(salesResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_sales") < 0) toolsCalled.push("get_sales");
+    sources = mergeAskSources(sources, salesResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, salesResult.nextSteps);
+    toolPayloads.push(salesResult.data != null ? salesResult.data : salesResult);
+    if (salesResult.ok && salesResult.data) {
+      if (Array.isArray(salesResult.data.roster)) salesRoster = salesResult.data.roster;
+      salesBook = shapeAskSalesBook(salesResult.data, {
+        scope: ctx.tenantScope,
+        sortDesc: period.sortDesc,
+        question: question,
+      });
+    }
+  }
+
+  if (topCustomersQuestion && !customerData) {
+    const rawCustomers = await runAskTool("get_top_customers", ctx, {});
+    if (isAskToolAuthDenied(rawCustomers)) {
+      const status = rawCustomers.status === 403 ? 403 : 401;
+      return {
+        ok: false,
+        status: status,
+        error: String(rawCustomers.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+      };
+    }
+    let customerResult = overlayDemo
+      ? applyDemoOverlay(rawCustomers, undefined, undefined, ctx.companyTag || null)
+      : rawCustomers;
+    if (overlayDemo) {
+      customerResult = Object.assign({}, customerResult, {
+        sources: overlayAskLinkList(customerResult.sources),
+        nextSteps: overlayAskLinkList(customerResult.nextSteps),
+      });
+    }
+    if (toolsCalled.indexOf("get_top_customers") < 0) toolsCalled.push("get_top_customers");
+    sources = mergeAskSources(sources, customerResult.sources);
+    nextSteps = mergeAskNextSteps(nextSteps, customerResult.nextSteps);
+    toolPayloads.push(customerResult.data != null ? customerResult.data : customerResult);
+    if (customerResult.ok && customerResult.data) customerData = customerResult.data;
+  }
+
+  if (isAskFillBackorderQuestion(question)) {
+    const needed = ["get_operations_overview", "get_ops_backorders"];
+    for (let i = 0; i < needed.length; i++) {
+      const name = needed[i];
+      if (toolsCalled.indexOf(name) >= 0) continue;
+      const rawOps = await runAskTool(name, ctx, {});
+      if (isAskToolAuthDenied(rawOps)) {
+        const status = rawOps.status === 403 ? 403 : 401;
+        return {
+          ok: false,
+          status: status,
+          error: String(rawOps.error || (status === 403 ? "Forbidden" : "Unauthorized")),
+        };
+      }
+      let opsResult = overlayDemo ? applyDemoOverlay(rawOps, undefined, undefined, ctx.companyTag || null) : rawOps;
+      if (overlayDemo) {
+        opsResult = Object.assign({}, opsResult, {
+          sources: overlayAskLinkList(opsResult.sources),
+          nextSteps: overlayAskLinkList(opsResult.nextSteps),
+        });
+      }
+      toolsCalled.push(name);
+      sources = mergeAskSources(sources, opsResult.sources);
+      nextSteps = mergeAskNextSteps(nextSteps, opsResult.nextSteps);
+      toolPayloads.push(opsResult.data != null ? opsResult.data : opsResult);
+    }
+  }
+
   if (!answer) {
     answer =
       "I do not have a complete answer from the dashboards. Try a specific KPI such as YTD GP%, open PO $, or AR overdue, or open the matching dash.";
   }
-
-  let outAnswer = polishAskAnswer(answer);
-  let outSources = sanitizeAskLinkList(sources.slice(0, 6));
-  let outSteps = sanitizeAskLinkList(nextSteps.slice(0, 3));
-  if (overlayDemo) {
-    outAnswer = overlayAskSalesmanMentions(outAnswer, rawSalesmanTokens(ctx));
-    outSources = overlayAskLinkList(outSources);
-    outSteps = overlayAskLinkList(outSteps);
-  }
-
-  return {
-    ok: true,
-    answer: outAnswer,
-    sources: outSources,
-    nextSteps: outSteps,
-    tools: toolsCalled,
-    chart: null,
-  };
+  return finishAskResult(answer, sources, nextSteps, toolsCalled, toolPayloads, salesBook, salesRoster, customerData);
 }

@@ -11,8 +11,9 @@ import {
   tenantsFromSession,
   type FilterTenant,
 } from "../../lib/auth/tenantFilter";
-import { SELECT_TENANT_API_PATH } from "../../lib/auth/tenantSelection";
+import { switchSessionTenant } from "../../lib/auth/tenantSelection";
 import { HOME_SCREEN_API_PATH, OVERVIEW_HREF, landingHrefFromHomeScreenPayload } from "../../lib/homeDashboard/landing";
+import { withCurrentYearFilter } from "../../lib/years";
 
 type TenantOpt = FilterTenant;
 
@@ -40,7 +41,7 @@ export default function SelectTenantPage() {
       !pending &&
       !data.user.isMaster
     ) {
-      router.replace("/");
+      router.replace(withCurrentYearFilter("/"));
     }
   }, [status, data, router, pending]);
 
@@ -81,6 +82,8 @@ export default function SelectTenantPage() {
     };
   }, [status, data]);
 
+  const isMaster = !!(data && data.user && data.user.isMaster);
+
   async function onContinue() {
     setError("");
     if (!selected) {
@@ -89,23 +92,16 @@ export default function SelectTenantPage() {
     }
     setPending(true);
     try {
-      const res = await fetch(SELECT_TENANT_API_PATH, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ tenantSelection: selected }),
+      const switched = await switchSessionTenant({
+        nextId: selected,
+        isMaster: isMaster,
+        updateSession: update,
       });
-      const payload = await res.json().catch(function () {
-        return {};
-      });
-      if (!res.ok) {
-        setError(String((payload && payload.error) || "Forbidden tenant"));
+      if (!switched.ok) {
+        setError(String(switched.error || "Forbidden tenant"));
         setPending(false);
         return;
       }
-      await update({
-        tenantId: payload.tenantId || selected,
-        tenantSelection: payload.tenantSelection || selected,
-      });
       let href = OVERVIEW_HREF;
       try {
         const res = await fetch(HOME_SCREEN_API_PATH);
@@ -116,15 +112,13 @@ export default function SelectTenantPage() {
       } catch {
         href = OVERVIEW_HREF;
       }
-      router.replace(href);
+      router.replace(withCurrentYearFilter(href));
       router.refresh();
     } catch {
       setError("Could not activate that tenant.");
       setPending(false);
     }
   }
-
-  const isMaster = !!(data && data.user && data.user.isMaster);
 
   return (
     <AuthScreen

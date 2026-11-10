@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import CrmEmptyState from "../../components/crm/CrmEmptyState";
 import CrmTodaySalespersonCard from "../../components/crm/CrmTodaySalespersonCard";
 import { CrmTrust } from "../../components/crm/CrmTrust";
@@ -52,7 +52,7 @@ function asFieldRow(row: CrmTodayItem): CrmFieldFollowUp {
     contactName: labels.contact,
     phone: labels.phone,
     href: row.href,
-    activityId: row.id,
+    activityId: row.activityId || "",
   };
 }
 
@@ -60,10 +60,12 @@ function TodayGroup({
   title,
   items,
   overdue,
+  onChanged,
 }: {
   title: string;
   items: CrmTodayItem[];
   overdue?: boolean;
+  onChanged?: () => void;
 }) {
   if (!items.length) return null;
   return (
@@ -76,7 +78,7 @@ function TodayGroup({
       </div>
       <ol className="mt-3 space-y-3">
         {items.map(function (row) {
-          return <CrmTodaySalespersonCard key={row.id} row={asFieldRow(row)} overdue={overdue} />;
+          return <CrmTodaySalespersonCard key={row.id} row={asFieldRow(row)} overdue={overdue} onChanged={onChanged} />;
         })}
       </ol>
     </section>
@@ -93,25 +95,11 @@ export default function CrmTodayClient() {
   const [fromCache, setFromCache] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(function () {
-    let cancelled = false;
+  const load = useCallback(function () {
     setError("");
     const demoOn = demoCacheFlag();
     const suffix = listCacheSuffix(["desk"]);
-    const cached = readListCache<TodayDeskCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
-    if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
-      setRows(cached.data.followUps);
-      setAsOf(cached.data.asOf || "");
-      setCachedAt(cached.cachedAt);
-      setFromCache(true);
-      setLoading(false);
-      setRefreshing(true);
-    } else {
-      setFromCache(false);
-      setCachedAt(null);
-      setLoading(true);
-      setRefreshing(true);
-    }
+    setRefreshing(true);
     fetch(CRM_TODAY_API, { cache: "no-store" })
       .then(function (res) {
         return res.json().then(function (body) {
@@ -119,7 +107,6 @@ export default function CrmTodayClient() {
         });
       })
       .then(function (data) {
-        if (cancelled) return;
         const list = Array.isArray(data.body.followUps) ? (data.body.followUps as CrmTodayItem[]) : [];
         setRows(list);
         setAsOf(String(data.body.asOf || ""));
@@ -128,20 +115,33 @@ export default function CrmTodayClient() {
         setRefreshing(false);
         setFetchedAt(new Date().toISOString());
         if (data.ok) setFromCache(false);
-        if (data.ok && list.length) {
+        if (data.ok) {
           writeListCache(CRM_TODAY_CACHE_KIND, suffix, { followUps: list, asOf: String(data.body.asOf || "") }, demoOn);
         }
       })
       .catch(function () {
-        if (cancelled) return;
         setError("Failed to load follow-ups");
         setLoading(false);
         setRefreshing(false);
       });
-    return function () {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(
+    function () {
+      const demoOn = demoCacheFlag();
+      const suffix = listCacheSuffix(["desk"]);
+      const cached = readListCache<TodayDeskCachePayload>(CRM_TODAY_CACHE_KIND, suffix, demoOn);
+      if (cached && cached.data && Array.isArray(cached.data.followUps) && cached.data.followUps.length) {
+        setRows(cached.data.followUps);
+        setAsOf(cached.data.asOf || "");
+        setCachedAt(cached.cachedAt);
+        setFromCache(true);
+        setLoading(false);
+      }
+      load();
+    },
+    [load]
+  );
 
   const buckets = useMemo(
     function () {
@@ -186,8 +186,8 @@ export default function CrmTodayClient() {
       />
       ) : null}
       {summary && rows.length ? <p className="mb-4 text-sm text-m-text-muted">{summary}</p> : null}
-      <TodayGroup title="Overdue" items={buckets.overdue} overdue />
-      <TodayGroup title="Due today" items={buckets.dueToday} />
+      <TodayGroup title="Overdue" items={buckets.overdue} overdue onChanged={load} />
+      <TodayGroup title="Due today" items={buckets.dueToday} onChanged={load} />
     </div>
   );
 }

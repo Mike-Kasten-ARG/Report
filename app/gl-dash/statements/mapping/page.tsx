@@ -121,7 +121,7 @@ export default function GlStatementMappingPage() {
   return (
     <StatementChrome
       title="GL Account Mapping"
-      subtitle="Unmapped, misclassified, and Income Summary reconciling accounts are listed first. Map them onto a statement line — or exclude a reconciling item from net income — then save. Users see RECONCILED once net income ties within 0.1%."
+      subtitle="Unmapped, misclassified, and Income Summary reconciling accounts are listed first. Map them onto a statement line, then save. Users see RECONCILED once net income ties within $1."
       actions={
         <div className="flex flex-wrap gap-2">
           <Link href="/gl-dash/statements/mapping?kind=pl" className={kind === "pl" ? "ui-btn-primary" : "ui-btn"}>

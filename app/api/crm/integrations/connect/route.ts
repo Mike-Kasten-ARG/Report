@@ -18,7 +18,7 @@ function redirectTo(request: Request, pathname: string, search?: string) {
 /** Start Outlook / Google mailbox + calendar OAuth. */
 export async function GET(request: Request) {
   try {
-    const gated = await requireCrmActivityApi();
+    const gated = await requireCrmActivityApi(request);
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const provider = requireCrmCaptureProvider(searchParams.get("provider"));

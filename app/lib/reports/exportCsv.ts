@@ -1,6 +1,6 @@
 import { displayLabel } from "../displayCell";
 import { csvEscape } from "../export/tableExport";
-import { asOfLabel, asRows, formatValue, getPath, todayStamp } from "./format";
+import { asOfLabel, asRows, formatValue, getPath, scoreMetricLabel, todayStamp } from "./format";
 import type { ReportBlock, ReportDoc, ReportFilters, ResolvedMap } from "./types";
 
 function resolvedData(block: ReportBlock, resolved: ResolvedMap) {
@@ -41,8 +41,8 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
     const rows: string[][] = [];
     for (let i = 0; i < kpis.length; i++) {
       rows.push([
-        kpis[i].label,
-        ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format) : error || "n/a",
+        displayLabel(kpis[i].label, kpis[i].path),
+        ok ? formatValue(getPath(data, kpis[i].path), kpis[i].format, { path: kpis[i].path, label: kpis[i].label }) : error || "n/a",
       ]);
     }
     appendSection(lines, sectionTitle(block, "KPIs"), ["Metric", "Value"], rows);
@@ -57,7 +57,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
     for (let i = 0; i < raw.length; i++) {
       const row: string[] = [];
       for (let c = 0; c < cols.length; c++) {
-        row.push(formatValue(raw[i][cols[c].key], cols[c].format));
+        row.push(formatValue(raw[i][cols[c].key], cols[c].format, { key: cols[c].key, label: cols[c].label }));
       }
       rows.push(row);
     }
@@ -105,7 +105,7 @@ function blockToCsv(block: ReportBlock, resolved: ResolvedMap, lines: string[]) 
         const row = obj[keys[i]];
         if (!row || typeof row !== "object") continue;
         rows.push([
-          String(row.name || row.short || keys[i]),
+          scoreMetricLabel(keys[i], row),
           String(row.current == null ? "" : row.current),
         ]);
       }

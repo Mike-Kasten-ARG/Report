@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   appendDictation,
+  applyVoiceFinalTranscript,
+  detectSendToMeCommand,
   isPermissionDeniedError,
   speechRecognitionCtor,
   transcriptFromResults,
@@ -51,7 +53,112 @@ test("permission and copy cover idle listening unsupported denied", function () 
   assert.equal(isPermissionDeniedError("no-speech"), false);
   assert.equal(isPermissionDeniedError("aborted"), false);
   assert.match(voiceTalkCopy("idle").aria, /dictate/i);
+  assert.equal(
+    voiceTalkCopy("idle").hint,
+    "Tap to dictate. Say 'send this to me' to email this chat to yourself."
+  );
   assert.match(voiceTalkCopy("listening").hint, /Listening/);
   assert.match(voiceTalkCopy("unsupported").hint, /not available/i);
   assert.match(voiceTalkCopy("denied").hint, /blocked/i);
+});
+
+const COMMAND_CASES: Array<{ text: string; remainder: string }> = [
+  { text: "send this to me", remainder: "" },
+  { text: "email this to me", remainder: "" },
+  { text: "send me this", remainder: "" },
+  { text: "send it to me", remainder: "" },
+  { text: "Send this to me!", remainder: "" },
+  { text: "EMAIL THIS TO ME", remainder: "" },
+  { text: "overdue AR send this to me", remainder: "overdue AR" },
+  { text: "please, send it to me.", remainder: "please" },
+  { text: "  send this to me  ", remainder: "" },
+];
+
+const NOT_COMMAND_CASES = [
+  "send this to bob@x.com",
+  "send this to bob",
+  "what did we send to Meijer",
+  "send this to me later",
+  "send me the Meijer numbers",
+  "email this report",
+  "",
+  "can you send this to them",
+];
+
+test("detectSendToMeCommand matches whole phrases at the end of an utterance", function () {
+  assert.ok(COMMAND_CASES.length + NOT_COMMAND_CASES.length >= 12);
+  for (let i = 0; i < COMMAND_CASES.length; i++) {
+    const row = COMMAND_CASES[i];
+    const out = detectSendToMeCommand(row.text);
+    assert.equal(out.isCommand, true, row.text);
+    assert.equal(out.remainder, row.remainder, row.text);
+  }
+});
+
+test("detectSendToMeCommand rejects addresses, other people, and questions", function () {
+  for (let i = 0; i < NOT_COMMAND_CASES.length; i++) {
+    const text = NOT_COMMAND_CASES[i];
+    const out = detectSendToMeCommand(text);
+    assert.equal(out.isCommand, false, text);
+    if (text) assert.equal(out.remainder, text, text);
+  }
+});
+
+test("detectSendToMeCommand rejects question-word and question-mark utterances", function () {
+  const questions = ["why didn't you send this to me?", "can you send me this"];
+  for (let i = 0; i < questions.length; i++) {
+    const text = questions[i];
+    const out = detectSendToMeCommand(text);
+    assert.equal(out.isCommand, false, text);
+    assert.equal(out.remainder, text, text);
+  }
+  assert.equal(detectSendToMeCommand("send this to me?").isCommand, false);
+  assert.equal(detectSendToMeCommand("could you send it to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("would you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("will you send me this").isCommand, false);
+  assert.equal(detectSendToMeCommand("did you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("do send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("what should we send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("how do I send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("who should send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("when can you send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("where did we send this to me").isCommand, false);
+  assert.equal(detectSendToMeCommand("which one should send this to me").isCommand, false);
+});
+
+test("detectSendToMeCommand strips a slash-separated trailing command", function () {
+  const out = detectSendToMeCommand("AR/send this to me");
+  assert.equal(out.isCommand, true);
+  assert.equal(out.remainder, "AR");
+  assert.equal(applyVoiceFinalTranscript("", "AR/send this to me"), "AR");
+});
+
+test("applyVoiceFinalTranscript opens send-to-me and does not append the command", function () {
+  let calls = 0;
+  function onSendToMe() {
+    calls += 1;
+    assert.equal(arguments.length, 0);
+  }
+  assert.equal(applyVoiceFinalTranscript("", "send this to me", onSendToMe), "");
+  assert.equal(applyVoiceFinalTranscript("YTD GP%", "send this to me", onSendToMe), "YTD GP%");
+  assert.equal(
+    applyVoiceFinalTranscript("", "overdue AR send this to me", onSendToMe),
+    "overdue AR"
+  );
+  assert.equal(applyVoiceFinalTranscript("send this to", "me", onSendToMe), "");
+  assert.equal(calls, 4);
+});
+
+test("an address in speech is not a command and never becomes a recipient", function () {
+  let calls = 0;
+  function onSendToMe(to?: string) {
+    calls += 1;
+    assert.equal(to, undefined);
+  }
+  const spoken = "send this to bob@x.com";
+  const next = applyVoiceFinalTranscript("open AR", spoken, onSendToMe);
+  assert.equal(next, "open AR send this to bob@x.com");
+  assert.equal(calls, 0);
+  assert.equal(detectSendToMeCommand(spoken).isCommand, false);
+  assert.equal(applyVoiceFinalTranscript.length, 3);
 });

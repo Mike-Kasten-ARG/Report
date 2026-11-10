@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
+import { loadCoaAlignment } from "../../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../../lib/glScope";
 import { parseStatementKind } from "../../../../lib/glStatement";
 import { loadStatementMappingPage } from "../../../../lib/glStatementLoad";
 
@@ -8,16 +9,18 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const kind = parseStatementKind(new URL(request.url).searchParams.get("kind"));
     const data = await loadStatementMappingPage({
       request: request,
-      companyTag: scoped.companyTag,
-      tenantId: scoped.tenant && scoped.tenant.tenantId,
+      load: scoped.load,
+      tenantId: scoped.load.primaryId,
       kind: kind,
     });
-    return NextResponse.json(data);
+    const qYear = Number(new URL(request.url).searchParams.get("year") || "") || null;
+    const aligned = await loadCoaAlignment(scoped.scope, qYear);
+    return NextResponse.json(withGlAlign(data, aligned.aligned));
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load mapping" }, { status: 500 });
   }

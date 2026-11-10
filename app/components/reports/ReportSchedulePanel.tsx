@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import type { ReportSchedule } from "../../lib/reports/types";
+import { PickOneOrFallback } from "../PickOneTenantNotice";
 
 const DAYS = [
   { n: 0, label: "Sun" },
@@ -171,7 +172,12 @@ export default function ReportSchedulePanel({
     return <p className="text-xs text-m-text-muted">Loading email schedule…</p>;
   }
   if (!schedule) {
-    return <p className="text-xs text-red-300">{error || "Could not load schedule"}</p>;
+    return (
+      <PickOneOrFallback
+        error={error}
+        fallback={<p className="text-xs text-red-300">{error || "Could not load schedule"}</p>}
+      />
+    );
   }
 
   const timezoneOptions = TIMEZONES.slice();
@@ -188,7 +194,12 @@ export default function ReportSchedulePanel({
           {schedule.attachCsv ? " + CSV" : ""}. Delivery is checked about every 15 minutes.
         </p>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
       <label className="flex items-center justify-between gap-2 text-xs text-m-text">
         <span>Send on this schedule</span>

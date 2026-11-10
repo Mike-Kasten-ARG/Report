@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { modeFromAskUi, sortSavedPrompts } from "../lib/askSaved/normalize";
 import type { SavedPrompt, SavedPromptMode } from "../lib/askSaved/types";
+import { askSavedCollectionUrl, askSavedItemUrl } from "../lib/askSaved/urls";
+import { isPickOneTenantError } from "../lib/tenantScopeConstants";
+import { useSelectedTenantId } from "../lib/useTenantScope";
+import { PickOneOrFallback } from "./PickOneTenantNotice";
 import AskMikeSchedules from "./AskMikeSchedules";
 
 type Draft = {
@@ -40,6 +44,7 @@ export default function AskMikeSaved({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [schedulePromptId, setSchedulePromptId] = useState<string | null>(null);
   const seenDraftTick = useRef(0);
+  const tenantId = useSelectedTenantId();
 
   useEffect(() => {
     if (!open || !draftTick || draftTick === seenDraftTick.current) return;
@@ -60,7 +65,7 @@ export default function AskMikeSaved({
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch("/api/ask/saved")
+    fetch(askSavedCollectionUrl(tenantId))
       .then(function (res) {
         return res.json().then(function (data) {
           return { ok: res.ok, data: data };
@@ -86,7 +91,7 @@ export default function AskMikeSaved({
     return function () {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, tenantId]);
 
   function applyList(next: SavedPrompt[]) {
     setItems(sortSavedPrompts(next));
@@ -97,7 +102,7 @@ export default function AskMikeSaved({
     setBusyId("new");
     setError(null);
     try {
-      const res = await fetch("/api/ask/saved", {
+      const res = await fetch(askSavedCollectionUrl(tenantId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -125,7 +130,7 @@ export default function AskMikeSaved({
     setBusyId(id);
     setError(null);
     try {
-      const res = await fetch("/api/ask/saved/" + id, {
+      const res = await fetch(askSavedItemUrl(id, tenantId), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -153,7 +158,7 @@ export default function AskMikeSaved({
     setBusyId(id);
     setError(null);
     try {
-      const res = await fetch("/api/ask/saved/" + id, { method: "DELETE" });
+      const res = await fetch(askSavedItemUrl(id, tenantId), { method: "DELETE" });
       const data = await res.json().catch(function () {
         return {};
       });
@@ -192,7 +197,12 @@ export default function AskMikeSaved({
           {draft ? "Cancel" : "Save current"}
         </button>
       </div>
-      {error ? <p className="text-[11px] text-red-300">{error}</p> : null}
+      {error ? (
+        <PickOneOrFallback
+          error={error}
+          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+        />
+      ) : null}
       {draft ? (
         <div className="rounded border border-m-border bg-m-card p-2 space-y-2">
           <input
@@ -362,6 +372,7 @@ export default function AskMikeSaved({
         prompts={items}
         focusPromptId={schedulePromptId}
         onFocusConsumed={() => setSchedulePromptId(null)}
+        hidePickOneNotice={isPickOneTenantError(error)}
       />
     </div>
   );

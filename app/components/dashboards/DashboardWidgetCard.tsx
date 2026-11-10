@@ -1,10 +1,12 @@
 "use client";
 
+import React from "react";
 import MikeChart from "../MikeChart";
 import DataTable from "../DataTable";
 import { asRows, formatValue, getPath } from "../../lib/reports/format";
 import { openAskMike } from "../../lib/askMikeOpen";
 import { buildDashboardAskPrompt } from "../../lib/dashboards/normalize";
+import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import type {
   DashboardLayout,
   DashboardWidget,
@@ -87,7 +89,14 @@ export default function DashboardWidgetCard({
       );
     }
     if (resolved && !resolved.ok) {
-      return <p className="text-sm text-red-300">{resolved.error || "Could not load these numbers. Try refreshing the page."}</p>;
+      if (isPickOneTenantError(resolved.error)) {
+        return <p className="text-sm text-m-text-muted">Pick one tenant</p>;
+      }
+      return (
+        <p className="text-sm text-red-300">
+          {resolved.error || "Could not load these numbers. Try refreshing the page."}
+        </p>
+      );
     }
     if (!resolved) {
       return <p className="text-sm text-m-text-muted">Loading numbers…</p>;
@@ -98,7 +107,7 @@ export default function DashboardWidgetCard({
       return (
         <div className={"grid gap-3 " + (kpis.length > 1 ? "grid-cols-2 xl:grid-cols-3" : "grid-cols-1")}>
           {kpis.map(function (kpi) {
-            const value = formatValue(getPath(data, kpi.path), kpi.format);
+            const value = formatValue(getPath(data, kpi.path), kpi.format, { path: kpi.path, label: kpi.label });
             const hint = hintText(data, kpi.hintPath);
             return (
               <div key={kpi.path + kpi.label} className="bg-m-dark/60 border border-m-border rounded-lg p-3">
@@ -143,7 +152,7 @@ export default function DashboardWidgetCard({
               key: col.key,
               label: col.label,
               format: function (value: unknown) {
-                return formatValue(value, col.format);
+                return formatValue(value, col.format, { key: col.key, label: col.label });
               },
               total: col.format === "money" || col.format === "number" || col.format === "int",
             };

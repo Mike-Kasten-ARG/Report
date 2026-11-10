@@ -239,10 +239,26 @@ function createFixtureSql(calls: SqlCall[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     calls.push({ strings: parts, values: values });
     const text = parts.join(" ");
+    if (/FROM\s+public\.tenants/i.test(text) && /active IS TRUE/i.test(text) && /deleted_at IS NULL/i.test(text)) {
+      const id = String(values[0] || "").trim();
+      return Promise.resolve(id ? [{ id: id, name: id, slug: null, company_tag: id, active: true }] : []);
+    }
     const tags = tagsFromValues(values);
     const codes = codesByTag(values);
     const kpi = kitchenFromCodes(codes, tags);
     const tag = tags.length === 1 ? tags[0] : "bf";
+    if (/GROUP BY/i.test(text) && / as total/i.test(text)) {
+      return Promise.resolve([
+        {
+          tenant_tag: tag,
+          salesman: tag === "bf" ? "BF Eighteen" : "CPG Fourteen",
+          slsman_codes: tag === "bf" ? "18" : "14",
+          total: kpi.totalRevenue,
+          count: kpi.invoiceCount,
+          avg: kpi.invoiceCount ? kpi.totalRevenue / kpi.invoiceCount : 0,
+        },
+      ]);
+    }
     if (/slmn_name_full|tenant_tag/i.test(text) && /slsman/i.test(text)) {
       return Promise.resolve(FILTER_ROWS.slice());
     }
@@ -273,7 +289,6 @@ const handlers: {
   drilldown?: (request: Request) => Promise<Response>;
   salesScorecard?: (request: Request) => Promise<Response>;
   salespersonScorecard?: (request: Request) => Promise<Response>;
-  raw?: (request: Request) => Promise<Response>;
 } = {};
 
 let setTenantScopeReadersForTests: typeof import("./tenant-scope").setTenantScopeReadersForTests;
@@ -331,7 +346,6 @@ before(async function () {
   handlers.salespersonScorecard = (await import("../api/salesperson-scorecard/route.ts")).GET as (
     request: Request
   ) => Promise<Response>;
-  handlers.raw = (await import("../api/gl/raw/route.ts")).GET as (request: Request) => Promise<Response>;
 });
 
 afterEach(function () {
@@ -438,6 +452,82 @@ test("zero-code CPG tenant returns empty and rejects cpg:anything", async functi
   assert.equal(cpgOnly.status, 200, String(cpgOnly.body.error || ""));
   assert.equal(cpgOnly.body.totalRevenue, 0);
   assert.equal(cpgOnly.body.invoiceCount, 0);
+});
+
+test("restricted salesman CPG[44]+BF[18]: /api/filters returns 200 combined and single-tenant", async function () {
+  kind = "cross";
+  installReaders();
+  const combined = await filters("year=2026&month=9");
+  assert.equal(combined.status, 200, "combined /api/filters " + String(combined.body.error || combined.status));
+  assert.notEqual(combined.status, 500);
+  const combinedVals = (combined.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.equal(
+    combinedVals.some(function (value: string) {
+      return value === "cpg:44";
+    }),
+    true,
+    "combined options include cpg:44, got " + combinedVals.join(",")
+  );
+  assert.equal(
+    combinedVals.some(function (value: string) {
+      return value === "bf:18";
+    }),
+    true,
+    "combined options include bf:18, got " + combinedVals.join(",")
+  );
+
+  const cpg = await filters("year=2026&month=9&tenant=cpg");
+  assert.equal(cpg.status, 200, "CPG /api/filters " + String(cpg.body.error || cpg.status));
+  const cpgVals = (cpg.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.deepEqual(cpgVals, ["44"]);
+
+  const bf = await filters("year=2026&month=9&tenant=bf");
+  assert.equal(bf.status, 200, "BF /api/filters " + String(bf.body.error || bf.status));
+  const bfVals = (bf.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.deepEqual(bfVals, ["18"]);
+});
+
+test("bare /api/filters returns 200 for a restricted salesman combined and single", async function () {
+  kind = "cross";
+  installReaders();
+  const combined = await filters("");
+  assert.equal(combined.status, 200, "bare combined /api/filters " + String(combined.body.error || combined.status));
+  assert.notEqual(combined.status, 500);
+  const combinedVals = (combined.body.salesmanOptions || []).map(function (row: { value: string }) {
+    return row.value;
+  });
+  assert.equal(combinedVals.indexOf("cpg:44") >= 0, true, "bare combined options " + combinedVals.join(","));
+  assert.equal(combinedVals.indexOf("bf:18") >= 0, true, "bare combined options " + combinedVals.join(","));
+  const dateBinds = sqlCalls.filter(function (call) {
+    return call.values.some(function (value) {
+      return value === null;
+    });
+  });
+  assert.equal(dateBinds.length > 0, true, "bare /api/filters should bind null dates, not the YoY window");
+
+  const cpg = await filters("tenant=cpg");
+  assert.equal(cpg.status, 200, "bare CPG /api/filters " + String(cpg.body.error || cpg.status));
+  assert.deepEqual(
+    (cpg.body.salesmanOptions || []).map(function (row: { value: string }) {
+      return row.value;
+    }),
+    ["44"]
+  );
+
+  const bf = await filters("tenant=bf");
+  assert.equal(bf.status, 200, "bare BF /api/filters " + String(bf.body.error || bf.status));
+  assert.deepEqual(
+    (bf.body.salesmanOptions || []).map(function (row: { value: string }) {
+      return row.value;
+    }),
+    ["18"]
+  );
 });
 
 test("combined /api/filters labels CPG – X and does not merge 14/14", async function () {
@@ -568,7 +658,7 @@ test("collision CPG-only excludes BF-14 and BF-only excludes CPG-14", async func
   assert.notEqual(bf.body.totalRevenue, BF14.totalRevenue);
 });
 
-test("tamper 403s on sales, drills, 360, raw, and scorecards", async function () {
+test("tamper 403s on sales, drills, 360, and scorecards", async function () {
   kind = "pair";
   installReaders();
   const paths: Array<[keyof typeof handlers, string, string]> = [
@@ -578,7 +668,6 @@ test("tamper 403s on sales, drills, 360, raw, and scorecards", async function ()
     ["drilldown", "/api/drilldown", "dash=invoice&tenant=cpg&salesman=bf:14"],
     ["salesScorecard", "/api/sales-scorecard", "year=2026&month=9&tenant=cpg&salesman=99"],
     ["salespersonScorecard", "/api/salesperson-scorecard", "year=2026&month=9&tenant=cpg&salesman=bf:14"],
-    ["raw", "/api/gl/raw", "tenant=cpg&salesman=99"],
   ];
   for (let i = 0; i < paths.length; i++) {
     const name = paths[i][0];

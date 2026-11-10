@@ -27,10 +27,12 @@ import {
 } from "./salesScorecard";
 import { executiveWindows, trailingScoreWindows } from "./years";
 import { markPartialBriefSections } from "./briefReadiness";
-import { briefDashHrefs, loadBriefPriorSalesWindows, loadExecutiveOverviewCore } from "./executiveOverviewCore";
+import { briefDashHrefs, loadBriefPriorSalesWindows, loadBriefSalesScoreTotals, loadExecutiveOverviewCore } from "./executiveOverviewCore";
 import {
   applyCombinedUnconverted,
   combinedArUnavailable,
+  ledgerAmount,
+  ledgerWorkingCapital,
   pickBriefSlicePayload,
   slicesShouldLoadCore,
   type ExecutiveOverviewLoadMode,
@@ -199,8 +201,12 @@ async function loadPurchasingSignals(request: Request, companyTag: string | null
   const overdue = kpis.overdueOpenPos;
   const openCount = kpis.openPoCount;
   if (overdue == null && openCount == null) return null;
+  const past = kpis.pastPromisePos;
+  const aged = kpis.agedNoDuePos;
   return {
     overdueOpenPos: overdue == null || !Number.isFinite(Number(overdue)) ? null : num(overdue),
+    pastPromisePos: past == null || !Number.isFinite(Number(past)) ? null : num(past),
+    agedNoDuePos: aged == null || !Number.isFinite(Number(aged)) ? null : num(aged),
     openPoCount: openCount == null || !Number.isFinite(Number(openCount)) ? null : num(openCount),
     openPoValue: kpis.openPoValue == null || !Number.isFinite(Number(kpis.openPoValue)) ? null : num(kpis.openPoValue),
   };
@@ -334,7 +340,7 @@ async function loadCoreLedger(opts: {
       : loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch })),
     sql`
       SELECT
-        COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ap.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as ap,
+        COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(ap.balance), ',', ''), ' ', ''), '')::numeric, 0)), 0) as ap,
         COALESCE(SUM(CASE
           WHEN NULLIF(TRIM(ap.due_date), '') IS NOT NULL
             AND (
@@ -352,22 +358,31 @@ async function loadCoreLedger(opts: {
       WHERE 1=1
         AND ${nteTenantFrag("ap", tenantScope)}
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ap.branch), ''), 'Unknown') = ${branch})
-    `,
+    `.catch(function () {
+      return null;
+    }),
     sql`
       SELECT COALESCE(SUM(
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."01_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."02_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."03_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."04_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."05_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."06_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."07_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0) +
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(v."08_stock_value"), '[,[:space:]]', '', 'g'), '')::numeric, 0)
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."01_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."02_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."03_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."04_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."05_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."06_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."07_stock_value"), ',', ''), ' ', ''), '')::numeric, 0) +
+        COALESCE(NULLIF(REPLACE(REPLACE(TRIM(v."08_stock_value"), ',', ''), ' ', ''), '')::numeric, 0)
       ), 0) as inv_value
-      FROM public.nte_inventory_value v
-      WHERE 1=1
-        AND ${nteTenantFrag("v", tenantScope)}
-    `,
+      FROM (
+        SELECT DISTINCT ON (TRIM(v.tenant_id::text), TRIM(v.prod_num))
+          v.*
+        FROM public.nte_inventory_value v
+        WHERE 1=1
+          AND ${nteTenantFrag("v", tenantScope)}
+        ORDER BY TRIM(v.tenant_id::text), TRIM(v.prod_num), v.loaded_at DESC NULLS LAST
+      ) v
+    `.catch(function () {
+      return null;
+    }),
   ]);
   const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   return {
@@ -377,8 +392,8 @@ async function loadCoreLedger(opts: {
       ar_overdue: arFields.arOverdue,
     },
     arPosition: arPosition,
-    ap: apRows[0] || {},
-    inv: invRows[0] || {},
+    ap: apRows && apRows[0] ? apRows[0] : null,
+    inv: invRows && invRows[0] ? invRows[0] : null,
   };
 }
 
@@ -625,6 +640,20 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
           return { lmtd: null, lytd: null, lytdGp: null };
         })
       : Promise.resolve(null);
+  const salesScoreTotalsP =
+    mode === "slices"
+      ? loadBriefSalesScoreTotals({
+          companyTag: companyTag,
+          scope: tenantScope,
+          salesman: salesman,
+          branch: branch,
+          productLine: productLine,
+          priceGroup: priceGroup,
+          w: w,
+        }).catch(function () {
+          return null;
+        })
+      : Promise.resolve(null);
   const monthScoreP =
     mode === "slices"
       ? loadBriefMonthScoreWindows({
@@ -673,7 +702,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
         ? loadOpenArPosition(sidebarArFilters({ companyTag: companyTag, salesman: salesman, branch: branch }))
         : Promise.resolve(null);
 
-  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, monthScore, sliceArPosition] =
+  const [core, ops, quotes, shorts, openOrders, purchasing, predictResult, priorSales, salesScoreTotals, monthScore, sliceArPosition] =
     await Promise.all([
     coreP,
     opsP,
@@ -683,6 +712,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     purchasingP,
     predictP,
     priorSalesP,
+    salesScoreTotalsP,
     monthScoreP,
     arPositionP,
   ]);
@@ -702,9 +732,11 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
   const ar = arFields.ar;
   const arOverdue = arFields.arOverdue;
   const arOverduePct = arFields.arOverduePct;
-  const ap = num(core && core.ap && core.ap.ap);
-  const apOverdue = core && core.ap && core.ap.ap_overdue != null ? num(core.ap.ap_overdue) : null;
-  const inventoryValue = num(core && core.inv && core.inv.inv_value);
+  const ap = core && core.ap ? ledgerAmount(core.ap.ap) : null;
+  const apOverdue = core && core.ap && core.ap.ap_overdue != null ? ledgerAmount(core.ap.ap_overdue) : null;
+  const inventoryValue = core && core.inv ? ledgerAmount(core.inv.inv_value) : null;
+  const workingCapital = ledgerWorkingCapital(ar, inventoryValue, ap);
+  const financialsIncomplete = ar == null || ap == null || inventoryValue == null;
   const thisWeekVsLastWeekPct = pctChange(thisWeek, lastWeek);
   const mtdVsLmtdPct = lmtd == null ? null : pctChange(mtd, num(lmtd));
   const ytdVsLytdPct = lytd == null ? null : pctChange(ytd, num(lytd));
@@ -788,7 +820,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     exceptionsReady: true,
     ap: ap,
     inventoryValue: inventoryValue,
-    workingCapital: ar != null ? ar + inventoryValue - ap : null,
+    workingCapital: workingCapital,
     fillRate: fillRate,
     backorderRate: backorderRate,
     shortValue: shorts.shortValue,
@@ -800,6 +832,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     expiringQuotes: quotes.count,
     expiringQuoteDollars: quotes.dollars,
     overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+    pastPromisePos: purchasing ? purchasing.pastPromisePos : null,
+    agedNoDuePos: purchasing ? purchasing.agedNoDuePos : null,
     openPoCount: purchasing ? purchasing.openPoCount : null,
     openPoValue: purchasing ? purchasing.openPoValue : null,
     syncGapYesterday: syncGapYesterday,
@@ -823,7 +857,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     ap: ap,
     apOverdue: apOverdue,
     inventoryValue: inventoryValue,
-    workingCapital: ar != null ? ar + inventoryValue - ap : null,
+    workingCapital: workingCapital,
+    financialsIncomplete: financialsIncomplete,
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,
@@ -842,6 +877,7 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     momDelta: momDelta,
     monthScore: monthScoreValue,
     priorMonthScore: priorMonthScoreValue,
+    salesScoreTotals: salesScoreTotals,
     fillRate: fillRate,
     backorderRate: backorderRate,
     shortValue: shorts.shortValue,
@@ -853,6 +889,8 @@ export async function loadExecutiveOverview(opts: LoadExecutiveOverviewOpts) {
     expiringQuotes: quotes.count,
     expiringQuoteDollars: quotes.dollars,
     overdueOpenPos: purchasing ? purchasing.overdueOpenPos : null,
+    pastPromisePos: purchasing ? purchasing.pastPromisePos : null,
+    agedNoDuePos: purchasing ? purchasing.agedNoDuePos : null,
     openPoCount: purchasing ? purchasing.openPoCount : null,
     openPoValue: purchasing ? purchasing.openPoValue : null,
     syncGapYesterday: syncGapYesterday,

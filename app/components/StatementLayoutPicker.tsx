@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { querySuffix } from "../lib/auth/tenantFilter";
 import type { StatementLayoutKind } from "../lib/glStatementLayout";
+import { useSelectedTenantId } from "../lib/useTenantScope";
 
 type LayoutRow = {
   id: string;
@@ -13,19 +15,27 @@ type LayoutRow = {
 export default function StatementLayoutPicker({
   kind,
   onActivated,
+  dataReady = true,
 }: {
   kind: StatementLayoutKind;
   onActivated?: () => void;
+  /** Hide Saved-for until the statement table for this tenant has loaded. */
+  dataReady?: boolean;
 }) {
+  const tenantId = useSelectedTenantId();
   const [layouts, setLayouts] = useState<LayoutRow[]>([]);
   const [customer, setCustomer] = useState("");
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [activeId, setActiveId] = useState("");
   const [busy, setBusy] = useState(false);
+  const customerLabel = dataReady && loadedFor === tenantId ? customer : "";
 
   useEffect(
     function () {
       let cancelled = false;
-      fetch("/api/gl/statements/layout?kind=" + kind)
+      setCustomer("");
+      setLoadedFor(null);
+      fetch("/api/gl/statements/layout" + querySuffix(new URLSearchParams({ kind: kind }), tenantId))
         .then(function (res) {
           return res.json();
         })
@@ -35,6 +45,7 @@ export default function StatementLayoutPicker({
           setLayouts(rows);
           setActiveId(body.active && body.active.id ? String(body.active.id) : "");
           setCustomer((body.customer && body.customer.displayLabel) || "");
+          setLoadedFor(tenantId);
         })
         .catch(function () {
           return;
@@ -43,14 +54,14 @@ export default function StatementLayoutPicker({
         cancelled = true;
       };
     },
-    [kind]
+    [kind, tenantId]
   );
 
   async function activate(id: string) {
     if (!id || id === activeId) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/gl/statements/layout", {
+      const res = await fetch("/api/gl/statements/layout" + querySuffix(new URLSearchParams(), tenantId), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: id }),
@@ -95,7 +106,7 @@ export default function StatementLayoutPicker({
       <Link href={builderHref} className="ui-btn">
         Statement Builder
       </Link>
-      {customer ? <span className="text-[11px] text-commentary">Saved for {customer}</span> : null}
+      {customerLabel ? <span className="text-[11px] text-commentary">Saved for {customerLabel}</span> : null}
     </div>
   );
 }

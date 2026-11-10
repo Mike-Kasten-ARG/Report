@@ -192,6 +192,18 @@ const ICONS: Record<IconName, IconNode[]> = {
     { d: "M18 6 6 18" },
     { d: "m6 6 12 12" },
   ],
+  sun: [
+    { circle: { cx: 12, cy: 12, r: 4 } },
+    { d: "M12 2v2" },
+    { d: "M12 20v2" },
+    { d: "m4.93 4.93 1.41 1.41" },
+    { d: "m17.66 17.66 1.41 1.41" },
+    { d: "M2 12h2" },
+    { d: "M20 12h2" },
+    { d: "m6.34 17.66-1.41 1.41" },
+    { d: "m19.07 4.93-1.41 1.41" },
+  ],
+  moon: [{ d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" }],
 };
 
 function normalizeSize(size?: number): IconSize {

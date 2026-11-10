@@ -10,11 +10,13 @@ import {
   canAccessTab,
   expandedSectionName,
   tabIdForPagePath,
+  uniqueNavSubtabs,
 } from "./tabs";
 
 const EXPECTED_NAV_NAMES = [
-  "Morning Brief",
+  "Briefings",
   "Invoice Dashboard",
+  "Invoice",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -23,7 +25,7 @@ const EXPECTED_NAV_NAMES = [
   "Operations Dashboard",
   "Purchasing Dashboard",
   "Executive Scorecard",
-  "Customer 360",
+  "Mike's 360",
   "Mike's Builder",
   "Workspace",
   "Executive Scorecard Sliders",
@@ -31,9 +33,18 @@ const EXPECTED_NAV_NAMES = [
   "Master Settings",
 ];
 
-const EXPECTED_HOME_TILE_NAMES = EXPECTED_NAV_NAMES.map(function (name) {
-  return name === "Customer 360" ? "Mike's 360" : name;
-});
+const EXPECTED_HOME_TILE_NAMES = (function () {
+  const names = EXPECTED_NAV_NAMES.map(function (name) {
+    if (name === "Briefings") return "Morning Brief";
+    if (name === "Invoice") return "What If";
+    return name;
+  });
+  const from = names.indexOf("What If");
+  const after = names.indexOf("Purchasing Dashboard");
+  names.splice(from, 1);
+  names.splice(after, 0, "What If");
+  return names;
+})();
 
 function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   return homeTiles(access).map(function (tile) {
@@ -41,20 +52,20 @@ function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   });
 }
 
-test("sidebar catalog is Mike's 16-section order (Open Orders once, after AR/AP)", function () {
+test("sidebar catalog is Mike's 17-section order (Open Orders once, after AR/AP)", function () {
   assert.deepEqual(
     NAV_SECTIONS.map(function (section) {
       return section.name;
     }),
     EXPECTED_NAV_NAMES
   );
-  assert.equal(NAV_SECTIONS.length, 16);
+  assert.equal(NAV_SECTIONS.length, 17);
   const openOrderHits = NAV_SECTIONS.filter(function (section) {
     return section.id === "open-order-dash";
   });
   assert.equal(openOrderHits.length, 1);
-  assert.equal(NAV_SECTIONS[4].name, "AR/AP Dashboard");
-  assert.equal(NAV_SECTIONS[5].name, "Open Order Dashboard");
+  assert.equal(NAV_SECTIONS[5].name, "AR/AP Dashboard");
+  assert.equal(NAV_SECTIONS[6].name, "Open Order Dashboard");
   NAV_SECTIONS.forEach(function (section) {
     assert.equal(/\bDash\b/.test(section.name), false, section.name);
   });
@@ -67,6 +78,10 @@ test("master launchpad tiles match sidebar order and include User Master", funct
   }).map(function (section) {
     return section.id;
   });
+  const whatIf = expected.indexOf("what-if");
+  const purchasing = expected.indexOf("purchasing-dash");
+  expected.splice(whatIf, 1);
+  expected.splice(whatIf < purchasing ? purchasing : purchasing + 1, 0, "what-if");
   assert.deepEqual(found, expected);
   assert.deepEqual(
     homeTiles({ isMaster: true, allowedTabs: [] }).map(function (tile) {
@@ -94,15 +109,33 @@ test("master launchpad tiles match sidebar order and include User Master", funct
   );
 });
 
+test("homepage What If tile sits in the same grid as the other workspaces", function () {
+  const tiles = homeTiles({ isMaster: true, allowedTabs: [] });
+  const whatIf = tiles.filter(function (tile) {
+    return tile.id === "what-if";
+  })[0];
+  assert.ok(whatIf);
+  assert.equal(whatIf.name, "What If");
+  assert.equal(whatIf.href, "/what-if");
+  assert.equal(tiles[tiles.indexOf(whatIf) - 1].id, "purchasing-dash");
+  assert.equal(tiles[tiles.indexOf(whatIf) + 1].id, "executive-scorecards");
+});
+
 test("Home tile for mikes-360 reads Mike's 360 without changing the grantable tab label", function () {
   const section = NAV_SECTIONS.filter(function (row) {
     return row.id === MIKES_360_TAB_ID;
   })[0];
   assert.ok(section);
   assert.equal(section.id, "mikes-360");
-  assert.equal(section.name, "Customer 360");
+  assert.equal(section.name, "Mike's 360");
   assert.equal(section.href, "/mikes-360/customer");
-  assert.equal(expandedSectionName("/mikes-360/customer"), "Customer 360");
+  assert.equal(expandedSectionName("/mikes-360/customer"), "Mike's 360");
+  assert.deepEqual(
+    uniqueNavSubtabs(section).map(function (tab) {
+      return tab.name;
+    }),
+    ["Customer 360", "Vendor 360", "Salesman 360", "Product 360", "Product Line 360"]
+  );
 
   const grant = GRANTABLE_TABS.filter(function (tab) {
     return tab.id === MIKES_360_TAB_ID;
@@ -170,18 +203,26 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(tabIdForPagePath("/settings/help/crm/ask-mike-predict"), SETTINGS_TAB_ID);
 });
 
-test("Morning Brief includes a Custom Brief subtab without a new grantable tab", function () {
+test("Briefings lists Morning Brief and Custom Brief without a new grantable tab", function () {
   const morning = NAV_SECTIONS[0];
   assert.equal(morning.id, "executive-overview");
+  assert.equal(morning.name, "Briefings");
+  assert.equal(morning.grantName, "Morning Brief");
   assert.deepEqual(
     morning.subtabs.map(function (tab) {
       return tab.name;
     }),
     ["Morning Brief", "Custom Brief"]
   );
+  assert.equal(morning.subtabs[0].path, "/executive-overview");
   assert.equal(morning.subtabs[1].path, "/executive-overview/custom");
   assert.equal(tabIdForPagePath("/executive-overview/custom"), "executive-overview");
-  assert.equal(expandedSectionName("/executive-overview/custom"), "Morning Brief");
+  assert.equal(expandedSectionName("/executive-overview"), "Briefings");
+  assert.equal(expandedSectionName("/executive-overview/custom"), "Briefings");
+  const tile = homeTiles({ isMaster: true, allowedTabs: [] }).filter(function (row) {
+    return row.id === "executive-overview";
+  })[0];
+  assert.equal(tile && tile.name, "Morning Brief");
 });
 
 test("CRM and Collections product shells are not grantable BI tabs", function () {

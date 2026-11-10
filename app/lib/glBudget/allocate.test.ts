@@ -156,8 +156,8 @@ test("missing fiscal year is insufficient — no invented periods", function () 
   const got = periodizeBudgetLines([{ glNum: "4000", groupCode: "PSI", amount: 1200, grain: "annual" }], 0);
   assert.equal(got.insufficient, true);
   assert.equal(got.lines.length, 0);
-  assert.match(budgetEmptyMessage("empty"), /not \$0/);
-  assert.match(budgetEmptyMessage("insufficient", "FY2026 Operating"), /FY2026 Operating/);
+  assert.equal(budgetEmptyMessage("empty"), "insufficient data");
+  assert.equal(budgetEmptyMessage("insufficient", "FY2026 Operating"), "insufficient data");
 });
 
 test("P&L Actual / Budget / Var$ / Var% use allocated annual amounts through the as-of period", function () {
@@ -200,7 +200,7 @@ test("P&L with no budget keeps Budget / Var blank instead of $0", function () {
   assert.equal(sales && sales.money.vsBudget, null);
   assert.equal(sales && sales.money.vsBudgetPct, null);
   assert.equal(built.budget.state, "empty");
-  assert.match(built.budget.message, /not \$0/);
+  assert.equal(built.budget.message, "insufficient data");
 });
 
 test("named budget with no usable lines is insufficient, not a silent $0", function () {
@@ -221,7 +221,7 @@ test("named budget with no usable lines is insufficient, not a silent $0", funct
   });
   assert.equal(sales && sales.money.budget, null);
   assert.equal(built.budget.state, "insufficient");
-  assert.match(built.budget.message, /FY2026 Operating/);
+  assert.equal(built.budget.message, "insufficient data");
 });
 
 test("allocation module does not ALTER NTE_* and stays off the period barrel cycle", function () {

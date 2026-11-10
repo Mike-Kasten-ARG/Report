@@ -37,6 +37,20 @@ export function nyCalendarParts(now = new Date()) {
   return asOfParts(now);
 }
 
+/** Keep a post-login path and set the year filter when it is not already set. */
+export function withCurrentYearFilter(href: string, now = new Date()) {
+  const raw = String(href || "/");
+  const hashIndex = raw.indexOf("#");
+  const withoutHash = hashIndex >= 0 ? raw.slice(0, hashIndex) : raw;
+  const hash = hashIndex >= 0 ? raw.slice(hashIndex) : "";
+  const qIndex = withoutHash.indexOf("?");
+  const path = qIndex >= 0 ? withoutHash.slice(0, qIndex) : withoutHash;
+  const params = new URLSearchParams(qIndex >= 0 ? withoutHash.slice(qIndex + 1) : "");
+  if (!params.get("year")) params.set("year", String(nyCalendarParts(now).year));
+  const qs = params.toString();
+  return (path || "/") + (qs ? "?" + qs : "") + hash;
+}
+
 /** Ask tools: omitted / all year defaults to the current America/New_York calendar year. */
 export function defaultAskYear(value: unknown, now = new Date()): string {
   const raw = String(value == null ? "" : value).trim();

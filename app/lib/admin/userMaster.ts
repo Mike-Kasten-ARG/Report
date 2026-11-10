@@ -21,6 +21,7 @@ export type UserMasterRow = {
   username: string;
   active: boolean;
   isMaster: boolean;
+  email?: string | null;
   memberships: UserMasterMembership[];
 };
 
@@ -65,6 +66,7 @@ export function serializeUserMasterRow(user: UserMasterRow) {
     username: user.username,
     active: user.active,
     isMaster: user.isMaster,
+    email: user.email || null,
     seededMaster: isSeededMasterUsername(user.username),
     memberships: user.memberships.map(function (m) {
       return {
@@ -142,6 +144,7 @@ export function userMatchesMasterFilters(user: UserMasterRow, filters: UserMaste
   const q = String(filters.q || "").trim().toLowerCase();
   if (!q) return true;
   if (includesIgnoreCase(user.username, q)) return true;
+  if (user.email && includesIgnoreCase(user.email, q)) return true;
   for (let i = 0; i < user.memberships.length; i++) {
     const mem = user.memberships[i];
     if (includesIgnoreCase(mem.tenantName, q)) return true;

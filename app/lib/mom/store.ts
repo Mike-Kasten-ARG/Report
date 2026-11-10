@@ -62,7 +62,16 @@ function mapRow(row: any, tenantId: string): MomSnapshotRow | null {
   };
 }
 
+let listMomSnapshotsForTests: ((tenantId: string, section: MomSection) => Promise<MomSnapshotRow[]>) | null = null;
+
+export function setListMomSnapshotsForTests(
+  reader: ((tenantId: string, section: MomSection) => Promise<MomSnapshotRow[]>) | null
+) {
+  listMomSnapshotsForTests = reader;
+}
+
 export async function listMomSnapshots(tenantId: string, section: MomSection): Promise<MomSnapshotRow[]> {
+  if (listMomSnapshotsForTests) return listMomSnapshotsForTests(tenantId, section);
   const id = requireTenantUuid(tenantId);
   await ensureMomSchema();
   const sql = getSql();

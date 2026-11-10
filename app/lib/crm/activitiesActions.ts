@@ -15,6 +15,8 @@ import {
   loadCrmFollowUpOpportunity,
   requireCrmFollowUpAccount,
 } from "./activitiesMvp";
+import { crmFollowUpCompleteHttpStatus, parseCrmFollowUpCompleteWrite } from "./followUpComplete";
+import { applyCrmFollowUpWrite } from "./followUpCompleteStore";
 import { crmErrorText } from "./schemaErrors";
 import { demoPayload } from "../demo/session";
 
@@ -23,11 +25,22 @@ function fail(error: unknown, fallback: string) {
   return { ok: false as const, error: msg, status: crmFollowUpHttpStatus(msg) };
 }
 
+function failComplete(error: unknown, fallback: string) {
+  const msg = crmErrorText(error, fallback);
+  return { ok: false as const, error: msg, status: crmFollowUpCompleteHttpStatus(error) };
+}
+
 async function gate() {
   const gated = await requireCrmActivityApi();
   if (!gated.ok) {
     const status = gated.response.status || 401;
-    const error = status === 403 ? "Forbidden" : "Unauthorized";
+    let error = status === 403 ? "Forbidden" : status === 400 ? "Pick one company" : "Unauthorized";
+    try {
+      const body = await gated.response.clone().json();
+      if (body && body.error) error = String(body.error);
+    } catch {
+      /* keep status fallback */
+    }
     return { ok: false as const, error: error, status: status };
   }
   return gated;
@@ -124,12 +137,32 @@ export async function createOpportunityFollowUpAction(
   }
 }
 
+export async function completeCrmFollowUpAction(input: unknown) {
+  const gated = await gate();
+  if (!gated.ok) return gated;
+  try {
+    const parsed = parseCrmFollowUpCompleteWrite(input);
+    if ("error" in parsed) return { ok: false as const, error: parsed.error, status: 400 };
+    const result = await applyCrmFollowUpWrite({
+      tenantId: gated.tenantId,
+      actorId: gated.userId,
+      actorLabel: gated.username,
+      scope: gated.scope,
+      write: parsed,
+    });
+    return demoPayload({ ok: true as const, ...result, tenantId: gated.tenantId });
+  } catch (error) {
+    return failComplete(error, "Failed to complete CRM follow-up");
+  }
+}
+
 export async function listCrmTodayFollowUpsAction(opts?: { asOf?: string | null; due?: unknown; limit?: number }) {
   const gated = await gate();
   if (!gated.ok) return gated;
   try {
     const data = await listCrmTodayFollowUps({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       asOf: opts && opts.asOf,
       due: opts && opts.due,
       limit: opts && opts.limit,

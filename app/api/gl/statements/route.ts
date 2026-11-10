@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
+import { loadCoaAlignment } from "../../../lib/glCoaAlign";
+import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { parseStatementKind, statementExportColumns, statementExportRows } from "../../../lib/glStatement";
 import { loadBuiltStatement } from "../../../lib/glStatementLoad";
@@ -12,20 +13,21 @@ export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireGlRead(request);
     if (!scoped.ok) return scoped.response;
     const kind = parseStatementKind(new URL(request.url).searchParams.get("kind"));
     const built = await loadBuiltStatement({
       request: request,
-      companyTag: scoped.companyTag,
-      tenantId: scoped.tenant && scoped.tenant.tenantId,
+      load: scoped.load,
+      tenantId: scoped.load.primaryId,
       kind: kind,
     });
+    const aligned = await loadCoaAlignment(scoped.scope, built.asOf && built.asOf.year);
     const formatRaw = String(new URL(request.url).searchParams.get("format") || "").toLowerCase();
     if (formatRaw === "pdf") {
       const pdf = buildStatementPdf(built, {
         tenantName: scoped.tenant && scoped.tenant.tenantName,
-        companyTag: scoped.companyTag,
+        companyTag: scoped.load.primaryTag,
       });
       const filename = (kind === "bs" ? "balance-sheet" : "profit-and-loss") + "-" + built.asOf.year + ".pdf";
       return new NextResponse(new Uint8Array(pdf), {
@@ -45,12 +47,14 @@ export async function GET(request: Request) {
         entityId: kind,
         filenameBase: kind === "bs" ? "balance-sheet" : "profit-and-loss",
         sheetName: built.title,
-        columns: statementExportColumns(),
+        columns: statementExportColumns(built),
         rows: statementExportRows(built),
         note: built.asOf.label + " · " + built.scope.label + " · " + built.recon.label,
       });
     }
-    return NextResponse.json(Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }));
+    return NextResponse.json(
+      withGlAlign(Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }), aligned.aligned)
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load statement" }, { status: 500 });
   }

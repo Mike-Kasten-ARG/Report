@@ -1,5 +1,13 @@
 import { PUBLIC_LEGAL_PATHS, isPublicLegalPath } from "../legal/publicPaths";
 import {
+  APPEARANCE_STORAGE_KEY,
+  appearanceTokens,
+  applyAppearanceAttribute,
+  normalizeAppearance,
+  readStoredAppearance,
+  type Appearance,
+} from "./appearance";
+import {
   COLOR_SCHEMES,
   cssHexVarName,
   cssVarName,
@@ -25,12 +33,14 @@ export function applyThemeTokens(tokens: ThemeTokens, root: HTMLElement) {
   }
 }
 
-export function applyThemeToDocument(themeId: unknown) {
+export function applyThemeToDocument(themeId: unknown, appearance?: Appearance) {
   if (typeof document === "undefined") return getColorScheme(themeId).id;
   const scheme = getColorScheme(themeId);
+  const mode = normalizeAppearance(appearance == null ? readStoredAppearance() : appearance);
   const root = document.documentElement;
-  root.setAttribute("data-theme", scheme.id);
-  applyThemeTokens(scheme.tokens, root);
+  applyAppearanceAttribute(root, mode);
+  root.setAttribute("data-color-scheme", scheme.id);
+  applyThemeTokens(appearanceTokens(mode, scheme.tokens), root);
   return scheme.id;
 }
 
@@ -38,7 +48,8 @@ export function applyThemeToDocument(themeId: unknown) {
 export function applyLoginGateTheme() {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.setAttribute("data-theme", "login-gate");
+  applyAppearanceAttribute(root, "dark");
+  root.setAttribute("data-color-scheme", "login-gate");
   applyThemeTokens(LOGIN_GATE_TOKENS, root);
 }
 
@@ -94,9 +105,17 @@ function bootstrapScript(): string {
     ";function isLegal(p){for(var i=0;i<LEGAL.length;i++){var x=LEGAL[i];if(p===x||p.indexOf(x+'/')===0)return true}return false}" +
     "var path='';try{path=location.pathname||''}catch(e){}" +
     "var id=DEFAULT;try{id=localStorage.getItem(KEY)||id}catch(e){}" +
+    "var appear='dark';try{appear=localStorage.getItem(" +
+    JSON.stringify(APPEARANCE_STORAGE_KEY) +
+    ")||appear}catch(e){}" +
+    "if(appear!=='light')appear='dark';" +
     "var gate=path.indexOf('/login')===0||isLegal(path);" +
+    "var mode=gate?'dark':appear;" +
     "var t=gate?GATE:(THEMES[id]||THEMES[DEFAULT]);if(!t)return;" +
-    "var r=document.documentElement;r.setAttribute('data-theme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
+    "var r=document.documentElement;" +
+    "if(gate||mode==='dark'){r.setAttribute('data-theme',mode);r.style.colorScheme=mode}" +
+    "r.setAttribute('data-color-scheme',gate?'login-gate':(THEMES[id]?id:DEFAULT));" +
+    "if(mode==='light'&&!gate)return;" +
     "for(var i=0;i<KEYS.length;i++){var k=KEYS[i];r.style.setProperty(v(k),ch(t[k]));r.style.setProperty(v(k)+'-hex',t[k])}" +
     "}catch(e){}})();"
   );

@@ -107,6 +107,21 @@ test("Coder 2 Task List contract is loadEligibleInvoicePopulation from eligibleI
   assert.equal(src.indexOf("export type EligibleInvoicePopulation") >= 0, true);
 });
 
+test("same cust# in two tenants stays two customers", function () {
+  const invoices = [
+    invoice({ invoiceNum: "CPG-1", customerKey: "1001", customerName: "Shared", tenantTag: "cpg", balance: 40, daysPastDueRaw: 40 }),
+    invoice({ invoiceNum: "BF-1", customerKey: "1001", customerName: "Shared", tenantTag: "bf", balance: 25, daysPastDueRaw: 80 }),
+  ];
+  const letters = letterCustomersFromEligible(invoices, null);
+  assert.equal(letters.customerCount, 2);
+  assert.equal(letters.invoiceCount, 2);
+  const tags = letters.customers.map(function (row) { return row.tenantTag; }).sort();
+  assert.deepEqual(tags, ["bf", "cpg"]);
+  const agingRows = arAgingRowsFromEligibleInvoices(invoices);
+  assert.equal(agingRows.length, 2);
+  assert.equal(agingRows.filter(function (row) { return row.customerKey === "1001"; }).length, 2);
+});
+
 test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and do not SQL-LIMIT the book", function () {
   const aging = readFileSync(join(process.cwd(), "app/lib/collections/loadAging.ts"), "utf8");
   const letters = readFileSync(join(process.cwd(), "app/lib/collections/invoices.ts"), "utf8");

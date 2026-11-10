@@ -11,9 +11,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /** CRM #6 — manager/master only. Salespeople with zero crm_activities this tenant week. */
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const gated = await requireCrmManagerExceptionsApi();
+    const gated = await requireCrmManagerExceptionsApi(request);
     if (!gated.ok) return gated.response;
     const data = await loadCrmInactivityExceptions({ tenantId: gated.tenantId });
     return demoJson(

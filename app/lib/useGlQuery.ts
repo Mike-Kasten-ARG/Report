@@ -33,6 +33,8 @@ export function useGlQuery() {
   const item = searchParams.get("item") || "";
   const cal = searchParams.get("cal") || "";
   const periodKey = searchParams.get("periodKey") || "";
+  const colLayout = searchParams.get("colLayout") || "";
+  const col = searchParams.get("col") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
@@ -43,6 +45,8 @@ export function useGlQuery() {
   if (report) params.set("report", report);
   if (groups.length) params.set("group", group);
   if (item) params.set("item", item);
+  if (colLayout) params.set("colLayout", colLayout);
+  if (col && colLayout === "trailing") params.set("col", col);
   return {
     ...base,
     report,

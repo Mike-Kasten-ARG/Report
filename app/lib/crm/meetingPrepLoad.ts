@@ -20,6 +20,7 @@ export type LoadCrmMeetingPrepOpts = {
   request: Request;
   tenantId: string;
   companyTag: string | null;
+  tenantScope?: { tenantTags?: string[] | null } | null;
   accountId: string;
   opportunityName?: string | null;
   followUpAt?: string | null;
@@ -41,6 +42,7 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
 
   const quotesP = listCrmQuotes({
     tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
     q: accountId,
     status: "converted",
     limit: 40,
@@ -59,10 +61,16 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
       request: opts.request,
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
+      tenantScope: opts.tenantScope || null,
       accountId: accountId,
       scope: opts.scope,
     }),
-    resolveCrmPrepAccount({ tenantId: opts.tenantId, accountId: accountId, scope: opts.scope }),
+    resolveCrmPrepAccount({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      accountId: accountId,
+      scope: opts.scope,
+    }),
     quotesP,
   ]);
   if (!prep.ok) {
@@ -77,6 +85,7 @@ export async function loadCrmMeetingPrep(opts: LoadCrmMeetingPrepOpts): Promise<
     try {
       const loaded = await listCrmQuotes({
         tenantId: opts.tenantId,
+        companyTag: opts.companyTag,
         q: inform,
         status: "converted",
         limit: 40,

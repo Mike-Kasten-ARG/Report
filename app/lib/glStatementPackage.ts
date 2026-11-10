@@ -22,15 +22,22 @@ function hasMoney(n: number | null | undefined) {
 
 export function statementHasDeliverableData(built: BuiltStatement | null | undefined): boolean {
   if (!built || !built.accounts || !built.accounts.length) return false;
-  if (built.kind === "pl" && built.recon && built.recon.status === "incomplete") return false;
+  if (
+    built.kind === "pl" &&
+    built.recon &&
+    built.recon.status === "incomplete" &&
+    built.recon.label !== "n/a"
+  ) {
+    return false;
+  }
   for (let i = 0; i < built.accounts.length; i++) {
     const money = built.accounts[i].money;
-    if (hasMoney(money.current) || hasMoney(money.ytd) || hasMoney(money.priorYear)) return true;
+    if (hasMoney(money.current) || hasMoney(money.ytd) || hasMoney(money.priorYear) || hasMoney(money.last12)) return true;
   }
   for (let i = 0; i < built.lines.length; i++) {
     const line = built.lines[i];
     if (line.kind === "header" || line.kind === "spacer") continue;
-    if (hasMoney(line.money.current) || hasMoney(line.money.ytd) || hasMoney(line.money.priorYear)) return true;
+    if (hasMoney(line.money.current) || hasMoney(line.money.ytd) || hasMoney(line.money.priorYear) || hasMoney(line.money.last12)) return true;
   }
   return false;
 }

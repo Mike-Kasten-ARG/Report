@@ -28,6 +28,7 @@ import GlStatementPackageButton from "../../components/GlStatementPackageButton"
 import CashFlowUnmappedAccounts from "../../components/CashFlowUnmappedAccounts";
 import { CashFlowSectionCard } from "../../components/CashFlowLineDrill";
 import CashFlowCompsTable from "../../components/CashFlowCompsTable";
+import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const COLORS = {
@@ -144,10 +145,7 @@ export default function GlCashFlowPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Cash Flow Statement</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }
@@ -188,6 +186,7 @@ export default function GlCashFlowPage() {
           <>
             <StatementLayoutPicker
               kind="cf"
+              dataReady={!loading}
               onActivated={function () {
                 setReload(function (n) {
                   return n + 1;
@@ -200,6 +199,25 @@ export default function GlCashFlowPage() {
       >
         <p className="text-sm text-white mb-6 max-w-4xl">{data?.story}</p>
       </StatementChrome>
+
+      {data?.partialBanner ? (
+        <div
+          data-testid="cf-partial-banner"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.partialBanner}
+        </div>
+      ) : null}
+      {data?.monthAlignBanner ? (
+        <div
+          data-testid="cf-month-align-banner"
+          role="alert"
+          className="mb-4 rounded-lg border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-sm font-medium text-amber-100"
+        >
+          {data.monthAlignBanner}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-2 mb-6" data-testid="cf-trust-strip">
         {data?.recon ? (

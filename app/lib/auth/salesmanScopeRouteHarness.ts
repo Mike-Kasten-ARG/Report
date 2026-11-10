@@ -6,6 +6,10 @@
  * being lost after await returns to the route).
  */
 
+import { installLiveSessionTenantForTests } from "./activeSessionTenantState";
+
+installLiveSessionTenantForTests();
+
 export const FOREIGN_SALESMAN = "76";
 export const OWN_SALESMEN = ["CT", "H"] as const;
 export const SALESMAN_NONE = "__none__";
@@ -66,7 +70,12 @@ const FILTER_SALESMEN = [
   { value: "H", label: "Hank" },
 ];
 
-export function rowsForSql(sqlText: string) {
+export function rowsForSql(sqlText: string, values?: unknown[]) {
+  if (/FROM\s+public\.tenants/i.test(sqlText) && /active IS TRUE/i.test(sqlText) && /deleted_at IS NULL/i.test(sqlText)) {
+    const id = String((values && values[0]) || "").trim();
+    if (!id) return [];
+    return [{ id: id, name: id, slug: null, company_tag: id, active: true }];
+  }
   if (/slmn_name_full/.test(sqlText) || (/\bas value\b/i.test(sqlText) && /slsman/.test(sqlText))) {
     return FILTER_SALESMEN.slice();
   }
@@ -77,11 +86,11 @@ export function createMockSql(calls: SqlCall[]) {
   function sql(strings: TemplateStringsArray | string, ...values: unknown[]) {
     if (typeof strings === "string") {
       calls.push({ strings: [strings], values: values });
-      return Promise.resolve(rowsForSql(strings));
+      return Promise.resolve(rowsForSql(strings, values));
     }
     const parts = Array.from(strings);
     calls.push({ strings: parts, values: values });
-    return Promise.resolve(rowsForSql(parts.join("")));
+    return Promise.resolve(rowsForSql(parts.join(""), values));
   }
   (sql as { transaction?: (fn: (inner: typeof sql) => unknown) => Promise<unknown> }).transaction = function (fn) {
     return Promise.resolve(fn(sql));

@@ -5,14 +5,18 @@ import { CardError } from "../../components/chrome";
 import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import ChartContainer from "../../components/ChartContainer";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import CategoryBarChart from "../../components/charts/CategoryBarChart";
-import ResponsiveBarStrip from "../../components/charts/ResponsiveBarStrip";
+import { useChartDensity } from "../../components/charts/useContainerWidth";
+import { useChartTheme } from "../../components/charts/useChartTheme";
 import TenantChartLegend from "../../components/charts/TenantChartLegend";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { combinedChartFill, combinedSalesmanChartLabel } from "../../lib/combinedChartLabel";
+import { combinedChartFill, combinedSalesmanChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyCompact, formatMoneyExact, formatMonth, formatNumber } from "../../lib/format/display";
+import { formatLevelPct } from "../../lib/formatSigned";
 import { invoiceSalesmanDrillValue } from "../../lib/salesmanFilterUi";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
+import ProductExclusionNote from "../../components/ProductExclusionNote";
 
 function compactMoney(n: number) {
   return formatMoneyCompact(n, "$0");
@@ -36,6 +40,8 @@ function SalesmanTooltip({ active, payload }: any) {
 }
 
 export default function InvoiceOverview() {
+  const monthDensity = useChartDensity();
+  const chartTheme = useChartTheme();
   const { year, month, suffix, hrefSuffix } = useInvoiceQuery();
   const { go } = useDrillMenu();
   const [kpis, setKpis] = useState<any>(null);
@@ -103,31 +109,14 @@ export default function InvoiceOverview() {
       </div>
     );
 
-  const salesmanTrend = sales.slice(0, 10).map(function (s: any, i: number) {
-    const name = combinedSalesmanChartLabel(s);
-    const total = Number(s.total) || 0;
-    const drillSalesman = invoiceSalesmanDrillValue(s);
-    const color = combinedChartFill(s, "");
-    return {
-      key: name + "-" + i,
-      label: name,
-      value: total,
-      valueLabel: compactMoney(total),
-      title: name + " · " + exactMoney(total),
-      color: color || undefined,
-      tenantTag: s.tenantTag,
-      drilldown: { metric: "invoices", salesman: drillSalesman || name },
-    };
-  });
-
-  const monthly = (kpis?.monthlyRevenue || []).map(function (m: any, i: number) {
+  const monthlyRows = (kpis?.monthlyRevenue || []).map(function (m: any, i: number) {
     const revenue = Number(m.revenue) || 0;
+    const label = formatMonth(m.month);
     return {
       key: String(m.month || i),
-      label: formatMonth(m.month),
-      value: revenue,
-      title: formatMonth(m.month) + " · " + exactMoney(revenue),
-      drilldown: { metric: "invoices", period: m.month },
+      label: label,
+      period: m.month,
+      revenue: revenue,
     };
   });
 
@@ -152,6 +141,7 @@ export default function InvoiceOverview() {
           Salesman &amp; customer variance
         </Link>
       </div>
+      <ProductExclusionNote exclusions={kpis?.excludedTenants} className="text-[11px] leading-snug text-m-text-muted mb-2" />
       <DataTimestamp asOf={kpis?.asOf || kpis?.windows?.asOf} extra="Invoice books follow sidebar year / month" />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
@@ -173,30 +163,54 @@ export default function InvoiceOverview() {
           drilldown={{ metric: "avgInvoiceValue" }}
         />
         <KPICard title="Active Customers" value={formatNumber(kpis?.activeCustomers, { empty: "0" })} drilldown={{ metric: "activeCustomers" }} />
-        <KPICard title="Gross Profit %" value={kpis?.grossProfitPct ? kpis.grossProfitPct + "%" : "0%"} drilldown={{ metric: "grossProfit" }} />
+        <KPICard title="Gross Profit %" value={formatLevelPct(kpis?.grossProfitPct, true)} drilldown={{ metric: "grossProfit" }} />
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        <ChartContainer title="Sales Trend by Salesman">
-          <ResponsiveBarStrip items={salesmanTrend} colorClass="bg-m-accent" empty="No salesman sales for this filter." />
-          <TenantChartLegend rows={salesmanTrend} />
-        </ChartContainer>
-        <ChartContainer title="Monthly Revenue">
-          <ResponsiveBarStrip items={monthly} empty="No monthly invoice data for this filter." />
-        </ChartContainer>
+      <div className="mb-8">
+      <ChartContainer title="Monthly revenue">
+        <p className="text-[10px] text-m-text-muted px-2 mb-2">Select a bar to open invoices.</p>
+        {!monthlyRows.length ? (
+          <p className="text-sm text-m-text-muted px-1">No monthly invoice data for this filter.</p>
+        ) : (
+          <div ref={monthDensity.ref} className="h-72 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={monthlyRows}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                onClick={function (e: any) {
+                  const row = e && e.activePayload && e.activePayload[0] ? e.activePayload[0].payload : null;
+                  if (row && row.period) go({ metric: "invoices", period: row.period });
+                }}
+              >
+                <CartesianGrid stroke={chartTheme.grid} strokeDasharray="3 3" />
+                <XAxis
+                  dataKey="label"
+                  tick={chartTheme.tick}
+                  interval={monthDensity.tickInterval(monthlyRows.length, 84)}
+                />
+                <YAxis tick={chartTheme.tick} tickFormatter={function (v) { return compactMoney(Number(v)); }} width={64} />
+                <Tooltip formatter={function (v: any) { return exactMoney(Number(v || 0)); }} />
+                <Bar dataKey="revenue" name="Revenue" fill="#22c55e" radius={[4, 4, 0, 0]} cursor="pointer" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </ChartContainer>
       </div>
-      <ChartContainer title="Sales by Salesman">
-        <p className="text-[10px] text-m-text-muted px-2 mb-2">Click a bar for raw invoices · hover for count and average</p>
+      <ChartContainer title="Sales by Salesperson">
+        <p className="text-[10px] text-m-text-muted px-2 mb-2">Select a bar to open invoices.</p>
         <CategoryBarChart
           rows={salesmanRows}
-          bars={[{ dataKey: "total", name: "Sales", fill: "#c2185b" }]}
+          bars={[{ dataKey: "total", name: "Sales", fill: chartTheme.palette[0] }]}
+          axisMax={420}
+          fitLabels
           tickFormatter={compactMoney}
           tooltip={<SalesmanTooltip />}
           fillForRow={function (row) {
-            return combinedChartFill(row, "#c2185b");
+            return combinedChartFill(row, chartTheme.palette[0]);
           }}
           onSelect={function (row) {
             const drillSalesman = invoiceSalesmanDrillValue(row);
-            if (drillSalesman) go({ metric: "invoices", salesman: drillSalesman });
+            if (drillSalesman) go(withRowTenant({ metric: "invoices", salesman: drillSalesman }, row));
           }}
           empty="No salesman sales for this filter."
         />

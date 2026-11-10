@@ -4,6 +4,7 @@
 import { useCallback, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { buildDrilldownHref, type DrilldownDash, type DrilldownQuery } from "../lib/drilldown";
+import { mergeProductParams, parseCsvList } from "../lib/inventoryQuery";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 
 function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDash {
@@ -51,13 +52,16 @@ export function useDrillMenu() {
       const nextDash = query.dash ?? dash;
       const inventory = nextDash === "inventory";
       const purchasing = nextDash === "purchasing";
-      return buildDrilldownHref({
+      const href = buildDrilldownHref({
         warehouse: searchParams.get("warehouse") || undefined,
         writer: searchParams.get("writer") || undefined,
         customer: searchParams.get("customer") || undefined,
         vendor: searchParams.get("vendor") || undefined,
         buyer: searchParams.get("buyer") || undefined,
-        product: searchParams.get("product") || undefined,
+        product: (function () {
+          const products = mergeProductParams(parseCsvList(searchParams, "product"), searchParams.get("prod"));
+          return products.length ? products.join(",") : undefined;
+        })(),
         rank: searchParams.get("rank") || undefined,
         line: searchParams.get("line") || undefined,
         demand: searchParams.get("demand") || undefined,
@@ -82,9 +86,14 @@ export function useDrillMenu() {
         branch: inventory ? undefined : query.branch ?? branch,
         productLine: query.productLine ?? (productLine || undefined),
         priceGroup: query.priceGroup ?? (priceGroup || undefined),
-        tenant: query.tenant ?? (tenantId || undefined),
+        tenant: query.tenant ?? query.tenantTag ?? (tenantId || undefined),
+        whatIf: searchParams.get("whatIf") || undefined,
         from: query.from ?? currentUrl,
       });
+      if (pathname.indexOf("/what-if") === 0 && href.indexOf("/invoice-dash/drilldown") === 0) {
+        return "/what-if/invoice/drilldown" + href.slice("/invoice-dash/drilldown".length);
+      }
+      return href;
     },
     [branch, dash, month, pathname, productLine, priceGroup, salesman, searchParams, tenantId, year]
   );

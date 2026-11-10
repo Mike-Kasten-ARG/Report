@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   activityToRole,
+  CF_EXCLUDE_NI_GROUP_CODES,
   CODER1_CASH_FLOW_ACTIVITY_MAP,
   isCashFlowMapped,
   lookupCashFlowGroupMap,
@@ -10,6 +11,7 @@ import {
   parseCashFlowMapValue,
   resolveCashFlowMapEntry,
 } from "./glCashFlowMap";
+import { defaultPlLayout, PL_EXCLUDE_NI_GROUP_CODES } from "./glStatement";
 
 test("Coder 1 O/I/F aliases parse without inventing roles", function () {
   assert.equal(parseCashFlowMapValue("O"), "operating");
@@ -22,6 +24,15 @@ test("Coder 1 O/I/F aliases parse without inventing roles", function () {
   assert.equal(activityToRole("skip"), "equity_skip");
 });
 
+test("cash-flow NI exclusion list is the same reference as P&L Reconciling items", function () {
+  assert.equal(CF_EXCLUDE_NI_GROUP_CODES, PL_EXCLUDE_NI_GROUP_CODES);
+  const exclude = defaultPlLayout().lines.find(function (row) {
+    return row.id === "exclude-ni";
+  });
+  assert.equal(exclude && exclude.groupCodes, PL_EXCLUDE_NI_GROUP_CODES);
+  assert.equal(lookupCashFlowGroupMap("OTHCOGS"), "equity_skip");
+});
+
 test("CODER1_CASH_FLOW_ACTIVITY_MAP uses O/I/F keys that refine to named CF lines", function () {
   assert.ok(Object.keys(CODER1_CASH_FLOW_ACTIVITY_MAP).length > 20);
   assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP.PSI, "operating");
@@ -31,6 +42,9 @@ test("CODER1_CASH_FLOW_ACTIVITY_MAP uses O/I/F keys that refine to named CF line
   assert.equal(CODER1_CASH_FLOW_ACTIVITY_MAP.IS, "skip");
   assert.equal(lookupCashFlowGroupMap("B CASH"), "cash");
   assert.equal(lookupCashFlowGroupMap("psi"), "income");
+  assert.equal(lookupCashFlowGroupMap("REV"), "income");
+  assert.equal(lookupCashFlowGroupMap("LABEXP"), "income");
+  assert.equal(lookupCashFlowGroupMap("OPE"), "income");
   assert.equal(lookupCashFlowGroupMap("B PPD EXP"), "op_asset");
   assert.equal(lookupCashFlowGroupMap("B AP"), "op_liab");
   assert.equal(lookupCashFlowGroupMap("DEPR"), "depreciation");

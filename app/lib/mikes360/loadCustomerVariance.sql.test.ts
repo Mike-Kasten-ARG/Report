@@ -21,6 +21,7 @@ test("variance SQL filters headers by customer before joining lines; raises stat
   assert.doesNotMatch(src, /CREATE\s+INDEX/i);
   assert.match(src, /nte_invoice_h_tenant_inv_date_idx/);
   assert.match(src, /failClosed/);
+  assert.doesNotMatch(src, /LIMIT 1500/);
 
   const route = readFileSync(join(process.cwd(), "app/api/customer-scorecard/route.ts"), "utf8");
   assert.match(route, /customerScorecardPeerCacheKey/);

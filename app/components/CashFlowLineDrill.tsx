@@ -18,6 +18,7 @@ import {
   cashFlowActivityHref,
 } from "../lib/glCashFlowDrill";
 import { fmtAcct } from "../lib/glFormat";
+import { combinedChartLabel } from "../lib/combinedChartLabel";
 
 const COLORS = {
   in: "#22c55e",
@@ -125,19 +126,21 @@ function FlowRow({
                 </thead>
                 <tbody>
                   {accounts.map(function (acct: any) {
-                    const href = acct.glNum ? cashFlowActivityHref(acct.glNum, querySuffix) : "";
+                    const href = acct.glNum ? cashFlowActivityHref(acct.glNum, querySuffix, acct.tenant) : "";
+                    const label = combinedChartLabel(
+                      { tenant: acct.tenant },
+                      (acct.glNum ? acct.glNum + " · " : "") + (acct.glDesc || acct.groupCode)
+                    );
                     return (
-                      <tr key={(acct.glNum || "") + "|" + (acct.groupCode || "")} className="border-t border-m-border/30">
+                      <tr key={(acct.tenant || "") + "|" + (acct.glNum || "") + "|" + (acct.groupCode || "")} className="border-t border-m-border/30">
                         <td className="py-1 pr-2 text-commentary">
                           {href ? (
                             <Link href={href} className="hover:text-white hover:underline">
-                              {acct.glNum ? acct.glNum + " · " : ""}
-                              {acct.glDesc || acct.groupCode}
+                              {label}
                             </Link>
                           ) : (
                             <span>
-                              {acct.glNum ? acct.glNum + " · " : ""}
-                              {acct.glDesc || acct.groupCode}
+                              {label}
                             </span>
                           )}
                         </td>

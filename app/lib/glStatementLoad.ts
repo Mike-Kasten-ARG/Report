@@ -1,7 +1,10 @@
 import { parseFinancialReportScope } from "./financial-reporting";
 import { buildCashFlowStatement, type CashFlowStatement } from "./glCashFlow";
-import { listGlBudgetLines, listGlBudgets, type GlBudgetLine } from "app/lib/glBudget";
+import { fanOutCashFlowStatements, presentCombinedCashFlow } from "./glCashFlowCombined";
+import { listGlBudgetLines, listGlBudgets } from "app/lib/glBudget";
+import { glLoadScopeForBudget } from "./glScope";
 import {
+  parseStatementPeriodQuery,
   resolveStatementPeriod,
   statementCalendarAsOf,
   statementFiscalAsOf,
@@ -9,24 +12,29 @@ import {
 import {
   accountActivity,
   buildStatement,
+  filterDrillMonths,
   lineActivity,
   emptyMapping,
   annotateMappingRows,
   layoutLineChoices,
   mappingCatalog,
+  parsePlColumnLayout,
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
   type BuiltStatement,
-  type StatementBudgetLine,
   type StatementKind,
   type StatementLayout,
   type StatementMapping,
 } from "./glStatement";
 import { applyCashFlowLayout } from "./glStatementLayout";
 import { parseStatementScope, resolveStatementScope, type ScopedPeriod } from "./glStatementScope";
-import { loadActiveStatementLayout, loadStatementLayout } from "./glStatement/store";
+import { loadStatementLayout, loadActiveStatementLayout } from "./glStatement/store";
+import { resolveCombinedStatementLayout } from "./glStatementLayoutCombined";
+import { loadCombinedStatementBudget } from "./glStatementBudgetCombined";
 import { statementAsOfForColumns } from "./glStatementPeriod";
+import type { GlLoadScope } from "./glScope";
+import type { StatementLayoutKind } from "./glStatementLayout";
 
 function scopeFromRequest<T extends ScopedPeriod>(request: Request, periods: T[]) {
   const reportScope = parseFinancialReportScope(new URL(request.url).searchParams);
@@ -63,82 +71,143 @@ async function resolveSavedLayout(opts: {
   } catch {
     mapping = emptyMapping();
   }
-  return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout };
+  return { mapping: mapping, layoutName: layoutName, saved: saved, layout: layout, source: saved ? "saved" as const : "default" as const };
+}
+
+async function resolveLayoutForLoad(opts: {
+  request?: Request;
+  load: GlLoadScope;
+  kind: StatementLayoutKind;
+}) {
+  if (opts.load.mode === "combined" && opts.load.tenantIds.length > 1) {
+    return resolveCombinedStatementLayout({ tenantIds: opts.load.tenantIds, kind: opts.kind });
+  }
+  if (opts.kind === "cf") {
+    try {
+      const layoutId = opts.request
+        ? String(new URL(opts.request.url).searchParams.get("layout") || "").trim()
+        : "";
+      const row = layoutId
+        ? await loadStatementLayout(opts.load.primaryId, layoutId)
+        : await loadActiveStatementLayout(opts.load.primaryId, "cf");
+      if (row && row.kind === "cf") {
+        return {
+          mapping: row.mapping,
+          layout: row.definition,
+          layoutName: row.name,
+          saved: true,
+          source: "saved" as const,
+        };
+      }
+    } catch {
+      /* default CF catalog */
+    }
+    return resolveCombinedStatementLayout({ tenantIds: [], kind: "cf" });
+  }
+  const saved = await resolveSavedLayout({
+    request: opts.request,
+    tenantId: opts.load.primaryId,
+    kind: opts.kind,
+  });
+  return {
+    mapping: saved.mapping,
+    layout: saved.layout,
+    layoutName: saved.layoutName,
+    saved: saved.saved,
+    source: saved.saved ? ("saved" as const) : ("default" as const),
+  };
+}
+
+function withLayoutAndBudget<T extends BuiltStatement>(
+  built: T,
+  layout: { source?: string; saved: boolean; layoutName: string },
+  budget: Awaited<ReturnType<typeof loadCombinedStatementBudget>>
+): T {
+  built.layoutSource = layout.source === "union" || layout.source === "saved" || layout.source === "default" ? layout.source : layout.saved ? "saved" : "default";
+  if (budget.missingBanner || (budget.missingTenants && budget.missingTenants.length)) {
+    built.budget = Object.assign({}, built.budget, {
+      missingBudgetTenants: budget.missingTenants,
+      missingBudgetBanner: budget.missingBanner,
+    });
+  }
+  if (budget.ownerOnly) {
+    built.budget = Object.assign({}, built.budget, {
+      ownerOnly: true,
+      ownerTag: budget.sources[0] ? budget.sources[0].tag : null,
+    });
+  }
+  return built;
 }
 
 /** Best-effort: missing/unreadable gl_budget must not break the statement. */
 async function loadStatementBudget(
-  tenantId: string | null | undefined,
+  load: GlLoadScope,
   fiscalYear: number,
   pick: string | null | ReturnType<typeof parseStatementBudgetPick>
-): Promise<{ id: string | null; name: string | null; lines: StatementBudgetLine[] }> {
-  const empty = { id: null, name: null, lines: [] as StatementBudgetLine[] };
-  if (!tenantId) return empty;
-  try {
-    const budgets = await listGlBudgets(tenantId);
-    const picked = pickStatementBudget(budgets, fiscalYear, pick);
-    if (!picked) return empty;
-    const raw = await listGlBudgetLines(tenantId, picked.id);
-    const versionLabel = picked.versionKind && picked.versionKind !== "original" ? " · " + picked.versionKind : "";
-    return {
-      id: picked.id,
-      name: picked.name + versionLabel,
-      lines: raw.map(function (line: GlBudgetLine): StatementBudgetLine {
-        return {
-          glNum: line.glNum,
-          groupCode: line.groupCode,
-          period: line.period,
-          amount: line.amount,
-        };
-      }),
-    };
-  } catch {
-    return empty;
-  }
+) {
+  return loadCombinedStatementBudget(load, fiscalYear, pick);
 }
+
+void pickStatementBudget;
+void listGlBudgets;
+void listGlBudgetLines;
 
 export async function loadBuiltStatement(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   kind?: StatementKind;
 }): Promise<BuiltStatement> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
-  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const pick = parseStatementBudgetPick(url.searchParams);
+  const query = parseStatementPeriodQuery(opts.request);
+  let load = opts.load;
+  const explicit = !!(pick && pick.budgetId);
+  let budget = await loadStatementBudget(load, query.fiscalYear || 0, pick);
+  if (budget.ownerOnly && budget.sources[0]) {
+    load = glLoadScopeForBudget(opts.load, {
+      tenantId: budget.sources[0].tenantId,
+      scope: { company: budget.sources[0].tag },
+    });
+  }
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  if (!explicit && !query.fiscalYear) {
+    budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const kind = opts.kind || parseStatementKind(url.searchParams.get("kind"));
-  const saved = await resolveSavedLayout({
+  const saved = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: load,
     kind: kind,
   });
-  const budget = await loadStatementBudget(
-    opts.tenantId,
-    asOf.year || fiscal.year || 0,
-    parseStatementBudgetPick(url.searchParams)
+  return withLayoutAndBudget(
+    buildStatement({
+      kind: kind,
+      periods: scoped.periods,
+      year: asOf.year || fiscal.year,
+      month: asOf.period || fiscal.month,
+      mapping: saved.mapping,
+      layout: saved.layout,
+      layoutName: saved.layoutName,
+      savedLayout: saved.saved,
+      scope: scoped.scope,
+      budgetLines: budget.lines,
+      budgetName: budget.name,
+      budgetId: budget.id,
+      catalog: resolved.catalog,
+      columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
+    }),
+    saved,
+    budget
   );
-  return buildStatement({
-    kind: kind,
-    periods: scoped.periods,
-    year: asOf.year || fiscal.year,
-    month: asOf.period || fiscal.month,
-    mapping: saved.mapping,
-    layout: saved.layout,
-    layoutName: saved.layoutName,
-    savedLayout: saved.saved,
-    scope: scoped.scope,
-    budgetLines: budget.lines,
-    budgetName: budget.name,
-    budgetId: budget.id,
-    catalog: resolved.catalog,
-  });
 }
 
 export async function loadStatementPackage(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
 }): Promise<{
   year: number | null;
@@ -149,85 +218,133 @@ export async function loadStatementPackage(opts: {
   cashFlow: CashFlowStatement | null;
 }> {
   const url = new URL(opts.request.url);
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
-  const fiscal = statementFiscalAsOf(resolved.period, resolved.query);
-  const calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  const pick = parseStatementBudgetPick(url.searchParams);
+  const query = parseStatementPeriodQuery(opts.request);
+  let load = opts.load;
+  const explicit = !!(pick && pick.budgetId);
+  let budget = await loadStatementBudget(load, query.fiscalYear || 0, pick);
+  if (budget.ownerOnly && budget.sources[0]) {
+    load = glLoadScopeForBudget(opts.load, {
+      tenantId: budget.sources[0].tenantId,
+      scope: { company: budget.sources[0].tag },
+    });
+  }
+  let resolved = await resolveStatementPeriod(opts.request, load);
+  let fiscal = statementFiscalAsOf(resolved.period, resolved.query);
+  let calendar = statementCalendarAsOf(resolved.period, resolved.query);
+  let asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  if (!explicit && !query.fiscalYear) {
+    budget = await loadStatementBudget(load, asOf.year || fiscal.year || 0, pick);
+  }
   const scoped = scopeFromRequest(opts.request, resolved.periods);
-  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
   const year = asOf.year || fiscal.year;
   const month = asOf.period || fiscal.month;
-  const budget = await loadStatementBudget(opts.tenantId, asOf.year || fiscal.year || 0, parseStatementBudgetPick(url.searchParams));
-  const plLayout = await resolveSavedLayout({
+  const plLayout = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: load,
     kind: "pl",
   });
-  const bsLayout = await resolveSavedLayout({
+  const bsLayout = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: load,
     kind: "bs",
+  });
+  const cfLayout = await resolveLayoutForLoad({
+    request: opts.request,
+    load: load,
+    kind: "cf",
   });
   const cfYear = calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear);
   // O/I/F map lives in CODER1_CASH_FLOW_ACTIVITY_MAP. Pass { groupMap } to override.
-  let cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
-  if (cashFlow && opts.tenantId) {
-    try {
-      const cfSaved = await loadActiveStatementLayout(opts.tenantId, "cf");
-      if (cfSaved && cfSaved.kind === "cf") {
-        cashFlow = applyCashFlowLayout(cashFlow, cfSaved.definition);
-      }
-    } catch {
-      /* keep computed cash flow if layout store is unset */
+  let cashFlow: CashFlowStatement | null = null;
+  const cfCombined = opts.load.mode === "combined" && opts.load.tenantIds.length > 1 && !budget.ownerOnly;
+  if (cfCombined && cfYear) {
+    const fan = await fanOutCashFlowStatements({
+      load: opts.load,
+      queryFiscalYear: query.fiscalYear,
+      layout: cfLayout.layout || null,
+      loadSlice: async function (slice) {
+        const one = await resolveStatementPeriod(opts.request, slice);
+        const oneCal = statementCalendarAsOf(one.period, one.query);
+        return {
+          periods: scopeFromRequest(opts.request, one.periods).periods,
+          year: oneCal.year || (one.catalog[0] && one.catalog[0].calendarYear) || null,
+          month: oneCal.month,
+          fiscalYear: one.period ? one.period.fiscalYear : query.fiscalYear,
+        };
+      },
+    });
+    cashFlow = fan.parts.length
+      ? presentCombinedCashFlow(fan.parts, {
+          partialBanner: fan.partialBanner,
+          monthAlignBanner: fan.monthAlignBanner,
+          missingTenants: fan.missingTenants,
+          failedTenants: fan.failedTenants,
+        })
+      : null;
+  } else {
+    cashFlow = cfYear ? buildCashFlowStatement(scoped.periods, cfYear, calendar.month) : null;
+    if (cashFlow && cfLayout.layout) {
+      cashFlow = applyCashFlowLayout(cashFlow, cfLayout.layout);
     }
   }
   return {
     year: year,
     month: month,
     periodCount: scoped.periods.length,
-    pl: buildStatement({
-      kind: "pl",
-      periods: scoped.periods,
-      year: year,
-      month: month,
-      mapping: plLayout.mapping,
-      layout: plLayout.layout,
-      layoutName: plLayout.layoutName,
-      savedLayout: plLayout.saved,
-      scope: scoped.scope,
-      budgetLines: budget.lines,
-      budgetName: budget.name,
-      budgetId: budget.id,
-      catalog: resolved.catalog,
-    }),
-    bs: buildStatement({
-      kind: "bs",
-      periods: scoped.periods,
-      year: year,
-      month: month,
-      mapping: bsLayout.mapping,
-      layout: bsLayout.layout,
-      layoutName: bsLayout.layoutName,
-      savedLayout: bsLayout.saved,
-      scope: scoped.scope,
-      budgetLines: budget.lines,
-      budgetName: budget.name,
-      budgetId: budget.id,
-      catalog: resolved.catalog,
-    }),
+    pl: withLayoutAndBudget(
+      buildStatement({
+        kind: "pl",
+        periods: scoped.periods,
+        year: year,
+        month: month,
+        mapping: plLayout.mapping,
+        layout: plLayout.layout,
+        layoutName: plLayout.layoutName,
+        savedLayout: plLayout.saved,
+        scope: scoped.scope,
+        budgetLines: budget.lines,
+        budgetName: budget.name,
+        budgetId: budget.id,
+        catalog: resolved.catalog,
+        columnLayout: parsePlColumnLayout(url.searchParams.get("colLayout")),
+      }),
+      plLayout,
+      budget
+    ),
+    bs: withLayoutAndBudget(
+      buildStatement({
+        kind: "bs",
+        periods: scoped.periods,
+        year: year,
+        month: month,
+        mapping: bsLayout.mapping,
+        layout: bsLayout.layout,
+        layoutName: bsLayout.layoutName,
+        savedLayout: bsLayout.saved,
+        scope: scoped.scope,
+        budgetLines: budget.lines,
+        budgetName: budget.name,
+        budgetId: budget.id,
+        catalog: resolved.catalog,
+      }),
+      bsLayout,
+      budget
+    ),
     cashFlow: cashFlow,
   };
 }
 
 export async function loadStatementMappingPage(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   kind: StatementKind;
 }) {
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
-  const saved = await resolveSavedLayout({
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
+  const saved = await resolveLayoutForLoad({
     request: opts.request,
-    tenantId: opts.tenantId,
+    load: opts.load,
     kind: opts.kind,
   });
   const asOf = statementFiscalAsOf(resolved.period, resolved.query);
@@ -255,28 +372,41 @@ export async function loadStatementMappingPage(opts: {
 
 export async function loadAccountActivity(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   glNum: string;
 }) {
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
+  const url = new URL(opts.request.url);
+  const asOf = statementAsOfForColumns(resolved.periods, url.searchParams);
+  const columnLayout = parsePlColumnLayout(url.searchParams.get("colLayout"));
+  const trailing = columnLayout === "trailing";
+  const col = trailing ? String(url.searchParams.get("col") || "").trim() : "";
+  const months = filterDrillMonths(accountActivity(scoped.periods, opts.glNum), {
+    kind: parseStatementKind(url.searchParams.get("kind")),
+    columnLayout: columnLayout,
+    col: trailing ? col : null,
+    asOf: asOf,
+  });
   return {
     glNum: opts.glNum,
     scope: scoped.scope,
-    months: accountActivity(scoped.periods, opts.glNum),
+    months: months,
+    columnLayout: columnLayout,
+    col: col || null,
   };
 }
 
 export async function loadStatementLineDrill(opts: {
   request: Request;
-  companyTag: string | null;
+  load: import("./glScope").GlLoadScope;
   tenantId?: string | null;
   lineId: string;
   kind?: StatementKind;
 }) {
   const built = await loadBuiltStatement({
     request: opts.request,
-    companyTag: opts.companyTag,
+    load: opts.load,
     tenantId: opts.tenantId,
     kind: opts.kind,
   });
@@ -287,12 +417,15 @@ export async function loadStatementLineDrill(opts: {
   const accounts = built.accounts.filter(function (row) {
     return row.lineId === lineId;
   });
-  const resolved = await resolveStatementPeriod(opts.request, opts.companyTag);
+  const resolved = await resolveStatementPeriod(opts.request, opts.load);
   const scoped = scopeFromRequest(opts.request, resolved.periods);
   const glNums: string[] = [];
   for (let i = 0; i < accounts.length; i++) {
     if (glNums.indexOf(accounts[i].glNum) < 0) glNums.push(accounts[i].glNum);
   }
+  const url = new URL(opts.request.url);
+  const trailing = parsePlColumnLayout(built.columnLayout) === "trailing";
+  const col = trailing ? String(url.searchParams.get("col") || "").trim() : "";
   return {
     kind: built.kind,
     title: built.title,
@@ -301,6 +434,13 @@ export async function loadStatementLineDrill(opts: {
     scope: scoped.scope,
     line: line,
     accounts: accounts,
-    months: lineActivity(scoped.periods, glNums),
+    months: filterDrillMonths(lineActivity(scoped.periods, glNums), {
+      kind: built.kind,
+      columnLayout: built.columnLayout,
+      col: trailing ? col : null,
+      asOf: built.asOf,
+    }),
+    columnLayout: built.columnLayout,
+    col: col || null,
   };
 }

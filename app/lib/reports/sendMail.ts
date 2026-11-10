@@ -1,7 +1,13 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
+import {
+  FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
+  internalBriefActorForOwner,
+  type InternalBriefActor,
+  type InternalBriefOwnerActor,
+} from "../auth/sessionTenant";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
-import { todayStamp } from "./format";
+import { todayLabel, todayStamp } from "./format";
 import { emptyReportFilters, renderLiveReport } from "./render";
 import {
   getReportSchedule,
@@ -73,6 +79,7 @@ export async function sendSavedReportMail(opts: {
   filters?: ReportFilters;
   force?: boolean;
   isTest?: boolean;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const filters = opts.filters || emptyReportFilters();
   const now = new Date();
@@ -104,6 +111,29 @@ export async function sendSavedReportMail(opts: {
     return { sent: false, skipped: "no_recipients", error: err, reportId: opts.reportId, tenantId: opts.tenantId };
   }
 
+  let salesmanActor: InternalBriefActor | null = opts.salesmanActor || null;
+  if (!salesmanActor) {
+    const owner: InternalBriefOwnerActor = await internalBriefActorForOwner({
+      userId: opts.createdBy,
+      tenantId: opts.tenantId,
+    });
+    if (!owner.ok) {
+      await recordReportSend({
+        reportId: opts.reportId,
+        tenantId: opts.tenantId,
+        localDate: due.clock.localDate,
+        recipients: opts.schedule.recipients,
+        subject: opts.name,
+        ok: false,
+        error: owner.error,
+        isTest: !!opts.isTest,
+        updateLastSent: false,
+      });
+      return { sent: false, error: owner.error, reportId: opts.reportId, tenantId: opts.tenantId };
+    }
+    salesmanActor = owner.actor;
+  }
+
   if (!mailerConfigured()) {
     const err = "RESEND_API_KEY is not set";
     await recordReportSend({
@@ -119,16 +149,17 @@ export async function sendSavedReportMail(opts: {
     });
     return { sent: false, skipped: "mailer_unconfigured", error: err, reportId: opts.reportId, tenantId: opts.tenantId };
   }
-
   const live = await renderLiveReport({
     doc: opts.doc,
     request: opts.request,
     companyTag: opts.companyTag,
     filters: filters,
     internal: true,
+    salesmanActor: salesmanActor || FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   });
-  const asOf = todayStamp();
-  const stamp = safeName(opts.name) + "-" + asOf;
+  const asOfIso = todayStamp();
+  const asOf = todayLabel();
+  const stamp = safeName(opts.name) + "-" + asOfIso;
   const composed = composeMail({
     name: opts.name,
     reportId: opts.reportId,
@@ -221,11 +252,17 @@ export async function sendTestReportMail(opts: {
   userId: string;
   ownerUsername?: string | null;
   filters?: ReportFilters;
+  salesmanActor?: InternalBriefActor | null;
 }) {
   const report = await getReport(opts.tenantId, opts.reportId, opts.userId, { forWrite: true });
   if (!report) return { ok: false as const, status: 403 as const, error: "Only the owner can email this report" };
   const schedule = await getReportSchedule(opts.tenantId, opts.reportId, opts.userId);
   if (!schedule) return { ok: false as const, status: 404 as const, error: "Report not found" };
+  const owner = await internalBriefActorForOwner({
+    userId: opts.userId,
+    tenantId: opts.tenantId,
+  });
+  if (!owner.ok) return { ok: false as const, status: 403 as const, error: owner.error };
   const result = await sendSavedReportMail({
     request: opts.request,
     tenantId: opts.tenantId,
@@ -239,6 +276,7 @@ export async function sendTestReportMail(opts: {
     filters: opts.filters,
     force: true,
     isTest: true,
+    salesmanActor: opts.salesmanActor || owner.actor,
   });
   return { ok: true as const, result: result };
 }

@@ -32,6 +32,8 @@ const CHROME = [
   "app/components/BudgetVersionBar.tsx",
   "app/gl-dash/budgets/page.tsx",
   "app/gl-dash/budgets/[id]/page.tsx",
+  "app/components/GlAlignBanner.tsx",
+  "app/gl-dash/layout.tsx",
 ];
 
 test("key chrome files have no emoji", function () {
@@ -39,6 +41,33 @@ test("key chrome files have no emoji", function () {
     const text = readFileSync(join(root, CHROME[i]), "utf8");
     assert.equal(EMOJI.test(text), false, CHROME[i]);
   }
+});
+
+test("Light theme lives on the Themes page, not chrome or the user menu", function () {
+  const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
+  const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
+  const auth = readFileSync(join(root, "app/components/SidebarAuth.tsx"), "utf8");
+  const themes = readFileSync(join(root, "app/settings/themes/page.tsx"), "utf8");
+  const header = sidebar.slice(sidebar.indexOf("<header"), sidebar.indexOf("</header>"));
+  const collectionsHeader = collections.slice(collections.indexOf("<header"), collections.indexOf("</header>"));
+  assert.doesNotMatch(header, /ThemeToggle|setAppearance/);
+  assert.doesNotMatch(collectionsHeader, /ThemeToggle|setAppearance/);
+  assert.doesNotMatch(auth, /ThemeToggle/);
+  assert.doesNotMatch(auth, /Light theme/);
+  assert.doesNotMatch(auth, /setAppearance/);
+  assert.match(auth, /overflow-x-hidden/);
+  assert.match(themes, /name="Light"/);
+  assert.match(themes, /setAppearance\("light"\)/);
+  assert.doesNotMatch(themes, /ThemeToggle/);
+  assert.doesNotMatch(themes, /role="switch"/);
+});
+
+test("Ask Mike overlay covers the full viewport", function () {
+  const src = readFileSync(join(root, "app/components/AskMike.tsx"), "utf8");
+  assert.match(src, /fixed inset-0/);
+  assert.match(src, /h-\[100dvh\]/);
+  assert.match(src, /absolute inset-0 h-full min-h-\[100dvh\] w-full/);
+  assert.doesNotMatch(src, /hidden sm:block flex-1/);
 });
 
 test("P0 can import chrome shells from the shared barrel", function () {

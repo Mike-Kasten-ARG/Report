@@ -1,25 +1,33 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
-import { labels, num, parseArQuery } from "../../../lib/arQuery";
+import { collapseArOpenCatalog, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
-import { requireApiTenant } from "../../../lib/auth/sessionTenant";
-import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
+import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../../lib/tenant-scope";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
-    const scoped = await requireApiTenant(request);
+    const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
+    const scope = scoped.scope;
+    const tenantTags = scope.tenantTags;
+    const sm = salesmanByTenantUnnest(scope);
+    const salesmanScope = scope.mode === "combined" ? null : querySalesmanScope(scope);
     const format = parseExportFormat(request);
     if (format) {
-      const data: any = await loadArDrilldown(request, "ar-open", { allRows: true });
+      const data: any = await loadArDrilldown(request, "ar-open", {
+        allRows: true,
+        scope: scope,
+        salesmanScope: salesmanScope,
+      });
       const rows = Array.isArray(data.rows) ? data.rows : [];
       const truncated = Number(data.totalRows || 0) > rows.length;
       return respondTableExport({
@@ -37,24 +45,26 @@ export async function GET(request: Request) {
         totalRows: Number(data.totalRows || rows.length),
       });
     }
-    const companyTag = scoped.companyTag;
+    const companyTag = scope.primary.tag;
     const sql = getSql();
     const q = await resolveDemoArQuery(
-      Object.assign({}, parseArQuery(request, "open", scoped.salesmanScope), { companyTag: companyTag })
+      Object.assign({}, parseArQuery(request, "open", salesmanScope), { companyTag: companyTag })
     );
     const startDate = q.startDate;
     const endDate = q.endDate;
     const salesman = q.salesman;
+    const joinHeader = shouldJoinInvoiceHForAr(salesman) || sm.needed;
     const branch = q.branch;
     const customer = q.customer;
     const ageFilter = q.age;
     const dueFilter = q.dueBucket;
     const termsFilter = q.terms;
     const overdueFilter = q.overdue;
-    const joinHeader = shouldJoinInvoiceHForAr(salesman);
 
     const positionP = loadOpenArPosition({
       companyTag: companyTag,
+      tenantTags: tenantTags,
+      scope: scope,
       salesman: salesman,
       branch: branch,
       customer: customer,
@@ -69,9 +79,10 @@ export async function GET(request: Request) {
       sql`
         WITH parsed AS (
           SELECT
+            TRIM(ar.tenant_id::text) as tenant_tag,
             NULLIF(TRIM(ar.invoice_num), '') as invoice_num,
-            COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
-            COALESCE(NULLIF(TRIM(ar.cust_num), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust_num,
+            COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer,
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as cust_num,
             COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') as branch,
             LOWER(COALESCE(NULLIF(TRIM(h.slmn_name_full), ''), NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), 'Unknown')) as salesman_key,
             COALESCE(NULLIF(TRIM(ar.terms), ''), 'Unknown') as terms,
@@ -106,10 +117,16 @@ export async function GET(request: Request) {
             END as disc_due_date
           FROM public.nte_accounting_open_ar ar
           LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
-            AND h.invoice_num = ar.invoice_num
-            AND (${companyTag}::text IS NULL OR TRIM(h.tenant_id::text) = ${companyTag})
+            AND h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')
+            AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
+        AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+          WHERE TRIM(ar.tenant_id::text) = s.tag
+            AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+        )
         AND (${salesman}::text IS NULL OR (LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x) OR LOWER(NULLIF(TRIM(ar.slsmn), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x)))
             AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(ar.branch), ''), NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
             AND (
@@ -151,14 +168,16 @@ export async function GET(request: Request) {
             AND (${termsFilter}::text IS NULL OR terms = ${termsFilter})
             AND (${overdueFilter}::text IS NULL OR is_overdue = 1)
         )
-        SELECT kind, label, n, balance, disc
+        SELECT kind, label, n, balance, disc, tenant_tag, cust_num
         FROM (
           SELECT
             'kpi' as kind,
             'all' as label,
             COUNT(*)::numeric as n,
             COALESCE(SUM(balance), 0) as balance,
-            COALESCE(SUM(potential_disc), 0) as disc
+            COALESCE(SUM(potential_disc), 0) as disc,
+            NULL::text as tenant_tag,
+            NULL::text as cust_num
           FROM filtered
           UNION ALL
           SELECT
@@ -166,26 +185,79 @@ export async function GET(request: Request) {
             'all',
             COALESCE(SUM(is_overdue), 0),
             COALESCE(SUM(CASE WHEN is_overdue = 1 THEN balance ELSE 0 END), 0),
-            0
+            0,
+            NULL::text,
+            NULL::text
           FROM filtered
           UNION ALL
-          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
+          SELECT 'terms', terms, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0, NULL::text, NULL::text
           FROM filtered
           GROUP BY terms
           UNION ALL
-          SELECT 'overdue_cust', customer, COUNT(*)::numeric, COALESCE(SUM(balance), 0), 0
-          FROM filtered
-          WHERE is_overdue = 1
-          GROUP BY customer
+          SELECT
+            'overdue_cust',
+            COALESCE(NULLIF(n.cust_nm, ''), o.cust_num),
+            o.n,
+            o.balance,
+            0,
+            o.tenant_tag,
+            o.cust_num
+          FROM (
+            SELECT
+              tenant_tag,
+              cust_num,
+              COUNT(*)::numeric as n,
+              COALESCE(SUM(balance), 0) as balance
+            FROM filtered
+            WHERE is_overdue = 1
+            GROUP BY tenant_tag, cust_num
+            ORDER BY 4 DESC
+            LIMIT 12
+          ) o
+          LEFT JOIN LATERAL (
+            SELECT NULLIF(TRIM(h.cust_nm), '') as cust_nm
+            FROM public.nte_invoice_h h
+            WHERE h.tenant_id = o.tenant_tag
+              AND h.cust_num = o.cust_num
+              AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+            ORDER BY h.inv_date DESC, h.invoice_num DESC
+            LIMIT 1
+          ) n ON true
         ) x
       `,
       sql`
-        SELECT DISTINCT COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
-        FROM public.nte_accounting_open_ar ar
-      WHERE 1=1
-        AND (${companyTag}::text IS NULL OR TRIM(ar.tenant_id::text) = ${companyTag})
-      ORDER BY label
-        LIMIT 400
+        WITH ar_cust AS (
+          SELECT DISTINCT
+            TRIM(ar.tenant_id::text) as tenant_tag,
+            COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as label
+          FROM public.nte_accounting_open_ar ar
+          LEFT JOIN public.nte_invoice_h h ON (${joinHeader}::boolean)
+            AND h.invoice_num = NULLIF(TRIM(ar.invoice_num), '')
+            AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
+            AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+          WHERE 1=1
+            AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
+            AND EXISTS (
+              SELECT 1 FROM unnest(${sm.tags}::text[], ${sm.restricted}::bool[], ${sm.codesCsv}::text[]) AS s(tag, r, c)
+              WHERE TRIM(ar.tenant_id::text) = s.tag
+                AND (NOT s.r OR LOWER(TRIM(COALESCE(NULLIF(TRIM(h.slsman), ''), NULLIF(TRIM(ar.slsmn), ''), ''))) = ANY(string_to_array(LOWER(s.c), ',')))
+            )
+        )
+        SELECT
+          c.tenant_tag,
+          c.label,
+          COALESCE(NULLIF(n.name, ''), '') as name
+        FROM ar_cust c
+        LEFT JOIN LATERAL (
+          SELECT NULLIF(TRIM(h.cust_nm), '') as name
+          FROM public.nte_invoice_h h
+          WHERE h.tenant_id = c.tenant_tag
+            AND h.cust_num = c.label
+            AND NULLIF(TRIM(h.cust_nm), '') IS NOT NULL
+          ORDER BY h.inv_date DESC, h.invoice_num DESC
+          LIMIT 1
+        ) n ON true
+        ORDER BY label
       `,
       positionP,
     ]);
@@ -198,7 +270,7 @@ export async function GET(request: Request) {
       overdueAmt: 0,
     };
     const terms: { label: string; value: number }[] = [];
-    const overdueCust: { name: string; total: number; count: number }[] = [];
+    const overdueCust: { name: string; cust: string; total: number; count: number; tenant?: string }[] = [];
 
     for (let i = 0; i < factRows.length; i++) {
       const row = factRows[i];
@@ -216,7 +288,17 @@ export async function GET(request: Request) {
       } else if (kind === "terms") {
         terms.push({ label: label, value: count });
       } else if (kind === "overdue_cust") {
-        overdueCust.push({ name: label, total: balance, count: count });
+        const cust = String(row.cust_num || "").trim() || label;
+        const item: { name: string; cust: string; total: number; count: number; tenant?: string } = {
+          name: label,
+          cust: cust,
+          total: balance,
+          count: count,
+        };
+        if (scope.mode === "combined") {
+          item.tenant = String(row.tenant_tag || "");
+        }
+        overdueCust.push(item);
       }
     }
 
@@ -232,8 +314,16 @@ export async function GET(request: Request) {
     overdueCust.sort((a, b) => b.total - a.total);
     const overdueTop = overdueCust.slice(0, 12);
     const overdueTotal = overdueTop.reduce((sum, row) => sum + row.total, 0);
+    const collapsed = collapseArOpenCatalog(customerRows);
+    const catalog = collapsed.customers;
+    let selectedCustomerName = "";
+    if (customer) {
+      selectedCustomerName = String(collapsed.names[customer] || "").trim();
+      if (!selectedCustomerName) selectedCustomerName = customer;
+    }
 
     return demoJson({
+      ...withProductExclusions({
       kpis: {
         ...kpi,
         overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -243,8 +333,10 @@ export async function GET(request: Request) {
         ...row,
         pct: overdueTotal > 0 ? (row.total / overdueTotal) * 100 : 0,
       })),
-      customers: labels(customerRows, "label"),
+      customers: catalog,
       selectedCustomer: customer || "",
+      selectedCustomerName: selectedCustomerName,
+    }, scoped.productExclusions),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

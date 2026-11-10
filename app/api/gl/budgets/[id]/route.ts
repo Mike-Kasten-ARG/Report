@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, auditGlBudgetSettingsSave } from "../../../../lib/audit";
-import { requireApiSessionTenant } from "../../../../lib/auth/sessionTenant";
-import { tenantDisplayLabel } from "../../../../lib/auth/tenantFilter";
 import { parseExportFormat, respondTableExport } from "../../../../lib/export";
+import { loadCoaAlignment } from "../../../../lib/glCoaAlign";
+import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, requireGlRead, requireGlWrite, withGlAlign } from "../../../../lib/glScope";
+import { budgetDisplayForTenant } from "../../../../lib/glStatementBudgetCombined";
 import {
   budgetPackageRef,
   compareBudgetVersionLines,
@@ -21,6 +22,7 @@ import {
   listGlBudgets,
   updateGlBudget,
 } from "../../../../lib/glBudget/store";
+import { fiscalYearNum } from "../../../../lib/glLib";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,29 +30,32 @@ export const maxDuration = 60;
 
 type RouteContext = { params: { id: string } };
 
-function displayOf(tenant: { tenantCompanyTag: string; tenantName: string }) {
-  return { companyTag: tenant.tenantCompanyTag, name: tenant.tenantName };
+function displayOf(companyTag: string, name: string) {
+  return { companyTag: companyTag, name: name };
 }
 
 export async function GET(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlRead(request);
   if (!scoped.ok) return scoped.response;
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
   try {
-    const budget = await getGlBudget(scoped.tenant.tenantId, id);
+    const budget = await getGlBudget(scoped.load.tenantIds, id);
     if (!budget) return NextResponse.json({ error: "Budget not found" }, { status: 404 });
-    const display = displayOf(scoped.tenant);
-    const all = await listGlBudgets(scoped.tenant.tenantId);
+    const customer = glScopeCustomer(scoped.scope);
+    const tenantDisplay = budgetDisplayForTenant(scoped.scope.tenants, budget);
+    const companyTag = tenantDisplay.companyTag || customer.companyTag || scoped.load.primaryTag;
+    const display = displayOf(companyTag, tenantDisplay.name || customer.name || companyTag);
+    const all = await listGlBudgets(scoped.load.tenantIds);
     const family = all.filter(function (row) {
       return sameBudgetFamily(row, budget);
     });
     const versions = family.map(function (row) {
       return budgetPackageRef(row, display);
     });
-    const lines = await listGlBudgetLines(scoped.tenant.tenantId, id);
+    const lines = await listGlBudgetLines(budget.tenantId, id);
     const scopedLines = filterLinesByBudgetScope(lines, budget.scope);
-    const withActuals = await attachActuals(scoped.tenant.tenantCompanyTag, budget, scopedLines);
+    const withActuals = await attachActuals(scoped.load, budget, scopedLines);
     const search = new URL(request.url).searchParams;
     const format = parseExportFormat(request);
     if (format) {
@@ -105,8 +110,8 @@ export async function GET(request: Request, context: RouteContext) {
         }
       }
       if (compareId && compareId !== budget.id) {
-        const other = await getGlBudget(scoped.tenant.tenantId, compareId);
-        const otherLines = other ? await listGlBudgetLines(scoped.tenant.tenantId, compareId) : [];
+        const other = await getGlBudget(scoped.load.tenantIds, compareId);
+        const otherLines = other ? await listGlBudgetLines(other.tenantId, compareId) : [];
         compare = {
           budget: other,
           packageRef: other ? budgetPackageRef(other, display) : null,
@@ -114,32 +119,42 @@ export async function GET(request: Request, context: RouteContext) {
         };
       }
     }
-    return NextResponse.json({
-      budget: budget,
-      packageRef: budgetPackageRef(budget, display),
-      versions: versions,
-      customer: {
-        displayLabel: tenantDisplayLabel(display),
-        companyTag: scoped.tenant.tenantCompanyTag,
-      },
-      kpis: {
-        totalBudget: totalBudget,
-        totalActual: withActuals.totalActual,
-        variance: withActuals.totalActual - totalBudget,
-        matchedLines: withActuals.matched,
-        lineCount: scopedLines.length,
-      },
-      lines: withActuals.lines,
-      compare: compare,
-    });
+    const aligned = await loadCoaAlignment(scoped.scope, fiscalYearNum(budget.fiscalYear) || null);
+    const empty = !scopedLines.length;
+    return NextResponse.json(
+      withGlAlign(
+        {
+          budget: budget,
+          packageRef: budgetPackageRef(budget, display),
+          versions: versions,
+          customer: {
+            displayLabel: customer.displayLabel,
+            companyTag: customer.companyTag,
+          },
+          kpis: {
+            totalBudget: totalBudget,
+            totalActual: withActuals.totalActual,
+            variance: withActuals.totalActual - totalBudget,
+            matchedLines: withActuals.matched,
+            lineCount: scopedLines.length,
+          },
+          lines: withActuals.lines,
+          compare: compare,
+          insufficientData: empty,
+          insufficientDataLabel: empty ? GL_INSUFFICIENT_DATA : null,
+        },
+        aligned.aligned
+      )
+    );
   } catch (e: any) {
     return NextResponse.json({ error: e && e.message ? e.message : "Failed to load budget" }, { status: 500 });
   }
 }
 
 export async function POST(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
+  const identity = glWriteIdentity(scoped);
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
   try {
@@ -150,10 +165,10 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
     }
     const budget = await createGlBudgetVersion({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: identity.tenantId,
       budgetId: id,
       versionKind: parseBudgetVersionKind(body.versionKind || body.version),
-      companyTag: scoped.tenant.tenantCompanyTag,
+      companyTag: identity.companyTag,
     });
     const actor = auditActorFromTenant(scoped.tenant);
     await auditGlBudgetSettingsSave({
@@ -174,7 +189,7 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({
       ok: true,
       budget: budget,
-      packageRef: budgetPackageRef(budget, displayOf(scoped.tenant)),
+      packageRef: budgetPackageRef(budget, displayOf(identity.companyTag, identity.tenantName)),
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to create budget version";
@@ -185,8 +200,9 @@ export async function POST(request: Request, context: RouteContext) {
 }
 
 export async function PATCH(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant(request);
+  const scoped = await requireGlWrite(request);
   if (!scoped.ok) return scoped.response;
+  const identity = glWriteIdentity(scoped);
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
   try {
@@ -201,17 +217,17 @@ export async function PATCH(request: Request, context: RouteContext) {
       }
       if (!status) return NextResponse.json({ error: "Status must be draft, active, or archived" }, { status: 400 });
     }
-    const previous = await getGlBudget(scoped.tenant.tenantId, id);
-    const prefs = parseBudgetPrefs(body, scoped.tenant.tenantCompanyTag);
+    const previous = await getGlBudget(identity.tenantId, id);
+    const prefs = parseBudgetPrefs(body, identity.companyTag);
     const budget = await updateGlBudget({
-      tenantId: scoped.tenant.tenantId,
+      tenantId: identity.tenantId,
       budgetId: id,
       name: body.name != null ? String(body.name) : undefined,
       fiscalYear: body.fiscalYear != null ? String(body.fiscalYear) : body.fiscal_year != null ? String(body.fiscal_year) : undefined,
       status: status,
       versionKind: body.versionKind != null || body.version != null ? prefs.versionKind : undefined,
       scope: body.scope != null || body.scopeKind != null || body.scope_kind != null ? prefs.scope : undefined,
-      companyTag: scoped.tenant.tenantCompanyTag,
+      companyTag: identity.companyTag,
     });
     const actor = auditActorFromTenant(scoped.tenant);
     await auditGlBudgetSettingsSave({
@@ -241,7 +257,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return NextResponse.json({
       ok: true,
       budget: budget,
-      packageRef: budgetPackageRef(budget, displayOf(scoped.tenant)),
+      packageRef: budgetPackageRef(budget, displayOf(identity.companyTag, identity.tenantName)),
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update budget";
@@ -255,13 +271,14 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(request: Request, context: RouteContext) {
-  const scoped = await requireApiSessionTenant(request);
+export async function DELETE(_request: Request, context: RouteContext) {
+  const scoped = await requireGlWrite(_request);
   if (!scoped.ok) return scoped.response;
+  const identity = glWriteIdentity(scoped);
   const id = String((context.params && context.params.id) || "").trim();
   if (!id) return NextResponse.json({ error: "Budget id is required" }, { status: 400 });
   try {
-    await deleteGlBudget(scoped.tenant.tenantId, id);
+    await deleteGlBudget(identity.tenantId, id);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to delete budget";
