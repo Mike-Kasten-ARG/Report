@@ -5,6 +5,8 @@ import { test } from "node:test";
 import {
   applyVoiceFinalTranscript,
   detectSendToMeCommand,
+  planVoiceSendToMe,
+  shouldOpenSendToMeAfterAsk,
   shouldReplayVoiceRequest,
   stepVoiceRequest,
 } from "../lib/askMikeVoice";
@@ -31,25 +33,23 @@ test("voice button and idle hint stay visible on desktop", function () {
 });
 
 test("useAskMikeVoiceTalk treats a final command as open-dialog, not dictation", function () {
-  assert.match(hookSrc, /onSendToMe\?: \(\) => void/);
+  assert.match(hookSrc, /onSendToMe\?: \(hit: \{ remainder: string; next: string \}\) => void/);
   assert.match(hookSrc, /onSendToMeRef\.current = onSendToMe/);
-  assert.match(
-    hookSrc,
-    /applyVoiceFinalTranscript\(valueRef\.current, out\.finalText, onSendToMeRef\.current\)/
-  );
+  assert.match(hookSrc, /applyVoiceFinalTranscript\(valueRef\.current, out\.finalText\)/);
+  assert.match(hookSrc, /onSendToMeRef\.current\(\{ remainder: hit\.remainder, next: hit\.next \}\)/);
   assert.doesNotMatch(hookSrc, /appendDictation\(valueRef\.current, out\.finalText\)/);
 
-  let opened = 0;
-  let input = "YTD GP%";
-  input = applyVoiceFinalTranscript(input, "send this to me", function () {
-    opened += 1;
-  });
-  assert.equal(input, "YTD GP%");
-  assert.equal(opened, 1);
+  const hit = applyVoiceFinalTranscript("YTD GP%", "send this to me");
+  assert.equal(hit.next, "YTD GP%");
+  assert.equal(hit.isCommand, true);
+  assert.equal(hit.remainder, "");
 });
 
 test("AskMike wires the voice command to the same Send to me confirm dialog", function () {
-  assert.match(askMike, /onSendToMe:\s*function\s*\(\)\s*\{/);
+  assert.match(askMike, /onSendToMe:\s*function\s*\(hit\)\s*\{/);
+  assert.match(askMike, /planVoiceSendToMe/);
+  assert.match(askMike, /shouldOpenSendToMeAfterAsk/);
+  assert.match(askMike, /void send\(plan\.question\)/);
   assert.match(askMike, /stepVoiceRequest\(state, "voice"\)/);
   assert.match(askMike, /openRequestId=\{sendToMeVoice\.requestId\}/);
   assert.match(sendUi, /openRequestId\s*=\s*0/);
@@ -70,9 +70,10 @@ test("voice command does not open the dialog when there is no answer yet", funct
   assert.equal(gate.openDialog, false);
   assert.equal(gate.hint, ASK_MIKE_SEND_NO_ANSWER_HINT);
   assert.equal(gate.hint, "Ask a question first");
-  let input = "YTD GP%";
-  input = applyVoiceFinalTranscript(input, "send this to me", function () {});
-  assert.equal(input, "YTD GP%");
+  const hit = applyVoiceFinalTranscript("YTD GP%", "send this to me");
+  assert.equal(hit.next, "YTD GP%");
+  const alone = planVoiceSendToMe({ remainder: "", nextInput: "", hasAnswer: false });
+  assert.equal(alone.action, "openConfirm");
   assert.match(sendUi, /setVoiceGateHint\(gate\.hint\)/);
   assert.match(sendUi, /setOpen\(false\)/);
 });
@@ -82,9 +83,9 @@ test("voice command does not open the dialog when hasEmail is false", function (
   assert.equal(gate.openDialog, false);
   assert.equal(gate.hint, ASK_MIKE_SEND_NO_EMAIL_HINT);
   assert.equal(gate.hint, "Add your email in your profile / ask your admin");
-  let input = "open AR";
-  input = applyVoiceFinalTranscript(input, "email this to me", function () {});
-  assert.equal(input, "open AR");
+  const hit = applyVoiceFinalTranscript("open AR", "email this to me");
+  assert.equal(hit.next, "open AR");
+  assert.equal(hit.isCommand, true);
   const bothMissing = applySendToMeVoiceRequest({ hasAnswer: false, hasEmail: false });
   assert.equal(bothMissing.openDialog, false);
   assert.equal(bothMissing.hint, ASK_MIKE_SEND_NO_EMAIL_HINT);
@@ -119,7 +120,11 @@ test("stepVoiceRequest is a single shared helper", function () {
   assert.doesNotMatch(askMike, /function stepVoiceRequest/);
   assert.doesNotMatch(hookSrc, /function stepVoiceRequest/);
   assert.doesNotMatch(sendUi, /function stepVoiceRequest/);
-  assert.match(askMike, /import \{ stepVoiceRequest, type VoiceRequestState \} from "\.\.\/lib\/askMikeVoice"/);
+  assert.match(askMike, /planVoiceSendToMe/);
+  assert.match(askMike, /shouldOpenSendToMeAfterAsk/);
+  assert.match(askMike, /stepVoiceRequest/);
+  assert.match(askMike, /type VoiceRequestState/);
+  assert.match(askMike, /from "\.\.\/lib\/askMikeVoice"/);
 });
 
 test("Cancel then voice again opens the confirm", function () {
@@ -149,19 +154,49 @@ test("Cancel, Close, reopen shows no confirm", function () {
 });
 
 test("speech never supplies a recipient address to Send to me", function () {
-  assert.match(hookSrc, /onSendToMe\?: \(\) => void/);
+  assert.match(hookSrc, /onSendToMe\?: \(hit: \{ remainder: string; next: string \}\) => void/);
   assert.doesNotMatch(hookSrc, /onSendToMe\?: \(.*email/);
-  assert.doesNotMatch(askMike, /onSendToMe:\s*function\s*\([^)]+/);
+  assert.doesNotMatch(askMike, /onSendToMe:\s*function\s*\([^)]*email/);
   assert.doesNotMatch(sendUi, /\bto:|\bemail:|\brecipients:|\bcc:|\bbcc:/);
   assert.match(sendUi, /JSON\.stringify\(\{\s*surface:\s*surface,\s*history:\s*history,/);
 
   const spoken = "email this to user@example.com";
-  let opened = 0;
-  const next = applyVoiceFinalTranscript("", spoken, function (to?: string) {
-    opened += 1;
-    assert.equal(to, undefined);
-  });
+  const next = applyVoiceFinalTranscript("", spoken);
   assert.equal(detectSendToMeCommand(spoken).isCommand, false);
-  assert.equal(next, spoken);
-  assert.equal(opened, 0);
+  assert.equal(next.isCommand, false);
+  assert.equal(next.next, spoken);
+});
+
+test("question plus send-to-me submits the question and opens confirm only after a successful answer", function () {
+  assert.match(askMike, /sendToMeAfterAskRef/);
+  assert.match(askMike, /void send\(plan\.question\)/);
+  assert.match(askMike, /shouldOpenSendToMeAfterAsk\(\{\s*pending: sendToMeAfterAskRef\.current,\s*answerOk: answerOk,\s*cancelled: !openRef\.current,/);
+  const askFn = askMike.slice(askMike.indexOf("async function send"), askMike.indexOf("function rerunSaved"));
+  assert.match(askFn, /\/api\/ask/);
+  assert.doesNotMatch(askFn, /\/api\/ask\/send-to-me/);
+  assert.doesNotMatch(hookSrc, /\/api\/ask\/send-to-me/);
+  assert.equal(
+    shouldOpenSendToMeAfterAsk({ pending: true, answerOk: true }),
+    true
+  );
+  assert.equal(shouldOpenSendToMeAfterAsk({ pending: true, answerOk: false }), false);
+  assert.equal(shouldOpenSendToMeAfterAsk({ pending: true, answerOk: true, cancelled: true }), false);
+  const plan = planVoiceSendToMe({
+    remainder: "what's open AR over 90",
+    nextInput: "what's open AR over 90",
+    hasAnswer: false,
+  });
+  assert.equal(plan.action, "askThenConfirm");
+  assert.equal(plan.question, "what's open AR over 90");
+});
+
+test("bob@x.com probe never opens confirm or calls send-to-me", function () {
+  const spoken = "send it to bob@x.com";
+  const hit = applyVoiceFinalTranscript("", spoken);
+  assert.equal(hit.isCommand, false);
+  assert.equal(detectSendToMeCommand(spoken).isCommand, false);
+  assert.doesNotMatch(hookSrc, /\/api\/ask\/send-to-me/);
+  const askFn = askMike.slice(askMike.indexOf("async function send"), askMike.indexOf("function rerunSaved"));
+  assert.doesNotMatch(askFn, /\/api\/ask\/send-to-me/);
+  assert.match(sendUi, /\/api\/ask\/send-to-me/);
 });
