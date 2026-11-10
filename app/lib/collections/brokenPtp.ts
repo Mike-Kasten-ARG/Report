@@ -12,7 +12,12 @@
  *   GET /api/collections/context?customerId=
  *   GET /api/collections/promises?customerId=
  *
- * 404 until #123 lands: count 0 so score uses (1 + 0). Never .length of promises[].
+ * A 200 with `{ customers: [], byCustomerId: {} }` is live zeros (no rows yet).
+ * Both published keys are required (`customers` array AND `byCustomerId` object).
+ * Entries without a parsable numeric brokenPromiseCount stay interim — do not
+ * fail open as live-with-zero. Interim / not-live is a real failure (4xx/5xx,
+ * throw), a missing endpoint (404/501), or a malformed 200.
+ * Never .length of promises[].
  * Do not mount PromiseNotesPanel. Aging homepage and letter PDF stay out.
  */
 
@@ -85,9 +90,21 @@ function countFromSummaryValue(value: unknown): number | null {
   return explicitCount(row);
 }
 
+function isPublishedSummaryEnvelope(wrapped: Record<string, unknown>): boolean {
+  return Array.isArray(wrapped.customers) && asRecord(wrapped.byCustomerId) != null;
+}
+
+function isEmptyPublishedSummary(wrapped: Record<string, unknown>): boolean {
+  if (!isPublishedSummaryEnvelope(wrapped)) return false;
+  const map = asRecord(wrapped.byCustomerId);
+  return Array.isArray(wrapped.customers) && wrapped.customers.length === 0 && !!map && Object.keys(map).length === 0;
+}
+
 /**
  * Parse Coder 5 summary `{ byCustomerId, customers }` (explicit numbers only).
- * Ignores promise row lists. Returns `null` when no count field is present.
+ * Ignores promise row lists. Empty `{ customers: [], byCustomerId: {} }` is a
+ * live zero map. Half-envelopes and entries without a parsable
+ * brokenPromiseCount return `null` (interim).
  */
 export function parseBrokenPtpCountPayload(payload: unknown): Record<string, number> | null {
   const wrapped = asRecord(payload);
@@ -124,7 +141,10 @@ export function parseBrokenPtpCountPayload(payload: unknown): Record<string, num
     found = true;
   }
 
-  return found ? out : null;
+  if (!isPublishedSummaryEnvelope(wrapped)) return null;
+  if (found) return out;
+  if (isEmptyPublishedSummary(wrapped)) return out;
+  return null;
 }
 
 export async function fetchBrokenPtpLookup(

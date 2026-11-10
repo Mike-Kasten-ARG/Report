@@ -32,6 +32,7 @@ import {
   type ArRunLive,
   type ArRunPreview,
 } from "../../lib/mcubedAr/client";
+import { arAutoSendAllowlistLabel } from "../../lib/mcubedAr/emailCopy";
 import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { formatCentsInput, formatCentsUsd, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, GenerateWouldCreate, TemplateCycle, TemplateRow } from "../../lib/mcubedAr/types";
@@ -72,6 +73,7 @@ function formFromTemplate(row: TemplateRow): TemplateForm {
 
 export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow[] }) {
   const [rows, setRows] = useState<TemplateRow[]>([]);
+  const [sendAllowlist, setSendAllowlist] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [errorTitle, setErrorTitle] = useState("");
@@ -88,6 +90,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
   const reload = useCallback(async function () {
     const data = await loadArTemplates();
     setRows(data.rows || []);
+    setSendAllowlist(Array.isArray(data.sendAllowlist) ? data.sendAllowlist : []);
     setError("");
     setErrorTitle("");
   }, []);
@@ -305,7 +308,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
       <section className={arFormShellClass}>
         <h2 className="mb-2 text-sm font-semibold text-m-text">Run due invoices</h2>
         <p className="mb-3 text-sm text-m-text-muted">
-          Preview lists invoices due today without writing anything. Run due invoices creates them and emails allowlisted
+          Preview lists invoices due today without writing anything. Run due invoices creates them and emails approved
           recipients.
         </p>
         {runError ? (
@@ -447,7 +450,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
               setField("autoSend", e.target.checked);
             }}
           />
-          Auto-send (allowlist-gated; only MG to mike@nipseytech.com is approved)
+          {arAutoSendAllowlistLabel(sendAllowlist)}
         </label>
         <button type="submit" className={arBtnPrimaryClass + " mt-4"} disabled={!!pending}>
           {pending === "add" ? "Saving…" : "Add template"}
@@ -666,7 +669,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                   });
                 }}
               />
-              Auto-send
+              {arAutoSendAllowlistLabel(sendAllowlist)}
             </label>
           </div>
         </McubedArFormModal>
