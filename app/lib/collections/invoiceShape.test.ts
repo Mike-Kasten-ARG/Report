@@ -113,7 +113,7 @@ test("parseLetterInvoicesPayload accepts Coder 1 customer→invoices and flat in
         { invoice_num: "100", cust_num: "C2", customer: "Beta", balance: 3, bucket: "0-30" },
       ],
     },
-    "0-30"
+    "1-30"
   );
   assert.equal(flat.customers[0].id, "C2");
   assert.equal(flat.invoiceCount, 1);
@@ -125,7 +125,7 @@ test("fetchLetterCustomers returns Unauthorized without continuing on 401", asyn
     calls.push(String(input));
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
-  const data = await fetchLetterCustomers("0-30", fetcher);
+  const data = await fetchLetterCustomers("1-30", fetcher);
   assert.equal(data.status, 401);
   assert.equal(data.error, "Unauthorized");
   assert.equal(data.customers.length, 0);

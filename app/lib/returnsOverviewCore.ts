@@ -22,27 +22,48 @@ export const RETURNS_CORE_QUERY_CONTRACT = {
   /** First paint scans the KPI / filter window only, not the 24-month chart range. */
   scanKpiWindowOnly: true,
   deferChartsAndCatalogs: true,
+  /** One aggregation pass — do not MATERIALIZE every invoice line for the 3-year book. */
+  noMaterializedLineCte: true,
+  singlePassKpis: true,
 };
 
 function todoNote(_todos) {
   return "";
 }
 
+/** Inclusive header scan for filter KPIs plus YTD/LYTD trend windows. */
+export function returnsOverviewScanWindow(q) {
+  const scanDates = [q.startDate, q.endDate, q.kpiStart, q.kpiEnd, q.prevStart, q.prevEnd].filter(Boolean).sort();
+  return { scanStart: scanDates[0], scanEnd: scanDates[scanDates.length - 1] };
+}
+
 /**
  * First-paint Returns Overview: return $ / lines / qty / GP vs sales for the
  * KPI window only. Drive from date-filtered headers, then nested-loop into lines.
  * Voided invoices (invoice number ending in V) are excluded.
+ *
+ * Single-pass FILTER aggregates — a materialized all-lines CTE plus stacked
+ * kpi/yoy/asof scans times out on the cold 3-year book (issue #525).
  */
 export async function loadReturnsOverviewCore(q) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
   const tenantTags = resolveScopedTenantTags(q);
-  const scanDates = [q.startDate, q.endDate, q.kpiStart, q.kpiEnd, q.prevStart, q.prevEnd].filter(Boolean).sort();
-  const scanStart = scanDates[0];
-  const scanEnd = scanDates[scanDates.length - 1];
+  const scan = returnsOverviewScanWindow(q);
+  const scanStart = scan.scanStart;
+  const scanEnd = scan.scanEnd;
 
   const bundled = await sql`
-    WITH lines AS MATERIALIZED (
+    SELECT
+      COUNT(*) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date))::numeric as return_lines,
+      COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as return_sales,
+      COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as return_gp,
+      COALESCE(SUM(ABS(qty)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as return_qty,
+      COALESCE(SUM(ext) FILTER (WHERE qty > 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as gross_sales,
+      COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0) as current_sales,
+      COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0) as prev_sales,
+      COALESCE(MAX(inv_date) FILTER (WHERE ${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)::text, '') as as_of
+    FROM (
       SELECT
         h.inv_date::date as inv_date,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.SHP"), ',', ''), ' ', ''), '')::numeric, 0) as qty,
@@ -54,7 +75,7 @@ export async function loadReturnsOverviewCore(q) {
         ) as gp
       FROM public.nte_invoice_h h
       INNER JOIN public.nte_invoice_d d
-        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text) AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
+        ON d."INVOICE#" = h.invoice_num AND TRIM(d.tenant_id::text) = TRIM(h.tenant_id::text)
         AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
       WHERE 1=1
@@ -62,6 +83,7 @@ export async function loadReturnsOverviewCore(q) {
         AND h.inv_date IS NOT NULL
         AND h.inv_date::date >= ${scanStart}::date
         AND h.inv_date::date <= ${scanEnd}::date
+        AND UPPER(RIGHT(TRIM(h.invoice_num), 1)) <> 'V'
         AND (${q.salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.salesman}::text, ',')) AS x))
         AND (${q.branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${q.branch})
         AND (${q.productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${q.productLine}::text, ',')) AS x))
@@ -72,63 +94,21 @@ export async function loadReturnsOverviewCore(q) {
           OR LOWER(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) = LOWER(${q.customer})
         )
         AND (${q.product}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')) = LOWER(${q.product}))
-    )
-    SELECT kind, label, n, sales, gp, qty, extra
-    FROM (
-      SELECT
-        'kpi'::text as kind,
-        'all'::text as label,
-        COUNT(*) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date))::numeric as n,
-        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as sales,
-        COALESCE(SUM(ABS(gp)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as gp,
-        COALESCE(SUM(ABS(qty)) FILTER (WHERE qty < 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as qty,
-        COALESCE(SUM(ext) FILTER (WHERE qty > 0 AND (${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date)), 0) as extra
-      FROM lines
-      UNION ALL
-      SELECT 'yoy',
-        'all',
-        0::numeric,
-        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.kpiStart}::date AND ${q.kpiEnd}::date), 0),
-        0::numeric,
-        0::numeric,
-        COALESCE(SUM(ABS(ext)) FILTER (WHERE qty < 0 AND inv_date BETWEEN ${q.prevStart}::date AND ${q.prevEnd}::date), 0)
-      FROM lines
-      UNION ALL
-      SELECT
-        'asof',
-        COALESCE(MAX(inv_date)::text, ''),
-        0::numeric, 0::numeric, 0::numeric, 0::numeric, 0::numeric
-      FROM lines
-      WHERE ${q.startDate}::date IS NULL OR inv_date BETWEEN ${q.startDate}::date AND ${q.endDate}::date
-    ) x
+    ) lines
   `;
 
-  const windowRows = [];
-  const yoyRows = [];
-  const asOfRows = [];
-  for (let i = 0; i < bundled.length; i++) {
-    const row = bundled[i];
-    const kind = String(row.kind || "");
-    if (kind === "kpi") {
-      windowRows.push({
-        return_lines: row.n,
-        return_sales: row.sales,
-        return_gp: row.gp,
-        return_qty: row.qty,
-        gross_sales: row.extra,
-      });
-    } else if (kind === "yoy") {
-      yoyRows.push({ current_sales: row.sales, prev_sales: row.extra });
-    } else if (kind === "asof") {
-      asOfRows.push({ as_of: row.label });
-    }
-  }
-
-  const kpis = kpisFromSqlRow(windowRows[0] || {});
+  const row = bundled[0] || {};
+  const kpis = kpisFromSqlRow({
+    return_lines: row.return_lines,
+    return_sales: row.return_sales,
+    return_gp: row.return_gp,
+    return_qty: row.return_qty,
+    gross_sales: row.gross_sales,
+  });
   const returnSales = kpis.returnSales;
   const grossSales = kpis.grossSales;
-  const yoy = trendLabel(num(yoyRows[0]?.current_sales), num(yoyRows[0]?.prev_sales), q.vsLabel);
-  const asOf = isoDay(asOfRows[0]?.as_of) || q.kpiEnd;
+  const yoy = trendLabel(num(row.current_sales), num(row.prev_sales), q.vsLabel);
+  const asOf = isoDay(row.as_of) || q.kpiEnd;
 
   return presentReturnsOverviewForSession({
     partial: "core",
