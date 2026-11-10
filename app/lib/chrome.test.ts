@@ -109,7 +109,7 @@ test("nav chrome uses theme text, not hard-coded text-white", function () {
   }
 });
 
-test("sidebar product mark is Light-visible via --m-text and unchanged in Dark", function () {
+test("sidebar product mark is Light-visible as black (brightness(0)) and unchanged in Dark", function () {
   const css = readFileSync(join(root, "app/globals.css"), "utf8");
   const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
   const home = readFileSync(join(root, "app/components/HomeLaunchpad.tsx"), "utf8");
