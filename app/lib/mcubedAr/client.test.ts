@@ -4,10 +4,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  AR_RESEND_CONFIRM_ERROR,
   arErrorMessage,
   arInvoicePdfUrl,
+  canSendArInvoice,
   catchArError,
   formatArHttpError,
+  isArResendConfirmError,
   McubedArApiError,
   previewArRun,
   runArDueInvoices,
@@ -68,18 +71,22 @@ test("send / pdf / run paths match PR B (#396) cookie-gated routes", async funct
   assert.equal(arRunPath(), "/api/admin/ar/run");
   assert.equal(arRunPath(true), "/api/admin/ar/run?dryRun=1");
 
-  const calls: { url: string; method: string }[] = [];
+  const calls: { url: string; method: string; body: string | null }[] = [];
   const orig = globalThis.fetch;
   globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
-    calls.push({ url: String(input), method: String((init && init.method) || "GET") });
+    calls.push({
+      url: String(input),
+      method: String((init && init.method) || "GET"),
+      body: init && typeof init.body === "string" ? init.body : null,
+    });
     const held = {
       email: { status: "held", deliveryStatus: null, resendId: null, toEmail: "mike@nipseytech.com", sentAt: null },
     };
     const preview = { today: "2026-11-10", wouldCreate: [], wouldSend: [], held: [] };
     const live = { today: "2026-11-10", created: 0, sent: 0, held: 0, deliveryRefreshed: 0 };
     const url = String(input);
-    const body = url.indexOf("/send") >= 0 ? held : url.indexOf("dryRun") >= 0 ? preview : live;
-    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    const payload = url.indexOf("/send") >= 0 ? held : url.indexOf("dryRun") >= 0 ? preview : live;
+    return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
   } as typeof fetch;
   try {
     const sent = await sendArInvoice(id);
@@ -91,22 +98,99 @@ test("send / pdf / run paths match PR B (#396) cookie-gated routes", async funct
   } finally {
     globalThis.fetch = orig;
   }
-  assert.deepEqual(calls, [
-    { url: "/api/admin/ar/invoices/" + id + "/send", method: "POST" },
-    { url: "/api/admin/ar/run?dryRun=1", method: "POST" },
-    { url: "/api/admin/ar/run", method: "POST" },
-  ]);
+  assert.equal(calls[0].url, "/api/admin/ar/invoices/" + id + "/send");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].body, JSON.stringify({ confirm: true }));
+  assert.equal(calls[1].url, "/api/admin/ar/run?dryRun=1");
+  assert.equal(calls[2].url, "/api/admin/ar/run");
+});
+
+test("sendArInvoice posts {confirm:true} so a failed invoice row can resend", async function () {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const calls: { body: string | null; status: number }[] = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    const raw = init && typeof init.body === "string" ? init.body : null;
+    const parsed = raw ? (JSON.parse(raw) as { confirm?: unknown }) : {};
+    const confirm = parsed.confirm === true;
+    calls.push({ body: raw, status: confirm ? 200 : 409 });
+    if (!confirm) {
+      return new Response(JSON.stringify({ error: AR_RESEND_CONFIRM_ERROR, email: { status: "failed" } }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        email: { status: "sent", deliveryStatus: null, resendId: "re_1", toEmail: "mike@nipseytech.com", sentAt: "2026-11-10T16:00:00.000Z" },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  } as typeof fetch;
+  try {
+    await assert.rejects(
+      function () {
+        return sendArInvoice(id, { confirm: false });
+      },
+      function (err: unknown) {
+        assert.equal(isArResendConfirmError(err), true);
+        assert.equal(catchArError(err, "Could not send email"), AR_RESEND_CONFIRM_ERROR);
+        return true;
+      }
+    );
+    const resent = await sendArInvoice(id, { confirm: true });
+    assert.equal(resent.email.status, "sent");
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].body, JSON.stringify({ confirm: false }));
+  assert.equal(calls[0].status, 409);
+  assert.equal(calls[1].body, JSON.stringify({ confirm: true }));
+  assert.equal(calls[1].status, 200);
 });
 
 test("Invoices tab offers Send only for open invoices and Templates tab calls /run", function () {
   const invoices = readFileSync(join(root, "app/components/admin/McubedArInvoicesTab.tsx"), "utf8");
   const templates = readFileSync(join(root, "app/components/admin/McubedArTemplatesTab.tsx"), "utf8");
-  assert.match(invoices, /row\.status === "open"/);
+  assert.match(invoices, /canSendArInvoice\(row\)/);
   assert.match(invoices, /Send email/);
   assert.doesNotMatch(invoices, /row\.status !== "void"/);
-  assert.match(invoices, /sendTarget && sendTarget\.status === "open"/);
+  assert.match(invoices, /sendTarget && canSendArInvoice\(sendTarget\)/);
   assert.match(invoices, /arInvoicePdfUrl/);
+  assert.match(invoices, /confirm:\s*true/);
+  assert.match(invoices, /isArResendConfirmError/);
+  assert.match(invoices, /Manual invoices never email/);
   assert.match(templates, /previewArRun/);
   assert.match(templates, /runArDueInvoices/);
   assert.match(templates, /run\?dryRun=1|Preview run/);
+});
+
+test("manual invoices and rows with no recipient never show Send", function () {
+  const openManual = { status: "open", source: "manual", email: null };
+  const openManualEmptyEmail = { status: "open", source: "manual", email: { toEmail: "mike@nipseytech.com" } };
+  const openTemplateNoTo = { status: "open", source: "template", email: { toEmail: "" } };
+  const openTemplateNullEmail = { status: "open", source: "template", email: null };
+  const openTemplate = {
+    status: "open",
+    source: "template",
+    email: { toEmail: "mike@nipseytech.com" },
+  };
+  const paidTemplate = {
+    status: "paid",
+    source: "template",
+    email: { toEmail: "mike@nipseytech.com" },
+  };
+  const voidTemplate = {
+    status: "void",
+    source: "template",
+    email: { toEmail: "mike@nipseytech.com" },
+  };
+  assert.equal(canSendArInvoice(openManual), false);
+  assert.equal(canSendArInvoice(openManualEmptyEmail), false);
+  assert.equal(canSendArInvoice(openTemplateNoTo), false);
+  assert.equal(canSendArInvoice(openTemplateNullEmail), false);
+  assert.equal(canSendArInvoice(openTemplate), true);
+  assert.equal(canSendArInvoice(paidTemplate), false);
+  assert.equal(canSendArInvoice(voidTemplate), false);
 });

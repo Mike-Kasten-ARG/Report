@@ -24,6 +24,8 @@ import {
   formatArHttpError,
   loadArInvoices,
   markArInvoicePaid,
+  canSendArInvoice,
+  isArResendConfirmError,
   sendArInvoice,
   undoArInvoicePaid,
   voidArInvoice,
@@ -208,11 +210,17 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
     setPending("send");
     setFormError("");
     try {
-      await sendArInvoice(sendId);
+      await sendArInvoice(sendId, { confirm: true });
       setSendId("");
       await reload();
     } catch (err) {
-      setFormError(catchArError(err, "Could not send email"));
+      if (isArResendConfirmError(err)) {
+        setFormError(
+          "This invoice failed to send before. Confirm resend — Resend idempotency keys expire after 24 hours."
+        );
+      } else {
+        setFormError(catchArError(err, "Could not send email"));
+      }
     }
     setPending("");
   }
@@ -228,8 +236,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
       <form onSubmit={onAdd} className={arFormShellClass}>
         <h2 className="mb-2 text-sm font-semibold text-m-text">Record a manual invoice</h2>
         <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-m-text">
-          This records the invoice only. It does not send an email. Use <span className="font-semibold">Send email</span>{" "}
-          on a row when you are ready (allowlist-gated).
+          This records the invoice only. Manual invoices never email. Use{" "}
+          <span className="font-semibold">Send email</span> on a template invoice when a recipient is on file
+          (allowlist-gated).
         </div>
         {formError && !paidId && !voidId && !sendId ? (
           <div className="mb-3">
@@ -446,7 +455,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       >
                         Void
                       </button>
-                      {row.status === "open" ? (
+                      {canSendArInvoice(row) ? (
                         <button
                           type="button"
                           className="ui-btn px-3 text-xs"
@@ -543,7 +552,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         </McubedArFormModal>
       ) : null}
 
-      {sendTarget && sendTarget.status === "open" ? (
+      {sendTarget && canSendArInvoice(sendTarget) ? (
         <McubedArModal
           title={"Send email · " + sendTarget.displayNumber}
           onClose={function () {
@@ -577,11 +586,16 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             </div>
           ) : null}
           <p className="text-sm text-m-text-muted">
-            This calls POST /api/admin/ar/invoices/{sendTarget.id}/send. Recipients off the send allowlist stay{" "}
-            <span className="text-forecast">Held: needs CPO approval</span> — the invoice is already recorded. Paid and
-            void invoices cannot be emailed from this screen.
+            This calls POST /api/admin/ar/invoices/{sendTarget.id}/send with {"{ confirm: true }"}. Recipients off the send
+            allowlist stay <span className="text-forecast">Held: needs CPO approval</span> — the invoice is already
+            recorded. Paid and void invoices cannot be emailed from this screen.
           </p>
-          {sendTarget.email && sendTarget.email.toEmail ? (
+          {sendTarget.email && sendTarget.email.status === "failed" ? (
+            <p className="mt-3 text-sm text-m-text">
+              Previous send failed{sendTarget.email.toEmail ? " to " + sendTarget.email.toEmail : ""}. Confirming resends
+              it (Resend idempotency keys expire after 24 hours).
+            </p>
+          ) : sendTarget.email && sendTarget.email.toEmail ? (
             <p className="mt-3 text-sm text-m-text">Recipient: {sendTarget.email.toEmail}</p>
           ) : (
             <p className="mt-3 text-sm text-m-text">No stored recipient on this invoice. The API will apply the send gate.</p>

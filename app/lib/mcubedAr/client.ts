@@ -191,9 +191,42 @@ export async function voidArInvoice(id: string, reason: string): Promise<{ invoi
   return liveJson<{ invoice: InvoiceRow }>("POST", "invoices/" + encodeURIComponent(id) + "/void", { reason: reason });
 }
 
-/** POST /api/admin/ar/invoices/:id/send — #396, requireMcubedArAdmin, `{ email }`. */
-export async function sendArInvoice(id: string): Promise<{ email: InvoiceEmail }> {
-  return liveJson<{ email: InvoiceEmail }>("POST", "invoices/" + encodeURIComponent(id) + "/send");
+/**
+ * Manual invoices never write an email_log (#395). Template invoices always
+ * get a recipient on the joined email row. Send only when open, not manual,
+ * and a recipient is on file — otherwise #396 returns 400 "Recipient email is required".
+ */
+export function canSendArInvoice(row: {
+  status?: string | null;
+  source?: string | null;
+  email?: { toEmail?: string | null } | null;
+}): boolean {
+  if (String(row.status || "") !== "open") return false;
+  if (String(row.source || "") === "manual") return false;
+  const to = row.email && String(row.email.toEmail || "").trim();
+  return !!to;
+}
+
+/** #396 409 when a failed email_log is resent without confirm. */
+export const AR_RESEND_CONFIRM_ERROR =
+  "Confirm resend; Resend idempotency keys expire after 24 hours";
+
+export function isArResendConfirmError(err: unknown): boolean {
+  const api = asError(err, AR_RESEND_CONFIRM_ERROR);
+  return api.status === 409 && api.message === AR_RESEND_CONFIRM_ERROR;
+}
+
+/**
+ * POST /api/admin/ar/invoices/:id/send — #396, requireMcubedArAdmin, `{ email }`.
+ * Body `{ confirm: true }` is required to resend a previously failed row.
+ */
+export async function sendArInvoice(
+  id: string,
+  opts?: { confirm?: boolean }
+): Promise<{ email: InvoiceEmail }> {
+  return liveJson<{ email: InvoiceEmail }>("POST", "invoices/" + encodeURIComponent(id) + "/send", {
+    confirm: opts && opts.confirm === false ? false : true,
+  });
 }
 
 export function arInvoicePdfUrl(id: string): string {
