@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { buildCollectionLetterPdf, letterPdfFilename, letterSenderName } from "./letterPdf";
 import { printPackTemplate, resolveLetterType, seedLetterMasters } from "./letterTypes";
+import { COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL } from "./loadEligibleInvoices";
 import type { LetterInvoice } from "./loadLetterInvoices";
 import type { LetterPdfLogo } from "./pdfImage";
 
@@ -328,4 +331,34 @@ test("final notice PDF still prints when the AR row is missing", function () {
   assert.equal(text.indexOf("MISSING") >= 0, true);
   assert.equal(text.indexOf("Letter Type Master") >= 0, true);
   assert.equal(text.indexOf("PLEASE REMIT") >= 0, true);
+});
+
+test("letter PDF recipient name uses customerName from the shared h.cust_nm path, not shipto", function () {
+  const type = resolveLetterType("past-due")!;
+  const master = seedLetterMasters().filter(function (row) {
+    return row.key === "past-due";
+  })[0];
+  const pdf = buildCollectionLetterPdf({
+    type: type,
+    template: printPackTemplate(type, master),
+    invoices: [
+      invoice({
+        invoiceId: "INV-189",
+        customerId: "0000189",
+        customerName: "M.R. ELECTRIC",
+        shipto: "00000190",
+      }),
+    ],
+    asOf: "2026-11-10",
+  });
+  const text = pdf.toString("latin1");
+  assert.equal(text.indexOf("M.R. ELECTRIC") >= 0, true);
+  assert.equal(text.indexOf("for M.R. ELECTRIC") >= 0, true);
+  assert.equal(text.indexOf("Customer # 0000189") >= 0, true);
+
+  const pdfSrc = readFileSync(join(process.cwd(), "app/lib/collections/letterPdf.ts"), "utf8");
+  const letterLoad = readFileSync(join(process.cwd(), "app/lib/collections/loadLetterInvoices.ts"), "utf8");
+  assert.equal(letterLoad.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(pdfSrc.indexOf("customerName: first.customerName || first.customerId || \"Customer\"") >= 0, true);
+  assert.equal(pdfSrc.indexOf("const left = [values.customerName]") >= 0, true);
 });
