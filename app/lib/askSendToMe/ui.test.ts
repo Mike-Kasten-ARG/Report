@@ -30,6 +30,14 @@ test("no-tenant Master confirm dialog warns before a partial send with the real 
   assert.match(dialog, /ask-mike-send-to-me-error/);
 });
 
+test("no-tenant Master confirm Send is disabled when every turn would be dropped", function () {
+  assert.match(sendUi, /const allDropped = !!preview\.allDroppedHint/);
+  assert.match(sendUi, /if \(!ready \|\| sending \|\| allDropped\) return/);
+  const dialog = sendUi.slice(sendUi.indexOf("ask-mike-send-to-me-confirm"), sendUi.indexOf("{sending ? \"Sending"));
+  assert.match(dialog, /disabled=\{sending \|\| allDropped\}/);
+  assert.match(dialog, /error \|\| preview\.allDroppedHint/);
+});
+
 test("Send to me stays disabled until there is an answer and hasEmail", function () {
   assert.match(sendUi, /conversationHasAnswer\(hasAnswer\) && hasEmail/);
   assert.match(sendUi, /disabled=\{!ready \|\| sending\}/);

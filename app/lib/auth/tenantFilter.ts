@@ -163,6 +163,11 @@ export function uniqueTenantsById<T extends { id: string }>(tenants: T[]): T[] {
   return out;
 }
 
+/** True only when the switcher has no tenant id and is not combined "all". */
+export function tenantSwitcherSelectPromptVisible(selected: unknown): boolean {
+  return !str(selected);
+}
+
 export function tenantListHasId(tenants: FilterTenant[], token: string): boolean {
   const wanted = str(token).toLowerCase();
   if (!wanted) return false;

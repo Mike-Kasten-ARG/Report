@@ -10,7 +10,15 @@ export function UiLoading({ label = "Loading" }: { label?: string }) {
   );
 }
 
-export function UiError({ title, error }: { title?: string; error: string }) {
+export function UiError({
+  title,
+  error,
+  onRetry,
+}: {
+  title?: string;
+  error: string;
+  onRetry?: () => void;
+}) {
   return (
     <PickOneOrFallback
       error={error}
@@ -21,6 +29,11 @@ export function UiError({ title, error }: { title?: string; error: string }) {
           <div className="ui-error" role="alert">
             <p className="font-medium text-alert-critical">API Error</p>
             <p className="mt-1 text-sm text-commentary">{error}</p>
+            {onRetry ? (
+              <button type="button" className="ui-btn mt-3 text-sm" onClick={onRetry}>
+                Retry
+              </button>
+            ) : null}
           </div>
         </div>
       }

@@ -84,6 +84,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
   const results = await sql.transaction([
     sql`SET LOCAL statement_timeout = '55s'`,
     sql`
+    -- SP-KEEP-TO-MATCH-HEADER
     WITH headers AS (
       SELECT
         h.inv_date::date as inv_date,
@@ -163,6 +164,7 @@ export async function loadCustomerVariance(opts: LoadCustomerVarianceOpts): Prom
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
     `,
     sql`
+      -- SP-KEEP-TO-MATCH-HEADER
       WITH headers AS (
         SELECT
           h.inv_date::date as inv_date,

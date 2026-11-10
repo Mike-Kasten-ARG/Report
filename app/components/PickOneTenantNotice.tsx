@@ -4,10 +4,14 @@ import { isPickOneTenantError, PICK_ONE_TENANT } from "../lib/tenantScopeConstan
 export default function PickOneTenantNotice({
   title,
   heading,
+  hint,
+  children,
   testId = "pick-one-tenant",
 }: {
   title?: string;
   heading?: string;
+  hint?: string;
+  children?: ReactNode;
   testId?: string;
 }) {
   return (
@@ -16,8 +20,9 @@ export default function PickOneTenantNotice({
       <div className="rounded-lg border border-m-border bg-m-card p-4" data-testid={testId}>
         <p className="text-sm font-medium text-white">{heading || PICK_ONE_TENANT}</p>
         <p className="mt-1 text-sm text-m-text-muted">
-          Choose one company in the sidebar tenant picker. Combined view is not available here.
+          {hint || "Choose one company in the sidebar tenant picker. Combined view is not available here."}
         </p>
+        {children}
       </div>
     </div>
   );

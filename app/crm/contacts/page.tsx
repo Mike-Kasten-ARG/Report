@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied } from "../../lib/crm/accountsAuth";
 import CrmContactsClient from "./CrmContactsClient";
 
 export const dynamic = "force-dynamic";
@@ -34,8 +34,8 @@ export default async function CrmContactsPage({
   const nteCustomerId =
     firstParam(searchParams.nteCustomerId) || firstParam(searchParams.nte_customer_id);
   const contactId = firstParam(searchParams.id);
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Contacts" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Contacts" />;
   }
 
   return (
