@@ -47,6 +47,7 @@ check("audit update", /REPORT_UPDATE/.test(actions) && /report\.update/.test(act
 check("audit export", /EXPORT_REPORT_PDF/.test(actions) && /report\.export/.test(actions));
 check("template executive", /id: "executive-one-pager"/.test(templates));
 check("one-pager compact letter layout", /isExecutiveOnePager/.test(layoutSrc) && /compact: isExecutiveOnePager\(doc\)/.test(layoutSrc));
+check("one-pager table body 8pt and paginates", /const bodySize = 8/.test(layoutSrc) && !/bodySize = cur\.compact \? 7/.test(layoutSrc) && !/paintedRows\.length = keep/.test(layoutSrc));
 check("export page count before pdf", /report-export-page-count/.test(studioUi) && /exportPageCountLabel/.test(studioUi) && studioUi.indexOf("report-export-page-count") < studioUi.indexOf("Export PDF"));
 check("preview page count", /report-preview-page-count/.test(canvasUi) && /exportPageCountLabel/.test(canvasUi));
 check("template sales", /id: "sales-flash"/.test(templates));

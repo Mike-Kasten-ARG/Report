@@ -477,7 +477,7 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     return;
   }
   const widths = columnWidths(cols, cur.width);
-  const bodySize = cur.compact ? 7 : 8;
+  const bodySize = 8;
   const rowLine = cur.compact ? 10 : 11;
   const headerLines: string[][] = [];
   let headerH = cur.compact ? 14 : 16;
@@ -509,36 +509,16 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     }
     paintedRows.push({ lines: cellLines, height: rowH });
   }
-  if (cur.compact) {
-    const rowsThatFit = function () {
-      const room = cur.bottom - cur.y;
-      let used = headerH;
-      let keep = 0;
-      for (; keep < paintedRows.length; keep++) {
-        if (used + paintedRows[keep].height > room) break;
-        used += paintedRows[keep].height;
-      }
-      return keep;
-    };
-    let keep = rowsThatFit();
-    if (keep === 0 && paintedRows.length) {
-      ensureRoom(cur, headerH + paintedRows[0].height);
-      keep = rowsThatFit();
-    }
-    if (keep > 0 && keep < paintedRows.length) paintedRows.length = keep;
-  }
   ensureRoom(cur, headerH + 16);
   drawHeader(cur.y);
   cur.y += headerH;
   for (let r = 0; r < paintedRows.length; r++) {
     const cellLines = paintedRows[r].lines;
     const rowH = paintedRows[r].height;
-    if (!cur.compact) {
-      ensureRoom(cur, rowH);
-      if (cur.y === cur.margins.top + cur.headerH + 8 && r > 0) {
-        drawHeader(cur.y);
-        cur.y += headerH;
-      }
+    ensureRoom(cur, rowH);
+    if (cur.y === cur.margins.top + cur.headerH + 8 && r > 0) {
+      drawHeader(cur.y);
+      cur.y += headerH;
     }
     if (r % 2 === 1) {
       cur.items.push({ kind: "rect", x: cur.x, y: cur.y, w: cur.width, h: rowH, fill: "#fbf6ec" });

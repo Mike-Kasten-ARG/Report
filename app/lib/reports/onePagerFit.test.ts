@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { formatValue } from "./format";
-import { exportPageCountLabel, layoutReport } from "./layout";
+import { exportPageCountLabel, layoutReport, PAPER_THEME } from "./layout";
 import { buildTemplateDoc } from "./templates";
 import type { ReportDoc, ReportFilters, ResolvedMap } from "./types";
 
@@ -72,7 +72,42 @@ const LIVE_MIKE_SAYS = [
   "3) Open Operations fill & rates.",
 ].join("\n");
 
-function liveResolved(doc: ReportDoc): ResolvedMap {
+const LONG_NAME =
+  "Piedmont Electrical & Lighting Supply of North Charleston / customer 44821-A";
+const LONG_DETAIL =
+  "Open quote 44821-A for 14-day follow-up on the North Charleston counter book — mix, not a single invoice, is the issue, and the warehouse still owes A-item coverage before Friday’s truck.";
+
+function longNamedExceptions() {
+  return LIVE_EXCEPTIONS.map(function (row) {
+    return {
+      title: row.title + " — " + LONG_NAME,
+      detail: row.detail + " " + LONG_DETAIL,
+    };
+  });
+}
+
+function extraExceptions() {
+  return [
+    { title: "Extra row 9", detail: "Ninth exception — " + LONG_DETAIL },
+    { title: "Extra row 10", detail: "Tenth exception — " + LONG_DETAIL },
+    { title: "Extra row 11", detail: "Eleventh exception — " + LONG_DETAIL },
+    { title: "Extra row 12", detail: "Twelfth exception — " + LONG_DETAIL },
+  ];
+}
+
+function withTableLimit(doc: ReportDoc, limit: number): ReportDoc {
+  const copy = JSON.parse(JSON.stringify(doc)) as ReportDoc;
+  for (let p = 0; p < copy.pages.length; p++) {
+    const blocks = copy.pages[p].blocks;
+    for (let i = 0; i < blocks.length; i++) {
+      const table = blocks[i].bind && blocks[i].bind.table;
+      if (table) table.limit = limit;
+    }
+  }
+  return copy;
+}
+
+function liveResolved(doc: ReportDoc, exceptions?: { title: string; detail: string }[]): ResolvedMap {
   const resolved: ResolvedMap = {};
   const overview = {
     ytd: CPG_YTD,
@@ -84,7 +119,7 @@ function liveResolved(doc: ReportDoc): ResolvedMap {
     fillRate: 0.842,
     shortValue: 180000,
     financialsIncomplete: false,
-    exceptions: LIVE_EXCEPTIONS,
+    exceptions: exceptions || LIVE_EXCEPTIONS,
     mikeSays: LIVE_MIKE_SAYS,
   };
   const scorecard = {
@@ -179,4 +214,75 @@ test("the same live-sized starter overflows Letter portrait without the one-page
   });
   assert.equal(headingPage, 0);
   assert.ok(latePage >= 1, "Needs Attention rows split after the heading on the uncompacted starter");
+});
+
+function allTexts(pages: ReturnType<typeof layoutReport>) {
+  const out: string[] = [];
+  const per = pageTexts(pages);
+  for (let p = 0; p < per.length; p++) {
+    for (let i = 0; i < per[p].length; i++) out.push(per[p][i]);
+  }
+  return out;
+}
+
+function assertTitlesKept(pages: ReturnType<typeof layoutReport>, titles: string[]) {
+  const texts = allTexts(pages);
+  for (let i = 0; i < titles.length; i++) {
+    const title = titles[i];
+    assert.equal(
+      texts.some(function (text) {
+        return text.indexOf(title) >= 0;
+      }),
+      true,
+      "silently dropped " + title + " while label is " + exportPageCountLabel(pages[0] && pages[0].pageCount, "letter", "portrait")
+    );
+  }
+}
+
+test("long exception names still appear; overflow paginates instead of clipping", function () {
+  const doc = buildTemplateDoc("executive-one-pager");
+  assert.ok(doc);
+  const rows = longNamedExceptions();
+  const pages = layoutReport(doc as ReportDoc, liveResolved(doc as ReportDoc, rows), FILTERS);
+  const label = exportPageCountLabel(pages[0].pageCount || pages.length, "letter", "portrait");
+  assertTitlesKept(pages, ["Quotes expiring", "Late inbound POs", "Sales grade C"]);
+  assert.ok(pages.length >= 2, "long names must paginate instead of clipping while still saying 1 page");
+  assert.equal(label, pages.length + " pages · Letter portrait");
+  assert.equal(pages[0].pageCount, pages.length);
+});
+
+test("more than 8 Needs Attention rows are not silently dropped", function () {
+  const base = buildTemplateDoc("executive-one-pager");
+  assert.ok(base);
+  const doc = withTableLimit(base as ReportDoc, 12);
+  const rows = LIVE_EXCEPTIONS.concat(extraExceptions());
+  const pages = layoutReport(doc, liveResolved(doc, rows), FILTERS);
+  const titles = rows.map(function (row) {
+    return row.title;
+  });
+  assertTitlesKept(pages, titles);
+  const label = exportPageCountLabel(pages[0].pageCount || pages.length, "letter", "portrait");
+  assert.ok(pages.length >= 2, "12 rows must paginate rather than drop extras on a fake 1 page");
+  assert.equal(label, pages.length + " pages · Letter portrait");
+  assert.equal(pages[0].pageCount, pages.length);
+});
+
+test("executive one-pager table body stays at least 8pt", function () {
+  const doc = buildTemplateDoc("executive-one-pager");
+  assert.ok(doc);
+  const pages = layoutReport(doc as ReportDoc, liveResolved(doc as ReportDoc, longNamedExceptions()), FILTERS);
+  const tooSmall: number[] = [];
+  for (let p = 0; p < pages.length; p++) {
+    const items = pages[p].items;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind !== "text") continue;
+      if (item.color !== PAPER_THEME.ink) continue;
+      if (item.size < 8) tooSmall.push(item.size);
+    }
+  }
+  assert.equal(tooSmall.length, 0, "ink body below 8pt: " + tooSmall.slice(0, 8).join(","));
+  const layout = readFileSync("app/lib/reports/layout.ts", "utf8");
+  assert.doesNotMatch(layout, /bodySize = cur\.compact \? 7/);
+  assert.match(layout, /const bodySize = 8/);
 });
