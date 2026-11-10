@@ -41,7 +41,14 @@ import { getCrmOpportunity, listCrmOpportunityStages, listCrmOpportunityTodayLab
 import { parseOpportunityStage } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
-import { applyTodaySalespersonLabels, humanContactName, humanCrmLabel, humanCustomerName, humanPhoneLabel } from "./todayPresentation";
+import {
+  applyTodaySalespersonLabels,
+  humanContactName,
+  humanCrmLabel,
+  humanCustomerName,
+  humanPhoneLabel,
+  stampTodayAccountCustNum,
+} from "./todayPresentation";
 
 export {
   CRM_ACTIVITIES_TABLE,
@@ -787,14 +794,19 @@ async function stampTodaySalespersonLabels(opts: {
     }
   }
 
-  const accounts: Record<string, { name: string; phone: string }> = {};
+  const accounts: Record<string, { name: string; phone: string; informCustomerId: string; accountNumber: string }> = {};
   const accountJobs = accountIds.slice(0, 24).map(function (accountId) {
     return getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountId, scope: opts.scope })
       .then(function (account) {
         if (!account) return;
         const name = humanCustomerName(account.name);
         const phone = humanPhoneLabel(account.phone);
-        const packed = { name: name, phone: phone };
+        const packed = {
+          name: name,
+          phone: phone,
+          informCustomerId: account.informCustomerId || "",
+          accountNumber: account.accountNumber || "",
+        };
         accounts[account.nteCustomerId] = packed;
         accounts[account.nteCustomerId.toLowerCase()] = packed;
         if (account.informCustomerId) {
@@ -902,7 +914,13 @@ async function stampTodaySalespersonLabels(opts: {
     out.push({
       ...row,
       ...stamped,
-      accountCustNum: row.accountCustNum || accountId,
+      accountCustNum: stampTodayAccountCustNum({
+        informCustomerId: account && account.informCustomerId,
+        accountNumber: account && account.accountNumber,
+        accountCustNum: row.accountCustNum,
+        accountId: accountId,
+        nteCustomerId: row.nteCustomerId,
+      }),
       contactId: contactId || row.contactId,
       contact_id: contactId || row.contact_id,
     });

@@ -9,6 +9,8 @@ import {
   applyTodaySalespersonLabels,
   formatTodayDueLabel,
   isCrmInternalId,
+  stampTodayAccountCustNum,
+  todayCardSecondaryId,
   todaySalespersonLabels,
 } from "./todayPresentation";
 
@@ -93,6 +95,99 @@ test("Today parser prefers book names and keeps IDs off the title", function () 
   assert.equal(stamped.phone, "(404) 555-0100");
 });
 
+test("Today card # is the warehouse account number, never a UUID or opp- id", function () {
+  const uuid = "15f130a1-65a2-45c3-8368-7c6f2acca868";
+  assert.equal(todayCardSecondaryId({ accountCustNum: "0000238" }), "0000238");
+  assert.equal(todayCardSecondaryId({ accountCustNum: "1001" }), "1001");
+  assert.equal(todayCardSecondaryId({ accountCustNum: "A-1001" }), "A-1001");
+  assert.equal(todayCardSecondaryId({ accountId: uuid }), "");
+  assert.equal(todayCardSecondaryId({ nteCustomerId: uuid }), "");
+  assert.equal(todayCardSecondaryId({ accountCustNum: "opp-9" }), "");
+  assert.equal(todayCardSecondaryId({ accountCustNum: "opp-next:9" }), "");
+  assert.equal(todayCardSecondaryId({ accountCustNum: uuid, accountId: uuid }), "");
+  assert.equal(
+    todayCardSecondaryId({
+      accountCustNum: uuid,
+      accountId: uuid,
+      nteCustomerId: "0000238",
+    }),
+    "0000238"
+  );
+  assert.equal(
+    todayCardSecondaryId({
+      accountCustNum: "0000238",
+      accountId: uuid,
+    }),
+    "0000238"
+  );
+  assert.equal(todayCardSecondaryId({ accountCustNum: "undefined", accountId: uuid }), "");
+
+  const parsed = parseCrmFieldFollowUp({
+    id: "act-1",
+    kind: "call",
+    accountId: uuid,
+    accountCustNum: "0000238",
+    follow_up_at: "2026-09-18",
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.accountId, uuid);
+  assert.equal(parsed.accountCustNum, "0000238");
+  assert.equal(todayCardSecondaryId(parsed), "0000238");
+  assert.doesNotMatch(todayCardSecondaryId(parsed), /15f130a1|opp-/i);
+});
+
+test("stampTodayAccountCustNum uses warehouse number, not a UUID accountId fallback", function () {
+  const uuid = "15f130a1-65a2-45c3-8368-7c6f2acca868";
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountCustNum: uuid,
+      accountId: uuid,
+      nteCustomerId: uuid,
+      informCustomerId: "0000238",
+      accountNumber: "0000238",
+    }),
+    "0000238"
+  );
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountCustNum: "",
+      accountId: uuid,
+      nteCustomerId: uuid,
+    }),
+    ""
+  );
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountCustNum: "opp-9",
+      accountId: uuid,
+    }),
+    ""
+  );
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountCustNum: "1001",
+      accountId: uuid,
+    }),
+    "1001"
+  );
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountId: uuid,
+      accountNumber: "A-1001",
+    }),
+    "A-1001"
+  );
+  assert.equal(
+    stampTodayAccountCustNum({
+      accountCustNum: uuid,
+      accountId: uuid,
+      informCustomerId: "",
+      accountNumber: "",
+    }),
+    ""
+  );
+});
+
 test("Due labels keep date-only stamps off a fake clock", function () {
   assert.equal(formatTodayDueLabel("2026-09-18", new Date("2026-09-18T16:00:00.000Z")), "Today");
   assert.match(formatTodayDueLabel("2026-09-17", new Date("2026-09-18T16:00:00.000Z")), /Sep 17/);
@@ -118,6 +213,7 @@ test("Today UI cards show salesperson fields and one-tap actions", function () {
   assert.match(card, /CrmVisitOutcomeSlot/);
   assert.match(card, /data-account-id/);
   assert.match(card, /data-opportunity-id/);
+  assert.match(card, /todayCardSecondaryId/);
   assert.doesNotMatch(card, /todayItemTitle/);
   assert.doesNotMatch(card, /Hermes/i);
   assert.match(actions, /Call/);
@@ -133,11 +229,17 @@ test("Today UI cards show salesperson fields and one-tap actions", function () {
 
   assert.match(field, /CrmTodaySalespersonCard/);
   assert.match(desk, /CrmTodaySalespersonCard/);
+  assert.match(desk, /accountId: row\.accountId/);
+  assert.doesNotMatch(desk, /accountId: row\.accountCustNum \|\| row\.accountId/);
   assert.match(api, /accountName: labels\.customer/);
   assert.match(api, /contactName: labels\.contact/);
+  assert.match(api, /accountId: row\.accountId/);
+  assert.doesNotMatch(api, /accountId: row\.accountCustNum/);
   assert.match(mvp, /stampTodaySalespersonLabels/);
+  assert.match(mvp, /stampTodayAccountCustNum/);
   assert.match(mvp, /listCrmOpportunityTodayLabels/);
   assert.match(mvp, /loadCrmContacts/);
+  assert.doesNotMatch(mvp, /accountCustNum: row\.accountCustNum \|\| accountId/);
   assert.doesNotMatch(mvp, /ALTER TABLE/);
   assert.doesNotMatch(mvp, /Hermes/i);
 });
