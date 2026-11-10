@@ -4,8 +4,10 @@ import { getSql } from "../db";
 import type { MemoryArStore } from "../mcubedAr/testHarness";
 import {
   HELD_CPO_LABEL,
+  INVOICE_NOT_OPEN_EMAIL,
   MAX_SEND_ATTEMPTS,
-  emailIdempotencyKey,
+  STUCK_SEND_ERROR,
+  dbEmailIdempotencyKey,
   isoStamp,
   isTerminalDelivery,
   type ArEmailLog,
@@ -28,10 +30,28 @@ export type ArStore = {
   claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]): Promise<ArEmailLog | null>;
   markEmailSent(input: { id: string; resendId: string; sentAt?: string | null; error?: string | null }): Promise<ArEmailLog>;
   saveEmailLog(row: ArEmailLog): Promise<ArEmailLog>;
+  holdEmailLog(id: string, error?: string | null): Promise<ArEmailLog | null>;
+  cancelEmailsForClosedInvoices(): Promise<ArEmailLog[]>;
+  releaseStuckSending(): Promise<ArEmailLog[]>;
   listSendableEmails(): Promise<ArEmailLog[]>;
   listDeliveryRefreshBatch(limit: number): Promise<ArEmailLog[]>;
   writeCount(): number;
 };
+
+const EMAIL_LOG_COLUMNS =
+  "id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at";
+
+function emailLogSelect(alias?: string) {
+  const prefix = alias ? alias + "." : "";
+  const cols = EMAIL_LOG_COLUMNS.split(", ");
+  const out: string[] = [];
+  for (let i = 0; i < cols.length; i++) out.push(prefix + cols[i]);
+  return out.join(", ");
+}
+
+const FORWARD_STATUSES = "('pending', 'failed', 'sending')";
+const UPSERT_GUARD =
+  "public.mcubed_ar_email_log.resend_id IS NULL AND public.mcubed_ar_email_log.status NOT IN ('sent', 'sending')";
 
 function text(value: unknown) {
   return String(value == null ? "" : value).trim();
@@ -54,7 +74,15 @@ function mapEmail(row: Record<string, unknown>): ArEmailLog {
 }
 
 function keepAcceptedSend(row: ArEmailLog, existing?: ArEmailLog | null): ArEmailLog {
+  const currentSent = existing && (existing.status === "sent" || text(existing.resend_id));
   const resend = text(row.resend_id) || (existing ? text(existing.resend_id) : "");
+  if (currentSent && !resend) {
+    return {
+      ...existing!,
+      sent_at: isoStamp(existing!.sent_at),
+      delivery_checked_at: isoStamp(existing!.delivery_checked_at),
+    };
+  }
   if (!resend) return { ...row, sent_at: isoStamp(row.sent_at), delivery_checked_at: isoStamp(row.delivery_checked_at) };
   return {
     ...row,
@@ -63,6 +91,12 @@ function keepAcceptedSend(row: ArEmailLog, existing?: ArEmailLog | null): ArEmai
     sent_at: isoStamp(row.sent_at) || (existing ? existing.sent_at : null),
     delivery_checked_at: isoStamp(row.delivery_checked_at),
   };
+}
+
+function emailStatusLocked(row: { status?: unknown; resend_id?: unknown }) {
+  if (text(row.resend_id)) return true;
+  const status = text(row.status);
+  return status === "sent" || status === "sending";
 }
 
 function neonRows(result: unknown): Record<string, unknown>[] {
@@ -100,13 +134,18 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       return getInvoice(id);
     },
     async insertEmailLog(input) {
-      const existing = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [
-        input.invoice_id,
-      ]);
+      const existing = await sqlQuery(
+        sql,
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        [input.invoice_id]
+      );
       if (existing[0]) {
+        const current = mapEmail(existing[0]);
+        if (emailStatusLocked(current)) return current;
         const rows = await sqlQuery(
           sql,
-          "UPDATE mcubed_ar_email_log SET to_email = $2, status = $3, error = $4 WHERE invoice_id = $1 RETURNING *",
+          "UPDATE public.mcubed_ar_email_log SET to_email = $2, status = $3, error = $4 WHERE invoice_id = $1 AND resend_id IS NULL AND status NOT IN ('sent', 'sending') RETURNING " +
+            EMAIL_LOG_COLUMNS,
           [input.invoice_id, input.to_email, input.status, input.error || null]
         );
         writes += 1;
@@ -115,27 +154,43 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const id = randomUUID();
       const rows = await sqlQuery(
         sql,
-        "INSERT INTO mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) ON CONFLICT (invoice_id) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error RETURNING *",
-        [id, input.invoice_id, input.to_email, emailIdempotencyKey(input.invoice_id), input.status, input.error || null]
+        "INSERT INTO public.mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) ON CONFLICT (invoice_id) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error WHERE " +
+          UPSERT_GUARD +
+          " RETURNING " +
+          EMAIL_LOG_COLUMNS,
+        [id, input.invoice_id, input.to_email, dbEmailIdempotencyKey(input.invoice_id), input.status, input.error || null]
       );
       writes += 1;
-      return mapEmail(rows[0]);
+      if (rows[0]) return mapEmail(rows[0]);
+      const after = await sqlQuery(
+        sql,
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        [input.invoice_id]
+      );
+      return mapEmail(after[0] || { id: id, invoice_id: input.invoice_id, to_email: input.to_email, status: input.status });
     },
     async findEmailByInvoice(invoiceId: string) {
-      const rows = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1", [invoiceId]);
+      const rows = await sqlQuery(
+        sql,
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        [invoiceId]
+      );
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async findEmailById(id: string) {
-      const rows = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE id = $1", [id]);
+      const rows = await sqlQuery(sql, "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1", [
+        id,
+      ]);
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async claimEmailLog(id: string, fromStatuses?: ArEmailStatus[]) {
       const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       const rows = await sqlQuery(
         sql,
-        "UPDATE mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
+        "UPDATE public.mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1 WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
           MAX_SEND_ATTEMPTS +
-          " RETURNING *",
+          " RETURNING " +
+          EMAIL_LOG_COLUMNS,
         [id, allowed]
       );
       if (!rows[0]) return null;
@@ -146,7 +201,8 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const sentAt = isoStamp(input.sentAt) || new Date().toISOString();
       const rows = await sqlQuery(
         sql,
-        "UPDATE mcubed_ar_email_log SET status = 'sent', resend_id = $2, sent_at = $3::timestamptz, error = $4 WHERE id = $1 RETURNING *",
+        "UPDATE public.mcubed_ar_email_log SET status = 'sent', resend_id = $2, sent_at = $3::timestamptz, error = $4 WHERE id = $1 AND (resend_id IS NULL OR resend_id = $2) RETURNING " +
+          EMAIL_LOG_COLUMNS,
         [input.id, input.resendId, sentAt, input.error || null]
       );
       writes += 1;
@@ -166,11 +222,17 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       };
     },
     async saveEmailLog(row: ArEmailLog) {
-      const current = await sqlQuery(sql, "SELECT * FROM mcubed_ar_email_log WHERE id = $1", [row.id]);
-      const next = keepAcceptedSend(row, current[0] ? mapEmail(current[0]) : null);
+      const current = await sqlQuery(
+        sql,
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+        [row.id]
+      );
+      const existing = current[0] ? mapEmail(current[0]) : null;
+      const next = keepAcceptedSend(row, existing);
       const rows = await sqlQuery(
         sql,
-        "UPDATE mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 RETURNING *",
+        "UPDATE public.mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 AND status <> 'sent' AND (resend_id IS NULL OR $3 IS NOT NULL) RETURNING " +
+          EMAIL_LOG_COLUMNS,
         [
           next.id,
           next.status,
@@ -183,21 +245,70 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
         ]
       );
       writes += 1;
-      return rows[0] ? mapEmail(rows[0]) : keepAcceptedSend(next);
+      if (rows[0]) return mapEmail(rows[0]);
+      return existing ? keepAcceptedSend(next, existing) : keepAcceptedSend(next);
+    },
+    async holdEmailLog(id: string, error?: string | null) {
+      const rows = await sqlQuery(
+        sql,
+        "UPDATE public.mcubed_ar_email_log SET status = 'held', error = $2 WHERE id = $1 AND status <> 'sent' AND resend_id IS NULL RETURNING " +
+          EMAIL_LOG_COLUMNS,
+        [id, error || HELD_CPO_LABEL]
+      );
+      if (!rows[0]) {
+        const current = await sqlQuery(
+          sql,
+          "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+          [id]
+        );
+        return current[0] ? mapEmail(current[0]) : null;
+      }
+      writes += 1;
+      return mapEmail(rows[0]);
+    },
+    async cancelEmailsForClosedInvoices() {
+      const rows = await sqlQuery(
+        sql,
+        "UPDATE public.mcubed_ar_email_log e SET status = 'held', error = $1 FROM public.mcubed_ar_invoices i WHERE e.invoice_id = i.id AND i.status <> 'open' AND e.status IN " +
+          FORWARD_STATUSES +
+          " AND e.resend_id IS NULL RETURNING " +
+          emailLogSelect("e"),
+        [INVOICE_NOT_OPEN_EMAIL]
+      );
+      writes += rows.length;
+      return rows.map(mapEmail);
+    },
+    async releaseStuckSending() {
+      const rows = await sqlQuery(
+        sql,
+        "UPDATE public.mcubed_ar_email_log SET status = CASE WHEN attempts >= " +
+          MAX_SEND_ATTEMPTS +
+          " THEN 'failed' ELSE 'pending' END, error = CASE WHEN attempts >= " +
+          MAX_SEND_ATTEMPTS +
+          " THEN $1 ELSE error END WHERE status = 'sending' AND resend_id IS NULL RETURNING " +
+          EMAIL_LOG_COLUMNS,
+        [STUCK_SEND_ERROR]
+      );
+      writes += rows.length;
+      return rows.map(mapEmail);
     },
     async listSendableEmails() {
       const rows = await sqlQuery(
         sql,
-        "SELECT * FROM mcubed_ar_email_log WHERE status IN ('pending', 'failed') AND resend_id IS NULL AND attempts < " +
+        "SELECT " +
+          emailLogSelect("e") +
+          " FROM public.mcubed_ar_email_log e INNER JOIN public.mcubed_ar_invoices i ON i.id = e.invoice_id AND i.status = 'open' WHERE e.status IN ('pending', 'failed') AND e.resend_id IS NULL AND e.attempts < " +
           MAX_SEND_ATTEMPTS +
-          " ORDER BY id"
+          " ORDER BY e.id"
       );
       return rows.map(mapEmail);
     },
     async listDeliveryRefreshBatch(limit: number) {
       const rows = await sqlQuery(
         sql,
-        "SELECT * FROM mcubed_ar_email_log WHERE resend_id IS NOT NULL AND (delivery_status IS NULL OR delivery_status NOT IN ('delivered', 'bounced', 'failed', 'complained')) ORDER BY delivery_checked_at NULLS FIRST, id LIMIT $1",
+        "SELECT " +
+          EMAIL_LOG_COLUMNS +
+          " FROM public.mcubed_ar_email_log WHERE resend_id IS NOT NULL AND (delivery_status IS NULL OR delivery_status NOT IN ('delivered', 'bounced', 'failed', 'complained')) ORDER BY delivery_checked_at NULLS FIRST, id LIMIT $1",
         [limit]
       );
       return rows.map(mapEmail);
@@ -216,6 +327,13 @@ function memoryInvoice(row: Record<string, unknown>): InvoiceRow {
   return mapInvoice(row);
 }
 
+function memoryInvoiceStatus(memory: MemoryArStore, invoiceId: string) {
+  for (let i = 0; i < memory.invoices.length; i++) {
+    if (String(memory.invoices[i].id) === invoiceId) return text(memory.invoices[i].status) || "open";
+  }
+  return "";
+}
+
 export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: MemoryArStore } {
   let writes = 0;
   const store: ArStore & { memory: MemoryArStore } = {
@@ -232,6 +350,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
     async insertEmailLog(input) {
       for (let i = 0; i < memory.emailLog.length; i++) {
         if (String(memory.emailLog[i].invoice_id) !== input.invoice_id) continue;
+        if (emailStatusLocked(memory.emailLog[i])) return mapEmail(memory.emailLog[i]);
         memory.emailLog[i].to_email = input.to_email;
         memory.emailLog[i].status = input.status;
         memory.emailLog[i].error = input.error || (input.status === "held" ? HELD_CPO_LABEL : null);
@@ -242,7 +361,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
         id: randomUUID(),
         invoice_id: input.invoice_id,
         to_email: input.to_email,
-        idempotency_key: emailIdempotencyKey(input.invoice_id),
+        idempotency_key: dbEmailIdempotencyKey(input.invoice_id),
         status: input.status,
         resend_id: null,
         error: input.error || (input.status === "held" ? HELD_CPO_LABEL : null),
@@ -312,7 +431,11 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
     async saveEmailLog(row: ArEmailLog) {
       for (let i = 0; i < memory.emailLog.length; i++) {
         if (String(memory.emailLog[i].id) !== row.id) continue;
-        const next = keepAcceptedSend(row, mapEmail(memory.emailLog[i]));
+        const existing = mapEmail(memory.emailLog[i]);
+        if (existing.status === "sent" && row.status !== "sent") {
+          return existing;
+        }
+        const next = keepAcceptedSend(row, existing);
         memory.emailLog[i] = {
           ...memory.emailLog[i],
           status: next.status,
@@ -332,12 +455,62 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       writes += 1;
       return cloneEmail(keepAcceptedSend(next));
     },
+    async holdEmailLog(id: string, error?: string | null) {
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        if (String(memory.emailLog[i].id) !== id) continue;
+        if (text(memory.emailLog[i].status) === "sent" || text(memory.emailLog[i].resend_id)) {
+          return mapEmail(memory.emailLog[i]);
+        }
+        memory.emailLog[i].status = "held";
+        memory.emailLog[i].error = error || HELD_CPO_LABEL;
+        writes += 1;
+        return mapEmail(memory.emailLog[i]);
+      }
+      return null;
+    },
+    async cancelEmailsForClosedInvoices() {
+      const out: ArEmailLog[] = [];
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        const row = memory.emailLog[i];
+        const status = text(row.status);
+        if (status !== "pending" && status !== "failed" && status !== "sending") continue;
+        if (text(row.resend_id)) continue;
+        const invoiceStatus = memoryInvoiceStatus(memory, text(row.invoice_id));
+        if (!invoiceStatus || invoiceStatus === "open") continue;
+        row.status = "held";
+        row.error = INVOICE_NOT_OPEN_EMAIL;
+        writes += 1;
+        out.push(mapEmail(row));
+      }
+      return out;
+    },
+    async releaseStuckSending() {
+      const out: ArEmailLog[] = [];
+      for (let i = 0; i < memory.emailLog.length; i++) {
+        const row = memory.emailLog[i];
+        if (text(row.status) !== "sending") continue;
+        if (text(row.resend_id)) continue;
+        const attempts = Number(row.attempts) || 0;
+        if (attempts >= MAX_SEND_ATTEMPTS) {
+          row.status = "failed";
+          row.error = STUCK_SEND_ERROR;
+        } else {
+          row.status = "pending";
+        }
+        writes += 1;
+        out.push(mapEmail(row));
+      }
+      return out;
+    },
     async listSendableEmails() {
       const out: ArEmailLog[] = [];
       for (let i = 0; i < memory.emailLog.length; i++) {
         const row = memory.emailLog[i];
         const status = text(row.status);
-        if ((status === "pending" || status === "failed") && canClaimEmail(row)) out.push(mapEmail(row));
+        if (status !== "pending" && status !== "failed") continue;
+        if (!canClaimEmail(row)) continue;
+        if (memoryInvoiceStatus(memory, text(row.invoice_id)) !== "open") continue;
+        out.push(mapEmail(row));
       }
       return out;
     },

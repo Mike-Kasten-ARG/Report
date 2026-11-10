@@ -20,9 +20,9 @@ async function handle(request: Request) {
       held: result.heldEmails.length,
       deliveryRefreshed: result.deliveryRefreshed,
     });
-  } catch (e: unknown) {
-    const message = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Cron AR failed";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+  } catch (err) {
+    console.error("[mcubed-ar-cron]", err);
+    return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
   }
 }
 

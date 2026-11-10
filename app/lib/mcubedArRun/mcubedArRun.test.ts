@@ -23,16 +23,19 @@ import {
 } from "./document";
 import { cronAuthorized } from "./cronAuth";
 import { autosendEnabled, evaluateSendGates } from "./gates";
-import { dryRunPayload, runMcubedAr } from "./run";
+import { dryRunPayload, runMcubedAr, sendPendingArEmails } from "./run";
 import { captureDeliveryStatus, refreshDeliveryStatuses } from "./delivery";
 import { sendInvoiceExplicit } from "./send";
 import { createHarnessStore, createPostgresStore, type ArStore } from "./store";
 import {
   HELD_CPO_LABEL,
+  INVOICE_NOT_OPEN_EMAIL,
   MAX_SEND_ATTEMPTS,
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
   MCUBED_AR_TERMS,
+  RESEND_CONFIRM_ERROR,
+  dbEmailIdempotencyKey,
   isoStamp,
   serializeArEmail,
 } from "./types";
@@ -474,6 +477,10 @@ test("PDF and HTML render required invoice fields", function () {
   assert.ok(html.indexOf("$2,400.00") >= 0);
   assert.equal(invoiceEmailSubject(invoice), "Invoice MCBI-000001 from M Cubed Business Insights");
   assert.equal(formatArAmountCents(240000), "$2,400.00");
+  assert.equal(formatArAmountCents(199), "$1.99");
+  assert.equal(formatArAmountCents(-4010), "-$40.10");
+  const docSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/document.ts"), "utf8");
+  assert.doesNotMatch(docSrc, /cents\s*\/\s*100/);
 });
 
 test("send response email shape uses InvoiceEmail camelCase", async function () {
@@ -734,7 +741,7 @@ test("createPostgresStore uses neon function form with no .query", async functio
     id: "e1",
     invoice_id: "inv-1",
     to_email: TEST_TO,
-    idempotency_key: "mcubed-ar-inv-1",
+    idempotency_key: "inv-1",
     status: "pending",
     resend_id: null,
     error: null,
@@ -747,6 +754,19 @@ test("createPostgresStore uses neon function form with no .query", async functio
   async function sql(text: string, params?: unknown[]) {
     assert.equal(typeof (sql as { query?: unknown }).query, "undefined");
     calls.push({ text: text, params: params || [] });
+    if (text.indexOf("INSERT INTO") >= 0 && text.indexOf("mcubed_ar_email_log") >= 0) {
+      return [
+        {
+          ...row,
+          idempotency_key: params && params[3],
+          to_email: params && params[2],
+          status: params && params[4],
+        },
+      ];
+    }
+    if (text.indexOf("WHERE invoice_id = $1 LIMIT 1") >= 0) {
+      return [];
+    }
     if (text.indexOf("status = 'sending'") >= 0) {
       return [{ ...row, status: "sending", attempts: 1, sent_at: sentAt, delivery_checked_at: checkedAt, created_at: createdAt }];
     }
@@ -783,6 +803,19 @@ test("createPostgresStore uses neon function form with no .query", async functio
   assert.equal(write.params[5], "2026-10-18T16:00:00.000Z");
   assert.equal(write.params[7], "2026-10-18T16:05:00.000Z");
   assert.doesNotMatch(String(write.params[5] || ""), /GMT/i);
+  const inserted = await store.insertEmailLog({
+    invoice_id: "inv-1",
+    to_email: TEST_TO,
+    status: "pending",
+  });
+  assert.equal(inserted.idempotency_key, "inv-1");
+  const upsert = calls.filter(function (row) {
+    return row.text.indexOf("ON CONFLICT (invoice_id)") >= 0;
+  })[0];
+  assert.ok(upsert);
+  assert.match(upsert.text, /public\.mcubed_ar_email_log/);
+  assert.match(upsert.text, /status NOT IN \('sent', 'sending'\)/);
+  assert.equal(upsert.params[3], "inv-1");
 });
 
 test("send uses the constant From and does not require RESEND_FROM", async function () {
@@ -930,6 +963,15 @@ function wrapStore(base: ArStore, overrides: Partial<ArStore>): ArStore {
     saveEmailLog: function (row) {
       return base.saveEmailLog(row);
     },
+    holdEmailLog: function (id, error) {
+      return base.holdEmailLog(id, error);
+    },
+    cancelEmailsForClosedInvoices: function () {
+      return base.cancelEmailsForClosedInvoices();
+    },
+    releaseStuckSending: function () {
+      return base.releaseStuckSending();
+    },
     listSendableEmails: function () {
       return base.listSendableEmails();
     },
@@ -1040,6 +1082,202 @@ test("delivery poll errors are caught and do not clear resend_id", async functio
   assert.equal(latest && latest.resend_id, "re_poll");
 });
 
+async function pendingOpenInvoice(memory: MemoryArStore) {
+  await seedMg(memory);
+  const store = createHarnessStore(memory);
+  const created = await runMcubedAr({
+    now: oct18Et(),
+    store: store,
+    env: sendEnv({ MCUBED_AR_AUTOSEND: "" }),
+    fetchImpl: mockFetch().impl,
+  });
+  const email = await store.findEmailByInvoice(created.created[0].id);
+  assert.ok(email);
+  await store.saveEmailLog({ ...email!, status: "pending", error: null, attempts: 0, resend_id: null });
+  return { store: store, invoiceId: created.created[0].id };
+}
+
+test("B1: cron does not send a voided invoice and holds the pending email_log", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  memory.invoices[0].status = "void";
+  const fetchMock = mockFetch();
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.sent.length, 0);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(email && email.status, "held");
+  assert.equal(email && email.error, INVOICE_NOT_OPEN_EMAIL);
+  assert.equal(
+    fetchMock.calls.filter(function (row) {
+      return row.method === "POST";
+    }).length,
+    0
+  );
+});
+
+test("B1: explicit send of a paid invoice is 409 and holds the email_log", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  memory.invoices[0].status = "paid";
+  const fetchMock = mockFetch();
+  const result = await sendInvoiceExplicit({
+    invoiceId: seeded.invoiceId,
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.status, 409);
+    assert.equal(result.error, INVOICE_NOT_OPEN_EMAIL);
+  }
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(email && email.status, "held");
+  assert.equal(email && email.error, INVOICE_NOT_OPEN_EMAIL);
+  assert.equal(fetchMock.calls.length, 0);
+});
+
+test("B5: saveEmailLog and holdEmailLog cannot move a sent row backwards", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const existing = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  await seeded.store.markEmailSent({ id: existing!.id, resendId: "re_keep", sentAt: "2026-10-18T16:00:00.000Z" });
+  const saved = await seeded.store.saveEmailLog({
+    ...existing!,
+    status: "pending",
+    resend_id: null,
+    error: null,
+  });
+  assert.equal(saved.status, "sent");
+  assert.equal(saved.resend_id, "re_keep");
+  const held = await seeded.store.holdEmailLog(existing!.id, HELD_CPO_LABEL);
+  assert.equal(held && held.status, "sent");
+  assert.equal(held && held.resend_id, "re_keep");
+});
+
+test("B3: insertEmailLog does not move a sent row back to pending or held", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const existing = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.ok(existing);
+  await seeded.store.markEmailSent({ id: existing!.id, resendId: "re_keep", sentAt: "2026-10-18T16:00:00.000Z" });
+  const raced = await seeded.store.insertEmailLog({
+    invoice_id: seeded.invoiceId,
+    to_email: TEST_TO,
+    status: "pending",
+    error: null,
+  });
+  assert.equal(raced.status, "sent");
+  assert.equal(raced.resend_id, "re_keep");
+  const held = await seeded.store.insertEmailLog({
+    invoice_id: seeded.invoiceId,
+    to_email: TEST_TO,
+    status: "held",
+    error: HELD_CPO_LABEL,
+  });
+  assert.equal(held.status, "sent");
+  assert.equal(held.resend_id, "re_keep");
+  assert.equal(memory.emailLog.length, 1);
+});
+
+test("B4: DB idempotency_key is the invoice id; Resend header stays prefixed", async function () {
+  assert.equal(dbEmailIdempotencyKey("inv-uuid"), "inv-uuid");
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(email && email.idempotency_key, seeded.invoiceId);
+  const fetchMock = mockFetch();
+  const sent = await sendInvoiceExplicit({
+    invoiceId: seeded.invoiceId,
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(sent.ok, true);
+  assert.equal(fetchMock.calls[0].headers["idempotency-key"], "mcubed-ar-" + seeded.invoiceId);
+});
+
+test("B6: stuck sending rows are released; missing invoice after claim is not left sending", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  const claimed = await seeded.store.claimEmailLog(email!.id);
+  assert.equal(claimed && claimed.status, "sending");
+  const released = await seeded.store.releaseStuckSending();
+  assert.equal(released.length, 1);
+  assert.equal(released[0].status, "pending");
+  const missing = wrapStore(seeded.store, {
+    findInvoice: async function () {
+      return null;
+    },
+  });
+  const pendingAgain = await missing.findEmailByInvoice(seeded.invoiceId);
+  await missing.saveEmailLog({ ...pendingAgain!, status: "pending", attempts: 0, resend_id: null, error: null });
+  await sendPendingArEmails({
+    store: missing,
+    env: sendEnv(),
+    fetchImpl: mockFetch().impl,
+  });
+  const after = await missing.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(after && after.status, "failed");
+  assert.equal(after && after.error, "Invoice not found");
+});
+
+test("B7: cron does not send a pending email after the template is paused", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  memory.templates[0].active = false;
+  const fetchMock = mockFetch();
+  const result = await runMcubedAr({
+    now: oct18Et(),
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+  });
+  assert.equal(result.sent.length, 0);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.equal(email && email.status, "held");
+  assert.equal(
+    fetchMock.calls.filter(function (row) {
+      return row.method === "POST";
+    }).length,
+    0
+  );
+});
+
+test("B8: manual resend of a failed row requires confirm and uses a new Resend key", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  await seeded.store.saveEmailLog({ ...email!, status: "failed", error: "boom", attempts: 1, resend_id: null });
+  const denied = await sendInvoiceExplicit({
+    invoiceId: seeded.invoiceId,
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: mockFetch().impl,
+  });
+  assert.equal(denied.ok, false);
+  if (!denied.ok) {
+    assert.equal(denied.status, 409);
+    assert.equal(denied.error, RESEND_CONFIRM_ERROR);
+  }
+  const fetchMock = mockFetch();
+  const confirmed = await sendInvoiceExplicit({
+    invoiceId: seeded.invoiceId,
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: fetchMock.impl,
+    confirmResend: true,
+  });
+  assert.equal(confirmed.ok, true);
+  assert.equal(fetchMock.calls[0].headers["idempotency-key"], "mcubed-ar-" + seeded.invoiceId + "-r2");
+});
+
 test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", function () {
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/prA.ts")), false);
   assert.equal(existsSync(join(ROOT, "app/lib/mcubedArRun/requireMcubedArAdmin.ts")), false);
@@ -1067,6 +1305,11 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.doesNotMatch(storeSrc, /sql\.query/);
   assert.match(storeSrc, /resend_id IS NULL AND attempts </);
   assert.match(storeSrc, /isoStamp\(/);
+  assert.match(storeSrc, /public\.mcubed_ar_email_log/);
+  assert.match(storeSrc, /dbEmailIdempotencyKey/);
+  assert.match(storeSrc, /status NOT IN \('sent', 'sending'\)/);
+  assert.match(storeSrc, /cancelEmailsForClosedInvoices/);
+  assert.match(storeSrc, /releaseStuckSending/);
   const deliverySrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/delivery.ts"), "utf8");
   assert.match(deliverySrc, /return await opts\.store\.saveEmailLog/);
   const sendSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/send.ts"), "utf8");
@@ -1078,6 +1321,11 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(runRoute, /requireMcubedArAdmin/);
   assert.match(sendRoute, /requireMcubedArAdmin/);
   assert.match(pdfRoute, /requireMcubedArAdmin/);
+  assert.match(runRoute, /arErrorResponse/);
+  assert.match(sendRoute, /arErrorResponse/);
+  assert.match(pdfRoute, /arErrorResponse/);
+  assert.match(sendRoute, /idFromParams/);
+  assert.match(pdfRoute, /idFromParams/);
   assert.match(runRoute, /from \"\.\.\/\.\.\/\.\.\/\.\.\/lib\/mcubedAr\"/);
   assert.match(pdfRoute, /getInvoice/);
 

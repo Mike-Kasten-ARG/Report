@@ -5,7 +5,7 @@ import {
   invoiceEmailSubject,
   invoicePdfFilename,
 } from "./document";
-import { MCUBED_AR_FROM, MCUBED_AR_REPLY_TO, emailIdempotencyKey, type InvoiceDoc } from "./types";
+import { MCUBED_AR_FROM, MCUBED_AR_REPLY_TO, resendIdempotencyKey, type InvoiceDoc } from "./types";
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -25,6 +25,7 @@ export async function sendInvoiceEmail(opts: {
   env?: NodeJS.Dict<string>;
   fetchImpl?: FetchLike;
   pdf?: Buffer;
+  idempotencyKey?: string;
 }) {
   const env = opts.env || process.env;
   const key = (env.RESEND_API_KEY || "").trim();
@@ -38,7 +39,7 @@ export async function sendInvoiceEmail(opts: {
     headers: {
       Authorization: "Bearer " + key,
       "Content-Type": "application/json",
-      "Idempotency-Key": emailIdempotencyKey(opts.invoice.id),
+      "Idempotency-Key": opts.idempotencyKey || resendIdempotencyKey(opts.invoice.id),
     },
     body: JSON.stringify({
       from: MCUBED_AR_FROM,

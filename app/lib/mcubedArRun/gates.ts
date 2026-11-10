@@ -21,8 +21,13 @@ export function recipientOnAllowlist(email: string, env: GateEnv = process.env) 
   return sendGateForEmail(email, env) === "allowed";
 }
 
+function templateIsActive(template?: { active?: boolean } | null) {
+  if (!template) return false;
+  return template.active !== false;
+}
+
 function templateAutoSend(template?: { auto_send?: boolean; autoSend?: boolean } | null) {
-  if (!template) return true;
+  if (!template) return false;
   if (template.autoSend === false || template.auto_send === false) return false;
   return !!(template.autoSend || template.auto_send);
 }
@@ -33,7 +38,13 @@ function templateAutoSend(template?: { auto_send?: boolean; autoSend?: boolean }
  */
 export function evaluateSendGates(opts: {
   env?: GateEnv;
-  template?: { auto_send?: boolean; autoSend?: boolean; recipient_email?: string; recipientEmail?: string } | null;
+  template?: {
+    auto_send?: boolean;
+    autoSend?: boolean;
+    active?: boolean;
+    recipient_email?: string;
+    recipientEmail?: string;
+  } | null;
   invoice?: { source?: string } | null;
   recipientEmail: string;
   explicit?: boolean;
@@ -55,7 +66,7 @@ export function evaluateSendGates(opts: {
   if (!autosendEnabled(env)) {
     return { send: false, held: true, reason: HELD_CPO_LABEL };
   }
-  if (opts.template && !templateAutoSend(opts.template)) {
+  if (!opts.template || !templateIsActive(opts.template) || !templateAutoSend(opts.template)) {
     return { send: false, held: true, reason: HELD_CPO_LABEL };
   }
   return { send: true, held: false, reason: null };

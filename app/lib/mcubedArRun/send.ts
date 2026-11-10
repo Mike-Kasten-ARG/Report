@@ -3,7 +3,14 @@ import { captureDeliveryStatus } from "./delivery";
 import { buildInvoicePdf } from "./document";
 import { resendConfigured, sendInvoiceEmail, type FetchLike } from "./mail";
 import type { ArStore } from "./store";
-import { HELD_CPO_LABEL, serializeArEmail, type ArEmailLog } from "./types";
+import {
+  HELD_CPO_LABEL,
+  INVOICE_NOT_OPEN_EMAIL,
+  RESEND_CONFIRM_ERROR,
+  resendIdempotencyKey,
+  serializeArEmail,
+  type ArEmailLog,
+} from "./types";
 import type { GateEnv } from "./gates";
 
 export type SendResult =
@@ -46,6 +53,7 @@ export async function sendClaimedEmail(opts: {
   env?: GateEnv;
   fetchImpl?: FetchLike;
   now?: Date;
+  idempotencyKey?: string;
 }) {
   const env = opts.env || process.env;
   let acceptedId: string | null = null;
@@ -61,6 +69,7 @@ export async function sendClaimedEmail(opts: {
       env: env,
       fetchImpl: opts.fetchImpl,
       pdf: pdf,
+      idempotencyKey: opts.idempotencyKey || resendIdempotencyKey(opts.invoice.id),
     });
     acceptedId = (sent.resendId || "").trim() || null;
     if (!acceptedId) throw new Error("Resend did not return an id");
@@ -114,11 +123,17 @@ export async function sendInvoiceExplicit(opts: {
   env?: GateEnv;
   fetchImpl?: FetchLike;
   now?: Date;
+  confirmResend?: boolean;
 }): Promise<SendResult> {
   const invoiceId = String(opts.invoiceId || "").trim();
   if (!invoiceId) return { ok: false, status: 400, error: "Invoice id is required" };
   const invoice = await opts.store.findInvoice(invoiceId);
   if (!invoice) return { ok: false, status: 404, error: "Invoice not found" };
+  if (invoice.status !== "open") {
+    const existing = await opts.store.findEmailByInvoice(invoice.id);
+    const held = existing ? await opts.store.holdEmailLog(existing.id, INVOICE_NOT_OPEN_EMAIL) : existing;
+    return { ok: false, status: 409, error: INVOICE_NOT_OPEN_EMAIL, email: held || existing || undefined };
+  }
   const template = invoice.templateId ? await opts.store.findTemplate(invoice.templateId) : null;
   let email = await opts.store.findEmailByInvoice(invoice.id);
   const toEmail = (email && email.to_email) || (template && template.recipientEmail) || "";
@@ -137,13 +152,17 @@ export async function sendInvoiceExplicit(opts: {
       error: gate.send ? null : HELD_CPO_LABEL,
     });
   } else if (!gate.send && email.status !== "sent" && email.status !== "sending") {
-    email = await opts.store.saveEmailLog({ ...email, status: "held", error: HELD_CPO_LABEL });
+    const held = await opts.store.holdEmailLog(email.id, HELD_CPO_LABEL);
+    if (held) email = held;
   }
   if (!gate.send) {
     return { ok: true, email: email };
   }
   if (email.status === "sent") {
     return { ok: false, status: 409, error: "Invoice already sent", email: email };
+  }
+  if (email.status === "failed" && (Number(email.attempts) || 0) > 0 && !opts.confirmResend) {
+    return { ok: false, status: 409, error: RESEND_CONFIRM_ERROR, email: email };
   }
   const claimed = await opts.store.claimEmailLog(email.id, ["pending", "failed", "held"]);
   if (!claimed) {
@@ -157,6 +176,7 @@ export async function sendInvoiceExplicit(opts: {
     env: opts.env,
     fetchImpl: opts.fetchImpl,
     now: opts.now,
+    idempotencyKey: resendIdempotencyKey(invoice.id, claimed.attempts),
   });
   if (result.email.resend_id || result.email.status === "sent") {
     return { ok: true, email: result.email };

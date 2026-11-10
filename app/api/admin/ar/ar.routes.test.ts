@@ -6,7 +6,7 @@ import {
   setMcubedArAuthForTests,
   setMcubedArDemoCookieForTests,
 } from "../../../lib/mcubedAr/guard";
-import { setMcubedArSqlForTests } from "../../../lib/mcubedAr/sql";
+import { setMcubedArSqlForTests, type ArSql } from "../../../lib/mcubedAr/sql";
 import { createMemoryArSql, createMemoryArStore } from "../../../lib/mcubedAr/testHarness";
 
 type SessionUser = {
@@ -131,6 +131,63 @@ test("tenant admin, salesman, Demo user, and Master+demo-mode get 403; Master ge
 
   const posted = await postBalance();
   assert.equal(posted.status, 200);
+});
+
+function explodingSql(): ArSql {
+  const fn = async function () {
+    throw new Error("secret db boom");
+  };
+  return Object.assign(fn, {
+    transaction: async function () {
+      throw new Error("secret db boom");
+    },
+  }) as unknown as ArSql;
+}
+
+test("B2: send, pdf, and run use generic 500; malformed id is 404", async function () {
+  authAs(MASTER, "0");
+  const send = await import("./invoices/[id]/send/route");
+  const pdf = await import("./invoices/[id]/pdf/route");
+  const run = await import("./run/route");
+
+  const badSend = await readHandlerResponse(
+    await send.POST(routeRequest("/api/admin/ar/invoices/not-a-uuid/send", "", { method: "POST" }), {
+      params: { id: "not-a-uuid" },
+    })
+  );
+  assert.equal(badSend.status, 404);
+  assert.deepEqual(badSend.body, { error: "Not found" });
+
+  const badPdf = await readHandlerResponse(
+    await pdf.GET(routeRequest("/api/admin/ar/invoices/not-a-uuid/pdf"), { params: { id: "not-a-uuid" } })
+  );
+  assert.equal(badPdf.status, 404);
+  assert.deepEqual(badPdf.body, { error: "Not found" });
+
+  setMcubedArSqlForTests(explodingSql());
+  const validId = "11111111-1111-1111-1111-111111111111";
+  const boomSend = await readHandlerResponse(
+    await send.POST(routeRequest("/api/admin/ar/invoices/" + validId + "/send", "", { method: "POST" }), {
+      params: { id: validId },
+    })
+  );
+  assert.equal(boomSend.status, 500);
+  assert.deepEqual(boomSend.body, { error: "Request failed" });
+  assert.equal(JSON.stringify(boomSend.body).indexOf("secret"), -1);
+
+  const boomPdf = await readHandlerResponse(
+    await pdf.GET(routeRequest("/api/admin/ar/invoices/" + validId + "/pdf"), { params: { id: validId } })
+  );
+  assert.equal(boomPdf.status, 500);
+  assert.deepEqual(boomPdf.body, { error: "Request failed" });
+  assert.equal(JSON.stringify(boomPdf.body).indexOf("secret"), -1);
+
+  const boomRun = await readHandlerResponse(
+    await run.POST(routeRequest("/api/admin/ar/run", "", { method: "POST" }))
+  );
+  assert.equal(boomRun.status, 500);
+  assert.deepEqual(boomRun.body, { error: "Request failed" });
+  assert.equal(JSON.stringify(boomRun.body).indexOf("secret"), -1);
 });
 
 test("list routes return contract shapes for Master", async function () {

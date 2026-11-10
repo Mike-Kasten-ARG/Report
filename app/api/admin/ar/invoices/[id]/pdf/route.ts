@@ -1,20 +1,16 @@
 import { NextResponse } from "next/server";
 import { getInvoice, requireMcubedArAdmin } from "../../../../../../lib/mcubedAr";
+import { arErrorResponse, idFromParams } from "../../../../../../lib/mcubedAr/http";
 import { buildInvoicePdf, invoicePdfFilename } from "../../../../../../lib/mcubedArRun/document";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function invoiceIdFrom(params: { id?: string }) {
-  return String((params && params.id) || "").trim();
-}
-
 export async function GET(_request: Request, context: { params: { id: string } }) {
   const gated = await requireMcubedArAdmin();
   if (!gated.ok) return gated.response;
-  const invoiceId = invoiceIdFrom(context.params);
-  if (!invoiceId) return NextResponse.json({ error: "Invoice id is required" }, { status: 400 });
   try {
+    const invoiceId = idFromParams(context.params);
     const invoice = await getInvoice(invoiceId);
     if (!invoice) return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     const pdf = buildInvoicePdf(invoice);
@@ -25,8 +21,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
         "Content-Disposition": "inline; filename=\"" + invoicePdfFilename(invoice) + "\"",
       },
     });
-  } catch (e: unknown) {
-    const message = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "PDF failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+  } catch (err) {
+    return arErrorResponse(err);
   }
 }

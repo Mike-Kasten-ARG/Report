@@ -1,24 +1,22 @@
 import { NextResponse } from "next/server";
 import { requireMcubedArAdmin } from "../../../../../../lib/mcubedAr";
+import { arErrorResponse, idFromParams, readJsonBody } from "../../../../../../lib/mcubedAr/http";
 import { sendEndpointBody, sendInvoiceExplicit } from "../../../../../../lib/mcubedArRun/send";
 import { createPostgresStore } from "../../../../../../lib/mcubedArRun/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function invoiceIdFrom(params: { id?: string }) {
-  return String((params && params.id) || "").trim();
-}
-
-export async function POST(_request: Request, context: { params: { id: string } }) {
+export async function POST(request: Request, context: { params: { id: string } }) {
   const gated = await requireMcubedArAdmin();
   if (!gated.ok) return gated.response;
-  const invoiceId = invoiceIdFrom(context.params);
-  if (!invoiceId) return NextResponse.json({ error: "Invoice id is required" }, { status: 400 });
   try {
+    const invoiceId = idFromParams(context.params);
+    const body = await readJsonBody(request);
     const result = await sendInvoiceExplicit({
       invoiceId: invoiceId,
       store: createPostgresStore(),
+      confirmResend: body.confirm === true || body.confirmResend === true,
     });
     if (!result.ok) {
       return NextResponse.json(
@@ -27,8 +25,7 @@ export async function POST(_request: Request, context: { params: { id: string } 
       );
     }
     return NextResponse.json(sendEndpointBody(result.email));
-  } catch (e: unknown) {
-    const message = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Send failed";
-    return NextResponse.json({ error: message }, { status: 400 });
+  } catch (err) {
+    return arErrorResponse(err);
   }
 }

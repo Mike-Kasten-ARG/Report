@@ -1,4 +1,3 @@
-import { formatMoneyExact } from "../format/display";
 import {
   MCUBED_AR_CONTACT,
   MCUBED_AR_ISSUER,
@@ -120,8 +119,15 @@ function assemblePdf(content: string): Buffer {
   return Buffer.concat(parts);
 }
 
+/** Integer cents → display dollars. No float division. */
 export function formatArAmountCents(cents: number) {
-  return formatMoneyExact((Number(cents) || 0) / 100, "signed", "$0.00");
+  const n = Math.trunc(Number.isFinite(Number(cents)) ? Number(cents) : 0);
+  const neg = n < 0;
+  const abs = n < 0 ? -n : n;
+  const dollars = Math.floor(abs / 100);
+  const remainder = abs % 100;
+  const grouped = String(dollars).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return (neg ? "-" : "") + "$" + grouped + "." + String(remainder).padStart(2, "0");
 }
 
 export function invoiceEmailSubject(invoice: InvoiceDoc) {

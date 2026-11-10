@@ -10,7 +10,7 @@ import { evaluateSendGates, type GateEnv } from "./gates";
 import { refreshDeliveryStatuses } from "./delivery";
 import { sendClaimedEmail } from "./send";
 import { createPostgresStore, type ArStore } from "./store";
-import { HELD_CPO_LABEL, type ArEmailLog } from "./types";
+import { HELD_CPO_LABEL, INVOICE_NOT_OPEN_EMAIL, type ArEmailLog } from "./types";
 import type { FetchLike } from "./mail";
 
 export type DryRunResult = {
@@ -37,7 +37,7 @@ function splitWouldCreate(planned: GenerateWouldCreate[], templates: TemplateRow
     const template = byId[row.templateId];
     const gate = evaluateSendGates({
       env: env,
-      template: template || { autoSend: true, recipientEmail: row.recipientEmail },
+      template: template || null,
       invoice: { source: "template" },
       recipientEmail: row.recipientEmail,
       explicit: false,
@@ -54,15 +54,25 @@ export async function sendPendingArEmails(opts: {
   fetchImpl?: FetchLike;
   now?: Date;
 }) {
+  const cancelled = await opts.store.cancelEmailsForClosedInvoices();
+  await opts.store.releaseStuckSending();
   const pending = await opts.store.listSendableEmails();
   const sent: ArEmailLog[] = [];
-  const heldEmails: ArEmailLog[] = [];
+  const heldEmails: ArEmailLog[] = cancelled.slice();
   for (let i = 0; i < pending.length; i++) {
     const row = pending[i];
     const claimed = await opts.store.claimEmailLog(row.id);
     if (!claimed) continue;
     const invoice = await opts.store.findInvoice(claimed.invoice_id);
-    if (!invoice) continue;
+    if (!invoice) {
+      await opts.store.saveEmailLog({ ...claimed, status: "failed", error: "Invoice not found" });
+      continue;
+    }
+    if (invoice.status !== "open") {
+      const held = await opts.store.holdEmailLog(claimed.id, INVOICE_NOT_OPEN_EMAIL);
+      if (held) heldEmails.push(held);
+      continue;
+    }
     const template = invoice.templateId ? await opts.store.findTemplate(invoice.templateId) : null;
     const gate = evaluateSendGates({
       env: opts.env || process.env,
@@ -72,8 +82,8 @@ export async function sendPendingArEmails(opts: {
       explicit: false,
     });
     if (!gate.send) {
-      const held = await opts.store.saveEmailLog({ ...claimed, status: "held", error: HELD_CPO_LABEL });
-      heldEmails.push(held);
+      const held = await opts.store.holdEmailLog(claimed.id, gate.reason || HELD_CPO_LABEL);
+      if (held) heldEmails.push(held);
       continue;
     }
     const result = await sendClaimedEmail({

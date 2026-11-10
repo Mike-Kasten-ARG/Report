@@ -7,6 +7,10 @@ export const MCUBED_AR_REPLY_TO = "info@mcubedbi.net";
 export const MCUBED_AR_CONTACT = "info@mcubedbi.net";
 export const MCUBED_AR_TERMS = "Due on receipt";
 export const HELD_CPO_LABEL = "Held: needs CPO approval";
+export const INVOICE_NOT_OPEN_EMAIL = "Invoice is not open";
+export const STUCK_SEND_ERROR = "Send interrupted";
+export const RESEND_CONFIRM_ERROR =
+  "Confirm resend; Resend idempotency keys expire after 24 hours";
 export const MCUBED_AR_AUTOSEND_ENV = "MCUBED_AR_AUTOSEND";
 export const MCUBED_AR_ALLOWLIST_ENV = "MCUBED_AR_SEND_ALLOWLIST";
 export const TERMINAL_DELIVERY_STATUSES = ["delivered", "bounced", "failed", "complained"] as const;
@@ -37,8 +41,21 @@ export type InvoiceDoc = Pick<
   "id" | "customerName" | "mcbiNumber" | "displayNumber" | "amountCents" | "invoiceDate" | "periodStart" | "periodEnd"
 >;
 
-export function emailIdempotencyKey(invoiceId: string) {
-  return "mcubed-ar-" + String(invoiceId || "").trim();
+/** DB column, matching #395 generate.ts (`ins.id::text`). */
+export function dbEmailIdempotencyKey(invoiceId: string) {
+  return String(invoiceId || "").trim();
+}
+
+/** Resend HTTP Idempotency-Key. Confirmed manual retries suffix the attempt. */
+export function resendIdempotencyKey(invoiceId: string, attempt?: number) {
+  const id = String(invoiceId || "").trim();
+  const n = Number(attempt) || 0;
+  if (n > 1) return "mcubed-ar-" + id + "-r" + String(n);
+  return "mcubed-ar-" + id;
+}
+
+export function emailIdempotencyKey(invoiceId: string, attempt?: number) {
+  return resendIdempotencyKey(invoiceId, attempt);
 }
 
 /** Neon returns timestamptz as Date. Never String(date) — that writes locale TZ text Postgres rejects. */
