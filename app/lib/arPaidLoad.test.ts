@@ -248,8 +248,10 @@ test("sidebar Last 3 years still maps to the YoY window, not a per-screen year",
 });
 
 test("AR paid KPI period/month filter is also applied to Adjustments by GL, and paid_date is parsed once", function () {
-  const src = read("app/api/ar/paid/route.ts");
+  const route = read("app/api/ar/paid/route.ts");
+  const src = read("app/lib/arPaidSlice.ts");
   const templates = sqlTemplatesFromSource(src);
+  assert.equal(templates.length, 2, "paid invoices + GL adjustments only");
   const gl = templates.filter(function (sql) {
     return sql.indexOf("nte_accounting_payments_ar") >= 0;
   })[0];
@@ -258,19 +260,20 @@ test("AR paid KPI period/month filter is also applied to Adjustments by GL, and 
   })[0];
   assert.ok(kpi);
   assert.ok(gl);
+  assert.match(kpi, /WITH bounded AS/);
+  assert.match(kpi, /p\.paid_date LIKE ANY\(\$\{prefixLikes\}::text\[\]\)/);
   assert.match(kpi, /CROSS JOIN LATERAL/);
   assert.match(kpi, /dt\.paid_date BETWEEN/);
   assert.match(kpi, /INNER JOIN unnest\(/);
-  const customers = templates.filter(function (sql) {
-    return sql.indexOf("nte_accounting_invoice_paid") >= 0 && sql.indexOf("as label") >= 0 && sql.indexOf("LIMIT 400") >= 0;
-  })[0];
-  assert.ok(customers);
-  assert.doesNotMatch(customers, /paid_date BETWEEN/);
-  assert.doesNotMatch(customers, /CROSS JOIN LATERAL/);
-  assert.doesNotMatch(customers, /startDate/);
-  assert.doesNotMatch(customers, /endDate/);
-  assert.match(customers, /INNER JOIN unnest\(/);
-  assert.equal((kpi.match(/TRIM\(p\.paid_date\)/g) || []).length, (kpi.split("CROSS JOIN LATERAL")[1].match(/TRIM\(p\.paid_date\)/g) || []).length);
+  assert.match(kpi, /LIMIT 400/);
+  assert.match(kpi, /as label/);
+  const likeAt = kpi.indexOf("p.paid_date LIKE ANY");
+  const lateralAt = kpi.indexOf("CROSS JOIN LATERAL");
+  const betweenAt = kpi.indexOf("dt.paid_date BETWEEN");
+  assert.ok(likeAt >= 0 && likeAt < lateralAt, "raw text likes must run before date parse");
+  assert.ok(lateralAt < betweenAt, "parse must happen before BETWEEN");
+  assert.equal(kpi.indexOf("TRIM(p.paid_date)"), -1);
+  assert.ok((kpi.match(/nte_accounting_invoice_paid/g) || []).length === 1);
   const paidAt = src.indexOf("nte_accounting_invoice_paid");
   const unnestAt = src.indexOf("unnest(", paidAt);
   assert.ok(unnestAt > paidAt);
@@ -279,14 +282,17 @@ test("AR paid KPI period/month filter is also applied to Adjustments by GL, and 
   const payUnnestAt = src.indexOf("unnest(", payAt);
   assert.ok(payUnnestAt > payAt);
   assert.ok(payUnnestAt - payAt <= 2500, "unnest too far from payments_ar: " + (payUnnestAt - payAt));
-  assert.match(src, /mapWithConcurrency\(scope\.tenantTags, AR_PAID_TENANT_CONCURRENCY/);
-  assert.match(src, /loadPaidSliceCached/);
+  assert.match(route, /mapWithConcurrency\(scope\.tenantTags, AR_PAID_TENANT_CONCURRENCY/);
+  assert.match(route, /loadPaidSliceCached/);
   assert.match(gl, /TO_CHAR\(dt\.pay_date, 'YYYY'\)/);
   assert.match(gl, /TO_CHAR\(dt\.pay_date, 'YYYY-MM'\)/);
   assert.match(gl, /LENGTH\(\$\{period\}\)/);
+  assert.match(gl, /pay\."date" LIKE ANY/);
   assert.equal(src.indexOf("SET LOCAL statement_timeout"), -1);
   assert.equal(/ALTER\s+TABLE\s+.*nte_/i.test(src), false);
+  assert.equal(/CREATE\s+INDEX/i.test(src), false);
   assert.equal(src.indexOf("NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(p.invoice_num), '')"), -1);
+  assert.equal(route.indexOf("ALTER TABLE"), -1);
 });
 
 test("loadPaidSliceCached does not share hits across salesman locks", async function () {

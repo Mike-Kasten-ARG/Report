@@ -611,6 +611,7 @@ test("groupAgingCustomers keeps CPG and BF cust# 1001 as two labelled rows", fun
 const W2_SQL_FILES = [
   "app/api/ar/open/route.ts",
   "app/api/ar/paid/route.ts",
+  "app/lib/arPaidSlice.ts",
   "app/api/ap/open/route.ts",
   "app/api/ap/paid/route.ts",
   "app/lib/loadApDrilldown.ts",
@@ -818,7 +819,7 @@ test("salesman-restricted combined AR KPIs bind unnest on every open_ar / invoic
   }
   assert.ok(paidHits > 0, "expected invoice_paid/payments_ar SQL on ar/paid");
 
-  const staticFiles = ["app/api/ar/open/route.ts", "app/api/ar/paid/route.ts", "app/lib/openArOverdue.ts"];
+  const staticFiles = ["app/api/ar/open/route.ts", "app/api/ar/paid/route.ts", "app/lib/arPaidSlice.ts", "app/lib/openArOverdue.ts"];
   for (let i = 0; i < staticFiles.length; i++) {
     const src = repoSrc(staticFiles[i]);
     if (src.indexOf("nte_accounting_invoice_paid") >= 0) {
