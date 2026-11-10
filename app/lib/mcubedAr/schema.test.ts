@@ -20,6 +20,32 @@ test("schema.sql is additive mcubed_ar_* only", function () {
   assert.doesNotMatch(schema, /\bnte_/i);
 });
 
+test("schema.sql revokes PUBLIC/anon/authenticated and forbids ledger mutation", function () {
+  const tables = [
+    "mcubed_ar_ledger",
+    "mcubed_ar_balance_audit",
+    "mcubed_ar_payables",
+    "mcubed_ar_templates",
+    "mcubed_ar_invoices",
+    "mcubed_ar_invoice_counter",
+    "mcubed_ar_email_log",
+  ];
+  for (let i = 0; i < tables.length; i++) {
+    const table = tables[i];
+    assert.match(schema, new RegExp("REVOKE ALL ON public\\." + table + " FROM PUBLIC"));
+    assert.match(schema, new RegExp("REVOKE ALL ON public\\." + table + " FROM anonymous"));
+    assert.match(schema, new RegExp("REVOKE ALL ON public\\." + table + " FROM authenticated"));
+  }
+  assert.match(schema, /pg_roles WHERE rolname = 'anonymous'/);
+  assert.match(schema, /pg_roles WHERE rolname = 'authenticated'/);
+  assert.match(schema, /CREATE OR REPLACE FUNCTION public\.mcubed_ar_reject_mutation/);
+  assert.match(schema, /RAISE EXCEPTION/);
+  assert.match(schema, /DROP TRIGGER IF EXISTS mcubed_ar_ledger_append_only ON public\.mcubed_ar_ledger/);
+  assert.match(schema, /DROP TRIGGER IF EXISTS mcubed_ar_balance_audit_append_only ON public\.mcubed_ar_balance_audit/);
+  assert.match(schema, /BEFORE UPDATE OR DELETE ON public\.mcubed_ar_ledger/);
+  assert.match(schema, /BEFORE UPDATE OR DELETE ON public\.mcubed_ar_balance_audit/);
+});
+
 test("schema.sql has CHECK constraints, unique indexes, counter seed, and GRANTs", function () {
   assert.match(schema, /opening[\s\S]*adjustment[\s\S]*payable[\s\S]*payable_void[\s\S]*invoice_paid[\s\S]*invoice_unpaid/);
   assert.match(schema, /amount_cents > 0/);
