@@ -4,10 +4,12 @@ import path from "node:path";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
-import { KpiSkeleton } from "../components/DashLoadStates";
+import { KpiSkelBar, KpiSkeleton } from "../components/DashLoadStates";
 import {
+  INVENTORY_OVERVIEW_RATIO_KPI,
   inventoryOverviewRatioCardView,
   inventoryOverviewRatioCardsReady,
+  inventoryOverviewRatioKpiCards,
 } from "./inventoryOverviewRatioCards";
 import { mergeCoreSlices } from "./useCoreThenSlices";
 
@@ -22,28 +24,42 @@ const SETTLED = { gmroi: 1.63, turns: 8.56, totalValue: 4120000 };
 (globalThis as { React?: typeof React }).React = React;
 
 function paintedRatioText(data: Parameters<typeof inventoryOverviewRatioCardView>[0]) {
-  const view = inventoryOverviewRatioCardView(data);
-  if (view.kind === "skeleton") {
-    return renderToStaticMarkup(createElement(KpiSkeleton)) + renderToStaticMarkup(createElement(KpiSkeleton));
-  }
-  return view.gmroi + " " + view.turns;
+  const cards = inventoryOverviewRatioKpiCards(data);
+  return cards
+    .map(function (card) {
+      const value = card.valuePending
+        ? renderToStaticMarkup(createElement(KpiSkelBar, { strong: true, className: "inline-block" }))
+        : card.value;
+      return card.title + " " + card.subtitle + " " + value;
+    })
+    .join(" | ");
 }
 
 test("core first-paint GMROI/turns stay in skeleton even when the payload still has the flash numbers", function () {
   const core = { partial: "core" as const, kpis: CORE_FLASH };
   assert.equal(inventoryOverviewRatioCardsReady(core), false);
   assert.deepEqual(inventoryOverviewRatioCardView(core), { kind: "skeleton" });
+  const cards = inventoryOverviewRatioKpiCards(core);
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].title, "GMROI (annualized)");
+  assert.equal(cards[1].title, "Inventory turns");
+  assert.equal(cards[0].subtitle, INVENTORY_OVERVIEW_RATIO_KPI[0].subtitle);
+  assert.equal(cards[1].subtitle, INVENTORY_OVERVIEW_RATIO_KPI[1].subtitle);
+  assert.equal(cards[0].valuePending, true);
+  assert.equal(cards[1].valuePending, true);
+  assert.equal(cards[0].value, "");
+  assert.equal(cards[1].value, "");
   const html = paintedRatioText(core);
+  assert.match(html, /GMROI \(annualized\)/);
+  assert.match(html, /Inventory turns/);
+  assert.match(html, /12-week GP/);
+  assert.match(html, /12-week sales/);
   assert.equal(html.indexOf("1.92"), -1);
   assert.equal(html.indexOf("9.93"), -1);
   assert.equal(html.indexOf("1.63"), -1);
   assert.equal(html.indexOf("8.56"), -1);
-  assert.match(html, /animate-pulse/);
-  assert.match(html, /bg-m-card/);
-  assert.match(html, /border-m-border/);
-  assert.match(html, /bg-white\/10/);
-  assert.equal(html.indexOf("h-[7.5rem]"), -1);
-  assert.match(html, /h-\[5\.5rem\]/);
+  assert.match(html, /bg-m-skel-strong/);
+  assert.match(html, /motion-safe:animate-pulse/);
 });
 
 test("null data and missing payload never count as ready", function () {
@@ -51,6 +67,7 @@ test("null data and missing payload never count as ready", function () {
   assert.equal(inventoryOverviewRatioCardsReady(undefined), false);
   assert.deepEqual(inventoryOverviewRatioCardView(null), { kind: "skeleton" });
   assert.deepEqual(inventoryOverviewRatioCardView(undefined), { kind: "skeleton" });
+  assert.equal(inventoryOverviewRatioKpiCards(null)[0].valuePending, true);
 });
 
 test("settled SKU-bundle figures paint after slices merge, matching the GMROI page", function () {
@@ -65,36 +82,55 @@ test("settled SKU-bundle figures paint after slices merge, matching the GMROI pa
     gmroi: "1.63",
     turns: "8.56",
   });
+  const cards = inventoryOverviewRatioKpiCards(merged);
+  assert.equal(cards[0].valuePending, false);
+  assert.equal(cards[1].valuePending, false);
+  assert.equal(cards[0].value, "1.63");
+  assert.equal(cards[1].value, "8.56");
   const html = paintedRatioText(merged);
-  assert.equal(html, "1.63 8.56");
+  assert.match(html, /1\.63/);
+  assert.match(html, /8\.56/);
   assert.equal(html.indexOf("1.92"), -1);
   assert.equal(html.indexOf("9.93"), -1);
+  assert.equal(html.indexOf("bg-m-skel"), -1);
 });
 
 test("cached full payload can show ratios while slices refresh; filling core cannot", function () {
   const cachedFull = { partial: "full" as const, kpis: SETTLED };
   assert.equal(inventoryOverviewRatioCardsReady(cachedFull), true);
-  assert.equal(paintedRatioText(cachedFull), "1.63 8.56");
+  assert.match(paintedRatioText(cachedFull), /1\.63/);
 
   const fillingCore = { partial: "core" as const, kpis: CORE_FLASH };
   assert.equal(inventoryOverviewRatioCardsReady(fillingCore), false);
   assert.equal(paintedRatioText(fillingCore).indexOf("1.92"), -1);
 });
 
-test("Overview page holds GMROI/turns on KpiSkeleton until the ratio view is ready", function () {
+test("Overview page holds GMROI/turns labels with valuePending until the ratio view is ready", function () {
   const page = readRepo("app/inventory-dash/overview/page.tsx");
-  assert.match(page, /inventoryOverviewRatioCardView/);
-  assert.match(page, /ratioView\.kind === "skeleton"/);
-  assert.match(page, /<KpiSkeleton \/>/);
-  assert.match(page, /value=\{ratioView\.gmroi\}/);
-  assert.match(page, /value=\{ratioView\.turns\}/);
+  assert.match(page, /inventoryOverviewRatioKpiCards/);
+  assert.match(page, /valuePending=\{card\.valuePending\}/);
+  assert.match(page, /value=\{card\.value\}/);
   assert.equal(page.indexOf("fmtTurns(kpis.gmroi"), -1);
   assert.equal(page.indexOf("fmtTurns(kpis.turns"), -1);
-  assert.equal(page.indexOf("KpiSkeleton tall"), -1);
+  assert.equal(page.indexOf("<KpiSkeleton />"), -1);
+  const kpi = readRepo("app/components/KPICard.tsx");
+  assert.match(kpi, /valuePending/);
+  assert.match(kpi, /KpiSkelBar/);
+  assert.match(kpi, /Loading " \+ title/);
   const skel = readRepo("app/components/DashLoadStates.tsx");
-  assert.match(skel, /border-m-border bg-m-card/);
-  assert.match(skel, /bg-white\/10/);
-  assert.match(skel, /animate-pulse/);
+  const kpiSkelFn = skel.slice(skel.indexOf("export function KpiSkeleton"), skel.indexOf("export function KpiSkeletonGrid"));
+  assert.match(kpiSkelFn, /KpiSkelBar/);
+  assert.match(skel, /bg-m-skel/);
+  assert.match(skel, /bg-m-skel-strong/);
+  assert.match(skel, /motion-safe:animate-pulse/);
+  assert.equal(kpiSkelFn.indexOf("bg-white/10"), -1);
+  assert.equal(kpiSkelFn.indexOf("bg-white/15"), -1);
+  const css = readRepo("app/globals.css");
+  assert.match(css, /--m-skel:\s*255 255 255/);
+  assert.match(css, /--m-skel-fill:\s*0\.1/);
+  assert.match(css, /--m-skel-fill-strong:\s*0\.15/);
+  assert.match(css, /html\[data-theme="light"\][\s\S]*--m-skel:\s*var\(--m-text-muted\)/);
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });
 
 test("inventory core withholds GMROI/turns and does not publish invoice-all ratios", function () {
@@ -108,4 +144,14 @@ test("inventory core withholds GMROI/turns and does not publish invoice-all rati
   const route = readRepo("app/api/inventory/overview/core/route.ts");
   assert.match(route, /requireApiTenant/);
   assert.match(route, /loadInventoryOverviewCore\(scoped\.companyTag\)/);
+});
+
+test("KpiSkeleton bars use theme tokens and keep the compact card size", function () {
+  const html = renderToStaticMarkup(createElement(KpiSkeleton));
+  assert.match(html, /bg-m-skel/);
+  assert.match(html, /bg-m-skel-strong/);
+  assert.match(html, /motion-safe:animate-pulse/);
+  assert.match(html, /h-\[5\.5rem\]/);
+  assert.equal(html.indexOf("bg-white/10"), -1);
+  assert.equal(html.indexOf("1.92"), -1);
 });

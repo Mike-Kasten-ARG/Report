@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
-import { ChartSkeleton, KpiSkeleton, KpiSkeletonGrid } from "../../components/DashLoadStates";
+import { ChartSkeleton, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import DonutChart from "../../components/DonutChart";
 import Drillable from "../../components/Drillable";
 import { GmroiRankGroupChart } from "../../components/GmroiCharts";
@@ -28,7 +28,7 @@ import { fmtAcct } from "../../lib/glFormat";
 import { toDemandChartSeries } from "../../lib/inventoryPresent";
 import { fmtTurns } from "../../lib/inventoryRatios";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
-import { inventoryOverviewRatioCardView } from "../../lib/inventoryOverviewRatioCards";
+import { inventoryOverviewRatioKpiCards } from "../../lib/inventoryOverviewRatioCards";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -150,7 +150,7 @@ export default function InventoryOverviewPage() {
   const kpis = data?.kpis || {};
   const catalogs = data?.catalogs || {};
   const series = toDemandChartSeries(data?.demandSeries || [], weekLabel);
-  const ratioView = inventoryOverviewRatioCardView(data);
+  const ratioCards = inventoryOverviewRatioKpiCards(data);
 
   return (
     <div>
@@ -249,27 +249,16 @@ export default function InventoryOverviewPage() {
           subtitle="Invoice qty shipped, not a forecast"
           drilldown={{ dash: "inventory", metric: "demandWindow" }}
         />
-        {ratioView.kind === "skeleton" ? (
-          <>
-            <KpiSkeleton />
-            <KpiSkeleton />
-          </>
-        ) : (
-          <>
-            <KPICard
-              title="GMROI (annualized)"
-              value={ratioView.gmroi}
-              subtitle="12-week GP $ × 52/12 ÷ stock value"
-              drilldown={{ dash: "inventory", metric: "gmroi" }}
-            />
-            <KPICard
-              title="Inventory turns"
-              value={ratioView.turns}
-              subtitle="12-week sales $ × 52/12 ÷ stock value"
-              drilldown={{ dash: "inventory", metric: "invTurns" }}
-            />
-          </>
-        )}
+        {ratioCards.map((card) => (
+          <KPICard
+            key={card.key}
+            title={card.title}
+            value={card.value}
+            valuePending={card.valuePending}
+            subtitle={card.subtitle}
+            drilldown={{ dash: "inventory", metric: card.metric }}
+          />
+        ))}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
