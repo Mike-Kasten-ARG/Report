@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   buildCustomerVariancePayload,
   buildVarianceSoftness,
+  capVarianceRowsByDirection,
   customer360VarianceApiHref,
   customerVariancePeriod,
   defaultVarianceSort,
@@ -157,13 +160,87 @@ test("account total stays on invoice headers when the SKU list is capped", funct
   assert.equal(payload.customerTotal.ytd, 1194624.67);
   assert.equal(payload.customerTotal.invoices, 1013);
   assert.equal(payload.customerTotal.pct, -45.4);
-  assert.equal(payload.products.length, 2);
+  assert.equal(payload.customerTotal.products, 5);
+  assert.equal(payload.coverage.skuDown, 2);
+  assert.equal(payload.coverage.skuUp, 3);
+  assert.equal(filterVarianceRows(payload.products, "down").length, 2);
+  assert.equal(filterVarianceRows(payload.products, "up").length, 2);
+  assert.equal(payload.products.length, 4);
   assert.equal(payload.coverage.lineYtd, 2020);
   assert.equal(payload.coverage.lineInvoices, 1009);
   assert.equal(payload.coverage.excludedInvoices, 4);
   assert.ok(payload.coverage.omittedYtd !== 0);
-  assert.equal(payload.coverage.skuShown, 2);
+  assert.equal(payload.coverage.skuShown, 4);
   assert.equal(payload.coverage.skuRows, 5);
+});
+
+test("down-heavy accounts keep Up SKUs after the 400-row cap (BI-07 / CRM-02)", function () {
+  const products = [];
+  for (let i = 0; i < 420; i++) {
+    products.push({
+      product: "DOWN-" + i,
+      description: "Down " + i,
+      productLine: "WIRE",
+      ytd: 10,
+      lytd: 100 + i,
+    });
+  }
+  for (let i = 0; i < 30; i++) {
+    products.push({
+      product: "UP-" + i,
+      description: "Up " + i,
+      productLine: "PIPE",
+      ytd: 80 + i * 10,
+      lytd: 10,
+    });
+  }
+  const payload = buildCustomerVariancePayload({
+    customer: "0000189",
+    customerName: "M.R. Electric",
+    invoices: 40,
+    period: customerVariancePeriod(2026, null, new Date("2026-09-18T16:00:00Z")),
+    products: products,
+    productLimit: 400,
+  });
+  assert.equal(payload.customerTotal.products, 450);
+  assert.equal(payload.coverage.skuRows, 450);
+  assert.equal(payload.coverage.skuDown, 420);
+  assert.equal(payload.coverage.skuUp, 30);
+  assert.equal(payload.coverage.skuShown, 430);
+  const downsFirst = sortVarianceRows(
+    products.map(function (row) {
+      return shapeVarianceRow({
+        key: String(row.product),
+        label: String(row.product),
+        sku: String(row.product),
+        productLine: String(row.productLine),
+        ytd: row.ytd,
+        lytd: row.lytd,
+      });
+    })
+  );
+  assert.equal(filterVarianceRows(downsFirst.slice(0, 400), "up").length, 0);
+  assert.equal(filterVarianceRows(payload.products, "down").length, 400);
+  assert.equal(filterVarianceRows(payload.products, "up").length, 30);
+  const ups = varianceRowsForView(payload.products, "up");
+  assert.equal(ups.length, 30);
+  assert.equal(ups[0].sku, "UP-29");
+  const linesUp = filterVarianceRows(payload.productLines, "up");
+  assert.equal(linesUp.length, 1);
+  assert.equal(linesUp[0].productLine, "PIPE");
+  const softness = softnessFromVariancePayload(payload);
+  assert.equal(softness.productsDown, 420);
+  assert.equal(softness.linesDown, 1);
+  const prepRows = filterVarianceRows(payload.products, "down").concat(
+    payload.products.filter(function (row) {
+      return row.direction !== "down";
+    })
+  );
+  assert.equal(filterVarianceRows(prepRows, "up").length, 30);
+  const capped = capVarianceRowsByDirection(downsFirst, 400);
+  assert.equal(capped.skuDown, 420);
+  assert.equal(capped.skuUp, 30);
+  assert.equal(capped.shown.length, 430);
 });
 
 test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance", function () {
@@ -172,4 +249,19 @@ test("API hrefs stay on customer-360 / CRM account — not /api/invoice/variance
   assert.equal(crmAccountVarianceApiHref("a1b2"), "/api/crm/accounts/a1b2/variance");
   assert.ok(customer360VarianceApiHref("1001").indexOf("/api/invoice/") < 0);
   assert.ok(crmAccountVarianceApiHref("a1").indexOf("/api/invoice/") < 0);
+});
+
+test("Customer 360, CRM account, and CRM opportunity share the same variance table", function () {
+  const files = [
+    "app/mikes-360/customer/page.tsx",
+    "app/crm/accounts/[id]/page.tsx",
+    "app/crm/opportunities/[id]/page.tsx",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(join(process.cwd(), files[i]), "utf8");
+    assert.match(src, /CustomerVarianceSection/);
+  }
+  const table = readFileSync(join(process.cwd(), "app/components/mikes360/CustomerVarianceSection.tsx"), "utf8");
+  assert.match(table, /varianceRowsForView/);
+  assert.match(table, /filterVarianceRows\(rows, "up"\)/);
 });
