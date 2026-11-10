@@ -116,12 +116,13 @@ test("open PTP sums only open promises with followUpAt on or after today", funct
   assert.equal(metric.amount, 125);
 });
 
-test("letters sent prefers pdf action count when history has action", function () {
+test("print packs prefer pdf action count when history has action", function () {
   const pdf = lettersSentFromHistory({ total: 4, pdfCount: 2, hasAction: true });
   assert.equal(pdf.count, 2);
   const assigns = lettersSentFromHistory({ total: 4, pdfCount: 0, hasAction: true });
   assert.equal(assigns.count, 0);
   assert.match(String(assigns.note), /assignment/);
+  assert.match(String(assigns.note), /no print packs yet/);
   const noAction = lettersSentFromHistory({ total: 3, hasAction: false });
   assert.equal(noAction.count, 3);
 });

@@ -7,12 +7,15 @@ import {
   isBareProductPath,
   isCollectionsPath,
   isCrmPath,
+  isLoginMasterOnlyPath,
   isMasterOnlyAppPath,
   productFromPath,
   PRODUCTS,
   productsForSession,
+  sessionCanAccessProductPath,
   sessionIsMaster,
 } from "./products";
+import { CYCLE_COUNT_HREF, TRUCK_ROUTING_HREF } from "./comingSoon";
 import {
   productSwitcherJsxClipsMenu,
   productSwitcherJsxTags,
@@ -29,6 +32,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         description: p.description,
         href: p.href,
         masterOnly: !!p.masterOnly,
+        loginMasterOnly: !!p.loginMasterOnly,
       };
     }),
     [
@@ -38,6 +42,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         description: "Business intelligence",
         href: "/",
         masterOnly: false,
+        loginMasterOnly: false,
       },
       {
         id: "crm",
@@ -45,6 +50,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         description: "CRM",
         href: "/crm",
         masterOnly: true,
+        loginMasterOnly: false,
       },
       {
         id: "collections",
@@ -52,6 +58,23 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
         description: "Collections",
         href: COLLECTIONS_LANDING_HREF,
         masterOnly: true,
+        loginMasterOnly: false,
+      },
+      {
+        id: "cycle-count",
+        label: "Ask Mike Cycle Count",
+        description: "Coming soon",
+        href: CYCLE_COUNT_HREF,
+        masterOnly: false,
+        loginMasterOnly: true,
+      },
+      {
+        id: "truck-routing",
+        label: "Ask Mike Truck Routing",
+        description: "Coming soon",
+        href: TRUCK_ROUTING_HREF,
+        masterOnly: false,
+        loginMasterOnly: true,
       },
     ]
   );
@@ -91,6 +114,10 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(productFromPath("/bi").id, "bi");
   assert.equal(productFromPath("/invoice-dash/overview").id, "bi");
   assert.equal(productFromPath("/login").id, "bi");
+  assert.equal(productFromPath(CYCLE_COUNT_HREF).id, "cycle-count");
+  assert.equal(productFromPath(CYCLE_COUNT_HREF + "/future").id, "cycle-count");
+  assert.equal(productFromPath(TRUCK_ROUTING_HREF).id, "truck-routing");
+  assert.equal(productFromPath(TRUCK_ROUTING_HREF + "/future").id, "truck-routing");
   assert.equal(isBareProductPath("/crm"), true);
   assert.equal(isBareProductPath("/crm/homepage"), true);
   assert.equal(isBareProductPath("/crm/accounts"), true);
@@ -113,6 +140,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/letterhead"), false);
   assert.equal(isBareProductPath("/collections/notes"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
+  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), true);
+  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), true);
 });
 
 test("productsForSession lists every product for master and BI-only by default for others", function () {
@@ -126,13 +155,13 @@ test("productsForSession lists every product for master and BI-only by default f
     productsForSession({ isMaster: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections"]
+    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
   );
   assert.deepEqual(
     productsForSession({ is_master: true }).map(function (p) {
       return p.id;
     }),
-    ["bi", "crm", "collections"]
+    ["bi", "crm", "collections", "cycle-count", "truck-routing"]
   );
   assert.deepEqual(
     productsForSession(null).map(function (p) {
@@ -144,6 +173,19 @@ test("productsForSession lists every product for master and BI-only by default f
   assert.equal(sessionIsMaster({ is_master: true }), true);
   assert.equal(sessionIsMaster({ isMaster: false }), false);
   assert.equal(sessionIsMaster(undefined), false);
+  assert.deepEqual(
+    productsForSession({ isMaster: false, forceDemo: true }).map(function (p) {
+      return p.id;
+    }),
+    ["bi", "crm", "collections"]
+  );
+  assert.equal(isLoginMasterOnlyPath(CYCLE_COUNT_HREF), true);
+  assert.equal(isLoginMasterOnlyPath(TRUCK_ROUTING_HREF), true);
+  assert.equal(isLoginMasterOnlyPath("/crm"), false);
+  assert.equal(sessionCanAccessProductPath({ isMaster: true }, CYCLE_COUNT_HREF), true);
+  assert.equal(sessionCanAccessProductPath({ isMaster: true }, TRUCK_ROUTING_HREF), true);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi", "crm"] }, CYCLE_COUNT_HREF), false);
+  assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi", "crm"] }, TRUCK_ROUTING_HREF), false);
 });
 
 test("master-only path helper covers CRM and Collections pages and APIs", function () {
@@ -205,6 +247,8 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/invoice-dash"), false);
   assert.equal(isMasterOnlyAppPath("/api/orders"), false);
   assert.equal(isMasterOnlyAppPath("/master-settings"), false);
+  assert.equal(isMasterOnlyAppPath(CYCLE_COUNT_HREF), false);
+  assert.equal(isMasterOnlyAppPath(TRUCK_ROUTING_HREF), false);
 });
 
 test("CRM and Collections are not BI sidebar tabs", function () {
@@ -263,6 +307,10 @@ test("CRM and Collections are not BI sidebar tabs", function () {
   });
   assert.equal(ids.indexOf("crm"), -1);
   assert.equal(ids.indexOf("collections"), -1);
+  assert.equal(ids.indexOf("cycle-count"), -1);
+  assert.equal(ids.indexOf("truck-routing"), -1);
+  assert.equal(tabIdForPagePath(CYCLE_COUNT_HREF), null);
+  assert.equal(tabIdForPagePath(TRUCK_ROUTING_HREF), null);
 });
 
 test("logo product switcher menu is not clipped by Demo toggle chrome", function () {
@@ -271,7 +319,8 @@ test("logo product switcher menu is not clipped by Demo toggle chrome", function
   const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
   const crm = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
-  const chromeFiles = [sidebar, crm, collections];
+  const comingSoon = readFileSync(join(root, "app/components/ComingSoonPage.tsx"), "utf8");
+  const chromeFiles = [sidebar, crm, collections, comingSoon];
 
   assert.match(switcher, /productSwitcherRootClass/);
   assert.match(switcher, /aria-haspopup="menu"/);
