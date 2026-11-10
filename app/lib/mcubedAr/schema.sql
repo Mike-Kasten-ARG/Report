@@ -180,3 +180,60 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_templates TO authentica
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_invoices TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_invoice_counter TO authenticator;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.mcubed_ar_email_log TO authenticator;
+
+REVOKE ALL ON public.mcubed_ar_ledger FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_balance_audit FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_payables FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_templates FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_invoices FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_invoice_counter FROM PUBLIC;
+REVOKE ALL ON public.mcubed_ar_email_log FROM PUBLIC;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anonymous') THEN
+    REVOKE ALL ON public.mcubed_ar_ledger FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_balance_audit FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_payables FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_templates FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_invoices FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_invoice_counter FROM anonymous;
+    REVOKE ALL ON public.mcubed_ar_email_log FROM anonymous;
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON public.mcubed_ar_ledger FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_balance_audit FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_payables FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_templates FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_invoices FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_invoice_counter FROM authenticated;
+    REVOKE ALL ON public.mcubed_ar_email_log FROM authenticated;
+  END IF;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.mcubed_ar_reject_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION '% on % is not allowed (append-only)', TG_OP, TG_TABLE_NAME;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS mcubed_ar_ledger_append_only ON public.mcubed_ar_ledger;
+CREATE TRIGGER mcubed_ar_ledger_append_only
+  BEFORE UPDATE OR DELETE ON public.mcubed_ar_ledger
+  FOR EACH ROW
+  EXECUTE FUNCTION public.mcubed_ar_reject_mutation();
+
+DROP TRIGGER IF EXISTS mcubed_ar_balance_audit_append_only ON public.mcubed_ar_balance_audit;
+CREATE TRIGGER mcubed_ar_balance_audit_append_only
+  BEFORE UPDATE OR DELETE ON public.mcubed_ar_balance_audit
+  FOR EACH ROW
+  EXECUTE FUNCTION public.mcubed_ar_reject_mutation();
