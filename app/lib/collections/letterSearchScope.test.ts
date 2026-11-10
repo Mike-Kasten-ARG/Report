@@ -117,3 +117,15 @@ test("CollectionLettersClient wires search cards and empty copy to the helper", 
   assert.doesNotMatch(src, /compactMoney\(balance\)/);
   assert.doesNotMatch(src, /No open invoices in \{collectionsBucketLabel/);
 });
+
+test("narrow Letters cards keep name, account #, amount; invoice table keeps Balance", function () {
+  const src = readFileSync(join(process.cwd(), "app/collections/letters/CollectionLettersClient.tsx"), "utf8");
+  assert.match(src, /flex flex-col gap-2 px-3 py-3 sm:flex-row/);
+  assert.match(src, /flex shrink-0 flex-wrap gap-2 pl-8 sm:items-center sm:pl-0/);
+  assert.match(src, /shrink-0 text-right text-xs text-m-text-muted/);
+  assert.doesNotMatch(src, /hidden text-right text-xs text-m-text-muted sm:block/);
+  assert.doesNotMatch(src, /min-w-\[36rem\]/);
+  assert.match(src, /hidden px-3 py-2 text-left sm:table-cell">Invoice date/);
+  assert.match(src, /hidden px-3 py-2 text-left sm:table-cell">Bucket/);
+  assert.match(src, /whitespace-nowrap px-3 py-2 text-right text-m-text/);
+});
