@@ -235,7 +235,12 @@ export function customerVarianceToneClass(direction: CustomerVarianceDirection) 
   return "text-m-text-muted";
 }
 
-export const VARIANCE_OVERFLOW_HINT = "Scroll sideways for $ VAR and % VAR";
+export const VARIANCE_OVERFLOW_HINT = "Scroll sideways for more columns";
+
+export function tableOverflowsHorizontally(el: { scrollWidth: number; clientWidth: number } | null | undefined) {
+  if (!el) return false;
+  return el.scrollWidth > el.clientWidth + 1;
+}
 
 export function varianceRowsForView(
   rows: CustomerVarianceRow[],

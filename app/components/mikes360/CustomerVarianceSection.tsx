@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { compactMoney } from "../OpenOrderControls";
 import { formatMoney } from "../../lib/format/display";
@@ -9,6 +9,7 @@ import { Mikes360Retry } from "./shell";
 import {
   customerVarianceToneClass,
   filterVarianceRows,
+  tableOverflowsHorizontally,
   VARIANCE_OVERFLOW_HINT,
   varianceListFootnote,
   varianceListTitle,
@@ -101,13 +102,6 @@ function coverageNote(coverage: CustomerVarianceCoverage | null | undefined) {
   return parts.join(" ");
 }
 
-function secondaryColClass(align?: "left" | "right") {
-  return (
-    "hidden lg:table-cell px-3 py-2 whitespace-nowrap " +
-    (align === "right" ? "text-right " : "text-left ")
-  );
-}
-
 function querySuffix(filters?: Filters) {
   const params = new URLSearchParams();
   if (filters && filters.year && filters.year !== "all") params.set("year", filters.year);
@@ -159,6 +153,38 @@ function VarianceTable({
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paged = filtered.slice(page * pageSize, (page + 1) * pageSize);
   const downCount = filterVarianceRows(rows, "down").length;
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(
+    function () {
+      const el = scrollRef.current;
+      if (!el) {
+        setOverflows(false);
+        return;
+      }
+      function apply() {
+        setOverflows(tableOverflowsHorizontally(el));
+      }
+      apply();
+      if (typeof ResizeObserver === "undefined") {
+        window.addEventListener("resize", apply);
+        return function () {
+          window.removeEventListener("resize", apply);
+        };
+      }
+      const ro = new ResizeObserver(apply);
+      ro.observe(el);
+      const table = el.querySelector("table");
+      if (table) ro.observe(table);
+      window.addEventListener("resize", apply);
+      return function () {
+        ro.disconnect();
+        window.removeEventListener("resize", apply);
+      };
+    },
+    [paged.length, page, currentLabel, priorLabel, kind]
+  );
 
   function toggleSort(key: CustomerVarianceSortKey) {
     if (sortKey === key) {
@@ -257,10 +283,14 @@ function VarianceTable({
                   {kind === "product" ? (
                     <p className="text-[11px] text-m-text-muted mt-0.5">{row.productLine || "—"}</p>
                   ) : null}
-                  <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                  <dl className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                     <div>
                       <dt className="uppercase tracking-wide text-m-text-muted">{currentLabel}</dt>
                       <dd className="mt-0.5 tabular-nums text-white/90">{money(row.ytd)}</dd>
+                    </div>
+                    <div>
+                      <dt className="uppercase tracking-wide text-m-text-muted">{priorLabel}</dt>
+                      <dd className="mt-0.5 tabular-nums text-white/80">{money(row.lytd)}</dd>
                     </div>
                     <div>
                       <dt className="uppercase tracking-wide text-m-text-muted">$ var</dt>
@@ -281,16 +311,19 @@ function VarianceTable({
           </ul>
           <div className="hidden md:block">
             <div
+              ref={scrollRef}
               className="overflow-x-auto table-scroll"
               tabIndex={0}
               role="region"
-              aria-label={kind === "product" ? "SKU variance. " + VARIANCE_OVERFLOW_HINT : "Product-line variance. " + VARIANCE_OVERFLOW_HINT}
+              aria-label={
+                (kind === "product" ? "SKU variance" : "Product-line variance") +
+                (overflows ? ". " + VARIANCE_OVERFLOW_HINT : "")
+              }
             >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-m-border">
                     {columns.map(function (col) {
-                      const secondary = col.key === "productLine" || col.key === "lytd";
                       return (
                         <th
                           key={col.key}
@@ -299,8 +332,7 @@ function VarianceTable({
                           }}
                           className={
                             "px-3 py-2 text-[11px] uppercase tracking-wide text-m-text-muted font-medium cursor-pointer hover:text-white whitespace-nowrap " +
-                            (col.align === "right" ? "text-right " : "text-left ") +
-                            (secondary ? "hidden lg:table-cell" : "")
+                            (col.align === "right" ? "text-right" : "text-left")
                           }
                         >
                           {col.label}
@@ -348,10 +380,10 @@ function VarianceTable({
                           )}
                         </td>
                         {kind === "product" ? (
-                          <td className={secondaryColClass() + "text-white/80"}>{row.productLine || "—"}</td>
+                          <td className="px-3 py-2 text-white/80 whitespace-nowrap">{row.productLine || "—"}</td>
                         ) : null}
                         <td className="px-3 py-2 text-right text-white/90 whitespace-nowrap">{money(row.ytd)}</td>
-                        <td className={secondaryColClass("right") + "text-white/80"}>{money(row.lytd)}</td>
+                        <td className="px-3 py-2 text-right text-white/80 whitespace-nowrap">{money(row.lytd)}</td>
                         <td className={"px-3 py-2 text-right whitespace-nowrap font-medium " + customerVarianceToneClass(row.direction)}>
                           {signedMoney(row.delta)}
                         </td>
@@ -364,7 +396,7 @@ function VarianceTable({
                 </tbody>
               </table>
             </div>
-            <p className="lg:hidden text-[11px] text-m-text-muted mt-2">{VARIANCE_OVERFLOW_HINT}</p>
+            {overflows ? <p className="text-[11px] text-m-text-muted mt-2">{VARIANCE_OVERFLOW_HINT}</p> : null}
           </div>
           {totalPages > 1 ? (
             <div className="flex justify-between items-center mt-3 gap-3">
