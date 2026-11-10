@@ -101,6 +101,20 @@ test("homepage launch cards surface Collections modules including Ask Mike", fun
     ["past-due", "open-ptp", "letters-sent", "tasks-due", "over-promise"]
   );
   assert.equal(cards[0].href, COLLECTIONS_HOME_HREF);
+  assert.equal(cards[0].title, "Open AR $");
+  assert.equal(cards[2].title, "Print packs");
+  assert.match(cards[2].subtitle, /Print packs in letter history/);
+  const agingTile = tiles.find(function (tile) {
+    return tile.id === "aging";
+  });
+  const lettersTile = tiles.find(function (tile) {
+    return tile.id === "letters";
+  });
+  assert.equal(agingTile && agingTile.metricLabel, "open AR");
+  assert.equal(lettersTile && lettersTile.metricLabel, "print packs");
+  const stripUi = readFileSync(join(here, "../../components/CollectionsManagerStrip.tsx"), "utf8");
+  assert.match(stripUi, /label="Print packs"/);
+  assert.doesNotMatch(stripUi, /Letters sent/);
   const actions = collectionsHomepageActions();
   assert.ok(
     actions.some(function (action) {

@@ -167,6 +167,7 @@ export default function InventoryGmroiPage() {
     {
       key: "turns",
       label: "Turns",
+      total: false,
       format: (v: any) => fmtTurns(v == null || v === "" || v === Number.POSITIVE_INFINITY ? null : Number(v)),
     },
     {
@@ -177,6 +178,7 @@ export default function InventoryGmroiPage() {
     {
       key: "dio",
       label: "DIO",
+      total: false,
       format: (v: any) => fmtDio(v == null || v === "" ? null : Number(v)),
     },
   ];
