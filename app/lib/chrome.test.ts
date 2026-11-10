@@ -56,6 +56,8 @@ test("Light theme lives on the Themes page, not chrome or the user menu", functi
   assert.doesNotMatch(auth, /Light theme/);
   assert.doesNotMatch(auth, /setAppearance/);
   assert.match(auth, /overflow-x-hidden/);
+  assert.match(auth, /PROFILE_HREF/);
+  assert.match(auth, />Profile</);
   assert.match(themes, /name="Light"/);
   assert.match(themes, /setAppearance\("light"\)/);
   assert.doesNotMatch(themes, /ThemeToggle/);

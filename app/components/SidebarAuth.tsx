@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { PROFILE_HREF } from "../lib/auth/profileHref";
 import { sidebarFooterTenantLabel, tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLabel } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
 import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
+import Icon from "./icons/Icon";
 
 export default function SidebarAuth({
   collapsed,
@@ -41,6 +44,9 @@ export default function SidebarAuth({
           <p className="text-xs text-m-text-muted truncate" title={tenantLabel || "No tenant"}>
             {tenantLabel || "No tenant"}
           </p>
+          <Link href={PROFILE_HREF} className="ui-btn w-full">
+            Profile
+          </Link>
           <button
             type="button"
             onClick={function () {
@@ -53,6 +59,15 @@ export default function SidebarAuth({
         </>
       ) : (
         <>
+          <Link
+            href={PROFILE_HREF}
+            title="Profile"
+            aria-label="Profile"
+            className="flex h-11 w-full items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-m-text"
+          >
+            <Icon name="user" size={16} />
+            <span className="sr-only">Profile</span>
+          </Link>
           <button
             type="button"
             title="Sign out"

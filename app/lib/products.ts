@@ -163,11 +163,13 @@ const SHARED_AUTH_PREFIXES = [
   "/forbidden",
   "/master-settings",
   "/admin",
+  "/profile",
   "/api/auth",
   "/api/cron",
   "/api/master-settings",
   "/api/admin",
   "/api/settings",
+  "/api/me",
 ];
 
 function isSharedAuthPath(path: string): boolean {

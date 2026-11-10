@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminUserEmailFieldError,
+  decideSelfUserEmailWrite,
   decideUserEmailWrite,
   INVALID_EMAIL_FIELD_ERROR,
   isUserEmailError,
   maskUserEmail,
   normalizeUserEmail,
+  PROFILE_HREF,
+  SELF_EMAIL_RECIPIENT_ERROR,
+  selfEmailBodyHasForbiddenKey,
   storedUserEmail,
   USER_EMAIL_MAX,
   userEmailAuditPayload,
@@ -111,4 +115,106 @@ test("email writes are Master-only", function () {
       return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
     }
   );
+});
+
+const SELF_ID = "11111111-1111-1111-1111-111111111111";
+const OTHER_ID = "22222222-2222-2222-2222-222222222222";
+
+function selfWrite(email: unknown, extra?: Record<string, unknown>) {
+  const body = Object.assign({ email: email }, extra || {});
+  return decideSelfUserEmailWrite({
+    sessionUserId: SELF_ID,
+    forceDemo: false,
+    email: email,
+    body: body,
+  });
+}
+
+test("self email write is allowed for the session user", function () {
+  assert.equal(selfWrite("pat@example.com"), "pat@example.com");
+  assert.equal(PROFILE_HREF, "/profile");
+});
+
+test("self email write rejects another user id in the body", function () {
+  assert.equal(selfEmailBodyHasForbiddenKey({ email: "pat@example.com", userId: OTHER_ID }), true);
+  assert.throws(
+    function () {
+      selfWrite("pat@example.com", { userId: OTHER_ID });
+    },
+    function (err: unknown) {
+      return isUserEmailError(err) && err.status === 400 && err.message === SELF_EMAIL_RECIPIENT_ERROR;
+    }
+  );
+  assert.throws(
+    function () {
+      selfWrite("pat@example.com", { target: OTHER_ID });
+    },
+    function (err: unknown) {
+      return isUserEmailError(err) && err.status === 400 && err.message === SELF_EMAIL_RECIPIENT_ERROR;
+    }
+  );
+});
+
+test("self email write is 403 for demo and force_demo users", function () {
+  assert.throws(
+    function () {
+      decideSelfUserEmailWrite({
+        sessionUserId: SELF_ID,
+        forceDemo: true,
+        email: "pat@example.com",
+        body: { email: "pat@example.com" },
+      });
+    },
+    function (err: unknown) {
+      return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
+    }
+  );
+  assert.throws(
+    function () {
+      decideSelfUserEmailWrite({
+        sessionUserId: SELF_ID,
+        force_demo: true,
+        email: "pat@example.com",
+        body: { email: "pat@example.com" },
+      });
+    },
+    function (err: unknown) {
+      return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
+    }
+  );
+  assert.throws(
+    function () {
+      decideSelfUserEmailWrite({
+        sessionUserId: SELF_ID,
+        username: "Demo",
+        email: "pat@example.com",
+        body: { email: "pat@example.com" },
+      });
+    },
+    function (err: unknown) {
+      return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
+    }
+  );
+});
+
+test("self email write rejects extra recipient fields with 400", function () {
+  const extras = [{ to: "other@example.com" }, { cc: "cc@example.com" }, { bcc: "bcc@example.com" }, { recipients: ["a@b.com"] }];
+  for (let i = 0; i < extras.length; i++) {
+    assert.throws(
+      function () {
+        selfWrite("pat@example.com", extras[i]);
+      },
+      function (err: unknown) {
+        return isUserEmailError(err) && err.status === 400 && err.message === SELF_EMAIL_RECIPIENT_ERROR;
+      },
+      "expected 400 for " + JSON.stringify(extras[i])
+    );
+  }
+});
+
+test("self email write normalizes trim+lowercase and clears blank", function () {
+  assert.equal(selfWrite("  Pat@Example.com "), "pat@example.com");
+  assert.equal(selfWrite("   "), null);
+  assert.equal(selfWrite(""), null);
+  assert.equal(selfWrite(null), null);
 });

@@ -532,7 +532,7 @@ function pathMatchesPrefix(path: string, prefix: string): boolean {
 
 export function tabIdForPagePath(pathname: string): string | null {
   const path = pathname || "/";
-  if (path === "/" || path === "/no-access" || path === "/forbidden") return null;
+  if (path === "/" || path === "/no-access" || path === "/forbidden" || path === "/profile") return null;
   if (path.startsWith("/login") || path.startsWith("/crm") || path.startsWith("/collections")) return null;
   if (isPublicLegalPath(path)) return null;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {

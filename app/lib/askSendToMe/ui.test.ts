@@ -20,7 +20,10 @@ test("AskMike mounts AskMikeSendToMe once in the header and passes surface", fun
 test("Send to me stays disabled until there is an answer and hasEmail", function () {
   assert.match(sendUi, /conversationHasAnswer\(hasAnswer\) && hasEmail/);
   assert.match(sendUi, /disabled=\{!ready \|\| sending\}/);
-  assert.match(sendUi, /Add your email in your profile \/ ask your admin/);
+  assert.match(sendUi, /Add your email in your/);
+  assert.match(sendUi, /PROFILE_HREF/);
+  assert.match(sendUi, /\/ ask your admin/);
+  assert.match(sendUi, /href=\{PROFILE_HREF\}/);
   assert.match(sendUi, /Email this conversation to/);
   assert.match(sendUi, /Sent to your email/);
   assert.match(sendUi, /res\.status === 409/);

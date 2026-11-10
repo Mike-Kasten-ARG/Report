@@ -190,6 +190,8 @@ test("home path does not expand a random sidebar section", function () {
   assert.equal(expandedSectionName("/"), "");
   assert.equal(expandedSectionName("/no-access"), "");
   assert.equal(expandedSectionName("/forbidden"), "");
+  assert.equal(expandedSectionName("/profile"), "");
+  assert.equal(tabIdForPagePath("/profile"), null);
   assert.equal(expandedSectionName("/invoice-dash/overview"), "Invoice Dashboard");
   assert.equal(expandedSectionName("/settings/freshness"), "Workspace");
   assert.equal(expandedSectionName("/settings/help"), "Workspace");

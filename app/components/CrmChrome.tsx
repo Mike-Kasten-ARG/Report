@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { PROFILE_HREF } from "../lib/auth/profileHref";
 import { signOutAndClearDash, useDashCacheSession } from "../lib/format/useDashCacheSession";
 import { CRM_NAV, crmNavActive } from "../lib/crm/nav";
 import CrmAskMikeDesk, { CrmAskMikeButton } from "./CrmAskMikeDesk";
@@ -27,6 +28,9 @@ function CrmSessionControls() {
       </p>
       <TenantSwitcher className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]" />
       <CrmAskMikeButton />
+      <Link href={PROFILE_HREF} className="ui-btn px-3">
+        Profile
+      </Link>
       <button
         type="button"
         onClick={function () {

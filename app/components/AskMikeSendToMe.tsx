@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { shouldReplayVoiceRequest } from "../lib/askMikeVoice";
+import { PROFILE_HREF } from "../lib/auth/profileHref";
 
 export { shouldReplayVoiceRequest, stepVoiceRequest } from "../lib/askMikeVoice";
 export type { VoiceRequestState } from "../lib/askMikeVoice";
@@ -228,13 +230,20 @@ export default function AskMikeSendToMe({
         </p>
       ) : null}
       {voiceGateHint && !open ? (
-        <p
-          className="absolute right-0 top-full z-10 mt-1 max-w-[16rem] text-[11px] leading-snug text-m-text-muted"
-          data-testid="ask-mike-send-to-me-hint"
-          role="status"
-        >
-          {voiceGateHint}
-        </p>
+        voiceGateHint === ASK_MIKE_SEND_NO_EMAIL_HINT ? (
+          <NoEmailHint
+            className="absolute right-0 top-full z-10 mt-1 max-w-[16rem] text-[11px] leading-snug text-m-text-muted"
+            testId="ask-mike-send-to-me-hint"
+          />
+        ) : (
+          <p
+            className="absolute right-0 top-full z-10 mt-1 max-w-[16rem] text-[11px] leading-snug text-m-text-muted"
+            data-testid="ask-mike-send-to-me-hint"
+            role="status"
+          >
+            {voiceGateHint}
+          </p>
+        )
       ) : null}
       {open ? (
         <div
@@ -248,9 +257,13 @@ export default function AskMikeSendToMe({
             Email this conversation to {maskedEmail || "your email"}?
           </p>
           {error ? (
-            <p className="mt-2 text-[11px] text-[#ffb4c6]" data-testid="ask-mike-send-to-me-error">
-              {error}
-            </p>
+            error === ASK_MIKE_SEND_NO_EMAIL_HINT ? (
+              <NoEmailHint className="mt-2 text-[11px] text-[#ffb4c6]" testId="ask-mike-send-to-me-error" />
+            ) : (
+              <p className="mt-2 text-[11px] text-[#ffb4c6]" data-testid="ask-mike-send-to-me-error">
+                {error}
+              </p>
+            )
           ) : null}
           <div className="mt-3 flex justify-end gap-2">
             <button
@@ -276,5 +289,23 @@ export default function AskMikeSendToMe({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function NoEmailHint({
+  className,
+  testId,
+}: {
+  className?: string;
+  testId?: string;
+}) {
+  return (
+    <p className={className} data-testid={testId} role="status">
+      Add your email in your{" "}
+      <Link href={PROFILE_HREF} className="text-m-accent hover:underline">
+        profile
+      </Link>{" "}
+      / ask your admin
+    </p>
   );
 }
