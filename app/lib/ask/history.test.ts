@@ -103,6 +103,29 @@ test("selectAskHistory still defaults to the last 8 turns", function () {
   assert.equal(selected.forModel[0].content, "turn 2");
 });
 
+test("null TenantScope drops tenant-tagged turns for a no-tenant Master send", function () {
+  const mixed = [
+    { role: "user" as const, content: "CPG", tenantId: "cpg", salesman: "all" },
+    { role: "assistant" as const, content: "CPG $1", tenantId: "cpg", salesman: "all" },
+    { role: "assistant" as const, content: "untagged leak $9" },
+    {
+      role: "assistant" as const,
+      content: "empty-scope hello",
+      scopeKey: askSessionScopeKey(null, "all"),
+    },
+  ];
+  const selected = selectAskHistory(mixed, {
+    dataAnswer: false,
+    scope: null,
+    salesman: "all",
+    sessionKey: askSessionScopeKey(null, "all"),
+    limit: 50,
+  });
+  assert.equal(selected.forModel.length, 1);
+  assert.equal(selected.forModel[0].content, "empty-scope hello");
+  assert.equal(historyTurnMatchesSession(mixed[1], null, "all", askSessionScopeKey(null, "all")), false);
+});
+
 test("selectAskHistory limit 50 keeps matching Send-to-me turns without weakening matchers", function () {
   const cpg = scope(["cpg"]);
   const mixed = [
