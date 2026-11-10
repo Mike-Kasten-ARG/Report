@@ -161,6 +161,25 @@ test("concurrent template generate claims one MCBI number", { skip: skipRealDb()
   assert.equal(generated.created.length, 0);
 });
 
+test("UPDATE or DELETE on mcubed_ar_ledger throws", { skip: skipRealDb() }, async function () {
+  await useLiveSql();
+  await setBalance({ newBalanceCents: (await getBalance()) + 1, note: "append-only-guard" }, actor);
+  const sql = neon(url);
+  const rows = await sql`
+    SELECT id FROM public.mcubed_ar_ledger
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+  `;
+  assert.ok(rows[0] && rows[0].id, "expected a ledger row");
+  const id = rows[0].id;
+  await assert.rejects(function () {
+    return sql`UPDATE public.mcubed_ar_ledger SET memo = 'mutated' WHERE id = ${id}::uuid`;
+  });
+  await assert.rejects(function () {
+    return sql`DELETE FROM public.mcubed_ar_ledger WHERE id = ${id}::uuid`;
+  });
+});
+
 test("concurrent setBalance cannot compute from a stale sum", { skip: skipRealDb() }, async function () {
   await useLiveSql();
   const current = await getBalance();

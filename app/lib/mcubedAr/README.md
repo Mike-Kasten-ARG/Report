@@ -10,9 +10,9 @@ Run `schema.sql` as `neondb_owner` (Neon SQL editor or `psql` with the owner URL
 psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -f app/lib/mcubedAr/schema.sql
 ```
 
-`CREATE TABLE IF NOT EXISTS`, the unique indexes, the counter seed, and the `GRANT`s are idempotent. Re-running is safe. If the login role is not `authenticator`, re-GRANT to that role after the owner apply.
+`CREATE TABLE IF NOT EXISTS`, the unique indexes, the counter seed, the `GRANT`s, the `REVOKE`s, and the append-only triggers are idempotent. Re-running is safe. If the login role is not `authenticator`, re-GRANT to that role after the owner apply.
 
-`mcubed_ar_ledger` and `mcubed_ar_balance_audit` are append-only (`SELECT, INSERT` only).
+`mcubed_ar_ledger` and `mcubed_ar_balance_audit` are append-only (`SELECT, INSERT` only). Triggers reject `UPDATE` and `DELETE`.
 
 ## Send gating
 
