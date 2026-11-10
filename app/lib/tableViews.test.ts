@@ -11,6 +11,7 @@ import {
   sortRows,
   storageKey,
   sumColumn,
+  tableFooterLabelSpan,
   tableFooterTotalLabel,
   weightedRatio,
 } from "./tableViews";
@@ -233,6 +234,26 @@ test("footer total names the filtered set versus the rows on this page", functio
   const table = readFileSync(join(process.cwd(), "app/components/DataTable.tsx"), "utf8");
   assert.match(table, /tableFooterTotalLabel\(filtered\.length, paged\.length\)/);
   assert.equal(table.indexOf('Total · " + filtered.length'), -1);
+  assert.match(table, /tableFooterLabelSpan\(visibleCols, filtered\)/);
+  assert.match(table, /whitespace-normal/);
+  assert.match(table, /colSpan=\{isScopeLabel \? footerLabelSpan/);
+});
+
+test("footer scope label spans leading empty cells", function () {
+  const skus = [
+    { prod: "A", rank: 1, vendor: "Acme", value: 100, gmroi: 1.2 },
+    { prod: "B", rank: 2, vendor: "Beta", value: 50, gmroi: 0.8 },
+  ];
+  const cols = [
+    { key: "prod", label: "Product", total: false as const },
+    { key: "rank", label: "Overall rank", total: false as const },
+    { key: "vendor", label: "Primary vendor", total: false as const },
+    { key: "value", label: "Stock value", total: true as const },
+    { key: "gmroi", label: "GMROI", total: false as const },
+  ];
+  assert.equal(tableFooterLabelSpan(cols, skus), 3);
+  assert.equal(tableFooterLabelSpan([{ key: "value", label: "Stock value", total: true }], skus), 1);
+  assert.equal(tableFooterLabelSpan([], skus), 1);
 });
 
 test("localStorage key and import parser stay compatible for Coder 5", function () {

@@ -49,7 +49,7 @@ export default function OpsOverviewCharts({
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
                 <Legend />
-                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} fill="none" />
                 <Line type="monotone" dataKey="bo" name="Backorder %" stroke="#c2185b" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>

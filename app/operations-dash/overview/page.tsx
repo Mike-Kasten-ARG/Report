@@ -24,10 +24,10 @@ function PulseCard() {
 
 export default function OpsOverviewPage() {
   const query = useOpsQuery();
-  const { data, loading, filling, error } = useOpsOverviewLoad(query.suffix);
+  const { data, loading, filling, error, retry } = useOpsOverviewLoad(query.suffix);
 
   if (error && !data) {
-    return <UiError title="Fill & Rates" error={error} />;
+    return <UiError title="Fill & Rates" error={error} onRetry={retry} />;
   }
 
   const kpis = data?.kpis || {};

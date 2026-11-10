@@ -175,8 +175,6 @@ function VarianceTable({
       }
       const ro = new ResizeObserver(apply);
       ro.observe(el);
-      const table = el.querySelector("table");
-      if (table) ro.observe(table);
       window.addEventListener("resize", apply);
       return function () {
         ro.disconnect();

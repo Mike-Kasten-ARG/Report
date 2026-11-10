@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
+import { UiError } from "../components/UiStates";
 import { OPS_CORE_QUERY_CONTRACT, OPS_QTY_SQL } from "./opsOverviewCore";
+import { OPS_OVERVIEW_ERROR } from "./opsOverviewMode";
 
 function readRepo(rel: string) {
   return fs.readFileSync(path.join(process.cwd(), rel), "utf8");
@@ -68,7 +72,11 @@ test("Fill & Rates Fill % legend is remapped in light theme", function () {
   assert.match(charts, /ops-fill-rates-chart/);
   assert.match(charts, /name="Fill %"/);
   assert.match(charts, /stroke="#60a5fa"/);
-  assert.match(css, /\[stroke="#60a5fa"\]/);
+  assert.match(charts, /fill="none"/);
+  assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\]/);
+  assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?fill:\s*none/);
+  assert.match(css, /\.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?--m-accent-2-hex/);
+  assert.doesNotMatch(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#60a5fa/);
 });
 
@@ -77,4 +85,26 @@ test("Fill & Rates page paints chrome via core then slices, not one blocking fet
   assert.equal(src.indexOf("useOpsOverviewLoad") >= 0, true);
   assert.equal(src.indexOf("next/dynamic") >= 0, true);
   assert.equal(src.indexOf('fetch("/api/ops/overview"'), -1);
+});
+
+test("Fill & Rates core error box has a Retry button that refetches core", function () {
+  const page = readRepo("app/operations-dash/overview/page.tsx");
+  const hook = readRepo("app/lib/useOpsOverviewLoad.ts");
+  assert.match(page, /onRetry=\{retry\}/);
+  assert.match(hook, /function retry\(/);
+  assert.match(hook, /\[suffix, retryNonce\]/);
+  assert.match(hook, /function retry\([\s\S]*skipCacheRef\.current = true/);
+  const html = renderToStaticMarkup(
+    createElement(UiError, {
+      title: "Fill & Rates",
+      error: OPS_OVERVIEW_ERROR,
+      onRetry: function () {},
+    })
+  );
+  assert.match(html, /<button type="button"/);
+  assert.match(html, />Retry</);
+  const noBtn = renderToStaticMarkup(
+    createElement(UiError, { title: "Fill & Rates", error: OPS_OVERVIEW_ERROR })
+  );
+  assert.equal(noBtn.indexOf("<button"), -1);
 });

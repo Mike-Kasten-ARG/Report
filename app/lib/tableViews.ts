@@ -258,6 +258,18 @@ export function tableFooterTotalLabel(filteredCount: number, shownCount: number)
   return "Total · " + filteredText + " filtered";
 }
 
+/** Span the scope label across leading empty footer cells so it can wrap instead of truncating. */
+export function tableFooterLabelSpan(cols: FooterColumn[], rows: Record<string, unknown>[]): number {
+  if (!cols.length) return 1;
+  if (resolveFooterValue(cols[0], rows) != null) return 1;
+  let span = 1;
+  for (let i = 1; i < cols.length; i++) {
+    if (resolveFooterValue(cols[i], rows) != null) break;
+    span += 1;
+  }
+  return span;
+}
+
 export function sumColumn(rows: Record<string, unknown>[], key: string): number | null {
   let sum = 0;
   let any = false;

@@ -43,7 +43,9 @@ test("light and dark token sets meet WCAG AA for text and controls", function ()
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, "#fee2e2") >= 4.5, "alert on light pink");
   assert.ok(contrastRatio("#f87171", LIGHT_THEME_TOKENS.card) < 4.5, "red-400 fails on light card");
   assert.ok(contrastRatio("#60a5fa", LIGHT_THEME_TOKENS.card) < 4.5, "fill-legend blue fails on light card");
-  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent, LIGHT_THEME_TOKENS.card) >= 4.5, "fill-legend accent");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent2, LIGHT_THEME_TOKENS.card) >= 4.5, "fill-legend teal");
+  assert.ok(contrastRatio(LIGHT_THEME_TOKENS.accent2, "#ffffff") >= 4.5, "fill-legend teal on white");
+  assert.notEqual(LIGHT_THEME_TOKENS.accent2, LIGHT_THEME_TOKENS.accent);
   assert.ok(contrastRatio(LIGHT_HIERARCHY.forecast.hex, LIGHT_THEME_TOKENS.card) >= 4.5, "forecast");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "ok on card");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-ok"].hex, LIGHT_HIERARCHY["alert-ok-bg"].hex) >= 4.5, "ok on pill");
@@ -81,8 +83,10 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="dark"\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="#8aa8c4"\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="#1E90FF"\]/);
-  assert.match(css, /html\[data-theme="light"\] \[stroke="#60a5fa"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \[stroke="#60a5fa"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text/);
+  assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \[stroke="#60a5fa"\][\s\S]*?fill:\s*none/);
+  assert.doesNotMatch(css, /html\[data-theme="light"\] \[fill="#60a5fa"\]/);
   assert.match(css, /html\[data-theme="light"\] \.text-red-400/);
   assert.match(css, /html\[data-theme="light"\] \.ask-md pre/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table thead th/);

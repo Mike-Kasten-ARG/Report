@@ -186,6 +186,8 @@ test("variance downs use alert-critical ink and the SKU table fits or cards on s
   assert.equal(VARIANCE_OVERFLOW_HINT, "Scroll sideways for more columns");
   assert.equal(tableOverflowsHorizontally({ scrollWidth: 700, clientWidth: 529 }), true);
   assert.equal(tableOverflowsHorizontally({ scrollWidth: 529, clientWidth: 529 }), false);
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 530, clientWidth: 529 }), false);
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 531, clientWidth: 529 }), true);
   assert.equal(tableOverflowsHorizontally(null), false);
   const src = readFileSync(join(process.cwd(), "app/components/mikes360/CustomerVarianceSection.tsx"), "utf8");
   const cards = src.slice(src.indexOf('data-testid="variance-cards"'), src.indexOf("hidden md:block"));
@@ -203,4 +205,6 @@ test("variance downs use alert-critical ink and the SKU table fits or cards on s
   assert.equal(src.indexOf("xl:grid-cols-2"), -1);
   assert.match(src, /overflows \? "\. " \+ VARIANCE_OVERFLOW_HINT/);
   assert.match(src, /overflows \? <p className="text-\[11px\] text-m-text-muted mt-2">\{VARIANCE_OVERFLOW_HINT\}<\/p>/);
+  assert.match(src, /ro\.observe\(el\)/);
+  assert.equal(src.indexOf('querySelector("table")'), -1);
 });

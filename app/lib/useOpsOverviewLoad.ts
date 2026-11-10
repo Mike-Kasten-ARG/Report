@@ -13,6 +13,7 @@ export function useOpsOverviewLoad(suffix: string) {
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [seenSuffix, setSeenSuffix] = useState(suffix);
+  const [retryNonce, setRetryNonce] = useState(0);
   const skipCacheRef = useRef(false);
   if (seenSuffix !== suffix) {
     skipCacheRef.current = true;
@@ -137,8 +138,21 @@ export function useOpsOverviewLoad(suffix: string) {
         ac.abort();
       };
     },
-    [suffix]
+    [suffix, retryNonce]
   );
+
+  function retry() {
+    skipCacheRef.current = true;
+    setError(null);
+    setData(null);
+    setLoading(true);
+    setFilling(true);
+    setFromCache(false);
+    setCachedAt(null);
+    setRetryNonce(function (n) {
+      return n + 1;
+    });
+  }
 
   return {
     data: data,
@@ -148,5 +162,6 @@ export function useOpsOverviewLoad(suffix: string) {
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    retry: retry,
   };
 }
