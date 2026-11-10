@@ -76,6 +76,7 @@ export async function loadInvoiceDrilldown(
   const q = emptyToNull(searchParams.get("q"));
   const qClean = q ? q.replace(/[%_\\]/g, "").trim() : "";
   const qLike = qClean ? "%" + qClean + "%" : null;
+  const voidedFlag = searchParams.get("voided") === "1" || metric === "voided" ? "1" : null;
 
   const filters: string[] = [];
   if (startDate) filters.push(`${startDate} to ${endDate}`);
@@ -91,6 +92,7 @@ export async function loadInvoiceDrilldown(
   if (period) filters.push(`Period: ${period}`);
   if (cust) filters.push(`Customer: ${displayFilterLabel(custIncoming, cust)}`);
   if (qClean) filters.push("Search all records: " + qClean);
+  if (voidedFlag) filters.push("Voided invoices (number ending in V)");
 
   if (grain === "customers") {
     const [totals, rows] = await Promise.all([
@@ -101,6 +103,7 @@ export async function loadInvoiceDrilldown(
             COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as gp
           FROM public.nte_invoice_h h
           WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -140,6 +143,7 @@ export async function loadInvoiceDrilldown(
             MAX(h.inv_date) as last_invoice
           FROM public.nte_invoice_h h
           WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND NULLIF(TRIM(h.cust_num), '') IS NOT NULL
             AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -167,6 +171,7 @@ export async function loadInvoiceDrilldown(
               CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(h.inv_date::date, 'YYYY') ELSE TO_CHAR(h.inv_date::date, 'YYYY-MM') END
             ) = ${period})
             AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
+          /* search matches invoice number, customer number, or customer name */
           GROUP BY TRIM(h.tenant_id::text), COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown')
           ORDER BY revenue DESC NULLS LAST
           LIMIT ${pageSize} OFFSET ${offset}
@@ -222,6 +227,7 @@ export async function loadInvoiceDrilldown(
           FROM public.nte_invoice_d d
           INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -260,6 +266,7 @@ export async function loadInvoiceDrilldown(
           FROM public.nte_invoice_d d
           INNER JOIN public.nte_invoice_h h ON h.invoice_num = d."INVOICE#" AND TRIM(h.tenant_id::text) = TRIM(d.tenant_id::text) AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
           AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
@@ -341,6 +348,7 @@ export async function loadInvoiceDrilldown(
           COALESCE(SUM(NULLIF(REGEXP_REPLACE(TRIM(h.inv_net_gp_dollar), '[,[:space:]]', '', 'g'), '')::numeric), 0) as gp
         FROM public.nte_invoice_h h
         WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND EXISTS (
@@ -368,6 +376,7 @@ export async function loadInvoiceDrilldown(
           ) = ${period})
             AND (${qLike}::text IS NULL OR h.invoice_num ILIKE ${qLike} OR h.cust_num ILIKE ${qLike} OR COALESCE(h.cust_nm, '') ILIKE ${qLike})
       `,
+    /* invoice grain follows the customer grain */
     sql`
         SELECT
           TRIM(h.tenant_id::text) as tenant_tag,
@@ -384,6 +393,7 @@ export async function loadInvoiceDrilldown(
           h.due_date
         FROM public.nte_invoice_h h
         WHERE 1=1
+            AND (COALESCE(${voidedFlag}::text, '') <> '1' OR UPPER(RIGHT(TRIM(COALESCE(h.invoice_num, '')), 1)) = 'V')
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (${startDate}::date IS NULL OR h.inv_date::date BETWEEN ${startDate}::date AND ${endDate}::date)
           AND EXISTS (
