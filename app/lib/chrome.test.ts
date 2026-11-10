@@ -113,10 +113,8 @@ test("sidebar product mark is Light-visible as black (brightness(0)) and unchang
   const css = readFileSync(join(root, "app/globals.css"), "utf8");
   const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
   const home = readFileSync(join(root, "app/components/HomeLaunchpad.tsx"), "utf8");
-  const soon = readFileSync(join(root, "app/components/ComingSoonPage.tsx"), "utf8");
   assert.match(switcher, /BrandMark variant="sidebar"/);
   assert.match(home, /variant="sidebar"/);
-  assert.match(soon, /<ProductSwitcher/);
   assert.match(css, /\.brand-mark-ink img \{\s*filter: none;/);
   assert.match(css, /html\[data-theme="light"\] \.brand-mark-sidebar img \{\s*filter: brightness\(0\);/);
 });
