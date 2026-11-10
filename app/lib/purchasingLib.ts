@@ -26,6 +26,7 @@ import {
   trendLabel,
   uniqueSorted,
 } from "./purchasingQuery";
+import { QUOTE_DASHBOARD_TODAY_SQL } from "./quoteDashboardStatus";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { sqlBusinessDate } from "./sqlDate";
 import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
@@ -716,7 +717,7 @@ function headerSelectList(schema) {
       " as open_value, " +
       (statusCol ? sqlText(statusCol, "") : "''") +
       " as status, " +
-      (dateCol ? "GREATEST(0, CURRENT_DATE - " + sqlDate(dateCol) + ")" : "NULL") +
+      (dateCol ? "GREATEST(0, " + QUOTE_DASHBOARD_TODAY_SQL + " - " + sqlDate(dateCol) + ")" : "NULL") +
       " as age_days",
     poCol,
     dateCol,

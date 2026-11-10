@@ -122,6 +122,10 @@ test("Overview, Late Inbound, and Morning Brief share the late split query", fun
   assert.equal(overviewChunk.indexOf("FROM public.nte_po_h h WHERE") >= 0, true);
   assert.equal(lateChunk.indexOf("FROM public.nte_po_h h WHERE") >= 0, true);
   assert.equal(overviewChunk.indexOf("Past request / est date"), -1);
+  assert.equal(lateChunk.indexOf("headerSelectList(") >= 0, true);
+  assert.equal(lib.indexOf("GREATEST(0, CURRENT_DATE"), -1);
+  assert.equal(lib.indexOf('GREATEST(0, " + QUOTE_DASHBOARD_TODAY_SQL + " - ') >= 0, true);
+  assert.equal(lateChunk.indexOf("CURRENT_DATE"), -1);
 
   const brief = read("app/lib/executiveExceptions.ts");
   assert.equal(brief.indexOf("open POs past promise") >= 0, true);
