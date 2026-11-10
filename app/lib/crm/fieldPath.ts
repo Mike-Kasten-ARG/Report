@@ -18,7 +18,7 @@ import {
   type CrmOpportunityStage,
 } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
-import { applyTodaySalespersonLabels, isDateOnlyStamp } from "./todayPresentation";
+import { applyTodaySalespersonLabels, isDateOnlyStamp, todayWarehouseAccountNumber } from "./todayPresentation";
 
 export { CRM_FIELD_HREF, CRM_TODAY_HREF };
 
@@ -67,6 +67,8 @@ export type CrmFieldFollowUp = {
   body: string;
   completed: boolean;
   accountId: string;
+  /** Warehouse inform_customer_id / account_number for the visible "#". UUID stays on accountId. */
+  accountCustNum?: string;
   accountName: string;
   opportunityId: string;
   opportunityName: string;
@@ -372,6 +374,17 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
   const rawDue =
     firstText(row, ["dueAt", "due_at", "followUpAt", "follow_up_at", "dueStamp", "due_stamp"]) || followUpAt || date;
   const dueDay = followUpAt || date;
+  const accountCustNum =
+    todayWarehouseAccountNumber(
+      firstText(row, [
+        "accountCustNum",
+        "account_cust_num",
+        "informCustomerId",
+        "inform_customer_id",
+        "accountNumber",
+        "account_number",
+      ])
+    ) || todayWarehouseAccountNumber(accountId);
   const stamped = applyTodaySalespersonLabels({
     id: id,
     kind: parseCrmFieldFollowUpKind(kindSource),
@@ -383,7 +396,7 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
     opportunityName: firstText(row, ["opportunityName", "opportunity_name"]),
     contactName: firstText(row, ["contactName", "contact_name"]),
     phone: firstText(row, ["phone", "phoneNumber", "phone_number"]),
-    accountCustNum: accountId,
+    accountCustNum: accountCustNum,
     opportunityId: opportunityId,
     followUpAt: rawDue,
     dueAt: rawDue,
@@ -398,6 +411,7 @@ export function parseCrmFieldFollowUp(value: unknown): CrmFieldFollowUp | null {
     body: firstText(row, ["body", "nextAction", "next_action", "notes"]),
     completed: boolish(row.completed != null ? row.completed : row.status),
     accountId: accountId,
+    accountCustNum: accountCustNum,
     accountName: stamped.accountName,
     opportunityId: opportunityId,
     opportunityName: stamped.opportunityName,
@@ -504,6 +518,10 @@ export function followUpFromOpportunity(opp: CrmOpportunity, today: string): Crm
     body: opp.notes,
     completed: false,
     accountId: opp.nteCustomerId,
+    accountCustNum:
+      todayWarehouseAccountNumber(opp.informCustomerId) ||
+      todayWarehouseAccountNumber(opp.accountNumber) ||
+      todayWarehouseAccountNumber(opp.nteCustomerId),
     accountName: stamped.accountName,
     opportunityId: opp.id,
     opportunityName: stamped.opportunityName,

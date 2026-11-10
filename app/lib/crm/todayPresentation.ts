@@ -1,7 +1,8 @@
 /**
  * Salesperson Today card labels — client-safe.
- * IDs stay on data attrs / secondary text. Primary copy is customer, contact,
- * phone, reason, opportunity, and due time from the CRM book.
+ * Navigation IDs stay on data attrs / links. The visible "#" is the warehouse
+ * account number only (inform_customer_id / account_number). Primary copy is
+ * customer, contact, phone, reason, opportunity, and due time from the CRM book.
  */
 
 import { isJunkPlaceholder, polishCompanyName, polishPersonName, polishPhone } from "../format/quality";
@@ -65,6 +66,41 @@ export function isCrmInternalId(value: unknown): boolean {
   if (OPP_SHORT_ID_RE.test(raw)) return true;
   if (DIGITS_RE.test(raw)) return true;
   return false;
+}
+
+/** UUID, opp- id, or other opaque CRM key — never a warehouse account number. */
+export function isCrmOpaqueAccountId(value: unknown): boolean {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw) return true;
+  if (UUID_RE.test(raw)) return true;
+  if (PREFIX_ID_RE.test(raw)) return true;
+  if (OPP_SHORT_ID_RE.test(raw)) return true;
+  return false;
+}
+
+/** Warehouse inform_customer_id / account_number. Empty for UUIDs and opp- ids. */
+export function todayWarehouseAccountNumber(value: unknown): string {
+  const raw = String(value == null ? "" : value).trim();
+  if (!raw || isJunkPlaceholder(raw) || isCrmOpaqueAccountId(raw)) return "";
+  return raw;
+}
+
+/** Stamp accountCustNum from the account book, never from a UUID accountId fallback. */
+export function stampTodayAccountCustNum(opts: {
+  informCustomerId?: string | null;
+  accountNumber?: string | null;
+  accountCustNum?: string | null;
+  accountId?: string | null;
+  nteCustomerId?: string | null;
+}): string {
+  void opts.accountId;
+  void opts.nteCustomerId;
+  return (
+    todayWarehouseAccountNumber(opts.informCustomerId) ||
+    todayWarehouseAccountNumber(opts.accountNumber) ||
+    todayWarehouseAccountNumber(opts.accountCustNum) ||
+    ""
+  );
 }
 
 export function humanCrmLabel(value: unknown): string {
@@ -232,9 +268,12 @@ export function todayKindChip(row: Pick<CrmTodayLabelSource, "kind" | "type" | "
 }
 
 export function todayCardSecondaryId(row: Pick<CrmTodayLabelSource, "accountCustNum" | "accountId" | "nteCustomerId">): string {
-  const raw = String(row.accountCustNum || row.accountId || row.nteCustomerId || "").trim();
-  if (!raw || isJunkPlaceholder(raw)) return "";
-  return raw;
+  const candidates = [row.accountCustNum, row.accountId, row.nteCustomerId];
+  for (let i = 0; i < candidates.length; i++) {
+    const next = todayWarehouseAccountNumber(candidates[i]);
+    if (next) return next;
+  }
+  return "";
 }
 
 export function followUpWithSalespersonLabels(row: CrmFieldFollowUp, labels?: Partial<CrmTodayLabelSource> | null): CrmFieldFollowUp {

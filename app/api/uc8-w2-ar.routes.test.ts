@@ -623,6 +623,7 @@ const W2_SQL_FILES = [
   "app/lib/collections/loadOverPromise.ts",
   "app/lib/collections/loadLetterInvoices.ts",
   "app/lib/collections/contextCustomers.ts",
+  "app/lib/collections/loadEligibleInvoices.ts",
 ];
 
 function repoSrc(rel: string): string {

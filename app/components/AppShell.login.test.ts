@@ -50,5 +50,7 @@ test("AppShell at /login keeps SessionProvider and ThemeProvider without crashin
   assert.match(html, /login-shell/);
   const src = readFileSync(join(process.cwd(), "app/components/AppShell.tsx"), "utf8");
   assert.match(src, /LOGIN_FORM_SESSION_PROVIDER_PROPS/);
+  assert.match(src, /sessionProviderMountKey\(pathname\)/);
+  assert.match(src, /key=\{mountKey\}/);
   assert.doesNotMatch(src, /skipSessionProvider/);
 });
