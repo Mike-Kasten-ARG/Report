@@ -117,6 +117,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Ship Via", path: "/invoice-dash/ship-via" },
       { name: "Freight", path: "/invoice-dash/freight" },
       { name: "Margin Leak", path: "/invoice-dash/margin-leak" },
+      { name: "Voided Orders", path: "/invoice-dash/voided" },
     ],
   },
   {
@@ -154,6 +155,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Ship Via", path: "/what-if/invoice/ship-via" },
       { name: "Freight", path: "/what-if/invoice/freight" },
       { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
+      { name: "Voided Orders", path: "/what-if/invoice/voided" },
     ],
   },
   {
@@ -531,7 +533,15 @@ function pathMatchesPrefix(path: string, prefix: string): boolean {
 export function tabIdForPagePath(pathname: string): string | null {
   const path = pathname || "/";
   if (path === "/" || path === "/no-access" || path === "/forbidden") return null;
-  if (path.startsWith("/login") || path.startsWith("/crm") || path.startsWith("/collections")) return null;
+  if (
+    path.startsWith("/login") ||
+    path.startsWith("/crm") ||
+    path.startsWith("/collections") ||
+    path.startsWith("/cycle-count") ||
+    path.startsWith("/truck-routing")
+  ) {
+    return null;
+  }
   if (isPublicLegalPath(path)) return null;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];

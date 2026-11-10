@@ -30,6 +30,7 @@ const IDENTITY_ROUTES = [
   "app/api/invoice/freight/route.ts",
   "app/api/invoice/seasonal-no-show/route.ts",
   "app/api/invoice/margin-leak/route.ts",
+  "app/api/invoice/voided/route.ts",
   "app/api/ar/open/route.ts",
   "app/api/ar/paid/route.ts",
   "app/api/trends/route.ts",
