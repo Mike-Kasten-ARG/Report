@@ -90,6 +90,20 @@ export type LaidOutPage = {
   items: LaidItem[];
 };
 
+/** Toolbar copy shown next to Export PDF so Letter overflow is visible before download. */
+export function exportPageCountLabel(pageCount: number, pageSize?: string, orientation?: string) {
+  const n = Math.max(0, Math.floor(Number(pageCount) || 0));
+  const pages = n === 1 ? "1 page" : n + " pages";
+  const size = pageSize === "a4" ? "A4" : pageSize === "letter" ? "Letter" : "";
+  const ori = orientation === "landscape" ? "landscape" : orientation === "portrait" ? "portrait" : "";
+  if (size && ori) return pages + " · " + size + " " + ori;
+  return pages;
+}
+
+function isExecutiveOnePager(doc: ReportDoc) {
+  return doc.templateId === "executive-one-pager";
+}
+
 function wrap(text: string, maxChars: number) {
   const raw = String(text || "").replace(/\s+/g, " ").trim();
   if (!raw) return [""];
@@ -163,6 +177,7 @@ type Cursor = {
   margins: { top: number; right: number; bottom: number; left: number };
   doc: ReportDoc;
   filters: ReportFilters;
+  compact: boolean;
 };
 
 function pushPage(cur: Cursor) {
@@ -297,7 +312,8 @@ function drawChrome(cur: Cursor, header: boolean) {
 function titleBlock(cur: Cursor, title?: string) {
   const label = displayLabel(title, "");
   if (!title || label === "Column") return;
-  ensureRoom(cur, 16);
+  const step = cur.compact ? 10 : 12;
+  ensureRoom(cur, step + 4);
   cur.items.push({
     kind: "text",
     x: cur.x,
@@ -308,7 +324,7 @@ function titleBlock(cur: Cursor, title?: string) {
     bold: true,
     color: PAPER_THEME.accent,
   });
-  cur.y += 12;
+  cur.y += step;
 }
 
 function resolvedData(block: ReportBlock, resolved: ResolvedMap) {
@@ -322,9 +338,9 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
   if (!kpis.length) return;
   titleBlock(cur, block.title);
   const cols = Math.min(kpis.length, cur.width > 700 ? 4 : 3);
-  const gap = 6;
+  const gap = cur.compact ? 4 : 6;
   const cardW = (cur.width - gap * (cols - 1)) / cols;
-  const cardH = 44;
+  const cardH = cur.compact ? 36 : 44;
   const rows = Math.ceil(kpis.length / cols);
   ensureRoom(cur, rows * (cardH + gap));
   const { data, ok, error } = resolvedData(block, resolved);
@@ -358,15 +374,15 @@ function layoutKpi(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     cur.items.push({
       kind: "text",
       x: x + 6,
-      y: y + 20,
+      y: y + (cur.compact ? 16 : 20),
       w: cardW - 12,
       text: error && !ok ? "n/a" : value,
-      size: 12,
+      size: cur.compact ? 11 : 12,
       bold: true,
       color: PAPER_THEME.ink,
     });
   }
-  cur.y += rows * (cardH + gap) + 8;
+  cur.y += rows * (cardH + gap) + (cur.compact ? 6 : 8);
   if (ok && data && typeof data === "object" && (data as { financialsIncomplete?: boolean }).financialsIncomplete) {
     ensureRoom(cur, 14);
     cur.items.push({
@@ -461,8 +477,10 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     return;
   }
   const widths = columnWidths(cols, cur.width);
+  const bodySize = cur.compact ? 7 : 8;
+  const rowLine = cur.compact ? 10 : 11;
   const headerLines: string[][] = [];
-  let headerH = 16;
+  let headerH = cur.compact ? 14 : 16;
   for (let c = 0; c < cols.length; c++) {
     const lines = wrap(displayLabel(cols[c].label, cols[c].key), charsFor(Math.max(24, widths[c] - 8), 7));
     headerLines.push(lines);
@@ -476,32 +494,58 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
       x += widths[c];
     }
   }
-  ensureRoom(cur, headerH + 16);
-  drawHeader(cur.y);
-  cur.y += headerH;
+  const paintedRows: { lines: string[][]; height: number }[] = [];
   for (let r = 0; r < rows.length; r++) {
     const cellLines: string[][] = [];
-    let rowH = 14;
+    let rowH = cur.compact ? 12 : 14;
     for (let c = 0; c < cols.length; c++) {
       const col: TableColumnBind = cols[c];
       const lines = wrap(
         formatValue(rows[r][col.key], col.format, { key: col.key, label: col.label }),
-        charsFor(Math.max(24, widths[c] - 8), 8)
+        charsFor(Math.max(24, widths[c] - 8), bodySize)
       );
       cellLines.push(lines);
-      rowH = Math.max(rowH, 6 + lines.length * 11);
+      rowH = Math.max(rowH, 6 + lines.length * rowLine);
     }
-    ensureRoom(cur, rowH);
-    if (cur.y === cur.margins.top + cur.headerH + 8 && r > 0) {
-      drawHeader(cur.y);
-      cur.y += headerH;
+    paintedRows.push({ lines: cellLines, height: rowH });
+  }
+  if (cur.compact) {
+    const rowsThatFit = function () {
+      const room = cur.bottom - cur.y;
+      let used = headerH;
+      let keep = 0;
+      for (; keep < paintedRows.length; keep++) {
+        if (used + paintedRows[keep].height > room) break;
+        used += paintedRows[keep].height;
+      }
+      return keep;
+    };
+    let keep = rowsThatFit();
+    if (keep === 0 && paintedRows.length) {
+      ensureRoom(cur, headerH + paintedRows[0].height);
+      keep = rowsThatFit();
+    }
+    if (keep > 0 && keep < paintedRows.length) paintedRows.length = keep;
+  }
+  ensureRoom(cur, headerH + 16);
+  drawHeader(cur.y);
+  cur.y += headerH;
+  for (let r = 0; r < paintedRows.length; r++) {
+    const cellLines = paintedRows[r].lines;
+    const rowH = paintedRows[r].height;
+    if (!cur.compact) {
+      ensureRoom(cur, rowH);
+      if (cur.y === cur.margins.top + cur.headerH + 8 && r > 0) {
+        drawHeader(cur.y);
+        cur.y += headerH;
+      }
     }
     if (r % 2 === 1) {
       cur.items.push({ kind: "rect", x: cur.x, y: cur.y, w: cur.width, h: rowH, fill: "#fbf6ec" });
     }
     let x = cur.x;
     for (let c = 0; c < cols.length; c++) {
-      paintLines(cur, cellLines[c], x + 4, cur.y + 3, widths[c] - 8, 8, PAPER_THEME.ink);
+      paintLines(cur, cellLines[c], x + 4, cur.y + 3, widths[c] - 8, bodySize, PAPER_THEME.ink);
       x += widths[c];
     }
     cur.y += rowH;
@@ -514,7 +558,7 @@ function layoutTable(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
     y2: cur.y,
     color: PAPER_THEME.rule,
   });
-  cur.y += 10;
+  cur.y += cur.compact ? 6 : 10;
 }
 
 function layoutChart(cur: Cursor, block: ReportBlock, resolved: ResolvedMap) {
@@ -593,17 +637,20 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
   const text = ok ? String(getPath(data, path) || (block.bind && block.bind.text) || "") : error || "";
   const sections = narrativeBlocks(text);
   const contentW = cur.width - 16;
-  let h = 12;
+  const bodySize = cur.compact ? 9 : 10;
+  const lineStep = cur.compact ? 11 : 13;
+  const sectionStep = cur.compact ? 12 : 14;
+  let h = cur.compact ? 10 : 12;
   const painted: { title: string; lines: string[][] }[] = [];
   for (let s = 0; s < sections.length; s++) {
     const body: string[][] = [];
-    if (sections[s].title) h += 14;
+    if (sections[s].title) h += sectionStep;
     for (let i = 0; i < sections[s].lines.length; i++) {
-      const lines = wrap(sections[s].lines[i], charsFor(contentW, 10));
+      const lines = wrap(sections[s].lines[i], charsFor(contentW, bodySize));
       body.push(lines);
-      h += lines.length * 13 + 2;
+      h += lines.length * lineStep + 2;
     }
-    h += 6;
+    h += cur.compact ? 4 : 6;
     painted.push({ title: sections[s].title, lines: body });
   }
   ensureRoom(cur, h);
@@ -617,7 +664,7 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
     stroke: PAPER_THEME.accent,
     radius: 3,
   });
-  let y = cur.y + 8;
+  let y = cur.y + (cur.compact ? 6 : 8);
   for (let s = 0; s < painted.length; s++) {
     if (painted[s].title) {
       cur.items.push({
@@ -630,7 +677,7 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
         bold: true,
         color: PAPER_THEME.accent,
       });
-      y += 14;
+      y += sectionStep;
     }
     for (let i = 0; i < painted[s].lines.length; i++) {
       const lines = painted[s].lines[i];
@@ -641,16 +688,16 @@ function layoutNarrative(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
           y: y,
           w: contentW,
           text: lines[n],
-          size: 10,
+          size: bodySize,
           color: PAPER_THEME.ink,
         });
-        y += 13;
+        y += lineStep;
       }
       y += 2;
     }
-    y += 4;
+    y += cur.compact ? 2 : 4;
   }
-  cur.y += h + 10;
+  cur.y += h + (cur.compact ? 6 : 10);
 }
 
 function metricEntries(metrics: unknown): { label: string; value: string }[] {
@@ -673,13 +720,15 @@ function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
   if (!spec) return;
   titleBlock(cur, block.title);
   const { data, ok, error } = resolvedData(block, resolved);
-  ensureRoom(cur, 78);
+  const boxH = cur.compact ? 56 : 72;
+  const gradeBox = cur.compact ? 40 : 52;
+  ensureRoom(cur, boxH + 6);
   cur.items.push({
     kind: "rect",
     x: cur.x,
     y: cur.y,
     w: cur.width,
-    h: 72,
+    h: boxH,
     fill: PAPER_THEME.card,
     stroke: PAPER_THEME.gold,
     radius: 3,
@@ -690,30 +739,30 @@ function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
   cur.items.push({
     kind: "rect",
     x: cur.x + 10,
-    y: cur.y + 10,
-    w: 52,
-    h: 52,
+    y: cur.y + (cur.compact ? 8 : 10),
+    w: gradeBox,
+    h: gradeBox,
     fill: PAPER_THEME.accent,
     radius: 4,
   });
   cur.items.push({
     kind: "text",
     x: cur.x + 10,
-    y: cur.y + 24,
-    w: 52,
+    y: cur.y + (cur.compact ? 18 : 24),
+    w: gradeBox,
     text: grade,
-    size: 22,
+    size: cur.compact ? 18 : 22,
     bold: true,
     color: "#ffffff",
     align: "center",
   });
   cur.items.push({
     kind: "text",
-    x: cur.x + 74,
-    y: cur.y + 16,
-    w: cur.width - 90,
+    x: cur.x + (cur.compact ? 62 : 74),
+    y: cur.y + (cur.compact ? 12 : 16),
+    w: cur.width - (cur.compact ? 78 : 90),
     text: formatScoreCompareCaption(score, label),
-    size: 11,
+    size: cur.compact ? 10 : 11,
     bold: true,
     color: PAPER_THEME.ink,
   });
@@ -726,14 +775,14 @@ function layoutScorecard(cur: Cursor, block: ReportBlock, resolved: ResolvedMap)
     .join("   ·   ");
   cur.items.push({
     kind: "text",
-    x: cur.x + 74,
-    y: cur.y + 36,
-    w: cur.width - 90,
+    x: cur.x + (cur.compact ? 62 : 74),
+    y: cur.y + (cur.compact ? 30 : 36),
+    w: cur.width - (cur.compact ? 78 : 90),
     text: !ok ? error || "Scorecard unavailable" : line || "Grounded in the Sales Scorecard API.",
     size: 8,
     color: PAPER_THEME.muted,
   });
-  cur.y += 82;
+  cur.y += boxH + (cur.compact ? 8 : 10);
 }
 
 function layoutText(cur: Cursor, block: ReportBlock) {
@@ -822,6 +871,7 @@ export function layoutReport(doc: ReportDoc, resolved: ResolvedMap, filters: Rep
     margins: margins,
     doc: doc,
     filters: filters,
+    compact: isExecutiveOnePager(doc),
   };
 
   const pages = doc.pages.length ? doc.pages : [{ id: "p", blocks: [] }];

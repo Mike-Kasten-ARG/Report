@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "../../lib/reports/ids";
 import { markReportOpened } from "../../lib/reports/lastOpened";
 import { isDraftDoc, normalizeDoc } from "../../lib/reports/normalize";
-import type { LaidOutPage } from "../../lib/reports/layout";
+import { exportPageCountLabel, type LaidOutPage } from "../../lib/reports/layout";
 import type { ReportBlock, ReportDoc, SavedReport } from "../../lib/reports/types";
 import { BuilderError, BuilderLoading, builderPrimaryBtn, builderSecondaryBtn, toolLabel } from "../builder/chrome";
 import DataStaleBadge from "../DataStaleBadge";
@@ -484,6 +484,13 @@ export default function ReportStudio({ id, mode }: { id: string; mode: "edit" | 
             {copying ? "Copying…" : "Copy to mine"}
           </button>
         )}
+        <span data-testid="report-export-page-count" className="text-[11px] text-m-text-muted tabular-nums">
+          {pages.length
+            ? exportPageCountLabel(pages[0].pageCount || pages.length, doc.pageSize, doc.orientation)
+            : resolving
+              ? "Laying out…"
+              : "0 pages"}
+        </span>
         <button
           type="button"
           onClick={function () {
