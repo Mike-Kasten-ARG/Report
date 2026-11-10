@@ -67,11 +67,24 @@ const COMMAND_CASES: Array<{ text: string; remainder: string }> = [
   { text: "email this to me", remainder: "" },
   { text: "send me this", remainder: "" },
   { text: "send it to me", remainder: "" },
+  { text: "email me this", remainder: "" },
   { text: "Send this to me!", remainder: "" },
   { text: "EMAIL THIS TO ME", remainder: "" },
+  { text: "send this to me please", remainder: "" },
+  { text: "email me this, please.", remainder: "" },
   { text: "overdue AR send this to me", remainder: "overdue AR" },
   { text: "please, send it to me.", remainder: "please" },
   { text: "  send this to me  ", remainder: "" },
+];
+
+const TRAILING_COMMAND_AFTER_QUESTION: Array<{ text: string; remainder: string }> = [
+  { text: "what's my overdue AR send this to me", remainder: "what's my overdue AR" },
+  { text: "which customers are late, email this to me", remainder: "which customers are late" },
+  { text: "what is my open AR send it to me", remainder: "what is my open AR" },
+  { text: "who is past due email me this", remainder: "who is past due" },
+  { text: "when is the next close send this to me please", remainder: "when is the next close" },
+  { text: "where's my overdue AR send this to me", remainder: "where's my overdue AR" },
+  { text: "how much overdue AR do I have, send this to me", remainder: "how much overdue AR do I have" },
 ];
 
 const NOT_COMMAND_CASES = [
@@ -85,10 +98,42 @@ const NOT_COMMAND_CASES = [
   "can you send this to them",
 ];
 
+const QUESTION_ABOUT_SENDING = [
+  "can you send this to me?",
+  "how do I send this to me",
+  "why didn't it send this to me",
+  "why didn't you send this to me?",
+  "can you send me this",
+  "send this to me?",
+  "what's my overdue AR send this to me?",
+  "could you send it to me",
+  "would you send this to me",
+  "will you send me this",
+  "did you send this to me",
+  "do send this to me",
+  "what should we send this to me",
+  "how do I send this to me please",
+  "who should send this to me",
+  "when can you send this to me",
+  "where did we send this to me",
+  "which one should send this to me",
+  "send this to bob",
+];
+
 test("detectSendToMeCommand matches whole phrases at the end of an utterance", function () {
   assert.ok(COMMAND_CASES.length + NOT_COMMAND_CASES.length >= 12);
   for (let i = 0; i < COMMAND_CASES.length; i++) {
     const row = COMMAND_CASES[i];
+    const out = detectSendToMeCommand(row.text);
+    assert.equal(out.isCommand, true, row.text);
+    assert.equal(out.remainder, row.remainder, row.text);
+  }
+});
+
+test("detectSendToMeCommand treats a trailing send-to-me phrase after a real question as a command", function () {
+  assert.ok(TRAILING_COMMAND_AFTER_QUESTION.length >= 2);
+  for (let i = 0; i < TRAILING_COMMAND_AFTER_QUESTION.length; i++) {
+    const row = TRAILING_COMMAND_AFTER_QUESTION[i];
     const out = detectSendToMeCommand(row.text);
     assert.equal(out.isCommand, true, row.text);
     assert.equal(out.remainder, row.remainder, row.text);
@@ -126,6 +171,16 @@ test("detectSendToMeCommand rejects question-word and question-mark utterances",
   assert.equal(detectSendToMeCommand("which one should send this to me").isCommand, false);
 });
 
+test("detectSendToMeCommand keeps questions about sending as non-commands", function () {
+  assert.ok(QUESTION_ABOUT_SENDING.length >= 5);
+  for (let i = 0; i < QUESTION_ABOUT_SENDING.length; i++) {
+    const text = QUESTION_ABOUT_SENDING[i];
+    const out = detectSendToMeCommand(text);
+    assert.equal(out.isCommand, false, text);
+    if (text) assert.equal(out.remainder, text, text);
+  }
+});
+
 test("detectSendToMeCommand strips a slash-separated trailing command", function () {
   const out = detectSendToMeCommand("AR/send this to me");
   assert.equal(out.isCommand, true);
@@ -146,7 +201,35 @@ test("applyVoiceFinalTranscript opens send-to-me and does not append the command
     "overdue AR"
   );
   assert.equal(applyVoiceFinalTranscript("send this to", "me", onSendToMe), "");
-  assert.equal(calls, 4);
+  assert.equal(
+    applyVoiceFinalTranscript("", "what's my overdue AR send this to me", onSendToMe),
+    "what's my overdue AR"
+  );
+  assert.equal(
+    applyVoiceFinalTranscript("", "which customers are late, email this to me", onSendToMe),
+    "which customers are late"
+  );
+  assert.equal(calls, 6);
+});
+
+test("applyVoiceFinalTranscript leaves questions about sending in the composer", function () {
+  let calls = 0;
+  function onSendToMe() {
+    calls += 1;
+  }
+  assert.equal(
+    applyVoiceFinalTranscript("", "can you send this to me?", onSendToMe),
+    "can you send this to me?"
+  );
+  assert.equal(
+    applyVoiceFinalTranscript("", "how do I send this to me", onSendToMe),
+    "how do I send this to me"
+  );
+  assert.equal(
+    applyVoiceFinalTranscript("open AR", "why didn't it send this to me", onSendToMe),
+    "open AR why didn't it send this to me"
+  );
+  assert.equal(calls, 0);
 });
 
 test("an address in speech is not a command and never becomes a recipient", function () {
