@@ -25,7 +25,7 @@ import { cronAuthorized } from "./cronAuth";
 import { autosendEnabled, evaluateSendGates } from "./gates";
 import { dryRunPayload, runMcubedAr, sendPendingArEmails } from "./run";
 import { captureDeliveryStatus, refreshDeliveryStatuses } from "./delivery";
-import { sendInvoiceExplicit } from "./send";
+import { sendClaimedEmail, sendInvoiceExplicit } from "./send";
 import { createHarnessStore, createPostgresStore, type ArStore } from "./store";
 import {
   HELD_CPO_LABEL,
@@ -765,7 +765,7 @@ test("createPostgresStore uses neon function form with no .query", async functio
         },
       ];
     }
-    if (text.indexOf("WHERE invoice_id = $1 LIMIT 1") >= 0) {
+    if (text.indexOf("WHERE invoice_id = $1") >= 0) {
       return [];
     }
     if (text.indexOf("status = 'sending'") >= 0) {
@@ -921,6 +921,94 @@ test("harness saveEmailLog does not persist delivery on sent rows; updateDeliver
   });
   assert.equal(bounced && bounced.delivery_status, "delivered");
   assert.equal(bounced && bounced.status, "sent");
+});
+
+test("store SQL never uses untyped $n IS [NOT] NULL", function () {
+  const storeSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/store.ts"), "utf8");
+  const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");
+  const sendRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/send/route.ts"), "utf8");
+  const pdfRoute = readFileSync(join(ROOT, "app/api/admin/ar/invoices/[id]/pdf/route.ts"), "utf8");
+  const untyped = /\$\d+\s+IS\s+(NOT\s+)?NULL/;
+  assert.doesNotMatch(storeSrc, untyped);
+  assert.doesNotMatch(runRoute, untyped);
+  assert.doesNotMatch(sendRoute, untyped);
+  assert.doesNotMatch(pdfRoute, untyped);
+  assert.match(storeSrc, /\$3::text IS NOT NULL/);
+});
+
+test("saveEmailLog $3 IS NOT NULL is 42P08 on real Postgres; $3::text passes", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      CREATE TABLE public.mcubed_ar_email_log (
+        id uuid PRIMARY KEY,
+        invoice_id uuid,
+        to_email text,
+        idempotency_key text,
+        status text NOT NULL DEFAULT 'pending',
+        resend_id text,
+        error text,
+        attempts integer NOT NULL DEFAULT 0,
+        sent_at timestamptz,
+        delivery_status text,
+        delivery_checked_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      INSERT INTO public.mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, attempts)
+      VALUES ('00000000-0000-0000-0000-000000000000'::uuid, '11111111-1111-1111-1111-111111111111'::uuid, 'mike@nipseytech.com', '11111111-1111-1111-1111-111111111111', 'pending', 0);
+    `);
+    const id = "00000000-0000-0000-0000-000000000000";
+    const params = [id, "held", null, "x", 0, null, null, null];
+    const untyped =
+      "UPDATE public.mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 AND status <> 'sent' AND (resend_id IS NULL OR $3 IS NOT NULL) RETURNING id";
+    let untypedCode = "";
+    let untypedMessage = "";
+    try {
+      await db.query(untyped, params);
+    } catch (err) {
+      untypedCode = String((err as { code?: unknown }).code || "");
+      untypedMessage = String((err as { message?: unknown }).message || err);
+      if (!untypedCode && untypedMessage.indexOf("42P08") >= 0) untypedCode = "42P08";
+    }
+    assert.equal(untypedCode, "42P08", untypedMessage || "uncasted $3 IS NOT NULL must raise 42P08");
+    const storeSrc = readFileSync(join(ROOT, "app/lib/mcubedArRun/store.ts"), "utf8");
+    const liveMatch = storeSrc.match(
+      /UPDATE public\.mcubed_ar_email_log SET status = \$2::text[\s\S]*?RETURNING /
+    );
+    assert.ok(liveMatch, "live saveEmailLog SQL must be present");
+    const liveSql = liveMatch![0] + "id";
+    assert.match(liveSql, /\$3::text IS NOT NULL/);
+    const live = await db.query(liveSql, params);
+    assert.equal(live.rows.length, 1);
+    await db.exec(
+      "UPDATE public.mcubed_ar_email_log SET status = 'pending', error = NULL WHERE id = '00000000-0000-0000-0000-000000000000'::uuid"
+    );
+    async function sql(textSql: string, queryParams?: unknown[]) {
+      return (await db.query(textSql, queryParams || [])).rows;
+    }
+    const store = createPostgresStore({ sql: sql });
+    const saved = await store.saveEmailLog({
+      id: id,
+      invoice_id: "11111111-1111-1111-1111-111111111111",
+      to_email: TEST_TO,
+      idempotency_key: "11111111-1111-1111-1111-111111111111",
+      status: "held",
+      resend_id: null,
+      error: "x",
+      attempts: 0,
+      sent_at: null,
+      delivery_status: null,
+      delivery_checked_at: null,
+    });
+    assert.equal(saved.status, "held");
+    assert.equal(saved.resend_id, null);
+    const rows = await db.query("SELECT status, resend_id, error FROM public.mcubed_ar_email_log WHERE id = $1", [id]);
+    assert.equal(rows.rows[0].status, "held");
+    assert.equal(rows.rows[0].error, "x");
+  } finally {
+    await db.close();
+  }
 });
 
 test("createPostgresStore releaseStuckSending uses a 10 minute age threshold", async function () {
@@ -1390,6 +1478,63 @@ test("B6: stuck sending rows are released; missing invoice after claim is not le
   assert.equal(after && after.error, "Invoice not found");
 });
 
+test("N2: overlapping run does not release a fresh claim or double-send", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  const invoice = await seeded.store.findInvoice(seeded.invoiceId);
+  assert.ok(email);
+  assert.ok(invoice);
+  const ageMs = (STUCK_SEND_AGE_MINUTES + 1) * 60 * 1000;
+  for (let i = 0; i < memory.emailLog.length; i++) {
+    if (String(memory.emailLog[i].id) !== email!.id) continue;
+    memory.emailLog[i].created_at = new Date(Date.now() - ageMs).toISOString();
+  }
+  let posts = 0;
+  let overlappingSent = -1;
+  const impl = async function (input: string | URL, init?: RequestInit) {
+    const url = String(input);
+    const method = String((init && init.method) || "GET").toUpperCase();
+    if (method === "POST") {
+      posts += 1;
+      if (posts === 1) {
+        const overlap = await sendPendingArEmails({
+          store: seeded.store,
+          env: sendEnv(),
+          fetchImpl: impl,
+        });
+        overlappingSent = overlap.sent.length;
+      }
+      return new Response(JSON.stringify({ id: "re_once" }), { status: 200 });
+    }
+    if (method === "GET" && url.indexOf("https://api.resend.com/emails/") === 0) {
+      return new Response(JSON.stringify({ id: "re_once", last_event: "delivered" }), { status: 200 });
+    }
+    throw new Error("unexpected fetch " + method + " " + url);
+  };
+  const claimed = await seeded.store.claimEmailLog(email!.id);
+  assert.equal(claimed && claimed.status, "sending");
+  const notReleased = await seeded.store.releaseStuckSending();
+  assert.equal(notReleased.length, 0);
+  const result = await sendClaimedEmail({
+    store: seeded.store,
+    invoice: invoice!,
+    email: claimed!,
+    env: sendEnv(),
+    fetchImpl: impl,
+  });
+  assert.equal(result.email.status, "sent");
+  assert.equal(overlappingSent, 0);
+  assert.equal(posts, 1);
+  const second = await sendPendingArEmails({
+    store: seeded.store,
+    env: sendEnv(),
+    fetchImpl: impl,
+  });
+  assert.equal(second.sent.length, 0);
+  assert.equal(posts, 1);
+});
+
 test("B7: cron does not send a pending email after the template is paused", async function () {
   const memory = createMemoryArStore();
   const seeded = await pendingOpenInvoice(memory);
@@ -1485,6 +1630,8 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.match(storeSrc, /STUCK_SEND_AGE_MINUTES/);
   assert.match(storeSrc, /updateDeliveryStatus/);
   assert.match(storeSrc, /SET delivery_status = CASE/);
+  assert.match(storeSrc, /\$3::text IS NOT NULL/);
+  assert.doesNotMatch(storeSrc, /\$\d+\s+IS\s+(NOT\s+)?NULL/);
   assert.doesNotMatch(schema, /mcubed_ar_email_log[\s\S]*updated_at/);
 
   const runRoute = readFileSync(join(ROOT, "app/api/admin/ar/run/route.ts"), "utf8");

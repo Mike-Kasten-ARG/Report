@@ -146,7 +146,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
     async insertEmailLog(input) {
       const existing = await sqlQuery(
         sql,
-        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1::uuid LIMIT 1",
         [input.invoice_id]
       );
       if (existing[0]) {
@@ -154,7 +154,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
         if (emailStatusLocked(current)) return current;
         const rows = await sqlQuery(
           sql,
-          "UPDATE public.mcubed_ar_email_log SET to_email = $2, status = $3, error = $4 WHERE invoice_id = $1 AND resend_id IS NULL AND status NOT IN ('sent', 'sending') RETURNING " +
+          "UPDATE public.mcubed_ar_email_log SET to_email = $2::text, status = $3::text, error = $4::text WHERE invoice_id = $1::uuid AND resend_id IS NULL AND status NOT IN ('sent', 'sending') RETURNING " +
             EMAIL_LOG_COLUMNS,
           [input.invoice_id, input.to_email, input.status, input.error || null]
         );
@@ -164,7 +164,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const id = randomUUID();
       const rows = await sqlQuery(
         sql,
-        "INSERT INTO public.mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1, $2, $3, $4, $5, NULL, $6, 0, NULL, NULL, NULL) ON CONFLICT (invoice_id) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error WHERE " +
+        "INSERT INTO public.mcubed_ar_email_log (id, invoice_id, to_email, idempotency_key, status, resend_id, error, attempts, sent_at, delivery_status, delivery_checked_at) VALUES ($1::uuid, $2::uuid, $3::text, $4::text, $5::text, NULL, $6::text, 0, NULL, NULL, NULL) ON CONFLICT (invoice_id) DO UPDATE SET to_email = EXCLUDED.to_email, status = EXCLUDED.status, error = EXCLUDED.error WHERE " +
           UPSERT_GUARD +
           " RETURNING " +
           EMAIL_LOG_COLUMNS,
@@ -174,7 +174,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       if (rows[0]) return mapEmail(rows[0]);
       const after = await sqlQuery(
         sql,
-        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1::uuid LIMIT 1",
         [input.invoice_id]
       );
       return mapEmail(after[0] || { id: id, invoice_id: input.invoice_id, to_email: input.to_email, status: input.status });
@@ -182,13 +182,13 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
     async findEmailByInvoice(invoiceId: string) {
       const rows = await sqlQuery(
         sql,
-        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1 LIMIT 1",
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE invoice_id = $1::uuid LIMIT 1",
         [invoiceId]
       );
       return rows[0] ? mapEmail(rows[0]) : null;
     },
     async findEmailById(id: string) {
-      const rows = await sqlQuery(sql, "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1", [
+      const rows = await sqlQuery(sql, "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1::uuid", [
         id,
       ]);
       return rows[0] ? mapEmail(rows[0]) : null;
@@ -197,7 +197,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const allowed = fromStatuses && fromStatuses.length ? fromStatuses : (["pending", "failed"] as ArEmailStatus[]);
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1, delivery_checked_at = now() WHERE id = $1 AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
+        "UPDATE public.mcubed_ar_email_log SET status = 'sending', attempts = attempts + 1, delivery_checked_at = now() WHERE id = $1::uuid AND status = ANY($2::text[]) AND resend_id IS NULL AND attempts < " +
           MAX_SEND_ATTEMPTS +
           " RETURNING " +
           EMAIL_LOG_COLUMNS,
@@ -211,7 +211,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const sentAt = isoStamp(input.sentAt) || new Date().toISOString();
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET status = 'sent', resend_id = $2, sent_at = $3::timestamptz, error = $4 WHERE id = $1 AND (resend_id IS NULL OR resend_id = $2) RETURNING " +
+        "UPDATE public.mcubed_ar_email_log SET status = 'sent', resend_id = $2::text, sent_at = $3::timestamptz, error = $4::text WHERE id = $1::uuid AND (resend_id IS NULL OR resend_id = $2::text) RETURNING " +
           EMAIL_LOG_COLUMNS,
         [input.id, input.resendId, sentAt, input.error || null]
       );
@@ -234,14 +234,14 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
     async saveEmailLog(row: ArEmailLog) {
       const current = await sqlQuery(
         sql,
-        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1::uuid",
         [row.id]
       );
       const existing = current[0] ? mapEmail(current[0]) : null;
       const next = keepAcceptedSend(row, existing);
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET status = $2, resend_id = $3, error = $4, attempts = $5, sent_at = $6, delivery_status = $7, delivery_checked_at = $8 WHERE id = $1 AND status <> 'sent' AND (resend_id IS NULL OR $3 IS NOT NULL) RETURNING " +
+        "UPDATE public.mcubed_ar_email_log SET status = $2::text, resend_id = $3::text, error = $4::text, attempts = $5::integer, sent_at = $6::timestamptz, delivery_status = $7::text, delivery_checked_at = $8::timestamptz WHERE id = $1::uuid AND status <> 'sent' AND (resend_id IS NULL OR $3::text IS NOT NULL) RETURNING " +
           EMAIL_LOG_COLUMNS,
         [
           next.id,
@@ -263,7 +263,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       const nextStatus = terminalDeliveryStatus(input.deliveryStatus);
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET delivery_status = CASE WHEN delivery_status IN ('delivered', 'bounced', 'failed', 'complained') THEN delivery_status ELSE $2 END, delivery_checked_at = $3::timestamptz WHERE id = $1 AND resend_id IS NOT NULL RETURNING " +
+        "UPDATE public.mcubed_ar_email_log SET delivery_status = CASE WHEN delivery_status IN ('delivered', 'bounced', 'failed', 'complained') THEN delivery_status ELSE $2::text END, delivery_checked_at = $3::timestamptz WHERE id = $1::uuid AND resend_id IS NOT NULL RETURNING " +
           EMAIL_LOG_COLUMNS,
         [input.id, nextStatus || input.deliveryStatus, checked]
       );
@@ -273,7 +273,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
       }
       const current = await sqlQuery(
         sql,
-        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+        "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1::uuid",
         [input.id]
       );
       return current[0] ? mapEmail(current[0]) : null;
@@ -281,14 +281,14 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
     async holdEmailLog(id: string, error?: string | null) {
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log SET status = 'held', error = $2 WHERE id = $1 AND status <> 'sent' AND resend_id IS NULL RETURNING " +
+        "UPDATE public.mcubed_ar_email_log SET status = 'held', error = $2::text WHERE id = $1::uuid AND status <> 'sent' AND resend_id IS NULL RETURNING " +
           EMAIL_LOG_COLUMNS,
         [id, error || HELD_CPO_LABEL]
       );
       if (!rows[0]) {
         const current = await sqlQuery(
           sql,
-          "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1",
+          "SELECT " + EMAIL_LOG_COLUMNS + " FROM public.mcubed_ar_email_log WHERE id = $1::uuid",
           [id]
         );
         return current[0] ? mapEmail(current[0]) : null;
@@ -299,7 +299,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
     async cancelEmailsForClosedInvoices() {
       const rows = await sqlQuery(
         sql,
-        "UPDATE public.mcubed_ar_email_log e SET status = 'held', error = $1 FROM public.mcubed_ar_invoices i WHERE e.invoice_id = i.id AND i.status <> 'open' AND e.status IN " +
+        "UPDATE public.mcubed_ar_email_log e SET status = 'held', error = $1::text FROM public.mcubed_ar_invoices i WHERE e.invoice_id = i.id AND i.status <> 'open' AND e.status IN " +
           FORWARD_STATUSES +
           " AND e.resend_id IS NULL RETURNING " +
           emailLogSelect("e"),
@@ -315,7 +315,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
           MAX_SEND_ATTEMPTS +
           " THEN 'failed' ELSE 'pending' END, error = CASE WHEN attempts >= " +
           MAX_SEND_ATTEMPTS +
-          " THEN $1 ELSE error END WHERE status = 'sending' AND resend_id IS NULL AND COALESCE(delivery_checked_at, created_at) < now() - interval '" +
+          " THEN $1::text ELSE error END WHERE status = 'sending' AND resend_id IS NULL AND COALESCE(delivery_checked_at, created_at) < now() - interval '" +
           STUCK_SEND_AGE_MINUTES +
           " minutes' RETURNING " +
           EMAIL_LOG_COLUMNS,
@@ -340,7 +340,7 @@ export function createPostgresStore(opts?: { sql?: ArSqlFn }): ArStore {
         sql,
         "SELECT " +
           EMAIL_LOG_COLUMNS +
-          " FROM public.mcubed_ar_email_log WHERE resend_id IS NOT NULL AND (delivery_status IS NULL OR delivery_status NOT IN ('delivered', 'bounced', 'failed', 'complained')) ORDER BY delivery_checked_at NULLS FIRST, id LIMIT $1",
+          " FROM public.mcubed_ar_email_log WHERE resend_id IS NOT NULL AND (delivery_status IS NULL OR delivery_status NOT IN ('delivered', 'bounced', 'failed', 'complained')) ORDER BY delivery_checked_at NULLS FIRST, id LIMIT $1::integer",
         [limit]
       );
       return rows.map(mapEmail);
