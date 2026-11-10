@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { contrastRatio, LIGHT_HIERARCHY, LIGHT_THEME_TOKENS, DARK_THEME_TOKENS } from "../theme/appearance";
 import {
   PROFILE_EMAIL_DEMO_ERROR,
   PROFILE_EMAIL_SELECT_TENANT_ERROR,
@@ -21,4 +22,16 @@ test("profile PATCH 403 uses demo copy only for Forbidden, else select-a-tenant"
   assert.match(form, /profileEmailPatch403Message\(data\.error\)/);
   assert.match(form, /res\.status === 403/);
   assert.doesNotMatch(form, /if \(res\.status === 403\) \{\s*setError\(DEMO_ERROR\)/);
+});
+
+test("profile email success notice uses alert-ok and meets WCAG AA in Light and Dark", function () {
+  const form = readFileSync(join(process.cwd(), "app/components/ProfileEmailForm.tsx"), "utf8");
+  assert.match(form, /text-alert-ok/);
+  assert.doesNotMatch(form, /text-emerald-300/);
+  const lightOk = LIGHT_HIERARCHY["alert-ok"].hex;
+  assert.ok(contrastRatio(lightOk, LIGHT_THEME_TOKENS.card) >= 4.5, "light success on card");
+  assert.ok(contrastRatio(lightOk, LIGHT_THEME_TOKENS.dark) >= 4.5, "light success on page");
+  const darkOk = "#4ade80";
+  assert.ok(contrastRatio(darkOk, DARK_THEME_TOKENS.card) >= 4.5, "dark success on card");
+  assert.ok(contrastRatio(darkOk, DARK_THEME_TOKENS.dark) >= 4.5, "dark success on page");
 });

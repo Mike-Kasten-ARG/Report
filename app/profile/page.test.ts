@@ -42,7 +42,17 @@ test("profile page is a self-serve email form styled like admin pages", function
   assert.match(form, /Failed to load email/);
   assert.match(form, /method: "PATCH"/);
   assert.match(form, /PROFILE_EMAIL_API/);
-  assert.match(form, /JSON\.stringify\(\{ email: nextEmail \}\)/);
+  assert.match(form, /JSON\.stringify\(\{ email: nextEmail, password: password \}\)/);
+  assert.match(form, /Current password/);
+  assert.match(form, /autoComplete="current-password"/);
+  assert.match(form, /text-alert-ok/);
+  assert.doesNotMatch(form, /text-emerald-300/);
+  assert.match(route, /verifyPassword/);
+  assert.match(route, /selfEmailOriginAllowed/);
+  assert.match(route, /countRecentSelfEmailChanges/);
+  assert.match(route, /notifyOldAddressOfEmailChange/);
+  assert.doesNotMatch(route, /console\.(log|info|debug|error)\([^)]*password/);
+  assert.doesNotMatch(form, /console\.(log|info|debug|error)\([^)]*password/);
   assert.doesNotMatch(form, /userId|targetUserId|recipients/);
   assert.match(form, /adminUserEmailFieldError/);
   assert.match(route, /export async function PATCH/);

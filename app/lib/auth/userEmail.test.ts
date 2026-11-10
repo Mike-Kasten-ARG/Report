@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminUserEmailFieldError,
+  currentPasswordFromBody,
   decideSelfUserEmailWrite,
   decideUserEmailWrite,
   INVALID_EMAIL_FIELD_ERROR,
@@ -9,6 +10,8 @@ import {
   maskUserEmail,
   normalizeUserEmail,
   PROFILE_HREF,
+  SELF_EMAIL_PASSWORD_INCORRECT,
+  SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RECIPIENT_ERROR,
   selfEmailBodyHasForbiddenKey,
   storedUserEmail,
@@ -217,4 +220,15 @@ test("self email write normalizes trim+lowercase and clears blank", function () 
   assert.equal(selfWrite("   "), null);
   assert.equal(selfWrite(""), null);
   assert.equal(selfWrite(null), null);
+});
+
+test("currentPasswordFromBody reads password and does not treat email as the secret", function () {
+  assert.equal(SELF_EMAIL_PASSWORD_REQUIRED, "Current password is required");
+  assert.equal(SELF_EMAIL_PASSWORD_INCORRECT, "Current password is incorrect");
+  assert.equal(currentPasswordFromBody({ email: "pat@example.com", password: "secret" }), "secret");
+  assert.equal(currentPasswordFromBody({ email: "pat@example.com" }), "");
+  assert.equal(currentPasswordFromBody({ email: "pat@example.com", password: "" }), "");
+  assert.equal(currentPasswordFromBody({ email: "pat@example.com", password: 1 }), "");
+  assert.equal(currentPasswordFromBody(null), "");
+  assert.equal(selfEmailBodyHasForbiddenKey({ email: "pat@example.com", password: "secret" }), false);
 });

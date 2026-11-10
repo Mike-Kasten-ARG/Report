@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
-import { SELF_EMAIL_RECIPIENT_ERROR, USER_EMAIL_MAX, userEmailAuditPayload } from "../../../lib/auth/userEmail";
+import {
+  SELF_EMAIL_PASSWORD_INCORRECT,
+  SELF_EMAIL_PASSWORD_REQUIRED,
+  SELF_EMAIL_RECIPIENT_ERROR,
+  USER_EMAIL_MAX,
+  userEmailAuditPayload,
+} from "../../../lib/auth/userEmail";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ID = "22222222-2222-2222-2222-222222222222";
 const FULL_EMAIL = "pat@example.com";
 const NEXT_EMAIL = "new@example.com";
+const CURRENT_PASSWORD = "correct-horse";
+const WRONG_PASSWORD = "wrong-password";
 
 let userRow: Record<string, unknown> | null = {
   id: USER_ID,
@@ -18,8 +26,15 @@ let userRow: Record<string, unknown> | null = {
   email: FULL_EMAIL,
 };
 let findFails = false;
+let emailChangeCount = 0;
 const updates: { email: unknown; id: unknown }[] = [];
 const auditCalls: Record<string, unknown>[] = [];
+const mailCalls: Record<string, unknown>[] = [];
+const cryptCalls: unknown[][] = [];
+let mailerOn = true;
+let mailShouldFail = false;
+const logs: unknown[][] = [];
+const originalConsoleError = console.error;
 
 function createSql() {
   const sql = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
@@ -33,6 +48,16 @@ function createSql() {
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
       if (findFails) throw new Error("secret db detail");
       return Promise.resolve(userRow ? [userRow] : []);
+    }
+    if (/crypt\s*\(/i.test(text)) {
+      cryptCalls.push(values.slice());
+      const plain = String(values[0] || "");
+      const hash = String(values[1] || "");
+      const expected = userRow ? String(userRow.password_hash || "") : "";
+      return Promise.resolve([{ ok: !!plain && plain === CURRENT_PASSWORD && hash === expected }]);
+    }
+    if (/FROM\s+public\.audit_events/i.test(text) && /COUNT/i.test(text)) {
+      return Promise.resolve([{ n: emailChangeCount }]);
     }
     return Promise.resolve([]);
   };
@@ -66,6 +91,19 @@ mock.module(new URL("../../../lib/audit/index.ts", import.meta.url).href, {
   },
 });
 
+mock.module(new URL("../../../lib/briefing/mailer.ts", import.meta.url).href, {
+  namedExports: {
+    mailerConfigured: function () {
+      return mailerOn;
+    },
+    sendBriefEmail: async function (opts: Record<string, unknown>) {
+      mailCalls.push(opts);
+      if (mailShouldFail) throw new Error("Resend request failed for " + FULL_EMAIL);
+      return { id: "re_test_1" };
+    },
+  },
+});
+
 let GET: typeof import("./route").GET;
 let PATCH: typeof import("./route").PATCH;
 
@@ -79,19 +117,35 @@ function asPat(extra?: Record<string, unknown>) {
   });
 }
 
-function jsonPatch(body: unknown) {
+function jsonPatch(body: unknown, extraHeaders?: Record<string, string>) {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (extraHeaders) {
+    const keys = Object.keys(extraHeaders);
+    for (let i = 0; i < keys.length; i++) headers[keys[i]] = extraHeaders[keys[i]];
+  }
   return new Request("http://local.test/api/me/email", {
     method: "PATCH",
-    headers: { "content-type": "application/json" },
+    headers: headers,
     body: JSON.stringify(body),
   });
+}
+
+function saveBody(email: unknown, extra?: Record<string, unknown>) {
+  return Object.assign({ email: email, password: CURRENT_PASSWORD }, extra || {});
 }
 
 afterEach(function () {
   setSessionAuthForTests(null);
   findFails = false;
+  emailChangeCount = 0;
+  mailerOn = true;
+  mailShouldFail = false;
   updates.length = 0;
   auditCalls.length = 0;
+  mailCalls.length = 0;
+  cryptCalls.length = 0;
+  logs.length = 0;
+  console.error = originalConsoleError;
   userRow = {
     id: USER_ID,
     username: "pat",
@@ -177,7 +231,7 @@ test("PATCH /api/me/email no-tenant Master saves only their own users row", asyn
       user: { userId: USER_ID, username: "master", isMaster: true, tenantId: "", forceDemo: false },
     };
   });
-  const res = await PATCH(jsonPatch({ email: "  New@Example.com " }));
+  const res = await PATCH(jsonPatch(saveBody("  New@Example.com ")));
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.deepEqual(data, { hasEmail: true, maskedEmail: "n***@example.com" });
@@ -188,14 +242,14 @@ test("PATCH /api/me/email no-tenant Master saves only their own users row", asyn
   assert.equal(auditCalls.length, 1);
   assert.equal(auditCalls[0].targetUserId, USER_ID);
 
-  const blocked = await PATCH(jsonPatch({ email: NEXT_EMAIL, userId: OTHER_ID }));
+  const blocked = await PATCH(jsonPatch(saveBody(NEXT_EMAIL, { userId: OTHER_ID })));
   assert.equal(blocked.status, 400);
   assert.equal(updates.length, 1);
 });
 
 test("PATCH /api/me/email sets the session user's email and returns the mask", async function () {
   asPat();
-  const res = await PATCH(jsonPatch({ email: "  New@Example.com " }));
+  const res = await PATCH(jsonPatch(saveBody("  New@Example.com ")));
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.deepEqual(data, { hasEmail: true, maskedEmail: "n***@example.com" });
@@ -210,11 +264,12 @@ test("PATCH /api/me/email sets the session user's email and returns the mask", a
   const raw = JSON.stringify(auditCalls);
   assert.equal(raw.indexOf("new@example.com"), -1);
   assert.equal(raw.indexOf(FULL_EMAIL), -1);
+  assert.equal(raw.indexOf(CURRENT_PASSWORD), -1);
 });
 
 test("PATCH /api/me/email clears a blank address", async function () {
   asPat();
-  const res = await PATCH(jsonPatch({ email: "  " }));
+  const res = await PATCH(jsonPatch(saveBody("  ")));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { hasEmail: false, maskedEmail: null });
   assert.equal(updates.length, 1);
@@ -282,4 +337,134 @@ test("PATCH /api/me/email rejects an address longer than 254", async function ()
   assert.equal(res.status, 400);
   assert.deepEqual(await res.json(), { error: "Invalid email" });
   assert.equal(updates.length, 0);
+});
+
+test("PATCH /api/me/email is 401 when the current password is missing", async function () {
+  asPat();
+  const res = await PATCH(jsonPatch({ email: NEXT_EMAIL }));
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { error: SELF_EMAIL_PASSWORD_REQUIRED });
+  assert.equal(updates.length, 0);
+  assert.equal(auditCalls.length, 0);
+  assert.equal(mailCalls.length, 0);
+  assert.equal(cryptCalls.length, 0);
+});
+
+test("PATCH /api/me/email is 401 when the current password is wrong", async function () {
+  asPat();
+  console.error = function (...args: unknown[]) {
+    logs.push(args);
+  };
+  const res = await PATCH(jsonPatch({ email: NEXT_EMAIL, password: WRONG_PASSWORD }));
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { error: SELF_EMAIL_PASSWORD_INCORRECT });
+  assert.equal(updates.length, 0);
+  assert.equal(auditCalls.length, 0);
+  assert.equal(mailCalls.length, 0);
+  assert.ok(cryptCalls.length >= 1);
+  const joined = logs
+    .map(function (args) {
+      return args.map(String).join(" ");
+    })
+    .join("\n");
+  assert.equal(joined.indexOf(WRONG_PASSWORD), -1);
+  assert.equal(joined.indexOf(CURRENT_PASSWORD), -1);
+  assert.equal(JSON.stringify(auditCalls).indexOf(WRONG_PASSWORD), -1);
+});
+
+test("PATCH /api/me/email success sends a notice to the old address", async function () {
+  asPat();
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 200);
+  assert.equal(updates.length, 1);
+  assert.equal(mailCalls.length, 1);
+  const mail = mailCalls[0] as { to?: string[]; subject?: string; text?: string; html?: string };
+  assert.deepEqual(mail.to, [FULL_EMAIL]);
+  assert.match(String(mail.subject), /changed/i);
+  assert.match(String(mail.text), /n\*\*\*@example\.com/);
+  assert.match(String(mail.text), /Not you\?/);
+  assert.match(String(mail.html), /Not you\?/);
+  assert.equal(String(mail.text).indexOf(NEXT_EMAIL), -1);
+  assert.equal(JSON.stringify(mailCalls).indexOf(CURRENT_PASSWORD), -1);
+});
+
+test("PATCH /api/me/email skips the old-address notice when the mailer is unconfigured", async function () {
+  asPat();
+  mailerOn = false;
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 200);
+  assert.equal(updates.length, 1);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email skips the old-address notice when no old email exists", async function () {
+  userRow = {
+    id: USER_ID,
+    username: "pat",
+    password_hash: "x",
+    is_master: false,
+    force_demo: false,
+    active: true,
+    email: null,
+  };
+  asPat();
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 200);
+  assert.equal(updates.length, 1);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email notice failure does not block the change", async function () {
+  asPat();
+  mailShouldFail = true;
+  console.error = function (...args: unknown[]) {
+    logs.push(args);
+  };
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { hasEmail: true, maskedEmail: "n***@example.com" });
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].email, "new@example.com");
+  const joined = logs
+    .map(function (args) {
+      return args.map(String).join(" ");
+    })
+    .join("\n");
+  assert.match(joined, /old-address notice failed/);
+  assert.equal(joined.indexOf(FULL_EMAIL), -1);
+  assert.equal(joined.indexOf(NEXT_EMAIL), -1);
+  assert.equal(joined.indexOf(CURRENT_PASSWORD), -1);
+  assert.match(joined, /p\*\*\*@example\.com/);
+});
+
+test("PATCH /api/me/email is 429 after 3 successful changes in 24h", async function () {
+  asPat();
+  emailChangeCount = 3;
+  const res = await PATCH(jsonPatch(saveBody(NEXT_EMAIL)));
+  assert.equal(res.status, 429);
+  assert.deepEqual(await res.json(), { error: "Too many email changes. Try again later." });
+  assert.equal(updates.length, 0);
+  assert.equal(auditCalls.length, 0);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email is 403 for a cross-origin browser request", async function () {
+  asPat();
+  const res = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), { origin: "https://evil.example", host: "local.test" })
+  );
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: "Forbidden" });
+  assert.equal(updates.length, 0);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email allows a same-origin Origin", async function () {
+  asPat();
+  const res = await PATCH(
+    jsonPatch(saveBody(NEXT_EMAIL), { origin: "http://local.test", host: "local.test" })
+  );
+  assert.equal(res.status, 200);
+  assert.equal(updates.length, 1);
+  assert.equal(mailCalls.length, 1);
 });

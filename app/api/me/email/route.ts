@@ -1,8 +1,24 @@
 import { NextResponse } from "next/server";
 import { adminUserWriteErrorResponse } from "../../../lib/admin/userEmailWrite";
 import { auditUserEmailChange } from "../../../lib/audit";
+import { verifyPassword } from "../../../lib/auth/passwords";
+import { selfEmailOriginAllowed } from "../../../lib/auth/selfEmailOrigin";
+import {
+  countRecentSelfEmailChanges,
+  SELF_EMAIL_CHANGE_RATE_MAX,
+  SELF_EMAIL_RATE_LIMITED,
+} from "../../../lib/auth/selfEmailRateLimit";
 import { getAuthSession } from "../../../lib/auth/sessionTenant";
-import { decideSelfUserEmailWrite, isUserEmailError, maskUserEmail } from "../../../lib/auth/userEmail";
+import {
+  currentPasswordFromBody,
+  decideSelfUserEmailWrite,
+  isUserEmailError,
+  maskUserEmail,
+  SELF_EMAIL_PASSWORD_INCORRECT,
+  SELF_EMAIL_PASSWORD_REQUIRED,
+  storedUserEmail,
+} from "../../../lib/auth/userEmail";
+import { notifyOldAddressOfEmailChange } from "../../../lib/auth/userEmailChangeNotice";
 import { findUserById, setUserEmail } from "../../../lib/auth/users";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +60,9 @@ export async function PATCH(request: Request) {
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!selfEmailOriginAllowed(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const body = await request.json().catch(function () {
     return null;
   });
@@ -61,6 +80,22 @@ export async function PATCH(request: Request) {
       email: body && typeof body === "object" && !Array.isArray(body) ? (body as { email?: unknown }).email : undefined,
       body: body,
     });
+    const password = currentPasswordFromBody(body);
+    if (!password) {
+      return NextResponse.json({ error: SELF_EMAIL_PASSWORD_REQUIRED }, { status: 401 });
+    }
+    const passwordOk = await verifyPassword(password, dbUser.password_hash);
+    if (!passwordOk) {
+      return NextResponse.json({ error: SELF_EMAIL_PASSWORD_INCORRECT }, { status: 401 });
+    }
+    const beforeEmail = storedUserEmail(dbUser.email);
+    const changed = beforeEmail !== storedUserEmail(nextEmail);
+    if (changed) {
+      const recent = await countRecentSelfEmailChanges(userId);
+      if (recent >= SELF_EMAIL_CHANGE_RATE_MAX) {
+        return NextResponse.json({ error: SELF_EMAIL_RATE_LIMITED }, { status: 429 });
+      }
+    }
     await setUserEmail(userId, nextEmail);
     await auditUserEmailChange({
       request: request,
@@ -72,6 +107,12 @@ export async function PATCH(request: Request) {
       beforeEmail: dbUser.email,
       afterEmail: nextEmail,
     });
+    if (changed) {
+      await notifyOldAddressOfEmailChange({
+        oldEmail: dbUser.email,
+        newEmail: nextEmail,
+      });
+    }
     return NextResponse.json(maskedSelfEmail(nextEmail));
   } catch (e) {
     if (isUserEmailError(e)) return adminUserWriteErrorResponse(e, "Failed to save email");

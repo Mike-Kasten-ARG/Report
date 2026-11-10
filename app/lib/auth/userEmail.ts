@@ -11,6 +11,8 @@ export const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const USER_EMAIL_MAX = 254;
 export const INVALID_EMAIL_FIELD_ERROR = "Couldn't save: invalid email";
 export const SELF_EMAIL_RECIPIENT_ERROR = "Recipient cannot be supplied";
+export const SELF_EMAIL_PASSWORD_REQUIRED = "Current password is required";
+export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
 
 export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
 
@@ -126,6 +128,14 @@ export function selfEmailBodyHasForbiddenKey(body: unknown): boolean {
     if (SELF_EMAIL_FORBIDDEN_KEY_SET[keys[i].toLowerCase()]) return true;
   }
   return false;
+}
+
+/** Current password from PATCH /api/me/email. Do not trim; do not log. */
+export function currentPasswordFromBody(body: unknown): string {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "";
+  const value = (body as { password?: unknown }).password;
+  if (typeof value !== "string") return "";
+  return value;
 }
 
 /**

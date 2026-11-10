@@ -5,7 +5,11 @@ import AskMikeAdminErrorState from "./admin/AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./admin/AskMikeAdminLoading";
 import { profileEmailPatch403Message } from "../lib/auth/profileEmailErrors";
 import { PROFILE_EMAIL_API } from "../lib/auth/profileHref";
-import { USER_EMAIL_MAX, adminUserEmailFieldError } from "../lib/auth/userEmail";
+import {
+  SELF_EMAIL_PASSWORD_REQUIRED,
+  USER_EMAIL_MAX,
+  adminUserEmailFieldError,
+} from "../lib/auth/userEmail";
 
 const SAVE_NOTICE = "Email saved.";
 const CLEAR_NOTICE = "Email cleared.";
@@ -13,11 +17,13 @@ const LOAD_ERROR = "Failed to load email";
 const SAVE_ERROR = "Couldn't save email.";
 const CURRENT_NONE = "No email on file";
 const HELPER = "Stored lowercase. Leave blank to clear.";
+const PASSWORD_HELPER = "Required to save or clear your email.";
 
 export default function ProfileEmailForm() {
   const [maskedEmail, setMaskedEmail] = useState<string | null>(null);
   const [hasEmail, setHasEmail] = useState(false);
   const [draft, setDraft] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [pending, setPending] = useState(false);
@@ -56,6 +62,12 @@ export default function ProfileEmailForm() {
 
   async function submit(nextEmail: string, cleared: boolean) {
     if (pending) return;
+    if (!password) {
+      setError(SELF_EMAIL_PASSWORD_REQUIRED);
+      setFieldError("");
+      setNotice("");
+      return;
+    }
     setPending(true);
     setError("");
     setFieldError("");
@@ -64,7 +76,7 @@ export default function ProfileEmailForm() {
       const res = await fetch(PROFILE_EMAIL_API, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: nextEmail }),
+        body: JSON.stringify({ email: nextEmail, password: password }),
       });
       let data: { error?: string; hasEmail?: boolean; maskedEmail?: string | null } = {};
       try {
@@ -89,6 +101,7 @@ export default function ProfileEmailForm() {
       setHasEmail(!!data.hasEmail);
       setMaskedEmail(masked);
       setDraft("");
+      setPassword("");
       setNotice(cleared || !data.hasEmail ? CLEAR_NOTICE : SAVE_NOTICE);
     } catch {
       setError(SAVE_ERROR);
@@ -102,6 +115,7 @@ export default function ProfileEmailForm() {
 
   return (
     <form
+      method="post"
       onSubmit={function (e) {
         e.preventDefault();
         void submit(draft, false);
@@ -114,7 +128,7 @@ export default function ProfileEmailForm() {
         </div>
       ) : null}
       {notice ? (
-        <p className="mb-4 text-sm text-emerald-300" role="status" data-testid="profile-email-notice">
+        <p className="mb-4 text-sm text-alert-ok" role="status" data-testid="profile-email-notice">
           {notice}
         </p>
       ) : null}
@@ -156,6 +170,28 @@ export default function ProfileEmailForm() {
                 {HELPER}
               </p>
             )}
+          </div>
+          <div className="mt-3">
+            <label htmlFor="profile-user-password" className="block text-xs uppercase tracking-wide text-m-text-muted mb-1">
+              Current password
+            </label>
+            <input
+              id="profile-user-password"
+              type="password"
+              value={password}
+              autoComplete="current-password"
+              disabled={pending}
+              onChange={function (e) {
+                setPassword(e.target.value);
+                setError("");
+                setNotice("");
+              }}
+              aria-describedby="profile-user-password-help"
+              className="w-full bg-m-dark border border-m-border rounded px-3 py-2 text-sm text-m-text focus:outline-none focus:border-m-accent disabled:opacity-50"
+            />
+            <p id="profile-user-password-help" className="mt-1 text-xs text-m-text-muted">
+              {PASSWORD_HELPER}
+            </p>
           </div>
         </div>
       </section>
