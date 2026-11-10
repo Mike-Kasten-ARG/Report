@@ -245,7 +245,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
 
   const openPoTotals = (openPos.data && openPos.data.totals) || {};
   const receiptKpis = (receipts.data && receipts.data.kpis) || {};
-  const receiptFeedLoaded = !(receipts.ok && receipts.data && receipts.data.receiptFeedLoaded === false);
+  const receiptFeedLoaded = !!(receipts.ok && receipts.data && receipts.data.receiptFeedLoaded === true);
   const lateTotals = (lateInbound.data && lateInbound.data.totals) || {};
   const apKpis = (ap.data && ap.data.kpis) || {};
 

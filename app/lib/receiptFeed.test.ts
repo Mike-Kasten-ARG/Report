@@ -4,13 +4,22 @@ import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import {
+  ASK_RECEIPT_FEED_UNLOADED,
   NO_RECEIPT_DATA_DETAIL,
   NO_RECEIPT_DATA_LOADED,
   NO_RECEIPT_DATA_NOTE,
   RECEIPT_FEED_CHECK_ID,
+  RECEIPTS_MISSING_FOR_PREFIX,
+  askPurchasingReceiptPayload,
+  classifyReceiptFeedScope,
   isReceiptFeedLoaded,
+  packReceiptDrilldown,
+  receiptFeedFlagLoaded,
   poBookRowCount,
   receiptFeedCoveragePartial,
+  receiptsMissingNote,
+  sqlTouchesReceipts,
+  unloadedAskReceiptSqlResult,
   unloadedReceiptKpis,
 } from "./receiptFeed";
 
@@ -136,15 +145,115 @@ test("receipts, overview, vendors, and Import Health surface No receipt data loa
   assert.match(lib, /No recent receipts/);
 });
 
+test("combined scope keeps loaded-tenant totals and lists Receipts missing for tags", function () {
+  const mixed = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "yb"],
+    loadedTags: ["ws"],
+  });
+  assert.equal(mixed.receiptFeedLoaded, true);
+  assert.deepEqual(mixed.loadedTags, ["ws"]);
+  assert.deepEqual(mixed.missingTags, ["yb"]);
+  assert.equal(mixed.note.indexOf(RECEIPTS_MISSING_FOR_PREFIX + "yb") >= 0, true);
+  assert.match(mixed.note, /Totals exclude those tenants/);
+  const none = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["yb"],
+    loadedTags: [],
+  });
+  assert.equal(none.receiptFeedLoaded, false);
+  assert.deepEqual(none.missingTags, ["yb"]);
+  assert.equal(none.note.indexOf(NO_RECEIPT_DATA_LOADED) >= 0, true);
+  const all = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "aa"],
+    loadedTags: ["aa", "ws"],
+  });
+  assert.equal(all.allLoaded, true);
+  assert.equal(all.note, "");
+  assert.equal(receiptsMissingNote(["yb", "afe"]), "Receipts missing for: yb, afe. Totals exclude those tenants.");
+});
+
+test("receipts drilldown pack does not emit revenue 0 when the tenant feed is unloaded", function () {
+  const unloaded = packReceiptDrilldown(
+    {
+      receiptFeedLoaded: false,
+      rows: [],
+      totals: { matching: 0, loaded: 0, totalValue: null, poCount: 0 },
+      ruleNote: NO_RECEIPT_DATA_LOADED,
+    },
+    { total: 0, lineCount: 0, poCount: 0 }
+  );
+  assert.equal(unloaded.revenue, null);
+  assert.equal(unloaded.lineCount, null);
+  assert.equal(unloaded.poCount, null);
+  assert.equal(unloaded.feed_loaded, false);
+  assert.equal(unloaded.note, NO_RECEIPT_DATA_LOADED);
+  assert.notEqual(unloaded.revenue, 0);
+  const windowZero = packReceiptDrilldown(
+    {
+      receiptFeedLoaded: true,
+      rows: [],
+      totals: { matching: 0, loaded: 0, totalValue: 0, poCount: 0 },
+    },
+    { total: 0, lineCount: 0, poCount: 0 }
+  );
+  assert.equal(windowZero.revenue, 0);
+  assert.equal(windowZero.feed_loaded, true);
+  const partial = packReceiptDrilldown(
+    {
+      receiptFeedLoaded: true,
+      receiptFeedMissingTags: ["yb"],
+      totals: { matching: 12, totalValue: 4400, poCount: 4 },
+    },
+    { total: 0, lineCount: 0, poCount: 0 }
+  );
+  assert.equal(partial.revenue, 4400);
+  assert.match(String(partial.note), /Receipts missing for: yb/);
+});
+
+test("Ask purchasing payload tells the model the receipt feed is not loaded", function () {
+  assert.equal(receiptFeedFlagLoaded(undefined), false);
+  assert.equal(receiptFeedFlagLoaded(true), true);
+  const unknown = askPurchasingReceiptPayload(undefined);
+  assert.equal(unknown.feed_loaded, false);
+  assert.equal(unknown.receivedValueYtd, null);
+  assert.equal(unknown.receiptNote, ASK_RECEIPT_FEED_UNLOADED);
+  const omitted = packReceiptDrilldown(undefined, { total: 0, lineCount: 0, poCount: 0 });
+  assert.equal(omitted.feed_loaded, false);
+  assert.equal(omitted.revenue, null);
+  const yb = askPurchasingReceiptPayload({
+    receiptFeedLoaded: false,
+    receiptFeedMissingTags: ["yb"],
+    kpis: { receivedValueYtd: 0 },
+  });
+  assert.equal(yb.feed_loaded, false);
+  assert.equal(yb.receivedValueYtd, null);
+  assert.equal(yb.receiptNote, ASK_RECEIPT_FEED_UNLOADED);
+  assert.match(yb.receiptNote || "", /Do not answer 0/);
+  const mixed = askPurchasingReceiptPayload({
+    receiptFeedLoaded: true,
+    receiptFeedMissingTags: ["yb"],
+    kpis: { receivedValueYtd: 12500 },
+  });
+  assert.equal(mixed.feed_loaded, true);
+  assert.equal(mixed.receivedValueYtd, 12500);
+  assert.match(String(mixed.receiptNote), /Receipts missing for: yb/);
+  const sql = unloadedAskReceiptSqlResult(["yb"]);
+  assert.equal(sql.feed_loaded, false);
+  assert.deepEqual(sql.rows, []);
+  assert.match(sql.note, /yb/);
+  assert.equal(sqlTouchesReceipts("SELECT COUNT(*) FROM nte_po_receipts r"), true);
+  assert.equal(sqlTouchesReceipts("SELECT COUNT(*) FROM nte_po_h h"), false);
+});
+
 test("loaders count nte_po_receipts for this companyTag and never use po_receipts or line_comp dollars", function () {
   const schema = readFileSync(join(root, "app/lib/purchasingSchema.ts"), "utf8");
   assert.match(schema, /hasReceipts:\s*rCols\.length\s*>\s*0/);
   const lib = readFileSync(join(root, "app/lib/purchasingLib.ts"), "utf8");
-  assert.match(lib, /isReceiptFeedLoaded\(tenantReceiptRows,\s*schema\.hasReceipts\)/);
-  assert.match(
-    lib,
-    /FROM public\.nte_po_receipts r WHERE 1=1" \+ tenantAnd\("r", q, params\)/
-  );
+  assert.match(lib, /loadReceiptFeedScope/);
+  assert.match(lib, /EXISTS \(SELECT 1 FROM public\.nte_po_receipts r WHERE TRIM\(r\.tenant_id::text\) = TRIM\(t\.tag\) LIMIT 1\)/);
+  assert.match(lib, /receiptFeedMissingTags/);
   assert.match(lib, /TRIM\(" \+ alias \+ "\.tenant_id::text\) = ANY\(/);
   assert.doesNotMatch(lib, /FROM\s+(public\.)?po_receipts\b/);
   assert.doesNotMatch(lib, /\bline_comp\b/);
@@ -156,4 +265,21 @@ test("loaders count nte_po_receipts for this companyTag and never use po_receipt
   assert.doesNotMatch(recon, /FROM\s+(public\.)?po_receipts\b/);
   const dash = readFileSync(join(root, "app/lib/receiptFeed.ts"), "utf8");
   assert.doesNotMatch(dash, /FROM\s+(public\.)?po_receipts\b/);
+  const drill = readFileSync(join(root, "app/lib/loadPurchasingDrilldown.ts"), "utf8");
+  assert.match(drill, /packReceiptDrilldown/);
+  const askTools = readFileSync(join(root, "app/lib/askTools.ts"), "utf8");
+  assert.match(askTools, /askPurchasingReceiptPayload/);
+  assert.match(askTools, /receiptNote/);
+  const askSql = readFileSync(join(root, "app/lib/askSql.ts"), "utf8");
+  assert.match(askSql, /runAskSelect/);
+  assert.match(askSql, /sqlTouchesReceipts/);
+  assert.match(askSql, /TRIM\(r\.tenant_id::text\) = ANY\(\$1::text\[\]\) LIMIT 1/);
+  const predict = readFileSync(join(root, "app/lib/predictive/purchasing.ts"), "utf8");
+  assert.match(predict, /receiptFeedFlagLoaded/);
+  assert.doesNotMatch(predict, /receiptFeedLoaded !== false/);
+  const receiptsPage = readFileSync(join(root, "app/purchasing-dash/receipts/page.tsx"), "utf8");
+  assert.match(receiptsPage, /receiptFeedLoaded \? \(/);
+  assert.match(receiptsPage, /Showing \{Number\(totals\.loaded/);
+  const overview = readFileSync(join(root, "app/purchasing-dash/overview/page.tsx"), "utf8");
+  assert.match(overview, /Number\(v\) === 0 && !receiptFeedLoaded \? ""/);
 });

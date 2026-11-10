@@ -179,7 +179,7 @@ export default function PurchasingOpenPosPage() {
           </ChartContainer>
           <div className="mt-4">
             <ChartContainer title="Receipts">
-              {data?.receiptFeedLoaded === false ? (
+              {data?.receiptFeedLoaded !== true ? (
                 <p className="text-sm text-m-text-muted px-4 py-6">{NO_RECEIPT_DATA_LOADED}</p>
               ) : (
                 <DataTable

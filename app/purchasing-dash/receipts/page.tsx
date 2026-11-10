@@ -128,7 +128,7 @@ export default function PurchasingReceiptsPage() {
       </tr>
     );
   }
-  const receiptFeedLoaded = data?.receiptFeedLoaded !== false;
+  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
   const emptyRows = !rows.length ? (
     <p className="text-sm text-m-text-muted px-4 py-6">
       {receiptFeedLoaded ? "No receipts for this filter." : NO_RECEIPT_DATA_LOADED}
@@ -204,11 +204,13 @@ export default function PurchasingReceiptsPage() {
         </div>
       </ChartContainer>
 
-      <p className="text-xs text-m-text-muted mb-3">
-        Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
-        {extraCount}{" "}
-        receipt rows.
-      </p>
+      {receiptFeedLoaded ? (
+        <p className="text-xs text-m-text-muted mb-3">
+          Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
+          {extraCount}{" "}
+          receipt rows.
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <p className="text-sm text-white font-medium">Receipt rows</p>
         <ExportButtons path="/api/purchasing/receipts" suffix={query.suffix} />

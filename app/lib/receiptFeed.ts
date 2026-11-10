@@ -4,6 +4,9 @@
  * tenant (yb on the Nov 9 Inform load) has 0. Schema presence (hasReceipts)
  * is not a row count. Coaches should see "No receipt data loaded", not $0 YTD,
  * when this tenant's COUNT(*) is 0.
+ *
+ * Combined / multi-tenant scopes gate per tag. Totals keep loaded tenants and
+ * call out "Receipts missing for: <tags>".
  */
 
 export const RECEIPT_FEED_TABLE = "nte_po_receipts";
@@ -16,6 +19,10 @@ export const NO_RECEIPT_DATA_DETAIL =
 export const NO_RECEIPT_DATA_NOTE =
   NO_RECEIPT_DATA_LOADED +
   ". Purchase-order headers and lines landed; the receipt feed is empty.";
+export const RECEIPTS_MISSING_FOR_PREFIX = "Receipts missing for: ";
+export const RECEIPTS_EXCLUDE_NOTE = "Totals exclude those tenants.";
+export const ASK_RECEIPT_FEED_UNLOADED =
+  NO_RECEIPT_DATA_LOADED + " for this tenant. Do not answer 0 receipts or $0 received.";
 
 export const RECEIPT_FEED_CHECK_ID = "po-receipt-feed";
 export const RECEIPT_FEED_CHECK_LABEL = "PO receipt feed";
@@ -24,6 +31,16 @@ export type ReceiptFeedTableCount = {
   table: string;
   present?: boolean;
   rows?: number | null;
+};
+
+export type ReceiptFeedScope = {
+  hasTable: boolean;
+  scopedTags: string[];
+  loadedTags: string[];
+  missingTags: string[];
+  receiptFeedLoaded: boolean;
+  allLoaded: boolean;
+  note: string;
 };
 
 function tableRows(tables: ReceiptFeedTableCount[] | null | undefined, name: string) {
@@ -39,6 +56,25 @@ function rowCount(row: ReceiptFeedTableCount | null) {
   if (row.rows == null) return null;
   const n = Number(row.rows);
   return Number.isFinite(n) ? n : null;
+}
+
+function trimTag(value: unknown) {
+  return String(value == null ? "" : value).trim();
+}
+
+function uniqueTags(tags: string[] | null | undefined) {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const list = tags || [];
+  for (let i = 0; i < list.length; i++) {
+    const tag = trimTag(list[i]);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push(tag);
+  }
+  return out;
 }
 
 export function poBookRowCount(tables: ReceiptFeedTableCount[] | null | undefined) {
@@ -67,6 +103,122 @@ export function isReceiptFeedLoaded(tenantRowCount: number | null | undefined, h
   if (!hasTable) return false;
   const n = tenantRowCount == null ? 0 : Number(tenantRowCount);
   return Number.isFinite(n) && n > 0;
+}
+
+/** Fail closed: omitted / unknown is not loaded. */
+export function receiptFeedFlagLoaded(value: unknown) {
+  return value === true;
+}
+
+export function receiptsMissingTitle(tags: string[]) {
+  return RECEIPTS_MISSING_FOR_PREFIX + uniqueTags(tags).join(", ");
+}
+
+export function receiptsMissingNote(tags: string[]) {
+  const list = uniqueTags(tags);
+  if (!list.length) return "";
+  return receiptsMissingTitle(list) + ". " + RECEIPTS_EXCLUDE_NOTE;
+}
+
+/**
+ * Per-tag gate for combined / multi-tenant scope. `loadedTags` are scoped
+ * tags that have at least one nte_po_receipts row. Other tenants' rows must
+ * not be passed in.
+ */
+export function classifyReceiptFeedScope(opts: {
+  hasTable: boolean;
+  scopedTags: string[];
+  loadedTags: string[];
+}): ReceiptFeedScope {
+  const scopedTags = uniqueTags(opts.scopedTags);
+  const loadedSet: Record<string, boolean> = {};
+  const loadedIn = uniqueTags(opts.loadedTags);
+  for (let i = 0; i < loadedIn.length; i++) loadedSet[loadedIn[i].toLowerCase()] = true;
+  const loadedTags: string[] = [];
+  const missingTags: string[] = [];
+  for (let i = 0; i < scopedTags.length; i++) {
+    if (opts.hasTable && loadedSet[scopedTags[i].toLowerCase()]) loadedTags.push(scopedTags[i]);
+    else missingTags.push(scopedTags[i]);
+  }
+  const receiptFeedLoaded = loadedTags.length > 0;
+  let note = "";
+  if (!receiptFeedLoaded) note = NO_RECEIPT_DATA_LOADED + ". " + NO_RECEIPT_DATA_DETAIL;
+  else if (missingTags.length) note = receiptsMissingNote(missingTags);
+  return {
+    hasTable: !!opts.hasTable,
+    scopedTags: scopedTags,
+    loadedTags: loadedTags,
+    missingTags: missingTags,
+    receiptFeedLoaded: receiptFeedLoaded,
+    allLoaded: receiptFeedLoaded && missingTags.length === 0,
+    note: note,
+  };
+}
+
+export function askPurchasingReceiptPayload(data: {
+  receiptFeedLoaded?: boolean;
+  receiptFeedMissingTags?: string[] | null;
+  kpis?: { receivedValueYtd?: number | null } | null;
+} | null | undefined) {
+  const loaded = receiptFeedFlagLoaded(data && data.receiptFeedLoaded);
+  const missing = uniqueTags(data && data.receiptFeedMissingTags ? data.receiptFeedMissingTags : []);
+  let receiptNote = "";
+  if (!loaded) receiptNote = ASK_RECEIPT_FEED_UNLOADED;
+  else if (missing.length) receiptNote = receiptsMissingNote(missing) + " Do not treat missing tenants as $0.";
+  const received = loaded && data && data.kpis ? data.kpis.receivedValueYtd : null;
+  return {
+    receiptFeedLoaded: loaded,
+    feed_loaded: loaded,
+    receiptFeedMissingTags: missing,
+    receiptNote: receiptNote || undefined,
+    receivedValueYtd: received == null ? null : received,
+  };
+}
+
+export function sqlTouchesReceipts(sql: string) {
+  return /\bnte_po_receipts\b/i.test(String(sql || ""));
+}
+
+export function unloadedAskReceiptSqlResult(tags: string[]) {
+  const list = uniqueTags(tags);
+  const who = list.length ? list.join(", ") : "this tenant";
+  return {
+    ok: true as const,
+    rows: [] as unknown[],
+    feed_loaded: false as const,
+    note: NO_RECEIPT_DATA_LOADED + " for " + who + ". Do not answer 0 receipts or $0 received.",
+  };
+}
+
+export function packReceiptDrilldown(
+  data: {
+    receiptFeedLoaded?: boolean;
+    rows?: unknown[];
+    totals?: { totalValue?: number | null; matching?: number | null; poCount?: number | null } | null;
+    ruleNote?: string;
+    receiptFeedMissingTags?: string[] | null;
+  } | null | undefined,
+  summary: { total: number; lineCount: number; poCount: number }
+) {
+  if (!receiptFeedFlagLoaded(data && data.receiptFeedLoaded)) {
+    return {
+      revenue: null as number | null,
+      lineCount: null as number | null,
+      poCount: null as number | null,
+      feed_loaded: false as const,
+      note: (data && data.ruleNote) || NO_RECEIPT_DATA_LOADED,
+    };
+  }
+  const totals = (data && data.totals) || {};
+  const sqlAmount = totals.totalValue;
+  const missing = uniqueTags(data && data.receiptFeedMissingTags ? data.receiptFeedMissingTags : []);
+  return {
+    revenue: sqlAmount != null ? Number(sqlAmount) : summary.total,
+    lineCount: totals.matching != null ? Number(totals.matching) : summary.lineCount,
+    poCount: totals.poCount != null ? Number(totals.poCount) : summary.poCount,
+    feed_loaded: true as const,
+    note: missing.length ? receiptsMissingNote(missing) : undefined,
+  };
 }
 
 export function unloadedReceiptKpis() {

@@ -6,7 +6,7 @@ import { loadPoSchema, qi, runSql, sqlDate, sqlText } from "../purchasingSchema"
 import { ytdLytdWindow } from "../years";
 import { makePrediction } from "./format";
 import { dateLabel, daysLabel, limitPredictions, moneyLabel, pctLabel, supplierRiskScore } from "./rules";
-import { NO_RECEIPT_DATA_DETAIL, NO_RECEIPT_DATA_LOADED } from "../receiptFeed";
+import { NO_RECEIPT_DATA_DETAIL, NO_RECEIPT_DATA_LOADED, receiptFeedFlagLoaded } from "../receiptFeed";
 import type { Prediction, PredictContext } from "./types";
 import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
 
@@ -60,13 +60,14 @@ export async function loadPurchasingPredictBundle(ctx: PredictContext): Promise<
     const lead = Number(rows[i].avgLeadDays);
     if (name && Number.isFinite(lead) && lead > 0) leadByVendor[name] = lead;
   }
+  const receiptFeedLoaded = receiptFeedFlagLoaded(vendors && vendors.receiptFeedLoaded);
   return {
     late: late,
     vendors: vendors,
     fillByVendor: fillByVendor,
-    onTimeByVendor: vendors && vendors.receiptFeedLoaded === false ? {} : onTimeByVendor,
+    onTimeByVendor: receiptFeedLoaded ? onTimeByVendor : {},
     leadByVendor: leadByVendor,
-    receiptFeedLoaded: !(vendors && vendors.receiptFeedLoaded === false),
+    receiptFeedLoaded: receiptFeedLoaded,
   };
 }
 
@@ -281,7 +282,7 @@ export function predictSupplierReliability(
   let maxSample = 0;
   const calculatedAt = new Date().toISOString();
   const minSample = { required: 3, actual: 0, unit: "open POs or completed lines" };
-  const receiptFeedLoaded = bundle.receiptFeedLoaded !== false;
+  const receiptFeedLoaded = receiptFeedFlagLoaded(bundle.receiptFeedLoaded);
   if (!receiptFeedLoaded) {
     out.push(
       makePrediction({
@@ -303,6 +304,7 @@ export function predictSupplierReliability(
         confidenceReason: NO_RECEIPT_DATA_LOADED,
       })
     );
+    return limitPredictions(out);
   }
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];

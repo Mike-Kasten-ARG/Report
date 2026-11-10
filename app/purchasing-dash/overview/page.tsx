@@ -99,7 +99,7 @@ export default function PurchasingOverviewPage() {
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
   );
-  const receiptFeedLoaded = data?.receiptFeedLoaded !== false;
+  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
   const monthlyBody = !monthly.length ? (
     <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
   ) : (
@@ -112,7 +112,10 @@ export default function PurchasingOverviewPage() {
       >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis dataKey="yearmonth" tick={TICK} />
-        <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+        <YAxis
+          tick={TICK}
+          tickFormatter={(v) => (Number(v) === 0 && !receiptFeedLoaded ? "" : compactMoney(Number(v)))}
+        />
         <Tooltip formatter={(v) => compactMoney(Number(v || 0))} />
         <Legend />
         <Bar dataKey="ordered" name="Ordered" fill="#c2185b" radius={[4, 4, 0, 0]} />

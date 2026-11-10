@@ -78,7 +78,7 @@ export default function PurchasingVendorsPage() {
 
   const catalogs = data?.catalogs || {};
   const rows = data?.rows || [];
-  const receiptFeedLoaded = data?.receiptFeedLoaded !== false;
+  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
