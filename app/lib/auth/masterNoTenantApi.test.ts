@@ -93,6 +93,7 @@ test("exemption list is locked to two exact paths; middleware uses it without a 
   const send = read("app/lib/askSendToMe/send.ts");
   assert.match(send, /sessionIsMasterWithoutTenant/);
   assert.match(send, /selectAskHistory/);
+  assert.match(send, /noTenantMasterAskSendSelection/);
   assert.match(send, /askSessionScopeKey/);
   assert.match(send, /ASK_SEND_SELECT_TENANT_HINT/);
   assert.doesNotMatch(send, /mode:\s*"combined"/);

@@ -505,6 +505,52 @@ test("POST /api/ask/send-to-me no-tenant Master drops tenant-tagged history and 
   assert.equal(mailCalls.length, 0);
 });
 
+test("POST /api/ask/send-to-me no-tenant Master never puts tenant-tagged turns in mailer html or text", async function () {
+  masterNoTenant();
+  const emptyKey = "tenants:|lock:|rep:";
+  const secrets = [
+    "CPG SECRET ALPHA",
+    "SUP SECRET BETA",
+    "BF SECRET GAMMA",
+    "UNTAGGED SECRET DELTA",
+  ];
+  const res = await POST(
+    req({
+      surface: "bi",
+      history: [
+        { role: "user", content: "CPG Q", tenantId: "cpg", salesman: "all" },
+        { role: "assistant", content: secrets[0], tenantId: "cpg", salesman: "all" },
+        { role: "user", content: "SUP Q", tenantId: "sup", salesman: "all" },
+        { role: "assistant", content: secrets[1], tenantId: "sup", salesman: "all" },
+        { role: "assistant", content: secrets[2], tenantId: "bf", salesman: "all" },
+        { role: "assistant", content: "", tenantId: "cpg", salesman: "all" },
+        { role: "assistant", content: secrets[3] },
+        { role: "user", content: "hello", scopeKey: emptyKey },
+        { role: "assistant", content: "safe empty-scope omega", scopeKey: emptyKey },
+      ],
+    })
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.kept, 2);
+  assert.equal(data.dropped, 7);
+  assert.equal(mailCalls.length, 1);
+  const html = String(mailCalls[0].html || "");
+  const text = String(mailCalls[0].text || "");
+  assert.ok(html.length > 0);
+  assert.ok(text.length > 0);
+  for (let i = 0; i < secrets.length; i++) {
+    assert.equal(html.indexOf(secrets[i]), -1, "html " + secrets[i]);
+    assert.equal(text.indexOf(secrets[i]), -1, "text " + secrets[i]);
+  }
+  assert.equal(html.indexOf("CPG Q"), -1);
+  assert.equal(text.indexOf("CPG Q"), -1);
+  assert.match(html, /safe empty-scope omega/);
+  assert.match(text, /safe empty-scope omega/);
+  assert.equal((text.match(/^Mike:/gm) || []).length, 1, "empty tenant-tagged turn must not add a Mike block");
+  assert.equal((text.match(/^You:/gm) || []).length, 1);
+});
+
 test("POST /api/ask/send-to-me no-tenant Master sends only empty-scope matching turns", async function () {
   masterNoTenant();
   const emptyKey = "tenants:|lock:|rep:";

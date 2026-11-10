@@ -10,6 +10,7 @@ import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { querySalesmanScope, requireApiTenantScope, type TenantScope } from "../tenant-scope";
 import { assertSendToMeSurfaceAccess, sendToMeDemoBlocked, type SendToMeActor } from "./access";
 import { composeSendToMeMail } from "./compose";
+import { askSendHistoryCounts, noTenantMasterAskSendSelection } from "./historyPreview";
 import { hashSendToMeEmail } from "./hash";
 import { finalizeAskSendLog, reserveAskSendSlot } from "./store";
 import {
@@ -182,14 +183,17 @@ export async function sendAskConversationToMe(request: Request) {
       : UNRESTRICTED_SALESMAN_SCOPE;
   const salesman = scopedSalesmanFilterValue("all", salesmanScope);
   const sessionKey = askSessionScopeKey(scope, salesman);
-  const selected = selectAskHistory(history, {
-    dataAnswer: false,
-    scope: scope,
-    salesman: salesman,
-    sessionKey: sessionKey,
-    limit: ASK_SEND_MAX_TURNS,
-  });
-  if (!selected.forModel.length) {
+  const selected = masterNoTenant
+    ? noTenantMasterAskSendSelection(history)
+    : selectAskHistory(history, {
+        dataAnswer: false,
+        scope: scope,
+        salesman: salesman,
+        sessionKey: sessionKey,
+        limit: ASK_SEND_MAX_TURNS,
+      });
+  const counts = askSendHistoryCounts(selected);
+  if (!counts.kept) {
     return NextResponse.json(
       { error: masterNoTenant ? ASK_SEND_SELECT_TENANT_HINT : "No matching conversation turns" },
       { status: 400 }
@@ -199,7 +203,7 @@ export async function sendAskConversationToMe(request: Request) {
   const now = new Date();
   const emailHash = hashSendToMeEmail(recipient);
   const tenantId = tenantIdFromScope(scope, tenant);
-  const turnCount = selected.forModel.length;
+  const turnCount = counts.kept;
 
   if (!mailerConfigured()) {
     return NextResponse.json({ error: "Email is not configured" }, { status: 503 });
@@ -268,6 +272,8 @@ export async function sendAskConversationToMe(request: Request) {
       ok: true,
       maskedEmail: maskUserEmail(recipient),
       sentAt: sentAt,
+      kept: counts.kept,
+      dropped: counts.dropped,
     });
   } catch {
     try {
