@@ -22,7 +22,7 @@ function BucketCell({ bucket }: { bucket: StripAgingBucket }) {
     <Link
       href={bucket.lettersPath}
       className="min-w-[4.5rem] rounded-md px-2 py-1 hover:bg-white/[0.04]"
-      title={bucket.label + " days past due"}
+      title={bucket.id === "current" ? "Current / not yet due" : bucket.label + " days past due"}
     >
       <p className="text-[10px] font-medium uppercase tracking-wide text-m-text-muted">{bucket.label}</p>
       <p className="text-sm font-semibold tabular-nums text-white">{compactMoney(bucket.balance)}</p>

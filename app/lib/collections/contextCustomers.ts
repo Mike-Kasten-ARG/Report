@@ -93,8 +93,8 @@ export async function loadContextCustomers(opts: {
       SELECT
         *,
         CASE
-          WHEN due_date IS NOT NULL THEN GREATEST(0, CURRENT_DATE - due_date)
-          WHEN inv_date IS NOT NULL THEN GREATEST(0, CURRENT_DATE - inv_date)
+          WHEN due_date IS NOT NULL THEN CURRENT_DATE - due_date
+          WHEN inv_date IS NOT NULL THEN CURRENT_DATE - inv_date
           ELSE NULL
         END as days_past_due
       FROM parsed
@@ -103,11 +103,12 @@ export async function loadContextCustomers(opts: {
       SELECT
         *,
         CASE
-          WHEN days_past_due IS NULL THEN 'Unknown'
-          WHEN days_past_due <= 30 THEN '0-30'
-          WHEN days_past_due <= 60 THEN '30-60'
-          WHEN days_past_due <= 90 THEN '60-90'
-          WHEN days_past_due <= 120 THEN '90-120'
+          WHEN days_past_due IS NULL THEN 'current'
+          WHEN days_past_due < 1 THEN 'current'
+          WHEN days_past_due < 30 THEN '1-30'
+          WHEN days_past_due < 60 THEN '30-60'
+          WHEN days_past_due < 90 THEN '60-90'
+          WHEN days_past_due < 120 THEN '90-120'
           ELSE '120+'
         END as age_bucket
       FROM computed

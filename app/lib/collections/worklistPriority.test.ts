@@ -37,14 +37,16 @@ test("formula is dollars × agingBand × (1 + brokenPromiseCount)", function () 
   assert.equal(worklistScore({ dollars: -10, agingBand: 5, brokenPtp: 3 }), 0);
 });
 
-test("aging band multipliers match the five Letters buckets", function () {
+test("aging band multipliers match the Letters buckets", function () {
   assert.deepEqual(AGING_BAND_MULTIPLIER, {
-    "0-30": 1,
+    current: 1,
+    "1-30": 1,
     "30-60": 2,
     "60-90": 3,
     "90-120": 4,
     "120+": 5,
   });
+  assert.equal(agingBandMultiplier("current"), 1);
   assert.equal(agingBandMultiplier("0-30"), 1);
   assert.equal(agingBandMultiplier("90-120"), 4);
   assert.equal(agingBandMultiplier("120+"), 5);

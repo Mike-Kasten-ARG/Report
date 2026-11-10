@@ -101,7 +101,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_aging",
     description:
-      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
+      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (Current, 1-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
     parameters: {
       type: "object",
       properties: {

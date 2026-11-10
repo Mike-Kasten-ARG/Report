@@ -40,11 +40,13 @@ function invoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: 
   });
 }
 
-test("days-past-due buckets are half-open and 120+ starts at 120", function () {
-  assert.equal(bucketIdFromDaysPastDue(-12), "0-30");
-  assert.equal(bucketIdFromDaysPastDue(0), "0-30");
-  assert.equal(bucketIdFromDaysPastDue(29), "0-30");
+test("days-past-due buckets are half-open, Current is not yet due, and 120+ starts at 120", function () {
+  assert.equal(bucketIdFromDaysPastDue(-12), "current");
+  assert.equal(bucketIdFromDaysPastDue(0), "current");
+  assert.equal(bucketIdFromDaysPastDue(1), "1-30");
+  assert.equal(bucketIdFromDaysPastDue(29), "1-30");
   assert.equal(bucketIdFromDaysPastDue(30), "30-60");
+  assert.equal(bucketIdFromDaysPastDue(31), "30-60");
   assert.equal(bucketIdFromDaysPastDue(59), "30-60");
   assert.equal(bucketIdFromDaysPastDue(60), "60-90");
   assert.equal(bucketIdFromDaysPastDue(89), "60-90");
@@ -52,7 +54,7 @@ test("days-past-due buckets are half-open and 120+ starts at 120", function () {
   assert.equal(bucketIdFromDaysPastDue(119), "90-120");
   assert.equal(bucketIdFromDaysPastDue(120), "120+");
   assert.equal(bucketIdFromDaysPastDue(400), "120+");
-  assert.equal(bucketIdFromDaysPastDue(null, true), "0-30");
+  assert.equal(bucketIdFromDaysPastDue(null, true), "current");
   assert.equal(displayDaysPastDue(-5), 0);
   assert.equal(invoiceIsOverdue(0), false);
   assert.equal(invoiceIsOverdue(1), true);
@@ -61,12 +63,44 @@ test("days-past-due buckets are half-open and 120+ starts at 120", function () {
     COLLECTIONS_AGING_BUCKETS.map(function (row) {
       return row.id;
     }),
-    ["0-30", "30-60", "60-90", "90-120", "120+"]
+    ["current", "1-30", "30-60", "60-90", "90-120", "120+"]
   );
 });
 
+test("due today, due tomorrow, 1 day past due, and 31 days past due land in the right bucket", function () {
+  const dueToday = invoice({ invoiceNum: "TODAY", daysPastDueRaw: 0, dueDate: "2026-11-10" });
+  const dueTomorrow = invoice({ invoiceNum: "TOMORROW", daysPastDueRaw: -1, dueDate: "2026-11-11" });
+  const oneDayPast = invoice({ invoiceNum: "D1", daysPastDueRaw: 1, dueDate: "2026-11-09" });
+  const thirtyOnePast = invoice({ invoiceNum: "D31", daysPastDueRaw: 31, dueDate: "2026-10-10" });
+  assert.equal(dueToday.bucketId, "current");
+  assert.equal(dueToday.overdue, false);
+  assert.equal(dueTomorrow.bucketId, "current");
+  assert.equal(dueTomorrow.overdue, false);
+  assert.equal(oneDayPast.bucketId, "1-30");
+  assert.equal(oneDayPast.overdue, true);
+  assert.equal(thirtyOnePast.bucketId, "30-60");
+  assert.equal(thirtyOnePast.overdue, true);
+  const summary = buildAgingSummary([dueToday, dueTomorrow, oneDayPast, thirtyOnePast]);
+  const byId: Record<string, (typeof summary.buckets)[number]> = {};
+  for (let i = 0; i < summary.buckets.length; i++) byId[summary.buckets[i].id] = summary.buckets[i];
+  assert.equal(byId.current.invoiceCount, 2);
+  assert.equal(byId.current.balance, 2000);
+  assert.equal(byId.current.overdueBalance, 0);
+  assert.equal(byId["1-30"].invoiceCount, 1);
+  assert.equal(byId["1-30"].balance, 1000);
+  assert.equal(byId["30-60"].invoiceCount, 1);
+  assert.equal(byId["30-60"].balance, 1000);
+  assert.equal(summary.totals.balance, 4000);
+  assert.equal(summary.totals.overdueInvoiceCount, 2);
+  assert.equal(summary.totals.overdueBalance, 2000);
+});
+
 test("bucket path aliases decode 120+ and underscores", function () {
-  assert.equal(parseAgingBucketParam("0-30"), "0-30");
+  assert.equal(parseAgingBucketParam("current"), "current");
+  assert.equal(parseAgingBucketParam("Current"), "current");
+  assert.equal(parseAgingBucketParam("not-yet-due"), "current");
+  assert.equal(parseAgingBucketParam("0-30"), "1-30");
+  assert.equal(parseAgingBucketParam("1-30"), "1-30");
   assert.equal(parseAgingBucketParam("30_60"), "30-60");
   assert.equal(parseAgingBucketParam("120+"), "120+");
   assert.equal(parseAgingBucketParam("120%2B"), "120+");
@@ -78,12 +112,13 @@ test("bucket path aliases decode 120+ and underscores", function () {
   assert.equal(agingLettersPath("60-90"), COLLECTIONS_LETTERS_PATH + "?bucket=" + encodeURIComponent("60-90"));
 });
 
-test("lite aging requests are opt-in and SQL bounds keep unknown due dates in 0-30", function () {
+test("lite aging requests are opt-in and SQL bounds keep unknown due dates in Current", function () {
   assert.equal(agingLiteFromSearch(new URLSearchParams()), false);
   assert.equal(agingLiteFromSearch(new URLSearchParams("lite=1")), true);
   assert.equal(agingLiteFromSearch(new URLSearchParams("lite=0")), false);
   assert.equal(agingLiteFromSearch(new URLSearchParams("full=1")), false);
-  assert.deepEqual(agingBucketSqlBounds("0-30"), { minDays: 0, maxDaysExclusive: 30, includeUnknownDue: true });
+  assert.deepEqual(agingBucketSqlBounds("current"), { minDays: null, maxDaysExclusive: 1, includeUnknownDue: true });
+  assert.deepEqual(agingBucketSqlBounds("1-30"), { minDays: 1, maxDaysExclusive: 30, includeUnknownDue: false });
   assert.deepEqual(agingBucketSqlBounds("90-120"), { minDays: 90, maxDaysExclusive: 120, includeUnknownDue: false });
   assert.deepEqual(agingBucketSqlBounds("120+"), { minDays: 120, maxDaysExclusive: null, includeUnknownDue: false });
 });
@@ -98,9 +133,9 @@ test("summary rolls $ and counts per bucket without mixing customers across buck
   const summary = buildAgingSummary(invoices);
   const byId: Record<string, (typeof summary.buckets)[number]> = {};
   for (let i = 0; i < summary.buckets.length; i++) byId[summary.buckets[i].id] = summary.buckets[i];
-  assert.equal(byId["0-30"].balance, 100);
-  assert.equal(byId["0-30"].invoiceCount, 1);
-  assert.equal(byId["0-30"].customerCount, 1);
+  assert.equal(byId["1-30"].balance, 100);
+  assert.equal(byId["1-30"].invoiceCount, 1);
+  assert.equal(byId["1-30"].customerCount, 1);
   assert.equal(byId["30-60"].balance, 200);
   assert.equal(byId["30-60"].customerCount, 1);
   assert.equal(byId["120+"].balance, 400);
@@ -142,7 +177,7 @@ test("customer and q filters apply before grouping", function () {
   assert.equal(byQ.totals.balance, 10);
 });
 
-test("unknown due dates sit in 0-30 and are not overdue", function () {
+test("unknown due dates sit in Current and are not overdue", function () {
   const row = normalizeAgingInvoice({
     invoiceNum: "ND",
     dueDate: null,
@@ -152,7 +187,7 @@ test("unknown due dates sit in 0-30 and are not overdue", function () {
     customerName: "No Due",
     balance: 25,
   });
-  assert.equal(row.bucketId, "0-30");
+  assert.equal(row.bucketId, "current");
   assert.equal(row.overdue, false);
   assert.equal(row.daysPastDue, 0);
   const summary = buildAgingSummary([row]);
@@ -182,15 +217,16 @@ test("homepage cards project shared summary onto openAmount + lettersPath withou
     invoice({ invoiceNum: "B", daysPastDueRaw: 200, balance: 400, customerKey: "C2", customerName: "Beta" }),
   ];
   const mapped = toHomepageAgingBuckets(buildAgingSummary(invoices));
-  assert.equal(mapped.buckets.length, 5);
-  assert.equal(mapped.buckets[0].id, "0-30");
-  assert.equal(mapped.buckets[0].openAmount, 100);
-  assert.equal(mapped.buckets[0].customerCount, 1);
-  assert.equal(mapped.buckets[0].currency, "USD");
-  assert.equal(mapped.buckets[0].lettersPath, agingLettersPath("0-30"));
-  assert.equal(mapped.buckets[4].id, "120+");
-  assert.equal(mapped.buckets[4].openAmount, 400);
-  assert.equal(mapped.buckets[4].lettersPath, agingLettersPath("120+"));
+  assert.equal(mapped.buckets.length, 6);
+  assert.equal(mapped.buckets[0].id, "current");
+  assert.equal(mapped.buckets[1].id, "1-30");
+  assert.equal(mapped.buckets[1].openAmount, 100);
+  assert.equal(mapped.buckets[1].customerCount, 1);
+  assert.equal(mapped.buckets[1].currency, "USD");
+  assert.equal(mapped.buckets[1].lettersPath, agingLettersPath("1-30"));
+  assert.equal(mapped.buckets[5].id, "120+");
+  assert.equal(mapped.buckets[5].openAmount, 400);
+  assert.equal(mapped.buckets[5].lettersPath, agingLettersPath("120+"));
   assert.equal(mapped.totals.openAmount, 500);
   assert.equal(mapped.totals.customerCount, 2);
 });
@@ -198,7 +234,7 @@ test("homepage cards project shared summary onto openAmount + lettersPath withou
 test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", function () {
   const summary = agingSummaryFromBucketRows(
     [
-      { bucketId: "0-30", balance: 100, invoiceCount: 2, customerCount: 1, overdueBalance: 40 },
+      { bucketId: "1-30", balance: 100, invoiceCount: 2, customerCount: 1, overdueBalance: 40 },
       { bucketId: "90-120", balance: 90, invoiceCount: 1, customerCount: 1, overdueBalance: 90, overdueInvoiceCount: 1 },
       { bucketId: "120+", balance: 400, invoiceCount: 1, customerCount: 1, overdueBalance: 400, overdueInvoiceCount: 1 },
     ],
@@ -206,9 +242,9 @@ test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", 
   );
   const byId: Record<string, (typeof summary.buckets)[number]> = {};
   for (let i = 0; i < summary.buckets.length; i++) byId[summary.buckets[i].id] = summary.buckets[i];
-  assert.equal(summary.buckets.length, 5);
-  assert.equal(byId["0-30"].balance, 100);
-  assert.equal(byId["0-30"].invoiceCount, 2);
+  assert.equal(summary.buckets.length, 6);
+  assert.equal(byId["1-30"].balance, 100);
+  assert.equal(byId["1-30"].invoiceCount, 2);
   assert.equal(byId["30-60"].balance, 0);
   assert.equal(byId["90-120"].balance, 90);
   assert.equal(byId["120+"].balance, 400);
@@ -218,7 +254,7 @@ test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", 
   assert.equal(summary.totals.overdueInvoiceCount, 2);
   const cards = toHomepageAgingBuckets(summary);
   assert.equal(cards.totals.openAmount, 590);
-  assert.equal(cards.buckets[0].lettersPath, agingLettersPath("0-30"));
+  assert.equal(cards.buckets[1].lettersPath, agingLettersPath("1-30"));
 });
 
 test("coming-soon aging stub is gone; invoices route stays a static path", function () {

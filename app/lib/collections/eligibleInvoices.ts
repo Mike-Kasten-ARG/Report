@@ -14,6 +14,7 @@ import {
   COLLECTIONS_AGING_NOTE,
   buildAgingSummary,
   filterAgingInvoices,
+  parseAgingBucketParam,
   summarizeAgingInvoices,
   type CollectionsAgingBucketId,
   type CollectionsAgingFilters,
@@ -117,9 +118,10 @@ export function invoicesInEligibleBucket(
 ): CollectionsAgingInvoice[] {
   const eligible = eligibleInvoicesOnly(invoices);
   if (!bucket) return eligible;
+  const id = parseAgingBucketParam(String(bucket)) || String(bucket);
   const out: CollectionsAgingInvoice[] = [];
   for (let i = 0; i < eligible.length; i++) {
-    if (eligible[i].bucketId === bucket) out.push(eligible[i]);
+    if (eligible[i].bucketId === id) out.push(eligible[i]);
   }
   return out;
 }

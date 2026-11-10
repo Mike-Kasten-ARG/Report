@@ -60,7 +60,7 @@ export async function loadAgingFromCollectionsApi(
   }
 }
 
-/** Same five Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
+/** Same Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
 export async function loadAgingFromOpenAr(companyTag: string, scope?: TenantScope): Promise<StripAging> {
   const tenantTags = resolveNteTags({ companyTag: companyTag, scope: scope });
   try {
@@ -79,11 +79,12 @@ export async function loadAgingFromOpenAr(companyTag: string, scope?: TenantScop
           COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
           CASE
-            WHEN due_date IS NULL THEN '0-30'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 30 THEN '0-30'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 60 THEN '30-60'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 90 THEN '60-90'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 120 THEN '90-120'
+            WHEN due_date IS NULL THEN 'current'
+            WHEN (CURRENT_DATE - due_date) < 1 THEN 'current'
+            WHEN (CURRENT_DATE - due_date) < 30 THEN '1-30'
+            WHEN (CURRENT_DATE - due_date) < 60 THEN '30-60'
+            WHEN (CURRENT_DATE - due_date) < 90 THEN '60-90'
+            WHEN (CURRENT_DATE - due_date) < 120 THEN '90-120'
             ELSE '120+'
           END as bucket_id
         FROM (
