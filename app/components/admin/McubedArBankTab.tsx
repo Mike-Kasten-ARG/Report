@@ -14,7 +14,7 @@ import {
   loadArSummary,
   postArBalance,
 } from "../../lib/mcubedAr/client";
-import { formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/dates";
+import { formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/uiDates";
 import { formatCentsInput, formatCentsUsd, parseUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArSummary, BalanceAuditRow, LedgerRow } from "../../lib/mcubedAr/types";
 
@@ -128,7 +128,7 @@ export default function McubedArBankTab() {
         <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="ui-card ui-kpi-primary p-5 sm:col-span-2">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-m-accent">Bank balance</p>
-            <p className="mt-2 text-3xl font-semibold tracking-tight text-white">{formatCentsUsd(summary.balanceCents)}</p>
+            <p className="kpi-card-value mt-2 text-3xl font-semibold tracking-tight text-m-text">{formatCentsUsd(summary.balanceCents)}</p>
             <p className="mt-1 text-sm text-m-text-muted">As of {formatEtDate(summary.asOf)}</p>
             <button type="button" className="ui-btn-primary mt-4" disabled={!!pending} onClick={openEdit}>
               Edit balance
@@ -136,24 +136,24 @@ export default function McubedArBankTab() {
           </div>
           <div className="ui-card p-5">
             <p className="text-xs uppercase tracking-wide text-m-text-muted">Open invoices</p>
-            <p className="mt-2 text-xl font-semibold text-white">{summary.openInvoices.count}</p>
+            <p className="mt-2 text-xl font-semibold text-m-text">{summary.openInvoices.count}</p>
             <p className="mt-1 text-sm text-m-text-muted">
               <ArMoney cents={summary.openInvoices.totalCents} />
             </p>
           </div>
           <div className="ui-card p-5">
             <p className="text-xs uppercase tracking-wide text-m-text-muted">MTD paid / payables</p>
-            <p className="mt-2 text-sm text-white">
+            <p className="mt-2 text-sm text-m-text">
               Paid <ArMoney cents={summary.paidMtdCents} />
             </p>
-            <p className="mt-1 text-sm text-white">
+            <p className="mt-1 text-sm text-m-text">
               Payables <ArMoney cents={summary.payablesMtdCents} />
             </p>
           </div>
         </div>
       ) : null}
 
-      <h2 className="mb-3 text-sm font-semibold text-white">Balance audit</h2>
+      <h2 className="mb-3 text-sm font-semibold text-m-text">Balance audit</h2>
       {!audit.length ? (
         <div className="mb-8">
           <AskMikeAdminEmptyState title="No balance edits yet" body="Edit balance writes an adjustment plus an audit row with a required note." />
@@ -183,7 +183,7 @@ export default function McubedArBankTab() {
         </div>
       )}
 
-      <h2 className="mb-3 text-sm font-semibold text-white">Ledger</h2>
+      <h2 className="mb-3 text-sm font-semibold text-m-text">Ledger</h2>
       {!ledger.length ? (
         <AskMikeAdminEmptyState title="No ledger rows" body="Opening, adjustments, payables, and invoice paid/undo rows appear here with a running balance." />
       ) : (

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
+import { isIconName } from "../icons";
 import {
   ASK_MIKE_ADMIN_API_PREFIX,
   ASK_MIKE_ADMIN_CHROME_LABEL,
@@ -89,7 +90,7 @@ test("overview nav is the only ready Coder 1 item and stays exact on /admin", fu
   assert.deepEqual(readyAskMikeAdminNav(), [
     { id: "overview", name: "Overview", path: "/admin", owner: "coder-1", ready: true },
     { id: "usage", name: "Usage", path: "/admin/usage", owner: "coder-4", ready: true },
-    { id: "ar", name: "AR", path: "/admin/ar", owner: "coder-2", ready: true },
+    { id: "ar", name: "AR", path: "/admin/ar", owner: "coder-3", ready: true },
     { id: "tenants", name: "Tenants", path: "/admin/tenants", owner: "coder-2", ready: true },
     { id: "users", name: "Users", path: "/admin/users", owner: "coder-3", ready: true },
     { id: "crm-users", name: "CRM Users", path: "/admin/crm-users", owner: "coder-3", ready: true },
@@ -171,6 +172,12 @@ test("overview launchpad lists ready sibling pages and keeps empty copy", functi
   assert.equal(ASK_MIKE_ADMIN_EMPTY_TITLE, "Nothing to show yet");
   assert.match(ASK_MIKE_ADMIN_EMPTY_BODY, /no rows/);
   assert.equal(ASK_MIKE_ADMIN_ERROR_TITLE, "This page could not load");
+  assert.equal(isIconName("banknote"), true);
+  const tiles = askMikeAdminOverviewTiles();
+  const arTile = tiles.filter(function (tile) {
+    return tile.id === "ar";
+  })[0];
+  assert.equal(arTile.icon, "banknote");
 });
 
 test("shell, deny page, and middleware reuse existing Master session gates", function () {

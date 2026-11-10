@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { formatEtDateTime } from "../../lib/mcubedAr/dates";
+import { formatEtDateTime } from "../../lib/mcubedAr/uiDates";
 import { formatCentsUsd } from "../../lib/mcubedAr/money";
 import type { EmailSendStatus, InvoiceStatus, SendGate } from "../../lib/mcubedAr/types";
 
@@ -28,13 +28,15 @@ export function ArField({
 }
 
 export const arInputClass =
-  "ui-input w-full bg-m-dark disabled:cursor-not-allowed disabled:opacity-50";
+  "ui-input w-full bg-m-dark text-m-text disabled:cursor-not-allowed disabled:opacity-50";
+
+export const arFormShellClass = "card-shell mb-8 p-4 sm:p-5";
 
 /** Compact action/form error. Keeps tables intact (no full-page error shell). */
 export function ArInlineError({ message }: { message: string }) {
   if (!message) return null;
   return (
-    <p className="mt-1 max-w-md whitespace-normal text-xs leading-snug text-red-300" role="alert">
+    <p className="mt-1 max-w-md whitespace-normal text-xs leading-snug text-alert-critical" role="alert">
       {message}
     </p>
   );
@@ -42,10 +44,10 @@ export function ArInlineError({ message }: { message: string }) {
 
 export function ArStatusBadge({ status }: { status: InvoiceStatus | string }) {
   if (status === "paid") {
-    return <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Paid</span>;
+    return <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-300">Paid</span>;
   }
   if (status === "void") {
-    return <span className="rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-m-text-muted">Void</span>;
+    return <span className="rounded-full bg-m-card px-2 py-0.5 text-xs font-medium text-m-text-muted ring-1 ring-inset ring-m-border">Void</span>;
   }
   if (status === "open") {
     return <span className="rounded-full bg-m-accent/15 px-2 py-0.5 text-xs font-medium text-m-accent">Open</span>;
@@ -64,11 +66,11 @@ export function ArEmailStatusLabel({
 }) {
   if (!status) return <span className="text-m-text-muted">—</span>;
   if (status === "held") {
-    return <span className="font-medium text-amber-200">Held: needs CPO approval</span>;
+    return <span className="font-medium text-forecast">Held: needs CPO approval</span>;
   }
   const label = status.charAt(0).toUpperCase() + status.slice(1);
   return (
-    <span className="text-white/90">
+    <span className="text-m-text">
       {label}
       {toEmail ? <span className="block text-xs text-m-text-muted">{toEmail}</span> : null}
       {sentAt && status === "sent" ? (
@@ -81,18 +83,18 @@ export function ArEmailStatusLabel({
 export function ArSendGateBadge({ gate }: { gate: SendGate }) {
   if (gate === "held") {
     return (
-      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-200">
+      <span className="rounded-full bg-m-accent-2/15 px-2 py-0.5 text-xs font-medium text-forecast">
         Held: needs CPO approval
       </span>
     );
   }
-  return <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">Allowed</span>;
+  return <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-300">Allowed</span>;
 }
 
 export function ArMoney({ cents }: { cents: number }) {
   const negative = cents < 0;
   return (
-    <span className={negative ? "font-medium text-red-300" : "font-medium text-white"}>
+    <span className={negative ? "font-medium text-alert-critical" : "font-medium text-m-text"}>
       {formatCentsUsd(cents)}
     </span>
   );
@@ -108,27 +110,29 @@ export function ArTable({
   minWidth?: string;
 }) {
   return (
-    <div className="table-scroll overflow-x-auto rounded-lg border border-m-border bg-m-card">
-      <table className="w-full text-sm" style={{ minWidth: minWidth }}>
-        <thead>
-          <tr className="border-b border-m-border">
-            {columns.map(function (col) {
-              return (
-                <th key={col} className="px-4 py-3 text-left font-medium text-m-text-muted">
-                  {col}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <section className="card-shell overflow-hidden">
+      <div className="table-scroll overflow-x-auto">
+        <table className="w-full text-sm" style={{ minWidth: minWidth }}>
+          <thead>
+            <tr className="border-b border-m-border text-left text-xs uppercase tracking-wide text-m-text-muted">
+              {columns.map(function (col) {
+                return (
+                  <th key={col} className="px-4 py-3 font-medium">
+                    {col}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
 export function ArRow({ children }: { children: ReactNode }) {
-  return <tr className="border-b border-m-border/50 hover:bg-white/[0.03]">{children}</tr>;
+  return <tr className="border-b border-m-border/50 last:border-0 hover:bg-white/[0.03]">{children}</tr>;
 }
 
 export function ArCell({
@@ -143,7 +147,7 @@ export function ArCell({
   return (
     <td
       className={
-        "px-4 py-3 text-white/90" + (nowrap ? " whitespace-nowrap" : "") + (className ? " " + className : "")
+        "px-4 py-3 text-m-text" + (nowrap ? " whitespace-nowrap" : "") + (className ? " " + className : "")
       }
     >
       {children}

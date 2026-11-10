@@ -31,7 +31,7 @@ export default function McubedArModal({
       <button type="button" className="absolute inset-0 bg-black/60" aria-label="Close" onClick={onClose} />
       <div className="relative z-10 w-full max-w-lg rounded-2xl border border-m-border bg-m-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
-          <h2 className="text-lg font-semibold tracking-tight text-white">{title}</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-m-text">{title}</h2>
           <button type="button" className="ui-btn min-h-11 px-3 text-sm" onClick={onClose}>
             Close
           </button>

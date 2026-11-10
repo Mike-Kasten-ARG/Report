@@ -25,9 +25,21 @@ export function arApiPath(segment: string): string {
   return extra ? MCUBED_AR_API + "/" + extra : MCUBED_AR_API;
 }
 
+/** GET /api/admin/ar/invoices/:id/pdf — #396, cookie auth, application/pdf. */
 export function arInvoicePdfHref(invoiceId: string): string {
   const id = String(invoiceId || "").trim();
   return arApiPath("invoices/" + encodeURIComponent(id) + "/pdf");
+}
+
+/** POST /api/admin/ar/invoices/:id/send — #396, cookie auth, `{ email }`. */
+export function arInvoiceSendPath(invoiceId: string): string {
+  const id = String(invoiceId || "").trim();
+  return arApiPath("invoices/" + encodeURIComponent(id) + "/send");
+}
+
+/** POST /api/admin/ar/run — #396, cookie auth. Append `?dryRun=1` for preview. */
+export function arRunPath(dryRun?: boolean): string {
+  return dryRun ? arApiPath("run?dryRun=1") : arApiPath("run");
 }
 
 export function isMcubedArPath(pathname: string): boolean {

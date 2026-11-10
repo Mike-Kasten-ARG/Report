@@ -1,15 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { todayEt, MCUBED_AR_TZ } from "./dates";
 import {
   defaultEtDateInput,
   formatEtDate,
   formatEtDateTime,
   isEtIsoDate,
   parseEtIsoDate,
-  todayEt,
   todayEtIso,
-  MCUBED_AR_TZ,
-} from "./dates";
+} from "./uiDates";
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 test("todayEtIso is America/New_York calendar Y-M-D, not UTC", function () {
   assert.equal(MCUBED_AR_TZ, "America/New_York");
@@ -32,4 +36,11 @@ test("ET ISO dates reject impossible calendar days", function () {
 
 test("ledger createdAt ISO timestamps format in America/New_York", function () {
   assert.equal(formatEtDateTime("2026-10-18T14:05:00.000Z"), "Oct 18, 2026, 10:05 AM");
+});
+
+test("server dates.ts stays free of UI formatters", function () {
+  const dates = readFileSync(join(here, "dates.ts"), "utf8");
+  assert.doesNotMatch(dates, /format\/display/);
+  assert.doesNotMatch(dates, /formatEtDate|todayEtIso|defaultEtDateInput|parseEtIsoDate/);
+  assert.match(dates, /export function todayEt/);
 });

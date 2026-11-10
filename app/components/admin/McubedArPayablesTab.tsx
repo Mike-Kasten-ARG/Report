@@ -4,10 +4,10 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import AskMikeAdminEmptyState from "./AskMikeAdminEmptyState";
 import AskMikeAdminErrorState from "./AskMikeAdminErrorState";
 import AskMikeAdminLoading from "./AskMikeAdminLoading";
-import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arInputClass } from "./McubedArFields";
+import { ArCell, ArField, ArInlineError, ArMoney, ArRow, ArTable, arFormShellClass, arInputClass } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
 import { catchArError, createArPayable, formatArHttpError, loadArPayables, voidArPayable } from "../../lib/mcubedAr/client";
-import { defaultEtDateInput, formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/dates";
+import { defaultEtDateInput, formatEtDate, formatEtDateTime } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { PayableRow } from "../../lib/mcubedAr/types";
 
@@ -121,8 +121,8 @@ export default function McubedArPayablesTab() {
         </div>
       ) : null}
 
-      <form onSubmit={onAdd} className="mb-8 rounded-lg border border-m-border bg-m-card p-4">
-        <h2 className="mb-3 text-sm font-semibold text-white">Add payable</h2>
+      <form onSubmit={onAdd} className={arFormShellClass}>
+        <h2 className="mb-3 text-sm font-semibold text-m-text">Add payable</h2>
         <p className="mb-3 text-xs text-m-text-muted">
           Writes the payable and a negative ledger row. Voiding later posts a reversing row.
         </p>
@@ -186,7 +186,7 @@ export default function McubedArPayablesTab() {
         </button>
       </form>
 
-      <h2 className="mb-3 text-sm font-semibold text-white">Payables</h2>
+      <h2 className="mb-3 text-sm font-semibold text-m-text">Payables</h2>
       {!rows.length ? (
         <AskMikeAdminEmptyState title="No payables" body="Add a payee, amount, date, and optional memo." />
       ) : (
@@ -208,7 +208,7 @@ export default function McubedArPayablesTab() {
                       {row.voidReason ? " · " + row.voidReason : ""}
                     </span>
                   ) : (
-                    <span className="text-white/90">Posted</span>
+                    <span className="text-m-text">Posted</span>
                   )}
                 </ArCell>
                 <ArCell nowrap>

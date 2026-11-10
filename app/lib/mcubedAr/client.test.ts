@@ -3,7 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { arErrorMessage, catchArError, formatArHttpError, McubedArApiError } from "./client";
+import {
+  arErrorMessage,
+  arInvoicePdfUrl,
+  catchArError,
+  formatArHttpError,
+  McubedArApiError,
+  previewArRun,
+  runArDueInvoices,
+  sendArInvoice,
+} from "./client";
+import { arInvoicePdfHref, arInvoiceSendPath, arRunPath } from "./routes";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -48,4 +58,55 @@ test("AR admin UI has no sample-data stub after rebasing onto PR A", function ()
   assert.doesNotMatch(client, /sample-data|sample data/i);
   assert.doesNotMatch(workspace, /sample data/i);
   assert.doesNotMatch(workspace, /mode === ["']stub["']/);
+});
+
+test("send / pdf / run paths match PR B (#396) cookie-gated routes", async function () {
+  const id = "11111111-1111-4111-8111-111111111111";
+  assert.equal(arInvoicePdfHref(id), "/api/admin/ar/invoices/" + id + "/pdf");
+  assert.equal(arInvoicePdfUrl(id), "/api/admin/ar/invoices/" + id + "/pdf");
+  assert.equal(arInvoiceSendPath(id), "/api/admin/ar/invoices/" + id + "/send");
+  assert.equal(arRunPath(), "/api/admin/ar/run");
+  assert.equal(arRunPath(true), "/api/admin/ar/run?dryRun=1");
+
+  const calls: { url: string; method: string }[] = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    calls.push({ url: String(input), method: String((init && init.method) || "GET") });
+    const held = {
+      email: { status: "held", deliveryStatus: null, resendId: null, toEmail: "mike@nipseytech.com", sentAt: null },
+    };
+    const preview = { today: "2026-11-10", wouldCreate: [], wouldSend: [], held: [] };
+    const live = { today: "2026-11-10", created: 0, sent: 0, held: 0, deliveryRefreshed: 0 };
+    const url = String(input);
+    const body = url.indexOf("/send") >= 0 ? held : url.indexOf("dryRun") >= 0 ? preview : live;
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  } as typeof fetch;
+  try {
+    const sent = await sendArInvoice(id);
+    assert.equal(sent.email.status, "held");
+    const preview = await previewArRun();
+    assert.equal(preview.today, "2026-11-10");
+    const live = await runArDueInvoices();
+    assert.equal(live.created, 0);
+  } finally {
+    globalThis.fetch = orig;
+  }
+  assert.deepEqual(calls, [
+    { url: "/api/admin/ar/invoices/" + id + "/send", method: "POST" },
+    { url: "/api/admin/ar/run?dryRun=1", method: "POST" },
+    { url: "/api/admin/ar/run", method: "POST" },
+  ]);
+});
+
+test("Invoices tab offers Send only for open invoices and Templates tab calls /run", function () {
+  const invoices = readFileSync(join(root, "app/components/admin/McubedArInvoicesTab.tsx"), "utf8");
+  const templates = readFileSync(join(root, "app/components/admin/McubedArTemplatesTab.tsx"), "utf8");
+  assert.match(invoices, /row\.status === "open"/);
+  assert.match(invoices, /Send email/);
+  assert.doesNotMatch(invoices, /row\.status !== "void"/);
+  assert.match(invoices, /sendTarget && sendTarget\.status === "open"/);
+  assert.match(invoices, /arInvoicePdfUrl/);
+  assert.match(templates, /previewArRun/);
+  assert.match(templates, /runArDueInvoices/);
+  assert.match(templates, /run\?dryRun=1|Preview run/);
 });

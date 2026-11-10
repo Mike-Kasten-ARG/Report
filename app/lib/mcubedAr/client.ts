@@ -1,5 +1,7 @@
 /**
- * Browser client for `/api/admin/ar`. Talks to PR A's live routes only.
+ * Browser client for `/api/admin/ar`.
+ * Bank / payables / invoices / templates talk to #395 (PR A).
+ * Send / PDF / run talk to #396 (PR B) cookie-gated routes.
  */
 
 import { arApiPath, arInvoicePdfHref } from "./routes";
@@ -7,6 +9,7 @@ import type {
   ArSummary,
   ArTenantRow,
   BalanceAuditRow,
+  GenerateWouldCreate,
   InvoiceEmail,
   InvoiceRow,
   InvoiceSource,
@@ -16,6 +19,21 @@ import type {
   TemplateCycle,
   TemplateRow,
 } from "./types";
+
+export type ArRunPreview = {
+  today: string;
+  wouldCreate: GenerateWouldCreate[];
+  wouldSend: GenerateWouldCreate[];
+  held: GenerateWouldCreate[];
+};
+
+export type ArRunLive = {
+  today: string;
+  created: number;
+  sent: number;
+  held: number;
+  deliveryRefreshed: number;
+};
 
 export class McubedArApiError extends Error {
   status: number;
@@ -173,12 +191,23 @@ export async function voidArInvoice(id: string, reason: string): Promise<{ invoi
   return liveJson<{ invoice: InvoiceRow }>("POST", "invoices/" + encodeURIComponent(id) + "/void", { reason: reason });
 }
 
+/** POST /api/admin/ar/invoices/:id/send — #396, requireMcubedArAdmin, `{ email }`. */
 export async function sendArInvoice(id: string): Promise<{ email: InvoiceEmail }> {
   return liveJson<{ email: InvoiceEmail }>("POST", "invoices/" + encodeURIComponent(id) + "/send");
 }
 
 export function arInvoicePdfUrl(id: string): string {
   return arInvoicePdfHref(id);
+}
+
+/** POST /api/admin/ar/run?dryRun=1 — #396 preview. */
+export async function previewArRun(): Promise<ArRunPreview> {
+  return liveJson<ArRunPreview>("POST", "run?dryRun=1");
+}
+
+/** POST /api/admin/ar/run — #396 live generate + send pending + delivery poll. */
+export async function runArDueInvoices(): Promise<ArRunLive> {
+  return liveJson<ArRunLive>("POST", "run");
 }
 
 export async function loadArTemplates(): Promise<{ rows: TemplateRow[] }> {

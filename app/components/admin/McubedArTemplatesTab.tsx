@@ -12,13 +12,24 @@ import {
   ArRow,
   ArSendGateBadge,
   ArTable,
+  arFormShellClass,
   arInputClass,
 } from "./McubedArFields";
 import { McubedArFormModal } from "./McubedArModal";
-import { catchArError, createArTemplate, formatArHttpError, loadArTemplates, patchArTemplate } from "../../lib/mcubedAr/client";
-import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
-import { formatCentsInput, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
-import type { ArTenantRow, TemplateCycle, TemplateRow } from "../../lib/mcubedAr/types";
+import {
+  catchArError,
+  createArTemplate,
+  formatArHttpError,
+  loadArTemplates,
+  patchArTemplate,
+  previewArRun,
+  runArDueInvoices,
+  type ArRunLive,
+  type ArRunPreview,
+} from "../../lib/mcubedAr/client";
+import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
+import { formatCentsInput, formatCentsUsd, parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
+import type { ArTenantRow, GenerateWouldCreate, TemplateCycle, TemplateRow } from "../../lib/mcubedAr/types";
 
 type TemplateForm = {
   tenantId: string;
@@ -65,6 +76,9 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
   const [form, setForm] = useState<TemplateForm>(emptyForm);
   const [editId, setEditId] = useState("");
   const [editForm, setEditForm] = useState<TemplateForm>(emptyForm);
+  const [runPreview, setRunPreview] = useState<ArRunPreview | null>(null);
+  const [runResult, setRunResult] = useState<ArRunLive | null>(null);
+  const [runError, setRunError] = useState("");
 
   const reload = useCallback(async function () {
     setError("");
@@ -204,6 +218,47 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
     setPending("");
   }
 
+  async function onPreviewRun() {
+    if (pending) return;
+    setPending("preview");
+    setRunError("");
+    setRunResult(null);
+    try {
+      const preview = await previewArRun();
+      setRunPreview(preview);
+    } catch (err) {
+      setRunError(catchArError(err, "Could not preview due invoices"));
+    }
+    setPending("");
+  }
+
+  async function onRunDue() {
+    if (pending) return;
+    setPending("run");
+    setRunError("");
+    try {
+      const result = await runArDueInvoices();
+      setRunResult(result);
+      setRunPreview(null);
+      await reload();
+    } catch (err) {
+      setRunError(catchArError(err, "Could not run due invoices"));
+    }
+    setPending("");
+  }
+
+  function runRowLabel(row: GenerateWouldCreate) {
+    return (
+      row.customerName +
+      " · " +
+      formatCentsUsd(row.amountCents) +
+      " · " +
+      formatEtDate(row.periodStart) +
+      " – " +
+      formatEtDate(row.periodEnd)
+    );
+  }
+
   if (loading) return <AskMikeAdminLoading label="Loading templates" />;
 
   const editTarget = rows.filter(function (row) {
@@ -223,8 +278,52 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
         </div>
       ) : null}
 
-      <form onSubmit={onAdd} className="mb-8 rounded-lg border border-m-border bg-m-card p-4">
-        <h2 className="mb-3 text-sm font-semibold text-white">Add template</h2>
+      <section className={arFormShellClass}>
+        <h2 className="mb-2 text-sm font-semibold text-m-text">Run due invoices</h2>
+        <p className="mb-3 text-sm text-m-text-muted">
+          Calls POST /api/admin/ar/run (same generate + send-pending + delivery poll as cron). Preview uses{" "}
+          <code className="text-m-text">?dryRun=1</code> and does not write. Live run creates due template invoices.
+        </p>
+        {runError ? (
+          <div className="mb-3">
+            <ArInlineError message={runError} />
+          </div>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="ui-btn" disabled={!!pending} onClick={onPreviewRun}>
+            {pending === "preview" ? "Previewing…" : "Preview run"}
+          </button>
+          <button type="button" className="ui-btn-primary" disabled={!!pending} onClick={onRunDue}>
+            {pending === "run" ? "Running…" : "Run due invoices"}
+          </button>
+        </div>
+        {runPreview ? (
+          <div className="mt-4 text-sm text-m-text">
+            <p>
+              Today {formatEtDate(runPreview.today)} · would create {runPreview.wouldCreate.length} · would send{" "}
+              {runPreview.wouldSend.length} · held {runPreview.held.length}
+            </p>
+            {runPreview.wouldCreate.length ? (
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-m-text-muted">
+                {runPreview.wouldCreate.map(function (row) {
+                  return <li key={row.templateId + row.periodStart}>{runRowLabel(row)}</li>;
+                })}
+              </ul>
+            ) : (
+              <p className="mt-2 text-m-text-muted">Nothing due.</p>
+            )}
+          </div>
+        ) : null}
+        {runResult ? (
+          <p className="mt-4 text-sm text-m-text">
+            Today {formatEtDate(runResult.today)} · created {runResult.created} · sent {runResult.sent} · held{" "}
+            {runResult.held} · delivery refreshed {runResult.deliveryRefreshed}
+          </p>
+        ) : null}
+      </section>
+
+      <form onSubmit={onAdd} className={arFormShellClass}>
+        <h2 className="mb-3 text-sm font-semibold text-m-text">Add template</h2>
         <div className="grid gap-3 md:grid-cols-2">
           <ArField id="ar-tpl-tenant" label="Tenant (optional)">
             <select
@@ -315,7 +414,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
             />
           </ArField>
         </div>
-        <label className="mt-3 flex items-center gap-2 text-sm text-white">
+        <label className="mt-3 flex items-center gap-2 text-sm text-m-text">
           <input
             type="checkbox"
             checked={form.autoSend}
@@ -331,7 +430,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
         </button>
       </form>
 
-      <h2 className="mb-3 text-sm font-semibold text-white">Templates</h2>
+      <h2 className="mb-3 text-sm font-semibold text-m-text">Templates</h2>
       {!rows.length ? (
         <AskMikeAdminEmptyState title="No templates" body="Add a cycle, amount, recipient, and start date. Next run is computed, not stored." />
       ) : (
@@ -344,7 +443,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
             return (
               <ArRow key={row.id}>
                 <ArCell>
-                  <span className="font-medium text-white">{row.customerName}</span>
+                  <span className="font-medium text-m-text">{row.customerName}</span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">{row.active ? "Active" : "Paused"}</span>
                 </ArCell>
                 <ArCell className="capitalize">{row.cycle}</ArCell>
@@ -515,7 +614,7 @@ export default function McubedArTemplatesTab({ tenants }: { tenants: ArTenantRow
                 }}
               />
             </ArField>
-            <label className="flex items-center gap-2 text-sm text-white">
+            <label className="flex items-center gap-2 text-sm text-m-text">
               <input
                 type="checkbox"
                 checked={editForm.autoSend}

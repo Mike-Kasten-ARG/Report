@@ -13,6 +13,7 @@ import {
   ArRow,
   ArStatusBadge,
   ArTable,
+  arFormShellClass,
   arInputClass,
 } from "./McubedArFields";
 import McubedArModal, { McubedArFormModal } from "./McubedArModal";
@@ -27,7 +28,7 @@ import {
   undoArInvoicePaid,
   voidArInvoice,
 } from "../../lib/mcubedAr/client";
-import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/dates";
+import { defaultEtDateInput, formatEtDate } from "../../lib/mcubedAr/uiDates";
 import { parsePositiveUsdToCents } from "../../lib/mcubedAr/money";
 import type { ArTenantRow, InvoiceRow, InvoiceSource, InvoiceStatus } from "../../lib/mcubedAr/types";
 
@@ -224,9 +225,9 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         </div>
       ) : null}
 
-      <form onSubmit={onAdd} className="mb-8 rounded-lg border border-m-border bg-m-card p-4">
-        <h2 className="mb-2 text-sm font-semibold text-white">Record a manual invoice</h2>
-        <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-white">
+      <form onSubmit={onAdd} className={arFormShellClass}>
+        <h2 className="mb-2 text-sm font-semibold text-m-text">Record a manual invoice</h2>
+        <div className="mb-4 rounded-lg border border-m-accent/40 bg-m-accent/10 p-3 text-sm text-m-text">
           This records the invoice only. It does not send an email. Use <span className="font-semibold">Send email</span>{" "}
           on a row when you are ready (allowlist-gated).
         </div>
@@ -381,7 +382,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             return (
               <ArRow key={row.id}>
                 <ArCell>
-                  <span className="font-medium text-white">{row.displayNumber || "—"}</span>
+                  <span className="font-medium text-m-text">{row.displayNumber || "—"}</span>
                   <span className="mt-0.5 block text-xs text-m-text-muted">
                     {row.source === "template" ? "Template" : "Manual"}
                   </span>
@@ -445,7 +446,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
                       >
                         Void
                       </button>
-                      {row.status !== "void" ? (
+                      {row.status === "open" ? (
                         <button
                           type="button"
                           className="ui-btn px-3 text-xs"
@@ -542,7 +543,7 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
         </McubedArFormModal>
       ) : null}
 
-      {sendTarget ? (
+      {sendTarget && sendTarget.status === "open" ? (
         <McubedArModal
           title={"Send email · " + sendTarget.displayNumber}
           onClose={function () {
@@ -576,13 +577,14 @@ export default function McubedArInvoicesTab({ tenants }: { tenants: ArTenantRow[
             </div>
           ) : null}
           <p className="text-sm text-m-text-muted">
-            This calls POST /invoices/{sendTarget.id}/send. Recipients off the send allowlist stay{" "}
-            <span className="text-amber-200">Held: needs CPO approval</span> — the invoice is already recorded.
+            This calls POST /api/admin/ar/invoices/{sendTarget.id}/send. Recipients off the send allowlist stay{" "}
+            <span className="text-forecast">Held: needs CPO approval</span> — the invoice is already recorded. Paid and
+            void invoices cannot be emailed from this screen.
           </p>
           {sendTarget.email && sendTarget.email.toEmail ? (
-            <p className="mt-3 text-sm text-white">Recipient: {sendTarget.email.toEmail}</p>
+            <p className="mt-3 text-sm text-m-text">Recipient: {sendTarget.email.toEmail}</p>
           ) : (
-            <p className="mt-3 text-sm text-white">No stored recipient on this invoice. The API will apply the send gate.</p>
+            <p className="mt-3 text-sm text-m-text">No stored recipient on this invoice. The API will apply the send gate.</p>
           )}
         </McubedArModal>
       ) : null}

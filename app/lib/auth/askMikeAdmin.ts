@@ -112,7 +112,7 @@ export const ASK_MIKE_ADMIN_NAV: AskMikeAdminNavItem[] = [
     id: "ar",
     name: "AR",
     path: ASK_MIKE_ADMIN_AR_HREF,
-    owner: "coder-2",
+    owner: "coder-3",
     ready: true,
   },
   {
