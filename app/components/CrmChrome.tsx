@@ -22,7 +22,7 @@ function CrmSessionControls() {
 
   return (
     <div className="flex min-w-0 shrink-0 items-center justify-end gap-2">
-      <p className="hidden max-w-[10rem] truncate text-sm font-medium text-white sm:block" title={user.username}>
+      <p className="hidden max-w-[10rem] truncate text-sm font-medium text-m-text sm:block" title={user.username}>
         {user.username}
       </p>
       <TenantSwitcher className="ui-input w-auto min-w-[7rem] max-w-[9rem] sm:max-w-[12rem]" />
@@ -72,7 +72,7 @@ export default function CrmChrome({ bookModeBadge }: { bookModeBadge?: ReactNode
               href={item.path}
               aria-current={active ? "page" : undefined}
               className={`inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+                active ? "bg-m-card text-m-text" : "text-m-text hover:bg-m-card/50 hover:text-m-text"
               }`}
             >
               {item.name}
