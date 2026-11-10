@@ -63,6 +63,10 @@ export type InvoiceEmail = {
   resendId: string | null;
   toEmail: string;
   sentAt: string | null;
+  /** email_log.error — hold/failure reason from #396. */
+  error: string | null;
+  /** Computed from #396 sendGateForEmail (env allowlist). */
+  sendGate: SendGate;
 };
 
 export type InvoiceRow = {

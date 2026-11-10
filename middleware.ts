@@ -21,7 +21,7 @@ import {
   SIGNED_OUT_COOKIE,
   signedOutBlocksPath,
 } from "./app/lib/auth/signOutCookies";
-import { firstAllowedProductHref, gatedProductIdForPath } from "./app/lib/products";
+import { firstAllowedProductHref, gatedProductIdForPath, isLoginMasterOnlyPath } from "./app/lib/products";
 import { isPublicLegalPath } from "./app/lib/legal/publicPaths";
 
 const { auth } = NextAuth(authConfig);
@@ -146,7 +146,8 @@ const authMiddleware = auth((req) => {
     path.startsWith("/master-settings") ||
     path.startsWith("/api/master-settings") ||
     path.startsWith("/admin") ||
-    path.startsWith("/api/admin");
+    path.startsWith("/api/admin") ||
+    isLoginMasterOnlyPath(path);
 
   if (masterAdminPath) {
     if (!isMaster) {

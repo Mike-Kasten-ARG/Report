@@ -6,6 +6,7 @@ import { DashPageSkeleton } from "../../components/DashLoadStates";
 import UsHeatMap from "../../components/UsHeatMap";
 import { withRowTenant } from "../../lib/combinedChartLabel";
 import { formatMoneyExact } from "../../lib/format/display";
+import { weightedRatio } from "../../lib/tableViews";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
 
@@ -60,7 +61,15 @@ export default function StateBreakdown() {
             { key: "state", label: "State" },
             { key: "total", label: "Total Sales", format: (v: number) => fmt(v) },
             { key: "count", label: "Invoice Count" },
-            { key: "avg", label: "Avg Invoice", format: (v: number) => fmt(v) },
+            {
+              key: "avg",
+              label: "Avg Invoice",
+              format: (v: number) => fmt(v),
+              total: false,
+              footer: function (rows: Record<string, unknown>[]) {
+                return weightedRatio(rows, "total", "count");
+              },
+            },
           ]}
           data={states}
           drilldown={(row) => withRowTenant({ metric: "invoices", state: row.state }, row)}
