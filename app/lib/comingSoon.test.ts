@@ -25,6 +25,15 @@ function read(rel: string) {
   return readFileSync(join(root, rel), "utf8");
 }
 
+/** Import-only `requireMasterPage` is not enough — the layout must await the call before render. */
+function layoutAwaitsMasterGateBeforeRender(src: string, label: string) {
+  const call = src.search(/await requireMasterPage\s*\(/);
+  const render = src.search(/return children/);
+  assert.ok(call >= 0, label + " must call await requireMasterPage(");
+  assert.ok(render >= 0, label + " must return children");
+  assert.ok(call < render, label + " must await requireMasterPage( before rendering");
+}
+
 const COMING_SOON_FILES = [
   "app/components/ComingSoonPage.tsx",
   "app/cycle-count/layout.tsx",
@@ -97,8 +106,8 @@ test("Coming Soon routes are server-gated with requireMasterPage, not UI-hide on
   const middleware = read("middleware.ts");
   const gate = read("app/lib/auth/requireMasterPage.ts");
   const masterSettings = read("app/master-settings/layout.tsx");
-  assert.match(cycleLayout, /requireMasterPage/);
-  assert.match(truckLayout, /requireMasterPage/);
+  layoutAwaitsMasterGateBeforeRender(cycleLayout, "app/cycle-count/layout.tsx");
+  layoutAwaitsMasterGateBeforeRender(truckLayout, "app/truck-routing/layout.tsx");
   assert.doesNotMatch(cycleLayout, /requireProductPage/);
   assert.doesNotMatch(truckLayout, /requireProductPage/);
   assert.match(middleware, /isLoginMasterOnlyPath/);
