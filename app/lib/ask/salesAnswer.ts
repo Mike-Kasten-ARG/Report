@@ -16,6 +16,7 @@ import {
   renderAskCrmPipelineFromPayloads,
 } from "./crmPipelineAnswer";
 import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
+import { isAskYtdSalesAndArOverdueQuestion, renderAskYtdSalesAndArOverdue } from "./salesArAnswer";
 import {
   askDeniedTenantMessage,
   askTopN,
@@ -982,6 +983,9 @@ export function applyAskSalesFinalAnswer(
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
   if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
+  if (isAskYtdSalesAndArOverdueQuestion(question)) {
+    return renderAskYtdSalesAndArOverdue(salesData, payloads || []);
+  }
   const denied = deniedAskTenantFromQuestion(question, scope && scope.tenantTags);
   if (denied) return askDeniedTenantMessage(denied);
   if (isAskTopCustomersQuestion(question)) {

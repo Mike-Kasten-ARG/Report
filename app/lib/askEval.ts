@@ -1,5 +1,6 @@
 import { isAskCrmPipelineQuestion } from "./ask/crmPipelineIntent";
 import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
+import { ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION } from "./ask/salesArAnswer";
 
 export type AskEvalCase = {
   id: string;
@@ -105,6 +106,13 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     domain: "AR/AP",
     expectedTools: ["get_ar_ap_summary"],
     chip: "AR vs AP overdue",
+  },
+  {
+    id: "ytd-sales-ar-overdue",
+    question: ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION,
+    domain: "Invoice / AR",
+    expectedTools: ["get_sales", "get_ar_ap_summary"],
+    chip: "YTD sales / AR overdue %",
   },
   {
     id: "gl-ratio",

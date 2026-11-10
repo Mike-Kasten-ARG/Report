@@ -15,6 +15,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 5b | Inventory | What is inventory GMROI and how fast is stock turning? | `get_inventory_gmroi` |
 | 6 | Operations | What is fill rate and the backorder picture? | `get_operations_overview`, `get_ops_backorders` |
 | 7 | AR/AP | How much AR is overdue versus AP overdue? | `get_ar_ap_summary` |
+| 7b | Invoice / AR | What is YTD merchandise sales, and what percent of open AR is overdue? | `get_sales`, `get_ar_ap_summary` |
 | 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
 | 9 | Open Orders | How much is in open orders and expiring quotes? | `get_open_orders_summary` |
 | 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
