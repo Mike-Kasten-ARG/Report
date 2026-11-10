@@ -70,5 +70,5 @@ test("Customer 360 page does not paint Unscored or $0 on empty cold-load data", 
   assert.doesNotMatch(load, /entitySelectedOn360Url\(url\) \? \{\} : prev/);
   assert.match(core, /scorecardLoad/);
   assert.match(core, /salesLoad/);
-  assert.match(page, /enabled=\{!loading\}/);
+  assert.match(page, /enabled=\{!loading && !fromCache\}/);
 });

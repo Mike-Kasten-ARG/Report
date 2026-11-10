@@ -17,13 +17,14 @@ import {
   uniqueTenantsById,
   tenantsForFilterSelect,
   tenantsFromSession,
+  tenantSwitcherSelectPromptVisible,
   toFilterTenant,
   querySuffix,
   sessionTenantOpts,
   parseAuthTenantsPayload,
   authTenantsPayload,
 } from "./tenantFilter";
-import { applyTenantToSearchParams } from "../tenantScopeConstants";
+import { ALL_TENANTS_SELECTION, applyTenantToSearchParams } from "../tenantScopeConstants";
 
 test("YB slug maps to Y&B and never Hermes or raw YB", function () {
   assert.equal(TENANT_SLUG_YB, "yb");
@@ -71,6 +72,16 @@ test("selectedTenantId reads session.user.tenantId", function () {
   assert.equal(selectedTenantId(null), "");
   assert.equal(selectedTenantId({ tenantId: "  abc  " }), "abc");
   assert.equal(selectedTenantId({ tenantId: null }), "");
+});
+
+test("tenant switcher Select a tenant prompt is only for an empty selection", function () {
+  assert.equal(tenantSwitcherSelectPromptVisible(""), true);
+  assert.equal(tenantSwitcherSelectPromptVisible(null), true);
+  assert.equal(tenantSwitcherSelectPromptVisible(undefined), true);
+  assert.equal(tenantSwitcherSelectPromptVisible("   "), true);
+  assert.equal(tenantSwitcherSelectPromptVisible(ALL_TENANTS_SELECTION), false);
+  assert.equal(tenantSwitcherSelectPromptVisible("all"), false);
+  assert.equal(tenantSwitcherSelectPromptVisible("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), false);
 });
 
 test("tenantLabelFromSession uses Y&B for the yb session tag", function () {

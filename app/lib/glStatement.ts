@@ -634,13 +634,18 @@ function toDateAsOfLabel(year: number, period: number, periods: GlPeriod[]) {
   return (months[period - 1] || "P" + String(period).padStart(2, "0")) + " " + year + " (to date)";
 }
 
-export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
+export function resolveStatementAsOf(
+  periods: GlPeriod[],
+  year: number | null,
+  month: number | null,
+  now?: Date
+): StatementAsOf {
   const years = uniqueYears(periods);
   let latestY = 0;
   for (let i = 0; i < years.length; i++) if (years[i] > latestY) latestY = years[i];
   const asYear = year || latestY;
   const explicit = month != null && month >= 1 && month <= 12;
-  const asPeriod = explicit ? month : latestActivePeriod(periods, asYear);
+  const asPeriod = explicit ? month : latestActivePeriod(periods, asYear, now);
   const periodBit = "P" + String(asPeriod).padStart(2, "0");
   return {
     year: asYear,

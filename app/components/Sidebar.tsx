@@ -402,7 +402,7 @@ export default function Sidebar() {
       <div className="h-14 px-2 flex items-center gap-2">
         <button
           type="button"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-m-card/70"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-m-text hover:bg-m-card/70"
           aria-expanded={mobileOpen}
           aria-controls="app-sidebar"
           onClick={() => setMobileOpen(true)}
@@ -456,7 +456,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
+            className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-m-text ${collapsed ? "" : "ml-auto"}`}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={20} />
@@ -464,7 +464,7 @@ export default function Sidebar() {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-white"
+            className="lg:hidden ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-m-text"
           >
             Close
           </button>
@@ -535,8 +535,8 @@ export default function Sidebar() {
           aria-current={pathname === "/" ? "page" : undefined}
           className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
             pathname === "/"
-              ? "text-white bg-m-card"
-              : "text-m-text hover:text-white hover:bg-m-card/50"
+              ? "text-m-text bg-m-card"
+              : "text-m-text hover:text-m-text hover:bg-m-card/50"
           }`}
         >
           <span className="icon-well icon-well-nav">
@@ -563,7 +563,7 @@ export default function Sidebar() {
                     return Object.assign({}, prev, { [bucket.group.id]: !prev[bucket.group.id] });
                   });
                 }}
-                className="flex min-h-8 w-full items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-m-text-muted hover:text-white"
+                className="flex min-h-8 w-full items-center gap-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-m-text-muted hover:text-m-text"
                 aria-expanded={groupOpen}
               >
                 <span className="flex-1 text-left">{bucket.group.name}</span>
@@ -586,7 +586,7 @@ export default function Sidebar() {
                           })
                         )
                           ? "bg-m-accent/10 text-m-accent font-medium"
-                          : "text-m-text hover:text-white hover:bg-m-card/40"
+                          : "text-m-text hover:text-m-text hover:bg-m-card/40"
                       }`}
                     >
                       {tab.name}
@@ -618,8 +618,8 @@ export default function Sidebar() {
                           dash.disabled
                             ? "text-m-text cursor-not-allowed opacity-50"
                             : pathname.startsWith(dash.path)
-                            ? "text-white bg-m-card"
-                            : "text-m-text hover:text-white hover:bg-m-card/50"
+                            ? "text-m-text bg-m-card"
+                            : "text-m-text hover:text-m-text hover:bg-m-card/50"
                         }`}
                       >
                         <span className="icon-well icon-well-nav">
@@ -642,8 +642,8 @@ export default function Sidebar() {
                         dash.disabled
                           ? "text-m-text cursor-not-allowed opacity-50"
                           : sectionOpen
-                          ? "text-white bg-m-card"
-                          : "text-m-text hover:text-white hover:bg-m-card/50"
+                          ? "text-m-text bg-m-card"
+                          : "text-m-text hover:text-m-text hover:bg-m-card/50"
                       }`}
                     >
                       <span className="icon-well icon-well-nav">
@@ -675,7 +675,7 @@ export default function Sidebar() {
                                 })
                               )
                                 ? "bg-m-accent/10 text-m-accent font-medium"
-                                : "text-m-text hover:text-white hover:bg-m-card/40"
+                                : "text-m-text hover:text-m-text hover:bg-m-card/40"
                             }`}
                           >
                             {tab.name}

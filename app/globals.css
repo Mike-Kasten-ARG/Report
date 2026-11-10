@@ -294,6 +294,11 @@ html[data-theme="light"] .brand-mark-full-on-light {
   filter: none;
 }
 
+/* img-served sidebar mark bakes #e8f4ff. Light recolors to black (brightness(0)); Dark stays as-is. */
+html[data-theme="light"] .brand-mark-sidebar img {
+  filter: brightness(0);
+}
+
 .icon-well {
   display: inline-flex;
   align-items: center;

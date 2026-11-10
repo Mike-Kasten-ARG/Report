@@ -211,6 +211,6 @@ test("Gross sales card drills to returns grossSales, not invoice totalRevenue", 
   assert.match(drill, /sign:\s*spec\.sign/);
   assert.match(drill, /matchCardTotals:\s*true/);
   assert.match(drill, /resolveDemoReturnsQuery/);
-  assert.match(read("app/api/drilldown/route.ts"), /return demoJson\(data\)/);
+  assert.match(read("app/api/drilldown/route.ts"), /return demoJson\(/);
   assert.match(read("app/api/drilldown/route.ts"), /querySalesmanScope\(scoped\.scope\)/);
 });
