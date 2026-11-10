@@ -165,9 +165,10 @@ export default function AskMikeSendToMe({
   const preview = noTenantMaster
     ? noTenantMasterAskSendPreview(history)
     : { kept: 0, dropped: 0, droppedNote: "", allDroppedHint: "" };
+  const allDropped = !!preview.allDroppedHint;
 
   async function send() {
-    if (!ready || sending) return;
+    if (!ready || sending || allDropped) return;
     setSending(true);
     setError("");
     setToast("");
@@ -289,7 +290,7 @@ export default function AskMikeSendToMe({
             </button>
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || allDropped}
               onClick={() => void send()}
               className="min-h-9 rounded bg-m-accent px-3 text-[11px] font-medium text-m-on-accent disabled:opacity-50"
             >

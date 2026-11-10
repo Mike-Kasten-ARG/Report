@@ -109,6 +109,17 @@ export function shouldBlockLegacyCombined(
   return session.allowedTenantIds.length > 1;
 }
 
+export async function crmPageSelectTenantDenied(): Promise<boolean> {
+  const authSession = await getAuthSession();
+  const user = authSession && authSession.user;
+  if (!user) return false;
+  const tenantId = resolveCrmTenantId({
+    tenantId: user.tenantId != null ? String(user.tenantId) : null,
+    tenantCompanyTag: user.tenantCompanyTag != null ? String(user.tenantCompanyTag) : null,
+  });
+  return !tenantId;
+}
+
 export async function crmPageCombinedDenied(request?: Request): Promise<boolean> {
   const authSession = await getAuthSession();
   const user = authSession && authSession.user;
@@ -126,11 +137,20 @@ export async function crmPageCombinedDenied(request?: Request): Promise<boolean>
   );
 }
 
+/** Combined All-mode or a Master with no tenant — CRM pages show a notice, no book SQL. */
+export async function crmPageDenied(request?: Request): Promise<boolean> {
+  if (await crmPageSelectTenantDenied()) return true;
+  return crmPageCombinedDenied(request);
+}
+
 export async function resolveCrmPageContext(): Promise<{
   tenantId: string;
   companyTag: string;
   scope: CrmBookScope;
 }> {
+  if (await crmPageSelectTenantDenied()) {
+    throw new TenantAuthError(403, "Select a tenant");
+  }
   if (await crmPageCombinedDenied()) {
     throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
   }

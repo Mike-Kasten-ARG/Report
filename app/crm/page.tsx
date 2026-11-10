@@ -7,8 +7,8 @@ import { demoPayload } from "../lib/demo/session";
 import { buildCrmSalesHome, type CrmSalesHome } from "../lib/crm/home";
 import { crmHomepageWedge } from "../lib/crm/homepage";
 import { canViewCrmManagerExceptions } from "../lib/auth/crmRoles";
-import CrmPickOneCompany from "../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../lib/crm/accountsAuth";
 import { loadCrmInactivityExceptionsSafe } from "../lib/crm/inactivityExceptions";
 import { loadCrmHomepage } from "../lib/crm/loadHomepage";
 import { canAccessCrmProduct, readAllowedProducts, readTenantProductFlags } from "../lib/crm/productAccess";
@@ -37,8 +37,8 @@ export default async function CrmIndexPage() {
   let exceptions = null;
   let exceptionsError = "";
   let model: CrmSalesHome | null = null;
-  if (canAccess && (await crmPageCombinedDenied())) {
-    return <CrmPickOneCompany title="Home" />;
+  if (canAccess && (await crmPageDenied())) {
+    return <CrmPageAccessNotice title="Home" />;
   }
   if (canAccess) {
     const ctx = await resolveCrmPageContext();
