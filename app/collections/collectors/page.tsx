@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default function CollectionsCollectorsPage() {
   return (
-    <CollectionsPageFrame>
+    <CollectionsPageFrame title="Collectors">
       <CollectorsDesk />
     </CollectionsPageFrame>
   );
