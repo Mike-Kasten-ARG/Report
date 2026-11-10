@@ -8,6 +8,7 @@ import {
   capVarianceRowsByDirection,
   customer360VarianceApiHref,
   customerVariancePeriod,
+  customerVarianceToneClass,
   defaultVarianceSort,
   filterVarianceRows,
   rollupVarianceProductLines,
@@ -15,6 +16,8 @@ import {
   softnessFromVariancePayload,
   sortVarianceRows,
   sortVarianceRowsByAbsDelta,
+  tableOverflowsHorizontally,
+  VARIANCE_OVERFLOW_HINT,
   varianceDelta,
   varianceListFootnote,
   varianceListTitle,
@@ -422,4 +425,35 @@ test("Customer 360, CRM account, and CRM opportunity share the same variance tab
   assert.match(table, /varianceTabChipLabel/);
   assert.match(table, /allTotal=\{data\.coverage \? data\.coverage\.skuRows/);
   assert.match(table, /skuShown < coverage\.skuRows/);
+});
+
+test("variance downs use alert-critical ink and the SKU table fits or cards on small screens", function () {
+  assert.equal(customerVarianceToneClass("down"), "text-alert-critical");
+  assert.equal(customerVarianceToneClass("up"), "text-alert-ok");
+  assert.equal(customerVarianceToneClass("flat"), "text-m-text-muted");
+  assert.equal(VARIANCE_OVERFLOW_HINT, "Scroll sideways for more columns");
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 700, clientWidth: 529 }), true);
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 529, clientWidth: 529 }), false);
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 530, clientWidth: 529 }), false);
+  assert.equal(tableOverflowsHorizontally({ scrollWidth: 531, clientWidth: 529 }), true);
+  assert.equal(tableOverflowsHorizontally(null), false);
+  const src = readFileSync(join(process.cwd(), "app/components/mikes360/CustomerVarianceSection.tsx"), "utf8");
+  const cards = src.slice(src.indexOf('data-testid="variance-cards"'), src.indexOf("hidden md:block"));
+  assert.match(src, /customerVarianceToneClass/);
+  assert.match(src, /data-testid="variance-cards"/);
+  assert.match(src, /min-\[100rem\]:grid-cols-2/);
+  assert.match(src, /hidden md:block/);
+  assert.match(src, /VARIANCE_OVERFLOW_HINT/);
+  assert.match(cards, /money\(row\.lytd\)/);
+  assert.match(cards, /priorLabel/);
+  assert.match(cards, /row\.productLine/);
+  assert.equal(src.indexOf("hidden lg:table-cell"), -1);
+  assert.equal(src.indexOf("min-w-[40rem]"), -1);
+  assert.equal(src.indexOf("text-red-400"), -1);
+  assert.equal(src.indexOf("xl:grid-cols-2"), -1);
+  assert.match(src, /overflows \? "\. " \+ VARIANCE_OVERFLOW_HINT/);
+  assert.match(src, /overflows \? <p className="text-\[11px\] text-m-text-muted mt-2">\{VARIANCE_OVERFLOW_HINT\}<\/p>/);
+  assert.match(src, /ro\.observe\(el\)/);
+  assert.match(src, /el\.querySelector\("table"\)/);
+  assert.match(src, /if \(table\) ro\.observe\(table\)/);
 });

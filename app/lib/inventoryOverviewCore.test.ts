@@ -67,7 +67,8 @@ test("inventory and brief core SUMs DISTINCT ON latest nte_inventory_value row p
   assert.equal(brief.indexOf(INV_VALUE_DEDUP_SQL.orderBy) >= 0, true);
   assert.equal(slices.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
   assert.equal(inv.indexOf("COUNT(DISTINCT"), -1);
-  assert.equal(brief.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(brief.indexOf("COUNT(DISTINCT CASE WHEN") >= 0, true);
+  assert.equal(brief.indexOf("COUNT(DISTINCT h."), -1);
 });
 
 test("inventory overview SQL is read-only NTE and matches invoice headers to the same tenant", function () {

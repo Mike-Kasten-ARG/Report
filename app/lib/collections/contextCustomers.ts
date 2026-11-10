@@ -80,10 +80,19 @@ export async function loadContextCustomers(opts: {
           ELSE NULL
         END as due_date
       FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h
-        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      -- One header per invoice: (tenant, invoice_num) on nte_invoice_h is not unique.
+      LEFT JOIN LATERAL (
+        SELECT hdr.cust_nm, hdr.cust_num
+        FROM public.nte_invoice_h hdr
+        WHERE NULLIF(TRIM(hdr.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])
+        ORDER BY
+          CASE WHEN NULLIF(TRIM(hdr.cust_nm), '') IS NULL THEN 1 ELSE 0 END,
+          NULLIF(TRIM(hdr.cust_nm), ''),
+          NULLIF(TRIM(hdr.cust_num), '')
+        LIMIT 1
+      ) h ON TRUE
       WHERE 1=1
         AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND NULLIF(TRIM(ar.invoice_num), '') IS NOT NULL
@@ -138,12 +147,12 @@ export async function loadContextCustomers(opts: {
           ORDER BY balance DESC NULLS LAST, customer, invoice_num
         ) as rn
       FROM bucketed
-      WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket})
+      WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket}::text)
         AND (
           ${q}::text IS NULL
-          OR LOWER(customer) LIKE '%' || ${q} || '%'
-          OR LOWER(cust_num) LIKE '%' || ${q} || '%'
-          OR LOWER(invoice_num) LIKE '%' || ${q} || '%'
+          OR LOWER(customer) LIKE '%' || ${q}::text || '%'
+          OR LOWER(cust_num) LIKE '%' || ${q}::text || '%'
+          OR LOWER(invoice_num) LIKE '%' || ${q}::text || '%'
         )
     ) ranked
     WHERE rn <= 2000

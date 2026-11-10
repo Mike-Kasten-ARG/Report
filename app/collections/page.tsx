@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { auth } from "../../auth";
+import CrmSelectTenant from "../components/crm/CrmSelectTenant";
 import CollectionsHomepage from "../components/collections/CollectionsHomepage";
 import { tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { demoEnabledFromUser, overlayTenantLabel } from "../lib/demo/overlay";
@@ -9,6 +10,7 @@ import {
   collectionsHomepageTiles,
   emptyCollectionsHomepageKpis,
 } from "../lib/collections/homepage";
+import { collectionsPageSelectTenantDenied } from "../lib/collections/pageAuth";
 import { loadCollectionsHomepage } from "../lib/collections/loadHomepage";
 import {
   canAccessCollectionsProduct,
@@ -37,6 +39,9 @@ export default async function CollectionsIndexPage() {
 
   let kpis = emptyCollectionsHomepageKpis();
   let warnings: string[] = [];
+  if (canAccess && (await collectionsPageSelectTenantDenied())) {
+    return <CrmSelectTenant title="Home" />;
+  }
   if (canAccess) {
     const loaded = await loadCollectionsHomepage();
     kpis = loaded.kpis;

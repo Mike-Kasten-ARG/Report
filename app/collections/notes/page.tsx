@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import CollectionsAccessGate from "../../components/collections/CollectionsAccessGate";
 import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 import CollectionNotesClient from "./CollectionNotesClient";
 
@@ -12,11 +13,13 @@ export const dynamic = "force-dynamic";
 
 export default function CollectionNotesPage() {
   return (
-    <div>
-      <CollectionsAskMikePanel />
-      <Suspense fallback={null}>
-        <CollectionNotesClient />
-      </Suspense>
-    </div>
+    <CollectionsAccessGate title="Notes">
+      <div>
+        <CollectionsAskMikePanel />
+        <Suspense fallback={null}>
+          <CollectionNotesClient />
+        </Suspense>
+      </div>
+    </CollectionsAccessGate>
   );
 }

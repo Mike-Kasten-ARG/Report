@@ -21,7 +21,7 @@ export function askSendHistoryCounts(selected: { forModel: unknown[]; raw: unkno
 
 export function noTenantMasterDroppedTurnsNote(dropped: number): string {
   if (!(dropped > 0)) return "";
-  const noun = dropped === 1 ? "tenant turn" : "tenant turns";
+  const noun = dropped === 1 ? "turn" : "turns";
   return String(dropped) + " " + noun + " left out — select a tenant to include them";
 }
 

@@ -28,7 +28,7 @@ export default function OpsOverviewPage() {
   const { data, loading, filling, error, slicesFailed, retry } = useOpsOverviewLoad(query.suffix);
 
   if (error && !data) {
-    return <UiError title="Fill & Rates" error={error} />;
+    return <UiError title="Fill & Rates" error={error} onRetry={retry} />;
   }
 
   const kpis = data?.kpis || {};

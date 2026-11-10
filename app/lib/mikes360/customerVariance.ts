@@ -269,6 +269,20 @@ export function varianceListFootnote(tone: CustomerVarianceTone, columnSorted: b
   return "Biggest $ change first · click headers to sort";
 }
 
+/** Light uses --alert-critical / --alert-ok (AA). Dark tokens match red-400 / green-400. */
+export function customerVarianceToneClass(direction: CustomerVarianceDirection) {
+  if (direction === "down") return "text-alert-critical";
+  if (direction === "up") return "text-alert-ok";
+  return "text-m-text-muted";
+}
+
+export const VARIANCE_OVERFLOW_HINT = "Scroll sideways for more columns";
+
+export function tableOverflowsHorizontally(el: { scrollWidth: number; clientWidth: number } | null | undefined) {
+  if (!el) return false;
+  return el.scrollWidth > el.clientWidth + 1;
+}
+
 export function varianceRowsForView(
   rows: CustomerVarianceRow[],
   tone: CustomerVarianceTone,
