@@ -12,6 +12,7 @@ import {
   stripBucketFromDaysPastDue,
 } from "./managerStrip";
 import type { CollectionTask } from "./tasks";
+import { nyCalendarIso } from "../years";
 
 function task(partial: Partial<CollectionTask>): CollectionTask {
   return {
@@ -127,6 +128,20 @@ test("print packs prefer pdf action count when history has action", function () 
   assert.equal(noAction.count, 3);
 });
 
+test("PTP due today after 7 PM ET stays in the open PTP count", function () {
+  const today = nyCalendarIso(new Date("2026-11-11T00:30:00.000Z"));
+  assert.equal(today, "2026-11-10");
+  const metric = openPtpFromPromises(
+    [
+      { status: "open", followUpAt: "2026-11-10", amount: 125 },
+      { status: "open", followUpAt: "2026-11-09", amount: 40 },
+    ],
+    today
+  );
+  assert.equal(metric.count, 1);
+  assert.equal(metric.amount, 125);
+});
+
 test("overdue follow-ups are followUpAt before today", function () {
   const metric = overdueFollowUpsFromTasks(
     [
@@ -138,6 +153,19 @@ test("overdue follow-ups are followUpAt before today", function () {
   );
   assert.equal(metric.count, 1);
   assert.equal(metric.amount, 40);
+});
+
+test("follow-up due today after 7 PM ET is not overdue", function () {
+  const today = nyCalendarIso(new Date("2026-11-11T00:30:00.000Z"));
+  const metric = overdueFollowUpsFromTasks(
+    [
+      task({ id: "cust:A", followUpAt: "2026-11-10", overdueBalance: 10 }),
+      task({ id: "cust:B", followUpAt: "2026-11-09", overdueBalance: 25 }),
+    ],
+    today
+  );
+  assert.equal(metric.count, 1);
+  assert.equal(metric.amount, 25);
 });
 
 test("mergeOverdueFollowUps prefers store count and task amount", function () {

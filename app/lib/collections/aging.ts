@@ -1,7 +1,8 @@
 /**
  * Shared Collections aging contract for Coder 1 (homepage) and Coder 2 (letters).
  *
- * Days past due = CURRENT_DATE - due_date on open AR (nte_accounting_open_ar).
+ * Days past due = America/New_York today - due_date on open AR (nte_accounting_open_ar).
+ * Do not use CURRENT_DATE / UTC midnight — after 7 PM ET that is already tomorrow.
  * Buckets are half-open except the last: 0-30 is [0, 30), 30-60 is [30, 60), …, 120+ is [120, ∞).
  * Not-yet-due invoices (negative days) clamp to 0 and land in 0-30.
  * Missing due_date also lands in 0-30 with dueDateUnknown=true.
@@ -9,10 +10,48 @@
  * Do not reuse AR Dash / Task List bucket ids (Current, 1-30, 31-60, 61-90, 91-150, 150+).
  */
 
+import { nyCalendarIso } from "../years";
 import type { CollectionLetterAssignment } from "./letters";
 
 export const COLLECTIONS_AGING_API = "/api/collections/aging";
 export const COLLECTIONS_LETTERS_PATH = "/collections/letters";
+export const COLLECTIONS_AGING_TZ = "America/New_York";
+
+/** Product "today" for days past due. Neon tagged SQL cannot bind this — inline it. */
+export const COLLECTIONS_AGING_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+
+export function collectionsAgingTodaySql(nowExpr = "now()"): string {
+  return "(" + nowExpr + " AT TIME ZONE 'America/New_York')::date";
+}
+
+export function collectionsAgingDaysSql(dueExpr: string, nowExpr = "now()"): string {
+  return "(" + collectionsAgingTodaySql(nowExpr) + " - " + dueExpr + ")";
+}
+
+/** Signed days past due. Unknown / NULL due_date stays NULL — never fall back to inv_date. */
+export function collectionsAgingDaysPastDueSql(dueExpr: string, nowExpr = "now()"): string {
+  return "CASE WHEN " + dueExpr + " IS NULL THEN NULL ELSE " + collectionsAgingDaysSql(dueExpr, nowExpr) + " END";
+}
+
+export function collectionsAgingDueIso(dueDate: string | Date | null | undefined): string | null {
+  if (dueDate == null || dueDate === "") return null;
+  if (dueDate instanceof Date) {
+    if (Number.isNaN(dueDate.getTime())) return null;
+    return dueDate.toISOString().slice(0, 10);
+  }
+  const text = String(dueDate).trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+/** Same calendar subtraction as COLLECTIONS_AGING_TODAY_SQL - due_date. */
+export function daysPastDueOnNyCalendar(dueDate: string | Date | null | undefined, now?: Date): number | null {
+  const due = collectionsAgingDueIso(dueDate);
+  if (!due) return null;
+  const todayMs = Date.parse(nyCalendarIso(now) + "T00:00:00Z");
+  const dueMs = Date.parse(due + "T00:00:00Z");
+  if (!Number.isFinite(todayMs) || !Number.isFinite(dueMs)) return null;
+  return Math.round((todayMs - dueMs) / 86400000);
+}
 
 export const COLLECTIONS_AGING_NOTE =
   "Aging is days past due on open AR invoices (balance > 0), tenant-scoped by session. Letter assignment and email are not in this layer.";
@@ -208,7 +247,7 @@ export function parseAgingBucketParam(raw: string | null | undefined): Collectio
 }
 
 /**
- * Map a signed days-past-due value (CURRENT_DATE - due_date) onto a Collections bucket.
+ * Map a signed days-past-due value (America/New_York today - due_date) onto a Collections bucket.
  * null / unknown due date → 0-30.
  */
 export function bucketIdFromDaysPastDue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): CollectionsAgingBucketId {

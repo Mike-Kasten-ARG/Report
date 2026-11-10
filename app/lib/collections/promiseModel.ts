@@ -4,7 +4,8 @@
  * Promised pay date is a separate field (`promisedAt`) — do not rename followUpAt.
  */
 
-import { FOLLOW_UP_AT_FIELD, localIsoDate, normalizeFollowUpAt } from "./followUp";
+import { nyCalendarIso } from "../years";
+import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "./followUp";
 
 export { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt };
 
@@ -13,8 +14,8 @@ export type PromiseStatus = (typeof PROMISE_STATUSES)[number];
 
 const PENDING_ALIASES: Record<string, true> = { pending: true, open: true, waiting: true };
 
-export function utcToday(): string {
-  return localIsoDate();
+export function utcToday(now?: Date): string {
+  return nyCalendarIso(now);
 }
 
 export function parseFollowUpAt(value: unknown): string | null {

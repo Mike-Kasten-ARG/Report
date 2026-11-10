@@ -15,8 +15,10 @@ import {
   shouldWriteBrokenFollowUp,
   summarizePromisesByCustomer,
   toPromiseCalendarItem,
+  utcToday,
 } from "./promiseModel";
 import { taskFromArAgingRow } from "./tasks";
+import { nyCalendarIso } from "../years";
 
 test("followUpAt is the shared ISO date field name", function () {
   assert.equal(FOLLOW_UP_AT_FIELD, "followUpAt");
@@ -32,6 +34,16 @@ test("parseFollowUpAt accepts ISO date and datetime, rejects junk", function () 
   assert.throws(function () {
     requireFollowUpAt("");
   }, /followUpAt is required/);
+});
+
+test("PTP due today after 7 PM ET is not broken on the NY calendar", function () {
+  const now = new Date("2026-11-11T00:30:00.000Z");
+  const today = utcToday(now);
+  assert.equal(today, "2026-11-10");
+  assert.equal(today, nyCalendarIso(now));
+  assert.equal(isPromiseBroken("open", "2026-11-10", today), false);
+  assert.equal(displayPromiseStatus("open", "2026-11-10", today), "open");
+  assert.equal(isPromiseBroken("open", "2026-11-09", today), true);
 });
 
 test("open promises past followUpAt are broken; kept is not", function () {

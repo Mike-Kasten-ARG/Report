@@ -11,7 +11,10 @@ import {
   buildAgingSummary,
   COLLECTIONS_AGING_BUCKETS,
   COLLECTIONS_AGING_API,
+  COLLECTIONS_AGING_TODAY_SQL,
   COLLECTIONS_LETTERS_PATH,
+  collectionsAgingTodaySql,
+  daysPastDueOnNyCalendar,
   displayDaysPastDue,
   invoiceIsOverdue,
   normalizeAgingInvoice,
@@ -20,6 +23,7 @@ import {
   parseAgingBucketParam,
   type CollectionsAgingInvoice,
 } from "./aging";
+import { nyCalendarIso } from "../years";
 import { parseLetterTemplateCode } from "./letters";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 
@@ -219,6 +223,16 @@ test("agingSummaryFromBucketRows rolls SQL GROUP BY grain onto homepage cards", 
   const cards = toHomepageAgingBuckets(summary);
   assert.equal(cards.totals.openAmount, 590);
   assert.equal(cards.buckets[0].lettersPath, agingLettersPath("0-30"));
+});
+
+test("days past due after 7 PM ET stay on the America/New_York calendar", function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(nyCalendarIso(after7pmEt), "2026-11-10");
+  assert.equal(daysPastDueOnNyCalendar("2026-11-10", after7pmEt), 0);
+  assert.equal(daysPastDueOnNyCalendar("2026-11-09", after7pmEt), 1);
+  assert.equal(invoiceIsOverdue(daysPastDueOnNyCalendar("2026-11-10", after7pmEt)), false);
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, collectionsAgingTodaySql());
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
 });
 
 test("coming-soon aging stub is gone; invoices route stays a static path", function () {
