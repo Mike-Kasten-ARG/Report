@@ -9,6 +9,7 @@ import { CYCLE_COUNT_PRODUCT_NAME, TRUCK_ROUTING_PRODUCT_NAME } from "./brand";
 export const CYCLE_COUNT_HREF = "/cycle-count";
 export const TRUCK_ROUTING_HREF = "/truck-routing";
 export const COMING_SOON_HEADING = "Coming soon";
+export const CYCLE_COUNT_HEADING = "BRB";
 
 export { CYCLE_COUNT_PRODUCT_NAME, TRUCK_ROUTING_PRODUCT_NAME };
 
@@ -21,5 +22,5 @@ export function comingSoonBody(shortName: string): string {
   );
 }
 
-export const CYCLE_COUNT_BODY = comingSoonBody("Cycle Count");
+export const CYCLE_COUNT_BODY = "Be right back.";
 export const TRUCK_ROUTING_BODY = comingSoonBody("Truck Routing");
