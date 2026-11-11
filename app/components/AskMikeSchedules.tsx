@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import type { AskSchedule, AskScheduleCadence } from "../lib/askSchedules/types";
 import { askScheduleCollectionUrl, askScheduleItemUrl, askScheduleSendTestUrl } from "../lib/askSaved/urls";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { isPickOneTenantError } from "../lib/tenantScopeConstants";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
@@ -451,7 +452,7 @@ export default function AskMikeSchedules({
       {error && !(hidePickOneNotice && isPickOneTenantError(error)) ? (
         <PickOneOrFallback
           error={error}
-          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+          fallback={<p className="text-[11px] text-red-300">{PUBLIC_UI_ERROR_MESSAGE}</p>}
         />
       ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}

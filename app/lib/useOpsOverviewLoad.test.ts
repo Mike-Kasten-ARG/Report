@@ -6,6 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import OpsOverviewSliceRetry from "../components/OpsOverviewSliceRetry";
+import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
 import {
   mergeOpsOverview,
   OPS_CORE_KPI_KEYS,
@@ -207,6 +208,7 @@ test("raw database error text is never rendered on the slice retry chrome", func
   assert.equal(html.indexOf(raw), -1);
   assert.equal(html.indexOf("nte_invoice_d"), -1);
   assert.equal(html.indexOf("does not exist"), -1);
-  assert.match(html, /Couldn(?:'|&#x27;|&apos;)t load this chart\. Retry/);
+  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.doesNotMatch(html, /Couldn(?:'|&#x27;|&apos;)t load this chart/);
   assert.match(html, />Retry</);
 });
