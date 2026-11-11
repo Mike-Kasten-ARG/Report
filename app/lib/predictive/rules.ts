@@ -159,6 +159,7 @@ export function supplierRiskScore(opts: {
   onTimePct: number | null;
   completedCount?: number | null;
   lineCount?: number | null;
+  allowReceiptOnTimeProxy?: boolean;
 }) {
   const open = Math.max(0, opts.openCount);
   const completed = Math.max(0, Number(opts.completedCount) || 0);
@@ -172,9 +173,11 @@ export function supplierRiskScore(opts: {
   const onTime =
     rateOrNull(opts.onTimePct) != null
       ? rateOrNull(opts.onTimePct)
-      : open > 0
-        ? 1 - overdueShare
-        : null;
+      : opts.allowReceiptOnTimeProxy === false
+        ? null
+        : open > 0
+          ? 1 - overdueShare
+          : null;
   const sampleActual = open + completed;
   const hasExternalSample = invoiceFill != null || opts.onTimePct != null;
   const insufficient = sampleActual < MIN_SUPPLIER_SAMPLE && !hasExternalSample;

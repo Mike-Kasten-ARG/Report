@@ -52,6 +52,7 @@ import {
   isCrmInformDomainId,
   type ImportHealthProducts,
 } from "./importHealthProducts";
+import { NO_RECEIPT_DATA_NOTE, receiptFeedCoveragePartial } from "./receiptFeed";
 
 export type { ImportHealthProduct, ImportHealthProductState, ImportHealthProducts } from "./importHealthProducts";
 export {
@@ -141,7 +142,8 @@ export const HEALTH_TABLES: HealthTableDef[] = [
   { domainId: "open-orders", table: "nte_so_d", required: true },
   { domainId: "purchasing", table: "nte_po_h", required: true },
   { domainId: "purchasing", table: "nte_po_d", required: true },
-  { domainId: "purchasing", table: "nte_po_receipts", required: false },
+  // Required per tenant: other tenants can have ~241k rows while this companyTag is 0.
+  { domainId: "purchasing", table: "nte_po_receipts", required: true },
   { domainId: "quotes", table: "nte_quotes_h", required: true },
   { domainId: "quotes", table: "nte_quotes_d", required: true },
   { domainId: "gl", table: "nte_glb", required: true },
@@ -296,6 +298,7 @@ export function classifyDomainHealth(input: {
   watermarkRunning: boolean;
   watermarkQueued: boolean;
   reconPartial: boolean;
+  coveragePartial?: boolean;
   hasRows: boolean;
   hasStamp: boolean;
   hasFreshClock: boolean;
@@ -307,7 +310,7 @@ export function classifyDomainHealth(input: {
   if (input.tablesMissingRequired > 0 && input.tablesExpectedRequired > input.tablesMissingRequired) {
     return "partial";
   }
-  if (input.reconPartial) return "partial";
+  if (input.reconPartial || input.coveragePartial) return "partial";
   if (input.loadStale || input.runningTooLong) return "stale";
   if (input.watermarkRunning) return "running";
   if (input.watermarkQueued) return "queued";
@@ -532,6 +535,7 @@ export function buildDomainHealth(opts: {
     }
   }
   const emptyWhileSiblingsHaveRows = present && !hasRows && opts.siblingsHaveRows && tablesExpectedRequired > 0;
+  const coveragePartial = receiptFeedCoveragePartial(opts.tables);
   const stamp = opts.freshness ? opts.freshness.stamp : null;
   const status = classifyDomainHealth({
     missingRequired: missingRequired && !present,
@@ -545,6 +549,7 @@ export function buildDomainHealth(opts: {
     watermarkRunning: opts.watermarkRunning,
     watermarkQueued: opts.watermarkQueued,
     reconPartial: opts.reconPartial,
+    coveragePartial: coveragePartial,
     hasRows: hasRows,
     hasStamp: !!(stamp && stamp.iso),
     hasFreshClock: !!(stamp && stamp.iso && isFreshClock(stamp.iso, opts.now)),
@@ -553,6 +558,8 @@ export function buildDomainHealth(opts: {
   let note = opts.freshness && opts.freshness.note ? opts.freshness.note : "";
   if (status === "failed" && emptyWhileSiblingsHaveRows) {
     note = "This domain is empty while other Inform extracts have rows.";
+  } else if (status === "partial" && coveragePartial) {
+    note = NO_RECEIPT_DATA_NOTE;
   } else if (status === "partial" && tablesMissingRequired > 0) {
     note = "A required sibling table is missing on Neon for this tenant.";
   } else if (status === "partial" && opts.reconPartial) {

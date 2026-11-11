@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { getActiveSalesmanScope } from "./auth/salesmanScopeAls";
 import { SALESMAN_NONE_SENTINEL } from "./auth/userTypes";
+import { sqlTouchesReceipts, unloadedAskReceiptSqlResult } from "./receiptFeed";
 
 const ALLOWED_TABLES = new Set([
   "nte_invoice_h",
@@ -135,4 +136,28 @@ export function applyNteTenantWrappers(query: string, companyTag: string) {
       );
     }
   );
+}
+
+/**
+ * Allowlisted Ask SELECT. If the query reads nte_po_receipts and this tenant
+ * has 0 rows, return the unloaded-feed note instead of COUNT/SUM 0.
+ */
+export async function runAskSelect(
+  raw: string,
+  companyTag: string,
+  exec: (sql: string, params?: unknown[]) => Promise<unknown[]>
+) {
+  const query = assertSafeSelect(raw);
+  const wrapped = applyNteTenantWrappers(query, companyTag);
+  if (sqlTouchesReceipts(query)) {
+    const tag = String(companyTag || "").trim();
+    const probe = await exec(
+      "SELECT 1 FROM public.nte_po_receipts r WHERE TRIM(r.tenant_id::text) = ANY($1::text[]) LIMIT 1",
+      [tag ? [tag] : []]
+    );
+    if (!probe || !probe.length) {
+      return unloadedAskReceiptSqlResult(tag ? [tag] : []);
+    }
+  }
+  return { ok: true, rows: await exec(wrapped), feed_loaded: true };
 }
