@@ -40,6 +40,11 @@ function kpiCount(value: any) {
   return compactCount(Number(value));
 }
 
+function lateSplitSubtitle(dollars: any, action: string) {
+  if (dollars == null || !Number.isFinite(Number(dollars)) || !(Number(dollars) > 0)) return action;
+  return compactMoney(Number(dollars)) + " open · " + action;
+}
+
 export default function PurchasingOverviewPage() {
   const query = usePurchasingQuery();
   const urls = progressiveDashUrls("/api/purchasing/overview/core", "/api/purchasing/overview", query.suffix);
@@ -61,7 +66,7 @@ export default function PurchasingOverviewPage() {
         <p className="text-sm text-m-text-muted mb-4" role="status">
           Reading the books… KPIs first.
         </p>
-        <KpiSkeletonGrid count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+        <KpiSkeletonGrid count={7} colsClass="grid-cols-2 lg:grid-cols-4" />
         <TableSkeleton title="Needs attention" rows={3} />
         <ChartSkeleton />
       </div>
@@ -75,7 +80,8 @@ export default function PurchasingOverviewPage() {
   const topVendors = data?.topVendors || [];
   const monthly = data?.monthly || [];
   const kpiLabel = data?.kpiLabel || "YTD";
-  const overdueClass = kpis.overdueOpenPos ? "text-orange-400" : undefined;
+  const pastPromiseClass = kpis.pastPromisePos ? "text-alert-critical text-xl sm:text-2xl" : undefined;
+  const agedNoDueClass = kpis.agedNoDuePos ? "text-alert-critical text-xl sm:text-2xl" : undefined;
   const ruleNote = data?.ruleNote ? (
     <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p>
   ) : null;
@@ -157,7 +163,7 @@ export default function PurchasingOverviewPage() {
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8 items-stretch min-w-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8 items-stretch min-w-0">
         <KPICard
           title="Open POs"
           value={kpiCount(kpis.openPoCount)}
@@ -195,11 +201,20 @@ export default function PurchasingOverviewPage() {
           drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard
-          title="Overdue open POs"
-          value={kpiCount(kpis.overdueOpenPos)}
-          valueClassName={overdueClass}
-          subtitle="Past request / est date"
-          drilldown={{ dash: "purchasing", metric: "poOverdue", overdue: "1" }}
+          title="Past promise"
+          value={kpiCount(kpis.pastPromisePos)}
+          valueClassName={pastPromiseClass}
+          fitValue
+          subtitle={lateSplitSubtitle(kpis.pastPromiseValue, "Chase a missed delivery")}
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
+        />
+        <KPICard
+          title="No promise date"
+          value={kpiCount(kpis.agedNoDuePos)}
+          valueClassName={agedNoDueClass}
+          fitValue
+          subtitle={lateSplitSubtitle(kpis.agedNoDueValue, "Aged 14+ days · get a date")}
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
       </div>
 
