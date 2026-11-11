@@ -61,8 +61,10 @@ import {
   compareTenantTagThenId,
   EMPTY_TENANT_SCOPE,
   INVALID_SALESMAN,
+  isPickOneTenantError,
   PICK_ONE_TENANT,
   PICK_ONE_TENANT_STATUS,
+  pickOneTenantResponseBody,
   SALESMAN_NOT_IN_SCOPE,
   TENANT_NOT_IN_MEMBERSHIPS,
   TENANT_QUERY_PARAM,
@@ -304,7 +306,14 @@ export function tenantScopeCacheKey(
 }
 
 export function pickOneTenantResponse(): NextResponse {
-  return NextResponse.json({ error: PICK_ONE_TENANT }, { status: PICK_ONE_TENANT_STATUS });
+  return NextResponse.json(pickOneTenantResponseBody(), { status: PICK_ONE_TENANT_STATUS });
+}
+
+function tenantAuthErrorResponse(e: TenantAuthError): NextResponse {
+  if (e.message === PICK_ONE_TENANT || isPickOneTenantError(e.message)) {
+    return NextResponse.json(pickOneTenantResponseBody(), { status: e.status || PICK_ONE_TENANT_STATUS });
+  }
+  return NextResponse.json({ error: e.message }, { status: e.status });
 }
 
 export function requireSingleTenantScope(
@@ -1577,7 +1586,7 @@ async function requireApiTenantScopeInner(
       return { ok: true, scope: scope, tenant: peeked.tenant, productExclusions: [] };
     } catch (e) {
       if (e instanceof TenantAuthError) {
-        return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+        return { ok: false, response: tenantAuthErrorResponse(e) };
       }
       throw e;
     }
@@ -1595,7 +1604,7 @@ async function requireApiTenantScopeInner(
         return { ok: true, scope: scope, tenant: null, productExclusions: [] };
       } catch (e) {
         if (e instanceof TenantAuthError) {
-          return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+          return { ok: false, response: tenantAuthErrorResponse(e) };
         }
         if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
           return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
@@ -1633,7 +1642,7 @@ async function requireApiTenantScopeInner(
     return { ok: true, scope: gated.scope, tenant: tenant, productExclusions: gated.productExclusions };
   } catch (e) {
     if (e instanceof TenantAuthError) {
-      return { ok: false, response: NextResponse.json({ error: e.message }, { status: e.status }) };
+      return { ok: false, response: tenantAuthErrorResponse(e) };
     }
     if (e && typeof e === "object" && "name" in e && (e as { name?: string }).name === "SalesmanScopeUnavailableError") {
       return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };

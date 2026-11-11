@@ -125,7 +125,7 @@ export function warehouseChrome(extra?: Record<string, unknown>) {
       },
       heat: [] as {
         warehouse: string;
-        fill: number;
+        fillPct: number;
         boQty: number;
         oh: number;
         committed: number;
@@ -255,7 +255,7 @@ export async function loadWarehouseCore(q: OpsQuery) {
 
   const heat: {
     warehouse: string;
-    fill: number;
+    fillPct: number;
     boQty: number;
     oh: number;
     committed: number;
@@ -268,7 +268,7 @@ export async function loadWarehouseCore(q: OpsQuery) {
     const fill = clampRate(num(heatInv[i].qty_shp), num(heatInv[i].qty_ord));
     heat.push({
       warehouse: whse,
-      fill: fill == null ? 0 : fill * 100,
+      fillPct: fill == null ? 0 : fill * 100,
       boQty: num(heatInv[i].qty_bo),
       oh: st.oh,
       committed: st.committed,

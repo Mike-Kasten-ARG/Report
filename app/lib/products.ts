@@ -11,6 +11,7 @@
  * `loginMasterOnly` marks Coming Soon shells (Cycle Count, Truck Routing): Master
  * sessions see them in the logo switcher; non-masters do not. Middleware +
  * requireMasterPage refuse the routes. Do not add those ids to PRODUCT_ACCESS_IDS.
+ * Coming Soon uses chrome: "app" so AppShell keeps the module switcher and BI nav.
  * CRM B0 chrome: app/crm/layout.tsx. Accounts (Coder 3) / Contacts (Coder 4) nest under /crm.
  */
 
@@ -98,7 +99,7 @@ export const PRODUCTS: Product[] = [
     description: "Coming soon",
     loginMasterOnly: true,
     pathPrefixes: [CYCLE_COUNT_HREF],
-    chrome: "bare",
+    chrome: "app",
   },
   {
     id: "truck-routing",
@@ -107,7 +108,7 @@ export const PRODUCTS: Product[] = [
     description: "Coming soon",
     loginMasterOnly: true,
     pathPrefixes: [TRUCK_ROUTING_HREF],
-    chrome: "bare",
+    chrome: "app",
   },
 ];
 

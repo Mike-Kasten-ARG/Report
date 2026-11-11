@@ -6,6 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import OpsOverviewSliceRetry from "../components/OpsOverviewSliceRetry";
+import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
 import {
   mergeOpsOverview,
   OPS_CORE_KPI_KEYS,
@@ -49,7 +50,7 @@ test("mergeOpsOverview keeps core MTD fill/BO when slices overlay charts", funct
     {
       partial: "slices",
       kpis: { avgOrderAge: 11.4, prevFill: 0.9, prevBo: 0.1, fillRate: 0.5 },
-      rates: [{ yearmonth: "2026-01", fill: 92, bo: 8 }],
+      rates: [{ yearmonth: "2026-01", fillPct: 92, bo: 8 }],
       catalogs: { warehouses: ["1"], writers: ["Ann"], yearMonths: ["2026-01"] },
     }
   );
@@ -104,7 +105,7 @@ test("mergeOpsOverview keeps core chart series when slices return empty arrays",
     {
       partial: "core",
       kpis: { fillRate: 0.632, backorderRate: 0.026, ordered: 100, shipped: 63, boQty: 3 },
-      rates: [{ yearmonth: "2026-10", fill: 63.2, bo: 2.6 }],
+      rates: [{ yearmonth: "2026-10", fillPct: 63.2, bo: 2.6 }],
       invoices: [{ yearmonth: "2026-10", invoices: 40 }],
     },
     { partial: "slices", kpis: { avgOrderAge: null }, rates: [], invoices: [], orderAge: [] }
@@ -112,7 +113,8 @@ test("mergeOpsOverview keeps core chart series when slices return empty arrays",
   assert.equal(merged.partial, "full");
   assert.equal(merged.kpis.fillRate, 0.632);
   assert.equal(merged.rates.length, 1);
-  assert.equal(merged.rates[0].fill, 63.2);
+  assert.equal(merged.rates[0].fillPct, 63.2);
+  assert.equal("fill" in merged.rates[0], false);
   assert.equal(merged.invoices.length, 1);
   assert.equal(merged.invoices[0].invoices, 40);
 });
@@ -125,7 +127,7 @@ test("a failed or timed-out slice is an error, not a No-invoice-lines empty stat
     opsOverviewChartState({
       filling: false,
       failed: true,
-      rows: [{ yearmonth: "2026-10", fill: 63.2, bo: 2.6 }],
+      rows: [{ yearmonth: "2026-10", fillPct: 63.2, bo: 2.6 }],
     }),
     "ready"
   );
@@ -206,6 +208,7 @@ test("raw database error text is never rendered on the slice retry chrome", func
   assert.equal(html.indexOf(raw), -1);
   assert.equal(html.indexOf("nte_invoice_d"), -1);
   assert.equal(html.indexOf("does not exist"), -1);
-  assert.match(html, /Couldn(?:'|&#x27;|&apos;)t load this chart\. Retry/);
+  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.doesNotMatch(html, /Couldn(?:'|&#x27;|&apos;)t load this chart/);
   assert.match(html, />Retry</);
 });

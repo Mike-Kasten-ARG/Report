@@ -18,6 +18,7 @@ export const BRIEF_CORE_KPI_KEYS = [
   "yesterday",
   "thisWeek",
   "lastWeek",
+  "lastWeekToDate",
   "thisWeekVsLastWeekPct",
   "ytdGp",
   "ar",
