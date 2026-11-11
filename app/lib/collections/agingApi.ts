@@ -46,7 +46,7 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
   if (!bucket) {
     return NextResponse.json(
       {
-        error: "Unknown aging bucket. Use bucket=0-30|30-60|60-90|90-120|120+",
+        error: "Unknown aging bucket. Use bucket=current|1-30|30-60|60-90|90-120|120+",
         buckets: COLLECTIONS_AGING_BUCKETS.map(function (row) {
           return row.id;
         }),

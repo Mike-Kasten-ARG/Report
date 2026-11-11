@@ -55,6 +55,11 @@
   --chat-error-bg: 58 21 32;
   --chat-error-text: 255 180 198;
   --modal-overlay: 0 0 0;
+
+  /* Skeleton bars: dark matches previous bg-white/10 and /15. */
+  --m-skel: 255 255 255;
+  --m-skel-fill: 0.1;
+  --m-skel-fill-strong: 0.15;
 }
 
 html[data-theme="dark"] {
@@ -97,6 +102,9 @@ html[data-theme="light"] {
   --chat-error-bg: 254 242 242;
   --chat-error-text: 153 27 27;
   --modal-overlay: 15 23 42;
+  --m-skel: var(--m-text-muted);
+  --m-skel-fill: 0.2;
+  --m-skel-fill-strong: 0.3;
 }
 
 html {
@@ -381,6 +389,20 @@ html[data-theme="light"] .brand-mark-sidebar img {
   animation: pulse 1.4s ease-in-out infinite;
 }
 
+.bg-m-skel {
+  background-color: rgb(var(--m-skel) / var(--m-skel-fill));
+}
+
+.bg-m-skel-strong {
+  background-color: rgb(var(--m-skel) / var(--m-skel-fill-strong));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skel {
+    animation: none;
+  }
+}
+
 .ui-skel-label {
   height: 0.65rem;
   width: 4.5rem;
@@ -591,7 +613,7 @@ html[data-theme="dark"] .ops-fill-rates-chart [fill="#c2185b"] {
 html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="bo"] {
   color: var(--alert-critical-hex) !important;
 }
-html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fill"] {
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fillPct"] {
   color: #60a5fa !important;
 }
 html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],

@@ -160,16 +160,18 @@ export default function ExecutiveOverviewPage() {
       ? "text-xs text-m-text-muted"
       : "text-sm font-medium " + (momUp ? "text-green-400" : "text-red-400");
   const yesterdaySub = w.yesterday ? "Invoices on " + (formatUiDate(w.yesterday) || w.yesterday) : "Prior calendar day";
-  const thisWeekSub = formatUiDateRange(w.thisWeekStart, w.thisWeekEnd) || "This week (Sun–Sat)";
-  const lastWeekSub = formatUiDateRange(w.lastWeekStart, w.lastWeekEnd) || "Last week (Sun–Sat)";
+  const thisWeekSub = formatUiDateRange(w.thisWeekStart, w.thisWeekEnd) || "Week to date (Sun–as-of)";
+  const lastWeekSub = formatUiDateRange(w.lastWeekStart, w.lastWeekEnd) || "Last full week (Sun–Sat)";
   const mtdSub = formatUiDateRange(w.mtdStart, w.mtdEnd) || "Month to date";
   const lmtdSub = formatUiDateRange(w.lmtdStart, w.lmtdEnd) || "Last month to date";
   const ytdSub = formatUiDateRange(w.ytdStart, w.ytdEnd) || "Year to date";
   const lytdSub = formatUiDateRange(w.lytdStart, w.lytdEnd) || "Last year to date";
   const hasPriorSales = hasOwn(data, "lmtd") && hasOwn(data, "lytd");
-  const hasWeekSales = hasOwn(data, "thisWeek") && hasOwn(data, "lastWeek");
+  const hasWeekSales = hasOwn(data, "thisWeek") && (hasOwn(data, "lastWeekToDate") || hasOwn(data, "lastWeek"));
   const thisWeekVsLastWeekPct =
-    data?.thisWeekVsLastWeekPct != null ? data.thisWeekVsLastWeekPct : vsPct(data?.thisWeek, data?.lastWeek);
+    data?.thisWeekVsLastWeekPct != null
+      ? data.thisWeekVsLastWeekPct
+      : vsPct(data?.thisWeek, data?.lastWeekToDate != null ? data.lastWeekToDate : data?.lastWeek);
   const mtdVsLmtdPct = data?.mtdVsLmtdPct != null ? data.mtdVsLmtdPct : vsPct(data?.mtd, data?.lmtd);
   const compare = [
     { name: "MTD", thisSpan: data?.mtd || 0, priorSpan: data?.lmtd || 0 },
@@ -182,6 +184,7 @@ export default function ExecutiveOverviewPage() {
     yesterday: data?.yesterday,
     thisWeek: data?.thisWeek,
     lastWeek: data?.lastWeek,
+    lastWeekToDate: data?.lastWeekToDate,
     mtd: data?.mtd,
     lmtd: data?.lmtd,
     ytd: data?.ytd,
@@ -393,13 +396,13 @@ export default function ExecutiveOverviewPage() {
           <KPICard
             title="This Week's Sales"
             value={compactMoney(data?.thisWeek || 0)}
-            trend={hasWeekSales ? trendText(thisWeekVsLastWeekPct, "last week") : undefined}
+            trend={hasWeekSales ? trendText(thisWeekVsLastWeekPct, "LWTD") : undefined}
             trendUp={(thisWeekVsLastWeekPct || 0) >= 0}
             subtitle={thisWeekSub}
           />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.lastWeek} canAskMike={canAskMike}>
-          <KPICard title="Last Week's Sales" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
+          <KPICard title="Last Full Week" value={compactMoney(data?.lastWeek || 0)} subtitle={lastWeekSub} />
         </BriefKpiDrill>
         <BriefKpiDrill drill={drills.mtd} canAskMike={canAskMike}>
           <KPICard

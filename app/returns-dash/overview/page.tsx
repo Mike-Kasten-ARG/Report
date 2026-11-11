@@ -23,6 +23,7 @@ import { UiError } from "../../components/UiStates";
 import { applyDemoOverlay } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
+import { RETURNS_OVERVIEW_ERROR } from "../../lib/returnsOverviewMode";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
 
@@ -48,7 +49,9 @@ export default function ReturnsOverviewPage() {
   const demo = useDemoMode();
   const { go } = useDrillMenu();
   const urls = progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", query.suffix);
-  const { data, loading, error, filling } = useCoreThenSlices(urls.core, urls.slices);
+  const { data, loading, error, filling, retry } = useCoreThenSlices(urls.core, urls.slices, {
+    errorMessage: RETURNS_OVERVIEW_ERROR,
+  });
   const view = useMemo(
     function () {
       if (!data) return data;
@@ -64,8 +67,16 @@ export default function ReturnsOverviewPage() {
   if (error && !data) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-white mb-6">Returns Overview</h1>
-        <UiError error={error} />
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+          <h1 className="text-2xl font-bold text-white">Returns Overview</h1>
+          <ReturnsFilters
+            customers={[]}
+            products={[]}
+            customer={query.customer}
+            product={query.product}
+          />
+        </div>
+        <UiError error={error} onRetry={retry} />
       </div>
     );
   }

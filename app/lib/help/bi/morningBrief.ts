@@ -83,9 +83,9 @@ export const MORNING_BRIEF_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Sales KPIs (Yesterday, This Week, Last Week, MTD, LMTD, YTD, LYTD) follow year, month, salesman, branch, product line, and price group.",
+            "Sales KPIs (Yesterday, This Week, Last Full Week, MTD, LMTD, YTD, LYTD) follow year, month, salesman, branch, product line, and price group.",
             "Position KPIs are current open AR, open AP, and on-hand inventory for this tenant. Year/month do not recut those three ledgers.",
-            "No year/month selected means a live window anchored to today in America/New_York. Weeks are Sunday–Saturday.",
+            "No year/month selected means a live window anchored to today in America/New_York. Weeks are Sunday–Saturday. This week's % is versus last week to date (LWTD) — the same elapsed days last week — not the full prior week. Last Full Week is the prior complete Sunday–Saturday, shown as a separate reference.",
             "Customer, vendor, or product on the URL is for Ask why and 360 links — not the aggregate KPI queries.",
             "Switching tenants in Filters changes whose books you are reading. Confirm the tenant before you trust health.",
           ],

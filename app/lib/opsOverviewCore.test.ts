@@ -103,7 +103,9 @@ test("dark Fill & Rates Backorder is alert-critical, not accent blue", function 
   assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \[stroke="#c2185b"\]/);
   assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \[fill="#c2185b"\]/);
   assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
-  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fill"\]/);
+  assert.match(charts, /dataKey="fillPct"/);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
+  assert.doesNotMatch(css, /\[data-series="fill"\]/);
   const darkStroke = css.slice(css.indexOf('html[data-theme="dark"] .ops-fill-rates-chart [stroke="#c2185b"]'));
   const darkStrokeBlock = darkStroke.slice(0, darkStroke.indexOf("}") + 1);
   assert.match(darkStrokeBlock, /--alert-critical-hex/);

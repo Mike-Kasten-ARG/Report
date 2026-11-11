@@ -337,6 +337,7 @@ export async function loadPoSchema() {
     receiptTable: RECEIPT_TABLE,
     hasHeader: hCols.length > 0,
     hasDetail: dCols.length > 0,
+    // Schema presence only. Empty-state / $0 YTD uses tenant-scoped COUNT, not this flag.
     hasReceipts: rCols.length > 0,
     hCols,
     dCols,

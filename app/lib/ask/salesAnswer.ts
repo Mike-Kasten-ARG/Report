@@ -15,7 +15,7 @@ import {
   isAskCrmPipelineQuestion,
   renderAskCrmPipelineFromPayloads,
 } from "./crmPipelineAnswer";
-import { isAskFillBackorderQuestion, renderAskFillBackorder } from "./opsAnswer";
+import { isAskMultiMetricQuestion, renderAskRequestedMetrics } from "./metrics";
 import {
   askDeniedTenantMessage,
   askTopN,
@@ -981,7 +981,9 @@ export function applyAskSalesFinalAnswer(
   extra?: { history?: unknown; leak?: AskHistoryLeak | null; roster?: AskSalesRow[] | null; crmScope?: CrmBookScope | null }
 ) {
   if (isAskByBranchQuestion(question)) return ASK_SALES_BY_BRANCH_UNSUPPORTED;
-  if (isAskFillBackorderQuestion(question)) return renderAskFillBackorder(payloads || []);
+  if (isAskMultiMetricQuestion(question)) {
+    return renderAskRequestedMetrics(question, salesData, payloads || []);
+  }
   const denied = deniedAskTenantFromQuestion(question, scope && scope.tenantTags);
   if (denied) return askDeniedTenantMessage(denied);
   if (isAskTopCustomersQuestion(question)) {

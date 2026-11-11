@@ -7,6 +7,7 @@ import { DashPageSkeleton } from "../../../components/DashLoadStates";
 import StatementChrome from "../../../components/StatementChrome";
 import { fmtAcct } from "../../../lib/glFormat";
 import { useSelectedTenantId, useTenantContextReady } from "../../../lib/useTenantScope";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../../lib/http/publicErrorMessage";
 import { PickOneOrFallback } from "../../../components/PickOneTenantNotice";
 
 type BudgetOpt = { id: string; name: string; fiscalYear: string; status: string };
@@ -431,7 +432,7 @@ export default function GlBudgetImportPage() {
             fallback={
               <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
                 <p className="text-red-400 font-medium">Error</p>
-                <p className="text-red-300 text-sm mt-1">{error}</p>
+                <p className="text-red-300 text-sm mt-1">{PUBLIC_UI_ERROR_MESSAGE}</p>
               </div>
             }
           />

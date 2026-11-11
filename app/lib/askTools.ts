@@ -24,6 +24,7 @@ import {
 } from "./askToolShape";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
+import { askPurchasingReceiptPayload } from "./receiptFeed";
 import { parsePurchasingQuery } from "./purchasingQuery";
 import { loadReturnsOverview } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
@@ -573,7 +574,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
     description:
-      "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
+      "Company health snapshot: this week vs last week to date (LWTD, matched elapsed days) / last full week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -1325,15 +1326,20 @@ const ASK_TOOLS: AskToolDef[] = [
       try {
         const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), askTenantOpts(scoped));
         const data = await loadPurchasingOverview(q);
+        const receipt = askPurchasingReceiptPayload(data);
         return {
           ok: true,
           data: {
             window: data.windows,
             vsLabel: data.vsLabel,
             kpiLabel: data.kpiLabel,
-            kpis: data.kpis,
+            kpis: Object.assign({}, data.kpis, { receivedValueYtd: receipt.receivedValueYtd }),
             topVendors: firstN(data.topVendors, 8),
             needsAttention: firstN(data.needsAttention, 6),
+            receiptFeedLoaded: receipt.receiptFeedLoaded,
+            feed_loaded: receipt.feed_loaded,
+            receiptFeedMissingTags: receipt.receiptFeedMissingTags,
+            receiptNote: receipt.receiptNote,
           },
           sources: [
             source("Purchasing Overview", href(scoped, "/purchasing-dash/overview"), "open PO $ / YTD ordered"),
