@@ -70,6 +70,9 @@ export function freezeApKpis(openData: any, paidData: any): MomFrozenKpis {
       card("overdueAmt", "Overdue $", open.overdueAmt, "money", "Open AP"),
       card("overduePct", "% overdue", open.overduePct, "pct", "Open AP"),
       card("payments", "Payments", paid.payments, "count", "AP Payments"),
+      // paidAmt is whatever /api/ap/paid returned at capture time. After the
+      // AP check-register fix that is one amount per check; older snapshots
+      // may still hold the inflated SUM(payment_amount) and are not rewritten.
       card("paidAmt", "Paid $", paid.paid, "money", "AP Payments"),
       card("paidDiscount", "Discount taken", paid.discount, "money", "AP Payments"),
       card("dso", "Average days to pay", paid.dso, "count", "AP Payments"),

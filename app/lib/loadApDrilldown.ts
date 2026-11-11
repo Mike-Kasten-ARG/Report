@@ -235,15 +235,14 @@ export async function loadApDrilldown(
         COALESCE(NULLIF(TRIM(pay.vname), ''), NULLIF(TRIM(pay.name2), ''), NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor,
         COALESCE(NULLIF(TRIM(pay.vendor_num), ''), 'Unknown') as vendor_num,
         COALESCE(NULLIF(TRIM(pay.bank), ''), '') as bank,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric,
-          NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric,
-          ip.ap_cash,
-          0) as paid,
+        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.payment_amount), '[,[:space:]]', '', 'g'), '')::numeric, 0) as check_amount,
+        NULLIF(REGEXP_REPLACE(TRIM(pay.net_amt), '[,[:space:]]', '', 'g'), '')::numeric as net_amt,
+        NULLIF(REGEXP_REPLACE(TRIM(pay.invoice_amount), '[,[:space:]]', '', 'g'), '')::numeric as invoice_amount,
         COALESCE(
           NULLIF(REGEXP_REPLACE(TRIM(pay.disc_amt), '[,[:space:]]', '', 'g'), '')::numeric,
           ip.disc_taken,
           0) as discount,
-        COALESCE(NULLIF(REGEXP_REPLACE(TRIM(pay.invoice_amount), '[,[:space:]]', '', 'g'), '')::numeric, 0) as invoice_amount,
+        ip.ap_cash as ap_cash,
         NULLIF(TRIM(pay.status), '') as status_raw,
         CASE
           WHEN NULLIF(TRIM(pay.check_date), '') IS NULL THEN NULL
@@ -307,6 +306,21 @@ export async function loadApDrilldown(
       SELECT
         *,
         CASE
+              WHEN net_amt IS NOT NULL
+               AND check_amount IS NOT NULL
+               AND check_amount <> 0
+               AND net_amt = check_amount
+               AND invoice_amount IS NOT NULL
+               AND invoice_amount <> check_amount
+              THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0)
+              ELSE COALESCE(
+                net_amt,
+                CASE WHEN invoice_amount IS NOT NULL THEN GREATEST(invoice_amount - COALESCE(discount, 0), 0) END,
+                ap_cash,
+                0
+              )
+            END as applied,
+        CASE
           WHEN LOWER(COALESCE(status_raw, '')) IN ('late', 'past due') THEN 'Late'
           WHEN LOWER(COALESCE(status_raw, '')) IN ('on time', 'ontime', 'paid on time') THEN 'On Time'
           WHEN check_date IS NOT NULL AND due_date IS NOT NULL AND check_date <= due_date THEN 'On Time'
@@ -326,26 +340,51 @@ export async function loadApDrilldown(
             CASE WHEN LENGTH(${period}) = 4 THEN TO_CHAR(check_date, 'YYYY') ELSE TO_CHAR(check_date, 'YYYY-MM') END
           ) = ${period}
         ))
+    ),
+    check_totals AS (
+      SELECT
+        tenant_tag,
+        COALESCE(check_num, '') as check_num_key,
+        check_date,
+        COALESCE(vendor_num, '') as vendor_num_key,
+        COALESCE(bank, '') as bank_key,
+        COALESCE(NULLIF(MAX(check_amount), 0), SUM(applied)) as check_paid
+      FROM filtered
+      GROUP BY tenant_tag, COALESCE(check_num, ''), check_date, COALESCE(vendor_num, ''), COALESCE(bank, '')
     )
     SELECT
-      invoice_num,
-      check_num,
-      check_date,
-      inv_date,
-      due_date,
-      vendor_num,
-      vendor,
-      bank,
-      paid,
-      discount,
-      invoice_amount,
-      days_to_pay,
-      pay_status,
+      f.tenant_tag,
+      f.invoice_num,
+      f.check_num,
+      f.check_date,
+      f.inv_date,
+      f.due_date,
+      f.vendor_num,
+      f.vendor,
+      f.bank,
+      f.applied as paid,
+      CASE
+        WHEN ROW_NUMBER() OVER (
+          PARTITION BY f.tenant_tag, COALESCE(f.check_num, ''), f.check_date, COALESCE(f.vendor_num, ''), COALESCE(f.bank, '')
+          ORDER BY f.invoice_num NULLS LAST
+        ) = 1 THEN ct.check_paid
+        ELSE NULL
+      END as check_amount_once,
+      f.discount,
+      COALESCE(f.invoice_amount, 0) as invoice_amount,
+      f.days_to_pay,
+      f.pay_status,
       COUNT(*) OVER() as total_rows,
-      COALESCE(SUM(paid) OVER(), 0) as total_paid,
-      COALESCE(SUM(discount) OVER(), 0) as total_disc
-    FROM filtered
-    ORDER BY check_date DESC NULLS LAST, invoice_num
+      COALESCE((SELECT SUM(check_paid) FROM check_totals), 0) as total_paid,
+      COALESCE(SUM(f.discount) OVER(), 0) as total_disc
+    FROM filtered f
+    INNER JOIN check_totals ct
+      ON ct.tenant_tag = f.tenant_tag
+      AND ct.check_num_key = COALESCE(f.check_num, '')
+      AND ct.check_date IS NOT DISTINCT FROM f.check_date
+      AND ct.vendor_num_key = COALESCE(f.vendor_num, '')
+      AND ct.bank_key = COALESCE(f.bank, '')
+    ORDER BY f.check_date DESC NULLS LAST, f.invoice_num
     LIMIT ${pageSize} OFFSET ${offset}
   `;
 
@@ -353,6 +392,7 @@ export async function loadApDrilldown(
   return {
     title: metricTitle(metric),
     subtitle: filters.length ? filters.join(" · ") : "AP payments",
+    note: "Paid $ is one check-register amount per check. Applied $ is the cash on that invoice. Check $ is the check total, shown once per check.",
     grain: "payments",
     dash,
     amountLabel: "Paid $",
@@ -367,8 +407,9 @@ export async function loadApDrilldown(
       { key: "vendorNum", label: "Vendor #" },
       { key: "vendor", label: "Vendor" },
       { key: "bank", label: "Bank" },
-      { key: "paid", label: "Paid $", format: "money" },
+      { key: "paid", label: "Applied $", format: "money", minWidth: "9.25rem" },
       { key: "discount", label: "Discount $", format: "money" },
+      { key: "checkAmount", label: "Check $", format: "money", minWidth: "9.25rem" },
       { key: "invoiceAmount", label: "Invoice Amount", format: "money" },
       { key: "daysToPay", label: "Days to Pay", format: "number" },
       { key: "status", label: "Payment Status" },
@@ -387,6 +428,7 @@ export async function loadApDrilldown(
           bank: r.bank,
           paid: num(r.paid),
           discount: num(r.discount),
+          checkAmount: r.check_amount_once == null || r.check_amount_once === "" ? null : num(r.check_amount_once),
           invoiceAmount: num(r.invoice_amount),
           daysToPay: r.days_to_pay == null ? null : num(r.days_to_pay),
           status: r.pay_status,

@@ -122,7 +122,7 @@ export default function ApPaymentsPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
         <div className="xl:col-span-7">
           <ChartContainer title="Paid Invoices">
-            <p className="text-[10px] text-m-text-muted mb-2">Payment dollars by vendor.</p>
+            <p className="text-[10px] text-m-text-muted mb-2">Payment dollars by vendor (one amount per check).</p>
             {!vendors.length ? (
               <p className="text-sm text-m-text-muted">No payments for this filter.</p>
             ) : (

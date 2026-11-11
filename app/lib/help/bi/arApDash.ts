@@ -21,7 +21,7 @@ export const AR_AP_DASH_ARTICLE: HelpArticle = {
             "AR Paid Invoices — Invoices Paid, $ Paid, AR % Paid on Time, Discounts Applied, DPO.",
             "AR MoM — frozen AR KPI snapshots. Own Month selector. Prior months never recalculate.",
             "AP Open Invoices — same overdue trio for payables. Filters: Vendor, Days open, Due date bucket.",
-            "AP Payments — Invoice Payments Made, Paid $, Discount $, Average days to pay. Payment status: On Time / Late.",
+            "AP Payments — Invoice Payments Made, Paid $ (one amount per check), Discount $, Average days to pay. Payment status: On Time / Late. Drilldown Applied $ is cash on that invoice; Check $ is the check total, shown once.",
             "AP MoM — same frozen-snapshot pattern for AP.",
           ],
         },
@@ -122,6 +122,7 @@ export const AR_AP_DASH_ARTICLE: HelpArticle = {
           items: [
             "No overdue invoices for this filter. — Widen Days open or clear Customer.",
             "MoM empty. — Capture snapshot for the current month, or pick a month that already has one.",
+            "AP MoM Paid $ looks too high. — Snapshots frozen before the check-register fix may count a check once per invoice it paid. New captures count each check once. Stored months are not rewritten.",
             "Mike talks about letters or PTP. — Switch to Ask Mike Collections in the logo menu.",
             "Tab missing. — AR/AP Dash is a User Master grant.",
           ],
