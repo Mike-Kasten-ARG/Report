@@ -27,21 +27,20 @@ import {
   uniqueSorted,
 } from "./purchasingQuery";
 import { QUOTE_DASHBOARD_TODAY_SQL } from "./quoteDashboardStatus";
-import { aggregateLateLinesByPo, buildLateInboundLineSql, listedPoNums, overlayLateLineDisplay } from "./lateInboundDisplay";
+import {
+  LATE_LINE_ROW_MAX,
+  aggregateLateLinesByKey,
+  buildLateInboundLineSql,
+  completeLateLineRows,
+  lateLineKey,
+  lateLineQtySql,
+  listedPoPairs,
+  overlayLateLineDisplay,
+  pickLateInboundLineColumns,
+} from "./lateInboundDisplay";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { sqlBusinessDate } from "./sqlDate";
-import {
-  loadPoSchema,
-  poDetailOpenExtSql,
-  poDetailQtyOpenSql,
-  qi,
-  receiptAmountSql,
-  runSql,
-  sqlDate,
-  sqlMoney,
-  sqlText,
-  sqlWhse,
-} from "./purchasingSchema";
+import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
 import {
   NO_RECEIPT_DATA_DETAIL,
   NO_RECEIPT_DATA_LOADED,
@@ -1567,7 +1566,7 @@ export async function loadLateInbound(q) {
   const stillDue = stillDuePredicate(schema);
   const lateSelect =
     bits.select +
-    ", " +
+    ", TRIM(h.tenant_id::text) as tenant_id, " +
     dueRawSql(schema) +
     " as due_raw, CASE WHEN " +
     (dueCol ? "(" + dueCol + ") IS NULL" : "TRUE") +
@@ -1600,6 +1599,7 @@ export async function loadLateInbound(q) {
           : "Aged " + AGED_OPEN_DAYS + "+ days, no promise date";
     out.push({
       poNum: text(rows[i].po_num),
+      tenantId: text(rows[i].tenant_id),
       vendor: text(rows[i].vendor, "Unknown"),
       buyer: text(rows[i].buyer),
       branch: text(rows[i].branch, "Unknown"),
@@ -1615,30 +1615,32 @@ export async function loadLateInbound(q) {
   }
 
   let lineRows: any[] = [];
-  const listedPos = listedPoNums(out);
-  if (schema.hasDetail && schema.d.poNum && listedPos.length) {
-    const dPo = dIdent(schema, "poNum");
-    const qtyOpen = dIdent(schema, "qtyOpen");
-    const ext = dIdent(schema, "ext");
-    const prod = dIdent(schema, "prod");
-    const price = dIdent(schema, "price");
-    const lineNum = dIdent(schema, "lineNum");
-    // Listed PO numbers, not filt.params: later header counts still use the header placeholders.
-    const lineParams = [listedPos];
+  const listedPairs = listedPoPairs(out);
+  const dPo = dIdent(schema, "poNum");
+  if (schema.hasDetail && dPo && listedPairs.length) {
+    const lateCols = pickLateInboundLineColumns(schema.dCols || []);
+    const pairTags: string[] = [];
+    const pairPos: string[] = [];
+    for (let p = 0; p < listedPairs.length; p++) {
+      pairTags.push(listedPairs[p].tenant);
+      pairPos.push(listedPairs[p].poNum);
+    }
+    // Pair arrays, then tenantAnd as $3. Later header counts still use filt.params.
+    const lineParams = [pairTags, pairPos];
     tenantAnd("d", q, lineParams);
     const lineSql = buildLateInboundLineSql({
       dPo: dPo,
-      prod: prod,
-      qtySql: poDetailQtyOpenSql(qtyOpen),
-      extSql: poDetailOpenExtSql(qtyOpen, price, ext),
-      lineNum: lineNum,
+      prod: lateCols.prod,
+      qtySql: lateLineQtySql(lateCols.qtyOpen),
+      lineNum: lateCols.lineNum,
+      limit: LATE_LINE_ROW_MAX,
     });
-    lineRows = await runSql(lineSql, lineParams);
+    lineRows = completeLateLineRows(await runSql(lineSql, lineParams), LATE_LINE_ROW_MAX).rows;
   }
 
-  const linesByPo = aggregateLateLinesByPo(lineRows);
+  const linesByKey = aggregateLateLinesByKey(lineRows);
   for (let i = 0; i < out.length; i++) {
-    const painted = overlayLateLineDisplay(out[i].openValue, linesByPo[out[i].poNum] || null);
+    const painted = overlayLateLineDisplay(out[i].openValue, linesByKey[lateLineKey(out[i].tenantId, out[i].poNum)] || null);
     out[i].qtyOpen = painted.qtyOpen;
     out[i].openLineValue = painted.openLineValue;
     out[i].products = painted.products;

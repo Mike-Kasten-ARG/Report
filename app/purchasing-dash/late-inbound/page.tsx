@@ -27,12 +27,6 @@ function qtyOpenCell(value: any) {
   return compactQty(Number(value));
 }
 
-function openDollarsOf(row: any) {
-  const line = Number(row && row.openLineValue);
-  if (Number.isFinite(line) && line > 0) return line;
-  return row && row.openValue;
-}
-
 export default function PurchasingLateInboundPage() {
   const query = usePurchasingQuery();
   const searchParams = useSearchParams();
@@ -87,10 +81,10 @@ export default function PurchasingLateInboundPage() {
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const openAmt = openDollarsOf(row);
+    const openAmt = row.openValue;
     rowItems.push(
       <tr
-        key={row.poNum}
+        key={(row.tenantId || "") + ":" + row.poNum}
         className="border-b border-m-border/50 hover:bg-m-card/50 cursor-pointer"
         title="Click for PO detail"
         onClick={() => openPo(row.poNum)}
