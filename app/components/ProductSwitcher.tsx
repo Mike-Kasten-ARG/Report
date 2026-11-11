@@ -79,6 +79,11 @@ export default function ProductSwitcher({
       ref={rootRef}
       className={productSwitcherRootClass(className, open)}
       data-testid="product-switcher"
+      data-product-ids={items
+        .map(function (product) {
+          return product.id;
+        })
+        .join(",")}
     >
       <button
         type="button"

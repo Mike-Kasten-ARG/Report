@@ -64,9 +64,10 @@ test("Collections nav is Home, Homepage (Aging), Task List, Collectors, Exceedin
 });
 
 test("letter drills encode bucket on /collections/letters", function () {
-  assert.deepEqual(LETTER_BUCKET_IDS.slice(), ["0-30", "30-60", "60-90", "90-120", "120+"]);
+  assert.deepEqual(LETTER_BUCKET_IDS.slice(), ["current", "1-30", "30-60", "60-90", "90-120", "120+"]);
   assert.equal(collectionsLettersHref(), "/collections/letters");
-  assert.equal(collectionsLettersHref("0-30"), "/collections/letters?bucket=0-30");
+  assert.equal(collectionsLettersHref("current"), "/collections/letters?bucket=current");
+  assert.equal(collectionsLettersHref("1-30"), "/collections/letters?bucket=1-30");
   assert.equal(collectionsLettersHref("120+"), "/collections/letters?bucket=120%2B");
   assert.equal(
     collectionsLettersWorkHref({ bucket: "90-120", customerId: "C9" }),
@@ -74,7 +75,8 @@ test("letter drills encode bucket on /collections/letters", function () {
   );
   assert.equal(collectionsLettersWorkHref({ customerId: "1001" }), "/collections/letters?customer=1001");
   assert.equal(isLetterBucketId("90-120"), true);
-  assert.equal(isLetterBucketId("current"), false);
+  assert.equal(isLetterBucketId("current"), true);
+  assert.equal(isLetterBucketId("0-30"), false);
   assert.equal(letterBucketFromSearch({ bucket: "30-60" }), "30-60");
   assert.equal(letterBucketFromSearch({ bucket: ["120+", "0-30"] }), "120+");
   assert.equal(letterBucketFromSearch({}), "");

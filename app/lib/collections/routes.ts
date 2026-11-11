@@ -49,7 +49,7 @@ export const COLLECTIONS_ASSIGNMENTS_HISTORY_API = "/api/collections/assignments
 export const COLLECTIONS_MANAGER_STRIP_HREF = "/api/collections/manager-strip";
 
 /** Aging buckets Coder 1 drills into Letters with. */
-export const LETTER_BUCKET_IDS = ["0-30", "30-60", "60-90", "90-120", "120+"] as const;
+export const LETTER_BUCKET_IDS = ["current", "1-30", "30-60", "60-90", "90-120", "120+"] as const;
 export type LetterBucketId = (typeof LETTER_BUCKET_IDS)[number];
 
 export type CollectionsNavItem = {
@@ -129,7 +129,7 @@ export function isLetterBucketId(value: string): value is LetterBucketId {
   return LETTER_BUCKET_IDS.indexOf(value as LetterBucketId) >= 0;
 }
 
-/** `/collections/letters?bucket=0-30` (and the other four buckets). */
+/** `/collections/letters?bucket=current` (and the other five buckets). */
 export function collectionsLettersHref(bucket?: string | null): string {
   const id = String(bucket || "").trim();
   if (!id) return COLLECTIONS_LETTERS_HREF;

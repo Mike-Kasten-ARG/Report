@@ -102,6 +102,7 @@ export const PURCHASING_DASH_ARTICLE: HelpArticle = {
             "Late inbound empty. — Nothing is past due in this vendor/buyer/warehouse slice.",
             "Salesman filter “did nothing.” — Expected on this dash.",
             "Tab missing. — Purchasing Dash is a User Master grant.",
+            "YTD receipts 0 or $0 received. — If Import Health shows 0 receipt rows, that is No receipt data loaded, not proof that receiving stopped.",
           ],
         },
       ],

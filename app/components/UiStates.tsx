@@ -1,4 +1,5 @@
 import React from "react";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 export function UiLoading({ label = "Loading" }: { label?: string }) {
@@ -28,7 +29,7 @@ export function UiError({
           {title ? <h1 className="mb-6 text-2xl font-semibold tracking-tight text-white">{title}</h1> : null}
           <div className="ui-error" role="alert">
             <p className="font-medium text-alert-critical">API Error</p>
-            <p className="mt-1 text-sm text-commentary">{error}</p>
+            <p className="mt-1 text-sm text-commentary">{PUBLIC_UI_ERROR_MESSAGE}</p>
             {onRetry ? (
               <button type="button" className="ui-btn mt-3 text-sm" onClick={onRetry}>
                 Retry

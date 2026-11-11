@@ -1,5 +1,6 @@
 import React, { type ReactNode } from "react";
 import { COPY } from "../../lib/copy/format";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import Icon from "../icons/Icon";
 import PickOneTenantNotice from "../PickOneTenantNotice";
@@ -30,7 +31,7 @@ export default function CardError({
         </span>
         <div>
           <p className="text-sm font-medium text-alert-critical">This card could not load.</p>
-          <p className="mt-1 text-sm leading-relaxed text-commentary">{error}</p>
+          <p className="mt-1 text-sm leading-relaxed text-commentary">{PUBLIC_UI_ERROR_MESSAGE}</p>
         </div>
       </div>
     </CardShell>

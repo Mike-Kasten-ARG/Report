@@ -23,6 +23,7 @@ import { AP_MOM_PAID_AMT_NOTE } from "../lib/apPaidAmounts";
 import type { MomSection, MomSnapshotRow, MomTrendSeries, MomValueFormat } from "../lib/mom/types";
 import { sectionTitle } from "../lib/mom/types";
 import { useSelectedTenantId } from "../lib/useTenantScope";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -206,7 +207,7 @@ export default function MomDashboard({ section, title }: { section: MomSection; 
             fallback={
               <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
                 <p className="text-red-400 font-medium">MoM error</p>
-                <p className="text-red-300 text-sm mt-1">{error}</p>
+                <p className="text-red-300 text-sm mt-1">{PUBLIC_UI_ERROR_MESSAGE}</p>
               </div>
             }
           />

@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import CustomBriefSettings from "../components/CustomBriefSettings";
 import { ASK_MIKE_TAB_ID, canAccessTab } from "../lib/nav/tabs";
 import { DashPageSkeleton } from "../components/DashLoadStates";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { PickOneOrFallback } from "../components/PickOneTenantNotice";
 
 type ScorecardMeta = {
@@ -284,7 +285,7 @@ export default function BriefingSettingsPage() {
           fallback={
             <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
               <p className="text-red-400 font-medium">Could not load settings</p>
-              <p className="text-red-300 text-sm mt-1">{error || "Unknown error"}</p>
+              <p className="text-red-300 text-sm mt-1">{PUBLIC_UI_ERROR_MESSAGE}</p>
             </div>
           }
         />
@@ -312,7 +313,7 @@ export default function BriefingSettingsPage() {
             fallback={
               <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
                 <p className="text-red-400 font-medium">Error</p>
-                <p className="text-red-300 text-sm mt-1">{error}</p>
+                <p className="text-red-300 text-sm mt-1">{PUBLIC_UI_ERROR_MESSAGE}</p>
               </div>
             }
           />

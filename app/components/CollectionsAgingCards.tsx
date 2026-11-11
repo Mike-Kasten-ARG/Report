@@ -103,7 +103,7 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-m-text-muted">
           Open AR by days past due on the full eligible book (balance &gt; 0). Letters and Task List use this
           same invoice population. Click a bucket to open Letters with{" "}
-          <code className="text-white/80">?bucket=0-30</code> through <code className="text-white/80">120+</code>
+          <code className="text-white/80">?bucket=current</code> through <code className="text-white/80">120+</code>
           {data?.asOf ? " · as of " + formatDate(data.asOf) : ""}.
         </p>
         <ProductExclusionNote exclusions={data?.excludedTenants} className="mt-2 text-[11px] leading-snug text-m-text-muted" />
@@ -127,7 +127,7 @@ export default function CollectionsAgingCards({ asPage = false }: AgingCardsProp
       {!buckets.length ? (
         <UiEmpty>No open AR aging to show.</UiEmpty>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {buckets.map(function (card) {
             return <AgingCard key={card.id} card={card} />;
           })}
@@ -141,12 +141,15 @@ function AgingCard({ card }: { card: CardRow }) {
   const href = cardHref(card);
   const openAmount = cardAmount(card);
   const id = (parseAgingBucketParam(card.id) || card.id) as CollectionsAgingBucketId | string;
+  const current = id === "current";
   return (
     <Link
       href={href}
       className="group block rounded-xl border border-m-border bg-m-card p-4 transition-colors hover:border-m-accent/50 sm:p-5"
     >
-      <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">Days past due</p>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-m-text-muted">
+        {current ? "Not yet due" : "Days past due"}
+      </p>
       <p className="mt-1 text-2xl font-semibold tracking-tight text-white">{card.label || card.id}</p>
       <p className="mt-3 text-xl font-semibold text-white">{compactMoney(openAmount)}</p>
       <p className="mt-1 text-xs text-m-text-muted">{compactCount(Number(card.customerCount) || 0)} customers</p>

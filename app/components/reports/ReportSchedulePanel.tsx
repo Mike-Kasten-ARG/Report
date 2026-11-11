@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 import type { ReportSchedule } from "../../lib/reports/types";
 import { PickOneOrFallback } from "../PickOneTenantNotice";
 
@@ -175,7 +176,7 @@ export default function ReportSchedulePanel({
     return (
       <PickOneOrFallback
         error={error}
-        fallback={<p className="text-xs text-red-300">{error || "Could not load schedule"}</p>}
+        fallback={<p className="text-xs text-red-300">{PUBLIC_UI_ERROR_MESSAGE}</p>}
       />
     );
   }
@@ -197,7 +198,7 @@ export default function ReportSchedulePanel({
       {error ? (
         <PickOneOrFallback
           error={error}
-          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+          fallback={<p className="text-[11px] text-red-300">{PUBLIC_UI_ERROR_MESSAGE}</p>}
         />
       ) : null}
       {notice ? <p className="text-[11px] text-green-300">{notice}</p> : null}
