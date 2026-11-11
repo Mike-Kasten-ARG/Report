@@ -2,6 +2,7 @@
 import { getSql } from "./db";
 import { clampRate, num, text, type OpsQuery } from "./opsQuery";
 import { emptyOpsOverviewChrome } from "./opsOverviewMode";
+import { fillRatesChartRow } from "./opsDisplay";
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 /** Nested REPLACE is far cheaper than REGEXP_REPLACE on every invoice line. */
@@ -162,7 +163,7 @@ export async function loadOverviewCore(q: OpsQuery) {
   let ordered = 0;
   let shipped = 0;
   let boQty = 0;
-  const rates: { yearmonth: string; fill: number; bo: number; invoices: number }[] = [];
+  const rates: { yearmonth: string; fillPct: number; bo: number; invoices: number }[] = [];
   for (let i = 0; i < lineMonth.length; i++) {
     const ym = text(lineMonth[i].yearmonth);
     const shp = num(lineMonth[i].shp);
@@ -173,12 +174,7 @@ export async function loadOverviewCore(q: OpsQuery) {
     boQty += boRow;
     const fillMonth = clampRate(shp, ord);
     const boMonth = clampRate(boRow, ord);
-    rates.push({
-      yearmonth: ym,
-      fill: fillMonth == null ? 0 : fillMonth * 100,
-      bo: boMonth == null ? 0 : boMonth * 100,
-      invoices: invoiceMap[ym] || 0,
-    });
+    rates.push(fillRatesChartRow(ym, fillMonth, boMonth, invoiceMap[ym] || 0));
   }
 
   const fill = clampRate(shipped, ordered);

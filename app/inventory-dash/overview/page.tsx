@@ -28,6 +28,7 @@ import { fmtAcct } from "../../lib/glFormat";
 import { toDemandChartSeries } from "../../lib/inventoryPresent";
 import { fmtTurns } from "../../lib/inventoryRatios";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
+import { inventoryOverviewRatioKpiCards } from "../../lib/inventoryOverviewRatioCards";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -149,6 +150,7 @@ export default function InventoryOverviewPage() {
   const kpis = data?.kpis || {};
   const catalogs = data?.catalogs || {};
   const series = toDemandChartSeries(data?.demandSeries || [], weekLabel);
+  const ratioCards = inventoryOverviewRatioKpiCards(data);
 
   return (
     <div>
@@ -247,18 +249,16 @@ export default function InventoryOverviewPage() {
           subtitle="Invoice qty shipped, not a forecast"
           drilldown={{ dash: "inventory", metric: "demandWindow" }}
         />
-        <KPICard
-          title="GMROI (annualized)"
-          value={fmtTurns(kpis.gmroi, Boolean(kpis.gmroiInfinite))}
-          subtitle="12-week GP $ × 52/12 ÷ stock value"
-          drilldown={{ dash: "inventory", metric: "gmroi" }}
-        />
-        <KPICard
-          title="Inventory turns"
-          value={fmtTurns(kpis.turns, Boolean(kpis.turnsInfinite))}
-          subtitle="12-week sales $ × 52/12 ÷ stock value"
-          drilldown={{ dash: "inventory", metric: "invTurns" }}
-        />
+        {ratioCards.map((card) => (
+          <KPICard
+            key={card.key}
+            title={card.title}
+            value={card.value}
+            valuePending={card.valuePending}
+            subtitle={card.subtitle}
+            drilldown={{ dash: "inventory", metric: card.metric }}
+          />
+        ))}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">

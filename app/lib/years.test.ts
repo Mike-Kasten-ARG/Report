@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  briefPctChange,
   briefSalesScanStart,
+  briefTrendPctPoints,
   capIsoToNyToday,
   defaultAskYear,
   executiveWindows,
@@ -34,18 +36,24 @@ test("weekSalesWindows is Sunday–Saturday and caps this week at as-of", functi
   assert.deepEqual(weekSalesWindows("2026-09-16"), {
     thisWeekStart: "2026-09-13",
     thisWeekEnd: "2026-09-16",
+    lastWeekToDateStart: "2026-09-06",
+    lastWeekToDateEnd: "2026-09-09",
     lastWeekStart: "2026-09-06",
     lastWeekEnd: "2026-09-12",
   });
   assert.deepEqual(weekSalesWindows("2026-09-13"), {
     thisWeekStart: "2026-09-13",
     thisWeekEnd: "2026-09-13",
+    lastWeekToDateStart: "2026-09-06",
+    lastWeekToDateEnd: "2026-09-06",
     lastWeekStart: "2026-09-06",
     lastWeekEnd: "2026-09-12",
   });
   assert.deepEqual(weekSalesWindows("2026-09-12"), {
     thisWeekStart: "2026-09-06",
     thisWeekEnd: "2026-09-12",
+    lastWeekToDateStart: "2026-08-30",
+    lastWeekToDateEnd: "2026-09-05",
     lastWeekStart: "2026-08-30",
     lastWeekEnd: "2026-09-05",
   });
@@ -55,6 +63,8 @@ test("week windows straddle year-end on early January as-of dates", function () 
   assert.deepEqual(weekSalesWindows("2026-01-01"), {
     thisWeekStart: "2025-12-28",
     thisWeekEnd: "2026-01-01",
+    lastWeekToDateStart: "2025-12-21",
+    lastWeekToDateEnd: "2025-12-25",
     lastWeekStart: "2025-12-21",
     lastWeekEnd: "2025-12-27",
   });
@@ -91,6 +101,8 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(stillTueNy.asOf, "2026-09-15");
   assert.equal(stillTueNy.thisWeekStart, "2026-09-13");
   assert.equal(stillTueNy.thisWeekEnd, "2026-09-15");
+  assert.equal(stillTueNy.lastWeekToDateStart, "2026-09-06");
+  assert.equal(stillTueNy.lastWeekToDateEnd, "2026-09-08");
   assert.equal(stillTueNy.lastWeekStart, "2026-09-06");
   assert.equal(stillTueNy.lastWeekEnd, "2026-09-12");
 
@@ -98,6 +110,8 @@ test("executiveWindows live as-of uses America/New_York, not UTC", function () {
   assert.equal(wedNy.asOf, "2026-09-16");
   assert.equal(wedNy.thisWeekStart, "2026-09-13");
   assert.equal(wedNy.thisWeekEnd, "2026-09-16");
+  assert.equal(wedNy.lastWeekToDateStart, "2026-09-06");
+  assert.equal(wedNy.lastWeekToDateEnd, "2026-09-09");
   assert.equal(wedNy.lastWeekStart, "2026-09-06");
   assert.equal(wedNy.lastWeekEnd, "2026-09-12");
 });
@@ -272,9 +286,46 @@ test("sidebar month as-of still uses Sunday–Saturday weeks through that month"
   assert.equal(jan.asOf, "2026-01-31");
   assert.equal(jan.thisWeekStart, "2026-01-25");
   assert.equal(jan.thisWeekEnd, "2026-01-31");
+  assert.equal(jan.lastWeekToDateStart, "2026-01-18");
+  assert.equal(jan.lastWeekToDateEnd, "2026-01-24");
   assert.equal(jan.lastWeekStart, "2026-01-18");
   assert.equal(jan.lastWeekEnd, "2026-01-24");
   assert.equal(briefSalesScanStart(jan), jan.ytdStart);
+});
+
+test("week-to-date compares matched elapsed days, not the full prior week (#522)", function () {
+  // Tuesday 2026-11-10: this week Sun–Tue Nov 8–10 vs prior Sun–Tue Nov 1–3.
+  // Last full week Nov 1–7 stays a separate reference.
+  const tue = weekSalesWindows("2026-11-10");
+  assert.deepEqual(tue, {
+    thisWeekStart: "2026-11-08",
+    thisWeekEnd: "2026-11-10",
+    lastWeekToDateStart: "2026-11-01",
+    lastWeekToDateEnd: "2026-11-03",
+    lastWeekStart: "2026-11-01",
+    lastWeekEnd: "2026-11-07",
+  });
+  assert.equal(inclusiveIsoDays(tue.thisWeekStart, tue.thisWeekEnd), 3);
+  assert.equal(inclusiveIsoDays(tue.lastWeekToDateStart, tue.lastWeekToDateEnd), 3);
+  assert.equal(inclusiveIsoDays(tue.lastWeekStart, tue.lastWeekEnd), 7);
+  assert.notEqual(tue.lastWeekToDateEnd, tue.lastWeekEnd);
+
+  // Tenant yb books (read-only): $346,992.04 Nov 8–10 vs $585,172.21 full Nov 1–7
+  // was shown as -40.7%. Matched Nov 1–3 is $347,205.95 → -0.1%.
+  const thisWeek = 346992.04;
+  const lastWeekFull = 585172.21;
+  const lastWeekToDate = 347205.95;
+  assert.equal(briefTrendPctPoints(briefPctChange(thisWeek, lastWeekFull)), -40.7);
+  assert.equal(briefTrendPctPoints(briefPctChange(thisWeek, lastWeekToDate)), -0.1);
+
+  const sat = weekSalesWindows("2026-11-07");
+  assert.equal(sat.thisWeekStart, "2026-11-01");
+  assert.equal(sat.thisWeekEnd, "2026-11-07");
+  assert.equal(sat.lastWeekToDateStart, "2026-10-25");
+  assert.equal(sat.lastWeekToDateEnd, "2026-10-31");
+  assert.equal(sat.lastWeekStart, "2026-10-25");
+  assert.equal(sat.lastWeekEnd, "2026-10-31");
+  assert.equal(sat.lastWeekToDateEnd, sat.lastWeekEnd);
 });
 
 test("withCurrentYearFilter sets the New York calendar year and keeps an existing year", function () {
