@@ -75,7 +75,7 @@ export function freezeApKpis(openData: any, paidData: any): MomFrozenKpis {
       // may still hold the inflated SUM(payment_amount) and are not rewritten.
       card("paidAmt", "Paid $", paid.paid, "money", "AP Payments"),
       card("paidDiscount", "Discount taken", paid.discount, "money", "AP Payments"),
-      card("dso", "DSO", paid.dso, "count", "AP Payments"),
+      card("dso", "Average days to pay", paid.dso, "count", "AP Payments"),
     ],
     highlights: firstN(highlights, 8),
   };
