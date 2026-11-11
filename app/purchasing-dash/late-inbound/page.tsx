@@ -11,6 +11,7 @@ import { compactCount, compactMoney, compactQty } from "../../components/OpenOrd
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import { displayOpenValue, displayQtyOpen } from "../../lib/lateInboundDisplay";
 
 function kpiMoney(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
@@ -76,7 +77,8 @@ export default function PurchasingLateInboundPage() {
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const openAmt = row.openLineValue != null ? row.openLineValue : row.openValue;
+    const openAmt = displayOpenValue(row.openValue, row.openLineValue);
+    const qtyOpen = displayQtyOpen(row.qtyOpen);
     rowItems.push(
       <tr
         key={row.poNum}
@@ -91,7 +93,7 @@ export default function PurchasingLateInboundPage() {
         <td className="px-4 py-3">{row.dueDate || "—"}</td>
         <td className="px-4 py-3">{row.whyLate || "—"}</td>
         <td className="px-4 py-3">{row.ageDays == null ? "—" : Number(row.ageDays).toFixed(0)}</td>
-        <td className="px-4 py-3">{row.qtyOpen == null ? "—" : compactQty(Number(row.qtyOpen))}</td>
+        <td className="px-4 py-3">{qtyOpen == null ? "—" : compactQty(qtyOpen)}</td>
         <td className="px-4 py-3">{kpiMoney(openAmt)}</td>
         <td className="px-4 py-3">{row.products || "—"}</td>
         <td className="px-4 py-3">{row.status || "—"}</td>
@@ -117,7 +119,7 @@ export default function PurchasingLateInboundPage() {
         <p className="text-[11px] text-m-text-muted">{data?.ruleNote}</p>
         {Number(data?.zeroOpenExcluded || 0) > 0 ? (
           <p className="text-[11px] text-m-text-muted mt-2">
-            {Number(data.zeroOpenExcluded).toLocaleString("en-US")} open-status POs show $0 open. They are left off this list until that dollars and status pair is reconciled. They are not stock still due.
+            {Number(data.zeroOpenExcluded).toLocaleString("en-US")} open-status POs show $0 header open dollars. They are left off this list until that dollars and status pair is reconciled. They are not stock still due.
           </p>
         ) : null}
       </div>
@@ -132,15 +134,15 @@ export default function PurchasingLateInboundPage() {
               ? Number(totals.pastPromise || 0).toLocaleString("en-US") +
                 " past promise · " +
                 Number(totals.agedNoDue || 0).toLocaleString("en-US") +
-                " aged with no promise date. $0 open is not included."
-              : "Open dollars past a promise date, or aged 14+ days when that date is blank. $0 open is not included."
+                " aged with no promise date. $0 header open dollars are not included."
+              : "Open dollars past a promise date, or aged 14+ days when that date is blank. $0 header open dollars are not included."
           }
           drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
         <KPICard
           title="Open $ still due"
           value={kpiMoney(totals.openValue)}
-          subtitle="Open dollars still due. $0 open rows are excluded."
+          subtitle="Open dollars still due. $0 header open rows are excluded."
           drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
         <KPICard
