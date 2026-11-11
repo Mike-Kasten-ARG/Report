@@ -63,7 +63,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
       {
         id: "cycle-count",
         label: "Ask Mike Cycle Count",
-        description: "Coming soon",
+        description: "BRB",
         href: CYCLE_COUNT_HREF,
         masterOnly: false,
         loginMasterOnly: true,

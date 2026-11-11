@@ -22,7 +22,7 @@ import {
   PRODUCT_NAME,
   TRUCK_ROUTING_PRODUCT_NAME,
 } from "./brand";
-import { CYCLE_COUNT_HREF, TRUCK_ROUTING_HREF } from "./comingSoon";
+import { CYCLE_COUNT_HEADING, CYCLE_COUNT_HREF, TRUCK_ROUTING_HREF } from "./comingSoon";
 import { COLLECTIONS_HOME_HREF, COLLECTIONS_LANDING_HREF } from "./collections/routes";
 import {
   canAccessProduct,
@@ -96,7 +96,7 @@ export const PRODUCTS: Product[] = [
     id: "cycle-count",
     label: CYCLE_COUNT_PRODUCT_NAME,
     href: CYCLE_COUNT_HREF,
-    description: "Coming soon",
+    description: CYCLE_COUNT_HEADING,
     loginMasterOnly: true,
     pathPrefixes: [CYCLE_COUNT_HREF],
     chrome: "app",
