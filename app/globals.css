@@ -613,7 +613,7 @@ html[data-theme="dark"] .ops-fill-rates-chart [fill="#c2185b"] {
 html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="bo"] {
   color: var(--alert-critical-hex) !important;
 }
-html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fill"] {
+html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fillPct"] {
   color: #60a5fa !important;
 }
 html[data-theme="light"] [fill="rgba(194,24,91,0.12)"],

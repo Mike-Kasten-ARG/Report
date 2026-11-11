@@ -16,6 +16,7 @@ import ChartContainer from "./ChartContainer";
 import OpsOverviewSliceRetry from "./OpsOverviewSliceRetry";
 import { compactCount } from "./OpenOrderControls";
 import { formatMonth } from "../lib/format/display";
+import { fillRatesChartRows } from "../lib/opsDisplay";
 import { opsOverviewChartState } from "../lib/opsOverviewMode";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -34,7 +35,7 @@ export default function OpsOverviewCharts({
   error,
   onRetry,
 }: {
-  rates: { yearmonth: string; fill: number; bo: number }[];
+  rates: { yearmonth: string; fillPct: number; bo: number }[];
   invoices: { yearmonth: string; invoices: number }[];
   orderAge: { yearmonth: string; avgAge: number }[];
   filling?: boolean;
@@ -58,8 +59,8 @@ export default function OpsOverviewCharts({
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
-                data={(rates || []).map(function (row) {
-                  return Object.assign({}, row, { yearmonth: formatMonth(row.yearmonth) });
+                data={fillRatesChartRows(rates).map(function (row) {
+                  return { yearmonth: formatMonth(row.yearmonth), fillPct: row.fillPct, bo: row.bo };
                 })}
                 margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
               >
@@ -68,7 +69,7 @@ export default function OpsOverviewCharts({
                 <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
                 <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
                 <Legend formatter={fillRatesLegendLabel} />
-                <Line type="monotone" dataKey="fill" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} fill="none" />
+                <Line type="monotone" dataKey="fillPct" name="Fill %" stroke="#60a5fa" strokeWidth={2} dot={false} fill="none" />
                 <Line type="monotone" dataKey="bo" name="Backorder %" stroke="#c2185b" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
