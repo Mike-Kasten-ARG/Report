@@ -17,7 +17,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Overview — as of the latest period with actuals, never a future or budget-only month. Period-end balance, Net Sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts. Every month after as-of — including the current calendar month when books lag — is labeled Budget / Future and stays out of actual KPIs, YTD, and variance.",
+            "Overview — as of the latest period with actuals, never a future or budget-only month. Period-end balance, Product sales YTD, Gross Margin %, Quick Ratio, plus time, GROUP, and PY vs AC charts. Every month after as-of — including the current calendar month when books lag — is labeled Budget / Future and stays out of actual KPIs, YTD, and variance.",
             "P&L / Balance Sheet — expandable statement lines (Actual, Actual YTD, prior year, Budget, vs prior year, Var $ / Var % versus budget), selected accounting period, Consolidated or Branch chip from Filters, reconciliation badge. Users see RECONCILED when net income ties to Income Summary within $1, and when assets equal liabilities + equity + current-year net income within $1. Masters also see the numeric difference when Income Summary is present. When the Income Summary account is absent, the P&L shows one status — Income Summary unavailable, reconciliation not performed — and never a $0.00 / 0.0% difference. Click vs Prior year or Var $ to drill that line to accounts and monthly activity, Excel/PDF export, and Download PDF package or Download Excel package (P&L + Balance Sheet + Cash Flow + Actual vs Budget for the selected period and layout). Missing budget stays blank (—), not a silent $0. Annual budget amounts are spread evenly across fiscal periods P01–P12. P&L also has a Month / YTD / Prior YTD / Last 12 months column layout (Last 12 months is rolling fiscal periods through the selected period, including across the FY boundary). The Actual / YTD / Prior / Budget view stays the default. The chosen columns flow to Excel and PDF, and each drill uses that column's date range. Balance-sheet Last 12 months is the as-of ending balance, not a 12-period sum; the balance sheet stays on the standard columns so that figure is not shown.",
             "Statement Builder — save and load customer-specific layouts for P&L, Balance Sheet, and Cash Flow. Reorder sections, move lines, show or hide rows. Hidden lines still count in totals. The same layout is used for consolidated and branch.",
             "Financial Reports — pick a calendar month and the matching fiscal period, then load statement numbers for that close. Other report pages and PDF use the same period. All branches is consolidated; one branch follows the Filters chip.",
@@ -27,6 +27,12 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",
             "Financial Ratios — wholesale distribution metrics from GL group balances, featured cards, 24-month trend, cash conversion days, and Why it matters for distribution.",
           ],
+        },
+        {
+          type: "callout",
+          tone: "note",
+          title: "Product sales YTD versus Net sales",
+          text: "Product sales YTD is product plus other sales on the GL Overview. Net sales on the P&L is the statement definition that includes other income, so the two differ by design.",
         },
         {
           type: "callout",
@@ -43,7 +49,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "You need net sales, cash flow, a ratio, or budget versus actual — not invoice merchandise mix.",
+            "You need product sales YTD, P&L net sales, cash flow, a ratio, or budget versus actual — not invoice merchandise mix.",
             "You want to see whether Beginning cash + period activity equals Ending cash (RECONCILED).",
             "Ask Mike for a ratio or cash-flow read; open Raw Data to export the monthly rows.",
           ],
@@ -90,8 +96,8 @@ export const GL_DASH_ARTICLE: HelpArticle = {
           type: "examples",
           items: [
             {
-              title: "Net sales and margin",
-              prompt: "What is net sales YTD and gross margin percent on the GL?",
+              title: "Product sales YTD and margin",
+              prompt: "What is product sales YTD and gross margin percent on the GL?",
               why: "GL Overview KPIs.",
             },
             {

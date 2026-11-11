@@ -15,6 +15,7 @@ import ChartContainer from "../../components/ChartContainer";
 import KPICard from "../../components/KPICard";
 import { compactMoney } from "../../components/OpenOrderControls";
 import { formatDate } from "../../lib/format/display";
+import { GL_OVERVIEW_PRODUCT_SALES_YTD_LABEL } from "../../lib/glCopy";
 import { fmtAcct, fmtCard, fmtPct } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
@@ -172,7 +173,7 @@ export default function GlRatiosPage() {
         <ChartContainer title="Balance sheet groups feeding the ratios">
           <p className="text-[10px] text-m-text-muted mb-3">
             Cash {fmtAcct(data?.cash)} · Current assets {fmtAcct(data?.currentAssets)} · Inventory {fmtAcct(data?.inventory)} ·
-            Current liabilities {fmtAcct(data?.currentLiabilities)} · Net sales YTD {compactMoney(data?.netSales || 0)}
+            Current liabilities {fmtAcct(data?.currentLiabilities)} · {GL_OVERVIEW_PRODUCT_SALES_YTD_LABEL} {compactMoney(data?.netSales || 0)}
           </p>
           <div className="overflow-x-auto">
             <p className="text-[10px] text-m-text-muted mb-3">
