@@ -1625,13 +1625,13 @@ export async function loadLateInbound(q) {
     const lineNum = dIdent(schema, "lineNum");
     // Listed PO numbers, not filt.params: later header counts still use the header placeholders.
     const lineParams = [listedPos];
+    tenantAnd("d", q, lineParams);
     const lineSql = buildLateInboundLineSql({
       dPo: dPo,
       prod: prod,
       qtySql: poDetailQtyOpenSql(qtyOpen),
       extSql: poDetailOpenExtSql(qtyOpen, price, ext),
       lineNum: lineNum,
-      extraWhere: tenantAnd("d", q, lineParams),
     });
     lineRows = await runSql(lineSql, lineParams);
   }

@@ -132,9 +132,9 @@ test("line SQL is ordered by PO and line, scoped to listed POs, and has no row c
     qtySql: poDetailQtyOpenSql('d."actbal_due"'),
     extSql: poDetailOpenExtSql('d."actbal_due"', 'd."net_price"', null),
     lineNum: 'd."line_cnt"',
-    extraWhere: " AND TRIM(d.tenant_id::text) = ANY($2::text[])",
   });
   assert.match(sql, /ANY\(\$1::text\[\]\)/);
+  assert.match(sql, /TRIM\(d\.tenant_id::text\) = ANY\(\$2::text\[\]\)/);
   assert.match(sql, /ORDER BY TRIM\(\(d\."po_num"\)::text\), d\."line_cnt" ASC NULLS LAST/);
   assert.doesNotMatch(sql, /\bLIMIT\b/i);
   assert.doesNotMatch(sql, /nte_po_h/);
@@ -153,6 +153,7 @@ test("Late Inbound loader uses the overlay helpers and does not cap lines withou
   assert.match(lateFn, /poDetailQtyOpenSql\(/);
   assert.match(lateFn, /const lineParams = \[listedPos\]/);
   assert.match(lateFn, /tenantAnd\("d", q, lineParams\)/);
+  assert.doesNotMatch(lateFn, /extraWhere:/);
   assert.match(lateFn, /limit: LATE_ROW_MAX/);
   assert.doesNotMatch(lateFn, /LIMIT " \+/);
   assert.doesNotMatch(lateFn, /INNER JOIN public\.nte_po_h h ON/);

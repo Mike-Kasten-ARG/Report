@@ -63,7 +63,7 @@ export function buildLateInboundLineSql(opts) {
     (opts.qtySql || "NULL") +
     " as qty_open, " +
     (opts.extSql || "NULL") +
-    " as ext FROM public.nte_po_d d WHERE TRIM((" +
+    " as ext FROM public.nte_po_d d WHERE TRIM(d.tenant_id::text) = ANY($2::text[]) AND TRIM((" +
     dPo +
     ")::text) = ANY($1::text[])" +
     (opts.extraWhere || "") +
