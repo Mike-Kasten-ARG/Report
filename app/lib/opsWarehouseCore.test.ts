@@ -90,7 +90,7 @@ test("mergeWarehouse keeps core stock KPIs and overlays exception slices", funct
     {
       partial: "core",
       kpis: { totalOh: 10, fillFromStock: null, exceptionSkus: null },
-      heat: [{ warehouse: "1", fill: 80, boQty: 2, oh: 10, committed: 1, onPo: 0, avail: 9 }],
+      heat: [{ warehouse: "1", fillPct: 80, boQty: 2, oh: 10, committed: 1, onPo: 0, avail: 9 }],
       catalogs: { warehouses: ["1"], writers: [], yearMonths: [] },
     },
     {
@@ -105,6 +105,8 @@ test("mergeWarehouse keeps core stock KPIs and overlays exception slices", funct
   assert.equal(merged.kpis.fillFromStock, 0.5);
   assert.equal(merged.kpis.exceptionSkus, 3);
   assert.equal(merged.heat[0].warehouse, "1");
+  assert.equal(merged.heat[0].fillPct, 80);
+  assert.equal("fill" in merged.heat[0], false);
   assert.equal(merged.exceptions[0].prod, "A");
   assert.equal(merged.catalogs.warehouses[0], "1");
   assert.equal(merged.catalogs.writers[0], "Lee");

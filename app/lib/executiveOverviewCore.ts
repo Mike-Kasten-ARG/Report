@@ -8,7 +8,7 @@ import { buildExecutiveExceptions, isSyncGapZero } from "./executiveExceptions";
 import { markPartialBriefSections } from "./briefReadiness";
 import { applyCombinedUnconverted, combinedArUnavailable, ledgerAmount, ledgerWorkingCapital } from "./executiveOverviewMode";
 import { briefArFromPosition, loadOpenArPosition, sidebarArFilters } from "./openArOverdue";
-import { briefSalesScanStart, executiveWindows } from "./years";
+import { briefPctChange, briefSalesScanStart, executiveWindows } from "./years";
 
 /** Cheap parse for money text columns. Nested REPLACE is far cheaper than a regex on every row. */
 export const BRIEF_CORE_MONEY_SQL = "NULLIF(REPLACE(REPLACE(TRIM(";
@@ -207,6 +207,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
       SELECT
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.yesterday}::date AND h.inv_date::date < (${w.yesterday}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as yesterday,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.thisWeekStart}::date AND h.inv_date::date < (${w.thisWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as this_week,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekToDateStart}::date AND h.inv_date::date < (${w.lastWeekToDateEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as last_week_to_date,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.lastWeekStart}::date AND h.inv_date::date < (${w.lastWeekEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as last_week,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.mtdStart}::date AND h.inv_date::date < (${w.mtdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as mtd,
         COALESCE(SUM(CASE WHEN h.inv_date::date >= ${w.ytdStart}::date AND h.inv_date::date < (${w.ytdEnd}::date + INTERVAL '1 day') THEN NULLIF(REPLACE(REPLACE(TRIM(h.mdse_amt), ',', ''), ' ', ''), '')::numeric ELSE 0 END), 0) as ytd,
@@ -269,11 +270,12 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
   const sales = salesRows[0] || {};
   const yesterday = num(sales.yesterday);
   const thisWeek = num(sales.this_week);
+  const lastWeekToDate = num(sales.last_week_to_date);
   const lastWeek = num(sales.last_week);
   const mtd = num(sales.mtd);
   const ytd = num(sales.ytd);
   const ytdGp = num(sales.ytd_gp);
-  const thisWeekVsLastWeekPct = lastWeek ? (thisWeek - lastWeek) / Math.abs(lastWeek) : thisWeek ? 1 : 0;
+  const thisWeekVsLastWeekPct = briefPctChange(thisWeek, lastWeekToDate);
   const arFields = tenantScope.mode === "combined" ? combinedArUnavailable() : briefArFromPosition(arPosition);
   const ar = arFields.ar;
   const ap = apRows && apRows[0] ? ledgerAmount(apRows[0].ap) : null;
@@ -339,6 +341,7 @@ export async function loadExecutiveOverviewCore(opts: LoadExecutiveOverviewCoreO
     yesterday: yesterday,
     thisWeek: thisWeek,
     lastWeek: lastWeek,
+    lastWeekToDate: lastWeekToDate,
     thisWeekVsLastWeekPct: thisWeekVsLastWeekPct,
     mtd: mtd,
     ytd: ytd,

@@ -70,7 +70,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Skip Home and go straight to Aging when you need the five days-past-due cards. Go to Task List for the calendar. Go to Letters to assign, print, or email. Go to Exceeding promise when open AR is bigger than the promise.",
+          text: "Skip Home and go straight to Aging when you need the six days-past-due cards. Go to Task List for the calendar. Go to Letters to assign, print, or email. Go to Exceeding promise when open AR is bigger than the promise.",
         },
       ],
     },
@@ -103,7 +103,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Home — /collections — command center KPIs and launch cards.",
-            "Homepage (Aging) — /collections/homepage — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
+            "Homepage (Aging) — /collections/homepage — open AR by Current, 1-30, 30-60, 60-90, 90-120, 120+.",
             "Task List — /collections/task-list — chase queue and calendar. Add ?view=calendar for the calendar. Add ?owner= to open one collector’s queue.",
             "Collectors — /collections/collectors — assign owners, balance by collector, overdue follow-ups, broken promises, activity, and recovery.",
             "Exceeding promise — /collections/over-promise — customers whose open AR is greater than promised $.",
@@ -115,7 +115,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The same list is in the Collections sidebar. Home KPI cards and launch tiles jump to those routes. Aging bucket cards jump to Letters with ?bucket=0-30 (or 30-60, 60-90, 90-120, 120+).",
+          text: "The same list is in the Collections sidebar. Home KPI cards and launch tiles jump to those routes. Aging bucket cards jump to Letters with ?bucket=current (or 1-30, 30-60, 60-90, 90-120, 120+).",
         },
       ],
     },
@@ -223,7 +223,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
   slug: "aging",
   title: "Aging Dashboard",
   summary:
-    "Open AR by days past due. Five cards — 0-30, 30-60, 60-90, 90-120, 120+ — plus customer and open-AR totals. Click a card to open Letters in that bucket.",
+    "Open AR by days past due. Six cards — Current, 1-30, 30-60, 60-90, 90-120, 120+ — plus customer and open-AR totals. Click a card to open Letters in that bucket.",
   sections: [
     {
       id: "what-it-is",
@@ -237,7 +237,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Totals — how many customers, and how much open AR, across every bucket.",
-            "Five cards — 0-30, 30-60, 60-90, 90-120, 120+. Each shows dollars and customer count.",
+            "Six cards — Current, 1-30, 30-60, 60-90, 90-120, 120+. Each shows dollars and customer count.",
             "As-of date — when the extract behind the cards landed, when the API sends one.",
             "Manager strip — $ by bucket, Open PTP $, Print packs, Overdue follow-ups, Exceeding promise. Same strip as Task List.",
           ],
@@ -246,7 +246,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Half-open buckets",
-          text: "0-30 is 0 up to (but not including) 30 days past due. 30-60 is 30 up to 60, and so on. 120+ is 120 days and older. Not-yet-due invoices and invoices with no due date land in 0-30.",
+          text: "Current is not yet due (including due today) and invoices with no due date. 1-30 is 1 up to (but not including) 30 days past due. 30-60 is 30 up to 60, and so on. 120+ is 120 days and older.",
         },
       ],
     },
@@ -259,7 +259,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           items: [
             "You want the past-due picture before you write letters.",
             "You know the band (60-90, 120+) and want to drill into Letters with that filter.",
-            "Home’s Open AR $ card looked off and you want the five-card split.",
+            "Home’s Open AR $ card looked off and you want the six-card split.",
           ],
         },
         {
@@ -276,8 +276,8 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "Open Homepage (Aging) from the Collections rail, or click Open AR $ / the Aging tile on Home.",
-            "Read the two totals, then the five cards. Older bands are usually the hotter chase.",
-            "Click a card. Letters opens with ?bucket=0-30 (or 30-60, 60-90, 90-120, 120+).",
+            "Read the two totals, then the six cards. Older bands are usually the hotter chase.",
+            "Click a card. Letters opens with ?bucket=current (or 1-30, 30-60, 60-90, 90-120, 120+).",
             "Use the manager strip to jump to Letters, the Task List calendar, or Exceeding promise without leaving the picture.",
           ],
         },
@@ -293,13 +293,13 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Homepage and Letters share one bucket set: 0-30, 30-60, 60-90, 90-120, 120+. Task List filters use a different set — Current, 1-30, 31-60, 61-90, 91-150, 150+ — because that queue is built from the AR aging row, not the letter worklist.",
+          text: "Homepage and Letters share one bucket set: Current, 1-30, 30-60, 60-90, 90-120, 120+. Task List filters use a different set — Current, 1-30, 31-60, 61-90, 91-150, 150+ — because that queue is built from the AR aging row, not the letter worklist.",
         },
         {
           type: "callout",
           tone: "tip",
           title: "Pick the desk that matches the job",
-          text: "Writing a letter? Use Homepage → Letters with 0-30 … 120+. Scheduling a call? Use Task List filters. Do not expect the same bucket labels on both screens.",
+          text: "Writing a letter? Use Homepage → Letters with Current … 120+. Scheduling a call? Use Task List filters. Do not expect the same overdue band labels on both screens.",
         },
       ],
     },
@@ -328,7 +328,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
             {
               title: "Past due by bucket",
               prompt: "Who is past due, and which aging buckets hold the most open AR?",
-              why: "Same five cards you see on Aging, quoted in the drawer.",
+              why: "Same six cards you see on Aging, quoted in the drawer.",
             },
             {
               title: "Morning strip",
@@ -387,7 +387,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Aging tabs — All, plus 0-30, 30-60, 60-90, 90-120, 120+. Homepage cards land you on a tab via ?bucket=.",
+            "Aging tabs — All, plus Current, 1-30, 30-60, 60-90, 90-120, 120+. Homepage cards land you on a tab via ?bucket=.",
             "Find customer — name or customer #. A ?customer= link from another desk opens that account.",
             "Letter type — Reminder, Past due, Final notice, or any active type from Letter types.",
             "Assign letter type — records the type on the selected invoices (history action: assign).",
@@ -877,7 +877,7 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
           items: [
             "Post a payment or close an invoice.",
             "Print a letter. Use Letters after you pick the account.",
-            "Use Homepage bucket ids (0-30 … 120+). Task List aging filters are Current, 1-30, 31-60, 61-90, 91-150, 150+.",
+            "Use Homepage bucket ids (current … 120+). Task List aging filters are Current, 1-30, 31-60, 61-90, 91-150, 150+.",
             "Change a promise-to-pay. Kept, broken, and cancelled live on Notes / the promise desk.",
           ],
         },
@@ -1502,7 +1502,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Aging — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
+            "Aging — open AR by Current, 1-30, 30-60, 60-90, 90-120, 120+.",
             "Task List — follow-up queue and high-priority counts.",
             "Calendar — overdue, due today, upcoming follow-ups.",
             "Manager strip / Home KPIs — aging $, open PTP, print packs, overdue follow-ups, exceeding promise.",

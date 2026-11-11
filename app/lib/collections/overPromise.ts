@@ -410,9 +410,10 @@ function bucketFromInvoice(invoice: OverPromiseInvoiceInput): string {
   const named = parseCollectionsBucket(invoice.bucket);
   if (named) return named;
   const days = invoice.daysPastDue;
-  if (days == null || !Number.isFinite(Number(days))) return text(invoice.bucket);
-  const d = Math.max(0, Math.floor(Number(days)));
-  if (d < 30) return "0-30";
+  if (days == null || !Number.isFinite(Number(days))) return text(invoice.bucket) || "current";
+  const d = Math.floor(Number(days));
+  if (d < 1) return "current";
+  if (d < 30) return "1-30";
   if (d < 60) return "30-60";
   if (d < 90) return "60-90";
   if (d < 120) return "90-120";

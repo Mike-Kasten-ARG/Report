@@ -38,6 +38,13 @@ test("inventory core route stays a thin lambda on the slim loader", function () 
   assert.equal(/\binventoryLib\b/.test(src), false);
 });
 
+test("inventory core first paint does not publish GMROI or turns", function () {
+  const src = readRepo("app/lib/inventoryOverviewCore.ts");
+  assert.equal(src.indexOf("skuInventoryRatios"), -1);
+  assert.match(src, /gmroi:\s*null/);
+  assert.match(src, /turns:\s*null/);
+});
+
 test("inventory bundle demand no longer groups all-time invoice_d attributes", function () {
   const src = readRepo("app/lib/inventoryLib.ts");
   assert.equal(src.indexOf("REGEXP_REPLACE("), -1);

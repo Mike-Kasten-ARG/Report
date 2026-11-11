@@ -13,7 +13,7 @@
  * Do not invent a counter from promise row lists.
  *
  * Aging band multipliers:
- *   0-30 → 1 · 30-60 → 2 · 60-90 → 3 · 90-120 → 4 · 120+ → 5 · unknown → 1
+ *   current / 1-30 → 1 · 30-60 → 2 · 60-90 → 3 · 90-120 → 4 · 120+ → 5 · unknown → 1
  *
  * Applied on /collections/letters only. Task List keeps Coder 4 high/medium/normal.
  * Aging homepage (Coder 1) and letter PDF/assign APIs (Coder 3) are untouched.
@@ -31,7 +31,8 @@ export const WORKLIST_PRIORITY_FORMULA = "dollars × agingBand × (1 + brokenPro
 
 /** Letters aging-bucket multipliers. Higher = older / hotter. */
 export const AGING_BAND_MULTIPLIER: Record<CollectionsBucket, number> = {
-  "0-30": 1,
+  current: 1,
+  "1-30": 1,
   "30-60": 2,
   "60-90": 3,
   "90-120": 4,

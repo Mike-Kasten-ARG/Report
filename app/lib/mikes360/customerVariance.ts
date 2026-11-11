@@ -81,7 +81,12 @@ export type CustomerVariancePayload = {
   source: "invoice-line-ext";
   period: CustomerVariancePeriod;
   customerTotal: CustomerVarianceTotal;
+  /** All-tab SKUs, capped at `productLimit` (absolute delta, largest first). */
   products: CustomerVarianceRow[];
+  /** Down-tab SKUs, capped independently at `productLimit`. */
+  downProducts?: CustomerVarianceRow[];
+  /** Up-tab SKUs, capped independently at `productLimit`. */
+  upProducts?: CustomerVarianceRow[];
   productLines: CustomerVarianceRow[];
   coverage: CustomerVarianceCoverage;
 };
@@ -189,6 +194,39 @@ export function defaultVarianceSort(a: CustomerVarianceRow, b: CustomerVarianceR
   return b.lytd - a.lytd;
 }
 
+function varianceRowTiebreak(a: CustomerVarianceRow, b: CustomerVarianceRow) {
+  const skuCmp = String(a.sku || a.key || "").localeCompare(String(b.sku || b.key || ""), "en");
+  if (skuCmp !== 0) return skuCmp;
+  return String(a.key || "").localeCompare(String(b.key || ""), "en");
+}
+
+/** All-tab order: largest |$ variance| first, then SKU/key. */
+export function compareVarianceRowsByAbsDelta(a: CustomerVarianceRow, b: CustomerVarianceRow) {
+  const absA = Math.abs(asNumber(a.delta));
+  const absB = Math.abs(asNumber(b.delta));
+  if (absA !== absB) return absB - absA;
+  return varianceRowTiebreak(a, b);
+}
+
+export function sortVarianceRowsByAbsDelta(rows: CustomerVarianceRow[]) {
+  return rows.slice().sort(compareVarianceRowsByAbsDelta);
+}
+
+export function formatVarianceCount(n: unknown) {
+  const v = Math.max(0, Math.round(asNumber(n)));
+  return v.toLocaleString("en-US");
+}
+
+/** Chip text: "All (400 of 1,418)" when capped, "All (12)" when not. */
+export function varianceTabChipLabel(tone: CustomerVarianceTone, shown: number, total?: number) {
+  const name = tone === "down" ? "Down" : tone === "up" ? "Up" : "All";
+  const shownN = Math.max(0, Math.round(asNumber(shown)));
+  const shownText = formatVarianceCount(shownN);
+  const totalN = total == null ? shownN : Math.max(0, Math.round(asNumber(total)));
+  if (!Number.isFinite(totalN) || totalN <= shownN) return name + " (" + shownText + ")";
+  return name + " (" + shownText + " of " + formatVarianceCount(totalN) + ")";
+}
+
 export function sortVarianceRows(
   rows: CustomerVarianceRow[],
   key?: CustomerVarianceSortKey | null,
@@ -227,7 +265,8 @@ export function varianceListTitle(kind: "product" | "line", tone: CustomerVarian
 export function varianceListFootnote(tone: CustomerVarianceTone, columnSorted: boolean) {
   if (columnSorted) return "Sorted by the column you picked · click headers to change";
   if (tone === "up") return "Top ups first · click headers to sort";
-  return "Top downs first · click headers to sort";
+  if (tone === "down") return "Top downs first · click headers to sort";
+  return "Biggest $ change first · click headers to sort";
 }
 
 /** Light uses --alert-critical / --alert-ok (AA). Dark tokens match red-400 / green-400. */
@@ -252,6 +291,7 @@ export function varianceRowsForView(
 ) {
   const scoped = filterVarianceRows(rows, tone);
   if (!sortKey && tone === "up") return sortVarianceRows(scoped, "delta", "desc");
+  if (!sortKey && tone === "all") return sortVarianceRowsByAbsDelta(scoped);
   return sortVarianceRows(scoped, sortKey, sortDir);
 }
 
@@ -270,36 +310,42 @@ export function filterVarianceRows(rows: CustomerVarianceRow[], tone: CustomerVa
 }
 
 /**
- * Cap All / Down / Up independently so a down-first sort cannot hide growth SKUs.
- * Header / coverage counts stay on the uncapped set; `shown` is the union of the tab caps.
+ * Cap All at `limit` after sorting by |delta| descending (SKU/key tiebreak).
+ * Cap Down and Up independently at the same limit so growth SKUs stay on the Up tab.
+ * Header / coverage counts stay on the uncapped set; `all` is what the All tab renders.
  */
 export function capVarianceRowsByDirection(rows: CustomerVarianceRow[], limit: number) {
   const cap = Math.floor(Number(limit));
   const downs: CustomerVarianceRow[] = [];
   const ups: CustomerVarianceRow[] = [];
-  const flats: CustomerVarianceRow[] = [];
   for (let i = 0; i < rows.length; i++) {
     const direction = rows[i].direction;
     if (direction === "down") downs.push(rows[i]);
     else if (direction === "up") ups.push(rows[i]);
-    else flats.push(rows[i]);
   }
   const skuDown = downs.length;
   const skuUp = ups.length;
-  if (!rows.length) {
-    return { shown: [] as CustomerVarianceRow[], skuDown: 0, skuUp: 0 };
-  }
-  if (!Number.isFinite(cap) || cap < 0 || rows.length <= cap) {
-    return { shown: rows.slice(), skuDown: skuDown, skuUp: skuUp };
-  }
-  const shownDowns = downs.length > cap ? sortVarianceRows(downs).slice(0, cap) : downs;
-  const shownFlats = flats.slice(0, cap);
-  const shownUps = ups.length > cap ? sortVarianceRows(ups, "delta", "desc").slice(0, cap) : ups;
-  return {
-    shown: shownDowns.concat(shownFlats).concat(shownUps),
-    skuDown: skuDown,
-    skuUp: skuUp,
+  const empty = {
+    all: [] as CustomerVarianceRow[],
+    down: [] as CustomerVarianceRow[],
+    up: [] as CustomerVarianceRow[],
+    skuDown: 0,
+    skuUp: 0,
   };
+  if (!rows.length) return empty;
+  const uncut = !Number.isFinite(cap) || cap < 0 || rows.length <= cap;
+  const allSorted = sortVarianceRowsByAbsDelta(rows);
+  const all = uncut ? allSorted : allSorted.slice(0, cap);
+  const down = uncut || downs.length <= cap ? downs.slice() : sortVarianceRows(downs).slice(0, cap);
+  const up = uncut || ups.length <= cap ? ups.slice() : sortVarianceRows(ups, "delta", "desc").slice(0, cap);
+  return { all: all, down: down, up: up, skuDown: skuDown, skuUp: skuUp };
+}
+
+/** Rows the All / Down / Up chips should render from a variance payload. */
+export function variancePayloadRowsForTone(payload: CustomerVariancePayload, tone: CustomerVarianceTone) {
+  if (tone === "down") return payload.downProducts || filterVarianceRows(payload.products, "down");
+  if (tone === "up") return payload.upProducts || filterVarianceRows(payload.products, "up");
+  return payload.products;
 }
 
 export function rollupVarianceProductLines(products: CustomerVarianceRow[]) {
@@ -368,7 +414,7 @@ export function buildCustomerVariancePayload(opts: {
   const productLines = rollupVarianceProductLines(products);
   const limit = opts.productLimit != null ? opts.productLimit : 400;
   const capped = capVarianceRowsByDirection(products, limit);
-  const shown = capped.shown;
+  const shown = capped.all;
   let shownYtd = 0;
   let shownLytd = 0;
   for (let i = 0; i < shown.length; i++) {
@@ -423,6 +469,8 @@ export function buildCustomerVariancePayload(opts: {
       productLines: productLines.length,
     },
     products: shown,
+    downProducts: capped.down,
+    upProducts: capped.up,
     productLines: productLines,
     coverage: coverage,
   };
