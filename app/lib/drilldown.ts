@@ -143,7 +143,7 @@ export const DRILLDOWN_METRICS = {
   poOrderedYtd: "Ordered $",
   poReceivedYtd: "Received $",
   poLinesComplete: "PO lines",
-  poOverdue: "Overdue open POs",
+  poOverdue: "Late inbound",
   poReceipts: "Receipts",
   poLateInbound: "Late inbound",
   returnSales: "Return $",
