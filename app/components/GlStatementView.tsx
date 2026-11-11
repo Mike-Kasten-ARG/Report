@@ -21,6 +21,7 @@ import {
   STATEMENT_MONEY_COLUMNS,
   parsePlColumnLayout,
   shouldShowMissingPriorBanner,
+  formatPlReconAdminStrip,
   statementColumnDrills,
   statementColumnsFor,
   statementColumnValue,
@@ -273,10 +274,9 @@ export default function GlStatementView({
         }).join("")}
         {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
       </p>
-      {data.isMaster && kind === "pl" && (data.recon.netIncome || data.recon.incomeSummary) ? (
+      {data.isMaster && kind === "pl" ? (
         <p className="text-xs text-amber-200/90 mb-4" data-testid="gl-statement-admin-recon-diff">
-          Admin: net income {fmtAcct(data.recon.netIncome)} vs Income Summary {fmtAcct(data.recon.incomeSummary)} ·
-          difference {fmtAcct(data.recon.difference)} ({fmtPct(data.recon.differencePct, true)})
+          {formatPlReconAdminStrip(data.recon)}
         </p>
       ) : (
         <div className="mb-2" />
