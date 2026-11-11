@@ -152,6 +152,7 @@ test("receipts drill header aggregates are unbounded and use the card amount exp
   assert.match(lib, /buildReceiptsListSql\(/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /totals\.totalValue/);
+  assert.match(loader, /packReceiptDrilldown/);
   assert.match(loader, /kind === ["']open["'] \|\| kind === ["']late["']/);
   assert.match(loader, /totals\.poCount != null/);
 });

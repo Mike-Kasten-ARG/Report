@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
 import { demoJson } from "../../../lib/demo/session";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { getSql } from "../../../lib/db";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 import { scopedSql } from "../../../lib/scope-sql";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { loadVoidedInvoices, shapeVoidedReport } from "../../../lib/voidedInvoices";
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       }),
     ]);
     return demoJson(shapeVoidedReport(raw, scales));
-  } catch (error: any) {
-    return NextResponse.json({ error: error && error.message ? error.message : "Voided orders failed" }, { status: 500 });
+  } catch (error: unknown) {
+    return internalErrorResponse(error, "invoice/voided");
   }
 }

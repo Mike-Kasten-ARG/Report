@@ -17,7 +17,7 @@ import { backorderStickyKeys, inventoryStickyKeys, isBackorderWideTable } from "
 
 function formatCell(format: string | undefined, value: any, unit?: unknown) {
   let text = "";
-  if (format === "money") text = formatMoney(Number(value));
+  if (format === "money") text = value == null || value === "" ? "" : formatMoney(Number(value));
   else if (format === "date") text = formatDateColumn(value);
   else if (format === "number") text = value == null || value === "" ? "" : Number(value).toLocaleString("en-US");
   else text = value == null ? "" : String(value);
@@ -126,6 +126,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         label: col.label,
         uomKey: col.uomKey,
         hintKey: col.hintKey,
+        minWidth: col.minWidth,
         format: (v: any, row?: Record<string, unknown>) =>
           formatCell(col.format, v, col.uomKey && row && !row.__total ? row[col.uomKey] : ""),
         total: col.total,
@@ -142,7 +143,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         ? backorderStickyKeys(columnKeys)
         : [];
   const scrollLayout =
-    data?.dash === "inventory" || isBackorderWideTable(drillMeta) || !data?.dash || data?.dash === "invoice";
+    data?.dash === "inventory" || isBackorderWideTable(drillMeta) || !data?.dash || data?.dash === "invoice" || data?.dash === "ap-paid";
   const searchQ = (searchParams.get("q") || "").trim();
   const [draftQ, setDraftQ] = useState(searchQ);
   const invoiceResults = !data?.dash || data.dash === "invoice";

@@ -26,7 +26,10 @@ test("isolated core module does not import heavy Brief slices", function () {
   assert.equal(src.indexOf("thisWeekStart") >= 0, true);
   assert.equal(src.indexOf("lastWeekStart") >= 0, true);
   assert.equal(src.indexOf("as this_week") >= 0, true);
+  assert.equal(src.indexOf("as last_week_to_date") >= 0, true);
   assert.equal(src.indexOf("as last_week") >= 0, true);
+  assert.equal(src.indexOf("lastWeekToDateStart") >= 0, true);
+  assert.equal(src.indexOf("briefPctChange(thisWeek, lastWeekToDate)") >= 0, true);
   assert.equal(src.indexOf("briefSalesScanStart") >= 0, true);
   assert.equal(src.indexOf("briefCardDrill"), -1);
   assert.equal(src.indexOf("mikes360/href"), -1);
@@ -61,9 +64,12 @@ test("core first paint no longer hardcodes arOverdue 0", function () {
 test("Morning Brief sales row includes this week and last week cards", function () {
   const src = readRepo("app/executive-overview/page.tsx");
   assert.equal(src.indexOf("This Week's Sales") >= 0, true);
-  assert.equal(src.indexOf("Last Week's Sales") >= 0, true);
+  assert.equal(src.indexOf("Last Full Week") >= 0, true);
+  assert.equal(src.indexOf("Last Week's Sales") >= 0, false);
+  assert.equal(src.indexOf('trendText(thisWeekVsLastWeekPct, "LWTD")') >= 0, true);
   assert.equal(src.indexOf("data?.thisWeek") >= 0, true);
   assert.equal(src.indexOf("data?.lastWeek") >= 0, true);
+  assert.equal(src.indexOf("data?.lastWeekToDate") >= 0, true);
   assert.equal(src.indexOf("briefCardDrill") >= 0, true);
   assert.equal(src.indexOf("BriefKpiDrill") >= 0, true);
   assert.equal(src.indexOf("filterBriefExceptions") >= 0, true);

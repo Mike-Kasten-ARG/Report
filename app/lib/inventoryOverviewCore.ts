@@ -1,7 +1,6 @@
 // @ts-nocheck
 import { getSql } from "./db";
 import { DEMAND_WEEKS, DEMAND_TYPE_NOTE } from "./inventoryQuery";
-import { skuInventoryRatios } from "./inventoryRatios";
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
 import {
   fillAndSortDemandSeries,
@@ -121,19 +120,14 @@ export async function loadInventoryOverviewCore(
   const stock = stockRows[0] || {};
   const totalValue = num(stock.total_value);
   const totalOnHand = num(stock.total_oh);
-  let sales12w = 0;
-  let gp12w = 0;
   const rawDemand: { week: string; units: number; sales: number }[] = [];
   for (let i = 0; i < weekRows.length; i++) {
     const week = isoDay(weekRows[i].week);
     const units = num(weekRows[i].units);
     const sales = num(weekRows[i].sales);
-    sales12w += sales;
-    gp12w += num(weekRows[i].gp);
     if (week) rawDemand.push({ week: week, units: units, sales: sales });
   }
   const demandSeries = fillAndSortDemandSeries(rawDemand);
-  const ratios = skuInventoryRatios({ sales12w: sales12w, gp12w: gp12w, inventoryValue: totalValue });
 
   const warehouseCells = WHSE.map((code) => ({
     warehouse: normalizeWarehouseKey(code),
@@ -161,10 +155,12 @@ export async function loadInventoryOverviewCore(
       totalValue: totalValue,
       productCount: num(stock.product_count),
       totalOnHand: totalOnHand,
-      gmroi: ratios.gmroi,
-      gmroiInfinite: ratios.gmroiInfinite,
-      turns: ratios.turns,
-      turnsInfinite: ratios.turnsInfinite,
+      // Core sums every 12-week invoice line. Overview / GMROI page ratios only
+      // count products with inventory cells — withhold until slices merge.
+      gmroi: null,
+      gmroiInfinite: false,
+      turns: null,
+      turnsInfinite: false,
     },
     demandSeries: demandSeries,
     cover: [],

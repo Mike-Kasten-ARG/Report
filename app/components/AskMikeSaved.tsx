@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { modeFromAskUi, sortSavedPrompts } from "../lib/askSaved/normalize";
 import type { SavedPrompt, SavedPromptMode } from "../lib/askSaved/types";
 import { askSavedCollectionUrl, askSavedItemUrl } from "../lib/askSaved/urls";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { isPickOneTenantError } from "../lib/tenantScopeConstants";
 import { useSelectedTenantId } from "../lib/useTenantScope";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
@@ -200,7 +201,7 @@ export default function AskMikeSaved({
       {error ? (
         <PickOneOrFallback
           error={error}
-          fallback={<p className="text-[11px] text-red-300">{error}</p>}
+          fallback={<p className="text-[11px] text-red-300">{PUBLIC_UI_ERROR_MESSAGE}</p>}
         />
       ) : null}
       {draft ? (

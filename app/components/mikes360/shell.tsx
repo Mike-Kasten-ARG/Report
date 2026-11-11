@@ -13,6 +13,7 @@ import {
 } from "../DashLoadStates";
 import { UiEmpty, UiError } from "../UiStates";
 import PickOneTenantNotice from "../PickOneTenantNotice";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 
 export function money(n: any) {
@@ -213,7 +214,7 @@ export function Mikes360Retry({
   return (
     <div className="rounded-lg border border-red-400/40 bg-red-500/10 p-4" role="alert" data-testid="mikes360-retry">
       <p className="text-sm font-medium text-red-200">Couldn&apos;t load{label ? " " + label : ""} — Retry</p>
-      {error ? <p className="text-xs text-m-text-muted mt-1">{error}</p> : null}
+      {error ? <p className="text-xs text-m-text-muted mt-1">{PUBLIC_UI_ERROR_MESSAGE}</p> : null}
       <button type="button" className="ui-btn mt-3 text-xs" onClick={onRetry}>
         Retry
       </button>

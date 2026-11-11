@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { DRILLDOWN_METRICS, EXPORT_ROW_MAX, emptyToNull } from "./drilldown";
 import { loadLateInbound, loadOpenPos, loadOrderedPos, loadReceipts } from "./purchasingLib";
+import { packReceiptDrilldown } from "./receiptFeed";
 import {
   OPEN_ROW_MAX,
   parsePurchasingQuery,
@@ -58,6 +59,22 @@ function purchasingColumns(kind: "ordered" | "open" | "late" | "receipts") {
 function packPurchasing(kind: "ordered" | "open" | "late" | "receipts", data, amountKey: string, amountLabel: string) {
   const rows = data.rows || [];
   const summary = summarizePurchasingRows(rows, amountKey);
+  if (kind === "receipts") {
+    const packed = packReceiptDrilldown(data, summary);
+    return {
+      columns: purchasingColumns(kind),
+      rows: rows,
+      amountKey: amountKey,
+      amountLabel: amountLabel,
+      totals: {
+        revenue: packed.revenue,
+        lineCount: packed.lineCount,
+        poCount: packed.poCount,
+      },
+      feed_loaded: packed.feed_loaded,
+      note: packed.note,
+    };
+  }
   const totals = data.totals || {};
   const sqlAmount = kind === "open" || kind === "late" ? totals.openValue : totals.totalValue;
   const fullTotal = sqlAmount != null ? Number(sqlAmount) : summary.total;
@@ -126,5 +143,7 @@ export async function loadPurchasingDrilldown(
     pageSize,
     totalRows,
     totals: packed.totals,
+    feed_loaded: packed.feed_loaded,
+    note: packed.note,
   };
 }
