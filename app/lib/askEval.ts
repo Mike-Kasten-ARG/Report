@@ -15,7 +15,7 @@ export type AskEvalCase = {
 };
 
 export const GL_ASK_CHIP_ID = "gl-ratio";
-export const GL_ASK_CHIP = "GL net sales / quick ratio";
+export const GL_ASK_CHIP = "GL product sales YTD / quick ratio";
 
 /** Hide the GL starter when the session has no GL access (same flag as nav). */
 export function askStarterCases(opts?: { hasGlAccess?: boolean | null }): AskEvalCase[] {
@@ -127,10 +127,10 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
   },
   {
     id: "gl-ratio",
-    question: "What is GL net sales and the quick ratio?",
+    question: "What is GL product sales YTD and the quick ratio?",
     domain: "GL",
     expectedTools: ["get_gl_overview", "get_gl_ratios"],
-    chip: "GL net sales / quick ratio",
+    chip: GL_ASK_CHIP,
   },
   {
     id: "orders-quotes",
@@ -246,7 +246,7 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_gl_ratios");
   }
   if (/cash flow|operating cash/.test(q)) addTool(hits, "get_gl_cash_flow");
-  if (/\bgl\b|net sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
+  if (/\bgl\b|net sales|product sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
 
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
 

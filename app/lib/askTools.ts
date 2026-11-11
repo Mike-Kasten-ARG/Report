@@ -1562,7 +1562,7 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_gl_overview",
-    description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
+    description: "GL as-of product sales YTD, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
       const denied = refuseGl(ctx);
@@ -1584,7 +1584,7 @@ const ASK_TOOLS: AskToolDef[] = [
           alignmentBanner: d.alignmentBanner || null,
         },
         sources: [
-          source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
+          source("GL Overview", href(scoped, "/gl-dash/overview"), "product sales YTD / GM% / quick ratio"),
           source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "liquidity and cash-cycle ratios"),
         ],
         nextSteps: [

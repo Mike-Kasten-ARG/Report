@@ -17,7 +17,7 @@ Grounded questions across the dashes Ask Mike can read. Every numeric claim must
 | 7 | AR/AP | How much AR is overdue versus AP overdue? | `get_ar_ap_summary` |
 | 7b | Invoice / AR | What is YTD merchandise sales, and what percent of open AR is overdue? | `get_sales`, `get_ar_ap_summary` |
 | 7c | Invoice / Inventory | What is YTD sales and inventory value? | `get_sales`, `get_inventory_overview` |
-| 8 | GL | What is GL net sales and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
+| 8 | GL | What is GL product sales YTD and the quick ratio? | `get_gl_overview`, `get_gl_ratios` |
 | 9 | Open Orders | How much is in open orders and expiring quotes? | `get_open_orders_summary` |
 | 10 | Scorecards | What is the sales scorecard grade? | `get_sales_scorecard` |
 | 10b | Scorecards | What is the salesperson scorecard rank vs other reps? | `get_salesperson_scorecard` |

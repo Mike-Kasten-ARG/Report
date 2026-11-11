@@ -499,7 +499,7 @@ test("safeHasGlAccessForSession hides GL when the lookup throws", async function
   assert.equal(master, true);
 });
 
-test("askStarterCases hides the GL net sales / quick ratio chip without GL access", function () {
+test("askStarterCases hides the GL product sales YTD / quick ratio chip without GL access", function () {
   const open = askStarterCases({ hasGlAccess: true });
   assert.ok(
     open.some(function (row) {
