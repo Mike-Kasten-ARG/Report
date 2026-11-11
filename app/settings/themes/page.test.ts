@@ -30,6 +30,13 @@ test("Themes page adds Light to the picker without making it a color scheme", fu
   assert.doesNotMatch(page, /ThemeToggle/);
   assert.doesNotMatch(page, /role="switch"/);
   assert.doesNotMatch(page, /Light or dark appearance is a separate control/);
+  assert.doesNotMatch(page, /CardError/);
+  assert.doesNotMatch(page, /Scan tokens/);
+  assert.doesNotMatch(page, /HIERARCHY_TOKEN_KEYS/);
+  assert.doesNotMatch(page, /P0 loading/);
+  assert.doesNotMatch(page, /Web Designer/);
+  assert.doesNotMatch(page, /This card could not load/);
+  assert.doesNotMatch(page, /ThemeChromeExamples/);
 
   const lightIdx = page.indexOf('name="Light"');
   const schemeIdx = page.indexOf("schemes.map");
@@ -43,4 +50,23 @@ test("Themes page adds Light to the picker without making it a color scheme", fu
   assert.doesNotMatch(auth, /ThemeToggle/);
   assert.doesNotMatch(sidebar, /ThemeToggle/);
   assert.doesNotMatch(collections, /ThemeToggle/);
+});
+
+test("design examples live on master-only /admin/design, not customer Themes", function () {
+  const themes = readFileSync(join(process.cwd(), "app/settings/themes/page.tsx"), "utf8");
+  const examples = readFileSync(join(process.cwd(), "app/admin/design/ThemeChromeExamples.tsx"), "utf8");
+  const admin = readFileSync(join(process.cwd(), "app/admin/design/page.tsx"), "utf8");
+  const tabs = readFileSync(join(process.cwd(), "app/lib/nav/tabs.ts"), "utf8");
+  const adminNav = readFileSync(join(process.cwd(), "app/lib/auth/askMikeAdmin.ts"), "utf8");
+
+  assert.match(examples, /CardError/);
+  assert.match(examples, /Scan tokens/);
+  assert.match(examples, /HIERARCHY_TOKEN_KEYS/);
+  assert.match(examples, /P0 loading/);
+  assert.match(examples, /Web Designer/);
+  assert.match(admin, /ThemeChromeExamples/);
+  assert.match(admin, /requireAskMikeAdminPage/);
+  assert.doesNotMatch(themes, /ThemeChromeExamples/);
+  assert.doesNotMatch(tabs, /\/admin\/design/);
+  assert.doesNotMatch(adminNav, /\/admin\/design/);
 });

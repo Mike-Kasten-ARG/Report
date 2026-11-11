@@ -22,6 +22,7 @@ import { useApQuery } from "../../lib/useApQuery";
 import { clipCombinedLabel, combinedChartKey, combinedVendorChartLabel, withRowTenant } from "../../lib/combinedChartLabel";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
+import { AP_DAYS_TO_PAY_LABEL, formatPercentAxisTick } from "../../lib/apPaidPresent";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 const PAY_STATUS = ["On Time", "Late"];
@@ -115,7 +116,7 @@ export default function ApPaymentsPage() {
         <KPICard title="Invoice Payments Made" value={compactCount(kpis.payments || 0)} drilldown={{ dash: "ap-paid", metric: "apPaid" }} />
         <KPICard title="Paid $" value={compactMoney(kpis.paid || 0)} drilldown={{ dash: "ap-paid", metric: "apPaidAmt" }} />
         <KPICard title="Discount $" value={compactMoney(kpis.discount || 0)} drilldown={{ dash: "ap-paid", metric: "apDisc" }} />
-        <KPICard title="DSO" value={Number(kpis.dso || 0).toFixed(2)} drilldown={{ dash: "ap-paid", metric: "apDso" }} />
+        <KPICard title={AP_DAYS_TO_PAY_LABEL} value={Number(kpis.dso || 0).toFixed(2)} drilldown={{ dash: "ap-paid", metric: "apDso" }} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6">
@@ -202,7 +203,7 @@ export default function ApPaymentsPage() {
                 >
                   <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
                   <XAxis dataKey="month" tick={TICK} />
-                  <YAxis tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
+                  <YAxis tick={TICK} domain={[0, 100]} tickFormatter={formatPercentAxisTick} />
                   <Tooltip formatter={(v: any) => Number(v || 0).toFixed(1) + "%"} />
                   <Bar dataKey="late" stackId="s" fill="#c4a574" name="Late" cursor="pointer" />
                   <Bar dataKey="onTime" stackId="s" fill="#3b82f6" name="On Time" cursor="pointer" />
