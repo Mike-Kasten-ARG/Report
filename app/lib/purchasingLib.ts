@@ -27,9 +27,21 @@ import {
   uniqueSorted,
 } from "./purchasingQuery";
 import { QUOTE_DASHBOARD_TODAY_SQL } from "./quoteDashboardStatus";
+import { aggregateLateLinesByPo, buildLateInboundLineSql, listedPoNums, overlayLateLineDisplay } from "./lateInboundDisplay";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { sqlBusinessDate } from "./sqlDate";
-import { loadPoSchema, qi, receiptAmountSql, runSql, sqlDate, sqlMoney, sqlText, sqlWhse } from "./purchasingSchema";
+import {
+  loadPoSchema,
+  poDetailOpenExtSql,
+  poDetailQtyOpenSql,
+  qi,
+  receiptAmountSql,
+  runSql,
+  sqlDate,
+  sqlMoney,
+  sqlText,
+  sqlWhse,
+} from "./purchasingSchema";
 import {
   NO_RECEIPT_DATA_DETAIL,
   NO_RECEIPT_DATA_LOADED,
@@ -1603,55 +1615,33 @@ export async function loadLateInbound(q) {
   }
 
   let lineRows: any[] = [];
-  if (schema.hasDetail && schema.d.poNum && schema.h.poNum) {
+  const listedPos = listedPoNums(out);
+  if (schema.hasDetail && schema.d.poNum && listedPos.length) {
     const dPo = dIdent(schema, "poNum");
-    const hPo = hIdent(schema, "poNum");
     const qtyOpen = dIdent(schema, "qtyOpen");
     const ext = dIdent(schema, "ext");
     const prod = dIdent(schema, "prod");
-    // Detail scope adds its own bind. Later header counts still use filt.params,
-    // which only has the header placeholders.
-    const lineParams = filt.params.slice();
-    const lineSql =
-      "SELECT TRIM((" +
-      dPo +
-      ")::text) as po_num, " +
-      (prod ? prod + " as prod" : "NULL as prod") +
-      ", " +
-      (qtyOpen ? sqlMoney(qtyOpen) : "NULL") +
-      " as qty_open, " +
-      (ext ? sqlMoney(ext) : "NULL") +
-      " as ext FROM public.nte_po_d d INNER JOIN public.nte_po_h h ON TRIM((" +
-      dPo +
-      ")::text) = TRIM((" +
-      hPo +
-      ")::text) WHERE " +
-      stillDue +
-      " AND (" +
-      latePred +
-      ")" +
-      filt.sql +
-      tenantAnd("d", q, lineParams) +
-      (qtyOpen ? " AND " + sqlMoney(qtyOpen) + " > 0" : "") +
-      " LIMIT " +
-      LATE_ROW_MAX;
+    const price = dIdent(schema, "price");
+    const lineNum = dIdent(schema, "lineNum");
+    // Listed PO numbers, not filt.params: later header counts still use the header placeholders.
+    const lineParams = [listedPos];
+    const lineSql = buildLateInboundLineSql({
+      dPo: dPo,
+      prod: prod,
+      qtySql: poDetailQtyOpenSql(qtyOpen),
+      extSql: poDetailOpenExtSql(qtyOpen, price, ext),
+      lineNum: lineNum,
+      extraWhere: tenantAnd("d", q, lineParams),
+    });
     lineRows = await runSql(lineSql, lineParams);
   }
 
-  const linesByPo: Record<string, { qtyOpen: number; ext: number; prods: string[] }> = {};
-  for (let i = 0; i < lineRows.length; i++) {
-    const po = text(lineRows[i].po_num);
-    if (!linesByPo[po]) linesByPo[po] = { qtyOpen: 0, ext: 0, prods: [] };
-    linesByPo[po].qtyOpen += num(lineRows[i].qty_open);
-    linesByPo[po].ext += num(lineRows[i].ext);
-    const prod = text(lineRows[i].prod);
-    if (prod && linesByPo[po].prods.indexOf(prod) < 0 && linesByPo[po].prods.length < 4) linesByPo[po].prods.push(prod);
-  }
+  const linesByPo = aggregateLateLinesByPo(lineRows);
   for (let i = 0; i < out.length; i++) {
-    const extra = linesByPo[out[i].poNum];
-    out[i].qtyOpen = extra ? extra.qtyOpen : null;
-    out[i].openLineValue = extra ? extra.ext : out[i].openValue;
-    out[i].products = extra ? extra.prods.join(", ") : "";
+    const painted = overlayLateLineDisplay(out[i].openValue, linesByPo[out[i].poNum] || null);
+    out[i].qtyOpen = painted.qtyOpen;
+    out[i].openLineValue = painted.openLineValue;
+    out[i].products = painted.products;
   }
 
   let pastPromise = 0;
@@ -1721,7 +1711,7 @@ export async function loadLateInbound(q) {
       "Past promise = open dollars and a promise/request date already before today. " +
       "No promise date = open dollars and PO age past " +
       AGED_OPEN_DAYS +
-      " days. $0 open is left off this list. " +
+      " days. POs with $0 header open dollars are left off this list. " +
       todoNote(todos),
   };
 }

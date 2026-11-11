@@ -173,7 +173,7 @@ test("open and overdue drills use the same unbounded CROSS JOIN header totals", 
 test("late inbound detail tenant bind does not stick to the header param list", function () {
   const lib = read("app/lib/purchasingLib.ts");
   const lateFn = lib.slice(lib.indexOf("export async function loadLateInbound"), lib.indexOf("export function buildOrderedPosListSql"));
-  assert.match(lateFn, /const lineParams = filt\.params\.slice\(\)/);
+  assert.match(lateFn, /const lineParams = \[listedPos\]/);
   assert.match(lateFn, /tenantAnd\("d", q, lineParams\)/);
   assert.match(lateFn, /runSql\(lineSql, lineParams\)/);
   assert.equal(lateFn.includes('tenantAnd("d", q, filt.params)'), false);

@@ -104,16 +104,24 @@ const HEADER_ALIASES = {
 
 const DETAIL_ALIASES = {
   poNum: ["PO#", "po#", "po_num", "ponum", "purchase_order", "po"],
-  prod: ["PROD", "prod", "prod_num", "item", "sku"],
+  prod: ["PROD", "prod", "product", "prod_num", "item", "sku"],
   prodDesc: ["PROD.DESC", "prod_desc", "desc", "description"],
   qtyOrd: ["ORIG.ORD.QTY", "QTYORD", "QTY.ORD", "qty_ord", "orig_ord_qty", "qty_ordered", "ord_qty", "ORD.QTY", "QTY.ORDERED"],
   qtyRcv: ["QTY.RCV", "QTY.REC", "QTYRCV", "qty_rcv", "qty_rec", "qty_received", "received_qty", "REC.QTY", "QTY.SHP"],
-  qtyOpen: ["QTY.OPEN", "qty_open", "open_qty", "OPEN.QTY", "QTY.BO"],
+  qtyOpen: ["QTY.OPEN", "qty_open", "open_qty", "OPEN.QTY", "QTY.BO", "actbal_due", "bal_due", "balance_due"],
   price: ["PRICE", "NET.PRICE", "UNIT.COST", "unit_cost", "UNIT.PR", "cost", "net_price"],
   ext: ["LINE.EXT", "EXT.AMT", "COST.EXT", "ext_amt", "line_ext", "extended", "NET.EXT", "ext"],
   whse: ["LINE.ITEM.WHSE", "WHSE", "whse", "warehouse"],
   complete: ["COMPLETE", "LINE.FILLED", "complete", "closed", "FILLED", "LINE.STAT", "line_status", "stat"],
-  lineNum: ["LINE#", "line_num", "seq", "line"],
+  lineNum: ["LINE#", "line_num", "seq", "line", "line_cnt", "LINE.CNT"],
+};
+
+const DETAIL_FUZZY = {
+  qtyOrd: [["orig", "qty"], ["qty", "ord"], ["ord", "qty"]],
+  qtyRcv: [["qty", "rcv"], ["qty", "rec"], ["qty", "shp"]],
+  qtyOpen: [["qty", "open"], ["open", "qty"]],
+  complete: [["complete"], ["filled"], ["line", "stat"]],
+  ext: [["line", "ext"], ["ext", "amt"], ["cost", "ext"], ["extended"]],
 };
 
 const RECEIPT_ALIASES = {
@@ -223,6 +231,24 @@ export function sqlMoneyNull(expr: string) {
   return "NULLIF(REPLACE(REPLACE(TRIM((" + expr + ")::text), ',', ''), ' ', ''), '')::numeric";
 }
 
+/** Live nte_po_d has actbal_due / product / net_price, not Eclipse QTY.OPEN / PROD / LINE.EXT. */
+export function pickPoDetailFields(cols: string[]) {
+  const dMap = mapFields(cols, DETAIL_ALIASES);
+  fillFuzzy(cols, dMap.fields, dMap.used, DETAIL_FUZZY);
+  return dMap.fields;
+}
+
+export function poDetailQtyOpenSql(qtyOpenExpr: string | null) {
+  return qtyOpenExpr ? sqlMoneyNull(qtyOpenExpr) : "NULL";
+}
+
+/** Prefer a stored line ext; otherwise qty open × net price (actbal_due * net_price on nte_po_d). */
+export function poDetailOpenExtSql(qtyOpenExpr: string | null, priceExpr: string | null, extExpr: string | null) {
+  if (extExpr) return sqlMoneyNull(extExpr);
+  if (qtyOpenExpr && priceExpr) return "(" + sqlMoneyNull(qtyOpenExpr) + " * " + sqlMoneyNull(priceExpr) + ")";
+  return "NULL";
+}
+
 export { sqlDate } from "./sqlDate";
 
 export function sqlWhse(expr: string) {
@@ -277,10 +303,9 @@ export async function loadPoSchema() {
   const dCols = byTable[DETAIL_TABLE] || [];
   const rCols = byTable[RECEIPT_TABLE] || [];
   const hMap = mapFields(hCols, HEADER_ALIASES);
-  const dMap = mapFields(dCols, DETAIL_ALIASES);
   const rMap = mapFields(rCols, RECEIPT_ALIASES);
   const h = hMap.fields;
-  const d = dMap.fields;
+  const d = pickPoDetailFields(dCols);
   const r = rMap.fields;
 
   fillFuzzy(hCols, h, hMap.used, {
@@ -289,13 +314,6 @@ export async function loadPoSchema() {
     buyer: [["buyer"], ["purch", "agent"]],
     reqDate: [["req", "date"], ["need", "date"], ["due", "date"], ["required"]],
     estDel: [["est", "del"], ["prom", "date"], ["eta"], ["exp", "del"], ["del", "date"]],
-  });
-  fillFuzzy(dCols, d, dMap.used, {
-    qtyOrd: [["orig", "qty"], ["qty", "ord"], ["ord", "qty"]],
-    qtyRcv: [["qty", "rcv"], ["qty", "rec"], ["qty", "shp"]],
-    qtyOpen: [["qty", "open"], ["open", "qty"]],
-    complete: [["complete"], ["filled"], ["line", "stat"]],
-    ext: [["line", "ext"], ["ext", "amt"], ["cost", "ext"], ["extended"]],
   });
   fillFuzzy(rCols, r, rMap.used, {
     qty: [["qty", "rcv"], ["qty", "rec"], ["rec", "qty"], ["qty", "shp"], ["qty"]],
