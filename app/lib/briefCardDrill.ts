@@ -19,7 +19,7 @@
  * | Current AR / working capital | AR Open | Customer 360, else Salesman 360 | Why is AR / working capital this size? |
  * | Current AP | AP Open | Vendor 360 | Why is open AP this size? |
  * | Inventory value | Inventory Value | Product / Product Line / Vendor 360 | Why is inventory valued here? |
- * | Yesterday / this week / last week / MTD / LMTD / YTD / LYTD | Invoice Overview, or Invoice drilldown when customer/product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales …? |
+ * | Yesterday / this week / last full week / MTD / LMTD / YTD / LYTD | Invoice Overview, or Invoice drilldown when customer/product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales … versus the matching prior window? |
  */
 
 import {
@@ -100,6 +100,7 @@ export type BriefCardSnapshot = {
   yesterday?: number | null;
   thisWeek?: number | null;
   lastWeek?: number | null;
+  lastWeekToDate?: number | null;
   mtd?: number | null;
   lmtd?: number | null;
   ytd?: number | null;
@@ -203,7 +204,7 @@ export const BRIEF_CARD_DRILL_DOCS = [
     askWhy: "Why is inventory valued here?",
   },
   {
-    card: "Yesterday / this week / last week / MTD / LMTD / YTD / LYTD",
+    card: "Yesterday / this week / last full week / MTD / LMTD / YTD / LYTD",
     dash: "Invoice Overview; Invoice drilldown when customer or product is set",
     mike360: "Customer → Product → Salesman → Product Line 360",
     askWhy: "Why are {window} invoice sales … versus the matching prior window?",
@@ -392,12 +393,12 @@ function whyFor(id: BriefCardId, filters?: BriefDrillFilters | null, snap?: Brie
   }
   if (id === "this-week") {
     return withMoney("Why are " + scopedNoun("this week's invoice sales", filters), src.thisWeek, {
-      label: "last week",
-      value: src.lastWeek,
+      label: "LWTD",
+      value: src.lastWeekToDate != null ? src.lastWeekToDate : src.lastWeek,
     });
   }
   if (id === "last-week") {
-    return withMoney("Why were " + scopedNoun("last week's invoice sales", filters), src.lastWeek);
+    return withMoney("Why were " + scopedNoun("last full week's invoice sales", filters), src.lastWeek);
   }
   if (id === "mtd") {
     return withMoney("Why are " + scopedNoun("MTD invoice sales", filters), src.mtd, {

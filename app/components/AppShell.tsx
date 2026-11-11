@@ -12,6 +12,16 @@ import { isPublicLegalPath } from "../lib/legal/publicPaths";
 import { isBareProductPath, isCollectionsPath } from "../lib/products";
 import { sessionProviderMountKey } from "../lib/auth/selectTenantClientSession";
 
+/** Which AppShell chrome a route gets. Coming Soon products must be "sidebar". */
+export function appShellChrome(pathname: string): "bare" | "collections" | "sidebar" {
+  const path = pathname || "";
+  if (path.startsWith("/login") || isPublicLegalPath(path) || isBareProductPath(path)) {
+    return "bare";
+  }
+  if (isCollectionsPath(path)) return "collections";
+  return "sidebar";
+}
+
 /**
  * next-auth 5.0.0-beta.25: `hasInitialSession = props.session !== undefined`.
  * `session={null}` sets `__NEXTAUTH._session = null`, so the mount `_getSession()`
@@ -38,9 +48,9 @@ export default function AppShell({
   initialDemoMode?: boolean;
 }) {
   const pathname = usePathname() || "";
-  const isBareChrome =
-    pathname.startsWith("/login") || isPublicLegalPath(pathname) || isBareProductPath(pathname);
-  const isCollections = isCollectionsPath(pathname);
+  const chrome = appShellChrome(pathname);
+  const isBareChrome = chrome === "bare";
+  const isCollections = chrome === "collections";
   const onLoginForm = pathname === "/login";
   const mountKey = sessionProviderMountKey(pathname);
 

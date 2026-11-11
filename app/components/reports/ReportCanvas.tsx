@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { CSS_PX_PER_PT, previewReportScale } from "../../lib/reports/geometry";
-import { PAPER_THEME, type LaidItem, type LaidOutPage } from "../../lib/reports/layout";
+import { exportPageCountLabel, PAPER_THEME, type LaidItem, type LaidOutPage } from "../../lib/reports/layout";
 
 function css(pt: number) {
   return pt * CSS_PX_PER_PT;
@@ -107,12 +107,16 @@ export default function ReportCanvas({
   fit = false,
   selected = false,
   loading = false,
+  pageSize,
+  orientation,
 }: {
   pages: LaidOutPage[];
   scale?: number;
   fit?: boolean;
   selected?: boolean;
   loading?: boolean;
+  pageSize?: string;
+  orientation?: string;
 }) {
   const [zoom, setZoom] = useState(1);
   if (loading && !pages.length) {
@@ -161,6 +165,13 @@ export default function ReportCanvas({
             Fit width
           </button>
           <span className="text-xs text-m-text-muted">{zoom === 1 ? "Fit" : Math.round(zoom * 100) + "% of fit"}</span>
+          <span data-testid="report-preview-page-count" className="text-xs text-m-text-muted">
+            {exportPageCountLabel(
+              pages[0] && pages[0].pageCount ? pages[0].pageCount : pages.length,
+              pageSize,
+              orientation
+            )}
+          </span>
           <button
             type="button"
             className="min-h-9 rounded-lg border border-m-border px-2.5 text-sm text-white hover:border-m-accent/70"

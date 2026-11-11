@@ -61,6 +61,7 @@ test("core KPI keys include the first-paint money fields", function () {
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("mikeBrief") >= 0, true);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("thisWeek") >= 0, true);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lastWeek") >= 0, true);
+  assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lastWeekToDate") >= 0, true);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lmtd") >= 0, false);
   assert.equal(BRIEF_CORE_KPI_KEYS.indexOf("lytd") >= 0, false);
 });
