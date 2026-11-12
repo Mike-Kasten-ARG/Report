@@ -96,7 +96,7 @@ export function aggregateLateLinesByKey(lineRows): Record<string, LateLineAgg> {
     const q = numOrNull(rows[i].qty_open);
     if (q != null) linesByKey[key].qtyOpen += q;
     const prod = text(rows[i].prod);
-    if (prod && linesByKey[key].prods.indexOf(prod) < 0 && linesByKey[key].prods.length < 4) {
+    if (q != null && q > 0 && prod && linesByKey[key].prods.indexOf(prod) < 0 && linesByKey[key].prods.length < 4) {
       linesByKey[key].prods.push(prod);
     }
   }

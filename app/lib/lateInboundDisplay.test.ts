@@ -87,6 +87,42 @@ test("unmapped or NULL or 0 line qty paints as dash, not 0", function () {
   assert.equal(overlayLateLineDisplay(709.85, agg[key] || null).openLineValue, 709.85);
 });
 
+test("PO 037557-shaped: 11 lines, only VSB15L24 open, Products lists that SKU only", function () {
+  const lines = [
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "A1EA61", line_cnt: "1" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "VS-B17N14", line_cnt: "10" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 2, prod: "VSB15L24", line_cnt: "11" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "VS-A16A31", line_cnt: "12" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-5", line_cnt: "13" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-6", line_cnt: "14" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-7", line_cnt: "15" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-8", line_cnt: "16" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-9", line_cnt: "17" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-10", line_cnt: "18" },
+    { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-11", line_cnt: "19" },
+  ];
+  assert.equal(lines.length, 11);
+  const painted = overlayLateLineDisplay(38.3, aggregateLateLinesByKey(lines)[lateLineKey("cpg", "037557")]);
+  assert.equal(painted.qtyOpen, 2);
+  assert.equal(painted.products, "VSB15L24");
+  assert.equal(painted.openLineValue, 38.3);
+  assert.equal(painted.products.indexOf("A1EA61"), -1);
+  assert.equal(painted.products.indexOf("VS-B17N14"), -1);
+  assert.equal(painted.products.indexOf("VS-A16A31"), -1);
+});
+
+test("all-zero open qty lines keep Qty — and Products —", function () {
+  const lines = [
+    { tenant_id: "cpg", po_num: "H-ONLY", qty_open: 0, prod: "A" },
+    { tenant_id: "cpg", po_num: "H-ONLY", qty_open: 0, prod: "B" },
+    { tenant_id: "cpg", po_num: "H-ONLY", qty_open: null, prod: "C" },
+  ];
+  const painted = overlayLateLineDisplay(836.45, aggregateLateLinesByKey(lines)[lateLineKey("cpg", "H-ONLY")]);
+  assert.equal(painted.qtyOpen, null);
+  assert.equal(painted.products, "");
+  assert.equal(painted.openLineValue, 836.45);
+});
+
 test("13-PO grain case: header open $ stays, Qty Open is dash, never $0", function () {
   const header = 10863.82 / 13;
   const painted = overlayLateLineDisplay(header, { qtyOpen: 0, prods: ["CLOSED-LINE"] });
