@@ -28,6 +28,45 @@ type DashPrompt = {
   input?: PromptInput;
 };
 
+const INVOICE_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-gp",
+    title: "GP X points higher",
+    blurb: "Product cost stays. Selling price and merchandise sales move.",
+    input: { id: "gpPts", label: "Points", suffix: "pts", min: 1, max: 80, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "gp-points", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-price",
+    title: "Prices X% higher",
+    blurb: "Selling prices move. Product cost stays.",
+    input: { id: "pricePct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "price-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-sales",
+    title: "Sales X% higher, margin stays",
+    blurb: "Merchandise sales and GP dollars move together. GP% stays.",
+    input: { id: "salesPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "sales-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-cost-down",
+    title: "Costs drop X%",
+    blurb: "Product cost falls. Selling prices stay, so GP rises.",
+    input: { id: "costDownPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 2 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: -x, hold: "cost" };
+    },
+  },
+];
+
 const OPEN_ORDER_PROMPTS: DashPrompt[] = [
   {
     id: "clear-older",
@@ -212,6 +251,9 @@ const CUSTOMER_PROMPTS: DashPrompt[] = [
 ];
 
 type Amounts = {
+  gpPts: number;
+  salesPct: number;
+  costDownPct: number;
   days: number;
   cancelPct: number;
   costPct: number;
@@ -239,6 +281,9 @@ function PromptGrid({
   action: string;
 }) {
   function valueFor(input: PromptInput) {
+    if (input.id === "gpPts") return amounts.gpPts;
+    if (input.id === "salesPct") return amounts.salesPct;
+    if (input.id === "costDownPct") return amounts.costDownPct;
     if (input.id === "days") return amounts.days;
     if (input.id === "cancelPct") return amounts.cancelPct;
     if (input.id === "costPct") return amounts.costPct;
@@ -248,7 +293,10 @@ function PromptGrid({
   }
 
   function setValue(input: PromptInput, value: number) {
-    if (input.id === "days") setAmounts(Object.assign({}, amounts, { days: value }));
+    if (input.id === "gpPts") setAmounts(Object.assign({}, amounts, { gpPts: value }));
+    else if (input.id === "salesPct") setAmounts(Object.assign({}, amounts, { salesPct: value }));
+    else if (input.id === "costDownPct") setAmounts(Object.assign({}, amounts, { costDownPct: value }));
+    else if (input.id === "days") setAmounts(Object.assign({}, amounts, { days: value }));
     else if (input.id === "cancelPct") setAmounts(Object.assign({}, amounts, { cancelPct: value }));
     else if (input.id === "costPct") setAmounts(Object.assign({}, amounts, { costPct: value }));
     else if (input.id === "convertPct") setAmounts(Object.assign({}, amounts, { convertPct: value }));
@@ -297,6 +345,9 @@ export default function WhatIfPage() {
   const [question, setQuestion] = useState(EXAMPLES[0]);
   const [error, setError] = useState("");
   const [amounts, setAmounts] = useState<Amounts>({
+    gpPts: 5,
+    salesPct: 10,
+    costDownPct: 2,
     days: 90,
     cancelPct: 25,
     costPct: 5,
@@ -338,8 +389,8 @@ export default function WhatIfPage() {
     <div className="mx-auto max-w-3xl">
       <h1 className="mb-2 text-2xl font-bold text-white">What If?</h1>
       <p className="mb-6 text-sm text-m-text">
-        Ask in plain English, or pick a prompt under Invoice, Open Orders, Backorders, Quotes, or Customer Breakdown.
-        Each category rebuilds that report. Inventory and Purchasing prompts come later.
+        Ask in plain English, or pick an Invoice, Open Orders, Backorders, Quotes, or Customer Breakdown prompt.
+        Invoice cards rebuild GP, price, cost, and volume. The others rebuild the live order book.
       </p>
       <form onSubmit={onSubmit} className="rounded-lg border border-m-border bg-m-card p-4">
         <label htmlFor="what-if-q" className="mb-2 block text-sm font-medium text-white">
@@ -382,6 +433,19 @@ export default function WhatIfPage() {
           </button>
         ))}
       </div>
+
+      <h2 className="mb-2 mt-10 text-lg font-semibold text-white">Invoice</h2>
+      <p className="mb-4 text-sm text-m-text">
+        Rebuilds Overview, Margin, Trends, products, customers, states, and ship via. Type a number where the prompt
+        needs X.
+      </p>
+      <PromptGrid
+        prompts={INVOICE_PROMPTS}
+        amounts={amounts}
+        setAmounts={setAmounts}
+        onRun={(scenario) => openPath("/what-if/invoice/overview", scenario)}
+        action="Rebuild invoice"
+      />
 
       <h2 className="mb-2 mt-10 text-lg font-semibold text-white">Open Orders</h2>
       <p className="mb-4 text-sm text-m-text">Rebuilds the Open Orders book. Type a number where the prompt needs X.</p>

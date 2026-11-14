@@ -262,6 +262,13 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/open-orders/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/open-order-dash"\) === 0/);
   assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/open-orders/);
+  const hub = read("app/what-if/page.tsx");
+  assert.match(hub, /Rebuild invoice/);
+  assert.match(hub, /GP X points higher/);
+  assert.match(hub, /Prices X% higher/);
+  assert.match(hub, /Sales X% higher, margin stays/);
+  assert.match(hub, /Costs drop X%/);
+  assert.ok(hub.indexOf(">Invoice<") !== -1 && hub.indexOf(">Invoice<") < hub.indexOf(">Open Orders<"));
   assert.match(read("app/what-if/page.tsx"), /Rebuild open orders/);
   assert.match(read("app/what-if/page.tsx"), /Rebuild backorders/);
   assert.match(read("app/what-if/page.tsx"), /Rebuild quotes/);
