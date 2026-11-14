@@ -205,6 +205,8 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(openOrders && openOrders.name, "Open Orders");
   assert.equal(invoice && invoice.grantOf, "what-if");
   assert.equal(openOrders && openOrders.grantOf, "what-if");
+  assert.equal(invoice && invoice.href, "/what-if/invoice");
+  assert.equal(openOrders && openOrders.href, "/what-if/open-orders");
   assert.equal(
     flattenedGroupSubtabs({ name: "What If" }, whatIf && invoice && openOrders ? [whatIf, invoice, openOrders] : []),
     null
@@ -215,15 +217,21 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   const openOrderTabs = (openOrders ? openOrders.subtabs : []).map(function (tab) {
     return tab.name;
   });
+  assert.equal(invoiceTabs[0], "Prompts");
   assert.ok(invoiceTabs.indexOf("Voided Orders") >= 0);
+  assert.equal(openOrderTabs[0], "Prompts");
   assert.ok(openOrderTabs.indexOf("Orders") >= 0);
   assert.ok(openOrderTabs.indexOf("Backorder Report") >= 0);
   assert.ok(openOrderTabs.indexOf("Quotes") >= 0);
   assert.ok(openOrderTabs.indexOf("Customer Breakdown") >= 0);
   assert.equal(tabIdForPagePath("/what-if"), "what-if");
+  assert.equal(tabIdForPagePath("/what-if/invoice"), "what-if-invoice");
   assert.equal(tabIdForPagePath("/what-if/invoice/voided"), "what-if-invoice");
+  assert.equal(tabIdForPagePath("/what-if/open-orders"), "what-if-open-orders");
   assert.equal(tabIdForPagePath("/what-if/open-orders/quotes"), "what-if-open-orders");
+  assert.equal(expandedSectionName("/what-if/invoice"), "Invoice");
   assert.equal(expandedSectionName("/what-if/invoice/overview"), "Invoice");
+  assert.equal(expandedSectionName("/what-if/open-orders"), "Open Orders");
   assert.equal(expandedSectionName("/what-if/open-orders/backorders"), "Open Orders");
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-invoice"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-open-orders"), true);

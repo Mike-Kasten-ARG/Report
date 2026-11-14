@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
+import { isWhatIfPromptLanding } from "../lib/whatIf/promptCatalog";
 import { isOpenOrderWhatIfKind, moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
 
 type Impact = {
@@ -43,6 +44,8 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
 
   const openOrders = isOpenOrderPath(pathname);
 
+  if (isWhatIfPromptLanding(pathname)) return null;
+
   if (!scenario) {
     if (!prompt) return null;
     return (
@@ -50,7 +53,7 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
         <p className="text-sm text-m-text">
           {openOrders ? "These are the real open-order numbers." : "These are the real invoice numbers."}
         </p>
-        <Link href={askHref(searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
+        <Link href={askHref(pathname, searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
         </Link>
       </div>
@@ -115,11 +118,12 @@ function trimPct(n: number) {
   return String(Math.round(n * 100) / 100) + "%";
 }
 
-function askHref(searchParams: { toString(): string }) {
+function askHref(pathname: string, searchParams: { toString(): string }) {
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
   const qs = params.toString();
-  return qs ? "/what-if?" + qs : "/what-if";
+  const path = isOpenOrderPath(pathname) ? "/what-if/open-orders" : "/what-if/invoice";
+  return qs ? path + "?" + qs : path;
 }
 
 function isOpenOrderPath(pathname: string) {

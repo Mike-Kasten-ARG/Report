@@ -17,6 +17,7 @@ import {
   parseWhatIfQuestion,
   whatIfWindowLabel,
 } from "./scenario";
+import { destForInvoiceQuestion, destForOpenOrderQuestion } from "./promptCatalog";
 import { suggestAskTools } from "../askEval";
 
 function fakeScales(question: string, sales = 100000, gp = 20000): WhatIfScales {
@@ -263,32 +264,45 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/open-order-dash"\) === 0/);
   assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/open-orders/);
   const hub = read("app/what-if/page.tsx");
-  assert.match(hub, /Rebuild invoice/);
-  assert.match(hub, /GP X points higher/);
-  assert.match(hub, /Prices X% higher/);
-  assert.match(hub, /Sales X% higher, margin stays/);
-  assert.match(hub, /Costs drop X%/);
-  assert.ok(hub.indexOf(">Invoice<") !== -1 && hub.indexOf(">Invoice<") < hub.indexOf(">Open Orders<"));
-  assert.match(read("app/what-if/page.tsx"), /Rebuild open orders/);
-  assert.match(read("app/what-if/page.tsx"), /Rebuild backorders/);
-  assert.match(read("app/what-if/page.tsx"), /Rebuild quotes/);
-  assert.match(read("app/what-if/page.tsx"), /Rebuild customer breakdown/);
-  assert.match(read("app/what-if/page.tsx"), /Clear orders older than X days/);
-  assert.match(read("app/what-if/page.tsx"), /Cancel X% of backorders/);
-  assert.match(read("app/what-if/page.tsx"), /Increase costs by X%/);
-  assert.match(read("app/what-if/page.tsx"), /Ship all shippable orders/);
-  assert.match(read("app/what-if/page.tsx"), /Lose largest customer/);
-  assert.match(read("app/what-if/page.tsx"), /Prioritize highest-margin orders/);
-  assert.match(read("app/what-if/page.tsx"), /Increase warehouse capacity/);
-  assert.match(read("app/what-if/page.tsx"), /Simulate supplier delays/);
-  assert.match(read("app/what-if/page.tsx"), /Convert X% of open quotes/);
-  assert.match(read("app/what-if/page.tsx"), /Raise prices by X%/);
+  const invoiceHub = read("app/what-if/invoice/page.tsx");
+  const openHub = read("app/what-if/open-orders/page.tsx");
+  const catalog = read("app/lib/whatIf/promptCatalog.ts");
+  assert.match(hub, /WHAT_IF_CATEGORIES/);
+  assert.doesNotMatch(hub, /GP X points higher/);
+  assert.doesNotMatch(hub, /Clear orders older than X days/);
+  assert.match(invoiceHub, /INVOICE_SECTIONS/);
+  assert.match(openHub, /OPEN_ORDER_SECTIONS/);
+  assert.match(catalog, /GP X points higher/);
+  assert.match(catalog, /Prices X% higher/);
+  assert.match(catalog, /Sales X% higher, margin stays/);
+  assert.match(catalog, /Costs drop X%/);
+  assert.match(catalog, /Rebuild invoice/);
+  assert.match(catalog, /Rebuild open orders/);
+  assert.match(catalog, /Rebuild backorders/);
+  assert.match(catalog, /Rebuild quotes/);
+  assert.match(catalog, /Rebuild customer breakdown/);
+  assert.match(catalog, /Clear orders older than X days/);
+  assert.match(catalog, /Cancel X% of backorders/);
+  assert.match(catalog, /Increase costs by X%/);
+  assert.match(catalog, /Ship all shippable orders/);
+  assert.match(catalog, /Lose largest customer/);
+  assert.match(catalog, /Prioritize highest-margin orders/);
+  assert.match(catalog, /Increase warehouse capacity/);
+  assert.match(catalog, /Simulate supplier delays/);
+  assert.match(catalog, /Convert X% of open quotes/);
+  assert.match(catalog, /Raise prices by X%/);
+  assert.ok(catalog.indexOf('path: "/what-if/invoice"') < catalog.indexOf('path: "/what-if/open-orders"'));
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
+  const gp = parseWhatIfQuestion("What if my GP was 5 points higher, how would it impact sales?");
+  assert.equal(destForInvoiceQuestion(gp!), "/what-if/invoice/overview");
+  assert.equal(destForOpenOrderQuestion(gp!), null);
   const older = parseWhatIfQuestion("What if we clear orders older than 90 days?");
   assert.equal(older && older.kind, "oo-clear-older");
   assert.equal(older && older.amount, 90);
+  assert.equal(destForInvoiceQuestion(older!), null);
+  assert.equal(destForOpenOrderQuestion(older!), "/what-if/open-orders/orders");
   assert.equal(encodeWhatIf(older!), "oo-clear-older:90");
   assert.deepEqual(parseWhatIfParam("oo-clear-older:90"), older);
 
