@@ -16,7 +16,7 @@ import {
 const EXPECTED_NAV_NAMES = [
   "Briefings",
   "Invoice Dashboard",
-  "Invoice",
+  "What If",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -36,7 +36,6 @@ const EXPECTED_NAV_NAMES = [
 const EXPECTED_HOME_TILE_NAMES = (function () {
   const names = EXPECTED_NAV_NAMES.map(function (name) {
     if (name === "Briefings") return "Morning Brief";
-    if (name === "Invoice") return "What If";
     return name;
   });
   const from = names.indexOf("What If");

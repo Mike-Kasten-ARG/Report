@@ -16,7 +16,10 @@ export async function GET(request: Request) {
       scope: scoped.scope,
       salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
     });
-    const scales = data && data.dash === "invoice" ? await loadWhatIfScales(request) : null;
+    const scales =
+      data && (data.dash === "invoice" || data.dash === "orders" || data.dash === "quotes")
+        ? await loadWhatIfScales(request)
+        : null;
     return demoJson(scales ? restateDrilldown(data, scales) : data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });

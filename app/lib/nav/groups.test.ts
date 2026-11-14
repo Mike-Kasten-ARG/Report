@@ -193,6 +193,18 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   );
   assert.equal(flattenedGroupSubtabs({ name: "Finance" }, finance[0] ? finance[0].sections : []), null);
   assert.equal(flattenedGroupSubtabs({ name: "Overview" }, briefings ? [briefings] : []), null);
+
+  const whatIf = navSectionById("what-if");
+  assert.ok(whatIf);
+  assert.equal(whatIf && whatIf.name, "What If");
+  const whatIfTabs = (flattenedGroupSubtabs({ name: "What If" }, whatIf ? [whatIf] : []) || []).map(function (tab) {
+    return tab.name;
+  });
+  assert.ok(whatIfTabs.indexOf("Voided Orders") >= 0);
+  assert.ok(whatIfTabs.indexOf("Open Orders") >= 0);
+  assert.ok(whatIfTabs.indexOf("Backorder Report") >= 0);
+  assert.ok(whatIfTabs.indexOf("Quotes") >= 0);
+  assert.ok(whatIfTabs.indexOf("Customer Breakdown") >= 0);
 });
 
 test("Customer 360 route stays active under the Mike's 360 group", function () {

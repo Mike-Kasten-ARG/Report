@@ -206,7 +206,12 @@ export function suggestAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
 
-  if (/\bwhat[ -]?if\b/.test(q)) {
+  if (
+    /\bwhat[ -]?if\b/.test(q) ||
+    /clear orders older than|cancel .+ of backorders|ship all shippable|lose (?:the )?largest customer|prioritize highest-?margin|increase warehouse capacity|simulat(?:e|ing) supplier delays/.test(
+      q
+    )
+  ) {
     addTool(hits, "run_what_if");
     return hits;
   }

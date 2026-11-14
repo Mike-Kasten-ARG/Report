@@ -21,6 +21,7 @@ export const OPEN_ORDER_DASH_ARTICLE: HelpArticle = {
             "Backorder Report — live open-order lines with QTY.BO > 0 (PROD is not SP). KPIs: BO lines, BO qty, BO $, orders with BO, avg age, Not On PO (lines whose PO# is blank), and a zero-price-lines chip. Bars and tables by Salesperson and by Order Writer. Filter by salesperson to see the writer breakdown; filter by writer to see the salesperson breakdown. Export CSV uses the same drilldown export as Open Orders.",
             "Quotes — Quoted $, Quoted GP $ / %, quote counts, % Quotes Fulfilled / Expired / Open. Days until expiration: 7, 14, 30, 60, or expired.",
             "Customer Breakdown — ranked open-order and quote metrics by customer.",
+            "What If — Open Orders prompts: clear orders older than X days, cancel X% of backorders, increase costs by X%, ship all shippable, lose largest customer, prioritize highest-margin orders, increase warehouse capacity, and simulate supplier delays.",
           ],
         },
       ],

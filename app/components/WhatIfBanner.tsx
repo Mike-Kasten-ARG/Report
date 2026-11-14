@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
-import { moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
+import { isOpenOrderWhatIfKind, moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
 
 type Impact = {
   error?: string;
@@ -41,11 +41,15 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
     };
   }, [suffix, code]);
 
+  const openOrders = isOpenOrderPath(pathname);
+
   if (!scenario) {
     if (!prompt) return null;
     return (
       <div className="mb-6 rounded-lg border border-m-border bg-m-card px-4 py-3">
-        <p className="text-sm text-m-text">These are the real invoice numbers.</p>
+        <p className="text-sm text-m-text">
+          {openOrders ? "These are the real open-order numbers." : "These are the real invoice numbers."}
+        </p>
         <Link href={askHref(searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
         </Link>
@@ -53,8 +57,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
     );
   }
 
-  const actualHref = realInvoiceHref(pathname, searchParams);
-  const book = impact && impact.window;
+  const actualHref = realNumbersHref(pathname, searchParams);
+  const operational = isOpenOrderWhatIfKind(scenario.kind);
+  const book = !operational && impact && impact.window;
 
   return (
     <section className="mb-6 rounded-lg border border-m-accent/40 bg-m-card px-4 py-4" aria-label="What if">
@@ -73,7 +78,11 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
         </p>
       ) : (
         <p className="mt-2 text-sm text-m-text" aria-live="polite">
-          {impact && impact.sentence ? impact.sentence : "Restating the invoice dashboards…"}
+          {impact && impact.sentence
+            ? impact.sentence
+            : openOrders
+              ? "Restating the open-order dashboards…"
+              : "Restating the invoice dashboards…"}
         </p>
       )}
       {book ? (
@@ -84,7 +93,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
         </div>
       ) : null}
       <p className="mt-3 text-xs text-m-text-muted">
-        Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars.
+        {openOrders
+          ? "Open orders, backorders, quotes, and customer breakdown all use these what-if dollars."
+          : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
       </p>
     </section>
   );
@@ -111,10 +122,17 @@ function askHref(searchParams: { toString(): string }) {
   return qs ? "/what-if?" + qs : "/what-if";
 }
 
-function realInvoiceHref(pathname: string, searchParams: { toString(): string }) {
-  const path = pathname.startsWith("/what-if/invoice")
-    ? "/invoice-dash" + pathname.slice("/what-if/invoice".length)
-    : pathname;
+function isOpenOrderPath(pathname: string) {
+  return pathname.startsWith("/what-if/open-orders") || pathname.startsWith("/open-order-dash");
+}
+
+function realNumbersHref(pathname: string, searchParams: { toString(): string }) {
+  let path = pathname;
+  if (pathname.startsWith("/what-if/invoice")) {
+    path = "/invoice-dash" + pathname.slice("/what-if/invoice".length);
+  } else if (pathname.startsWith("/what-if/open-orders")) {
+    path = "/open-order-dash" + pathname.slice("/what-if/open-orders".length);
+  }
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
   const qs = params.toString();

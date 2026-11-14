@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyWhatIf, scaleGp, scaleMoney, sliceFromBook } from "./apply";
+import type { WhatIfScales } from "./loadScales";
+import {
+  restateBackorders,
+  restateDrilldown,
+  restateOpenOrders,
+  restateQuoteCustomers,
+  restateQuotes,
+} from "./restate";
 import {
   describeWhatIf,
   encodeWhatIf,
@@ -9,6 +18,16 @@ import {
   whatIfWindowLabel,
 } from "./scenario";
 import { suggestAskTools } from "../askEval";
+
+function fakeScales(question: string, sales = 100000, gp = 20000): WhatIfScales {
+  const scenario = parseWhatIfQuestion(question)!;
+  const slice = sliceFromBook(sales, gp, scenario);
+  return { scenario: scenario, window: slice, ytd: slice, lytd: slice, mtd: slice, prior: slice };
+}
+
+function read(rel: string) {
+  return readFileSync(rel, "utf8");
+}
 
 test("five extra points of gross profit, with cost held, raises merchandise sales", function () {
   const scenario = parseWhatIfQuestion("What if my GP was 5 points higher, how would it impact sales?");
@@ -92,4 +111,217 @@ test("a what-if scale keeps a breakdown in proportion with the book", function (
 test("Ask Mike routes what-if questions to the what-if tool and leaves actual GP alone", function () {
   assert.deepEqual(suggestAskTools("What if my GP was 5 points higher, how would it impact sales?"), ["run_what_if"]);
   assert.deepEqual(suggestAskTools("What is YTD GP% on invoices?"), ["get_invoice_kpis"]);
+});
+
+test("open-order restates move dollars and leave order counts", function () {
+  const scales = fakeScales("What if prices were 3% higher?");
+  const next = restateOpenOrders(
+    {
+      kpis: { sales: 1000, orderAmt: 1100, gp: 200, orders: 12 },
+      map: [{ state: "TX", total: 400, count: 2 }],
+    },
+    scales
+  );
+  assert.equal(next.kpis.orders, 12);
+  assert.equal(next.kpis.sales, scaleMoney(1000, scales.window.salesFactor));
+  assert.equal(next.kpis.orderAmt, scaleMoney(1100, scales.window.salesFactor));
+  assert.equal(next.kpis.gp, scaleGp(1000, 200, scales.window));
+  assert.equal(next.map[0].count, 2);
+  assert.equal(next.map[0].total, scaleMoney(400, scales.window.salesFactor));
+});
+
+test("backorder qty scales only for volume or sales percent", function () {
+  const priced = fakeScales("What if prices were 3% higher?");
+  const volume = fakeScales("What if units were 8% higher?");
+  const payload = {
+    kpis: { dollars: 500, qty: 10, notOnPoDollars: 100, notOnPoQty: 2, lines: 7 },
+    salesmen: [{ dollars: 500, qty: 10 }],
+  };
+  const afterPrice = restateBackorders(payload, priced);
+  assert.equal(afterPrice.kpis.lines, 7);
+  assert.equal(afterPrice.kpis.qty, 10);
+  assert.equal(afterPrice.kpis.dollars, scaleMoney(500, priced.window.salesFactor));
+  const afterVolume = restateBackorders(payload, volume);
+  assert.equal(afterVolume.kpis.qty, 10.8);
+  assert.equal(afterVolume.salesmen[0].qty, 10.8);
+});
+
+test("quote restates scale quoted dollars and keep quote counts", function () {
+  const scales = fakeScales("What if prices were 3% higher?");
+  const next = restateQuotes(
+    {
+      kpis: {
+        quoted: 2000,
+        gp: 400,
+        gpPct: 20,
+        quotes: 8,
+        openQuoted: 500,
+        openGp: 100,
+        openQuotes: 3,
+      },
+    },
+    scales
+  );
+  assert.equal(next.kpis.quotes, 8);
+  assert.equal(next.kpis.openQuotes, 3);
+  assert.equal(next.kpis.quoted, scaleMoney(2000, scales.window.salesFactor));
+  assert.equal(next.kpis.openQuoted, scaleMoney(500, scales.window.salesFactor));
+});
+
+test("quote customer restates scale sales and average quote", function () {
+  const scales = fakeScales("What if prices were 3% higher?");
+  const next = restateQuoteCustomers(
+    {
+      kpis: { avgQuote: 250, fulfilledPct: 40 },
+      topSales: [{ sales: 500, quotes: 2, avgQuote: 250 }],
+    },
+    scales
+  );
+  assert.equal(next.kpis.fulfilledPct, 40);
+  assert.equal(next.topSales[0].quotes, 2);
+  assert.equal(next.topSales[0].sales, scaleMoney(500, scales.window.salesFactor));
+  assert.equal(next.topSales[0].avgQuote, next.topSales[0].sales / 2);
+});
+
+test("open-order drilldown restates merchandise and unit price unless volume", function () {
+  const priced = fakeScales("What if prices were 3% higher?");
+  const volume = fakeScales("What if units were 8% higher?");
+  const data = {
+    dash: "orders",
+    rows: [{ openMdse: 100, gp: 20, qty: 10, price: 5 }],
+    totals: { revenue: 100, gp: 20 },
+  };
+  const afterPrice = restateDrilldown(data, priced);
+  assert.equal(afterPrice.rows[0].qty, 10);
+  assert.equal(afterPrice.rows[0].openMdse, scaleMoney(100, priced.window.salesFactor));
+  assert.equal(afterPrice.rows[0].price, scaleMoney(5, priced.window.salesFactor));
+  const afterVolume = restateDrilldown(data, volume);
+  assert.equal(afterVolume.rows[0].qty, 10.8);
+  assert.equal(afterVolume.rows[0].price, 5);
+});
+
+test("What If open-order routes reuse live pages and scale the open-order APIs", function () {
+  const tabs = read("app/lib/nav/tabs.ts");
+  assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
+  assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
+  assert.match(tabs, /path: "\/what-if\/open-orders\/quotes"/);
+  assert.match(tabs, /path: "\/what-if\/open-orders\/customer-breakdown"/);
+  assert.match(tabs, /"\/api\/open-orders"/);
+  assert.match(read("app/what-if/open-orders/orders/page.tsx"), /open-order-dash\/orders\/page/);
+  assert.match(read("app/what-if/open-orders/backorders/page.tsx"), /open-order-dash\/backorders\/page/);
+  assert.match(read("app/what-if/open-orders/quotes/page.tsx"), /open-order-dash\/quotes\/page/);
+  assert.match(read("app/what-if/open-orders/customer-breakdown/page.tsx"), /open-order-dash\/customer-breakdown\/page/);
+  assert.match(read("app/what-if/open-orders/drilldown/page.tsx"), /open-order-dash\/drilldown\/page/);
+  assert.match(read("app/api/open-orders/route.ts"), /restateOpenOrders/);
+  assert.match(read("app/api/open-orders/backorders/route.ts"), /restateBackorders/);
+  assert.match(read("app/api/quotes/route.ts"), /restateQuotes/);
+  assert.match(read("app/api/quotes/customers/route.ts"), /restateQuoteCustomers/);
+  assert.match(read("app/lib/useOpenOrderQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/open-orders/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/open-order-dash"\) === 0/);
+  assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/open-orders/);
+  assert.match(read("app/what-if/page.tsx"), /Rebuild open orders/);
+  assert.match(read("app/what-if/page.tsx"), /Clear orders older than X days/);
+  assert.match(read("app/what-if/page.tsx"), /Cancel X% of backorders/);
+  assert.match(read("app/what-if/page.tsx"), /Increase costs by X%/);
+  assert.match(read("app/what-if/page.tsx"), /Ship all shippable orders/);
+  assert.match(read("app/what-if/page.tsx"), /Lose largest customer/);
+  assert.match(read("app/what-if/page.tsx"), /Prioritize highest-margin orders/);
+  assert.match(read("app/what-if/page.tsx"), /Increase warehouse capacity/);
+  assert.match(read("app/what-if/page.tsx"), /Simulate supplier delays/);
+});
+
+test("open-order what-if prompts parse, encode, and restate the open book", function () {
+  const older = parseWhatIfQuestion("What if we clear orders older than 90 days?");
+  assert.equal(older && older.kind, "oo-clear-older");
+  assert.equal(older && older.amount, 90);
+  assert.equal(encodeWhatIf(older!), "oo-clear-older:90");
+  assert.deepEqual(parseWhatIfParam("oo-clear-older:90"), older);
+
+  const cancel = parseWhatIfQuestion("Cancel 25% of backorders");
+  assert.equal(cancel && cancel.kind, "oo-cancel-bo");
+  assert.equal(cancel && cancel.amount, 25);
+
+  assert.equal(parseWhatIfQuestion("Ship all shippable orders")?.kind, "oo-ship-shippable");
+  assert.equal(parseWhatIfQuestion("Lose the largest customer")?.kind, "oo-lose-largest");
+  assert.equal(parseWhatIfQuestion("Prioritize highest-margin orders")?.kind, "oo-prioritize-margin");
+  assert.equal(parseWhatIfQuestion("Increase warehouse capacity")?.kind, "oo-warehouse-capacity");
+  assert.equal(parseWhatIfQuestion("Simulate supplier delays")?.kind, "oo-supplier-delay");
+
+  const payload = {
+    kpis: { sales: 1000, orderAmt: 1100, gp: 200, orders: 10 },
+    status: [
+      { label: "Back Order", value: 4, sales: 400, gp: 40 },
+      { label: "Shippable", value: 6, sales: 600, gp: 160 },
+    ],
+    aging: [
+      { label: "0-30 Days", value: 5, sales: 500 },
+      { label: "91-150 Days", value: 5, sales: 500 },
+    ],
+    map: [{ state: "TX", total: 1000, count: 10, avg: 100 }],
+    topCustomer: { name: "Acme", sales: 300, gp: 60, orders: 2 },
+    marginHigh: { sales: 400, gp: 160, orders: 3 },
+  };
+
+  const cleared = restateOpenOrders(payload, {
+    scenario: older!,
+    window: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    ytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    lytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    mtd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    prior: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+  });
+  assert.equal(cleared.kpis.sales, 500);
+  assert.equal(cleared.aging.length, 1);
+  assert.equal(cleared.aging[0].label, "0-30 Days");
+
+  const cancelled = restateOpenOrders(payload, {
+    scenario: cancel!,
+    window: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    ytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    lytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    mtd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    prior: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+  });
+  assert.equal(cancelled.kpis.sales, 900);
+  assert.equal(
+    cancelled.status.filter(function (row: { label: string }) {
+      return row.label === "Back Order";
+    })[0].value,
+    3
+  );
+
+  const shipped = restateOpenOrders(payload, {
+    scenario: { kind: "oo-ship-shippable", amount: 1, hold: "cost" },
+    window: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    ytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    lytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    mtd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    prior: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+  });
+  assert.equal(shipped.kpis.sales, 400);
+
+  const lost = restateOpenOrders(payload, {
+    scenario: { kind: "oo-lose-largest", amount: 1, hold: "cost" },
+    window: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    ytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    lytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    mtd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    prior: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+  });
+  assert.equal(lost.kpis.sales, 700);
+
+  const bo = restateBackorders(
+    { kpis: { dollars: 400, qty: 20, notOnPoDollars: 40, notOnPoQty: 2, lines: 8 }, salesmen: [{ dollars: 400, qty: 20 }] },
+    {
+      scenario: { kind: "oo-cancel-bo", amount: 25, hold: "cost" },
+      window: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+      ytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+      lytd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+      mtd: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+      prior: sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" }),
+    }
+  );
+  assert.equal(bo.kpis.dollars, 300);
+  assert.equal(bo.kpis.qty, 15);
 });

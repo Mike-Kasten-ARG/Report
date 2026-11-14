@@ -1,4 +1,13 @@
-import { roundPct, type WhatIfHold, type WhatIfKind, type WhatIfScenario, type WhatIfSlice } from "./apply";
+import {
+  isOpenOrderWhatIfKind,
+  roundPct,
+  type WhatIfHold,
+  type WhatIfKind,
+  type WhatIfScenario,
+  type WhatIfSlice,
+} from "./apply";
+
+export { isOpenOrderWhatIfKind };
 
 const MONTHS = [
   "January",
@@ -38,6 +47,17 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
   if (!Number.isFinite(amount)) return false;
   if (kind === "gp-target") return amount >= -200 && amount <= 99;
   if (kind === "gp-points") return amount !== 0 && amount >= -80 && amount <= 80;
+  if (kind === "oo-clear-older") return amount >= 1 && amount <= 730;
+  if (kind === "oo-cancel-bo") return amount > 0 && amount <= 100;
+  if (
+    kind === "oo-ship-shippable" ||
+    kind === "oo-lose-largest" ||
+    kind === "oo-prioritize-margin" ||
+    kind === "oo-warehouse-capacity" ||
+    kind === "oo-supplier-delay"
+  ) {
+    return amount > 0;
+  }
   return amount !== 0 && amount >= -90 && amount <= 500;
 }
 
@@ -49,11 +69,12 @@ export function encodeWhatIf(scenario: WhatIfScenario) {
   return scenario.kind + ":" + amount;
 }
 
+const WHAT_IF_PARAM =
+  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay):(-?\d+(?:\.\d+)?)(?::(cost|sales))?$/;
+
 export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario | null {
   const text = String(raw || "").trim();
-  const match = /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct):(-?\d+(?:\.\d+)?)(?::(cost|sales))?$/.exec(
-    text
-  );
+  const match = WHAT_IF_PARAM.exec(text);
   if (!match) return null;
   const kind = match[1] as WhatIfKind;
   const amount = Number(match[2]);
@@ -121,12 +142,40 @@ function classify(
   return null;
 }
 
+function parseOpenOrderQuestion(q: string): WhatIfScenario | null {
+  const older = /(?:clear|cancel|drop|remove|close)\s+(?:open\s+)?orders?\s+older\s+than\s+(\d+)\s*days?/.exec(q);
+  if (older) return { kind: "oo-clear-older", amount: Number(older[1]), hold: "cost" };
+  const cancelBo = /cancel\s+(\d+(?:\.\d+)?)\s*%?\s*(?:percent\s+)?of\s+backorders?/.exec(q);
+  if (cancelBo) return { kind: "oo-cancel-bo", amount: Number(cancelBo[1]), hold: "cost" };
+  if (/ship all shippable|ship(?:ped)? all (?:the )?shippable/.test(q)) {
+    return { kind: "oo-ship-shippable", amount: 1, hold: "cost" };
+  }
+  if (/lose (?:the )?largest customer|largest customer (?:walks|leaves|gone)/.test(q)) {
+    return { kind: "oo-lose-largest", amount: 1, hold: "cost" };
+  }
+  if (/prioritize (?:the )?highest-?margin|highest margin orders first/.test(q)) {
+    return { kind: "oo-prioritize-margin", amount: 1, hold: "cost" };
+  }
+  if (/increase warehouse capacity|more warehouse capacity/.test(q)) {
+    return { kind: "oo-warehouse-capacity", amount: 1, hold: "cost" };
+  }
+  if (/simulat(?:e|ing) supplier delays?|supplier delays?/.test(q) && /what if|simulat/.test(q)) {
+    return { kind: "oo-supplier-delay", amount: 1, hold: "cost" };
+  }
+  if (/supplier delays?/.test(q) && /simulat/.test(q)) {
+    return { kind: "oo-supplier-delay", amount: 1, hold: "cost" };
+  }
+  return null;
+}
+
 /** Plain-English what-if. "Impact on sales" keeps cost fixed so merchandise sales move. */
 export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   const q = String(text || "")
     .toLowerCase()
     .replace(/,/g, "");
   if (!q.trim()) return null;
+  const openOrder = parseOpenOrderQuestion(q);
+  if (openOrder && amountAllowed(openOrder.kind, openOrder.amount)) return openOrder;
   const hold: WhatIfHold =
     /same sales|sales stay|sales stayed|sales unchanged|without changing sales|hold sales|prices stay|price stayed|selling price stays|selling prices stay/.test(
       q
@@ -189,6 +238,27 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "volume-pct") {
     return "If units sold were " + pctPhrase(scenario.amount) + " and prices stayed the same.";
   }
+  if (scenario.kind === "oo-clear-older") {
+    return "If we cleared open orders older than " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "oo-cancel-bo") {
+    return "If we cancelled " + trimNum(scenario.amount) + "% of backorders.";
+  }
+  if (scenario.kind === "oo-ship-shippable") {
+    return "If every shippable order left the open book.";
+  }
+  if (scenario.kind === "oo-lose-largest") {
+    return "If the largest open-order customer went away.";
+  }
+  if (scenario.kind === "oo-prioritize-margin") {
+    return "If we shipped highest-margin orders first, leaving below-house-margin work on the open book.";
+  }
+  if (scenario.kind === "oo-warehouse-capacity") {
+    return "If warehouse capacity rose enough to pick every backorder (they become shippable).";
+  }
+  if (scenario.kind === "oo-supplier-delay") {
+    return "If supplier delays turned shippable orders into backorders and aged the book one bucket.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -198,6 +268,13 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "price-pct") return "Prices " + pctPhrase(scenario.amount);
   if (scenario.kind === "cost-pct") return "Product cost " + pctPhrase(scenario.amount);
   if (scenario.kind === "volume-pct") return "Units " + pctPhrase(scenario.amount);
+  if (scenario.kind === "oo-clear-older") return "Clear orders older than " + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "oo-cancel-bo") return "Cancel " + trimNum(scenario.amount) + "% of backorders";
+  if (scenario.kind === "oo-ship-shippable") return "Ship all shippable orders";
+  if (scenario.kind === "oo-lose-largest") return "Lose largest customer";
+  if (scenario.kind === "oo-prioritize-margin") return "Prioritize highest-margin orders";
+  if (scenario.kind === "oo-warehouse-capacity") return "Increase warehouse capacity";
+  if (scenario.kind === "oo-supplier-delay") return "Simulate supplier delays";
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -238,6 +315,13 @@ export function describeWhatIf(input: {
   window: WhatIfSlice;
   ytd: WhatIfSlice;
 }) {
+  if (isOpenOrderWhatIfKind(input.scenario.kind)) {
+    return {
+      label: whatIfLabel(input.scenario),
+      assumption: whatIfAssumption(input.scenario),
+      sentence: whatIfAssumption(input.scenario) + " Open orders, backorders, and customer breakdown rebuild with that change.",
+    };
+  }
   const parts = [
     "For " + input.windowLabel + ".",
     whatIfAssumption(input.scenario),

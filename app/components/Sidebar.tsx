@@ -245,11 +245,20 @@ export default function Sidebar() {
       if (selectedFilterTenantId && selectedFilterTenantId !== "all") params.set("tenant", selectedFilterTenantId);
       if (
         selectedProduct &&
-        (path === "/invoice-dash/margin" || path === "/open-order-dash/orders")
+        (path === "/invoice-dash/margin" ||
+          path === "/what-if/invoice/margin" ||
+          path === "/open-order-dash/orders" ||
+          path === "/what-if/open-orders/orders")
       ) {
         params.set("product", selectedProduct);
       }
-      if (whatIf && (path === "/what-if" || path.indexOf("/what-if/") === 0 || path.indexOf("/invoice-dash") === 0)) {
+      if (
+        whatIf &&
+        (path === "/what-if" ||
+          path.indexOf("/what-if/") === 0 ||
+          path.indexOf("/invoice-dash") === 0 ||
+          path.indexOf("/open-order-dash") === 0)
+      ) {
         params.set("whatIf", whatIf);
       }
       const qs = params.toString();

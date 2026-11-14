@@ -8,6 +8,8 @@ import { num, parseOpenOrderQuery } from "../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../lib/demo/resolveIdentityFilter";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { restateOpenOrders } from "../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -45,7 +47,8 @@ export async function GET(request: Request) {
     const statusFilter = q.status;
     const ageFilter = q.age;
 
-    const [factRows, warehouseRows, writerRows, customerRows, shipviaRows] = await Promise.all([
+    const [scales, factRows, warehouseRows, writerRows, customerRows, shipviaRows] = await Promise.all([
+      loadWhatIfScales(request),
       sql`
         WITH bo AS (
           SELECT
@@ -94,6 +97,7 @@ export async function GET(request: Request) {
             UPPER(COALESCE(NULLIF(TRIM(h.shipto_state), ''), 'Unknown')) as state,
             COALESCE(bo.bo_qty, 0) as bo_qty,
             TRIM(h.tenant_id::text) as tenant_tag,
+            COALESCE(NULLIF(TRIM(h.cname), ''), NULLIF(TRIM(h.name), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown') as customer,
             CASE
               WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
               WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
@@ -172,6 +176,7 @@ export async function GET(request: Request) {
             branch,
             state,
             tenant_tag,
+            customer,
             CASE WHEN bo_qty > 0 THEN 'Back Order' ELSE 'Shippable' END as status,
             CASE
               WHEN ord_date IS NULL THEN 'Unknown'
@@ -216,6 +221,24 @@ export async function GET(request: Request) {
           SELECT 'state', state, COUNT(*)::numeric, COALESCE(SUM(order_amt), 0), COALESCE(SUM(order_amt), 0), COALESCE(SUM(gp), 0), NULL::text
           FROM filtered
           GROUP BY state
+          UNION ALL
+          SELECT 'top-customer', t.customer, t.n, t.sales, t.order_amt, t.gp, t.tenant_tag
+          FROM (
+            SELECT customer, tenant_tag, COUNT(*)::numeric as n, COALESCE(SUM(sales), 0) as sales, COALESCE(SUM(order_amt), 0) as order_amt, COALESCE(SUM(gp), 0) as gp
+            FROM filtered
+            GROUP BY tenant_tag, customer
+            ORDER BY SUM(sales) DESC
+            LIMIT 1
+          ) t
+          UNION ALL
+          SELECT 'margin-high', 'high',
+            COUNT(*) FILTER (WHERE f.sales > 0 AND f.gp >= f.sales * (CASE WHEN h.sales = 0 THEN 0 ELSE h.gp / h.sales END))::numeric,
+            COALESCE(SUM(f.sales) FILTER (WHERE f.sales > 0 AND f.gp >= f.sales * (CASE WHEN h.sales = 0 THEN 0 ELSE h.gp / h.sales END)), 0),
+            COALESCE(SUM(f.order_amt) FILTER (WHERE f.sales > 0 AND f.gp >= f.sales * (CASE WHEN h.sales = 0 THEN 0 ELSE h.gp / h.sales END)), 0),
+            COALESCE(SUM(f.gp) FILTER (WHERE f.sales > 0 AND f.gp >= f.sales * (CASE WHEN h.sales = 0 THEN 0 ELSE h.gp / h.sales END)), 0),
+            NULL::text
+          FROM filtered f
+          CROSS JOIN (SELECT COALESCE(SUM(sales), 0) as sales, COALESCE(SUM(gp), 0) as gp FROM filtered) h
         ) x
       `,
       sql`
@@ -261,10 +284,12 @@ export async function GET(request: Request) {
     ]);
 
     const kpi = { orders: 0, sales: 0, orderAmt: 0, gp: 0 };
-    const status: { label: string; value: number }[] = [];
+    const status: { label: string; value: number; sales?: number; gp?: number }[] = [];
     const branches: { label: string; value: number; tenant?: string }[] = [];
-    const ageMap: Record<string, number> = {};
+    const ageMap: Record<string, { value: number; sales: number; gp: number }> = {};
     const map: { state: string; total: number; count: number; avg: number }[] = [];
+    let topCustomer: { name: string; sales: number; gp: number; orders: number } | null = null;
+    let marginHigh: { sales: number; gp: number; orders: number } | null = null;
 
     for (let i = 0; i < factRows.length; i++) {
       const row = factRows[i];
@@ -279,13 +304,17 @@ export async function GET(request: Request) {
         kpi.orderAmt = orderAmt;
         kpi.gp = num(row.gp);
       } else if (kind === "status") {
-        status.push({ label: label, value: count });
+        status.push({ label: label, value: count, sales: sales, gp: num(row.gp) });
+      } else if (kind === "top-customer") {
+        topCustomer = { name: label, sales: sales, gp: num(row.gp), orders: count };
+      } else if (kind === "margin-high") {
+        marginHigh = { sales: sales, gp: num(row.gp), orders: count };
       } else if (kind === "branch") {
         const item: { label: string; value: number; tenant?: string } = { label: label, value: count };
         if (scope.mode === "combined") item.tenant = String(row.tenant_tag || "");
         branches.push(item);
       } else if (kind === "age") {
-        ageMap[label] = count;
+        ageMap[label] = { value: count, sales: sales, gp: num(row.gp) };
       } else if (kind === "state") {
         map.push({
           state: label,
@@ -298,25 +327,34 @@ export async function GET(request: Request) {
 
     branches.sort((a, b) => b.value - a.value);
     const aging = ["0-30", "31-60", "61-90", "91-150", "150+", "Unknown"]
-      .map((label) => ({ label: label + " Days", value: ageMap[label] || 0 }))
+      .map((label) => {
+        const row = ageMap[label];
+        return {
+          label: label + " Days",
+          value: row ? row.value : 0,
+          sales: row ? row.sales : 0,
+          gp: row ? row.gp : 0,
+        };
+      })
       .filter((row) => row.value > 0);
 
-    return demoJson(
-      withProductExclusions(
-        {
-          kpis: kpi,
-          status: status,
-          branches: branches,
-          aging: aging,
-          map: map,
-          warehouses: presentFilterCatalog(warehouseRows, combined),
-          writers: presentFilterCatalog(writerRows, combined),
-          customers: presentFilterCatalog(customerRows, combined),
-          shipvias: presentFilterCatalog(shipviaRows, combined),
-        },
-        scoped.productExclusions
-      )
+    const payload = withProductExclusions(
+      {
+        kpis: kpi,
+        status: status,
+        branches: branches,
+        aging: aging,
+        map: map,
+        topCustomer: topCustomer,
+        marginHigh: marginHigh,
+        warehouses: presentFilterCatalog(warehouseRows, combined),
+        writers: presentFilterCatalog(writerRows, combined),
+        customers: presentFilterCatalog(customerRows, combined),
+        shipvias: presentFilterCatalog(shipviaRows, combined),
+      },
+      scoped.productExclusions
     );
+    return demoJson(scales ? restateOpenOrders(payload, scales) : payload);
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, OPEN_ORDERS_FAILED);
   }

@@ -21,6 +21,8 @@ import {
   presentQuoteDash,
   type QuoteDashSlice,
 } from "../../lib/quotesMerge";
+import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
+import { restateQuotes } from "../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -41,18 +43,21 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
+    const scales = await loadWhatIfScales(request);
     if (scope.mode === "combined" && scope.tenantTags.length > 1) {
       const parts = await Promise.all(
         scope.tenantTags.map(function (tag) {
           return loadQuotesSlice(sliceScopeToSingleTenant(scope, tag), request);
         })
       );
+      const presented = presentQuoteDash(mergeQuoteDashSlices(parts), true);
       return demoJson(
-        withProductExclusions(presentQuoteDash(mergeQuoteDashSlices(parts), true), scoped.productExclusions)
+        withProductExclusions(scales ? restateQuotes(presented, scales) : presented, scoped.productExclusions)
       );
     }
+    const presented = presentQuoteDash(await loadQuotesSlice(scope, request), false);
     return demoJson(
-      withProductExclusions(presentQuoteDash(await loadQuotesSlice(scope, request), false), scoped.productExclusions)
+      withProductExclusions(scales ? restateQuotes(presented, scales) : presented, scoped.productExclusions)
     );
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, QUOTES_FAILED);
