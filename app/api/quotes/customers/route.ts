@@ -8,6 +8,8 @@ import { num, parseQuoteQuery } from "../../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateQuoteCustomers } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,7 +41,9 @@ export async function GET(request: Request) {
     const shpvia = q.shpvia;
     const shpviaTenant = q.shpviaTenant;
 
-    const ranked = await sql`
+    const [scales, ranked] = await Promise.all([
+      loadWhatIfScales(request),
+      sql`
       SELECT
         z.tenant_tag,
         z.cust,
@@ -137,7 +141,8 @@ export async function GET(request: Request) {
       ) z
       WHERE z.rn <= 200
       ORDER BY z.sales DESC
-    `;
+    `,
+    ]);
 
     const customers = ranked.map((r: any) => {
       const item: {
@@ -181,23 +186,22 @@ export async function GET(request: Request) {
     const byFulfillment = customers.slice().sort((a, b) => b.fulfilledPct - a.fulfilledPct);
     const byAvg = customers.slice().sort((a, b) => b.avgQuote - a.avgQuote);
 
-    return demoJson(
-      withProductExclusions(
-        {
-          kpis: {
-            avgQuote: quotes ? sales / quotes : 0,
-            fulfilledPct: quotes ? (converted / quotes) * 100 : 0,
-          },
-          topSales: customers.slice(0, 12),
-          topFulfillment: byFulfillment.slice(0, 5),
-          bottomFulfillment: byFulfillment.slice(-5).reverse(),
-          topAvg: byAvg.slice(0, 5),
-          bottomAvg: byAvg.slice(-5).reverse(),
-          customers: presentFilterCatalog(catalogRows, scope.mode === "combined"),
+    const payload = withProductExclusions(
+      {
+        kpis: {
+          avgQuote: quotes ? sales / quotes : 0,
+          fulfilledPct: quotes ? (converted / quotes) * 100 : 0,
         },
-        scoped.productExclusions
-      )
+        topSales: customers.slice(0, 12),
+        topFulfillment: byFulfillment.slice(0, 5),
+        bottomFulfillment: byFulfillment.slice(-5).reverse(),
+        topAvg: byAvg.slice(0, 5),
+        bottomAvg: byAvg.slice(-5).reverse(),
+        customers: presentFilterCatalog(catalogRows, scope.mode === "combined"),
+      },
+      scoped.productExclusions
     );
+    return demoJson(scales ? restateQuoteCustomers(payload, scales) : payload);
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, QUOTES_FAILED);
   }

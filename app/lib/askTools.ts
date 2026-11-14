@@ -567,6 +567,10 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
   const amount = Number(args && args.amount);
   const hold = args && args.hold === "sales" ? "sales" : "cost";
   if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
+  if (String(kind).indexOf("oo-") === 0) {
+    const n = Number.isFinite(amount) && amount ? amount : 1;
+    return parseWhatIfParam(kind + ":" + n);
+  }
   return parseWhatIfParam(kind + ":" + amount);
 }
 
@@ -1234,10 +1238,14 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice merchandise sales and gross profit for a plain-English what-if, such as GP 5 points higher. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice and open-order merchandise sales and gross profit for a plain-English what-if, such as GP 5 points higher. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
-      kind: { type: "string", description: "gp-points, gp-target, sales-pct, price-pct, cost-pct, or volume-pct" },
+      kind: {
+        type: "string",
+        description:
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, or open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay",
+      },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
     }),
@@ -1250,6 +1258,23 @@ const ASK_TOOLS: AskToolDef[] = [
       const result = await callGet(getWhatIfSummary, ctx, "/api/what-if/summary", { whatIf: code });
       if (!result.ok) return result;
       const data = result.data || {};
+      const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
+      const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
+      if (String(scenario.kind).indexOf("oo-") === 0) {
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source("Open Orders", orders, "open SO $")],
+          nextSteps: [
+            step("Open Orders", orders),
+            step("Backorder Report", href(ctx, ordersRoot + "/backorders", { whatIf: code })),
+          ],
+        };
+      }
       const root = whatIfAllowed(ctx) ? "/what-if/invoice" : "/invoice-dash";
       const overview = href(ctx, root + "/overview", { whatIf: code });
       const margin = href(ctx, root + "/margin", { whatIf: code });
@@ -1266,10 +1291,12 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [
           source("Invoice overview", overview, "merchandise sales"),
           source("Margin report", margin, "gross profit"),
+          source("Open Orders", orders, "open SO $"),
         ],
         nextSteps: [
           step("Open the what-if dashboard", overview),
           step("Margin report", margin),
+          step("Open Orders", orders),
           step("Trends", trends),
         ],
       };

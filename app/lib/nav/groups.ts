@@ -163,7 +163,7 @@ export function navSectionById(sectionId: string): NavSection | null {
 /**
  * A group whose only section repeats the group name (Briefings, Mike's 360)
  * shows that section's pages as subcategories, the same way Finance's pages
- * sit under Finance. Other groups keep a section row (GL Dashboard, Invoice).
+ * sit under Finance. Other groups keep a section row (GL Dashboard, Invoice Dashboard).
  */
 export function flattenedGroupSubtabs<T extends { name: string; subtabs: NavSubtab[] }>(
   group: { name: string },

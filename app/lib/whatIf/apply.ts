@@ -5,6 +5,23 @@ export const WHAT_IF_KINDS = [
   "price-pct",
   "cost-pct",
   "volume-pct",
+  "oo-clear-older",
+  "oo-cancel-bo",
+  "oo-ship-shippable",
+  "oo-lose-largest",
+  "oo-prioritize-margin",
+  "oo-warehouse-capacity",
+  "oo-supplier-delay",
+] as const;
+
+export const OPEN_ORDER_WHAT_IF_KINDS = [
+  "oo-clear-older",
+  "oo-cancel-bo",
+  "oo-ship-shippable",
+  "oo-lose-largest",
+  "oo-prioritize-margin",
+  "oo-warehouse-capacity",
+  "oo-supplier-delay",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
@@ -53,6 +70,28 @@ export function roundPct(n: number) {
 
 export function scaleMoney(value: number, factor: number) {
   return roundMoney((Number(value) || 0) * factor);
+}
+
+export function isOpenOrderWhatIfKind(kind: string) {
+  for (let i = 0; i < OPEN_ORDER_WHAT_IF_KINDS.length; i++) {
+    if (OPEN_ORDER_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function identitySlice(): WhatIfSlice {
+  return {
+    actualSales: 0,
+    actualGp: 0,
+    actualGpPct: 0,
+    sales: 0,
+    gp: 0,
+    gpPct: 0,
+    salesFactor: 1,
+    gpFactor: 1,
+    capped: false,
+    note: "",
+  };
 }
 
 export function unitFactorFor(scenario: WhatIfScenario) {
@@ -124,6 +163,10 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     const denom = 1 - target / 100;
     const newSales = cost / denom;
     return finish(newSales, newSales - cost, cost, capped, note);
+  }
+
+  if (isOpenOrderWhatIfKind(kind)) {
+    return finish(actualSales, actualGp, cost, false, "");
   }
 
   if (kind === "price-pct") {

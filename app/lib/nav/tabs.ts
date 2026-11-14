@@ -122,7 +122,7 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "what-if",
-    name: "Invoice",
+    name: "What If",
     grantName: "What If",
     icon: "sparkles",
     href: "/what-if",
@@ -141,6 +141,8 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/products",
       "/api/orders",
       "/api/vendors",
+      "/api/open-orders",
+      "/api/quotes",
     ],
     subtabs: [
       { name: "Overview", path: "/what-if/invoice/overview" },
@@ -156,6 +158,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/what-if/invoice/freight" },
       { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
       { name: "Voided Orders", path: "/what-if/invoice/voided" },
+      { name: "Open Orders", path: "/what-if/open-orders/orders" },
+      { name: "Backorder Report", path: "/what-if/open-orders/backorders" },
+      { name: "Quotes", path: "/what-if/open-orders/quotes" },
+      { name: "Customer Breakdown", path: "/what-if/open-orders/customer-breakdown" },
     ],
   },
   {
@@ -586,7 +592,13 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
     const ids = [drilldownDashTabId(dash)];
     const whatIf = searchParams && searchParams.get ? searchParams.get("whatIf") : null;
-    if (whatIf && ids.indexOf("invoice-dash") >= 0 && ids.indexOf("what-if") < 0) ids.push("what-if");
+    if (
+      whatIf &&
+      (ids.indexOf("invoice-dash") >= 0 || ids.indexOf("open-order-dash") >= 0) &&
+      ids.indexOf("what-if") < 0
+    ) {
+      ids.push("what-if");
+    }
     return ids;
   }
   const hits: string[] = [];

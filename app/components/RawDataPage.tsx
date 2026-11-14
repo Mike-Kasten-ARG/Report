@@ -43,6 +43,7 @@ function withExport(href: string, format: string) {
 function safeBack(from: string, defaultBack: string) {
   if (
     from.startsWith("/invoice-dash") ||
+    from.startsWith("/what-if") ||
     from.startsWith("/open-order-dash") ||
     from.startsWith("/ar-ap-dash") ||
     from.startsWith("/inventory-dash") ||
