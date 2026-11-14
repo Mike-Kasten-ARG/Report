@@ -17,6 +17,11 @@ export type NavSection = {
   name: string;
   /** User Master label when the sidebar row is a child of a group. */
   grantName?: string;
+  /**
+   * User Master grant id when this row is a category under another grantable tab.
+   * What If Invoice / Open Orders (and later Inventory, Purchasing) share "what-if".
+   */
+  grantOf?: string;
   icon: IconName;
   path?: string;
   href: string;
@@ -122,9 +127,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     id: "what-if",
-    name: "What If",
+    name: "Prompts",
     grantName: "What If",
     icon: "sparkles",
+    path: "/what-if",
     href: "/what-if",
     pathPrefixes: ["/what-if"],
     apiPrefixes: [
@@ -144,6 +150,16 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/open-orders",
       "/api/quotes",
     ],
+    subtabs: [],
+  },
+  {
+    id: "what-if-invoice",
+    name: "Invoice",
+    grantOf: "what-if",
+    icon: "file-text",
+    href: "/what-if/invoice/overview",
+    pathPrefixes: ["/what-if/invoice"],
+    apiPrefixes: [],
     subtabs: [
       { name: "Overview", path: "/what-if/invoice/overview" },
       { name: "Detail", path: "/what-if/invoice/detail" },
@@ -158,7 +174,18 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/what-if/invoice/freight" },
       { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
       { name: "Voided Orders", path: "/what-if/invoice/voided" },
-      { name: "Open Orders", path: "/what-if/open-orders/orders" },
+    ],
+  },
+  {
+    id: "what-if-open-orders",
+    name: "Open Orders",
+    grantOf: "what-if",
+    icon: "clipboard-list",
+    href: "/what-if/open-orders/orders",
+    pathPrefixes: ["/what-if/open-orders"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Orders", path: "/what-if/open-orders/orders" },
       { name: "Backorder Report", path: "/what-if/open-orders/backorders" },
       { name: "Quotes", path: "/what-if/open-orders/quotes" },
       { name: "Customer Breakdown", path: "/what-if/open-orders/customer-breakdown" },
@@ -375,7 +402,7 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
-  return !section.masterOnly && !section.tenantAlways;
+  return !section.masterOnly && !section.tenantAlways && !section.grantOf;
 });
 
 export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
@@ -409,6 +436,14 @@ export function uniqueNavSubtabs(section: {
 
 export function isGrantableTabId(value: string): boolean {
   return !!GRANTABLE_ID_SET[value];
+}
+
+/** User Master grant for a sidebar row. Category rows (What If Invoice) share the parent id. */
+export function grantTabId(tabId: string): string {
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (NAV_SECTIONS[i].id === tabId) return NAV_SECTIONS[i].grantOf || tabId;
+  }
+  return tabId;
 }
 
 export function sanitizeGrantableTabIds(value: unknown): string[] {
@@ -514,13 +549,14 @@ export function tabAccessFromUser(user: {
 }
 
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
-  if (tabId === "gl-dash" && opts.hasGlAccess === false) return false;
+  const grantId = grantTabId(tabId);
+  if (grantId === "gl-dash" && opts.hasGlAccess === false) return false;
   if (opts.isMaster) return true;
-  if (tabId === MASTER_SETTINGS_TAB_ID) return false;
-  if (tabId === SETTINGS_TAB_ID) return true;
-  if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(tabId);
+  if (grantId === MASTER_SETTINGS_TAB_ID) return false;
+  if (grantId === SETTINGS_TAB_ID) return true;
+  if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(grantId);
   for (let i = 0; i < opts.allowedTabs.length; i++) {
-    if (opts.allowedTabs[i] === tabId) return true;
+    if (opts.allowedTabs[i] === grantId) return true;
   }
   return false;
 }
@@ -549,13 +585,19 @@ export function tabIdForPagePath(pathname: string): string | null {
     return null;
   }
   if (isPublicLegalPath(path)) return null;
+  let bestId: string | null = null;
+  let bestLen = -1;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     for (let j = 0; j < section.pathPrefixes.length; j++) {
-      if (pathMatchesPrefix(path, section.pathPrefixes[j])) return section.id;
+      const prefix = section.pathPrefixes[j];
+      if (pathMatchesPrefix(path, prefix) && prefix.length > bestLen) {
+        bestId = section.id;
+        bestLen = prefix.length;
+      }
     }
   }
-  return null;
+  return bestId;
 }
 
 const OPEN_API_PREFIXES = ["/api/filters", "/api/version", "/api/auth", "/api/schema", "/api/freshness", "/api/table-views"];

@@ -72,6 +72,7 @@ export function homeTiles(opts: TabAccess): HomeTile[] {
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     if (section.disabled) continue;
+    if (section.grantOf) continue;
     if (!canAccessTab(opts, section.id)) continue;
     tiles.push({
       id: section.id,

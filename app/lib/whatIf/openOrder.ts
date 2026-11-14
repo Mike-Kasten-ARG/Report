@@ -1,4 +1,11 @@
-import { applyWhatIf, isOpenOrderWhatIfKind, roundMoney, scaleMoney, type WhatIfScenario } from "./apply";
+import {
+  applyWhatIf,
+  isOpenOrderWhatIfKind,
+  isQuoteWhatIfKind,
+  roundMoney,
+  scaleMoney,
+  type WhatIfScenario,
+} from "./apply";
 
 export type OpenOrderMix = {
   topCustomer?: string;
@@ -280,7 +287,7 @@ function remapAging(rows: any[], scenario: WhatIfScenario, mix: OpenOrderMix) {
 }
 
 export function restatesOpenOrderBook(scenario: WhatIfScenario) {
-  return isOpenOrderWhatIfKind(scenario.kind) || scenario.kind === "cost-pct";
+  return isOpenOrderWhatIfKind(scenario.kind) || isQuoteWhatIfKind(scenario.kind) || scenario.kind === "cost-pct";
 }
 
 export function applyOpenOrderWhatIf(data: any, scenario: WhatIfScenario, mixInput?: OpenOrderMix | null) {
@@ -374,12 +381,78 @@ export function applyOpenOrderQuotes(data: any, scenario: WhatIfScenario, mix?: 
     });
     return Object.assign({}, data, { kpis: kpis });
   }
+  if (scenario.kind === "quote-convert") {
+    const keep = clipKeep(1 - scenario.amount / 100);
+    const quotes = Number(data.kpis.quotes) || 0;
+    const openQuotes = Number(data.kpis.openQuotes) || 0;
+    const nextOpenQuotes = Math.round(openQuotes * keep);
+    const convertedDelta = openQuotes - nextOpenQuotes;
+    const priorFulfilled = ((Number(data.kpis.fulfilledPct) || 0) / 100) * quotes;
+    const kpis = Object.assign({}, data.kpis, {
+      openQuoted: scaleMoney(Number(data.kpis.openQuoted) || 0, keep),
+      openGp: scaleMoney(Number(data.kpis.openGp) || 0, keep),
+      openQuotes: nextOpenQuotes,
+      fulfilledPct: quotes ? ((priorFulfilled + convertedDelta) / quotes) * 100 : 0,
+      openPct: quotes ? (nextOpenQuotes / quotes) * 100 : 0,
+    });
+    const conversion = Array.isArray(data.conversion)
+      ? data.conversion.map(function (row: any) {
+          const label = String(row.label || "");
+          if (/converted/i.test(label)) {
+            return Object.assign({}, row, { value: (Number(row.value) || 0) + convertedDelta });
+          }
+          if (/^open$/i.test(label)) {
+            return Object.assign({}, row, { value: nextOpenQuotes });
+          }
+          return row;
+        })
+      : data.conversion;
+    return Object.assign({}, data, { kpis: kpis, conversion: conversion });
+  }
   return data;
 }
 
 export function applyOpenOrderQuoteCustomers(data: any, scenario: WhatIfScenario) {
   if (!data) return data;
   if (scenario.kind === "cost-pct") return data;
+  if (scenario.kind === "quote-convert") {
+    const pct = clipKeep(scenario.amount / 100);
+    const convertRow = function (row: any) {
+      if (!row) return row;
+      const quotes = Number(row.quotes) || 0;
+      const converted = Number(row.converted) || 0;
+      const open = Math.max(quotes - converted, 0);
+      const extra = open * pct;
+      const nextConverted = converted + extra;
+      return Object.assign({}, row, {
+        converted: nextConverted,
+        fulfilledPct: quotes ? (nextConverted / quotes) * 100 : 0,
+      });
+    }
+    const topSales = Array.isArray(data.topSales) ? data.topSales.map(convertRow) : data.topSales;
+    const topFulfillment = Array.isArray(data.topFulfillment) ? data.topFulfillment.map(convertRow) : data.topFulfillment;
+    const bottomFulfillment = Array.isArray(data.bottomFulfillment)
+      ? data.bottomFulfillment.map(convertRow)
+      : data.bottomFulfillment;
+    let quotes = 0;
+    let converted = 0;
+    const ranked = Array.isArray(data.topSales) ? data.topSales : [];
+    for (let i = 0; i < ranked.length; i++) {
+      quotes += Number(ranked[i].quotes) || 0;
+      const open = Math.max((Number(ranked[i].quotes) || 0) - (Number(ranked[i].converted) || 0), 0);
+      converted += (Number(ranked[i].converted) || 0) + open * pct;
+    }
+    return Object.assign({}, data, {
+      topSales: topSales,
+      topFulfillment: topFulfillment,
+      bottomFulfillment: bottomFulfillment,
+      kpis: data.kpis
+        ? Object.assign({}, data.kpis, {
+            fulfilledPct: quotes ? (converted / quotes) * 100 : 0,
+          })
+        : data.kpis,
+    });
+  }
   if (scenario.kind !== "oo-lose-largest") return data;
   const top = Array.isArray(data.topSales) && data.topSales[0] ? data.topSales[0] : null;
   if (!top) return data;

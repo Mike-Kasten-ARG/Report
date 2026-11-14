@@ -567,7 +567,7 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
   const amount = Number(args && args.amount);
   const hold = args && args.hold === "sales" ? "sales" : "cost";
   if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
-  if (String(kind).indexOf("oo-") === 0) {
+  if (String(kind).indexOf("oo-") === 0 || kind === "quote-convert") {
     const n = Number.isFinite(amount) && amount ? amount : 1;
     return parseWhatIfParam(kind + ":" + n);
   }
@@ -1244,7 +1244,7 @@ const ASK_TOOLS: AskToolDef[] = [
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, or open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, or quote-convert",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1260,7 +1260,10 @@ const ASK_TOOLS: AskToolDef[] = [
       const data = result.data || {};
       const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
       const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
-      if (String(scenario.kind).indexOf("oo-") === 0) {
+      if (String(scenario.kind).indexOf("oo-") === 0 || scenario.kind === "quote-convert") {
+        const quotes = href(ctx, ordersRoot + "/quotes", { whatIf: code });
+        const backorders = href(ctx, ordersRoot + "/backorders", { whatIf: code });
+        const customers = href(ctx, ordersRoot + "/customer-breakdown", { whatIf: code });
         return {
           ok: true,
           data: {
@@ -1268,11 +1271,14 @@ const ASK_TOOLS: AskToolDef[] = [
             label: data.label,
             assumption: data.assumption,
           },
-          sources: [source("Open Orders", orders, "open SO $")],
-          nextSteps: [
-            step("Open Orders", orders),
-            step("Backorder Report", href(ctx, ordersRoot + "/backorders", { whatIf: code })),
-          ],
+          sources:
+            scenario.kind === "quote-convert"
+              ? [source("Quotes", quotes, "quoted $")]
+              : [source("Open Orders", orders, "open SO $")],
+          nextSteps:
+            scenario.kind === "quote-convert"
+              ? [step("Quotes", quotes), step("Customer Breakdown", customers)]
+              : [step("Open Orders", orders), step("Backorder Report", backorders)],
         };
       }
       const root = whatIfAllowed(ctx) ? "/what-if/invoice" : "/invoice-dash";

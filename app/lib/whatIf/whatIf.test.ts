@@ -168,6 +168,45 @@ test("quote restates scale quoted dollars and keep quote counts", function () {
   assert.equal(next.kpis.openQuoted, scaleMoney(500, scales.window.salesFactor));
 });
 
+test("convert X% of open quotes moves open count into fulfilled", function () {
+  const scales = fakeScales("Convert 20% of open quotes");
+  const next = restateQuotes(
+    {
+      kpis: {
+        quoted: 2000,
+        gp: 400,
+        quotes: 10,
+        fulfilledPct: 40,
+        openPct: 30,
+        openQuoted: 500,
+        openQuotes: 3,
+        openGp: 100,
+      },
+      conversion: [
+        { label: "Converted", value: 4 },
+        { label: "Open", value: 3 },
+      ],
+    },
+    scales
+  );
+  assert.equal(next.kpis.quoted, 2000);
+  assert.equal(next.kpis.openQuotes, 2);
+  assert.equal(next.kpis.openQuoted, 400);
+  assert.equal(next.kpis.fulfilledPct, 50);
+  assert.equal(next.conversion[0].value, 5);
+  assert.equal(next.conversion[1].value, 2);
+
+  const customers = restateQuoteCustomers(
+    {
+      kpis: { avgQuote: 250, fulfilledPct: 50 },
+      topSales: [{ sales: 500, quotes: 4, converted: 2, avgQuote: 125, fulfilledPct: 50 }],
+    },
+    scales
+  );
+  assert.equal(customers.topSales[0].converted, 2.4);
+  assert.equal(customers.kpis.fulfilledPct, 60);
+});
+
 test("quote customer restates scale sales and average quote", function () {
   const scales = fakeScales("What if prices were 3% higher?");
   const next = restateQuoteCustomers(
@@ -202,6 +241,9 @@ test("open-order drilldown restates merchandise and unit price unless volume", f
 
 test("What If open-order routes reuse live pages and scale the open-order APIs", function () {
   const tabs = read("app/lib/nav/tabs.ts");
+  assert.match(tabs, /id: "what-if-invoice"/);
+  assert.match(tabs, /id: "what-if-open-orders"/);
+  assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/quotes"/);
@@ -221,6 +263,9 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/open-order-dash"\) === 0/);
   assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/open-orders/);
   assert.match(read("app/what-if/page.tsx"), /Rebuild open orders/);
+  assert.match(read("app/what-if/page.tsx"), /Rebuild backorders/);
+  assert.match(read("app/what-if/page.tsx"), /Rebuild quotes/);
+  assert.match(read("app/what-if/page.tsx"), /Rebuild customer breakdown/);
   assert.match(read("app/what-if/page.tsx"), /Clear orders older than X days/);
   assert.match(read("app/what-if/page.tsx"), /Cancel X% of backorders/);
   assert.match(read("app/what-if/page.tsx"), /Increase costs by X%/);
@@ -229,6 +274,8 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(read("app/what-if/page.tsx"), /Prioritize highest-margin orders/);
   assert.match(read("app/what-if/page.tsx"), /Increase warehouse capacity/);
   assert.match(read("app/what-if/page.tsx"), /Simulate supplier delays/);
+  assert.match(read("app/what-if/page.tsx"), /Convert X% of open quotes/);
+  assert.match(read("app/what-if/page.tsx"), /Raise prices by X%/);
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -247,6 +294,10 @@ test("open-order what-if prompts parse, encode, and restate the open book", func
   assert.equal(parseWhatIfQuestion("Prioritize highest-margin orders")?.kind, "oo-prioritize-margin");
   assert.equal(parseWhatIfQuestion("Increase warehouse capacity")?.kind, "oo-warehouse-capacity");
   assert.equal(parseWhatIfQuestion("Simulate supplier delays")?.kind, "oo-supplier-delay");
+  const convert = parseWhatIfQuestion("Convert 20% of open quotes");
+  assert.equal(convert && convert.kind, "quote-convert");
+  assert.equal(convert && convert.amount, 20);
+  assert.equal(encodeWhatIf(convert!), "quote-convert:20");
 
   const payload = {
     kpis: { sales: 1000, orderAmt: 1100, gp: 200, orders: 10 },
