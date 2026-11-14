@@ -16,7 +16,9 @@ import {
 const EXPECTED_NAV_NAMES = [
   "Briefings",
   "Invoice Dashboard",
-  "What If",
+  "Prompts",
+  "Invoice",
+  "Open Orders",
   "Returns Dashboard",
   "GL Dashboard",
   "AR/AP Dashboard",
@@ -34,8 +36,11 @@ const EXPECTED_NAV_NAMES = [
 ];
 
 const EXPECTED_HOME_TILE_NAMES = (function () {
-  const names = EXPECTED_NAV_NAMES.map(function (name) {
+  const names = EXPECTED_NAV_NAMES.filter(function (name) {
+    return name !== "Invoice" && name !== "Open Orders";
+  }).map(function (name) {
     if (name === "Briefings") return "Morning Brief";
+    if (name === "Prompts") return "What If";
     return name;
   });
   const from = names.indexOf("What If");
@@ -51,20 +56,27 @@ function ids(access: { isMaster: boolean; allowedTabs?: string[] | null }) {
   });
 }
 
-test("sidebar catalog is Mike's 17-section order (Open Orders once, after AR/AP)", function () {
+test("sidebar catalog is Mike's section order (Open Orders once, after AR/AP)", function () {
   assert.deepEqual(
     NAV_SECTIONS.map(function (section) {
       return section.name;
     }),
     EXPECTED_NAV_NAMES
   );
-  assert.equal(NAV_SECTIONS.length, 17);
+  assert.equal(NAV_SECTIONS.length, 19);
   const openOrderHits = NAV_SECTIONS.filter(function (section) {
     return section.id === "open-order-dash";
   });
   assert.equal(openOrderHits.length, 1);
-  assert.equal(NAV_SECTIONS[5].name, "AR/AP Dashboard");
-  assert.equal(NAV_SECTIONS[6].name, "Open Order Dashboard");
+  const arAp = NAV_SECTIONS.filter(function (section) {
+    return section.id === "ar-ap-dash";
+  })[0];
+  const openOrderDash = NAV_SECTIONS.filter(function (section) {
+    return section.id === "open-order-dash";
+  })[0];
+  assert.equal(arAp && arAp.name, "AR/AP Dashboard");
+  assert.equal(openOrderDash && openOrderDash.name, "Open Order Dashboard");
+  assert.ok(NAV_SECTIONS.indexOf(openOrderDash) === NAV_SECTIONS.indexOf(arAp) + 1);
   NAV_SECTIONS.forEach(function (section) {
     assert.equal(/\bDash\b/.test(section.name), false, section.name);
   });
@@ -73,7 +85,7 @@ test("sidebar catalog is Mike's 17-section order (Open Orders once, after AR/AP)
 test("master launchpad tiles match sidebar order and include User Master", function () {
   const found = ids({ isMaster: true, allowedTabs: [] });
   const expected = NAV_SECTIONS.filter(function (section) {
-    return !section.disabled;
+    return !section.disabled && !section.grantOf;
   }).map(function (section) {
     return section.id;
   });
@@ -159,7 +171,7 @@ test("restricted user homepage tiles follow canAccessTab in catalog order", func
   };
   const found = ids(access);
   const sidebarVisible = NAV_SECTIONS.filter(function (section) {
-    return canAccessTab(access, section.id);
+    return !section.grantOf && canAccessTab(access, section.id);
   }).map(function (section) {
     return section.id;
   });

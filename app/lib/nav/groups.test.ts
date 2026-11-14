@@ -195,16 +195,51 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.equal(flattenedGroupSubtabs({ name: "Overview" }, briefings ? [briefings] : []), null);
 
   const whatIf = navSectionById("what-if");
+  const invoice = navSectionById("what-if-invoice");
+  const openOrders = navSectionById("what-if-open-orders");
   assert.ok(whatIf);
-  assert.equal(whatIf && whatIf.name, "What If");
-  const whatIfTabs = (flattenedGroupSubtabs({ name: "What If" }, whatIf ? [whatIf] : []) || []).map(function (tab) {
+  assert.ok(invoice);
+  assert.ok(openOrders);
+  assert.equal(whatIf && whatIf.name, "Prompts");
+  assert.equal(invoice && invoice.name, "Invoice");
+  assert.equal(openOrders && openOrders.name, "Open Orders");
+  assert.equal(invoice && invoice.grantOf, "what-if");
+  assert.equal(openOrders && openOrders.grantOf, "what-if");
+  assert.equal(
+    flattenedGroupSubtabs({ name: "What If" }, whatIf && invoice && openOrders ? [whatIf, invoice, openOrders] : []),
+    null
+  );
+  const invoiceTabs = (invoice ? invoice.subtabs : []).map(function (tab) {
     return tab.name;
   });
-  assert.ok(whatIfTabs.indexOf("Voided Orders") >= 0);
-  assert.ok(whatIfTabs.indexOf("Open Orders") >= 0);
-  assert.ok(whatIfTabs.indexOf("Backorder Report") >= 0);
-  assert.ok(whatIfTabs.indexOf("Quotes") >= 0);
-  assert.ok(whatIfTabs.indexOf("Customer Breakdown") >= 0);
+  const openOrderTabs = (openOrders ? openOrders.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  assert.ok(invoiceTabs.indexOf("Voided Orders") >= 0);
+  assert.ok(openOrderTabs.indexOf("Orders") >= 0);
+  assert.ok(openOrderTabs.indexOf("Backorder Report") >= 0);
+  assert.ok(openOrderTabs.indexOf("Quotes") >= 0);
+  assert.ok(openOrderTabs.indexOf("Customer Breakdown") >= 0);
+  assert.equal(tabIdForPagePath("/what-if"), "what-if");
+  assert.equal(tabIdForPagePath("/what-if/invoice/voided"), "what-if-invoice");
+  assert.equal(tabIdForPagePath("/what-if/open-orders/quotes"), "what-if-open-orders");
+  assert.equal(expandedSectionName("/what-if/invoice/overview"), "Invoice");
+  assert.equal(expandedSectionName("/what-if/open-orders/backorders"), "Open Orders");
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-invoice"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-open-orders"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["invoice-dash"] }, "what-if-invoice"), false);
+  assert.equal(
+    GRANTABLE_TABS.filter(function (tab) {
+      return tab.id === "what-if";
+    }).length,
+    1
+  );
+  assert.equal(
+    GRANTABLE_TABS.filter(function (tab) {
+      return tab.id === "what-if-invoice" || tab.id === "what-if-open-orders";
+    }).length,
+    0
+  );
 });
 
 test("Customer 360 route stays active under the Mike's 360 group", function () {

@@ -248,7 +248,9 @@ export default function Sidebar() {
         (path === "/invoice-dash/margin" ||
           path === "/what-if/invoice/margin" ||
           path === "/open-order-dash/orders" ||
-          path === "/what-if/open-orders/orders")
+          path === "/what-if/open-orders/orders" ||
+          path === "/what-if/open-orders/quotes" ||
+          path === "/what-if/open-orders/customer-breakdown")
       ) {
         params.set("product", selectedProduct);
       }
@@ -626,7 +628,7 @@ export default function Sidebar() {
                         className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors min-h-11 rounded-lg ${
                           dash.disabled
                             ? "text-m-text cursor-not-allowed opacity-50"
-                            : pathname.startsWith(dash.path)
+                            : pathname === dash.path
                             ? "text-m-text bg-m-card"
                             : "text-m-text hover:text-m-text hover:bg-m-card/50"
                         }`}

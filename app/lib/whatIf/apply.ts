@@ -12,6 +12,7 @@ export const WHAT_IF_KINDS = [
   "oo-prioritize-margin",
   "oo-warehouse-capacity",
   "oo-supplier-delay",
+  "quote-convert",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -23,6 +24,8 @@ export const OPEN_ORDER_WHAT_IF_KINDS = [
   "oo-warehouse-capacity",
   "oo-supplier-delay",
 ] as const;
+
+export const QUOTE_WHAT_IF_KINDS = ["quote-convert"] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
 export type WhatIfHold = "cost" | "sales";
@@ -75,6 +78,13 @@ export function scaleMoney(value: number, factor: number) {
 export function isOpenOrderWhatIfKind(kind: string) {
   for (let i = 0; i < OPEN_ORDER_WHAT_IF_KINDS.length; i++) {
     if (OPEN_ORDER_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isQuoteWhatIfKind(kind: string) {
+  for (let i = 0; i < QUOTE_WHAT_IF_KINDS.length; i++) {
+    if (QUOTE_WHAT_IF_KINDS[i] === kind) return true;
   }
   return false;
 }
@@ -165,7 +175,7 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     return finish(newSales, newSales - cost, cost, capped, note);
   }
 
-  if (isOpenOrderWhatIfKind(kind)) {
+  if (isOpenOrderWhatIfKind(kind) || isQuoteWhatIfKind(kind)) {
     return finish(actualSales, actualGp, cost, false, "");
   }
 

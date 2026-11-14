@@ -83,6 +83,7 @@ function biScreens(): HelpScreen[] {
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     if (section.id === MASTER_SETTINGS_TAB_ID) continue;
+    if (section.grantOf) continue;
     out.push({ name: section.name, path: section.href });
   }
   return out;
