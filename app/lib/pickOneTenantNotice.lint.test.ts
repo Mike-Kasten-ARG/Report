@@ -40,7 +40,7 @@ const EXCLUDED_PREFIXES = [
   "app/master-settings/",
 ];
 const FORM_ERROR_EXEMPT = [
-  { file: "app/what-if/page.tsx", marker: "what-if-form-error" },
+  { file: "app/what-if/WhatIfPromptPage.tsx", marker: "what-if-form-error" },
 ];
 
 const RAW_BOX_RES = [

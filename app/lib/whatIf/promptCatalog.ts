@@ -1,0 +1,382 @@
+import {
+  isOpenOrderWhatIfKind,
+  isQuoteWhatIfKind,
+  type WhatIfScenario,
+} from "./scenario";
+
+export type AmountId =
+  | "gpPts"
+  | "salesPct"
+  | "costDownPct"
+  | "days"
+  | "cancelPct"
+  | "costPct"
+  | "convertPct"
+  | "pricePct";
+
+export type Amounts = Record<AmountId, number>;
+
+export type PromptInput = {
+  id: AmountId;
+  label: string;
+  suffix: string;
+  min: number;
+  max: number;
+  defaultValue: number;
+};
+
+export type DashPrompt = {
+  id: string;
+  title: string;
+  blurb: string;
+  scenario: (x: number) => WhatIfScenario;
+  input?: PromptInput;
+};
+
+export type PromptSection = {
+  heading: string;
+  blurb: string;
+  prompts: DashPrompt[];
+  dest: string;
+  action: string;
+};
+
+export type WhatIfCategory = {
+  id: string;
+  name: string;
+  path: string;
+  blurb: string;
+};
+
+/** Hub cards. Append Inventory, Purchasing, and later workspaces here. */
+export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
+  {
+    id: "invoice",
+    name: "Invoice",
+    path: "/what-if/invoice",
+    blurb: "GP, prices, sales, and costs. Rebuilds Overview, Margin, Trends, and the rest of Invoice.",
+  },
+  {
+    id: "open-orders",
+    name: "Open Orders",
+    path: "/what-if/open-orders",
+    blurb: "The live order book, plus Backorders, Quotes, and Customer Breakdown.",
+  },
+];
+
+export const DEFAULT_AMOUNTS: Amounts = {
+  gpPts: 5,
+  salesPct: 10,
+  costDownPct: 2,
+  days: 90,
+  cancelPct: 25,
+  costPct: 5,
+  convertPct: 20,
+  pricePct: 3,
+};
+
+export const INVOICE_EXAMPLES = [
+  "What if my GP was 5 points higher, how would it impact sales?",
+  "What if prices were 3% higher?",
+  "What if sales were 10% higher and margin stayed the same?",
+  "What if costs dropped 2%?",
+];
+
+export const OPEN_ORDER_EXAMPLES = [
+  "What if we clear orders older than 90 days?",
+  "What if we cancel 25% of backorders?",
+  "What if we convert 20% of open quotes?",
+  "What if we raise prices by 3%?",
+];
+
+export const INVOICE_PROMPTS: DashPrompt[] = [
+  {
+    id: "inv-gp",
+    title: "GP X points higher",
+    blurb: "Product cost stays. Selling price and merchandise sales move.",
+    input: { id: "gpPts", label: "Points", suffix: "pts", min: 1, max: 80, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "gp-points", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-price",
+    title: "Prices X% higher",
+    blurb: "Selling prices move. Product cost stays.",
+    input: { id: "pricePct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "price-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-sales",
+    title: "Sales X% higher, margin stays",
+    blurb: "Merchandise sales and GP dollars move together. GP% stays.",
+    input: { id: "salesPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "sales-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "inv-cost-down",
+    title: "Costs drop X%",
+    blurb: "Product cost falls. Selling prices stay, so GP rises.",
+    input: { id: "costDownPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 2 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: -x, hold: "cost" };
+    },
+  },
+];
+
+export const OPEN_ORDER_PROMPTS: DashPrompt[] = [
+  {
+    id: "clear-older",
+    title: "Clear orders older than X days",
+    blurb: "Aged open orders past the cutoff leave the book.",
+    input: { id: "days", label: "Days", suffix: "days", min: 1, max: 730, defaultValue: 90 },
+    scenario: function (x) {
+      return { kind: "oo-clear-older", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "cancel-bo",
+    title: "Cancel X% of backorders",
+    blurb: "Backorder dollars and qty drop by that percent. Shippable stays.",
+    input: { id: "cancelPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "oo-cancel-bo", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "cost-up",
+    title: "Increase costs by X%",
+    blurb: "Open merchandise stays. Gross profit absorbs the extra cost.",
+    input: { id: "costPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ship-shippable",
+    title: "Ship all shippable orders",
+    blurb: "Shippable work leaves the open book. Backorders remain.",
+    scenario: function () {
+      return { kind: "oo-ship-shippable", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "lose-largest",
+    title: "Lose largest customer",
+    blurb: "The top open-order account is removed from the book.",
+    scenario: function () {
+      return { kind: "oo-lose-largest", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "prioritize-margin",
+    title: "Prioritize highest-margin orders",
+    blurb: "At-or-above house GP% ships first. The leftover book is below-house margin.",
+    scenario: function () {
+      return { kind: "oo-prioritize-margin", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "warehouse-capacity",
+    title: "Increase warehouse capacity",
+    blurb: "Every backorder becomes shippable. Open dollars stay; the BO report clears.",
+    scenario: function () {
+      return { kind: "oo-warehouse-capacity", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "supplier-delay",
+    title: "Simulate supplier delays",
+    blurb: "Shippable turns into backorder. Aging shifts one bucket older.",
+    scenario: function () {
+      return { kind: "oo-supplier-delay", amount: 1, hold: "cost" };
+    },
+  },
+];
+
+export const BACKORDER_PROMPTS: DashPrompt[] = [
+  {
+    id: "bo-cancel",
+    title: "Cancel X% of backorders",
+    blurb: "BO $ and qty drop by that percent. Shippable work is unchanged.",
+    input: { id: "cancelPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "oo-cancel-bo", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "bo-warehouse",
+    title: "Increase warehouse capacity",
+    blurb: "Every backorder becomes shippable. The Backorder Report clears.",
+    scenario: function () {
+      return { kind: "oo-warehouse-capacity", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "bo-supplier",
+    title: "Simulate supplier delays",
+    blurb: "Shippable turns into backorder on the open book. BO lines stay.",
+    scenario: function () {
+      return { kind: "oo-supplier-delay", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "bo-cost",
+    title: "Increase costs by X%",
+    blurb: "Backorder selling dollars stay. Gross profit absorbs the extra cost.",
+    input: { id: "costPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const QUOTE_PROMPTS: DashPrompt[] = [
+  {
+    id: "quote-convert",
+    title: "Convert X% of open quotes",
+    blurb: "That share of open quotes moves to converted. Quoted $ stays; open $ drops.",
+    input: { id: "convertPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "quote-convert", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "quote-lose",
+    title: "Lose largest customer",
+    blurb: "The top quote account leaves the book.",
+    scenario: function () {
+      return { kind: "oo-lose-largest", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "quote-cost",
+    title: "Increase costs by X%",
+    blurb: "Quoted selling dollars stay. Gross profit absorbs the extra cost.",
+    input: { id: "costPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "quote-price",
+    title: "Raise prices by X%",
+    blurb: "Quoted dollars move with price. Product cost stays.",
+    input: { id: "pricePct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "price-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const CUSTOMER_PROMPTS: DashPrompt[] = [
+  {
+    id: "cust-lose",
+    title: "Lose largest customer",
+    blurb: "The top quote customer is removed from the ranking.",
+    scenario: function () {
+      return { kind: "oo-lose-largest", amount: 1, hold: "cost" };
+    },
+  },
+  {
+    id: "cust-convert",
+    title: "Convert X% of open quotes",
+    blurb: "Fulfillment rises by that share of each customer's still-open quotes.",
+    input: { id: "convertPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "quote-convert", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "cust-cost",
+    title: "Increase costs by X%",
+    blurb: "Quote dollars stay. Gross profit absorbs the extra cost.",
+    input: { id: "costPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "cost-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "cust-price",
+    title: "Raise prices by X%",
+    blurb: "Average quote $ and ranked quote dollars move with price.",
+    input: { id: "pricePct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "price-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const INVOICE_SECTIONS: PromptSection[] = [
+  {
+    heading: "Invoice",
+    blurb: "Rebuilds Overview, Margin, Trends, products, customers, states, and ship via. Type a number where the prompt needs X.",
+    prompts: INVOICE_PROMPTS,
+    dest: "/what-if/invoice/overview",
+    action: "Rebuild invoice",
+  },
+];
+
+export const OPEN_ORDER_SECTIONS: PromptSection[] = [
+  {
+    heading: "Open Orders",
+    blurb: "Rebuilds the Open Orders book. Type a number where the prompt needs X.",
+    prompts: OPEN_ORDER_PROMPTS,
+    dest: "/what-if/open-orders/orders",
+    action: "Rebuild open orders",
+  },
+  {
+    heading: "Backorders",
+    blurb: "Rebuilds the Backorder Report from the same live BO lines.",
+    prompts: BACKORDER_PROMPTS,
+    dest: "/what-if/open-orders/backorders",
+    action: "Rebuild backorders",
+  },
+  {
+    heading: "Quotes",
+    blurb: "Rebuilds quoted dollars, open quotes, and conversion.",
+    prompts: QUOTE_PROMPTS,
+    dest: "/what-if/open-orders/quotes",
+    action: "Rebuild quotes",
+  },
+  {
+    heading: "Customer Breakdown",
+    blurb: "Rebuilds ranked quote customers, fulfillment, and average quote $.",
+    prompts: CUSTOMER_PROMPTS,
+    dest: "/what-if/open-orders/customer-breakdown",
+    action: "Rebuild customer breakdown",
+  },
+];
+
+export function destForScenario(scenario: WhatIfScenario) {
+  if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
+  if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
+  return "/what-if/invoice/overview";
+}
+
+export function destForInvoiceQuestion(scenario: WhatIfScenario) {
+  if (isQuoteWhatIfKind(scenario.kind) || isOpenOrderWhatIfKind(scenario.kind)) return null;
+  return "/what-if/invoice/overview";
+}
+
+export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
+  if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
+  if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
+  if (
+    scenario.kind === "price-pct" ||
+    scenario.kind === "cost-pct" ||
+    scenario.kind === "sales-pct" ||
+    scenario.kind === "volume-pct"
+  ) {
+    return "/what-if/open-orders/orders";
+  }
+  return null;
+}
+
+export function isWhatIfPromptLanding(pathname: string) {
+  return pathname === "/what-if/invoice" || pathname === "/what-if/open-orders";
+}
