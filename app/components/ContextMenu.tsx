@@ -27,9 +27,9 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
     if (pathname.indexOf("/quotes") >= 0 || pathname.indexOf("/customer-breakdown") >= 0) return "quotes";
     return "orders";
   }
-  if (pathname.startsWith("/ar-ap-dash")) {
-    if (pathname.indexOf("/ap-payments") >= 0) return "ap-paid";
-    if (pathname.indexOf("/ap-open") >= 0) return "ap-open";
+  if (pathname.startsWith("/ar-ap-dash") || pathname.startsWith("/what-if/ar") || pathname.startsWith("/what-if/ap")) {
+    if (pathname.indexOf("/ap-payments") >= 0 || pathname.indexOf("/what-if/ap/payments") >= 0) return "ap-paid";
+    if (pathname.indexOf("/ap-open") >= 0 || pathname.startsWith("/what-if/ap")) return "ap-open";
     if (pathname.indexOf("/paid") >= 0) return "ar-paid";
     return "ar-open";
   }
@@ -98,6 +98,12 @@ export function useDrillMenu() {
       }
       if (pathname.indexOf("/what-if") === 0 && href.indexOf("/returns-dash/drilldown") === 0) {
         return "/what-if/returns/drilldown" + href.slice("/returns-dash/drilldown".length);
+      }
+      if (pathname.indexOf("/what-if/ar") === 0 && href.indexOf("/ar-ap-dash/drilldown") === 0) {
+        return "/what-if/ar/drilldown" + href.slice("/ar-ap-dash/drilldown".length);
+      }
+      if (pathname.indexOf("/what-if/ap") === 0 && href.indexOf("/ar-ap-dash/drilldown") === 0) {
+        return "/what-if/ap/drilldown" + href.slice("/ar-ap-dash/drilldown".length);
       }
       return href;
     },

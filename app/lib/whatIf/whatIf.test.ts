@@ -9,6 +9,10 @@ import {
   restateOpenOrders,
   restateQuoteCustomers,
   restateQuotes,
+  restateApOpen,
+  restateApPaid,
+  restateArOpen,
+  restateArPaid,
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,
@@ -25,7 +29,14 @@ import {
   parseWhatIfQuestion,
   whatIfWindowLabel,
 } from "./scenario";
-import { destForGlQuestion, destForInvoiceQuestion, destForOpenOrderQuestion, destForReturnsQuestion } from "./promptCatalog";
+import {
+  destForApQuestion,
+  destForArQuestion,
+  destForGlQuestion,
+  destForInvoiceQuestion,
+  destForOpenOrderQuestion,
+  destForReturnsQuestion,
+} from "./promptCatalog";
 import { finishMoney } from "../glStatement";
 import { suggestAskTools } from "../askEval";
 
@@ -255,6 +266,8 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(tabs, /id: "what-if-open-orders"/);
   assert.match(tabs, /id: "what-if-returns"/);
   assert.match(tabs, /id: "what-if-gl"/);
+  assert.match(tabs, /id: "what-if-ar"/);
+  assert.match(tabs, /id: "what-if-ap"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -279,6 +292,8 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const openHub = read("app/what-if/open-orders/page.tsx");
   const returnsHub = read("app/what-if/returns/page.tsx");
   const glHub = read("app/what-if/gl/page.tsx");
+  const arHub = read("app/what-if/ar/page.tsx");
+  const apHub = read("app/what-if/ap/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
   assert.match(hub, /sessionHasGlAccess/);
@@ -288,6 +303,8 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(openHub, /OPEN_ORDER_SECTIONS/);
   assert.match(returnsHub, /RETURNS_SECTIONS/);
   assert.match(glHub, /GL_SECTIONS/);
+  assert.match(arHub, /AR_SECTIONS/);
+  assert.match(apHub, /AP_SECTIONS/);
   const promptPage = read("app/what-if/WhatIfPromptPage.tsx");
   assert.match(promptPage, /type="range"/);
   assert.match(promptPage, /score-slider/);
@@ -341,6 +358,23 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.ok(catalog.indexOf('path: "/what-if/invoice"') < catalog.indexOf('path: "/what-if/open-orders"'));
   assert.ok(catalog.indexOf('path: "/what-if/open-orders"') < catalog.indexOf('path: "/what-if/returns"'));
   assert.ok(catalog.indexOf('path: "/what-if/returns"') < catalog.indexOf('path: "/what-if/gl"'));
+  assert.ok(catalog.indexOf('path: "/what-if/gl"') < catalog.indexOf('path: "/what-if/ar"'));
+  assert.ok(catalog.indexOf('path: "/what-if/ar"') < catalog.indexOf('path: "/what-if/ap"'));
+  assert.match(catalog, /Collect X% of outstanding receivables/);
+  assert.match(catalog, /Collect X% of overdue invoices/);
+  assert.match(catalog, /Top X overdue customers pay in full/);
+  assert.match(catalog, /Largest overdue customer pays X%/);
+  assert.match(catalog, /Overdue share of AR down to X%/);
+  assert.match(catalog, /On-time payment rate to X%/);
+  assert.match(catalog, /DSO down X days/);
+  assert.match(catalog, /Pay X% of outstanding AP/);
+  assert.match(catalog, /Pay X% of overdue AP/);
+  assert.match(catalog, /Capture X% of available discounts/);
+  assert.match(catalog, /Available discounts down X%/);
+  assert.match(catalog, /Days to pay \+X days/);
+  assert.match(catalog, /Days to pay set to X/);
+  assert.doesNotMatch(catalog, /collected 10% of receivables older than 120 days/);
+  assert.doesNotMatch(catalog, /major customer stopped making payments/);
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -821,4 +855,161 @@ test("GL what-if prompts parse, encode, and restate the GL book", function () {
   assert.match(read("app/lib/useGlQuery.ts"), /params.set\("whatIf", whatIf\)/);
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/gl/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/gl-dash"\) === 0/);
+});
+
+test("AR and AP what-if prompts parse, encode, and restate the open and paid books", function () {
+  const collect = parseWhatIfQuestion("What if we collected 10% of all outstanding receivables today?");
+  assert.equal(collect && collect.kind, "ar-collect-pct");
+  assert.equal(collect && collect.amount, 10);
+  assert.equal(destForArQuestion(collect!), "/what-if/ar/open");
+  assert.equal(destForInvoiceQuestion(collect!), null);
+  assert.equal(destForGlQuestion(collect!), null);
+  assert.equal(encodeWhatIf(collect!), "ar-collect-pct:10");
+  assert.deepEqual(parseWhatIfParam(encodeWhatIf(collect!)), collect);
+
+  const overdue = parseWhatIfQuestion("What if we collected 25% of our overdue invoices?");
+  assert.equal(overdue && overdue.kind, "ar-overdue-pct");
+  assert.equal(overdue && overdue.amount, 25);
+
+  const top = parseWhatIfQuestion("What if our five largest overdue customers paid their balances in full?");
+  assert.equal(top && top.kind, "ar-top-overdue");
+  assert.equal(top && top.amount, 5);
+
+  const largest = parseWhatIfQuestion("What if our largest overdue customer paid 50% of their outstanding balance?");
+  assert.equal(largest && largest.kind, "ar-largest-pct");
+  assert.equal(largest && largest.amount, 50);
+
+  const share = parseWhatIfQuestion("What if we reduced overdue receivables to 30% of total AR?");
+  assert.equal(share && share.kind, "ar-overdue-share");
+  assert.equal(share && share.amount, 30);
+
+  const onTime = parseWhatIfQuestion("What if our on-time payment rate improved from 33.81% to 50%?");
+  assert.equal(onTime && onTime.kind, "ar-ontime-pct");
+  assert.equal(onTime && onTime.amount, 50);
+  assert.equal(destForArQuestion(onTime!), "/what-if/ar/paid");
+
+  const dso = parseWhatIfQuestion("What if we reduced average days sales outstanding (DSO) by 10 days?");
+  assert.equal(dso && dso.kind, "ar-days-faster");
+  assert.equal(dso && dso.amount, 10);
+
+  const glDso = parseWhatIfQuestion("What if customers paid their invoices 15 days faster?");
+  assert.equal(glDso && glDso.kind, "gl-dso-days");
+  assert.equal(destForArQuestion(glDso!), null);
+
+  const glAr = parseWhatIfQuestion("What if accounts receivable decreased by $1 million?");
+  assert.equal(glAr && glAr.kind, "gl-ar-amt");
+
+  const payAll = parseWhatIfQuestion("What if we paid all outstanding vendor invoices today?");
+  assert.equal(payAll && payAll.kind, "ap-pay-pct");
+  assert.equal(payAll && payAll.amount, 100);
+  assert.equal(destForApQuestion(payAll!), "/what-if/ap/open");
+  assert.equal(destForGlQuestion(payAll!), null);
+
+  const payPct = parseWhatIfQuestion("What if we reduced outstanding AP by 25%?");
+  assert.equal(payPct && payPct.kind, "ap-pay-pct");
+  assert.equal(payPct && payPct.amount, 25);
+
+  const overduePay = parseWhatIfQuestion("What if we paid all overdue vendor invoices immediately?");
+  assert.equal(overduePay && overduePay.kind, "ap-overdue-pay");
+  assert.equal(overduePay && overduePay.amount, 100);
+
+  const capture = parseWhatIfQuestion("What if we captured 50% of available early-payment discounts?");
+  assert.equal(capture && capture.kind, "ap-discount-capture");
+  assert.equal(capture && capture.amount, 50);
+
+  const captureAll = parseWhatIfQuestion("What if we captured 100% of available early-payment discounts?");
+  assert.equal(captureAll && captureAll.kind, "ap-discount-capture");
+  assert.equal(captureAll && captureAll.amount, 100);
+
+  const cut = parseWhatIfQuestion("What if our vendors reduced available discounts by 50%?");
+  assert.equal(cut && cut.kind, "ap-discount-pct");
+  assert.equal(cut && cut.amount, 50);
+
+  const dpoTarget = parseWhatIfQuestion("What if our average days to pay increased from 51 to 60 days?");
+  assert.equal(dpoTarget && dpoTarget.kind, "ap-dpo-target");
+  assert.equal(dpoTarget && dpoTarget.amount, 60);
+  assert.equal(destForApQuestion(dpoTarget!), "/what-if/ap/payments");
+
+  const dpoDays = parseWhatIfQuestion("What if our days to pay increased by 15 days?");
+  assert.equal(dpoDays && dpoDays.kind, "ap-dpo-days");
+  assert.equal(dpoDays && dpoDays.amount, 15);
+
+  const glTerms = parseWhatIfQuestion("What if supplier payment terms increased by 15 days?");
+  assert.equal(glTerms && glTerms.kind, "gl-dpo-days");
+  assert.equal(destForApQuestion(glTerms!), null);
+
+  const open = {
+    kpis: { invoices: 40, balance: 1000, discount: 80, overdueInvoices: 10, overdueAmt: 400, overduePct: 40 },
+    overdue: [
+      { name: "Acme", total: 250, count: 4, pct: 62.5 },
+      { name: "Beta", total: 150, count: 3, pct: 37.5 },
+    ],
+  };
+  const afterCollect = restateArOpen(open, collect!);
+  assert.equal(afterCollect.kpis.balance, 900);
+  assert.equal(afterCollect.kpis.overdueAmt, 360);
+  assert.equal(afterCollect.overdue[0].total, 225);
+
+  const afterOverdue = restateArOpen(open, overdue!);
+  assert.equal(afterOverdue.kpis.overdueAmt, 300);
+  assert.equal(afterOverdue.kpis.balance, 900);
+
+  const afterTop = restateArOpen(open, { kind: "ar-top-overdue", amount: 1, hold: "cost" });
+  assert.equal(afterTop.kpis.overdueAmt, 150);
+  assert.equal(afterTop.kpis.balance, 750);
+  assert.equal(afterTop.overdue[0].total, 0);
+
+  const afterLargest = restateArOpen(open, largest!);
+  assert.equal(afterLargest.overdue[0].total, 125);
+  assert.equal(afterLargest.kpis.balance, 875);
+
+  const afterShare = restateArOpen(open, share!);
+  assert.equal(afterShare.kpis.overduePct, 30);
+
+  const paid = { kpis: { invoices: 20, paid: 500, onTimePct: 33.81, discount: 10, dpo: 42 } };
+  const afterOnTime = restateArPaid(paid, onTime!);
+  assert.equal(afterOnTime.kpis.onTimePct, 50);
+  const afterDso = restateArPaid(paid, dso!);
+  assert.equal(afterDso.kpis.dpo, 32);
+
+  const apOpen = {
+    kpis: { invoices: 12, balance: 800, discount: 40, overdueInvoices: 4, overdueAmt: 200, overduePct: 25 },
+    overdue: [{ name: "Vendor", total: 200, count: 4, pct: 100 }],
+    aging: [{ label: "0-30 Days", value: 600 }],
+    discounts: [{ period: "2026", value: 40 }],
+  };
+  const afterPay = restateApOpen(apOpen, payPct!);
+  assert.equal(afterPay.kpis.balance, 600);
+  assert.equal(afterPay.kpis.discount, 30);
+  const afterCapture = restateApOpen(apOpen, capture!);
+  assert.equal(afterCapture.kpis.discount, 20);
+  const afterCut = restateApOpen(apOpen, cut!);
+  assert.equal(afterCut.kpis.discount, 20);
+  const afterOverduePay = restateApOpen(apOpen, overduePay!);
+  assert.equal(afterOverduePay.kpis.overdueAmt, 0);
+  assert.equal(afterOverduePay.kpis.balance, 600);
+
+  const apPaid = { kpis: { payments: 8, paid: 400, discount: 12, dso: 51 } };
+  const afterTarget = restateApPaid(apPaid, dpoTarget!);
+  assert.equal(afterTarget.kpis.dso, 60);
+  const afterLater = restateApPaid(apPaid, dpoDays!);
+  assert.equal(afterLater.kpis.dso, 66);
+
+  const identity = applyWhatIf(1000, 200, collect!);
+  assert.equal(identity.sales, 1000);
+  assert.equal(identity.gp, 200);
+
+  assert.match(read("app/what-if/ar/open/page.tsx"), /ar-ap-dash\/open\/page/);
+  assert.match(read("app/what-if/ar/paid/page.tsx"), /ar-ap-dash\/paid\/page/);
+  assert.match(read("app/what-if/ap/open/page.tsx"), /ar-ap-dash\/ap-open\/page/);
+  assert.match(read("app/what-if/ap/payments/page.tsx"), /ar-ap-dash\/ap-payments\/page/);
+  assert.match(read("app/api/ar/open/route.ts"), /restateArOpen/);
+  assert.match(read("app/api/ar/paid/route.ts"), /restateArPaid/);
+  assert.match(read("app/api/ap/open/route.ts"), /restateApOpen/);
+  assert.match(read("app/api/ap/paid/route.ts"), /restateApPaid/);
+  assert.match(read("app/lib/useArQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/lib/useApQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/ar/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/ap/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/ar-ap-dash"\) === 0/);
 });

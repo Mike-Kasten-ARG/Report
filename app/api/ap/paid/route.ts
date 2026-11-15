@@ -5,6 +5,8 @@ import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
 import { paidOnTimeTimeline } from "../../../lib/apPaidPresent";
+import { restateApPaid } from "../../../lib/whatIf/ap";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -458,7 +460,7 @@ export async function GET(request: Request) {
       if (label && statusOptions.indexOf(label) < 0) statusOptions.push(label);
     }
 
-    return demoJson({
+    const payload = {
       kpis: {
         payments: num(k.payments),
         paid: num(k.paid),
@@ -478,7 +480,9 @@ export async function GET(request: Request) {
       vendorOptions: labels(vendorList, "label"),
       statusOptions: statusOptions,
       selectedVendor: vendor || "",
-    });
+    };
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateApPaid(payload, scenario) : payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

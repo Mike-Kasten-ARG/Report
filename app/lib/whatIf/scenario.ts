@@ -1,4 +1,6 @@
 import {
+  isApWhatIfKind,
+  isArWhatIfKind,
   isGlWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
@@ -11,7 +13,14 @@ import {
   type WhatIfSlice,
 } from "./apply";
 
-export { isGlWhatIfKind, isOpenOrderWhatIfKind, isQuoteWhatIfKind, isReturnsWhatIfKind };
+export {
+  isApWhatIfKind,
+  isArWhatIfKind,
+  isGlWhatIfKind,
+  isOpenOrderWhatIfKind,
+  isQuoteWhatIfKind,
+  isReturnsWhatIfKind,
+};
 
 const MONTHS = [
   "January",
@@ -68,7 +77,23 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
   }
   if (kind === "gl-gm-points") return amount !== 0 && amount >= -80 && amount <= 80;
   if (kind === "gl-top-opex" || kind === "gl-inv-pct") return amount > 0 && amount <= 100;
-  if (kind === "gl-dso-days" || kind === "gl-dpo-days") return amount >= 1 && amount <= 365;
+  if (kind === "gl-dso-days" || kind === "gl-dpo-days" || kind === "ar-days-faster" || kind === "ap-dpo-days" || kind === "ap-dpo-target") {
+    return amount >= 1 && amount <= 365;
+  }
+  if (kind === "ar-top-overdue") return amount >= 1 && amount <= 12;
+  if (
+    kind === "ar-collect-pct" ||
+    kind === "ar-overdue-pct" ||
+    kind === "ar-largest-pct" ||
+    kind === "ar-overdue-share" ||
+    kind === "ar-ontime-pct" ||
+    kind === "ap-pay-pct" ||
+    kind === "ap-overdue-pay" ||
+    kind === "ap-discount-capture" ||
+    kind === "ap-discount-pct"
+  ) {
+    return amount > 0 && amount <= 100;
+  }
   if (kind === "gl-ar-amt" || kind === "gl-debt-amt" || kind === "gl-capex-amt" || kind === "gl-op-profit-amt") {
     return amount >= 1 && amount <= 1000000000;
   }
@@ -215,6 +240,85 @@ function parseDollars(raw: string, unit?: string) {
   return n;
 }
 
+function wordCount(raw: string, fallback: number) {
+  const n = String(raw || "").toLowerCase();
+  if (n === "five") return 5;
+  if (n === "ten") return 10;
+  const parsed = Number(n);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function parseArQuestion(q: string): WhatIfScenario | null {
+  const overduePct =
+    /collect(?:ed|ing)?\s+(\d+(?:\.\d+)?)\s*%.{0,48}overdue/.exec(q) ||
+    /(\d+(?:\.\d+)?)\s*%\s+of\s+(?:our\s+)?overdue invoices/.exec(q);
+  if (overduePct) return { kind: "ar-overdue-pct", amount: Math.abs(Number(overduePct[1])), hold: "cost" };
+
+  const collect =
+    /collect(?:ed|ing)?\s+(\d+(?:\.\d+)?)\s*%.{0,48}(?:outstanding|receivable)/.exec(q) ||
+    /(\d+(?:\.\d+)?)\s*%\s+of\s+(?:all\s+)?outstanding receivables/.exec(q);
+  if (collect) return { kind: "ar-collect-pct", amount: Math.abs(Number(collect[1])), hold: "cost" };
+
+  const top =
+    /((?:\d+|five|ten))\s+largest overdue customers?/.exec(q) ||
+    /top\s+(\d+)\s+overdue customers?/.exec(q);
+  if (top) return { kind: "ar-top-overdue", amount: wordCount(top[1], 5), hold: "cost" };
+
+  const largest = /largest overdue customer[^0-9]{0,40}(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (largest) return { kind: "ar-largest-pct", amount: Math.abs(Number(largest[1])), hold: "cost" };
+
+  const share =
+    /overdue (?:receivables?|ar|balances?)[^0-9]{0,40}to\s+(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /reduced overdue[^0-9]{0,40}to\s+(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (share) return { kind: "ar-overdue-share", amount: Math.abs(Number(share[1])), hold: "cost" };
+
+  const onTime = /on-?time payment rate[\s\S]{0,80}to\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (onTime) return { kind: "ar-ontime-pct", amount: Math.abs(Number(onTime[1])), hold: "cost" };
+
+  const dso =
+    /(?:days sales outstanding|\bdso\b)[^0-9]{0,32}(\d+)\s*days?/.exec(q) ||
+    /days to pay[^0-9]{0,24}(\d+)\s*days? faster/.exec(q);
+  if (dso) return { kind: "ar-days-faster", amount: Math.abs(Number(dso[1])), hold: "cost" };
+  return null;
+}
+
+function parseApQuestion(q: string): WhatIfScenario | null {
+  const captureAll = /captur(?:e|ed)\s+(?:all|100%\s+of)\s+available.{0,24}discounts?/.exec(q);
+  if (captureAll) return { kind: "ap-discount-capture", amount: 100, hold: "cost" };
+  const capture = /captur(?:e|ed)\s+(\d+(?:\.\d+)?)\s*%[^0-9]{0,40}discounts?/.exec(q);
+  if (capture) return { kind: "ap-discount-capture", amount: Math.abs(Number(capture[1])), hold: "cost" };
+
+  const cut =
+    /vendors? reduced[^0-9]{0,40}discounts?[^0-9]{0,16}(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /available discounts?[^0-9]{0,24}(?:down|reduced|by)\s+(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (cut) return { kind: "ap-discount-pct", amount: Math.abs(Number(cut[1])), hold: "cost" };
+
+  const target =
+    /average days to pay[\s\S]{0,48}to\s+(\d+)/.exec(q) ||
+    /days to pay (?:set to|to)\s+(\d+)/.exec(q);
+  if (target) return { kind: "ap-dpo-target", amount: Math.abs(Number(target[1])), hold: "cost" };
+
+  const later =
+    /days to pay[^0-9]{0,24}(?:increased|extended|\+)\s*(?:by\s*)?(\d+)\s*days?/.exec(q) ||
+    /(?:increased|extended) (?:our )?days to pay[^0-9]{0,16}(\d+)\s*days?/.exec(q);
+  if (later) return { kind: "ap-dpo-days", amount: Math.abs(Number(later[1])), hold: "cost" };
+
+  if (/paid all outstanding vendor invoices/.test(q) || /paid all outstanding (?:ap|payables?)/.test(q)) {
+    return { kind: "ap-pay-pct", amount: 100, hold: "cost" };
+  }
+  const payPct =
+    /reduced outstanding (?:ap|payables?|vendor invoices?)[^0-9]{0,16}(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /paid (\d+(?:\.\d+)?)\s*% of outstanding/.exec(q);
+  if (payPct) return { kind: "ap-pay-pct", amount: Math.abs(Number(payPct[1])), hold: "cost" };
+
+  if (/paid all overdue vendor invoices/.test(q) || /paid all overdue (?:ap|payables?)/.test(q)) {
+    return { kind: "ap-overdue-pay", amount: 100, hold: "cost" };
+  }
+  const overduePct = /paid (\d+(?:\.\d+)?)\s*% of overdue/.exec(q);
+  if (overduePct) return { kind: "ap-overdue-pay", amount: Math.abs(Number(overduePct[1])), hold: "cost" };
+  return null;
+}
+
 function parseGlQuestion(q: string): WhatIfScenario | null {
   const topOpex =
     /(?:five|5) largest operating expenses?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
@@ -319,6 +423,10 @@ export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   if (!q.trim()) return null;
   const returns = parseReturnsQuestion(q, original);
   if (returns && amountAllowed(returns.kind, returns.amount)) return returns;
+  const ar = parseArQuestion(q);
+  if (ar && amountAllowed(ar.kind, ar.amount)) return ar;
+  const ap = parseApQuestion(q);
+  if (ap && amountAllowed(ap.kind, ap.amount)) return ap;
   const gl = parseGlQuestion(q);
   if (gl && amountAllowed(gl.kind, gl.amount)) return gl;
   const openOrder = parseOpenOrderQuestion(q);
@@ -467,6 +575,45 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "gl-op-profit-amt") {
     return "If we improved operating profit by " + moneyWords(scenario.amount) + " by cutting operating expenses.";
   }
+  if (scenario.kind === "ar-collect-pct") {
+    return "If we collected " + trimNum(scenario.amount) + "% of outstanding receivables today.";
+  }
+  if (scenario.kind === "ar-overdue-pct") {
+    return "If we collected " + trimNum(scenario.amount) + "% of overdue invoices.";
+  }
+  if (scenario.kind === "ar-top-overdue") {
+    return "If our " + trimNum(scenario.amount) + " largest overdue customers paid their balances in full.";
+  }
+  if (scenario.kind === "ar-largest-pct") {
+    return "If our largest overdue customer paid " + trimNum(scenario.amount) + "% of their outstanding balance.";
+  }
+  if (scenario.kind === "ar-overdue-share") {
+    return "If overdue receivables fell to " + trimNum(scenario.amount) + "% of total AR.";
+  }
+  if (scenario.kind === "ar-ontime-pct") {
+    return "If the on-time payment rate moved to " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "ar-days-faster") {
+    return "If average days sales outstanding dropped by " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "ap-pay-pct") {
+    return "If we paid " + trimNum(scenario.amount) + "% of outstanding vendor invoices.";
+  }
+  if (scenario.kind === "ap-overdue-pay") {
+    return "If we paid " + trimNum(scenario.amount) + "% of overdue vendor invoices immediately.";
+  }
+  if (scenario.kind === "ap-dpo-days") {
+    return "If average days to pay increased by " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "ap-dpo-target") {
+    return "If average days to pay moved to " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "ap-discount-capture") {
+    return "If we captured " + trimNum(scenario.amount) + "% of available early-payment discounts.";
+  }
+  if (scenario.kind === "ap-discount-pct") {
+    return "If vendors reduced available discounts by " + trimNum(scenario.amount) + "%.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -506,6 +653,19 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "gl-debt-amt") return "Pay down " + moneyWords(scenario.amount) + " of debt";
   if (scenario.kind === "gl-capex-amt") return "Purchase " + moneyWords(scenario.amount) + " of equipment";
   if (scenario.kind === "gl-op-profit-amt") return "Operating profit up " + moneyWords(scenario.amount);
+  if (scenario.kind === "ar-collect-pct") return "Collect " + trimNum(scenario.amount) + "% of outstanding AR";
+  if (scenario.kind === "ar-overdue-pct") return "Collect " + trimNum(scenario.amount) + "% of overdue AR";
+  if (scenario.kind === "ar-top-overdue") return "Top " + trimNum(scenario.amount) + " overdue customers pay in full";
+  if (scenario.kind === "ar-largest-pct") return "Largest overdue customer pays " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ar-overdue-share") return "Overdue AR down to " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ar-ontime-pct") return "On-time payment rate to " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ar-days-faster") return "DSO down " + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "ap-pay-pct") return "Pay " + trimNum(scenario.amount) + "% of outstanding AP";
+  if (scenario.kind === "ap-overdue-pay") return "Pay " + trimNum(scenario.amount) + "% of overdue AP";
+  if (scenario.kind === "ap-dpo-days") return "Days to pay +" + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "ap-dpo-target") return "Days to pay set to " + trimNum(scenario.amount);
+  if (scenario.kind === "ap-discount-capture") return "Capture " + trimNum(scenario.amount) + "% of AP discounts";
+  if (scenario.kind === "ap-discount-pct") return "Vendor discounts down " + trimNum(scenario.amount) + "%";
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -550,7 +710,9 @@ export function describeWhatIf(input: {
     isOpenOrderWhatIfKind(input.scenario.kind) ||
     isQuoteWhatIfKind(input.scenario.kind) ||
     isReturnsWhatIfKind(input.scenario.kind) ||
-    isGlWhatIfKind(input.scenario.kind)
+    isGlWhatIfKind(input.scenario.kind) ||
+    isArWhatIfKind(input.scenario.kind) ||
+    isApWhatIfKind(input.scenario.kind)
   ) {
     return {
       label: whatIfLabel(input.scenario),
@@ -559,11 +721,15 @@ export function describeWhatIf(input: {
         whatIfAssumption(input.scenario) +
         (isGlWhatIfKind(input.scenario.kind)
           ? " GL Overview, P&L, cash flow, and ratios rebuild with that change."
-          : isReturnsWhatIfKind(input.scenario.kind)
-            ? " Returns overview, lines, customers, and products rebuild with that change."
-            : isQuoteWhatIfKind(input.scenario.kind)
-              ? " Quotes and customer breakdown rebuild with that change."
-              : " Open orders, backorders, and customer breakdown rebuild with that change."),
+          : isArWhatIfKind(input.scenario.kind)
+            ? " AR Open and AR Paid rebuild with that change."
+            : isApWhatIfKind(input.scenario.kind)
+              ? " AP Open and AP Payments rebuild with that change."
+              : isReturnsWhatIfKind(input.scenario.kind)
+                ? " Returns overview, lines, customers, and products rebuild with that change."
+                : isQuoteWhatIfKind(input.scenario.kind)
+                  ? " Quotes and customer breakdown rebuild with that change."
+                  : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [

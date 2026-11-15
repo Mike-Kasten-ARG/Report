@@ -6,6 +6,8 @@ import { querySalesmanScope, requireApiTenantScope } from "../tenant-scope";
 import { executiveWindows, invoiceKpiCompare, ytdLytdWindow } from "../years";
 import {
   identitySlice,
+  isApWhatIfKind,
+  isArWhatIfKind,
   isGlWhatIfKind,
   isOpenOrderWhatIfKind,
   isReturnsWhatIfKind,
@@ -49,7 +51,13 @@ function latest(dates: string[]) {
 export async function loadWhatIfScales(request: Request): Promise<WhatIfScales | null> {
   const scenario = scenarioFromRequest(request);
   if (!scenario) return null;
-  if (isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind)) {
+  if (
+    isOpenOrderWhatIfKind(scenario.kind) ||
+    isReturnsWhatIfKind(scenario.kind) ||
+    isGlWhatIfKind(scenario.kind) ||
+    isArWhatIfKind(scenario.kind) ||
+    isApWhatIfKind(scenario.kind)
+  ) {
     const blank = identitySlice();
     const returnsMix = isReturnsWhatIfKind(scenario.kind) ? await loadReturnsSqlMix(request, scenario) : null;
     return {

@@ -1,4 +1,6 @@
 import {
+  isApWhatIfKind,
+  isArWhatIfKind,
   isGlWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
@@ -34,7 +36,20 @@ export type AmountId =
   | "glDpoDays"
   | "glDebtAmt"
   | "glCapexAmt"
-  | "glOpProfitAmt";
+  | "glOpProfitAmt"
+  | "arCollectPct"
+  | "arOverduePct"
+  | "arTopN"
+  | "arLargestPct"
+  | "arOverdueShare"
+  | "arOntimePct"
+  | "arDaysFaster"
+  | "apPayPct"
+  | "apOverduePayPct"
+  | "apDpoDays"
+  | "apDpoTarget"
+  | "apDiscountCapture"
+  | "apDiscountPct";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -104,6 +119,18 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     path: "/what-if/gl",
     blurb: "P&L profitability, working capital, debt and equipment, and a next-quarter sales view. Actuals stay as booked.",
   },
+  {
+    id: "ar",
+    name: "AR",
+    path: "/what-if/ar",
+    blurb: "Collect faster, shrink overdue balances, and restate on-time rate and DSO. Actuals stay as booked.",
+  },
+  {
+    id: "ap",
+    name: "AP",
+    path: "/what-if/ap",
+    blurb: "Payment timing, overdue payables, and early-payment discounts. Actuals stay as booked.",
+  },
 ];
 
 export const DEFAULT_AMOUNTS: Amounts = {
@@ -135,6 +162,19 @@ export const DEFAULT_AMOUNTS: Amounts = {
   glDebtAmt: 500000,
   glCapexAmt: 250000,
   glOpProfitAmt: 500000,
+  arCollectPct: 10,
+  arOverduePct: 25,
+  arTopN: 5,
+  arLargestPct: 50,
+  arOverdueShare: 30,
+  arOntimePct: 50,
+  arDaysFaster: 10,
+  apPayPct: 25,
+  apOverduePayPct: 100,
+  apDpoDays: 15,
+  apDpoTarget: 60,
+  apDiscountCapture: 50,
+  apDiscountPct: 50,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -158,6 +198,20 @@ export const RETURNS_EXAMPLES = [
   "What if Acme reduced returns to the company average?",
   "What if all returns from the worst-performing branch dropped by 25%?",
   "What if returns increased 15% next quarter?",
+];
+
+export const AR_EXAMPLES = [
+  "What if we collected 10% of all outstanding receivables today?",
+  "What if we collected 25% of our overdue invoices?",
+  "What if our five largest overdue customers paid their balances in full?",
+  "What if our on-time payment rate improved from 33.81% to 50%?",
+];
+
+export const AP_EXAMPLES = [
+  "What if we paid all outstanding vendor invoices today?",
+  "What if we reduced outstanding AP by 25%?",
+  "What if we captured 50% of available early-payment discounts?",
+  "What if our average days to pay increased from 51 to 60 days?",
 ];
 
 export const GL_EXAMPLES = [
@@ -681,6 +735,135 @@ export const RETURNS_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const AR_OPEN_PROMPTS: DashPrompt[] = [
+  {
+    id: "ar-collect",
+    title: "Collect X% of outstanding receivables",
+    blurb: "Open AR balance, overdue $, and potential discount scale down. Invoice counts stay.",
+    input: { id: "arCollectPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "ar-collect-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ar-overdue",
+    title: "Collect X% of overdue invoices",
+    blurb: "Overdue dollars and the overdue customer list shrink. Remaining AR is current work.",
+    input: { id: "arOverduePct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "ar-overdue-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ar-top",
+    title: "Top X overdue customers pay in full",
+    blurb: "The largest overdue accounts clear. Open AR and overdue % move with those balances.",
+    input: { id: "arTopN", label: "Customers", suffix: "", min: 1, max: 12, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "ar-top-overdue", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ar-largest",
+    title: "Largest overdue customer pays X%",
+    blurb: "Only the top overdue account is restated. Other customers stay as booked.",
+    input: { id: "arLargestPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "ar-largest-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ar-share",
+    title: "Overdue share of AR down to X%",
+    blurb: "Collect enough overdue dollars so overdue / remaining AR hits the target.",
+    input: { id: "arOverdueShare", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 30 },
+    scenario: function (x) {
+      return { kind: "ar-overdue-share", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const AR_PAID_PROMPTS: DashPrompt[] = [
+  {
+    id: "ar-ontime",
+    title: "On-time payment rate to X%",
+    blurb: "AR Paid on-time % moves to the target. Paid dollars stay.",
+    input: { id: "arOntimePct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "ar-ontime-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ar-dso",
+    title: "DSO down X days",
+    blurb: "Average days invoice-to-payment on AR Paid drops. This is not the GL cash-cycle DSO.",
+    input: { id: "arDaysFaster", label: "Days", suffix: "days", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "ar-days-faster", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const AP_OPEN_PROMPTS: DashPrompt[] = [
+  {
+    id: "ap-pay",
+    title: "Pay X% of outstanding AP",
+    blurb: "Open AP, overdue $, aging, and remaining discount potential scale down. 100% is pay today.",
+    input: { id: "apPayPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "ap-pay-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ap-overdue",
+    title: "Pay X% of overdue AP",
+    blurb: "Overdue vendor invoices clear. Remaining AP is still open. 100% is pay overdue immediately.",
+    input: { id: "apOverduePayPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 100 },
+    scenario: function (x) {
+      return { kind: "ap-overdue-pay", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ap-capture",
+    title: "Capture X% of available discounts",
+    blurb: "Potential discount $ becomes the captured share. Open AP dollars stay until you pay them.",
+    input: { id: "apDiscountCapture", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "ap-discount-capture", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ap-discount-cut",
+    title: "Available discounts down X%",
+    blurb: "Vendors shrink early-pay offers. Remaining potential discount $ scales down.",
+    input: { id: "apDiscountPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 50 },
+    scenario: function (x) {
+      return { kind: "ap-discount-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const AP_PAID_PROMPTS: DashPrompt[] = [
+  {
+    id: "ap-dpo-up",
+    title: "Days to pay +X days",
+    blurb: "Average days to pay on AP Payments lengthens. Paid dollars stay.",
+    input: { id: "apDpoDays", label: "Days", suffix: "days", min: 1, max: 90, defaultValue: 15 },
+    scenario: function (x) {
+      return { kind: "ap-dpo-days", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ap-dpo-set",
+    title: "Days to pay set to X",
+    blurb: "Average days to pay moves to the target. This is not GL supplier terms.",
+    input: { id: "apDpoTarget", label: "Days", suffix: "days", min: 1, max: 180, defaultValue: 60 },
+    scenario: function (x) {
+      return { kind: "ap-dpo-target", amount: x, hold: "cost" };
+    },
+  },
+];
+
 export const GL_SECTIONS: PromptSection[] = [
   {
     heading: "Profitability & expenses",
@@ -712,7 +895,43 @@ export const GL_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const AR_SECTIONS: PromptSection[] = [
+  {
+    heading: "AR Open",
+    blurb: "Rebuilds AR Open Invoices. Slide the amount where the prompt needs X.",
+    prompts: AR_OPEN_PROMPTS,
+    dest: "/what-if/ar/open",
+    action: "Rebuild AR Open",
+  },
+  {
+    heading: "AR Paid",
+    blurb: "Rebuilds AR Paid Invoices. On-time % and days-to-pay are the paid book, not GL DSO.",
+    prompts: AR_PAID_PROMPTS,
+    dest: "/what-if/ar/paid",
+    action: "Rebuild AR Paid",
+  },
+];
+
+export const AP_SECTIONS: PromptSection[] = [
+  {
+    heading: "AP Open",
+    blurb: "Rebuilds AP Open Invoices. Slide the amount where the prompt needs X.",
+    prompts: AP_OPEN_PROMPTS,
+    dest: "/what-if/ap/open",
+    action: "Rebuild AP Open",
+  },
+  {
+    heading: "AP Payments",
+    blurb: "Rebuilds AP Payments. Days to pay is the paid book, not GL supplier terms.",
+    prompts: AP_PAID_PROMPTS,
+    dest: "/what-if/ap/payments",
+    action: "Rebuild AP Payments",
+  },
+];
+
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isArWhatIfKind(scenario.kind)) return destForArQuestion(scenario) || "/what-if/ar/open";
+  if (isApWhatIfKind(scenario.kind)) return destForApQuestion(scenario) || "/what-if/ap/open";
   if (isGlWhatIfKind(scenario.kind)) return destForGlQuestion(scenario) || "/what-if/gl/overview";
   if (isReturnsWhatIfKind(scenario.kind)) return "/what-if/returns/overview";
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
@@ -725,11 +944,25 @@ export function destForInvoiceQuestion(scenario: WhatIfScenario) {
     isQuoteWhatIfKind(scenario.kind) ||
     isOpenOrderWhatIfKind(scenario.kind) ||
     isReturnsWhatIfKind(scenario.kind) ||
-    isGlWhatIfKind(scenario.kind)
+    isGlWhatIfKind(scenario.kind) ||
+    isArWhatIfKind(scenario.kind) ||
+    isApWhatIfKind(scenario.kind)
   ) {
     return null;
   }
   return "/what-if/invoice/overview";
+}
+
+export function destForArQuestion(scenario: WhatIfScenario) {
+  if (scenario.kind === "ar-ontime-pct" || scenario.kind === "ar-days-faster") return "/what-if/ar/paid";
+  if (isArWhatIfKind(scenario.kind)) return "/what-if/ar/open";
+  return null;
+}
+
+export function destForApQuestion(scenario: WhatIfScenario) {
+  if (scenario.kind === "ap-dpo-days" || scenario.kind === "ap-dpo-target") return "/what-if/ap/payments";
+  if (isApWhatIfKind(scenario.kind)) return "/what-if/ap/open";
+  return null;
 }
 
 export function destForReturnsQuestion(scenario: WhatIfScenario) {
@@ -738,6 +971,7 @@ export function destForReturnsQuestion(scenario: WhatIfScenario) {
 }
 
 export function destForGlQuestion(scenario: WhatIfScenario) {
+  if (isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind)) return null;
   if (
     scenario.kind === "gl-opex-pct" ||
     scenario.kind === "gl-gm-points" ||
@@ -767,7 +1001,9 @@ export function destForGlQuestion(scenario: WhatIfScenario) {
 export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
   if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
-  if (isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind)) return null;
+  if (isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind) || isArWhatIfKind(scenario.kind) || isApWhatIfKind(scenario.kind)) {
+    return null;
+  }
   if (
     scenario.kind === "price-pct" ||
     scenario.kind === "cost-pct" ||
@@ -784,6 +1020,8 @@ export function isWhatIfPromptLanding(pathname: string) {
     pathname === "/what-if/invoice" ||
     pathname === "/what-if/open-orders" ||
     pathname === "/what-if/returns" ||
-    pathname === "/what-if/gl"
+    pathname === "/what-if/gl" ||
+    pathname === "/what-if/ar" ||
+    pathname === "/what-if/ap"
   );
 }

@@ -4,6 +4,8 @@ import { labels, num, parseArQuery } from "../../../lib/arQuery";
 import { requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../../lib/demo/resolveIdentityFilter";
+import { restateApOpen } from "../../../lib/whatIf/ap";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -183,7 +185,7 @@ export async function GET(request: Request) {
       .map((label) => ({ label: label + " Days", value: ageMap[label] || 0 }))
       .filter((row) => row.value > 0);
 
-    return demoJson({
+    const payload = {
       kpis: {
         ...kpi,
         overduePct: kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -197,7 +199,9 @@ export async function GET(request: Request) {
       discounts: trend,
       vendors: labels(vendorRows, "label"),
       selectedVendor: vendor || "",
-    });
+    };
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateApOpen(payload, scenario) : payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

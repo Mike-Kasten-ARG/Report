@@ -41,7 +41,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
-import { destForGlQuestion } from "./whatIf/promptCatalog";
+import { destForApQuestion, destForArQuestion, destForGlQuestion } from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -572,7 +572,9 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
     String(kind).indexOf("oo-") === 0 ||
     kind === "quote-convert" ||
     String(kind).indexOf("ret-") === 0 ||
-    String(kind).indexOf("gl-") === 0
+    String(kind).indexOf("gl-") === 0 ||
+    String(kind).indexOf("ar-") === 0 ||
+    String(kind).indexOf("ap-") === 0
   ) {
     const n = Number.isFinite(amount) && amount ? amount : 1;
     return parseWhatIfParam(kind + ":" + n);
@@ -1244,13 +1246,13 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice, open-order, returns, or GL dollars for a plain-English what-if, such as GP 5 points higher, reduce total returns by 20%, or product sales 10% higher. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice, open-order, returns, GL, AR, or AP dollars for a plain-English what-if, such as GP 5 points higher, collect 10% of outstanding receivables, or pay 25% of outstanding AP. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, or GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt, AR ar-collect-pct, ar-overdue-pct, ar-top-overdue, ar-largest-pct, ar-overdue-share, ar-ontime-pct, ar-days-faster, or AP ap-pay-pct, ap-overdue-pay, ap-dpo-days, ap-dpo-target, ap-discount-capture, ap-discount-pct",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1266,6 +1268,43 @@ const ASK_TOOLS: AskToolDef[] = [
       const data = result.data || {};
       const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
       const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
+      if (String(scenario.kind).indexOf("ar-") === 0) {
+        const dest = destForArQuestion(scenario) || "/what-if/ar/open";
+        const open = href(ctx, whatIfAllowed(ctx) ? "/what-if/ar/open" : "/ar-ap-dash/open", { whatIf: code });
+        const paid = href(ctx, whatIfAllowed(ctx) ? "/what-if/ar/paid" : "/ar-ap-dash/paid", { whatIf: code });
+        const landing = dest.indexOf("/paid") >= 0 ? paid : open;
+        const landingLabel = dest.indexOf("/paid") >= 0 ? "AR Paid Invoices" : "AR Open Invoices";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if AR")],
+          nextSteps: [step(landingLabel, landing), step("AR Open Invoices", open), step("AR Paid Invoices", paid)],
+        };
+      }
+      if (String(scenario.kind).indexOf("ap-") === 0) {
+        const dest = destForApQuestion(scenario) || "/what-if/ap/open";
+        const open = href(ctx, whatIfAllowed(ctx) ? "/what-if/ap/open" : "/ar-ap-dash/ap-open", { whatIf: code });
+        const payments = href(ctx, whatIfAllowed(ctx) ? "/what-if/ap/payments" : "/ar-ap-dash/ap-payments", { whatIf: code });
+        const landing =
+          dest.indexOf("/payments") >= 0
+            ? payments
+            : open;
+        const landingLabel = dest.indexOf("/payments") >= 0 ? "AP Payments" : "AP Open Invoices";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if AP")],
+          nextSteps: [step(landingLabel, landing), step("AP Open Invoices", open), step("AP Payments", payments)],
+        };
+      }
       if (String(scenario.kind).indexOf("gl-") === 0) {
         const glRoot = whatIfAllowed(ctx) ? "/what-if/gl" : "/gl-dash";
         const dest = destForGlQuestion(scenario) || glRoot + "/overview";
