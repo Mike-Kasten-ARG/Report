@@ -259,7 +259,8 @@ export default function Sidebar() {
         (path === "/what-if" ||
           path.indexOf("/what-if/") === 0 ||
           path.indexOf("/invoice-dash") === 0 ||
-          path.indexOf("/open-order-dash") === 0)
+          path.indexOf("/open-order-dash") === 0 ||
+          path.indexOf("/returns-dash") === 0)
       ) {
         params.set("whatIf", whatIf);
       }

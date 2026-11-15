@@ -197,24 +197,35 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   const whatIf = navSectionById("what-if");
   const invoice = navSectionById("what-if-invoice");
   const openOrders = navSectionById("what-if-open-orders");
+  const returns = navSectionById("what-if-returns");
   assert.ok(whatIf);
   assert.ok(invoice);
   assert.ok(openOrders);
+  assert.ok(returns);
   assert.equal(whatIf && whatIf.name, "Prompts");
   assert.equal(invoice && invoice.name, "Invoice");
   assert.equal(openOrders && openOrders.name, "Open Orders");
+  assert.equal(returns && returns.name, "Returns");
   assert.equal(invoice && invoice.grantOf, "what-if");
   assert.equal(openOrders && openOrders.grantOf, "what-if");
+  assert.equal(returns && returns.grantOf, "what-if");
   assert.equal(invoice && invoice.href, "/what-if/invoice");
   assert.equal(openOrders && openOrders.href, "/what-if/open-orders");
+  assert.equal(returns && returns.href, "/what-if/returns");
   assert.equal(
-    flattenedGroupSubtabs({ name: "What If" }, whatIf && invoice && openOrders ? [whatIf, invoice, openOrders] : []),
+    flattenedGroupSubtabs(
+      { name: "What If" },
+      whatIf && invoice && openOrders && returns ? [whatIf, invoice, openOrders, returns] : []
+    ),
     null
   );
   const invoiceTabs = (invoice ? invoice.subtabs : []).map(function (tab) {
     return tab.name;
   });
   const openOrderTabs = (openOrders ? openOrders.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const returnsTabs = (returns ? returns.subtabs : []).map(function (tab) {
     return tab.name;
   });
   assert.equal(invoiceTabs[0], "Prompts");
@@ -224,17 +235,27 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   assert.ok(openOrderTabs.indexOf("Backorder Report") >= 0);
   assert.ok(openOrderTabs.indexOf("Quotes") >= 0);
   assert.ok(openOrderTabs.indexOf("Customer Breakdown") >= 0);
+  assert.equal(returnsTabs[0], "Prompts");
+  assert.ok(returnsTabs.indexOf("Overview") >= 0);
+  assert.ok(returnsTabs.indexOf("Lines") >= 0);
+  assert.ok(returnsTabs.indexOf("Customers") >= 0);
+  assert.ok(returnsTabs.indexOf("Products") >= 0);
   assert.equal(tabIdForPagePath("/what-if"), "what-if");
   assert.equal(tabIdForPagePath("/what-if/invoice"), "what-if-invoice");
   assert.equal(tabIdForPagePath("/what-if/invoice/voided"), "what-if-invoice");
   assert.equal(tabIdForPagePath("/what-if/open-orders"), "what-if-open-orders");
   assert.equal(tabIdForPagePath("/what-if/open-orders/quotes"), "what-if-open-orders");
+  assert.equal(tabIdForPagePath("/what-if/returns"), "what-if-returns");
+  assert.equal(tabIdForPagePath("/what-if/returns/products"), "what-if-returns");
   assert.equal(expandedSectionName("/what-if/invoice"), "Invoice");
   assert.equal(expandedSectionName("/what-if/invoice/overview"), "Invoice");
   assert.equal(expandedSectionName("/what-if/open-orders"), "Open Orders");
   assert.equal(expandedSectionName("/what-if/open-orders/backorders"), "Open Orders");
+  assert.equal(expandedSectionName("/what-if/returns"), "Returns");
+  assert.equal(expandedSectionName("/what-if/returns/lines"), "Returns");
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-invoice"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-open-orders"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-returns"), true);
   assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["invoice-dash"] }, "what-if-invoice"), false);
   assert.equal(
     GRANTABLE_TABS.filter(function (tab) {
@@ -244,7 +265,7 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   );
   assert.equal(
     GRANTABLE_TABS.filter(function (tab) {
-      return tab.id === "what-if-invoice" || tab.id === "what-if-open-orders";
+      return tab.id === "what-if-invoice" || tab.id === "what-if-open-orders" || tab.id === "what-if-returns";
     }).length,
     0
   );

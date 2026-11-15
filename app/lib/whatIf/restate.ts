@@ -7,12 +7,28 @@ import {
   applyOpenOrderWhatIf,
   restatesOpenOrderBook,
 } from "./openOrder";
+import {
+  restateReturnsCustomers,
+  restateReturnsDrilldown,
+  restateReturnsLines,
+  restateReturnsOverview,
+  restateReturnsProducts,
+} from "./returns";
 import { whatIfLabel } from "./scenario";
 import type { WhatIfScales } from "./loadScales";
+
+export {
+  restateReturnsCustomers,
+  restateReturnsDrilldown,
+  restateReturnsLines,
+  restateReturnsOverview,
+  restateReturnsProducts,
+};
 
 export function restateDrilldown(data: any, scales: WhatIfScales) {
   if (!data) return data;
   if (data.dash === "orders" || data.dash === "quotes") return restateOpenOrderDrilldown(data, scales);
+  if (data.dash === "returns") return restateReturnsDrilldown(data, scales);
   if (data.dash !== "invoice") return data;
   const slice = scales.window;
   const rows = Array.isArray(data.rows) ? data.rows.map((row: any) => restateDrillRow(row, slice)) : data.rows;

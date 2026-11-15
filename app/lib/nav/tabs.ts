@@ -19,7 +19,7 @@ export type NavSection = {
   grantName?: string;
   /**
    * User Master grant id when this row is a category under another grantable tab.
-   * What If Invoice / Open Orders (and later Inventory, Purchasing) share "what-if".
+   * What If Invoice / Open Orders / Returns (and later Inventory, Purchasing) share "what-if".
    */
   grantOf?: string;
   icon: IconName;
@@ -149,6 +149,7 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/vendors",
       "/api/open-orders",
       "/api/quotes",
+      "/api/returns",
     ],
     subtabs: [],
   },
@@ -191,6 +192,22 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Backorder Report", path: "/what-if/open-orders/backorders" },
       { name: "Quotes", path: "/what-if/open-orders/quotes" },
       { name: "Customer Breakdown", path: "/what-if/open-orders/customer-breakdown" },
+    ],
+  },
+  {
+    id: "what-if-returns",
+    name: "Returns",
+    grantOf: "what-if",
+    icon: "undo-2",
+    href: "/what-if/returns",
+    pathPrefixes: ["/what-if/returns"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/returns" },
+      { name: "Overview", path: "/what-if/returns/overview" },
+      { name: "Lines", path: "/what-if/returns/lines" },
+      { name: "Customers", path: "/what-if/returns/customers" },
+      { name: "Products", path: "/what-if/returns/products" },
     ],
   },
   {
@@ -638,7 +655,9 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
     const whatIf = searchParams && searchParams.get ? searchParams.get("whatIf") : null;
     if (
       whatIf &&
-      (ids.indexOf("invoice-dash") >= 0 || ids.indexOf("open-order-dash") >= 0) &&
+      (ids.indexOf("invoice-dash") >= 0 ||
+        ids.indexOf("open-order-dash") >= 0 ||
+        ids.indexOf("returns-dash") >= 0) &&
       ids.indexOf("what-if") < 0
     ) {
       ids.push("what-if");

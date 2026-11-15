@@ -13,6 +13,11 @@ export const WHAT_IF_KINDS = [
   "oo-warehouse-capacity",
   "oo-supplier-delay",
   "quote-convert",
+  "ret-pct",
+  "ret-top-products",
+  "ret-cap-rate",
+  "ret-company-avg",
+  "ret-worst-branch",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -27,6 +32,14 @@ export const OPEN_ORDER_WHAT_IF_KINDS = [
 
 export const QUOTE_WHAT_IF_KINDS = ["quote-convert"] as const;
 
+export const RETURNS_WHAT_IF_KINDS = [
+  "ret-pct",
+  "ret-top-products",
+  "ret-cap-rate",
+  "ret-company-avg",
+  "ret-worst-branch",
+] as const;
+
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
 export type WhatIfHold = "cost" | "sales";
 
@@ -36,6 +49,8 @@ export type WhatIfScenario = {
   amount: number;
   /** For margin changes: cost means price (and sales) move. sales means the rate changes and dollars of sales stay put. */
   hold: WhatIfHold;
+  /** Customer / company name for ret-company-avg. */
+  name?: string;
 };
 
 export type WhatIfResult = {
@@ -85,6 +100,13 @@ export function isOpenOrderWhatIfKind(kind: string) {
 export function isQuoteWhatIfKind(kind: string) {
   for (let i = 0; i < QUOTE_WHAT_IF_KINDS.length; i++) {
     if (QUOTE_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isReturnsWhatIfKind(kind: string) {
+  for (let i = 0; i < RETURNS_WHAT_IF_KINDS.length; i++) {
+    if (RETURNS_WHAT_IF_KINDS[i] === kind) return true;
   }
   return false;
 }
@@ -175,7 +197,7 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     return finish(newSales, newSales - cost, cost, capped, note);
   }
 
-  if (isOpenOrderWhatIfKind(kind) || isQuoteWhatIfKind(kind)) {
+  if (isOpenOrderWhatIfKind(kind) || isQuoteWhatIfKind(kind) || isReturnsWhatIfKind(kind)) {
     return finish(actualSales, actualGp, cost, false, "");
   }
 
