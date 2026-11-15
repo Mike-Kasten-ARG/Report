@@ -26,7 +26,7 @@ export const GL_DASH_ARTICLE: HelpArticle = {
             "Budgets — tenant-stored budget headers and lines. Create a budget (Name, Fiscal year, Original/Revised/Forecast, company/branch/dept/account scope), Import Excel/CSV, map each line to a GL account, compare to GL actuals or another version. Scope is a header label; nte_glb actuals stay company-level. Annual amounts allocate across the 12 fiscal periods before they hit the P&L. Not an ERP post.",
             "Raw Data — monthly GL rows with Report / GROUP / Item and export.",
             "Financial Ratios — wholesale distribution metrics from GL group balances, featured cards, 24-month trend, cash conversion days, and Why it matters for distribution.",
-            "What If — under What If → GL: product sales X% higher, operating expenses drop X%, hit budget on every P&L line, gross margin X points higher, largest expense line drops X%, and cash from operations X% higher. Those rebuild Overview, P&L, Cash Flow, and Financial Ratios. Prior year and budget columns stay as booked except on the hit-budget prompt.",
+            "What If — under What If → GL: profitability (gross margin points, opex, top 5 opex, payroll, COGS, revenue at current GM, operating profit $), working capital (faster collections, AR $, inventory %, supplier terms), balance sheet (pay down debt, buy equipment), and planning (sales next quarter, GM points lower). Those rebuild Overview, P&L, Balance Sheet, Cash Flow, and Financial Ratios. Prior year and budget stay as booked. Hypothetical results stay on the What If pages — they do not rewrite reported actuals.",
           ],
         },
         {

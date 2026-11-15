@@ -4,6 +4,7 @@ import {
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
   roundPct,
+  WHAT_IF_KINDS,
   type WhatIfHold,
   type WhatIfKind,
   type WhatIfScenario,
@@ -55,19 +56,29 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
     return amount > 0 && amount <= 100;
   }
   if (kind === "ret-cap-rate") return amount > 0 && amount <= 100;
-  if (kind === "ret-pct" || kind === "gl-sales-pct" || kind === "gl-opex-pct" || kind === "gl-cfo-pct") {
+  if (
+    kind === "ret-pct" ||
+    kind === "gl-sales-pct" ||
+    kind === "gl-opex-pct" ||
+    kind === "gl-payroll-pct" ||
+    kind === "gl-cogs-pct" ||
+    kind === "gl-rev-gm"
+  ) {
     return amount !== 0 && amount >= -90 && amount <= 500;
   }
   if (kind === "gl-gm-points") return amount !== 0 && amount >= -80 && amount <= 80;
-  if (kind === "gl-largest-opex") return amount > 0 && amount <= 100;
+  if (kind === "gl-top-opex" || kind === "gl-inv-pct") return amount > 0 && amount <= 100;
+  if (kind === "gl-dso-days" || kind === "gl-dpo-days") return amount >= 1 && amount <= 365;
+  if (kind === "gl-ar-amt" || kind === "gl-debt-amt" || kind === "gl-capex-amt" || kind === "gl-op-profit-amt") {
+    return amount >= 1 && amount <= 1000000000;
+  }
   if (
     kind === "oo-ship-shippable" ||
     kind === "oo-lose-largest" ||
     kind === "oo-prioritize-margin" ||
     kind === "oo-warehouse-capacity" ||
     kind === "oo-supplier-delay" ||
-    kind === "ret-company-avg" ||
-    kind === "gl-hit-budget"
+    kind === "ret-company-avg"
   ) {
     return amount > 0;
   }
@@ -85,8 +96,9 @@ export function encodeWhatIf(scenario: WhatIfScenario) {
   return code;
 }
 
-const WHAT_IF_PARAM =
-  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay|quote-convert|ret-pct|ret-top-products|ret-cap-rate|ret-company-avg|ret-worst-branch|gl-sales-pct|gl-opex-pct|gl-hit-budget|gl-gm-points|gl-largest-opex|gl-cfo-pct):(-?\d+(?:\.\d+)?)(?::(cost|sales))?(?::n:([^]*))?$/;
+const WHAT_IF_PARAM = new RegExp(
+  "^(" + WHAT_IF_KINDS.join("|") + "):(-?\\d+(?:\\.\\d+)?)(?::(cost|sales))?(?::n:([^]*))?$"
+);
 
 export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario | null {
   const text = String(raw || "").trim();
@@ -195,7 +207,68 @@ function parseReturnsQuestion(q: string, original: string): WhatIfScenario | nul
   return null;
 }
 
+function parseDollars(raw: string, unit?: string) {
+  const n = Math.abs(Number(raw));
+  const u = String(unit || "").toLowerCase();
+  if (u === "million" || u === "m") return n * 1000000;
+  if (u === "thousand" || u === "k") return n * 1000;
+  return n;
+}
+
 function parseGlQuestion(q: string): WhatIfScenario | null {
+  const topOpex =
+    /(?:five|5) largest operating expenses?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /five largest (?:operating )?expenses?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (topOpex) return { kind: "gl-top-opex", amount: Math.abs(Number(topOpex[1])), hold: "cost" };
+
+  const payroll = /payroll.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (payroll) return { kind: "gl-payroll-pct", amount: direction(q, Number(payroll[1])), hold: "cost" };
+
+  const cogs = /(?:cost of goods sold|cogs)\b.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (cogs) return { kind: "gl-cogs-pct", amount: direction(q, Number(cogs[1])), hold: "cost" };
+
+  const revGm =
+    /revenue.{0,80}current gross margin/.exec(q) || /(?:\d+(?:\.\d+)?)\s*%.{0,40}current gross margin/.exec(q);
+  if (revGm) {
+    const pct = /(\d+(?:\.\d+)?)\s*%/.exec(q);
+    if (pct) return { kind: "gl-rev-gm", amount: direction(q, Number(pct[1])), hold: "cost" };
+  }
+
+  const opProfit = /(?:operating profit|operating income).{0,48}?\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?/.exec(q);
+  if (opProfit) return { kind: "gl-op-profit-amt", amount: parseDollars(opProfit[1], opProfit[2]), hold: "cost" };
+
+  const ar = /accounts receivable.{0,48}?\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?/.exec(q);
+  if (ar) return { kind: "gl-ar-amt", amount: parseDollars(ar[1], ar[2]), hold: "cost" };
+
+  const inv = /inventory.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (inv) return { kind: "gl-inv-pct", amount: Math.abs(Number(inv[1])), hold: "cost" };
+
+  const dso =
+    /(?:invoices?|customers?).{0,40}?(\d+)\s*days? faster/.exec(q) ||
+    /customers? paid.{0,48}?(\d+)\s*days?/.exec(q);
+  if (dso) return { kind: "gl-dso-days", amount: Math.abs(Number(dso[1])), hold: "cost" };
+
+  const dpo =
+    /supplier payment terms.{0,48}?(\d+)\s*days?/.exec(q) ||
+    /(?:days payable|dpo).{0,24}?(\d+)\s*days?/.exec(q);
+  if (dpo) return { kind: "gl-dpo-days", amount: Math.abs(Number(dpo[1])), hold: "cost" };
+
+  const debt =
+    /(?:paid down|pay down|pay off).{0,32}?\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?.{0,24}debt/.exec(q) ||
+    /debt.{0,24}(?:paid down|pay down).{0,16}?\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?/.exec(q);
+  if (debt) return { kind: "gl-debt-amt", amount: parseDollars(debt[1], debt[2]), hold: "cost" };
+
+  const capex =
+    /(?:purchased|purchase|bought|buy).{0,32}?\$?\s*(\d+(?:\.\d+)?)\s*(million|thousand|[mk])?.{0,40}(?:equipment|ppe|fixed assets)/.exec(
+      q
+    );
+  if (capex) return { kind: "gl-capex-amt", amount: parseDollars(capex[1], capex[2]), hold: "cost" };
+
+  const nextQ =
+    /sales.{0,48}?(\d+(?:\.\d+)?)\s*%.{0,32}next quarter/.exec(q) ||
+    /sales (?:declined|decreased|fell|drop(?:ped)?).{0,24}(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (nextQ) return { kind: "gl-sales-pct", amount: direction(q, Number(nextQ[1])), hold: "cost" };
+
   const productSales =
     /product sales.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) || /net sales.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
   if (productSales) {
@@ -204,19 +277,10 @@ function parseGlQuestion(q: string): WhatIfScenario | null {
   const opex =
     /operating expenses?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) || /\bopex\b.{0,24}?(\d+(?:\.\d+)?)\s*%/.exec(q);
   if (opex) return { kind: "gl-opex-pct", amount: direction(q, Number(opex[1])), hold: "cost" };
-  if (/hit (?:our |the )?budget/.test(q)) return { kind: "gl-hit-budget", amount: 1, hold: "cost" };
   const gm = /gross margin.{0,48}?(\d+(?:\.\d+)?)\s*(?:percentage points|percent|points|pts)?/.exec(q);
-  if (gm && /point|pts|improved|higher|lower/.test(q)) {
+  if (gm && /point|pts|improved|higher|lower|declin/.test(q)) {
     return { kind: "gl-gm-points", amount: direction(q, Number(gm[1])), hold: "cost" };
   }
-  const largest =
-    /largest (?:operating )?expense.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
-    /largest expense line dropped by\s+(\d+(?:\.\d+)?)/.exec(q);
-  if (largest) return { kind: "gl-largest-opex", amount: Math.abs(Number(largest[1])), hold: "cost" };
-  const cfo =
-    /cash from operations.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
-    /cash from ops.{0,24}?(\d+(?:\.\d+)?)\s*%/.exec(q);
-  if (cfo) return { kind: "gl-cfo-pct", amount: direction(q, Number(cfo[1])), hold: "cost" };
   return null;
 }
 
@@ -367,17 +431,41 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "gl-opex-pct") {
     return "If operating expenses were " + pctPhrase(scenario.amount) + ".";
   }
-  if (scenario.kind === "gl-hit-budget") {
-    return "If every P&L line with a budget hit that budget.";
-  }
   if (scenario.kind === "gl-gm-points") {
     return "If GL gross margin were " + pointsPhrase(scenario.amount) + " and product sales stayed the same.";
   }
-  if (scenario.kind === "gl-largest-opex") {
-    return "If the largest operating-expense line dropped by " + trimNum(scenario.amount) + "%.";
+  if (scenario.kind === "gl-top-opex") {
+    return "If the five largest operating-expense lines dropped by " + trimNum(scenario.amount) + "%.";
   }
-  if (scenario.kind === "gl-cfo-pct") {
-    return "If cash from operations were " + pctPhrase(scenario.amount) + ".";
+  if (scenario.kind === "gl-payroll-pct") {
+    return "If payroll expenses were " + pctPhrase(scenario.amount) + ".";
+  }
+  if (scenario.kind === "gl-cogs-pct") {
+    return "If cost of goods sold were " + pctPhrase(scenario.amount) + ".";
+  }
+  if (scenario.kind === "gl-rev-gm") {
+    return "If revenue were " + pctPhrase(scenario.amount) + " at the current gross-margin rate.";
+  }
+  if (scenario.kind === "gl-dso-days") {
+    return "If customers paid their invoices " + trimNum(scenario.amount) + " days faster.";
+  }
+  if (scenario.kind === "gl-ar-amt") {
+    return "If accounts receivable decreased by " + moneyWords(scenario.amount) + " through collections.";
+  }
+  if (scenario.kind === "gl-inv-pct") {
+    return "If inventory decreased by " + trimNum(scenario.amount) + "% through sales or liquidation.";
+  }
+  if (scenario.kind === "gl-dpo-days") {
+    return "If supplier payment terms increased by " + trimNum(scenario.amount) + " days.";
+  }
+  if (scenario.kind === "gl-debt-amt") {
+    return "If we paid down " + moneyWords(scenario.amount) + " in debt.";
+  }
+  if (scenario.kind === "gl-capex-amt") {
+    return "If we purchased " + moneyWords(scenario.amount) + " in new equipment.";
+  }
+  if (scenario.kind === "gl-op-profit-amt") {
+    return "If we improved operating profit by " + moneyWords(scenario.amount) + " by cutting operating expenses.";
   }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
@@ -406,10 +494,18 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "ret-worst-branch") return "Worst branch returns drop " + trimNum(scenario.amount) + "%";
   if (scenario.kind === "gl-sales-pct") return "Product sales " + pctPhrase(scenario.amount);
   if (scenario.kind === "gl-opex-pct") return "Operating expenses " + pctPhrase(scenario.amount);
-  if (scenario.kind === "gl-hit-budget") return "Hit budget on every P&L line";
   if (scenario.kind === "gl-gm-points") return "Gross margin " + pointsPhrase(scenario.amount);
-  if (scenario.kind === "gl-largest-opex") return "Largest expense line drops " + trimNum(scenario.amount) + "%";
-  if (scenario.kind === "gl-cfo-pct") return "Cash from operations " + pctPhrase(scenario.amount);
+  if (scenario.kind === "gl-top-opex") return "Top 5 operating expenses drop " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "gl-payroll-pct") return "Payroll " + pctPhrase(scenario.amount);
+  if (scenario.kind === "gl-cogs-pct") return "Cost of goods sold " + pctPhrase(scenario.amount);
+  if (scenario.kind === "gl-rev-gm") return "Revenue " + pctPhrase(scenario.amount) + " at current gross margin";
+  if (scenario.kind === "gl-dso-days") return "Customers pay " + trimNum(scenario.amount) + " days faster";
+  if (scenario.kind === "gl-ar-amt") return "Accounts receivable down " + moneyWords(scenario.amount);
+  if (scenario.kind === "gl-inv-pct") return "Inventory down " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "gl-dpo-days") return "Supplier terms +" + trimNum(scenario.amount) + " days";
+  if (scenario.kind === "gl-debt-amt") return "Pay down " + moneyWords(scenario.amount) + " of debt";
+  if (scenario.kind === "gl-capex-amt") return "Purchase " + moneyWords(scenario.amount) + " of equipment";
+  if (scenario.kind === "gl-op-profit-amt") return "Operating profit up " + moneyWords(scenario.amount);
   return "Sales " + pctPhrase(scenario.amount);
 }
 

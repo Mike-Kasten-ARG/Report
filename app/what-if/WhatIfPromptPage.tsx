@@ -49,6 +49,7 @@ function PromptGrid({
           {prompt.input ? (
             <label className="mt-3 flex items-center gap-2 text-xs text-m-text">
               <span className="sr-only">{prompt.input.label}</span>
+              {prompt.input.prefix ? <span>{prompt.input.prefix}</span> : null}
               <input
                 type="number"
                 min={prompt.input.min}
@@ -58,9 +59,12 @@ function PromptGrid({
                   const n = Number(event.target.value);
                   if (Number.isFinite(n)) setValue(prompt.input!, n);
                 }}
-                className="w-24 rounded-lg border border-m-border bg-m-dark px-2 py-2 text-sm text-white"
+                className={
+                  (prompt.input.prefix === "$" ? "w-36" : "w-24") +
+                  " rounded-lg border border-m-border bg-m-dark px-2 py-2 text-sm text-white"
+                }
               />
-              <span>{prompt.input.suffix}</span>
+              {prompt.input.suffix ? <span>{prompt.input.suffix}</span> : null}
             </label>
           ) : null}
           {prompt.nameInput ? (

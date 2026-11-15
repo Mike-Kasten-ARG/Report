@@ -20,10 +20,18 @@ export const WHAT_IF_KINDS = [
   "ret-worst-branch",
   "gl-sales-pct",
   "gl-opex-pct",
-  "gl-hit-budget",
   "gl-gm-points",
-  "gl-largest-opex",
-  "gl-cfo-pct",
+  "gl-top-opex",
+  "gl-payroll-pct",
+  "gl-cogs-pct",
+  "gl-rev-gm",
+  "gl-dso-days",
+  "gl-ar-amt",
+  "gl-inv-pct",
+  "gl-dpo-days",
+  "gl-debt-amt",
+  "gl-capex-amt",
+  "gl-op-profit-amt",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -49,10 +57,18 @@ export const RETURNS_WHAT_IF_KINDS = [
 export const GL_WHAT_IF_KINDS = [
   "gl-sales-pct",
   "gl-opex-pct",
-  "gl-hit-budget",
   "gl-gm-points",
-  "gl-largest-opex",
-  "gl-cfo-pct",
+  "gl-top-opex",
+  "gl-payroll-pct",
+  "gl-cogs-pct",
+  "gl-rev-gm",
+  "gl-dso-days",
+  "gl-ar-amt",
+  "gl-inv-pct",
+  "gl-dpo-days",
+  "gl-debt-amt",
+  "gl-capex-amt",
+  "gl-op-profit-amt",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];

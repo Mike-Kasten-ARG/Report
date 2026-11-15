@@ -41,6 +41,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
+import { destForGlQuestion } from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -1249,7 +1250,7 @@ const ASK_TOOLS: AskToolDef[] = [
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, or GL gl-sales-pct, gl-opex-pct, gl-hit-budget, gl-gm-points, gl-largest-opex, gl-cfo-pct",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, or GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1267,10 +1268,22 @@ const ASK_TOOLS: AskToolDef[] = [
       const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
       if (String(scenario.kind).indexOf("gl-") === 0) {
         const glRoot = whatIfAllowed(ctx) ? "/what-if/gl" : "/gl-dash";
+        const dest = destForGlQuestion(scenario) || glRoot + "/overview";
+        const destPath = dest.replace("/what-if/gl", glRoot);
         const overview = href(ctx, glRoot + "/overview", { whatIf: code });
         const pl = href(ctx, glRoot + "/statements/pl", { whatIf: code });
+        const bs = href(ctx, glRoot + "/statements/bs", { whatIf: code });
         const cashFlow = href(ctx, glRoot + "/cash-flow", { whatIf: code });
         const ratios = href(ctx, glRoot + "/ratios", { whatIf: code });
+        const landing = href(ctx, destPath, { whatIf: code });
+        const landingLabel =
+          destPath.indexOf("/statements/pl") >= 0
+            ? "P&L"
+            : destPath.indexOf("/statements/bs") >= 0
+              ? "Balance Sheet"
+              : destPath.indexOf("/ratios") >= 0
+                ? "Financial Ratios"
+                : "GL Overview";
         return {
           ok: true,
           data: {
@@ -1278,14 +1291,8 @@ const ASK_TOOLS: AskToolDef[] = [
             label: data.label,
             assumption: data.assumption,
           },
-          sources:
-            scenario.kind === "gl-cfo-pct"
-              ? [source("Cash Flow", cashFlow, "operating cash")]
-              : [source("GL overview", overview, "product sales YTD")],
-          nextSteps:
-            scenario.kind === "gl-cfo-pct"
-              ? [step("Cash Flow", cashFlow), step("GL Overview", overview)]
-              : [step("GL Overview", overview), step("P&L", pl), step("Financial Ratios", ratios)],
+          sources: [source(landingLabel, landing, "what-if GL")],
+          nextSteps: [step(landingLabel, landing), step("GL Overview", overview), step("P&L", pl), step("Balance Sheet", bs), step("Cash Flow", cashFlow), step("Financial Ratios", ratios)],
         };
       }
       if (String(scenario.kind).indexOf("ret-") === 0) {
