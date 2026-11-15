@@ -45,6 +45,7 @@ export type PromptInput = {
   prefix?: string;
   min: number;
   max: number;
+  step?: number;
   defaultValue: number;
 };
 
@@ -510,8 +511,9 @@ export const GL_PROFIT_PROMPTS: DashPrompt[] = [
       label: "Dollars",
       prefix: "$",
       suffix: "",
-      min: 1,
-      max: 1000000000,
+      min: 25000,
+      max: 5000000,
+      step: 25000,
       defaultValue: 500000,
     },
     scenario: function (x) {
@@ -539,8 +541,9 @@ export const GL_WORKING_CAPITAL_PROMPTS: DashPrompt[] = [
       label: "Dollars",
       prefix: "$",
       suffix: "",
-      min: 1,
-      max: 1000000000,
+      min: 25000,
+      max: 5000000,
+      step: 25000,
       defaultValue: 1000000,
     },
     scenario: function (x) {
@@ -577,8 +580,9 @@ export const GL_BALANCE_SHEET_PROMPTS: DashPrompt[] = [
       label: "Dollars",
       prefix: "$",
       suffix: "",
-      min: 1,
-      max: 1000000000,
+      min: 25000,
+      max: 5000000,
+      step: 25000,
       defaultValue: 500000,
     },
     scenario: function (x) {
@@ -594,8 +598,9 @@ export const GL_BALANCE_SHEET_PROMPTS: DashPrompt[] = [
       label: "Dollars",
       prefix: "$",
       suffix: "",
-      min: 1,
-      max: 1000000000,
+      min: 25000,
+      max: 5000000,
+      step: 25000,
       defaultValue: 250000,
     },
     scenario: function (x) {
@@ -679,7 +684,7 @@ export const RETURNS_SECTIONS: PromptSection[] = [
 export const GL_SECTIONS: PromptSection[] = [
   {
     heading: "Profitability & expenses",
-    blurb: "Rebuilds the P&L. Prior year and budget stay as booked. Type a number where the prompt needs X.",
+    blurb: "Rebuilds the P&L. Prior year and budget stay as booked. Slide the amount where the prompt needs X.",
     prompts: GL_PROFIT_PROMPTS,
     dest: "/what-if/gl/statements/pl",
     action: "Rebuild P&L",

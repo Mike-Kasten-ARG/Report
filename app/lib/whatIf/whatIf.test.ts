@@ -288,6 +288,10 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(openHub, /OPEN_ORDER_SECTIONS/);
   assert.match(returnsHub, /RETURNS_SECTIONS/);
   assert.match(glHub, /GL_SECTIONS/);
+  const promptPage = read("app/what-if/WhatIfPromptPage.tsx");
+  assert.match(promptPage, /type="range"/);
+  assert.match(promptPage, /score-slider/);
+  assert.match(catalog, /step: 25000/);
   assert.match(catalog, /GP X points higher/);
   assert.match(catalog, /Prices X% higher/);
   assert.match(catalog, /Sales X% higher, margin stays/);
