@@ -9,6 +9,8 @@ import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
+import { restateArOpen } from "../../../lib/whatIf/ar";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -322,8 +324,7 @@ export async function GET(request: Request) {
       if (!selectedCustomerName) selectedCustomerName = customer;
     }
 
-    return demoJson({
-      ...withProductExclusions({
+    const payload = withProductExclusions({
       kpis: {
         ...kpi,
         overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -336,8 +337,9 @@ export async function GET(request: Request) {
       customers: catalog,
       selectedCustomer: customer || "",
       selectedCustomerName: selectedCustomerName,
-    }, scoped.productExclusions),
-    });
+    }, scoped.productExclusions);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateArOpen(payload, scenario) : payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

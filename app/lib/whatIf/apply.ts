@@ -32,6 +32,19 @@ export const WHAT_IF_KINDS = [
   "gl-debt-amt",
   "gl-capex-amt",
   "gl-op-profit-amt",
+  "ar-collect-pct",
+  "ar-overdue-pct",
+  "ar-top-overdue",
+  "ar-largest-pct",
+  "ar-overdue-share",
+  "ar-ontime-pct",
+  "ar-days-faster",
+  "ap-pay-pct",
+  "ap-overdue-pay",
+  "ap-dpo-days",
+  "ap-dpo-target",
+  "ap-discount-capture",
+  "ap-discount-pct",
 ] as const;
 
 export const OPEN_ORDER_WHAT_IF_KINDS = [
@@ -69,6 +82,25 @@ export const GL_WHAT_IF_KINDS = [
   "gl-debt-amt",
   "gl-capex-amt",
   "gl-op-profit-amt",
+] as const;
+
+export const AR_WHAT_IF_KINDS = [
+  "ar-collect-pct",
+  "ar-overdue-pct",
+  "ar-top-overdue",
+  "ar-largest-pct",
+  "ar-overdue-share",
+  "ar-ontime-pct",
+  "ar-days-faster",
+] as const;
+
+export const AP_WHAT_IF_KINDS = [
+  "ap-pay-pct",
+  "ap-overdue-pay",
+  "ap-dpo-days",
+  "ap-dpo-target",
+  "ap-discount-capture",
+  "ap-discount-pct",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
@@ -145,6 +177,20 @@ export function isReturnsWhatIfKind(kind: string) {
 export function isGlWhatIfKind(kind: string) {
   for (let i = 0; i < GL_WHAT_IF_KINDS.length; i++) {
     if (GL_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isArWhatIfKind(kind: string) {
+  for (let i = 0; i < AR_WHAT_IF_KINDS.length; i++) {
+    if (AR_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isApWhatIfKind(kind: string) {
+  for (let i = 0; i < AP_WHAT_IF_KINDS.length; i++) {
+    if (AP_WHAT_IF_KINDS[i] === kind) return true;
   }
   return false;
 }
@@ -239,7 +285,9 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     isOpenOrderWhatIfKind(kind) ||
     isQuoteWhatIfKind(kind) ||
     isReturnsWhatIfKind(kind) ||
-    isGlWhatIfKind(kind)
+    isGlWhatIfKind(kind) ||
+    isArWhatIfKind(kind) ||
+    isApWhatIfKind(kind)
   ) {
     return finish(actualSales, actualGp, cost, false, "");
   }

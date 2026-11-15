@@ -18,6 +18,8 @@ import {
 } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { restateArPaid } from "../../../lib/whatIf/ar";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,14 +34,19 @@ export async function GET(request: Request) {
     const scoped = await requireApiTenantScope(request);
     if (!scoped.ok) return scoped.response;
     const scope = scoped.scope;
+    const scenario = scenarioFromRequest(request);
+    const present = async function (data: any, combined: boolean) {
+      const body = presentArPaid(data, combined);
+      return demoJson(scenario ? restateArPaid(body, scenario) : body);
+    };
     if (scope.mode === "combined" && scope.tenantTags.length > 1) {
       const parts = await mapWithConcurrency(scope.tenantTags, AR_PAID_TENANT_CONCURRENCY, function (tag) {
         return loadPaidSliceFor(sliceScopeToSingleTenant(scope, tag), request, onRetry);
       });
-      return applyArPaidServerTiming(await demoJson(presentArPaid(mergeArPaidSlices(parts), true)), startedAt, retriedTenants);
+      return applyArPaidServerTiming(await present(mergeArPaidSlices(parts), true), startedAt, retriedTenants);
     }
     return applyArPaidServerTiming(
-      await demoJson(presentArPaid(await loadPaidSliceFor(scope, request, onRetry), false)),
+      await present(await loadPaidSliceFor(scope, request, onRetry), false),
       startedAt,
       retriedTenants
     );

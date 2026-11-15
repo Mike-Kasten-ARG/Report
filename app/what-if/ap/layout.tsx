@@ -1,0 +1,10 @@
+import { WhatIfBanner } from "../../components/WhatIfBanner";
+
+export default function WhatIfApLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <WhatIfBanner prompt />
+      {children}
+    </>
+  );
+}

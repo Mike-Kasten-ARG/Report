@@ -19,7 +19,7 @@ export type NavSection = {
   grantName?: string;
   /**
    * User Master grant id when this row is a category under another grantable tab.
-   * What If Invoice / Open Orders / Returns / GL (and later Inventory, Purchasing) share "what-if".
+   * What If Invoice / Open Orders / Returns / GL / AR / AP (and later Inventory, Purchasing) share "what-if".
    */
   grantOf?: string;
   icon: IconName;
@@ -151,6 +151,8 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/quotes",
       "/api/returns",
       "/api/gl",
+      "/api/ar",
+      "/api/ap",
     ],
     subtabs: [],
   },
@@ -226,6 +228,34 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Balance Sheet", path: "/what-if/gl/statements/bs" },
       { name: "Cash Flow", path: "/what-if/gl/cash-flow" },
       { name: "Financial Ratios", path: "/what-if/gl/ratios" },
+    ],
+  },
+  {
+    id: "what-if-ar",
+    name: "AR",
+    grantOf: "what-if",
+    icon: "banknote",
+    href: "/what-if/ar",
+    pathPrefixes: ["/what-if/ar"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/ar" },
+      { name: "AR Open Invoices", path: "/what-if/ar/open" },
+      { name: "AR Paid Invoices", path: "/what-if/ar/paid" },
+    ],
+  },
+  {
+    id: "what-if-ap",
+    name: "AP",
+    grantOf: "what-if",
+    icon: "receipt",
+    href: "/what-if/ap",
+    pathPrefixes: ["/what-if/ap"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/ap" },
+      { name: "AP Open Invoices", path: "/what-if/ap/open" },
+      { name: "AP Payments", path: "/what-if/ap/payments" },
     ],
   },
   {
@@ -675,7 +705,8 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
       whatIf &&
       (ids.indexOf("invoice-dash") >= 0 ||
         ids.indexOf("open-order-dash") >= 0 ||
-        ids.indexOf("returns-dash") >= 0) &&
+        ids.indexOf("returns-dash") >= 0 ||
+        ids.indexOf("ar-ap-dash") >= 0) &&
       ids.indexOf("what-if") < 0
     ) {
       ids.push("what-if");

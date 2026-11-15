@@ -23,6 +23,7 @@ export const AR_AP_DASH_ARTICLE: HelpArticle = {
             "AP Open Invoices — same overdue trio for payables. Filters: Vendor, Days open, Due date bucket.",
             "AP Payments — Invoice Payments Made, Paid $ (one amount per check), Discount $, Average days to pay. Payment status: On Time / Late. Drilldown Applied $ is cash on that invoice; Check $ is the check total, shown once.",
             "AP MoM — same frozen-snapshot pattern for AP.",
+            "What If — sidebar splits AR and AP. Click AR for collect outstanding / overdue, top overdue customers, on-time rate, and DSO prompts. Click AP for pay outstanding / overdue, capture or cut discounts, and days-to-pay prompts. Hypothetical dollars stay on What If pages.",
           ],
         },
         {

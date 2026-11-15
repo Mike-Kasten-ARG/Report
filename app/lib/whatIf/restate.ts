@@ -7,6 +7,8 @@ import {
   applyOpenOrderWhatIf,
   restatesOpenOrderBook,
 } from "./openOrder";
+import { restateApOpen, restateApPaid } from "./ap";
+import { restateArOpen, restateArPaid } from "./ar";
 import {
   restateGlCashFlow,
   restateGlOverview,
@@ -24,6 +26,10 @@ import { whatIfLabel } from "./scenario";
 import type { WhatIfScales } from "./loadScales";
 
 export {
+  restateApOpen,
+  restateApPaid,
+  restateArOpen,
+  restateArPaid,
   restateGlCashFlow,
   restateGlOverview,
   restateGlRatios,

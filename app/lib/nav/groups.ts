@@ -71,7 +71,15 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     id: "what-if",
     name: "What If",
-    sectionIds: ["what-if", "what-if-invoice", "what-if-open-orders", "what-if-returns", "what-if-gl"],
+    sectionIds: [
+      "what-if",
+      "what-if-invoice",
+      "what-if-open-orders",
+      "what-if-returns",
+      "what-if-gl",
+      "what-if-ar",
+      "what-if-ap",
+    ],
   },
   {
     id: "finance",
