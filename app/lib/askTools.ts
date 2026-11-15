@@ -41,6 +41,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
+import { destForGlQuestion } from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -567,7 +568,12 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
   const amount = Number(args && args.amount);
   const hold = args && args.hold === "sales" ? "sales" : "cost";
   if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
-  if (String(kind).indexOf("oo-") === 0 || kind === "quote-convert" || String(kind).indexOf("ret-") === 0) {
+  if (
+    String(kind).indexOf("oo-") === 0 ||
+    kind === "quote-convert" ||
+    String(kind).indexOf("ret-") === 0 ||
+    String(kind).indexOf("gl-") === 0
+  ) {
     const n = Number.isFinite(amount) && amount ? amount : 1;
     return parseWhatIfParam(kind + ":" + n);
   }
@@ -1238,13 +1244,13 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice, open-order, or returns dollars for a plain-English what-if, such as GP 5 points higher or reduce total returns by 20%. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice, open-order, returns, or GL dollars for a plain-English what-if, such as GP 5 points higher, reduce total returns by 20%, or product sales 10% higher. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, or returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, or GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1260,6 +1266,35 @@ const ASK_TOOLS: AskToolDef[] = [
       const data = result.data || {};
       const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
       const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
+      if (String(scenario.kind).indexOf("gl-") === 0) {
+        const glRoot = whatIfAllowed(ctx) ? "/what-if/gl" : "/gl-dash";
+        const dest = destForGlQuestion(scenario) || glRoot + "/overview";
+        const destPath = dest.replace("/what-if/gl", glRoot);
+        const overview = href(ctx, glRoot + "/overview", { whatIf: code });
+        const pl = href(ctx, glRoot + "/statements/pl", { whatIf: code });
+        const bs = href(ctx, glRoot + "/statements/bs", { whatIf: code });
+        const cashFlow = href(ctx, glRoot + "/cash-flow", { whatIf: code });
+        const ratios = href(ctx, glRoot + "/ratios", { whatIf: code });
+        const landing = href(ctx, destPath, { whatIf: code });
+        const landingLabel =
+          destPath.indexOf("/statements/pl") >= 0
+            ? "P&L"
+            : destPath.indexOf("/statements/bs") >= 0
+              ? "Balance Sheet"
+              : destPath.indexOf("/ratios") >= 0
+                ? "Financial Ratios"
+                : "GL Overview";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if GL")],
+          nextSteps: [step(landingLabel, landing), step("GL Overview", overview), step("P&L", pl), step("Balance Sheet", bs), step("Cash Flow", cashFlow), step("Financial Ratios", ratios)],
+        };
+      }
       if (String(scenario.kind).indexOf("ret-") === 0) {
         const returnsRoot = whatIfAllowed(ctx) ? "/what-if/returns" : "/returns-dash";
         const overview = href(ctx, returnsRoot + "/overview", { whatIf: code });

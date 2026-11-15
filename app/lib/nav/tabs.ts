@@ -19,7 +19,7 @@ export type NavSection = {
   grantName?: string;
   /**
    * User Master grant id when this row is a category under another grantable tab.
-   * What If Invoice / Open Orders / Returns (and later Inventory, Purchasing) share "what-if".
+   * What If Invoice / Open Orders / Returns / GL (and later Inventory, Purchasing) share "what-if".
    */
   grantOf?: string;
   icon: IconName;
@@ -150,6 +150,7 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/open-orders",
       "/api/quotes",
       "/api/returns",
+      "/api/gl",
     ],
     subtabs: [],
   },
@@ -208,6 +209,23 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Lines", path: "/what-if/returns/lines" },
       { name: "Customers", path: "/what-if/returns/customers" },
       { name: "Products", path: "/what-if/returns/products" },
+    ],
+  },
+  {
+    id: "what-if-gl",
+    name: "GL",
+    grantOf: "what-if",
+    icon: "bar-chart-3",
+    href: "/what-if/gl",
+    pathPrefixes: ["/what-if/gl"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/gl" },
+      { name: "Overview", path: "/what-if/gl/overview" },
+      { name: "P&L", path: "/what-if/gl/statements/pl" },
+      { name: "Balance Sheet", path: "/what-if/gl/statements/bs" },
+      { name: "Cash Flow", path: "/what-if/gl/cash-flow" },
+      { name: "Financial Ratios", path: "/what-if/gl/ratios" },
     ],
   },
   {
@@ -569,7 +587,7 @@ export function tabAccessFromUser(user: {
 
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
   const grantId = grantTabId(tabId);
-  if (grantId === "gl-dash" && opts.hasGlAccess === false) return false;
+  if ((tabId === "gl-dash" || tabId === "what-if-gl") && opts.hasGlAccess === false) return false;
   if (opts.isMaster) return true;
   if (grantId === MASTER_SETTINGS_TAB_ID) return false;
   if (grantId === SETTINGS_TAB_ID) return true;

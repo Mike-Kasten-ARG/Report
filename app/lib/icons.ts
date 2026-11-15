@@ -69,6 +69,7 @@ export const BI_NAV_ICONS: Record<string, IconName> = {
   "what-if-invoice": "file-text",
   "what-if-open-orders": "clipboard-list",
   "what-if-returns": "undo-2",
+  "what-if-gl": "bar-chart-3",
   "returns-dash": "undo-2",
   "gl-dash": "bar-chart-3",
   "ar-ap-dash": "banknote",

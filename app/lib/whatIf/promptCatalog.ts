@@ -1,4 +1,5 @@
 import {
+  isGlWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
@@ -18,7 +19,22 @@ export type AmountId =
   | "retImprovePct"
   | "retCapRate"
   | "retIncreasePct"
-  | "retWorstPct";
+  | "retWorstPct"
+  | "glSalesPct"
+  | "glOpexPct"
+  | "glGmPts"
+  | "glGmDownPts"
+  | "glTopOpexPct"
+  | "glPayrollPct"
+  | "glCogsPct"
+  | "glRevPct"
+  | "glDsoDays"
+  | "glArAmt"
+  | "glInvPct"
+  | "glDpoDays"
+  | "glDebtAmt"
+  | "glCapexAmt"
+  | "glOpProfitAmt";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -26,8 +42,10 @@ export type PromptInput = {
   id: AmountId;
   label: string;
   suffix: string;
+  prefix?: string;
   min: number;
   max: number;
+  step?: number;
   defaultValue: number;
 };
 
@@ -80,6 +98,12 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     path: "/what-if/returns",
     blurb: "Return dollars, rate versus sales, customers, products, and branches.",
   },
+  {
+    id: "gl",
+    name: "GL",
+    path: "/what-if/gl",
+    blurb: "P&L profitability, working capital, debt and equipment, and a next-quarter sales view. Actuals stay as booked.",
+  },
 ];
 
 export const DEFAULT_AMOUNTS: Amounts = {
@@ -96,6 +120,21 @@ export const DEFAULT_AMOUNTS: Amounts = {
   retCapRate: 5,
   retIncreasePct: 15,
   retWorstPct: 25,
+  glSalesPct: 10,
+  glOpexPct: 10,
+  glGmPts: 2,
+  glGmDownPts: 3,
+  glTopOpexPct: 15,
+  glPayrollPct: 5,
+  glCogsPct: 5,
+  glRevPct: 10,
+  glDsoDays: 15,
+  glArAmt: 1000000,
+  glInvPct: 20,
+  glDpoDays: 15,
+  glDebtAmt: 500000,
+  glCapexAmt: 250000,
+  glOpProfitAmt: 500000,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -119,6 +158,14 @@ export const RETURNS_EXAMPLES = [
   "What if Acme reduced returns to the company average?",
   "What if all returns from the worst-performing branch dropped by 25%?",
   "What if returns increased 15% next quarter?",
+];
+
+export const GL_EXAMPLES = [
+  "What if gross margin improved by 2 percentage points?",
+  "What if operating expenses decreased by 10%?",
+  "What if customers paid their invoices 15 days faster?",
+  "What if we paid down $500,000 in debt?",
+  "What if sales declined by 10% next quarter?",
 ];
 
 export const INVOICE_PROMPTS: DashPrompt[] = [
@@ -400,6 +447,189 @@ export const RETURNS_PROMPTS: DashPrompt[] = [
   },
 ];
 
+export const GL_PROFIT_PROMPTS: DashPrompt[] = [
+  {
+    id: "gl-gm",
+    title: "Gross margin X points higher",
+    blurb: "Product sales stay. Cost of sales moves so GL gross margin rises. Prior year and budget stay as booked.",
+    input: { id: "glGmPts", label: "Points", suffix: "pts", min: 1, max: 80, defaultValue: 2 },
+    scenario: function (x) {
+      return { kind: "gl-gm-points", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-opex",
+    title: "Operating expenses drop X%",
+    blurb: "Every operating-expense line scales down. Revenue stays.",
+    input: { id: "glOpexPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "gl-opex-pct", amount: -x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-top-opex",
+    title: "Five largest operating expenses drop X%",
+    blurb: "The five biggest operating-expense lines scale down. Other opex stays.",
+    input: { id: "glTopOpexPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 15 },
+    scenario: function (x) {
+      return { kind: "gl-top-opex", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-payroll",
+    title: "Payroll expenses up X%",
+    blurb: "Payroll scales up. Other operating expenses stay.",
+    input: { id: "glPayrollPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "gl-payroll-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-cogs",
+    title: "Cost of goods sold up X%",
+    blurb: "Cost of sales scales up. Revenue stays, so gross margin falls.",
+    input: { id: "glCogsPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "gl-cogs-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-rev-gm",
+    title: "Revenue up X% at current gross margin",
+    blurb: "Revenue and cost of sales move together so the margin rate stays.",
+    input: { id: "glRevPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "gl-rev-gm", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-op-profit",
+    title: "Improve operating profit by $X",
+    blurb: "Operating expenses scale down across the board until operating profit rises by X, or until opex is gone.",
+    input: {
+      id: "glOpProfitAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 25000,
+      max: 5000000,
+      step: 25000,
+      defaultValue: 500000,
+    },
+    scenario: function (x) {
+      return { kind: "gl-op-profit-amt", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const GL_WORKING_CAPITAL_PROMPTS: DashPrompt[] = [
+  {
+    id: "gl-dso",
+    title: "Customers pay invoices X days faster",
+    blurb: "DSO drops by X days. Cash rises as AR converts. Current assets stay; the mix moves.",
+    input: { id: "glDsoDays", label: "Days", suffix: "days", min: 1, max: 365, defaultValue: 15 },
+    scenario: function (x) {
+      return { kind: "gl-dso-days", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-ar",
+    title: "Accounts receivable down $X",
+    blurb: "Collections convert AR to cash. DSO and cash ratio move. Prior year stays.",
+    input: {
+      id: "glArAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 25000,
+      max: 5000000,
+      step: 25000,
+      defaultValue: 1000000,
+    },
+    scenario: function (x) {
+      return { kind: "gl-ar-amt", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-inv",
+    title: "Inventory down X%",
+    blurb: "Inventory is liquidated into cash. Days inventory and GMROI move. Sales stay.",
+    input: { id: "glInvPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "gl-inv-pct", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-dpo",
+    title: "Supplier payment terms +X days",
+    blurb: "Days payable and the cash conversion cycle move. The P&L stays.",
+    input: { id: "glDpoDays", label: "Days", suffix: "days", min: 1, max: 365, defaultValue: 15 },
+    scenario: function (x) {
+      return { kind: "gl-dpo-days", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const GL_BALANCE_SHEET_PROMPTS: DashPrompt[] = [
+  {
+    id: "gl-debt",
+    title: "Pay down $X in debt",
+    blurb: "Cash and notes/debt both drop, up to the cash and debt on the book. Financing cash outflow rises.",
+    input: {
+      id: "glDebtAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 25000,
+      max: 5000000,
+      step: 25000,
+      defaultValue: 500000,
+    },
+    scenario: function (x) {
+      return { kind: "gl-debt-amt", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-capex",
+    title: "Purchase $X in new equipment",
+    blurb: "Cash becomes property & equipment. Investing cash outflow rises. Limited to cash on hand.",
+    input: {
+      id: "glCapexAmt",
+      label: "Dollars",
+      prefix: "$",
+      suffix: "",
+      min: 25000,
+      max: 5000000,
+      step: 25000,
+      defaultValue: 250000,
+    },
+    scenario: function (x) {
+      return { kind: "gl-capex-amt", amount: x, hold: "cost" };
+    },
+  },
+];
+
+export const GL_PLANNING_PROMPTS: DashPrompt[] = [
+  {
+    id: "gl-sales-down",
+    title: "Sales decline X% next quarter",
+    blurb: "Product sales scale down on the current book. Dates do not shift. Cost of sales stays until you change it.",
+    input: { id: "glSalesPct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 10 },
+    scenario: function (x) {
+      return { kind: "gl-sales-pct", amount: -x, hold: "cost" };
+    },
+  },
+  {
+    id: "gl-gm-down",
+    title: "Gross margin X points lower",
+    blurb: "Product sales stay. Cost of sales moves so GL gross margin falls.",
+    input: { id: "glGmDownPts", label: "Points", suffix: "pts", min: 1, max: 80, defaultValue: 3 },
+    scenario: function (x) {
+      return { kind: "gl-gm-points", amount: -x, hold: "cost" };
+    },
+  },
+];
+
 export const INVOICE_SECTIONS: PromptSection[] = [
   {
     heading: "Invoice",
@@ -451,7 +681,39 @@ export const RETURNS_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const GL_SECTIONS: PromptSection[] = [
+  {
+    heading: "Profitability & expenses",
+    blurb: "Rebuilds the P&L. Prior year and budget stay as booked. Slide the amount where the prompt needs X.",
+    prompts: GL_PROFIT_PROMPTS,
+    dest: "/what-if/gl/statements/pl",
+    action: "Rebuild P&L",
+  },
+  {
+    heading: "Working capital",
+    blurb: "Rebuilds Financial Ratios. AR and inventory moves also restate cash on the balance sheet.",
+    prompts: GL_WORKING_CAPITAL_PROMPTS,
+    dest: "/what-if/gl/ratios",
+    action: "Rebuild ratios",
+  },
+  {
+    heading: "Balance sheet",
+    blurb: "Rebuilds the Balance Sheet and Cash Flow. Hypothetical cash, debt, and equipment stay separate from reported actuals.",
+    prompts: GL_BALANCE_SHEET_PROMPTS,
+    dest: "/what-if/gl/statements/bs",
+    action: "Rebuild balance sheet",
+  },
+  {
+    heading: "Planning",
+    blurb: "Applies the change to the current GL book. Dates do not forecast forward.",
+    prompts: GL_PLANNING_PROMPTS,
+    dest: "/what-if/gl/overview",
+    action: "Rebuild overview",
+  },
+];
+
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isGlWhatIfKind(scenario.kind)) return destForGlQuestion(scenario) || "/what-if/gl/overview";
   if (isReturnsWhatIfKind(scenario.kind)) return "/what-if/returns/overview";
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
   if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
@@ -459,7 +721,12 @@ export function destForScenario(scenario: WhatIfScenario) {
 }
 
 export function destForInvoiceQuestion(scenario: WhatIfScenario) {
-  if (isQuoteWhatIfKind(scenario.kind) || isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind)) {
+  if (
+    isQuoteWhatIfKind(scenario.kind) ||
+    isOpenOrderWhatIfKind(scenario.kind) ||
+    isReturnsWhatIfKind(scenario.kind) ||
+    isGlWhatIfKind(scenario.kind)
+  ) {
     return null;
   }
   return "/what-if/invoice/overview";
@@ -470,9 +737,37 @@ export function destForReturnsQuestion(scenario: WhatIfScenario) {
   return null;
 }
 
+export function destForGlQuestion(scenario: WhatIfScenario) {
+  if (
+    scenario.kind === "gl-opex-pct" ||
+    scenario.kind === "gl-gm-points" ||
+    scenario.kind === "gl-top-opex" ||
+    scenario.kind === "gl-payroll-pct" ||
+    scenario.kind === "gl-cogs-pct" ||
+    scenario.kind === "gl-rev-gm" ||
+    scenario.kind === "gl-op-profit-amt"
+  ) {
+    return "/what-if/gl/statements/pl";
+  }
+  if (
+    scenario.kind === "gl-dso-days" ||
+    scenario.kind === "gl-ar-amt" ||
+    scenario.kind === "gl-inv-pct" ||
+    scenario.kind === "gl-dpo-days"
+  ) {
+    return "/what-if/gl/ratios";
+  }
+  if (scenario.kind === "gl-debt-amt" || scenario.kind === "gl-capex-amt") {
+    return "/what-if/gl/statements/bs";
+  }
+  if (isGlWhatIfKind(scenario.kind)) return "/what-if/gl/overview";
+  return null;
+}
+
 export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
   if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
+  if (isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind)) return null;
   if (
     scenario.kind === "price-pct" ||
     scenario.kind === "cost-pct" ||
@@ -485,5 +780,10 @@ export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
 }
 
 export function isWhatIfPromptLanding(pathname: string) {
-  return pathname === "/what-if/invoice" || pathname === "/what-if/open-orders" || pathname === "/what-if/returns";
+  return (
+    pathname === "/what-if/invoice" ||
+    pathname === "/what-if/open-orders" ||
+    pathname === "/what-if/returns" ||
+    pathname === "/what-if/gl"
+  );
 }

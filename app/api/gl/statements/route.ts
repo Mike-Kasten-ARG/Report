@@ -6,6 +6,8 @@ import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { parseStatementKind, statementExportColumns, statementExportRows } from "../../../lib/glStatement";
 import { loadBuiltStatement } from "../../../lib/glStatementLoad";
 import { buildStatementPdf } from "../../../lib/glStatementPdf";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateGlStatement } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -52,9 +54,12 @@ export async function GET(request: Request) {
         note: built.asOf.label + " · " + built.scope.label + " · " + built.recon.label,
       });
     }
-    return NextResponse.json(
-      withGlAlign(Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }), aligned.aligned)
+    const scales = await loadWhatIfScales(request);
+    const payload = withGlAlign(
+      Object.assign({}, built, { isMaster: !!(scoped.tenant && scoped.tenant.isMaster) }),
+      aligned.aligned
     );
+    return NextResponse.json(scales ? restateGlStatement(payload, scales.scenario) : payload);
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to load statement" }, { status: 500 });
   }

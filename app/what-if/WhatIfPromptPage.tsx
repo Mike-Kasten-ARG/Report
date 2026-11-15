@@ -10,7 +10,20 @@ import {
   type PromptInput,
   type PromptSection,
 } from "../lib/whatIf/promptCatalog";
+import { formatMoney } from "../lib/format/display";
 import { encodeWhatIf, parseWhatIfQuestion, type WhatIfScenario } from "../lib/whatIf/scenario";
+
+function stepFor(input: PromptInput) {
+  if (input.step) return input.step;
+  return 1;
+}
+
+function formatPromptAmount(input: PromptInput, value: number) {
+  if (input.prefix === "$") return formatMoney(value, { digits: 0 });
+  if (input.suffix === "%") return String(value) + "%";
+  if (input.suffix) return String(value) + " " + input.suffix;
+  return String(value);
+}
 
 function PromptGrid({
   prompts,
@@ -47,21 +60,26 @@ function PromptGrid({
           <h3 className="text-sm font-semibold text-white">{prompt.title}</h3>
           <p className="mt-1 text-xs text-m-text">{prompt.blurb}</p>
           {prompt.input ? (
-            <label className="mt-3 flex items-center gap-2 text-xs text-m-text">
-              <span className="sr-only">{prompt.input.label}</span>
+            <div className="mt-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-m-text">{prompt.input.label}</span>
+                <span className="font-medium text-white">{formatPromptAmount(prompt.input, valueFor(prompt.input))}</span>
+              </div>
               <input
-                type="number"
+                type="range"
+                className="score-slider mt-2"
                 min={prompt.input.min}
                 max={prompt.input.max}
+                step={stepFor(prompt.input)}
                 value={valueFor(prompt.input)}
+                aria-label={prompt.input.label}
+                aria-valuetext={formatPromptAmount(prompt.input, valueFor(prompt.input))}
                 onChange={(event) => {
                   const n = Number(event.target.value);
                   if (Number.isFinite(n)) setValue(prompt.input!, n);
                 }}
-                className="w-24 rounded-lg border border-m-border bg-m-dark px-2 py-2 text-sm text-white"
               />
-              <span>{prompt.input.suffix}</span>
-            </label>
+            </div>
           ) : null}
           {prompt.nameInput ? (
             <label className="mt-3 flex items-center gap-2 text-xs text-m-text">
