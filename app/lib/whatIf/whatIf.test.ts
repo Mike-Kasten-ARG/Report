@@ -9,6 +9,10 @@ import {
   restateOpenOrders,
   restateQuoteCustomers,
   restateQuotes,
+  restateReturnsCustomers,
+  restateReturnsLines,
+  restateReturnsOverview,
+  restateReturnsProducts,
 } from "./restate";
 import {
   describeWhatIf,
@@ -17,7 +21,7 @@ import {
   parseWhatIfQuestion,
   whatIfWindowLabel,
 } from "./scenario";
-import { destForInvoiceQuestion, destForOpenOrderQuestion } from "./promptCatalog";
+import { destForInvoiceQuestion, destForOpenOrderQuestion, destForReturnsQuestion } from "./promptCatalog";
 import { suggestAskTools } from "../askEval";
 
 function fakeScales(question: string, sales = 100000, gp = 20000): WhatIfScales {
@@ -244,6 +248,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const tabs = read("app/lib/nav/tabs.ts");
   assert.match(tabs, /id: "what-if-invoice"/);
   assert.match(tabs, /id: "what-if-open-orders"/);
+  assert.match(tabs, /id: "what-if-returns"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -266,12 +271,14 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const hub = read("app/what-if/page.tsx");
   const invoiceHub = read("app/what-if/invoice/page.tsx");
   const openHub = read("app/what-if/open-orders/page.tsx");
+  const returnsHub = read("app/what-if/returns/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
   assert.doesNotMatch(hub, /GP X points higher/);
   assert.doesNotMatch(hub, /Clear orders older than X days/);
   assert.match(invoiceHub, /INVOICE_SECTIONS/);
   assert.match(openHub, /OPEN_ORDER_SECTIONS/);
+  assert.match(returnsHub, /RETURNS_SECTIONS/);
   assert.match(catalog, /GP X points higher/);
   assert.match(catalog, /Prices X% higher/);
   assert.match(catalog, /Sales X% higher, margin stays/);
@@ -291,7 +298,15 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(catalog, /Simulate supplier delays/);
   assert.match(catalog, /Convert X% of open quotes/);
   assert.match(catalog, /Raise prices by X%/);
+  assert.match(catalog, /Rebuild returns/);
+  assert.match(catalog, /Reduce total returns by X%/);
+  assert.match(catalog, /Top 5 returned products improve X%/);
+  assert.match(catalog, /Every customer below X% return rate/);
+  assert.match(catalog, /Company to the company average/);
+  assert.match(catalog, /Worst branch returns drop X%/);
+  assert.match(catalog, /Returns increase X% next quarter/);
   assert.ok(catalog.indexOf('path: "/what-if/invoice"') < catalog.indexOf('path: "/what-if/open-orders"'));
+  assert.ok(catalog.indexOf('path: "/what-if/open-orders"') < catalog.indexOf('path: "/what-if/returns"'));
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -302,6 +317,7 @@ test("open-order what-if prompts parse, encode, and restate the open book", func
   assert.equal(older && older.kind, "oo-clear-older");
   assert.equal(older && older.amount, 90);
   assert.equal(destForInvoiceQuestion(older!), null);
+  assert.equal(destForReturnsQuestion(older!), null);
   assert.equal(destForOpenOrderQuestion(older!), "/what-if/open-orders/orders");
   assert.equal(encodeWhatIf(older!), "oo-clear-older:90");
   assert.deepEqual(parseWhatIfParam("oo-clear-older:90"), older);
@@ -396,4 +412,148 @@ test("open-order what-if prompts parse, encode, and restate the open book", func
   );
   assert.equal(bo.kpis.dollars, 300);
   assert.equal(bo.kpis.qty, 15);
+});
+
+test("returns what-if prompts parse, encode, and restate the returns book", function () {
+  const reduce = parseWhatIfQuestion("What if we reduced total returns by 20%?");
+  assert.equal(reduce && reduce.kind, "ret-pct");
+  assert.equal(reduce && reduce.amount, -20);
+  assert.equal(destForInvoiceQuestion(reduce!), null);
+  assert.equal(destForOpenOrderQuestion(reduce!), null);
+  assert.equal(destForReturnsQuestion(reduce!), "/what-if/returns/overview");
+  assert.equal(encodeWhatIf(reduce!), "ret-pct:-20");
+  assert.deepEqual(parseWhatIfParam("ret-pct:-20"), reduce);
+
+  const top = parseWhatIfQuestion("What if our top 5 returned products improved by 30%?");
+  assert.equal(top && top.kind, "ret-top-products");
+  assert.equal(top && top.amount, 30);
+
+  const cap = parseWhatIfQuestion("What if every customer had a return rate below 5%?");
+  assert.equal(cap && cap.kind, "ret-cap-rate");
+  assert.equal(cap && cap.amount, 5);
+
+  const company = parseWhatIfQuestion("What if Acme reduced returns to the company average?");
+  assert.equal(company && company.kind, "ret-company-avg");
+  assert.equal(company && company.name, "Acme");
+  assert.equal(encodeWhatIf(company!), "ret-company-avg:1:n:Acme");
+  assert.deepEqual(parseWhatIfParam("ret-company-avg:1:n:Acme"), company);
+
+  const branch = parseWhatIfQuestion("What if all returns from the worst-performing branch dropped by 25%?");
+  assert.equal(branch && branch.kind, "ret-worst-branch");
+  assert.equal(branch && branch.amount, 25);
+
+  const up = parseWhatIfQuestion("What if returns increased 15% next quarter?");
+  assert.equal(up && up.kind, "ret-pct");
+  assert.equal(up && up.amount, 15);
+
+  const blank = sliceFromBook(1, 0, { kind: "sales-pct", amount: 10, hold: "cost" });
+  function scales(scenario: NonNullable<typeof reduce>, mix?: WhatIfScales["returnsMix"]): WhatIfScales {
+    return {
+      scenario: scenario,
+      window: blank,
+      ytd: blank,
+      lytd: blank,
+      mtd: blank,
+      prior: blank,
+      returnsMix: mix,
+    };
+  }
+
+  const overview = restateReturnsOverview(
+    {
+      kpis: { returnSales: 1000, returnQty: 50, returnGp: 200, returnLines: 10, grossSales: 20000, pctOfSales: 0.05 },
+      monthly: [{ yearmonth: "2026-01", current: 1000, prior: 800 }],
+      topProducts: [
+        { label: "A", value: 400 },
+        { label: "B", value: 300 },
+        { label: "C", value: 200 },
+        { label: "D", value: 50 },
+        { label: "E", value: 30 },
+        { label: "F", value: 20 },
+      ],
+      topCustomers: [{ label: "Acme", value: 400, custNum: "1001" }],
+    },
+    scales(reduce!)
+  );
+  assert.equal(overview.kpis.returnSales, 800);
+  assert.equal(overview.kpis.grossSales, 20000);
+  assert.equal(overview.kpis.pctOfSales, 0.04);
+  assert.equal(overview.monthly[0].current, 800);
+
+  const improved = restateReturnsProducts(
+    {
+      rows: [
+        { product: "A", returnSales: 400, sales: 1000, pctOfSales: 0.4 },
+        { product: "B", returnSales: 300, sales: 900, pctOfSales: 0.3333 },
+        { product: "C", returnSales: 200, sales: 800, pctOfSales: 0.25 },
+        { product: "D", returnSales: 50, sales: 500, pctOfSales: 0.1 },
+        { product: "E", returnSales: 30, sales: 300, pctOfSales: 0.1 },
+        { product: "F", returnSales: 20, sales: 400, pctOfSales: 0.05 },
+      ],
+    },
+    scales(top!)
+  );
+  assert.equal(improved.rows[0].returnSales, 280);
+  assert.equal(improved.rows[5].returnSales, 20);
+
+  const capped = restateReturnsCustomers(
+    {
+      rows: [
+        { customer: "Acme", returnSales: 200, sales: 1000, pctOfSales: 0.2 },
+        { customer: "Beta", returnSales: 50, sales: 2000, pctOfSales: 0.025 },
+      ],
+    },
+    scales(cap!)
+  );
+  assert.equal(capped.rows[0].returnSales, 50);
+  assert.equal(capped.rows[1].returnSales, 50);
+  assert.equal(capped.rows[0].pctOfSales, 0.05);
+
+  const averaged = restateReturnsCustomers(
+    {
+      kpis: { returnSales: 1000, grossSales: 20000, pctOfSales: 0.05 },
+      rows: [
+        { customer: "Acme", returnSales: 400, sales: 4000, pctOfSales: 0.1 },
+        { customer: "Beta", returnSales: 600, sales: 16000, pctOfSales: 0.0375 },
+      ],
+    },
+    scales(company!)
+  );
+  assert.equal(averaged.rows[0].returnSales, 200);
+  assert.equal(averaged.rows[1].returnSales, 600);
+
+  const worst = restateReturnsLines(
+    {
+      totals: { returnSales: 1000, returnQty: 40, returnGp: 100, returnLines: 8, grossSales: 20000 },
+      rows: [
+        { branch: "HOU", product: "A", qty: -4, absQty: 4, sales: 600, gp: 60 },
+        { branch: "DAL", product: "B", qty: -2, absQty: 2, sales: 400, gp: 40 },
+      ],
+    },
+    scales(branch!)
+  );
+  assert.equal(worst.rows[0].sales, 450);
+  assert.equal(worst.rows[1].sales, 400);
+  assert.equal(worst.totals.returnSales, 850);
+
+  const risen = restateReturnsOverview(
+    { kpis: { returnSales: 1000, returnQty: 50, returnGp: 200, returnLines: 10, grossSales: 20000, pctOfSales: 0.05 } },
+    scales(up!)
+  );
+  assert.equal(risen.kpis.returnSales, 1150);
+  assert.equal(risen.kpis.grossSales, 20000);
+
+  assert.match(read("app/lib/nav/tabs.ts"), /path: "\/what-if\/returns\/overview"/);
+  assert.match(read("app/what-if/returns/overview/page.tsx"), /returns-dash\/overview\/page/);
+  assert.match(read("app/what-if/returns/lines/page.tsx"), /returns-dash\/lines\/page/);
+  assert.match(read("app/what-if/returns/customers/page.tsx"), /returns-dash\/customers\/page/);
+  assert.match(read("app/what-if/returns/products/page.tsx"), /returns-dash\/products\/page/);
+  assert.match(read("app/api/returns/overview/route.ts"), /restateReturnsOverview/);
+  assert.match(read("app/api/returns/customers/route.ts"), /restateReturnsCustomers/);
+  assert.match(read("app/api/returns/products/route.ts"), /restateReturnsProducts/);
+  assert.match(read("app/api/returns/lines/route.ts"), /restateReturnsLines/);
+  assert.match(read("app/lib/useReturnsQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/returns/);
+  assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/returns/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/returns-dash"\) === 0/);
 });

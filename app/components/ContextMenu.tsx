@@ -35,7 +35,7 @@ function inferDash(pathname: string, searchParams: URLSearchParams): DrilldownDa
   }
   if (pathname.startsWith("/inventory-dash")) return "inventory";
   if (pathname.startsWith("/purchasing-dash")) return "purchasing";
-  if (pathname.startsWith("/returns-dash")) return "returns";
+  if (pathname.startsWith("/returns-dash") || pathname.startsWith("/what-if/returns")) return "returns";
   return "invoice";
 }
 
@@ -95,6 +95,9 @@ export function useDrillMenu() {
       }
       if (pathname.indexOf("/what-if") === 0 && href.indexOf("/open-order-dash/drilldown") === 0) {
         return "/what-if/open-orders/drilldown" + href.slice("/open-order-dash/drilldown".length);
+      }
+      if (pathname.indexOf("/what-if") === 0 && href.indexOf("/returns-dash/drilldown") === 0) {
+        return "/what-if/returns/drilldown" + href.slice("/returns-dash/drilldown".length);
       }
       return href;
     },

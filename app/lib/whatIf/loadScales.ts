@@ -4,8 +4,9 @@ import { parseInvoiceYearMonth } from "../invoiceSalesmanResolve";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../scope-sql";
 import { querySalesmanScope, requireApiTenantScope } from "../tenant-scope";
 import { executiveWindows, invoiceKpiCompare, ytdLytdWindow } from "../years";
-import { identitySlice, isOpenOrderWhatIfKind, sliceFromBook, type WhatIfSlice } from "./apply";
+import { identitySlice, isOpenOrderWhatIfKind, isReturnsWhatIfKind, sliceFromBook, type WhatIfSlice } from "./apply";
 import type { OpenOrderMix } from "./openOrder";
+import { loadReturnsSqlMix, type ReturnsMix } from "./returns";
 import { scenarioFromRequest, type WhatIfScenario } from "./scenario";
 
 export type WhatIfScales = {
@@ -16,6 +17,7 @@ export type WhatIfScales = {
   mtd: WhatIfSlice;
   prior: WhatIfSlice;
   openOrder?: OpenOrderMix;
+  returnsMix?: ReturnsMix;
 };
 
 function num(value: unknown) {
@@ -40,8 +42,9 @@ function latest(dates: string[]) {
 export async function loadWhatIfScales(request: Request): Promise<WhatIfScales | null> {
   const scenario = scenarioFromRequest(request);
   if (!scenario) return null;
-  if (isOpenOrderWhatIfKind(scenario.kind)) {
+  if (isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind)) {
     const blank = identitySlice();
+    const returnsMix = isReturnsWhatIfKind(scenario.kind) ? await loadReturnsSqlMix(request, scenario) : null;
     return {
       scenario: scenario,
       window: blank,
@@ -49,6 +52,7 @@ export async function loadWhatIfScales(request: Request): Promise<WhatIfScales |
       lytd: blank,
       mtd: blank,
       prior: blank,
+      returnsMix: returnsMix || undefined,
     };
   }
 

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 import { isWhatIfPromptLanding } from "../lib/whatIf/promptCatalog";
-import { isOpenOrderWhatIfKind, moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
+import { isOpenOrderWhatIfKind, isReturnsWhatIfKind, moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
 
 type Impact = {
   error?: string;
@@ -43,6 +43,7 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
   }, [suffix, code]);
 
   const openOrders = isOpenOrderPath(pathname);
+  const returnsDash = isReturnsPath(pathname);
 
   if (isWhatIfPromptLanding(pathname)) return null;
 
@@ -51,7 +52,11 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
     return (
       <div className="mb-6 rounded-lg border border-m-border bg-m-card px-4 py-3">
         <p className="text-sm text-m-text">
-          {openOrders ? "These are the real open-order numbers." : "These are the real invoice numbers."}
+          {openOrders
+            ? "These are the real open-order numbers."
+            : returnsDash
+              ? "These are the real return numbers."
+              : "These are the real invoice numbers."}
         </p>
         <Link href={askHref(pathname, searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
@@ -61,7 +66,7 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
   }
 
   const actualHref = realNumbersHref(pathname, searchParams);
-  const operational = isOpenOrderWhatIfKind(scenario.kind);
+  const operational = isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind);
   const book = !operational && impact && impact.window;
 
   return (
@@ -85,7 +90,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
             ? impact.sentence
             : openOrders
               ? "Restating the open-order dashboards…"
-              : "Restating the invoice dashboards…"}
+              : returnsDash
+                ? "Restating the returns dashboards…"
+                : "Restating the invoice dashboards…"}
         </p>
       )}
       {book ? (
@@ -98,7 +105,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
       <p className="mt-3 text-xs text-m-text-muted">
         {openOrders
           ? "Open orders, backorders, quotes, and customer breakdown all use these what-if dollars."
-          : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
+          : returnsDash
+            ? "Returns overview, lines, customers, and products all use these what-if dollars."
+            : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
       </p>
     </section>
   );
@@ -122,12 +131,20 @@ function askHref(pathname: string, searchParams: { toString(): string }) {
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
   const qs = params.toString();
-  const path = isOpenOrderPath(pathname) ? "/what-if/open-orders" : "/what-if/invoice";
+  const path = isOpenOrderPath(pathname)
+    ? "/what-if/open-orders"
+    : isReturnsPath(pathname)
+      ? "/what-if/returns"
+      : "/what-if/invoice";
   return qs ? path + "?" + qs : path;
 }
 
 function isOpenOrderPath(pathname: string) {
   return pathname.startsWith("/what-if/open-orders") || pathname.startsWith("/open-order-dash");
+}
+
+function isReturnsPath(pathname: string) {
+  return pathname.startsWith("/what-if/returns") || pathname.startsWith("/returns-dash");
 }
 
 function realNumbersHref(pathname: string, searchParams: { toString(): string }) {
@@ -136,6 +153,8 @@ function realNumbersHref(pathname: string, searchParams: { toString(): string })
     path = "/invoice-dash" + pathname.slice("/what-if/invoice".length);
   } else if (pathname.startsWith("/what-if/open-orders")) {
     path = "/open-order-dash" + pathname.slice("/what-if/open-orders".length);
+  } else if (pathname.startsWith("/what-if/returns")) {
+    path = "/returns-dash" + pathname.slice("/what-if/returns".length);
   }
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");

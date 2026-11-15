@@ -16,12 +16,16 @@ function PromptGrid({
   prompts,
   amounts,
   setAmounts,
+  companyName,
+  setCompanyName,
   onRun,
   action,
 }: {
   prompts: DashPrompt[];
   amounts: Amounts;
   setAmounts: (next: Amounts) => void;
+  companyName: string;
+  setCompanyName: (next: string) => void;
   onRun: (scenario: WhatIfScenario) => void;
   action: string;
 }) {
@@ -59,10 +63,24 @@ function PromptGrid({
               <span>{prompt.input.suffix}</span>
             </label>
           ) : null}
+          {prompt.nameInput ? (
+            <label className="mt-3 flex items-center gap-2 text-xs text-m-text">
+              <span className="sr-only">{prompt.nameInput.label}</span>
+              <input
+                type="text"
+                value={companyName}
+                placeholder={prompt.nameInput.placeholder}
+                onChange={(event) => setCompanyName(event.target.value)}
+                className="w-full rounded-lg border border-m-border bg-m-dark px-2 py-2 text-sm text-white"
+              />
+            </label>
+          ) : null}
           <button
             type="button"
             className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-m-border px-3 py-2 text-sm text-white hover:border-m-accent"
-            onClick={() => onRun(prompt.scenario(prompt.input ? valueFor(prompt.input) : 1))}
+            onClick={() =>
+              onRun(prompt.scenario(prompt.input ? valueFor(prompt.input) : 1, companyName))
+            }
           >
             {action}
           </button>
@@ -92,6 +110,7 @@ export function WhatIfPromptPage({
   const [question, setQuestion] = useState(examples[0] || "");
   const [error, setError] = useState("");
   const [amounts, setAmounts] = useState<Amounts>(Object.assign({}, DEFAULT_AMOUNTS));
+  const [companyName, setCompanyName] = useState("");
 
   function queryParams(scenario: WhatIfScenario) {
     const params = new URLSearchParams(hrefSuffix.startsWith("?") ? hrefSuffix.slice(1) : "");
@@ -176,7 +195,15 @@ export function WhatIfPromptPage({
             prompts={section.prompts}
             amounts={amounts}
             setAmounts={setAmounts}
-            onRun={(scenario) => openPath(section.dest, scenario)}
+            companyName={companyName}
+            setCompanyName={setCompanyName}
+            onRun={(scenario) => {
+              if (scenario.kind === "ret-company-avg" && !String(scenario.name || "").trim()) {
+                setError("Type a company name.");
+                return;
+              }
+              openPath(section.dest, scenario);
+            }}
             action={section.action}
           />
         </div>

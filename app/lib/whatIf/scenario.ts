@@ -1,6 +1,7 @@
 import {
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
+  isReturnsWhatIfKind,
   roundPct,
   type WhatIfHold,
   type WhatIfKind,
@@ -8,7 +9,7 @@ import {
   type WhatIfSlice,
 } from "./apply";
 
-export { isOpenOrderWhatIfKind, isQuoteWhatIfKind };
+export { isOpenOrderWhatIfKind, isQuoteWhatIfKind, isReturnsWhatIfKind };
 
 const MONTHS = [
   "January",
@@ -49,13 +50,18 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
   if (kind === "gp-target") return amount >= -200 && amount <= 99;
   if (kind === "gp-points") return amount !== 0 && amount >= -80 && amount <= 80;
   if (kind === "oo-clear-older") return amount >= 1 && amount <= 730;
-  if (kind === "oo-cancel-bo" || kind === "quote-convert") return amount > 0 && amount <= 100;
+  if (kind === "oo-cancel-bo" || kind === "quote-convert" || kind === "ret-top-products" || kind === "ret-worst-branch") {
+    return amount > 0 && amount <= 100;
+  }
+  if (kind === "ret-cap-rate") return amount > 0 && amount <= 100;
+  if (kind === "ret-pct") return amount !== 0 && amount >= -90 && amount <= 500;
   if (
     kind === "oo-ship-shippable" ||
     kind === "oo-lose-largest" ||
     kind === "oo-prioritize-margin" ||
     kind === "oo-warehouse-capacity" ||
-    kind === "oo-supplier-delay"
+    kind === "oo-supplier-delay" ||
+    kind === "ret-company-avg"
   ) {
     return amount > 0;
   }
@@ -64,14 +70,17 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
 
 export function encodeWhatIf(scenario: WhatIfScenario) {
   const amount = String(Math.round(scenario.amount * 100) / 100);
+  let code = scenario.kind + ":" + amount;
   if (scenario.kind === "gp-points" || scenario.kind === "gp-target") {
-    return scenario.kind + ":" + amount + ":" + (scenario.hold === "sales" ? "sales" : "cost");
+    code += ":" + (scenario.hold === "sales" ? "sales" : "cost");
   }
-  return scenario.kind + ":" + amount;
+  const name = String(scenario.name || "").trim();
+  if (name) code += ":n:" + encodeURIComponent(name);
+  return code;
 }
 
 const WHAT_IF_PARAM =
-  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay|quote-convert):(-?\d+(?:\.\d+)?)(?::(cost|sales))?$/;
+  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay|quote-convert|ret-pct|ret-top-products|ret-cap-rate|ret-company-avg|ret-worst-branch):(-?\d+(?:\.\d+)?)(?::(cost|sales))?(?::n:([^]*))?$/;
 
 export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario | null {
   const text = String(raw || "").trim();
@@ -80,11 +89,21 @@ export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario
   const kind = match[1] as WhatIfKind;
   const amount = Number(match[2]);
   if (!amountAllowed(kind, amount)) return null;
-  return {
+  let name = "";
+  if (match[4]) {
+    try {
+      name = decodeURIComponent(match[4]);
+    } catch {
+      name = match[4];
+    }
+  }
+  const scenario: WhatIfScenario = {
     kind: kind,
     amount: amount,
     hold: match[3] === "sales" ? "sales" : "cost",
   };
+  if (name) scenario.name = name;
+  return scenario;
 }
 
 export function scenarioFromRequest(request: Request): WhatIfScenario | null {
@@ -143,6 +162,33 @@ function classify(
   return null;
 }
 
+function parseReturnsQuestion(q: string, original: string): WhatIfScenario | null {
+  const reduced = /reduc(?:e|ed|ing)\s+(?:total\s+)?returns?\s+by\s+(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (reduced) return { kind: "ret-pct", amount: -Number(reduced[1]), hold: "cost" };
+  const increased =
+    /returns?\s+increas(?:e|ed|ing)\s+(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /increas(?:e|ed|ing)\s+returns?\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (increased) return { kind: "ret-pct", amount: Number(increased[1]), hold: "cost" };
+  const top = /top\s+\d+\s+returned products?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (top) return { kind: "ret-top-products", amount: Number(top[1]), hold: "cost" };
+  const cap =
+    /every customer.{0,60}return rate.{0,24}(?:below|under|at most|less than)\s+(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /return rate below\s+(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (cap) return { kind: "ret-cap-rate", amount: Number(cap[1]), hold: "cost" };
+  const company = /what if\s+(.+?)\s+reduc(?:e|ed)\s+returns?\s+to\s+(?:the\s+)?company average/i.exec(original);
+  if (company) {
+    const name = String(company[1] || "")
+      .replace(/^we\s+/i, "")
+      .trim();
+    if (name) return { kind: "ret-company-avg", amount: 1, hold: "cost", name: name };
+  }
+  const branch =
+    /worst-performing branch dropped by\s+(\d+(?:\.\d+)?)/.exec(q) ||
+    /returns from the worst(?:-performing)? branch dropped by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (branch) return { kind: "ret-worst-branch", amount: Number(branch[1]), hold: "cost" };
+  return null;
+}
+
 function parseOpenOrderQuestion(q: string): WhatIfScenario | null {
   const older = /(?:clear|cancel|drop|remove|close)\s+(?:open\s+)?orders?\s+older\s+than\s+(\d+)\s*days?/.exec(q);
   if (older) return { kind: "oo-clear-older", amount: Number(older[1]), hold: "cost" };
@@ -173,10 +219,11 @@ function parseOpenOrderQuestion(q: string): WhatIfScenario | null {
 
 /** Plain-English what-if. "Impact on sales" keeps cost fixed so merchandise sales move. */
 export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
-  const q = String(text || "")
-    .toLowerCase()
-    .replace(/,/g, "");
+  const original = String(text || "").replace(/,/g, "");
+  const q = original.toLowerCase();
   if (!q.trim()) return null;
+  const returns = parseReturnsQuestion(q, original);
+  if (returns && amountAllowed(returns.kind, returns.amount)) return returns;
   const openOrder = parseOpenOrderQuestion(q);
   if (openOrder && amountAllowed(openOrder.kind, openOrder.amount)) return openOrder;
   const hold: WhatIfHold =
@@ -265,6 +312,22 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "quote-convert") {
     return "If we converted " + trimNum(scenario.amount) + "% of open quotes.";
   }
+  if (scenario.kind === "ret-pct") {
+    return "If total returns were " + pctPhrase(scenario.amount) + " in this window.";
+  }
+  if (scenario.kind === "ret-top-products") {
+    return "If the top 5 returned products improved by " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "ret-cap-rate") {
+    return "If every customer’s return rate stayed at or below " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "ret-company-avg") {
+    const who = String(scenario.name || "that company").trim() || "that company";
+    return "If " + who + " reduced returns to the company average.";
+  }
+  if (scenario.kind === "ret-worst-branch") {
+    return "If returns from the worst-performing branch dropped by " + trimNum(scenario.amount) + "%.";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -282,6 +345,14 @@ export function whatIfLabel(scenario: WhatIfScenario) {
   if (scenario.kind === "oo-warehouse-capacity") return "Increase warehouse capacity";
   if (scenario.kind === "oo-supplier-delay") return "Simulate supplier delays";
   if (scenario.kind === "quote-convert") return "Convert " + trimNum(scenario.amount) + "% of open quotes";
+  if (scenario.kind === "ret-pct") return "Returns " + pctPhrase(scenario.amount);
+  if (scenario.kind === "ret-top-products") return "Top 5 returned products improve " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "ret-cap-rate") return "Every customer below " + trimNum(scenario.amount) + "% return rate";
+  if (scenario.kind === "ret-company-avg") {
+    const who = String(scenario.name || "company").trim() || "company";
+    return who + " to the company average";
+  }
+  if (scenario.kind === "ret-worst-branch") return "Worst branch returns drop " + trimNum(scenario.amount) + "%";
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -322,15 +393,17 @@ export function describeWhatIf(input: {
   window: WhatIfSlice;
   ytd: WhatIfSlice;
 }) {
-  if (isOpenOrderWhatIfKind(input.scenario.kind) || isQuoteWhatIfKind(input.scenario.kind)) {
+  if (isOpenOrderWhatIfKind(input.scenario.kind) || isQuoteWhatIfKind(input.scenario.kind) || isReturnsWhatIfKind(input.scenario.kind)) {
     return {
       label: whatIfLabel(input.scenario),
       assumption: whatIfAssumption(input.scenario),
       sentence:
         whatIfAssumption(input.scenario) +
-        (isQuoteWhatIfKind(input.scenario.kind)
-          ? " Quotes and customer breakdown rebuild with that change."
-          : " Open orders, backorders, and customer breakdown rebuild with that change."),
+        (isReturnsWhatIfKind(input.scenario.kind)
+          ? " Returns overview, lines, customers, and products rebuild with that change."
+          : isQuoteWhatIfKind(input.scenario.kind)
+            ? " Quotes and customer breakdown rebuild with that change."
+            : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [

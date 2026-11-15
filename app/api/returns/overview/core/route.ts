@@ -5,6 +5,8 @@ import { returnsOverviewErrorJson, logReturnsOverviewError } from "../../../../l
 import { parseReturnsQuery } from "../../../../lib/returnsQuery";
 import { demoJson } from "../../../../lib/demo/session";
 import { resolveDemoReturnsQuery } from "../../../../lib/demo/resolveIdentityFilter";
+import { loadWhatIfScales } from "../../../../lib/whatIf/loadScales";
+import { restateReturnsOverview } from "../../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -21,7 +23,10 @@ export async function GET(request: Request) {
     const q = await resolveDemoReturnsQuery(
       Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
     );
-    return demoJson(await loadReturnsOverviewCore(q), { headers: { "Cache-Control": "private, no-store" } });
+    const [scales, data] = await Promise.all([loadWhatIfScales(request), loadReturnsOverviewCore(q)]);
+    return demoJson(scales ? restateReturnsOverview(data, scales) : data, {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (e: unknown) {
     logReturnsOverviewError(e);
     return NextResponse.json(returnsOverviewErrorJson(), { status: 500 });

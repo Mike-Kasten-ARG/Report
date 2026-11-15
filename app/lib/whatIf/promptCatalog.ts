@@ -1,6 +1,7 @@
 import {
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
+  isReturnsWhatIfKind,
   type WhatIfScenario,
 } from "./scenario";
 
@@ -12,7 +13,12 @@ export type AmountId =
   | "cancelPct"
   | "costPct"
   | "convertPct"
-  | "pricePct";
+  | "pricePct"
+  | "retReducePct"
+  | "retImprovePct"
+  | "retCapRate"
+  | "retIncreasePct"
+  | "retWorstPct";
 
 export type Amounts = Record<AmountId, number>;
 
@@ -25,12 +31,18 @@ export type PromptInput = {
   defaultValue: number;
 };
 
+export type NameInput = {
+  label: string;
+  placeholder: string;
+};
+
 export type DashPrompt = {
   id: string;
   title: string;
   blurb: string;
-  scenario: (x: number) => WhatIfScenario;
+  scenario: (x: number, name?: string) => WhatIfScenario;
   input?: PromptInput;
+  nameInput?: NameInput;
 };
 
 export type PromptSection = {
@@ -62,6 +74,12 @@ export const WHAT_IF_CATEGORIES: WhatIfCategory[] = [
     path: "/what-if/open-orders",
     blurb: "The live order book, plus Backorders, Quotes, and Customer Breakdown.",
   },
+  {
+    id: "returns",
+    name: "Returns",
+    path: "/what-if/returns",
+    blurb: "Return dollars, rate versus sales, customers, products, and branches.",
+  },
 ];
 
 export const DEFAULT_AMOUNTS: Amounts = {
@@ -73,6 +91,11 @@ export const DEFAULT_AMOUNTS: Amounts = {
   costPct: 5,
   convertPct: 20,
   pricePct: 3,
+  retReducePct: 20,
+  retImprovePct: 30,
+  retCapRate: 5,
+  retIncreasePct: 15,
+  retWorstPct: 25,
 };
 
 export const INVOICE_EXAMPLES = [
@@ -87,6 +110,15 @@ export const OPEN_ORDER_EXAMPLES = [
   "What if we cancel 25% of backorders?",
   "What if we convert 20% of open quotes?",
   "What if we raise prices by 3%?",
+];
+
+export const RETURNS_EXAMPLES = [
+  "What if we reduced total returns by 20%?",
+  "What if our top 5 returned products improved by 30%?",
+  "What if every customer had a return rate below 5%?",
+  "What if Acme reduced returns to the company average?",
+  "What if all returns from the worst-performing branch dropped by 25%?",
+  "What if returns increased 15% next quarter?",
 ];
 
 export const INVOICE_PROMPTS: DashPrompt[] = [
@@ -311,6 +343,63 @@ export const CUSTOMER_PROMPTS: DashPrompt[] = [
   },
 ];
 
+export const RETURNS_PROMPTS: DashPrompt[] = [
+  {
+    id: "ret-reduce",
+    title: "Reduce total returns by X%",
+    blurb: "Every return line scales down. Gross sales stay.",
+    input: { id: "retReducePct", label: "Percent", suffix: "%", min: 1, max: 90, defaultValue: 20 },
+    scenario: function (x) {
+      return { kind: "ret-pct", amount: -x, hold: "cost" };
+    },
+  },
+  {
+    id: "ret-top",
+    title: "Top 5 returned products improve X%",
+    blurb: "Only the five highest return-$ SKUs drop. The rest of the book stays.",
+    input: { id: "retImprovePct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 30 },
+    scenario: function (x) {
+      return { kind: "ret-top-products", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ret-cap",
+    title: "Every customer below X% return rate",
+    blurb: "Accounts above the cap are pulled down to it. Gross sales stay.",
+    input: { id: "retCapRate", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 5 },
+    scenario: function (x) {
+      return { kind: "ret-cap-rate", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ret-company",
+    title: "Company to the company average",
+    blurb: "Type a customer. Their return rate moves to the house average.",
+    nameInput: { label: "Company", placeholder: "Customer name" },
+    scenario: function (_x, name) {
+      return { kind: "ret-company-avg", amount: 1, hold: "cost", name: String(name || "").trim() };
+    },
+  },
+  {
+    id: "ret-branch",
+    title: "Worst branch returns drop X%",
+    blurb: "The branch with the most return $ is scaled down. Other branches stay.",
+    input: { id: "retWorstPct", label: "Percent", suffix: "%", min: 1, max: 100, defaultValue: 25 },
+    scenario: function (x) {
+      return { kind: "ret-worst-branch", amount: x, hold: "cost" };
+    },
+  },
+  {
+    id: "ret-increase",
+    title: "Returns increase X% next quarter",
+    blurb: "The current window scales up. Dates do not shift.",
+    input: { id: "retIncreasePct", label: "Percent", suffix: "%", min: 1, max: 500, defaultValue: 15 },
+    scenario: function (x) {
+      return { kind: "ret-pct", amount: x, hold: "cost" };
+    },
+  },
+];
+
 export const INVOICE_SECTIONS: PromptSection[] = [
   {
     heading: "Invoice",
@@ -352,15 +441,33 @@ export const OPEN_ORDER_SECTIONS: PromptSection[] = [
   },
 ];
 
+export const RETURNS_SECTIONS: PromptSection[] = [
+  {
+    heading: "Returns",
+    blurb: "Rebuilds Overview, Lines, Customers, and Products. Type a number where the prompt needs X, or a company name.",
+    prompts: RETURNS_PROMPTS,
+    dest: "/what-if/returns/overview",
+    action: "Rebuild returns",
+  },
+];
+
 export function destForScenario(scenario: WhatIfScenario) {
+  if (isReturnsWhatIfKind(scenario.kind)) return "/what-if/returns/overview";
   if (isQuoteWhatIfKind(scenario.kind)) return "/what-if/open-orders/quotes";
   if (isOpenOrderWhatIfKind(scenario.kind)) return "/what-if/open-orders/orders";
   return "/what-if/invoice/overview";
 }
 
 export function destForInvoiceQuestion(scenario: WhatIfScenario) {
-  if (isQuoteWhatIfKind(scenario.kind) || isOpenOrderWhatIfKind(scenario.kind)) return null;
+  if (isQuoteWhatIfKind(scenario.kind) || isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind)) {
+    return null;
+  }
   return "/what-if/invoice/overview";
+}
+
+export function destForReturnsQuestion(scenario: WhatIfScenario) {
+  if (isReturnsWhatIfKind(scenario.kind)) return "/what-if/returns/overview";
+  return null;
 }
 
 export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
@@ -378,5 +485,5 @@ export function destForOpenOrderQuestion(scenario: WhatIfScenario) {
 }
 
 export function isWhatIfPromptLanding(pathname: string) {
-  return pathname === "/what-if/invoice" || pathname === "/what-if/open-orders";
+  return pathname === "/what-if/invoice" || pathname === "/what-if/open-orders" || pathname === "/what-if/returns";
 }

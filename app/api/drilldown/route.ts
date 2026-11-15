@@ -17,7 +17,8 @@ export async function GET(request: Request) {
       salesmanScope: scoped.scope.mode === "combined" ? null : querySalesmanScope(scoped.scope),
     });
     const scales =
-      data && (data.dash === "invoice" || data.dash === "orders" || data.dash === "quotes")
+      data &&
+      (data.dash === "invoice" || data.dash === "orders" || data.dash === "quotes" || data.dash === "returns")
         ? await loadWhatIfScales(request)
         : null;
     return demoJson(scales ? restateDrilldown(data, scales) : data);
