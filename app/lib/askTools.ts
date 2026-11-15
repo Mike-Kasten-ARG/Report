@@ -567,7 +567,12 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
   const amount = Number(args && args.amount);
   const hold = args && args.hold === "sales" ? "sales" : "cost";
   if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
-  if (String(kind).indexOf("oo-") === 0 || kind === "quote-convert" || String(kind).indexOf("ret-") === 0) {
+  if (
+    String(kind).indexOf("oo-") === 0 ||
+    kind === "quote-convert" ||
+    String(kind).indexOf("ret-") === 0 ||
+    String(kind).indexOf("gl-") === 0
+  ) {
     const n = Number.isFinite(amount) && amount ? amount : 1;
     return parseWhatIfParam(kind + ":" + n);
   }
@@ -1238,13 +1243,13 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice, open-order, or returns dollars for a plain-English what-if, such as GP 5 points higher or reduce total returns by 20%. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice, open-order, returns, or GL dollars for a plain-English what-if, such as GP 5 points higher, reduce total returns by 20%, or product sales 10% higher. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
       kind: {
         type: "string",
         description:
-          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, or returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch",
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, or GL gl-sales-pct, gl-opex-pct, gl-hit-budget, gl-gm-points, gl-largest-opex, gl-cfo-pct",
       },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
@@ -1260,6 +1265,29 @@ const ASK_TOOLS: AskToolDef[] = [
       const data = result.data || {};
       const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
       const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
+      if (String(scenario.kind).indexOf("gl-") === 0) {
+        const glRoot = whatIfAllowed(ctx) ? "/what-if/gl" : "/gl-dash";
+        const overview = href(ctx, glRoot + "/overview", { whatIf: code });
+        const pl = href(ctx, glRoot + "/statements/pl", { whatIf: code });
+        const cashFlow = href(ctx, glRoot + "/cash-flow", { whatIf: code });
+        const ratios = href(ctx, glRoot + "/ratios", { whatIf: code });
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources:
+            scenario.kind === "gl-cfo-pct"
+              ? [source("Cash Flow", cashFlow, "operating cash")]
+              : [source("GL overview", overview, "product sales YTD")],
+          nextSteps:
+            scenario.kind === "gl-cfo-pct"
+              ? [step("Cash Flow", cashFlow), step("GL Overview", overview)]
+              : [step("GL Overview", overview), step("P&L", pl), step("Financial Ratios", ratios)],
+        };
+      }
       if (String(scenario.kind).indexOf("ret-") === 0) {
         const returnsRoot = whatIfAllowed(ctx) ? "/what-if/returns" : "/returns-dash";
         const overview = href(ctx, returnsRoot + "/overview", { whatIf: code });

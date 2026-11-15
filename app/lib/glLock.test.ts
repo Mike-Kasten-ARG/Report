@@ -526,7 +526,10 @@ test("GL nav and home tiles hide for a fully restricted user; mixed still sees G
     hasGlAccess: false,
   });
   assert.equal(canAccessTab(locked, "gl-dash"), false);
+  assert.equal(canAccessTab(locked, "what-if-gl"), false);
   assert.equal(canAccessTab(locked, "invoice-dash"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"], hasGlAccess: false }, "what-if-gl"), false);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"], hasGlAccess: true }, "what-if-gl"), true);
   const tiles = homeTiles(locked).map(function (tile) {
     return tile.id;
   });

@@ -4,7 +4,14 @@ import { parseInvoiceYearMonth } from "../invoiceSalesmanResolve";
 import { nteScopeFrag, nteTenantFrag, scopedSql } from "../scope-sql";
 import { querySalesmanScope, requireApiTenantScope } from "../tenant-scope";
 import { executiveWindows, invoiceKpiCompare, ytdLytdWindow } from "../years";
-import { identitySlice, isOpenOrderWhatIfKind, isReturnsWhatIfKind, sliceFromBook, type WhatIfSlice } from "./apply";
+import {
+  identitySlice,
+  isGlWhatIfKind,
+  isOpenOrderWhatIfKind,
+  isReturnsWhatIfKind,
+  sliceFromBook,
+  type WhatIfSlice,
+} from "./apply";
 import type { OpenOrderMix } from "./openOrder";
 import { loadReturnsSqlMix, type ReturnsMix } from "./returns";
 import { scenarioFromRequest, type WhatIfScenario } from "./scenario";
@@ -42,7 +49,7 @@ function latest(dates: string[]) {
 export async function loadWhatIfScales(request: Request): Promise<WhatIfScales | null> {
   const scenario = scenarioFromRequest(request);
   if (!scenario) return null;
-  if (isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind)) {
+  if (isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind)) {
     const blank = identitySlice();
     const returnsMix = isReturnsWhatIfKind(scenario.kind) ? await loadReturnsSqlMix(request, scenario) : null;
     return {

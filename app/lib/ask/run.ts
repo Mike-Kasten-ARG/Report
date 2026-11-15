@@ -274,7 +274,7 @@ Rules:
 - If a tool returns error or empty data, say you do not have that data and name the right dash. Do not fill gaps with guesses.
 - If no tool covers the question (payroll, HR, return reasons, columns the dashboards do not have), say so plainly and suggest the closest dash.
 - Forecasts come only from get_predictions. Label every forward-looking statement as a prediction or forecast — never as a hard fact. If a type was skipped (including multi-location with no warehouse data), say so.
-- What-if questions must call run_what_if. Quote data.sentence. The links open the invoice, open-order, or returns dashboards rebuilt with that what-if.
+- What-if questions must call run_what_if. Quote data.sentence. The links open the invoice, open-order, returns, or GL dashboards rebuilt with that what-if.
 - Cross-domain questions should call more than one tool.
 - When the question asks for more than one metric, answer each requested figure explicitly and name the source dash next to the figure it supports. Do not drop a requested number because another tool also returned a table.
 - “Why is this down?” / sales grade slipping: call get_kpi_why_down. Quote its summary and ranked customers / lines / invoices / salesmen. If metric is scorecard or sales_grade, explain the pts / grade move — never say house sales are up when the chip is a pts drop. Quote the pts delta, not the current score, as the amount it dropped. If sparse, say so and point at Invoice Variance or Sales Scorecard. Use only in-app paths from tool nextSteps/sources (/executive-scorecards/sales, /invoice-dash/variance, /executive-overview). Never example.com, your-dashboard-url, or other placeholder hosts. Never invent names or amounts.${

@@ -1,4 +1,5 @@
 import {
+  isGlWhatIfKind,
   isOpenOrderWhatIfKind,
   isQuoteWhatIfKind,
   isReturnsWhatIfKind,
@@ -9,7 +10,7 @@ import {
   type WhatIfSlice,
 } from "./apply";
 
-export { isOpenOrderWhatIfKind, isQuoteWhatIfKind, isReturnsWhatIfKind };
+export { isGlWhatIfKind, isOpenOrderWhatIfKind, isQuoteWhatIfKind, isReturnsWhatIfKind };
 
 const MONTHS = [
   "January",
@@ -54,14 +55,19 @@ function amountAllowed(kind: WhatIfKind, amount: number) {
     return amount > 0 && amount <= 100;
   }
   if (kind === "ret-cap-rate") return amount > 0 && amount <= 100;
-  if (kind === "ret-pct") return amount !== 0 && amount >= -90 && amount <= 500;
+  if (kind === "ret-pct" || kind === "gl-sales-pct" || kind === "gl-opex-pct" || kind === "gl-cfo-pct") {
+    return amount !== 0 && amount >= -90 && amount <= 500;
+  }
+  if (kind === "gl-gm-points") return amount !== 0 && amount >= -80 && amount <= 80;
+  if (kind === "gl-largest-opex") return amount > 0 && amount <= 100;
   if (
     kind === "oo-ship-shippable" ||
     kind === "oo-lose-largest" ||
     kind === "oo-prioritize-margin" ||
     kind === "oo-warehouse-capacity" ||
     kind === "oo-supplier-delay" ||
-    kind === "ret-company-avg"
+    kind === "ret-company-avg" ||
+    kind === "gl-hit-budget"
   ) {
     return amount > 0;
   }
@@ -80,7 +86,7 @@ export function encodeWhatIf(scenario: WhatIfScenario) {
 }
 
 const WHAT_IF_PARAM =
-  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay|quote-convert|ret-pct|ret-top-products|ret-cap-rate|ret-company-avg|ret-worst-branch):(-?\d+(?:\.\d+)?)(?::(cost|sales))?(?::n:([^]*))?$/;
+  /^(gp-points|gp-target|sales-pct|price-pct|cost-pct|volume-pct|oo-clear-older|oo-cancel-bo|oo-ship-shippable|oo-lose-largest|oo-prioritize-margin|oo-warehouse-capacity|oo-supplier-delay|quote-convert|ret-pct|ret-top-products|ret-cap-rate|ret-company-avg|ret-worst-branch|gl-sales-pct|gl-opex-pct|gl-hit-budget|gl-gm-points|gl-largest-opex|gl-cfo-pct):(-?\d+(?:\.\d+)?)(?::(cost|sales))?(?::n:([^]*))?$/;
 
 export function parseWhatIfParam(raw: string | null | undefined): WhatIfScenario | null {
   const text = String(raw || "").trim();
@@ -189,6 +195,31 @@ function parseReturnsQuestion(q: string, original: string): WhatIfScenario | nul
   return null;
 }
 
+function parseGlQuestion(q: string): WhatIfScenario | null {
+  const productSales =
+    /product sales.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) || /net sales.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (productSales) {
+    return { kind: "gl-sales-pct", amount: direction(q, Number(productSales[1])), hold: "cost" };
+  }
+  const opex =
+    /operating expenses?.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) || /\bopex\b.{0,24}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (opex) return { kind: "gl-opex-pct", amount: direction(q, Number(opex[1])), hold: "cost" };
+  if (/hit (?:our |the )?budget/.test(q)) return { kind: "gl-hit-budget", amount: 1, hold: "cost" };
+  const gm = /gross margin.{0,48}?(\d+(?:\.\d+)?)\s*(?:percentage points|percent|points|pts)?/.exec(q);
+  if (gm && /point|pts|improved|higher|lower/.test(q)) {
+    return { kind: "gl-gm-points", amount: direction(q, Number(gm[1])), hold: "cost" };
+  }
+  const largest =
+    /largest (?:operating )?expense.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /largest expense line dropped by\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (largest) return { kind: "gl-largest-opex", amount: Math.abs(Number(largest[1])), hold: "cost" };
+  const cfo =
+    /cash from operations.{0,48}?(\d+(?:\.\d+)?)\s*%/.exec(q) ||
+    /cash from ops.{0,24}?(\d+(?:\.\d+)?)\s*%/.exec(q);
+  if (cfo) return { kind: "gl-cfo-pct", amount: direction(q, Number(cfo[1])), hold: "cost" };
+  return null;
+}
+
 function parseOpenOrderQuestion(q: string): WhatIfScenario | null {
   const older = /(?:clear|cancel|drop|remove|close)\s+(?:open\s+)?orders?\s+older\s+than\s+(\d+)\s*days?/.exec(q);
   if (older) return { kind: "oo-clear-older", amount: Number(older[1]), hold: "cost" };
@@ -224,6 +255,8 @@ export function parseWhatIfQuestion(text: string): WhatIfScenario | null {
   if (!q.trim()) return null;
   const returns = parseReturnsQuestion(q, original);
   if (returns && amountAllowed(returns.kind, returns.amount)) return returns;
+  const gl = parseGlQuestion(q);
+  if (gl && amountAllowed(gl.kind, gl.amount)) return gl;
   const openOrder = parseOpenOrderQuestion(q);
   if (openOrder && amountAllowed(openOrder.kind, openOrder.amount)) return openOrder;
   const hold: WhatIfHold =
@@ -328,6 +361,24 @@ export function whatIfAssumption(scenario: WhatIfScenario) {
   if (scenario.kind === "ret-worst-branch") {
     return "If returns from the worst-performing branch dropped by " + trimNum(scenario.amount) + "%.";
   }
+  if (scenario.kind === "gl-sales-pct") {
+    return "If product sales were " + pctPhrase(scenario.amount) + " and the P&L margin rate stayed the same on those lines.";
+  }
+  if (scenario.kind === "gl-opex-pct") {
+    return "If operating expenses were " + pctPhrase(scenario.amount) + ".";
+  }
+  if (scenario.kind === "gl-hit-budget") {
+    return "If every P&L line with a budget hit that budget.";
+  }
+  if (scenario.kind === "gl-gm-points") {
+    return "If GL gross margin were " + pointsPhrase(scenario.amount) + " and product sales stayed the same.";
+  }
+  if (scenario.kind === "gl-largest-opex") {
+    return "If the largest operating-expense line dropped by " + trimNum(scenario.amount) + "%.";
+  }
+  if (scenario.kind === "gl-cfo-pct") {
+    return "If cash from operations were " + pctPhrase(scenario.amount) + ".";
+  }
   return "If merchandise sales were " + pctPhrase(scenario.amount) + " and the margin rate stayed the same.";
 }
 
@@ -353,6 +404,12 @@ export function whatIfLabel(scenario: WhatIfScenario) {
     return who + " to the company average";
   }
   if (scenario.kind === "ret-worst-branch") return "Worst branch returns drop " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "gl-sales-pct") return "Product sales " + pctPhrase(scenario.amount);
+  if (scenario.kind === "gl-opex-pct") return "Operating expenses " + pctPhrase(scenario.amount);
+  if (scenario.kind === "gl-hit-budget") return "Hit budget on every P&L line";
+  if (scenario.kind === "gl-gm-points") return "Gross margin " + pointsPhrase(scenario.amount);
+  if (scenario.kind === "gl-largest-opex") return "Largest expense line drops " + trimNum(scenario.amount) + "%";
+  if (scenario.kind === "gl-cfo-pct") return "Cash from operations " + pctPhrase(scenario.amount);
   return "Sales " + pctPhrase(scenario.amount);
 }
 
@@ -393,17 +450,24 @@ export function describeWhatIf(input: {
   window: WhatIfSlice;
   ytd: WhatIfSlice;
 }) {
-  if (isOpenOrderWhatIfKind(input.scenario.kind) || isQuoteWhatIfKind(input.scenario.kind) || isReturnsWhatIfKind(input.scenario.kind)) {
+  if (
+    isOpenOrderWhatIfKind(input.scenario.kind) ||
+    isQuoteWhatIfKind(input.scenario.kind) ||
+    isReturnsWhatIfKind(input.scenario.kind) ||
+    isGlWhatIfKind(input.scenario.kind)
+  ) {
     return {
       label: whatIfLabel(input.scenario),
       assumption: whatIfAssumption(input.scenario),
       sentence:
         whatIfAssumption(input.scenario) +
-        (isReturnsWhatIfKind(input.scenario.kind)
-          ? " Returns overview, lines, customers, and products rebuild with that change."
-          : isQuoteWhatIfKind(input.scenario.kind)
-            ? " Quotes and customer breakdown rebuild with that change."
-            : " Open orders, backorders, and customer breakdown rebuild with that change."),
+        (isGlWhatIfKind(input.scenario.kind)
+          ? " GL Overview, P&L, cash flow, and ratios rebuild with that change."
+          : isReturnsWhatIfKind(input.scenario.kind)
+            ? " Returns overview, lines, customers, and products rebuild with that change."
+            : isQuoteWhatIfKind(input.scenario.kind)
+              ? " Quotes and customer breakdown rebuild with that change."
+              : " Open orders, backorders, and customer breakdown rebuild with that change."),
     };
   }
   const parts = [

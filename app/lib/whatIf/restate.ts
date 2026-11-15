@@ -8,6 +8,12 @@ import {
   restatesOpenOrderBook,
 } from "./openOrder";
 import {
+  restateGlCashFlow,
+  restateGlOverview,
+  restateGlRatios,
+  restateGlStatement,
+} from "./gl";
+import {
   restateReturnsCustomers,
   restateReturnsDrilldown,
   restateReturnsLines,
@@ -18,6 +24,10 @@ import { whatIfLabel } from "./scenario";
 import type { WhatIfScales } from "./loadScales";
 
 export {
+  restateGlCashFlow,
+  restateGlOverview,
+  restateGlRatios,
+  restateGlStatement,
   restateReturnsCustomers,
   restateReturnsDrilldown,
   restateReturnsLines,

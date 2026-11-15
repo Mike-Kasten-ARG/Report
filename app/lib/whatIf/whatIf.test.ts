@@ -9,6 +9,10 @@ import {
   restateOpenOrders,
   restateQuoteCustomers,
   restateQuotes,
+  restateGlCashFlow,
+  restateGlOverview,
+  restateGlRatios,
+  restateGlStatement,
   restateReturnsCustomers,
   restateReturnsLines,
   restateReturnsOverview,
@@ -21,7 +25,8 @@ import {
   parseWhatIfQuestion,
   whatIfWindowLabel,
 } from "./scenario";
-import { destForInvoiceQuestion, destForOpenOrderQuestion, destForReturnsQuestion } from "./promptCatalog";
+import { destForGlQuestion, destForInvoiceQuestion, destForOpenOrderQuestion, destForReturnsQuestion } from "./promptCatalog";
+import { finishMoney } from "../glStatement";
 import { suggestAskTools } from "../askEval";
 
 function fakeScales(question: string, sales = 100000, gp = 20000): WhatIfScales {
@@ -249,6 +254,7 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(tabs, /id: "what-if-invoice"/);
   assert.match(tabs, /id: "what-if-open-orders"/);
   assert.match(tabs, /id: "what-if-returns"/);
+  assert.match(tabs, /id: "what-if-gl"/);
   assert.match(tabs, /grantOf: "what-if"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/orders"/);
   assert.match(tabs, /path: "\/what-if\/open-orders\/backorders"/);
@@ -272,13 +278,16 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   const invoiceHub = read("app/what-if/invoice/page.tsx");
   const openHub = read("app/what-if/open-orders/page.tsx");
   const returnsHub = read("app/what-if/returns/page.tsx");
+  const glHub = read("app/what-if/gl/page.tsx");
   const catalog = read("app/lib/whatIf/promptCatalog.ts");
   assert.match(hub, /WHAT_IF_CATEGORIES/);
+  assert.match(hub, /sessionHasGlAccess/);
   assert.doesNotMatch(hub, /GP X points higher/);
   assert.doesNotMatch(hub, /Clear orders older than X days/);
   assert.match(invoiceHub, /INVOICE_SECTIONS/);
   assert.match(openHub, /OPEN_ORDER_SECTIONS/);
   assert.match(returnsHub, /RETURNS_SECTIONS/);
+  assert.match(glHub, /GL_SECTIONS/);
   assert.match(catalog, /GP X points higher/);
   assert.match(catalog, /Prices X% higher/);
   assert.match(catalog, /Sales X% higher, margin stays/);
@@ -305,8 +314,16 @@ test("What If open-order routes reuse live pages and scale the open-order APIs",
   assert.match(catalog, /Company to the company average/);
   assert.match(catalog, /Worst branch returns drop X%/);
   assert.match(catalog, /Returns increase X% next quarter/);
+  assert.match(catalog, /Rebuild GL/);
+  assert.match(catalog, /Product sales X% higher/);
+  assert.match(catalog, /Operating expenses drop X%/);
+  assert.match(catalog, /Hit budget on every P&L line/);
+  assert.match(catalog, /Gross margin X points higher/);
+  assert.match(catalog, /Largest expense line drops X%/);
+  assert.match(catalog, /Cash from operations X% higher/);
   assert.ok(catalog.indexOf('path: "/what-if/invoice"') < catalog.indexOf('path: "/what-if/open-orders"'));
   assert.ok(catalog.indexOf('path: "/what-if/open-orders"') < catalog.indexOf('path: "/what-if/returns"'));
+  assert.ok(catalog.indexOf('path: "/what-if/returns"') < catalog.indexOf('path: "/what-if/gl"'));
 });
 
 test("open-order what-if prompts parse, encode, and restate the open book", function () {
@@ -556,4 +573,135 @@ test("returns what-if prompts parse, encode, and restate the returns book", func
   assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/returns/);
   assert.match(read("app/components/ContextMenu.tsx"), /\/what-if\/returns/);
   assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/returns-dash"\) === 0/);
+});
+
+test("GL what-if prompts parse, encode, and restate the GL book", function () {
+  const sales = parseWhatIfQuestion("What if product sales were 10% higher?");
+  assert.equal(sales && sales.kind, "gl-sales-pct");
+  assert.equal(sales && sales.amount, 10);
+  assert.equal(destForInvoiceQuestion(sales!), null);
+  assert.equal(destForOpenOrderQuestion(sales!), null);
+  assert.equal(destForReturnsQuestion(sales!), null);
+  assert.equal(destForGlQuestion(sales!), "/what-if/gl/overview");
+  assert.equal(encodeWhatIf(sales!), "gl-sales-pct:10");
+  assert.deepEqual(parseWhatIfParam("gl-sales-pct:10"), sales);
+
+  const opex = parseWhatIfQuestion("What if operating expenses dropped 10%?");
+  assert.equal(opex && opex.kind, "gl-opex-pct");
+  assert.equal(opex && opex.amount, -10);
+
+  const budget = parseWhatIfQuestion("What if we hit budget on every P&L line?");
+  assert.equal(budget && budget.kind, "gl-hit-budget");
+  assert.equal(budget && budget.amount, 1);
+
+  const gm = parseWhatIfQuestion("What if gross margin improved 2 points?");
+  assert.equal(gm && gm.kind, "gl-gm-points");
+  assert.equal(gm && gm.amount, 2);
+
+  const largest = parseWhatIfQuestion("What if the largest expense line dropped 15%?");
+  assert.equal(largest && largest.kind, "gl-largest-opex");
+  assert.equal(largest && largest.amount, 15);
+
+  const cfo = parseWhatIfQuestion("What if cash from operations increased 10%?");
+  assert.equal(cfo && cfo.kind, "gl-cfo-pct");
+  assert.equal(cfo && cfo.amount, 10);
+  assert.equal(destForGlQuestion(cfo!), "/what-if/gl/cash-flow");
+  assert.equal(encodeWhatIf(cfo!), "gl-cfo-pct:10");
+
+  const gp = parseWhatIfQuestion("What if my GP was 5 points higher, how would it impact sales?");
+  assert.equal(destForGlQuestion(gp!), null);
+
+  function line(id: string, label: string, kind: "line" | "subtotal" | "total", sectionId: string, money: ReturnType<typeof finishMoney>) {
+    return { id: id, label: label, kind: kind, sectionId: sectionId, indent: 0, money: money, accountCount: 1 };
+  }
+  const pl = {
+    kind: "pl" as const,
+    lines: [
+      line("sales-product", "Product sales", "line", "revenue", finishMoney(100, 1000, 900, 1100, 1200)),
+      line("sales-other", "Other sales", "line", "revenue", finishMoney(10, 100, 80, 90, 110)),
+      line("net-sales", "Net sales", "subtotal", "revenue", finishMoney(110, 1100, 980, 1190, 1310)),
+      line("cogs", "Cost of goods", "line", "cos", finishMoney(70, 700, 650, 720, 800)),
+      line("total-cos", "Total cost of sales", "subtotal", "cos", finishMoney(70, 700, 650, 720, 800)),
+      line("gross-profit", "Gross profit", "subtotal", "cos", finishMoney(40, 400, 330, 470, 510)),
+      line("payroll", "Payroll", "line", "opex", finishMoney(20, 200, 180, 190, 220)),
+      line("occupancy", "Occupancy", "line", "opex", finishMoney(10, 100, 90, 95, 110)),
+      line("total-opex", "Total operating expenses", "subtotal", "opex", finishMoney(30, 300, 270, 285, 330)),
+      line("net-income", "Net income", "total", "net", finishMoney(10, 100, 60, 185, 180)),
+    ],
+  };
+
+  const afterSales = restateGlStatement(pl, sales!);
+  assert.equal(afterSales.lines[0].money.ytd, 1100);
+  assert.equal(afterSales.lines[1].money.ytd, 100);
+  assert.equal(afterSales.lines[2].money.ytd, 1200);
+  assert.equal(afterSales.lines[0].money.priorYear, 900);
+
+  const afterOpex = restateGlStatement(pl, opex!);
+  assert.equal(afterOpex.lines[6].money.ytd, 180);
+  assert.equal(afterOpex.lines[7].money.ytd, 90);
+  assert.equal(afterOpex.lines[8].money.ytd, 270);
+  assert.equal(afterOpex.lines[9].money.ytd, 130);
+
+  const afterBudget = restateGlStatement(pl, budget!);
+  assert.equal(afterBudget.lines[0].money.ytd, 1100);
+  assert.equal(afterBudget.lines[0].money.vsBudget, 0);
+  assert.equal(afterBudget.lines[2].money.ytd, 1190);
+
+  const afterGm = restateGlStatement(pl, gm!);
+  assert.equal(afterGm.lines[0].money.ytd, 1000);
+  assert.equal(afterGm.lines[3].money.ytd, 678);
+  assert.equal(afterGm.lines[5].money.ytd, 422);
+
+  const afterLargest = restateGlStatement(pl, largest!);
+  assert.equal(afterLargest.lines[6].money.ytd, 170);
+  assert.equal(afterLargest.lines[7].money.ytd, 100);
+  assert.equal(afterLargest.lines[8].money.ytd, 270);
+
+  const overview = restateGlOverview(
+    { kpis: { netSales: 1000, grossMarginPct: 0.28 }, compare: [{ group: "PSI", ac: 800, py: 700 }] },
+    sales!
+  );
+  assert.equal(overview.kpis.netSales, 1100);
+  assert.equal(overview.compare[0].ac, 880);
+
+  const ratios = restateGlRatios(
+    { netSales: 1000, cards: [{ key: "grossMarginPct", value: 0.28, prior: 0.26 }], trend: [{ grossMarginPct: 28 }] },
+    gm!
+  );
+  assert.equal(ratios.cards[0].value, 0.3);
+  assert.equal(ratios.trend[0].grossMarginPct, 30);
+
+  const cash = restateGlCashFlow(
+    {
+      beginCash: 100,
+      operating: 50,
+      investing: -10,
+      financing: 5,
+      endCash: 145,
+      netChange: 45,
+      sections: [{ id: "operating", total: 50, lines: [{ id: "ni", amount: 40 }] }],
+      waterfall: [
+        { name: "Beginning cash", kind: "total", section: "cash", start: 0, end: 100, value: 100 },
+        { name: "Operations", kind: "change", section: "operating", start: 100, end: 150, value: 50 },
+        { name: "Ending cash", kind: "total", section: "cash", start: 0, end: 145, value: 145 },
+      ],
+    },
+    cfo!
+  );
+  assert.equal(cash.operating, 55);
+  assert.equal(cash.endCash, 150);
+  assert.equal(cash.sections[0].total, 55);
+
+  assert.match(read("app/lib/nav/tabs.ts"), /path: "\/what-if\/gl\/overview"/);
+  assert.match(read("app/what-if/gl/overview/page.tsx"), /gl-dash\/overview\/page/);
+  assert.match(read("app/what-if/gl/statements/pl/page.tsx"), /gl-dash\/statements\/pl\/page/);
+  assert.match(read("app/what-if/gl/cash-flow/page.tsx"), /gl-dash\/cash-flow\/page/);
+  assert.match(read("app/what-if/gl/ratios/page.tsx"), /gl-dash\/ratios\/page/);
+  assert.match(read("app/api/gl/overview/route.ts"), /restateGlOverview/);
+  assert.match(read("app/api/gl/statements/route.ts"), /restateGlStatement/);
+  assert.match(read("app/api/gl/cash-flow/route.ts"), /restateGlCashFlow/);
+  assert.match(read("app/api/gl/ratios/route.ts"), /restateGlRatios/);
+  assert.match(read("app/lib/useGlQuery.ts"), /params.set\("whatIf", whatIf\)/);
+  assert.match(read("app/components/WhatIfBanner.tsx"), /\/what-if\/gl/);
+  assert.match(read("app/components/Sidebar.tsx"), /path.indexOf\("\/gl-dash"\) === 0/);
 });

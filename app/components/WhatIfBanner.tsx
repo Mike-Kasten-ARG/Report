@@ -5,7 +5,13 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
 import { isWhatIfPromptLanding } from "../lib/whatIf/promptCatalog";
-import { isOpenOrderWhatIfKind, isReturnsWhatIfKind, moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
+import {
+  isGlWhatIfKind,
+  isOpenOrderWhatIfKind,
+  isReturnsWhatIfKind,
+  moneyWords,
+  parseWhatIfParam,
+} from "../lib/whatIf/scenario";
 
 type Impact = {
   error?: string;
@@ -44,6 +50,7 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
 
   const openOrders = isOpenOrderPath(pathname);
   const returnsDash = isReturnsPath(pathname);
+  const glDash = isGlPath(pathname);
 
   if (isWhatIfPromptLanding(pathname)) return null;
 
@@ -56,7 +63,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
             ? "These are the real open-order numbers."
             : returnsDash
               ? "These are the real return numbers."
-              : "These are the real invoice numbers."}
+              : glDash
+                ? "These are the real GL numbers."
+                : "These are the real invoice numbers."}
         </p>
         <Link href={askHref(pathname, searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
@@ -66,7 +75,8 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
   }
 
   const actualHref = realNumbersHref(pathname, searchParams);
-  const operational = isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind);
+  const operational =
+    isOpenOrderWhatIfKind(scenario.kind) || isReturnsWhatIfKind(scenario.kind) || isGlWhatIfKind(scenario.kind);
   const book = !operational && impact && impact.window;
 
   return (
@@ -92,7 +102,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
               ? "Restating the open-order dashboards…"
               : returnsDash
                 ? "Restating the returns dashboards…"
-                : "Restating the invoice dashboards…"}
+                : glDash
+                  ? "Restating the GL dashboards…"
+                  : "Restating the invoice dashboards…"}
         </p>
       )}
       {book ? (
@@ -107,7 +119,9 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
           ? "Open orders, backorders, quotes, and customer breakdown all use these what-if dollars."
           : returnsDash
             ? "Returns overview, lines, customers, and products all use these what-if dollars."
-            : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
+            : glDash
+              ? "GL Overview, P&L, cash flow, and ratios all use these what-if dollars."
+              : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
       </p>
     </section>
   );
@@ -135,7 +149,9 @@ function askHref(pathname: string, searchParams: { toString(): string }) {
     ? "/what-if/open-orders"
     : isReturnsPath(pathname)
       ? "/what-if/returns"
-      : "/what-if/invoice";
+      : isGlPath(pathname)
+        ? "/what-if/gl"
+        : "/what-if/invoice";
   return qs ? path + "?" + qs : path;
 }
 
@@ -147,6 +163,10 @@ function isReturnsPath(pathname: string) {
   return pathname.startsWith("/what-if/returns") || pathname.startsWith("/returns-dash");
 }
 
+function isGlPath(pathname: string) {
+  return pathname.startsWith("/what-if/gl") || pathname.startsWith("/gl-dash");
+}
+
 function realNumbersHref(pathname: string, searchParams: { toString(): string }) {
   let path = pathname;
   if (pathname.startsWith("/what-if/invoice")) {
@@ -155,6 +175,8 @@ function realNumbersHref(pathname: string, searchParams: { toString(): string })
     path = "/open-order-dash" + pathname.slice("/what-if/open-orders".length);
   } else if (pathname.startsWith("/what-if/returns")) {
     path = "/returns-dash" + pathname.slice("/what-if/returns".length);
+  } else if (pathname.startsWith("/what-if/gl")) {
+    path = "/gl-dash" + pathname.slice("/what-if/gl".length);
   }
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
