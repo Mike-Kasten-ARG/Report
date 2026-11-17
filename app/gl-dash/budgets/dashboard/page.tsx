@@ -96,6 +96,135 @@ function choiceLabel(row: Choice) {
   return row.name + " · " + row.fiscalYear + " · " + row.versionLabel;
 }
 
+function BudgetDashboardBody({ dash, selected }: { dash: Dashboard; selected: Choice }) {
+  const compare = dash.asOfPeriod > 0;
+  return (
+    <>
+      <p className="mb-6 text-sm text-m-text-muted">
+        {compare
+          ? dash.windowLabel +
+            ". Variance is actual minus budget. Months after the as-of period stay on the plan only."
+          : "No ledger actuals for this fiscal year yet. The charts are the full-year plan, spread by month."}
+      </p>
+
+      <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <KPICard
+          title={compare ? "Budget " + dash.windowLabel : "Annual budget"}
+          value={fmtAcct(compare ? dash.ytdBudget : dash.annualBudget)}
+          subtitle={compare ? "Through the as-of month" : "Sum of every budget line"}
+        />
+        {compare ? (
+          <KPICard
+            title="Actual"
+            value={fmtAcct(dash.ytdActual)}
+            subtitle={dash.hasActuals ? dash.windowLabel : "No activity on these accounts yet"}
+          />
+        ) : (
+          <KPICard title="Monthly budget" value={fmtAcct(dash.monthlyBudget)} subtitle="Average of months with an amount" />
+        )}
+        {compare ? (
+          <KPICard
+            title="Variance"
+            value={fmtAcct(dash.variance)}
+            subtitle={dash.variancePct == null ? "Actual − budget" : "Actual − budget · " + fmtPct(dash.variancePct)}
+            valueClassName={moneyClass(dash.variance)}
+          />
+        ) : (
+          <KPICard title="Accounts" value={String(dash.accountCount)} subtitle={dash.lineCount + " monthly lines"} />
+        )}
+        <KPICard
+          title={compare ? "Full-year budget" : "Status"}
+          value={compare ? fmtAcct(dash.annualBudget) : selected.status}
+          subtitle={compare ? selected.status + " · " + dash.accountCount + " accounts" : selected.versionLabel}
+        />
+      </div>
+
+      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="xl:col-span-7">
+          <ChartContainer title={compare ? "Budget and actual by month" : "Budget by month"}>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={dash.months} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                  <XAxis dataKey="label" tick={TICK} />
+                  <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
+                  <Tooltip formatter={function (v: any) { return fmtAcct(Number(v || 0)); }} />
+                  <Legend />
+                  <Bar dataKey="budget" name="Budget" fill="#60a5fa" radius={[4, 4, 0, 0]} />
+                  {compare ? <Bar dataKey="actual" name="Actual" fill="#f97316" radius={[4, 4, 0, 0]} /> : null}
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </ChartContainer>
+        </div>
+        <div className="xl:col-span-5">
+          <ChartContainer title={"Account groups · " + dash.windowLabel}>
+            {!dash.groups.length ? (
+              <p className="text-sm text-m-text-muted">No account groups on this budget.</p>
+            ) : (
+              <div style={{ height: Math.max(260, dash.groups.length * 36) }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dash.groups} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+                    <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
+                    <XAxis type="number" tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
+                    <YAxis type="category" dataKey="name" tick={TICK} width={140} interval={0} />
+                    <Tooltip formatter={function (v: any) { return fmtAcct(Number(v || 0)); }} />
+                    <Legend />
+                    <Bar dataKey="budget" name="Budget" fill="#6d2b78" radius={[0, 4, 4, 0]} />
+                    {compare ? <Bar dataKey="actual" name="Actual" fill="#c2185b" radius={[0, 4, 4, 0]} /> : null}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </ChartContainer>
+        </div>
+      </div>
+
+      <div className="overflow-auto rounded-lg border border-m-border bg-m-card">
+        <p className="border-b border-m-border px-3 py-2 text-xs text-m-text-muted">
+          {dash.windowLabel} by account. Credits stay negative.
+        </p>
+        <table className="w-full text-sm" data-testid="budget-dashboard-accounts">
+          <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
+            <tr>
+              <th className="px-3 py-2 text-left font-medium">Account</th>
+              <th className="px-3 py-2 text-left font-medium">Description</th>
+              <th className="px-3 py-2 text-left font-medium">Group</th>
+              <th className="px-3 py-2 text-right font-medium">Budget</th>
+              {compare ? <th className="px-3 py-2 text-right font-medium">Actual</th> : null}
+              {compare ? <th className="px-3 py-2 text-right font-medium">Variance</th> : null}
+              {compare ? <th className="px-3 py-2 text-right font-medium">Var %</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {dash.accounts.map(function (row) {
+              return (
+                <tr key={row.glNum + "|" + row.groupCode} className="border-t border-m-border/60">
+                  <td className="px-3 py-2 font-medium text-white">{row.glNum || "—"}</td>
+                  <td className="px-3 py-2 text-m-text">{row.glDesc || "—"}</td>
+                  <td className="px-3 py-2 text-m-text">{row.groupName}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-white">{fmtAcct(row.budget)}</td>
+                  {compare ? (
+                    <td className="px-3 py-2 text-right tabular-nums text-m-text">{fmtAcct(row.actual)}</td>
+                  ) : null}
+                  {compare ? (
+                    <td className={"px-3 py-2 text-right tabular-nums " + moneyClass(row.variance)}>{fmtAcct(row.variance)}</td>
+                  ) : null}
+                  {compare ? (
+                    <td className={"px-3 py-2 text-right tabular-nums " + moneyClass(row.variancePct)}>
+                      {row.variancePct == null ? "—" : fmtPct(row.variancePct)}
+                    </td>
+                  ) : null}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
 export default function GlBudgetDashboardPage() {
   const query = useGlQuery();
   const searchParams = useSearchParams();
@@ -155,7 +284,6 @@ export default function GlBudgetDashboardPage() {
 
   const dash = data.dashboard;
   const selected = data.selected;
-  const compare = !!(dash && dash.asOfPeriod > 0);
   const customer = data.customer && data.customer.displayLabel ? data.customer.displayLabel : "";
 
   return (
@@ -211,137 +339,17 @@ export default function GlBudgetDashboardPage() {
 
       {data.dbError ? <UiError error={data.dbError} /> : null}
 
-      {!data.dbError && (!dash || !selected) ? (
-        <UiEmpty>
-          <p>No budget is saved for this company yet.</p>
-          <Link href="/gl-dash/budgets" className="ui-btn mt-3 inline-flex">
-            Create or import a budget
-          </Link>
-        </UiEmpty>
+      {!dash || !selected ? (
+        data.dbError ? null : (
+          <UiEmpty>
+            <p>No budget is saved for this company yet.</p>
+            <Link href="/gl-dash/budgets" className="ui-btn mt-3 inline-flex">
+              Create or import a budget
+            </Link>
+          </UiEmpty>
+        )
       ) : (
-        <>
-          <p className="mb-6 text-sm text-m-text-muted">
-            {compare
-              ? dash.windowLabel +
-                ". Variance is actual minus budget. Months after the as-of period stay on the plan only."
-              : "No ledger actuals for this fiscal year yet. The charts are the full-year plan, spread by month."}
-          </p>
-
-          <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <KPICard
-              title={compare ? "Budget " + dash.windowLabel : "Annual budget"}
-              value={fmtAcct(compare ? dash.ytdBudget : dash.annualBudget)}
-              subtitle={compare ? "Through the as-of month" : "Sum of every budget line"}
-            />
-            {compare ? (
-              <KPICard
-                title="Actual"
-                value={fmtAcct(dash.ytdActual)}
-                subtitle={dash.hasActuals ? dash.windowLabel : "No activity on these accounts yet"}
-              />
-            ) : (
-              <KPICard title="Monthly budget" value={fmtAcct(dash.monthlyBudget)} subtitle="Average of months with an amount" />
-            )}
-            {compare ? (
-              <KPICard
-                title="Variance"
-                value={fmtAcct(dash.variance)}
-                subtitle={dash.variancePct == null ? "Actual − budget" : "Actual − budget · " + fmtPct(dash.variancePct)}
-                valueClassName={moneyClass(dash.variance)}
-              />
-            ) : (
-              <KPICard title="Accounts" value={String(dash.accountCount)} subtitle={dash.lineCount + " monthly lines"} />
-            )}
-            <KPICard
-              title={compare ? "Full-year budget" : "Status"}
-              value={compare ? fmtAcct(dash.annualBudget) : selected.status}
-              subtitle={compare ? selected.status + " · " + dash.accountCount + " accounts" : selected.versionLabel}
-            />
-          </div>
-
-          <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-12">
-            <div className="xl:col-span-7">
-              <ChartContainer title={compare ? "Budget and actual by month" : "Budget by month"}>
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={dash.months} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-                      <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                      <XAxis dataKey="label" tick={TICK} />
-                      <YAxis tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
-                      <Tooltip formatter={function (v: any) { return fmtAcct(Number(v || 0)); }} />
-                      <Legend />
-                      <Bar dataKey="budget" name="Budget" fill="#60a5fa" radius={[4, 4, 0, 0]} />
-                      {compare ? <Bar dataKey="actual" name="Actual" fill="#f97316" radius={[4, 4, 0, 0]} /> : null}
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </ChartContainer>
-            </div>
-            <div className="xl:col-span-5">
-              <ChartContainer title={"Account groups · " + dash.windowLabel}>
-                {!dash.groups.length ? (
-                  <p className="text-sm text-m-text-muted">No account groups on this budget.</p>
-                ) : (
-                  <div style={{ height: Math.max(260, dash.groups.length * 36) }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dash.groups} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
-                        <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
-                        <XAxis type="number" tick={TICK} tickFormatter={function (v) { return compactMoney(Number(v)); }} />
-                        <YAxis type="category" dataKey="name" tick={TICK} width={140} interval={0} />
-                        <Tooltip formatter={function (v: any) { return fmtAcct(Number(v || 0)); }} />
-                        <Legend />
-                        <Bar dataKey="budget" name="Budget" fill="#6d2b78" radius={[0, 4, 4, 0]} />
-                        {compare ? <Bar dataKey="actual" name="Actual" fill="#c2185b" radius={[0, 4, 4, 0]} /> : null}
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </ChartContainer>
-            </div>
-          </div>
-
-          <div className="overflow-auto rounded-lg border border-m-border bg-m-card">
-            <p className="border-b border-m-border px-3 py-2 text-xs text-m-text-muted">
-              {dash.windowLabel} by account. Credits stay negative.
-            </p>
-            <table className="w-full text-sm" data-testid="budget-dashboard-accounts">
-              <thead className="bg-m-dark text-[11px] uppercase tracking-wider text-m-text-muted">
-                <tr>
-                  <th className="px-3 py-2 text-left font-medium">Account</th>
-                  <th className="px-3 py-2 text-left font-medium">Description</th>
-                  <th className="px-3 py-2 text-left font-medium">Group</th>
-                  <th className="px-3 py-2 text-right font-medium">Budget</th>
-                  {compare ? <th className="px-3 py-2 text-right font-medium">Actual</th> : null}
-                  {compare ? <th className="px-3 py-2 text-right font-medium">Variance</th> : null}
-                  {compare ? <th className="px-3 py-2 text-right font-medium">Var %</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {dash.accounts.map(function (row) {
-                  return (
-                    <tr key={row.glNum + "|" + row.groupCode} className="border-t border-m-border/60">
-                      <td className="px-3 py-2 font-medium text-white">{row.glNum || "—"}</td>
-                      <td className="px-3 py-2 text-m-text">{row.glDesc || "—"}</td>
-                      <td className="px-3 py-2 text-m-text">{row.groupName}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-white">{fmtAcct(row.budget)}</td>
-                      {compare ? (
-                        <td className="px-3 py-2 text-right tabular-nums text-m-text">{fmtAcct(row.actual)}</td>
-                      ) : null}
-                      {compare ? (
-                        <td className={"px-3 py-2 text-right tabular-nums " + moneyClass(row.variance)}>{fmtAcct(row.variance)}</td>
-                      ) : null}
-                      {compare ? (
-                        <td className={"px-3 py-2 text-right tabular-nums " + moneyClass(row.variancePct)}>
-                          {row.variancePct == null ? "—" : fmtPct(row.variancePct)}
-                        </td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <BudgetDashboardBody dash={dash} selected={selected} />
       )}
     </div>
   );
