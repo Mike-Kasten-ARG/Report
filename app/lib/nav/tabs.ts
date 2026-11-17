@@ -123,6 +123,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/invoice-dash/freight" },
       { name: "Margin Leak", path: "/invoice-dash/margin-leak" },
       { name: "Voided Orders", path: "/invoice-dash/voided" },
+      { name: "Writer / Salesman", path: "/invoice-dash/writers" },
     ],
   },
   {
@@ -179,6 +180,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/what-if/invoice/freight" },
       { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
       { name: "Voided Orders", path: "/what-if/invoice/voided" },
+      { name: "Writer / Salesman", path: "/what-if/invoice/writers" },
     ],
   },
   {
