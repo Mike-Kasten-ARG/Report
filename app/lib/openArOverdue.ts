@@ -1,13 +1,15 @@
+import { COLLECTIONS_AGING_TODAY_SQL, daysPastDueOnNyCalendar } from "./collections/aging";
 import { shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
 
 /**
  * Canonical open-AR overdue rule for Morning Brief, AR Open, and collections.
  *
- * Overdue iff the warehouse due date parses and is strictly before CURRENT_DATE
- * (same aging buckets as AR Open). Invoice-age buckets use invoice_date.
+ * Overdue iff the warehouse due date parses and is strictly before America/New_York
+ * today (same aging buckets as AR Open). Invoice-age buckets use invoice_date.
  *
  * Date formats match AR Open / loadArDrilldown — including YYYYMMDD and
  * MM-DD-YYYY that Inform dumps. Morning Brief used to omit those and report $0.
+ * Neon tagged SQL cannot bind COLLECTIONS_AGING_TODAY_SQL — inline the same text.
  */
 
 export const OPEN_AR_DATE_FORMATS = [
@@ -18,7 +20,7 @@ export const OPEN_AR_DATE_FORMATS = [
   "YYYYMMDD",
 ] as const;
 
-export const OPEN_AR_OVERDUE_RULE = "due_date IS NOT NULL AND due_date < CURRENT_DATE";
+export const OPEN_AR_OVERDUE_RULE = "due_date IS NOT NULL AND due_date < " + COLLECTIONS_AGING_TODAY_SQL;
 
 /** Unique SQL markers both Brief and AR Open must keep. */
 export const OPEN_AR_DATE_SQL_MARKERS = [
@@ -122,10 +124,6 @@ function money(value: unknown) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function calendarIso(value: Date) {
-  return value.toISOString().slice(0, 10);
-}
-
 function twoDigitYear(y: number) {
   if (y >= 0 && y <= 79) return 2000 + y;
   if (y >= 80 && y <= 99) return 1900 + y;
@@ -186,11 +184,12 @@ export function parseWarehouseDate(value: unknown): Date | null {
   return null;
 }
 
-/** Same rule as AR Open `is_overdue`: parsed due date strictly before as-of. */
+/** Same rule as AR Open `is_overdue`: parsed due date strictly before NY today. */
 export function isOpenArOverdue(due: unknown, asOf: Date = new Date()): boolean {
   const parsed = parseWarehouseDate(due);
   if (!parsed) return false;
-  return calendarIso(parsed) < calendarIso(asOf);
+  const days = daysPastDueOnNyCalendar(parsed.toISOString().slice(0, 10), asOf);
+  return days != null && days > 0;
 }
 
 export function openArOverdueUnavailable(error?: string | null): OpenArOverdueUnavailable {
@@ -434,14 +433,14 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
           END as age_bucket,
           CASE
             WHEN due_date IS NULL THEN 'Unknown'
-            WHEN due_date >= CURRENT_DATE THEN 'Current'
-            WHEN (CURRENT_DATE - due_date) <= 30 THEN '1-30'
-            WHEN (CURRENT_DATE - due_date) <= 60 THEN '31-60'
-            WHEN (CURRENT_DATE - due_date) <= 90 THEN '61-90'
-            WHEN (CURRENT_DATE - due_date) <= 150 THEN '91-150'
+            WHEN due_date >= (now() AT TIME ZONE 'America/New_York')::date THEN 'Current'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 30 THEN '1-30'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 60 THEN '31-60'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 90 THEN '61-90'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 150 THEN '91-150'
             ELSE '150+'
           END as due_bucket,
-          CASE WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE THEN 1 ELSE 0 END as is_overdue
+          CASE WHEN due_date IS NOT NULL AND due_date < (now() AT TIME ZONE 'America/New_York')::date THEN 1 ELSE 0 END as is_overdue
         FROM parsed
         WHERE (${startDate}::date IS NULL OR inv_date BETWEEN ${startDate}::date AND ${endDate}::date)
       )

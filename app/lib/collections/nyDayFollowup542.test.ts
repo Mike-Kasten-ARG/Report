@@ -105,7 +105,8 @@ test("#542 leftover SQL sites use NY today, not CURRENT_DATE / UTC slice", funct
   assert.equal(drill.indexOf("GREATEST(0, " + COLLECTIONS_AGING_TODAY_SQL + " - inv_date)") >= 0, true);
   assert.equal(drill.indexOf("GREATEST(0, CURRENT_DATE - inv_date)") < 0, true);
   assert.equal(overdue.indexOf("GREATEST(0, " + COLLECTIONS_AGING_TODAY_SQL + " - inv_date)") >= 0, true);
-  assert.equal(overdue.indexOf("due_date < CURRENT_DATE") >= 0, true);
+  assert.equal(overdue.indexOf("due_date < " + COLLECTIONS_AGING_TODAY_SQL) >= 0, true);
+  assert.equal(overdue.indexOf("due_date < CURRENT_DATE") < 0, true);
   assert.equal(crmField.indexOf("return nyToday(now)") >= 0, true);
   assert.equal(crmAsk.indexOf("nyToday") >= 0, true);
   assert.equal(crmHome.indexOf("nyToday()") >= 0, true);
