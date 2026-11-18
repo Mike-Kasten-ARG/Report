@@ -27,7 +27,14 @@ test("unloaded receipt drilldown Line count and POs tiles are Not available, not
   assert.notEqual(formatPurchasingDrilldownCount(null, 0, false), "0");
   assert.equal(formatPurchasingDrilldownCount(0, 0, true), "0");
   assert.equal(formatPurchasingDrilldownCount(12, 0, true), "12");
-  assert.equal(formatPurchasingDrilldownCount(null, 8, undefined), "8");
+  assert.equal(formatPurchasingDrilldownCount(null, 8, true), "8");
+});
+
+test("omitted feed_loaded fails closed so a POs tile cannot show 0", function () {
+  assert.equal(formatPurchasingDrilldownCount(null, 0, undefined), UNAVAILABLE_LABEL);
+  assert.equal(formatPurchasingDrilldownCount(undefined, 0, undefined), UNAVAILABLE_LABEL);
+  assert.notEqual(formatPurchasingDrilldownCount(null, 0, undefined), "0");
+  assert.equal(formatPurchasingDrilldownCount(null, 12, undefined), UNAVAILABLE_LABEL);
 });
 
 test("sales drill-through header still uses merchandise amount and GP", function () {

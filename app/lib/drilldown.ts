@@ -197,7 +197,7 @@ export function formatPurchasingDrilldownCount(
   fallback: number,
   feedLoaded: boolean | undefined
 ) {
-  if (feedLoaded === false) return formatDrilldownTotal("number", value);
+  if (feedLoaded !== true) return formatDrilldownTotal("number", value);
   return formatDrilldownTotal("number", value == null || value === "" ? fallback : value);
 }
 

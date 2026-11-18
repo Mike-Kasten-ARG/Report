@@ -262,7 +262,6 @@ test("combined-mode vendor rows and POs gate on the owning tenant feed, not the 
   assert.equal(owningTenantReceiptLoaded(mixed, ["yb"]), false);
   assert.equal(owningTenantReceiptLoaded(mixed, "ws"), true);
   assert.equal(owningTenantReceiptLoaded(mixed, ["ws", "yb"]), true);
-  assert.equal(owningTenantReceiptLoaded(mixed, []), true, "receipt-only rows from loaded tags stay loaded");
   const none = classifyReceiptFeedScope({
     hasTable: true,
     scopedTags: ["yb"],
@@ -276,6 +275,21 @@ test("combined-mode vendor rows and POs gate on the owning tenant feed, not the 
     loadedTags: ["aa", "ws"],
   });
   assert.equal(owningTenantReceiptLoaded(all, "aa"), true);
+});
+
+test("unknown owning tenant in a mixed loaded scope is not loaded", function () {
+  const mixed = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "yb"],
+    loadedTags: ["ws"],
+  });
+  assert.equal(mixed.receiptFeedLoaded, true);
+  assert.equal(owningTenantReceiptLoaded(mixed, []), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, ""), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, "   "), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, ["", "  "]), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, null), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, undefined), false);
 });
 
 test("Ask get_vendor_360 payload is feed_loaded false with null dollars for an unloaded tenant", function () {

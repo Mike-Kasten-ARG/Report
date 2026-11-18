@@ -113,9 +113,8 @@ export function receiptFeedFlagLoaded(value: unknown) {
 /**
  * Combined / multi-tenant: gate a vendor row or PO on the owning tenant's
  * feed, not the page-level flag. A yb-only row must not show $0 just because
- * a sibling tenant has receipts. Unknown owner + mixed scope stays fail-closed
- * unless the row came from already-loaded receipt tags (empty owning tags
- * with a loaded scope).
+ * a sibling tenant has receipts. Unknown / blank owner is not loaded — never
+ * fall back to the page-level flag.
  */
 export function owningTenantReceiptLoaded(
   scope:
@@ -133,7 +132,7 @@ export function owningTenantReceiptLoaded(
   const tags = uniqueTags(
     Array.isArray(owningTags) ? owningTags : owningTags != null && String(owningTags).trim() ? [String(owningTags)] : []
   );
-  if (!tags.length) return receiptFeedFlagLoaded(scope && scope.receiptFeedLoaded);
+  if (!tags.length) return false;
   const loadedSet: Record<string, boolean> = {};
   for (let i = 0; i < loadedTags.length; i++) loadedSet[loadedTags[i].toLowerCase()] = true;
   for (let i = 0; i < tags.length; i++) {
