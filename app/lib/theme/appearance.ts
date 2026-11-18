@@ -40,6 +40,16 @@ export const LIGHT_HIERARCHY = {
   "alert-ok-bg": { channels: "220 252 231", hex: "#dcfce7" },
 } as const;
 
+/**
+ * Supplier Reliability "Not enough history to flag this" badge.
+ * Tailwind yellow-200 (#fef08a) is 1.16:1 on white — fails WCAG AA.
+ * Light uses amber-800 (#92400e); dark keeps yellow-200 on the navy card.
+ */
+export const INSUFFICIENT_HISTORY_FLAG = {
+  darkFg: "#fef08a",
+  lightFg: "#92400e",
+} as const;
+
 export function isAppearance(value: unknown): value is Appearance {
   return value === "dark" || value === "light";
 }

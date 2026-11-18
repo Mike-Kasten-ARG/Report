@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildDrilldownHref } from "./drilldown";
+import { buildDrilldownHref, formatPurchasingDrilldownCount } from "./drilldown";
+import { UNAVAILABLE_LABEL } from "./format/display";
 
 function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
@@ -15,6 +16,18 @@ test("purchasing drill-through header drops GP and merchandise amount", function
   assert.match(page, /POs/);
   assert.match(page, /hideGp/);
   assert.match(page, /data\?\.dash === ["']purchasing["']\s*\n\s*\? data\?\.amountLabel/);
+  assert.match(page, /formatPurchasingDrilldownCount/);
+  assert.doesNotMatch(page, /poCount \|\| 0/);
+  assert.doesNotMatch(page, /lineCount \?\? totalRows/);
+});
+
+test("unloaded receipt drilldown Line count and POs tiles are Not available, not 0", function () {
+  assert.equal(formatPurchasingDrilldownCount(null, 0, false), UNAVAILABLE_LABEL);
+  assert.equal(formatPurchasingDrilldownCount(undefined, 12, false), UNAVAILABLE_LABEL);
+  assert.notEqual(formatPurchasingDrilldownCount(null, 0, false), "0");
+  assert.equal(formatPurchasingDrilldownCount(0, 0, true), "0");
+  assert.equal(formatPurchasingDrilldownCount(12, 0, true), "12");
+  assert.equal(formatPurchasingDrilldownCount(null, 8, undefined), "8");
 });
 
 test("sales drill-through header still uses merchandise amount and GP", function () {

@@ -11,8 +11,10 @@ import {
   RECEIPT_FEED_CHECK_ID,
   RECEIPTS_MISSING_FOR_PREFIX,
   askPurchasingReceiptPayload,
+  askVendor360ReceiptPayload,
   classifyReceiptFeedScope,
   isReceiptFeedLoaded,
+  owningTenantReceiptLoaded,
   packReceiptDrilldown,
   receiptFeedFlagLoaded,
   poBookRowCount,
@@ -243,8 +245,60 @@ test("Ask purchasing payload tells the model the receipt feed is not loaded", fu
   assert.equal(sql.feed_loaded, false);
   assert.deepEqual(sql.rows, []);
   assert.match(sql.note, /yb/);
+  assert.equal(sql.receiptNote, sql.note);
+  assert.match(sql.receiptNote, /Do not answer 0/);
   assert.equal(sqlTouchesReceipts("SELECT COUNT(*) FROM nte_po_receipts r"), true);
   assert.equal(sqlTouchesReceipts("SELECT COUNT(*) FROM nte_po_h h"), false);
+});
+
+test("combined-mode vendor rows and POs gate on the owning tenant feed, not the sibling", function () {
+  const mixed = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "yb"],
+    loadedTags: ["ws"],
+  });
+  assert.equal(mixed.receiptFeedLoaded, true);
+  assert.equal(owningTenantReceiptLoaded(mixed, "yb"), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, ["yb"]), false);
+  assert.equal(owningTenantReceiptLoaded(mixed, "ws"), true);
+  assert.equal(owningTenantReceiptLoaded(mixed, ["ws", "yb"]), true);
+  assert.equal(owningTenantReceiptLoaded(mixed, []), true, "receipt-only rows from loaded tags stay loaded");
+  const none = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["yb"],
+    loadedTags: [],
+  });
+  assert.equal(owningTenantReceiptLoaded(none, "yb"), false);
+  assert.equal(owningTenantReceiptLoaded(none, []), false);
+  const all = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "aa"],
+    loadedTags: ["aa", "ws"],
+  });
+  assert.equal(owningTenantReceiptLoaded(all, "aa"), true);
+});
+
+test("Ask get_vendor_360 payload is feed_loaded false with null dollars for an unloaded tenant", function () {
+  const unknown = askVendor360ReceiptPayload(undefined);
+  assert.equal(unknown.feed_loaded, false);
+  assert.equal(unknown.receiptsYtd, null);
+  assert.equal(unknown.receiptsYtdCount, null);
+  assert.equal(unknown.receiptNote, ASK_RECEIPT_FEED_UNLOADED);
+  const yb = askVendor360ReceiptPayload({
+    receiptFeedLoaded: false,
+    kpis: { receiptsYtd: 0, receiptsYtdCount: 0 },
+  });
+  assert.equal(yb.feed_loaded, false);
+  assert.equal(yb.receiptsYtd, null);
+  assert.equal(yb.receiptsYtdCount, null);
+  assert.notEqual(yb.receiptsYtd, 0);
+  const loaded = askVendor360ReceiptPayload({
+    receiptFeedLoaded: true,
+    kpis: { receiptsYtd: 4400, receiptsYtdCount: 12 },
+  });
+  assert.equal(loaded.feed_loaded, true);
+  assert.equal(loaded.receiptsYtd, 4400);
+  assert.equal(loaded.receiptsYtdCount, 12);
 });
 
 test("loaders count nte_po_receipts for this companyTag and never use po_receipts or line_comp dollars", function () {
@@ -269,7 +323,16 @@ test("loaders count nte_po_receipts for this companyTag and never use po_receipt
   assert.match(drill, /packReceiptDrilldown/);
   const askTools = readFileSync(join(root, "app/lib/askTools.ts"), "utf8");
   assert.match(askTools, /askPurchasingReceiptPayload/);
+  assert.match(askTools, /askVendor360ReceiptPayload/);
   assert.match(askTools, /receiptNote/);
+  assert.match(lib, /owningTenantReceiptLoaded/);
+  const vendorsPage = readFileSync(join(root, "app/purchasing-dash/vendors/page.tsx"), "utf8");
+  assert.match(vendorsPage, /row\.receiptFeedLoaded === true/);
+  const openPos = readFileSync(join(root, "app/purchasing-dash/open-pos/page.tsx"), "utf8");
+  assert.match(openPos, /detail\.receiptFeedLoaded !== true/);
+  const vendor360 = readFileSync(join(root, "app/mikes-360/vendor/page.tsx"), "utf8");
+  assert.match(vendor360, /receiptFeedLoaded === true/);
+  assert.doesNotMatch(vendor360, /receiptFeedLoaded === false/);
   const askSql = readFileSync(join(root, "app/lib/askSql.ts"), "utf8");
   assert.match(askSql, /runAskSelect/);
   assert.match(askSql, /sqlTouchesReceipts/);

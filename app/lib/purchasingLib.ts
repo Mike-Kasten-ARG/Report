@@ -45,6 +45,7 @@ import {
   NO_RECEIPT_DATA_DETAIL,
   NO_RECEIPT_DATA_LOADED,
   classifyReceiptFeedScope,
+  owningTenantReceiptLoaded,
   receiptsMissingTitle,
   RECEIPTS_EXCLUDE_NOTE,
   unloadedReceiptKpis,
@@ -957,7 +958,7 @@ export async function loadOpenPos(q) {
   const catalogs = await runSql(catalogSql, filt.params);
 
   let detail = null;
-  if (q.po) detail = await loadPoDetail(schema, q.po, q, receiptFeedLoaded);
+  if (q.po) detail = await loadPoDetail(schema, q.po, q, receiptScope);
 
   return {
     todos,
@@ -982,7 +983,7 @@ export async function loadOpenPos(q) {
   };
 }
 
-async function loadPoDetail(schema, po: string, q, receiptFeedLoaded = false) {
+async function loadPoDetail(schema, po: string, q, receiptScope: ReceiptFeedScope) {
   const todos: string[] = [];
   const poCol = hIdent(schema, "poNum");
   if (!poCol) return { header: null, lines: [], receipts: [], todos: ["TODO(backend): cannot load PO detail without a PO number column."] };
@@ -991,13 +992,15 @@ async function loadPoDetail(schema, po: string, q, receiptFeedLoaded = false) {
   const headerRows = await runSql(
     "SELECT " +
       bits.select +
-      " FROM public.nte_po_h h WHERE TRIM((" +
+      ", TRIM(h.tenant_id::text) as tenant_id FROM public.nte_po_h h WHERE TRIM((" +
       poCol +
       ")::text) = TRIM($1)" +
       tenantAnd("h", q, headerParams) +
       " LIMIT 1",
     headerParams
   );
+  const tenantId = headerRows[0] ? text(headerRows[0].tenant_id) : "";
+  const receiptFeedLoaded = owningTenantReceiptLoaded(receiptScope, tenantId);
   const header = headerRows[0]
     ? {
         poNum: text(headerRows[0].po_num),
@@ -1011,6 +1014,7 @@ async function loadPoDetail(schema, po: string, q, receiptFeedLoaded = false) {
         openValue: numOrNull(headerRows[0].open_value),
         status: text(headerRows[0].status),
         ageDays: numOrNull(headerRows[0].age_days),
+        tenantId: tenantId,
       }
     : null;
 
@@ -1487,6 +1491,22 @@ export async function loadVendors(q) {
     );
   }
 
+  const vendorTagRows = await runSql(
+    "SELECT " +
+      vendorExpr +
+      " as vendor, TRIM(h.tenant_id::text) as tenant_id FROM public.nte_po_h h WHERE 1=1" +
+      filt.sql +
+      " GROUP BY 1, 2",
+    filt.params
+  );
+  const vendorOwningTags: Record<string, string[]> = {};
+  for (let i = 0; i < vendorTagRows.length; i++) {
+    const v = text(vendorTagRows[i].vendor, "Unknown");
+    const tag = text(vendorTagRows[i].tenant_id);
+    if (!vendorOwningTags[v]) vendorOwningTags[v] = [];
+    if (tag && vendorOwningTags[v].indexOf(tag) < 0) vendorOwningTags[v].push(tag);
+  }
+
   function bag(rows, key, field) {
     const map: Record<string, number> = {};
     for (let i = 0; i < rows.length; i++) {
@@ -1518,13 +1538,16 @@ export async function loadVendors(q) {
   const out: any[] = [];
   for (let i = 0; i < names.length && i < VENDOR_ROW_MAX; i++) {
     const v = names[i];
+    const rowFeedLoaded = owningTenantReceiptLoaded(receiptScope, vendorOwningTags[v]);
     out.push({
       vendor: v,
+      tenantTags: (vendorOwningTags[v] || []).slice(),
+      receiptFeedLoaded: rowFeedLoaded,
       openCount: openCount[v] || 0,
       openValue: schema.h.openValue ? openValue[v] || 0 : null,
       orderedYtd: schema.h.totalValue && schema.h.poDate ? ordered[v] || 0 : null,
-      receivedYtd: receiptFeedLoaded && recAmt ? received[v] || 0 : null,
-      avgLeadDays: receiptFeedLoaded && lead[v] != null ? lead[v] : null,
+      receivedYtd: rowFeedLoaded && recAmt ? received[v] || 0 : null,
+      avgLeadDays: rowFeedLoaded && lead[v] != null ? lead[v] : null,
       pctComplete: lineN[v] ? clampRate(completeN[v] || 0, lineN[v]) : null,
       completeCount: completeN[v] || 0,
       lineCount: lineN[v] || 0,
