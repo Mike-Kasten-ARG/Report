@@ -141,6 +141,29 @@ export function owningTenantReceiptLoaded(
   return false;
 }
 
+/**
+ * Header tags plus TRIM(r.tenant_id) from scoped receipt rows. Blank / null
+ * tenant ids are ignored. A receipt-only vendor is owned by its receipt tenant.
+ */
+export function collectVendorOwningTags(
+  headerRows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined,
+  receiptRows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined
+) {
+  const map: Record<string, string[]> = {};
+  function add(rows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined) {
+    const list = rows || [];
+    for (let i = 0; i < list.length; i++) {
+      const v = trimTag(list[i].vendor) || "Unknown";
+      const tag = trimTag(list[i].tenant_id);
+      if (!map[v]) map[v] = [];
+      if (tag && map[v].indexOf(tag) < 0) map[v].push(tag);
+    }
+  }
+  add(headerRows);
+  add(receiptRows);
+  return map;
+}
+
 export function receiptsMissingTitle(tags: string[]) {
   return RECEIPTS_MISSING_FOR_PREFIX + uniqueTags(tags).join(", ");
 }

@@ -46,6 +46,7 @@ import {
   NO_RECEIPT_DATA_DETAIL,
   NO_RECEIPT_DATA_LOADED,
   classifyReceiptFeedScope,
+  collectVendorOwningTags,
   owningTenantReceiptLoaded,
   receiptsMissingTitle,
   RECEIPTS_EXCLUDE_NOTE,
@@ -1417,13 +1418,13 @@ export async function loadVendors(q) {
     receivedRows = await runSql(
       "SELECT " +
         sqlText(recVendor, "Unknown") +
-        " as vendor, COALESCE(SUM(" +
+        " as vendor, TRIM(r.tenant_id::text) as tenant_id, COALESCE(SUM(" +
         recAmt +
         "), 0) as received FROM public.nte_po_receipts r WHERE " +
         sqlDate(recDate) +
         " BETWEEN $1::date AND $2::date" +
         receiptScopeAnd("r", recParams, receiptScope) +
-        " GROUP BY 1",
+        " GROUP BY 1, 2",
       recParams
     );
   }
@@ -1500,13 +1501,7 @@ export async function loadVendors(q) {
       " GROUP BY 1, 2",
     filt.params
   );
-  const vendorOwningTags: Record<string, string[]> = {};
-  for (let i = 0; i < vendorTagRows.length; i++) {
-    const v = text(vendorTagRows[i].vendor, "Unknown");
-    const tag = text(vendorTagRows[i].tenant_id);
-    if (!vendorOwningTags[v]) vendorOwningTags[v] = [];
-    if (tag && vendorOwningTags[v].indexOf(tag) < 0) vendorOwningTags[v].push(tag);
-  }
+  const vendorOwningTags = collectVendorOwningTags(vendorTagRows, receivedRows);
 
   function bag(rows, key, field) {
     const map: Record<string, number> = {};
@@ -1515,10 +1510,18 @@ export async function loadVendors(q) {
     }
     return map;
   }
+  function bagSum(rows, field) {
+    const map: Record<string, number> = {};
+    for (let i = 0; i < rows.length; i++) {
+      const v = text(rows[i].vendor, "Unknown");
+      map[v] = (map[v] || 0) + num(rows[i][field]);
+    }
+    return map;
+  }
   const openCount = bag(openRows, "vendor", "open_count");
   const openValue = bag(openRows, "vendor", "open_value");
   const ordered = bag(orderedRows, "vendor", "ordered");
-  const received = bag(receivedRows, "vendor", "received");
+  const received = bagSum(receivedRows, "received");
   const overdue = bag(overdueRows, "vendor", "overdue");
   const lead = bag(leadRows, "vendor", "avg_lead");
   const completeN = bag(completeRows, "vendor", "complete_n");

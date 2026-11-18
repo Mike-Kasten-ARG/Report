@@ -13,6 +13,7 @@ import {
   askPurchasingReceiptPayload,
   askVendor360ReceiptPayload,
   classifyReceiptFeedScope,
+  collectVendorOwningTags,
   isReceiptFeedLoaded,
   owningTenantReceiptLoaded,
   packReceiptDrilldown,
@@ -277,7 +278,30 @@ test("combined-mode vendor rows and POs gate on the owning tenant feed, not the 
   assert.equal(owningTenantReceiptLoaded(all, "aa"), true);
 });
 
-test("unknown owning tenant in a mixed loaded scope is not loaded", function () {
+test("receipt-only rows from a loaded tag stay loaded", function () {
+  const mixed = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "yb"],
+    loadedTags: ["ws"],
+  });
+  const owning = collectVendorOwningTags([], [{ vendor: "Acme Receipts", tenant_id: "ws" }]);
+  assert.deepEqual(owning["Acme Receipts"], ["ws"]);
+  assert.equal(owningTenantReceiptLoaded(mixed, owning["Acme Receipts"]), true);
+  const receivedYtd = owningTenantReceiptLoaded(mixed, owning["Acme Receipts"]) ? 4400 : null;
+  assert.equal(receivedYtd, 4400);
+  assert.notEqual(receivedYtd, null);
+  const lib = readFileSync(join(root, "app/lib/purchasingLib.ts"), "utf8");
+  const loadVendors = lib.slice(lib.indexOf("export async function loadVendors"), lib.indexOf("export async function loadLateInbound"));
+  assert.match(loadVendors, /collectVendorOwningTags\(vendorTagRows,\s*receivedRows\)/);
+  assert.match(loadVendors, /TRIM\(r\.tenant_id::text\) as tenant_id/);
+  assert.match(loadVendors, /GROUP BY 1, 2/);
+  const feed = readFileSync(join(root, "app/lib/receiptFeed.ts"), "utf8");
+  const collect = feed.slice(feed.indexOf("export function collectVendorOwningTags"), feed.indexOf("export function receiptsMissingTitle"));
+  assert.match(collect, /add\(headerRows\)/);
+  assert.match(collect, /add\(receiptRows\)/);
+});
+
+test("an unknown owner fails closed", function () {
   const mixed = classifyReceiptFeedScope({
     hasTable: true,
     scopedTags: ["ws", "yb"],
@@ -290,6 +314,27 @@ test("unknown owning tenant in a mixed loaded scope is not loaded", function () 
   assert.equal(owningTenantReceiptLoaded(mixed, ["", "  "]), false);
   assert.equal(owningTenantReceiptLoaded(mixed, null), false);
   assert.equal(owningTenantReceiptLoaded(mixed, undefined), false);
+  const blankHeader = collectVendorOwningTags([{ vendor: "Blank Co", tenant_id: "" }, { vendor: "Blank Co", tenant_id: null }], []);
+  assert.deepEqual(blankHeader["Blank Co"] || [], []);
+  assert.equal(owningTenantReceiptLoaded(mixed, blankHeader["Blank Co"]), false);
+  const receivedYtd = owningTenantReceiptLoaded(mixed, blankHeader["Blank Co"]) ? 0 : null;
+  assert.equal(receivedYtd, null);
+});
+
+test("blank header owner plus a receipt from a loaded tenant counts as loaded", function () {
+  const mixed = classifyReceiptFeedScope({
+    hasTable: true,
+    scopedTags: ["ws", "yb"],
+    loadedTags: ["ws"],
+  });
+  const owning = collectVendorOwningTags(
+    [{ vendor: "Mixed Co", tenant_id: "" }, { vendor: "Mixed Co", tenant_id: "   " }],
+    [{ vendor: "Mixed Co", tenant_id: "ws" }]
+  );
+  assert.deepEqual(owning["Mixed Co"], ["ws"]);
+  assert.equal(owningTenantReceiptLoaded(mixed, owning["Mixed Co"]), true);
+  const receivedYtd = owningTenantReceiptLoaded(mixed, owning["Mixed Co"]) ? 12500 : null;
+  assert.equal(receivedYtd, 12500);
 });
 
 test("Ask get_vendor_360 payload is feed_loaded false with null dollars for an unloaded tenant", function () {
