@@ -12,6 +12,7 @@ import {
   setHomeDashboard,
 } from "../../../lib/homeDashboard";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,7 @@ function setupStatus(e: any) {
   if (msg.indexOf("TODO(backend)") === 0) {
     return NextResponse.json({ error: homeDashboardDbSetupError(e), href: OVERVIEW_HREF, dashboardId: null }, { status: 503 });
   }
-  return NextResponse.json({ error: msg }, { status: 500 });
+  return internalErrorResponse(e, "dashboard-builder/home-screen");
 }
 
 export async function GET() {

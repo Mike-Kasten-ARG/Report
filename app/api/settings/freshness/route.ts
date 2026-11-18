@@ -26,11 +26,11 @@
  *   sourceMode, sourceSummary, snapshotAt, snapshotNote, tenantLabel
  * }
  */
-import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
 import { loadImportHealthPage, toImportHealthUiPayload } from "../../../lib/importHealthLoad";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,6 +56,6 @@ export async function GET() {
     );
   } catch (e: unknown) {
     const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load import health";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return internalErrorResponse(e, "settings/freshness");
   }
 }

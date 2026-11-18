@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,6 @@ export async function GET(request: Request) {
     `;
     return NextResponse.json(rows);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "schema");
   }
 }

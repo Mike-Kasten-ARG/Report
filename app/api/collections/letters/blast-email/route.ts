@@ -6,6 +6,7 @@ import { previewOrSendLetterBlast, tenantLabelForBlast } from "../../../../lib/c
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
 import { findLetterMaster } from "../../../../lib/collections/letterTypes";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,9 +49,12 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Blast email failed";
-    return NextResponse.json(
-      { ok: false, error: message },
-      { status: collectionsSetupHttpStatus(message) }
-    );
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ ok: false, error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letters/blast-email');
   }
 }

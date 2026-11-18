@@ -7,6 +7,7 @@ import {
 import { applyCrmFollowUpWrite } from "../../../../lib/crm/followUpCompleteStore";
 import { crmErrorText } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,11 @@ export async function POST(request: Request) {
       tenantId: gated.tenantId,
     });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to complete CRM follow-up");
-    return NextResponse.json({ error: msg }, { status: crmFollowUpCompleteHttpStatus(e) });
+    const status = crmFollowUpCompleteHttpStatus(e);
+    if (status === 503 || status < 500) {
+      const msg = crmErrorText(e, "Failed to complete CRM follow-up");
+      return NextResponse.json({ error: msg }, { status: status });
+    }
+    return internalErrorResponse(e, "crm/follow-ups/complete");
   }
 }

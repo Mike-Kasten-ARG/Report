@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/crm/contacts";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,10 +19,13 @@ function hygieneErrorResponse(e: unknown) {
   const msg = crmErrorText(e, "Failed to load CRM contact");
   const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
   const status = e instanceof ContactHygieneWriteError ? e.status : crmRouteStatus(msg);
-  return NextResponse.json(
-    { error: msg, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
-    { status: status }
-  );
+  if (status === 503 || status < 500) {
+    return NextResponse.json(
+      { error: msg, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
+      { status: status }
+    );
+  }
+  return internalErrorResponse(e, "crm/contacts/[id]");
 }
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {

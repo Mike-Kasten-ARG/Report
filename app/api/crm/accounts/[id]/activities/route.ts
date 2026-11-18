@@ -8,6 +8,7 @@ import {
 } from "../../../../../lib/crm/activitiesMvp";
 import { crmErrorText } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,7 +41,13 @@ export async function GET(request: Request, context: { params: { id: string } })
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load account activities");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: crmFollowUpHttpStatus(msg) });
+    {
+      const __status = crmFollowUpHttpStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/accounts/id/activities");
+    }
   }
 }
 
@@ -65,6 +72,12 @@ export async function POST(request: Request, context: { params: { id: string } }
     return demoJson({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to create account activity");
-    return NextResponse.json({ error: msg }, { status: crmFollowUpHttpStatus(msg) });
+    {
+      const __status = crmFollowUpHttpStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/accounts/id/activities");
+    }
   }
 }

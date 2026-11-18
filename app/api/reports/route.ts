@@ -13,6 +13,7 @@ import {
   templateName,
   normalizeDoc,
 } from "../../lib/reports";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
       templates: listReportTemplates(),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list reports" }, { status: 500 });
+    return internalErrorResponse(e, "reports");
   }
 }
 
@@ -96,6 +97,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ report: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to create report" }, { status: 500 });
+    return internalErrorResponse(e, "reports");
   }
 }

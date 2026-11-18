@@ -4,6 +4,7 @@ import { ingestCapturedItems } from "../../../../lib/crm/capture";
 import { parseCaptureIngestBody } from "../../../../lib/crm/captureProviders";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,9 @@ export async function POST(request: Request) {
     return demoJson({ ok: true, ...result }, { status: 201 });
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to ingest captured activity");
-    return NextResponse.json({ ok: false, error: msg }, { status: crmRouteStatus(msg) === 503 ? 503 : 500 });
+    if (crmRouteStatus(msg) === 503) {
+      return NextResponse.json({ ok: false, error: msg }, { status: 503 });
+    }
+    return internalErrorResponse(e, "crm/integrations/ingest");
   }
 }

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
@@ -19,6 +18,7 @@ import {
   shapeFreightShipVias,
   type FreightEaterRow,
 } from "../../../lib/invoiceDashFreight";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -261,6 +261,6 @@ export async function GET(request: Request) {
     const scales = await loadWhatIfScales(request);
     return demoJson(scales ? restateFreight(payload, scales) : payload);
   } catch (error: any) {
-    return NextResponse.json({ error: error && error.message ? error.message : "Freight failed" }, { status: 500 });
+    return internalErrorResponse(error, "invoice/freight");
   }
 }

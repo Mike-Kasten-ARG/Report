@@ -4,6 +4,7 @@ import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { CRM_CAPTURE_HREF, requireCrmCaptureProvider } from "../../../../lib/crm/captureModel";
 import { buildCaptureAuthorizeUrl, captureProviderConfigured, signCaptureState } from "../../../../lib/crm/captureOAuth";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,6 +39,9 @@ export async function GET(request: Request) {
     if (/provider must be/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) === 503 ? 503 : 500 });
+    if (crmRouteStatus(msg) === 503) {
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
+    return internalErrorResponse(e, "crm/integrations/connect");
   }
 }

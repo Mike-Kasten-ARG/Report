@@ -8,6 +8,7 @@ import {
   uploadCustomerLogoFile,
   type CustomerLogoPayload,
 } from "../../lib/collections/customerLogoClient";
+import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export default function CustomerLogoUploader({
   customerId,
@@ -149,7 +150,7 @@ export default function CustomerLogoUploader({
       </label>
       {error ? (
         <p className="mt-3 text-sm text-rose-300" role="alert">
-          {error}
+          {publicUiErrorText(error)}
         </p>
       ) : null}
     </section>

@@ -9,6 +9,7 @@ import {
 } from "../../../lib/auth/crmSalesmanAdminStore";
 import { requireMasterAdmin } from "../../../lib/auth/sessionTenant";
 import { textKey } from "../../../lib/auth/crmRoles";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     const wanted = tenantIdFrom(request) || (scoped.tenant ? scoped.tenant.tenantId : "");
     return await payloadResponse(wanted || null);
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load CRM salesman mappings" }, { status: 500 });
+    return internalErrorResponse(e, "master-settings/crm-salesman");
   }
 }
 

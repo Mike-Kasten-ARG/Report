@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
@@ -6,6 +5,7 @@ import { demoJson } from "../../lib/demo/session";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { restateSalesRows } from "../../lib/whatIf/restate";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +59,6 @@ export async function GET(request: Request) {
     }));
     return demoJson(scales ? restateSalesRows(rows, scales.window) : rows);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalErrorResponse(error, "geography");
   }
 }

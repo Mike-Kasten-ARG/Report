@@ -18,6 +18,7 @@ import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { applyDemoOverlay, DEMO_COMPANY_NAME } from "../../../../lib/demo/overlay";
 import { sessionDemoEnabled } from "../../../../lib/demo/session";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -132,6 +133,12 @@ export async function POST(request: Request) {
     });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "PDF failed";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letters/pdf');
   }
 }

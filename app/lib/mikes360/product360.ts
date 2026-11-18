@@ -15,6 +15,7 @@ import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
 import { ytdLytdWindow } from "../years";
 import {
+  mikes360PublicError,
   num,
   polish360Headline,
   resolve360SalesmanScope,
@@ -266,7 +267,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       try {
         products = await listProductsLite(opts.request, query.companyTag, opts.salesmanScope);
       } catch (e: any) {
-        listError = e && e.message ? String(e.message) : "Product list failed";
+        listError = mikes360PublicError(e, "product360");
       }
     }
     return {
@@ -387,7 +388,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
         salesmanScope: resolve360SalesmanScope(opts.salesmanScope),
         skuAlreadyDecoded: true,
       }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+        return { error: mikes360PublicError(e, "product360") };
       }),
       (async function () {
         if (!query.companyTag) {
@@ -404,7 +405,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
             lacking: buildLacking(bundle, q, { limit: 8 }),
           };
         } catch (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Inventory failed" };
+          return { ok: false, error: mikes360PublicError(e, "product360") };
         }
       })(),
       (async function () {
@@ -419,7 +420,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           );
           return { ok: true, error: "", data: await loadReturnsOverview(q) };
         } catch (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
+          return { ok: false, error: mikes360PublicError(e, "product360"), data: null };
         }
       })(),
       loadOpenOrdersForProduct({
@@ -432,7 +433,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           return { ok: true, error: "", data: data };
         },
         function (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Open orders failed", data: null };
+          return { ok: false, error: mikes360PublicError(e, "product360"), data: null };
         }
       ),
       loadTopCustomersForProduct({
@@ -447,7 +448,7 @@ export async function loadProduct360(opts: Product360LoadOpts) {
           return { ok: true, error: "", data: rows };
         },
         function (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Top customers failed", data: null };
+          return { ok: false, error: mikes360PublicError(e, "product360"), data: null };
         }
       ),
     ]);
@@ -467,14 +468,15 @@ export async function loadProduct360(opts: Product360LoadOpts) {
       core = await coreCall();
     } catch (e: any) {
       core = emptyCore;
-      coreError = e && e.message ? String(e.message) : "Product core failed";
+      // Product core failed — keep this marker; uncaught core was a 500.
+      coreError = mikes360PublicError(e, "product360");
     }
   } else if (mode === "slices") {
     [invoices, inventory, returns, orders, topCustomers] = await sliceCalls();
   } else {
     const loaded = await Promise.all([
       coreCall().catch(function (e: any) {
-        coreError = e && e.message ? String(e.message) : "Product core failed";
+        coreError = mikes360PublicError(e, "product360");
         return emptyCore;
       }),
       sliceCalls(),

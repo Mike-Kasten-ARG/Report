@@ -1,10 +1,10 @@
 // @ts-nocheck
-import { NextResponse } from "next/server";
 import { loadPurchasingOverview } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoPurchasingQuery } from "../../../lib/purchasingDemoQuery";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,6 +20,6 @@ export async function GET(request: Request) {
     );
     return demoJson(await loadPurchasingOverview(q));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "purchasing/overview");
   }
 }

@@ -3,6 +3,7 @@ import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";
 import { loadCrmUserMasterList } from "../../../lib/admin/crmUserMasterLoad";
 import { serializeTenants } from "../../../lib/admin/userMasterLoad";
 import { listActiveTenants } from "../../../lib/auth/users";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +30,6 @@ export async function GET(request: Request) {
     const payload = await loadCrmUserMasterList(tenantId);
     return NextResponse.json(payload);
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list CRM users" }, { status: 500 });
+    return internalErrorResponse(e, "admin/crm-users");
   }
 }

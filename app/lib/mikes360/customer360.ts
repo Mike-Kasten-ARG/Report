@@ -14,6 +14,7 @@ import { pickDisplayDate } from "../format/display";
 import { buildCustomerDigIn } from "../scorecardDigIn";
 import type { SalesmanScope } from "../auth/salesmanFilter";
 import {
+  mikes360PublicError,
   bucketSums,
   callGet,
   firstText,
@@ -170,16 +171,16 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
       callGet(getOpenOrders, opts.request, "/api/open-orders", filters, { customer: customer }),
       callGet(getQuotes, opts.request, "/api/quotes", filters, { customer: customer }),
       loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+        return { error: mikes360PublicError(e, "customer360") };
       }),
       loadArDrilldown(arRowsReq, "ar-open", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "AR drilldown failed" };
+        return { error: mikes360PublicError(e, "customer360") };
       }),
       loadOpenOrderDrilldown(orderRowsReq, "orders", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Open order drilldown failed" };
+        return { error: mikes360PublicError(e, "customer360") };
       }),
       loadOpenOrderDrilldown(quoteRowsReq, "quotes", { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
+        return { error: mikes360PublicError(e, "customer360") };
       }),
       (async function () {
         try {
@@ -190,7 +191,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
+          return { ok: false, error: mikes360PublicError(e, "customer360"), data: null };
         }
       })(),
     ]);
@@ -245,7 +246,7 @@ export async function loadCustomer360(opts: Customer360LoadOpts) {
   const branch = firstText(openArRows, ["branch"]) || firstText(openOrderList, ["branch"]);
 
   const catchDrill = function (e: any) {
-    return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+    return { error: mikes360PublicError(e, "customer360") };
   };
   let ytdPeriodDrill: any = invoices;
   let lytdPeriodDrill: any = emptyDrill;

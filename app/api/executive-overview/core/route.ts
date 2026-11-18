@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { loadExecutiveOverviewCore } from "../../../lib/executiveOverviewCore";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -24,6 +24,6 @@ export async function GET(request: Request) {
     });
     return demoJson(payload);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "executive-overview/core");
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { internalBriefActorFromSession, requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { filtersFromBody, MIKES_REPORT_BUILDER_TAB_ID, sendTestReportMail } from "../../../../lib/reports";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,6 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
     }
     return NextResponse.json({ ok: true, result: result.result });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Test email failed" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id/send-test");
   }
 }

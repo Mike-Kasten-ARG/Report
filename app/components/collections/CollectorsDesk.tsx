@@ -22,6 +22,7 @@ import KPICard from "../KPICard";
 import { UiEmpty } from "../UiStates";
 import CollectorAssignField from "./CollectorAssignField";
 import type { CollectionTask } from "../../lib/collections/tasks";
+import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
 
 type CollectorsResponse = {
   owner?: string;
@@ -254,7 +255,7 @@ export default function CollectorsDesk() {
 
       {error ? (
         <div className="ui-error mb-4" role="alert">
-          <p className="text-sm text-red-200/90">{error}</p>
+          <p className="text-sm text-red-200/90">{publicUiErrorText(error)}</p>
         </div>
       ) : null}
       {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}

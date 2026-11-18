@@ -3,6 +3,7 @@ import { runMorningBrief } from "../../../lib/briefing/run";
 import { requireApiSessionTab, restrictedSalesmanResponse } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -56,6 +57,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ ok: false, error: msg }, { status: 400 });
     }
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
+    return internalErrorResponse(e, "briefing/test");
   }
 }

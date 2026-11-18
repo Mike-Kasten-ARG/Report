@@ -8,6 +8,7 @@ import type { CollectionException, CollectionNote, CollectionPromise } from "../
 import { formatDateTimeET } from "../../lib/format/datetime";
 import { formatMoneyExact } from "../../lib/format/display";
 import ExceptionsPanel from "./ExceptionsPanel";
+import { PUBLIC_UI_ERROR_MESSAGE, publicUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export type PromiseNotesInvoice = {
   invoiceNum: string;
@@ -135,7 +136,7 @@ export default function PromiseNotesPanel({
         })
         .catch(function (e) {
           if (cancelled) return;
-          setError(e && e.message ? String(e.message) : "Failed to load customer context");
+          setError(publicUiErrorText(e));
           setLoading(false);
         });
       return function () {
@@ -315,7 +316,7 @@ export default function PromiseNotesPanel({
     <div className="space-y-5">
       {error ? (
         <div className="ui-error" role="alert">
-          <p className="text-sm text-red-200">{error}</p>
+          <p className="text-sm text-red-200">{publicUiErrorText(error)}</p>
         </div>
       ) : null}
       {flash ? <p className="text-sm text-green-300">{flash}</p> : null}

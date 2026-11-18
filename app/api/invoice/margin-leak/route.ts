@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
@@ -19,6 +18,7 @@ import {
   shapeMarginLeakInvoice,
   type MarginLeakInvoiceRow,
 } from "../../../lib/invoiceDashMarginLeak";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -285,9 +285,6 @@ export async function GET(request: Request) {
     const scales = await loadWhatIfScales(request);
     return demoJson(scales ? restateMarginLeak(payload, scales) : payload);
   } catch (error: any) {
-    return NextResponse.json(
-      { error: error && error.message ? error.message : "Margin leak failed" },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, "invoice/margin-leak");
   }
 }

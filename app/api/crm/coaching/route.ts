@@ -4,6 +4,7 @@ import { crmFollowUpHttpStatus } from "../../../lib/crm/activitiesMvpModel";
 import { crmErrorText } from "../../../lib/crm/schemaErrors";
 import { crmScopePayload } from "../../../lib/crm/accountsAuth";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,12 +34,15 @@ export async function GET(request: Request) {
     );
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to load coaching workspace");
-    return NextResponse.json(
-      {
+    {
+      const __status = crmFollowUpHttpStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({
         error: msg,
         source: { tables: ["public.crm_opportunities", "public.crm_activities", "public.crm_user_salesman"] },
-      },
-      { status: crmFollowUpHttpStatus(msg) }
-    );
+      }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/coaching");
+    }
   }
 }

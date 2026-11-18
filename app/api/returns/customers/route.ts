@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { NextResponse } from "next/server";
 import { loadReturnCustomers } from "../../../lib/returnsLib";
 import { parseReturnsQuery } from "../../../lib/returnsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -7,6 +6,7 @@ import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoReturnsQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import { restateReturnsCustomers } from "../../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +23,6 @@ export async function GET(request: Request) {
     const [scales, data] = await Promise.all([loadWhatIfScales(request), loadReturnCustomers(q)]);
     return demoJson(scales ? restateReturnsCustomers(data, scales) : data);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "returns/customers");
   }
 }

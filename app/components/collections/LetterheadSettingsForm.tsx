@@ -13,6 +13,7 @@ import {
 import { LETTERHEAD_SENDER_MAX } from "../../lib/collections/letterhead";
 import { DEMO_COMPANY_NAME } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
+import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export default function LetterheadSettingsForm() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -211,7 +212,7 @@ export default function LetterheadSettingsForm() {
           ) : null}
           {error ? (
             <p className="text-sm text-rose-300" role="alert">
-              {error}
+              {publicUiErrorText(error)}
             </p>
           ) : null}
         </form>

@@ -23,6 +23,7 @@ import {
   setTenantProductAccess,
 } from "../../../../lib/auth/productAccessStore";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -57,7 +58,7 @@ export async function GET(
         productPriv.canInsert && productPriv.canUpdate ? null : PRODUCT_ACCESS_SETUP_ERROR,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load tenant" }, { status: 500 });
+    return internalErrorResponse(e, "admin/tenants/id");
   }
 }
 
@@ -131,8 +132,10 @@ export async function PATCH(
     return NextResponse.json({ ok: true, tenant: serializeAdminTenant(tenant, products) });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update tenant";
-    const status = msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400;
-    return NextResponse.json({ error: msg }, { status: status });
+    if ((msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) === 400 || (msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) === 404) {
+      return NextResponse.json({ error: msg }, { status: (msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) });
+    }
+    return internalErrorResponse(e, "admin/tenants/id");
   }
 }
 
@@ -163,14 +166,15 @@ export async function DELETE(
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to delete tenant";
-    const status =
-      msg === TENANT_ALREADY_DELETED || msg === "Tenant not found"
-        ? 404
-        : msg === TENANT_CONFIRM_MISMATCH || msg === TENANT_CONFIRM_REQUIRED || msg.indexOf("last active") >= 0
-          ? 400
-          : msg.indexOf("TODO(backend)") >= 0
-            ? 500
-            : 400;
-    return NextResponse.json({ error: msg }, { status: status });
+    if (msg === TENANT_ALREADY_DELETED || msg === "Tenant not found") {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    if (msg === TENANT_CONFIRM_MISMATCH || msg === TENANT_CONFIRM_REQUIRED || msg.indexOf("last active") >= 0) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    if (msg.indexOf("TODO(backend)") < 0) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return internalErrorResponse(e, "admin/tenants/id");
   }
 }

@@ -6,6 +6,7 @@ import LetterDocumentPreview from "../../components/collections/LetterDocumentPr
 import LetterheadSettingsForm from "../../components/collections/LetterheadSettingsForm";
 import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
 import { COLLECTIONS_LETTERHEAD_HREF } from "../../lib/collections/routes";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 
 type LetterTypeMaster = {
   id: string;
@@ -147,7 +148,7 @@ export default function LetterTypeMasterClient() {
       setSelectedId(next ? next.id : null);
       setDraft(next ? fromMaster(next) : emptyDraft());
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Failed to load letter types");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setLoading(false);
   }
@@ -209,7 +210,7 @@ export default function LetterTypeMasterClient() {
       setFlash(creating ? "Created " + (saved ? saved.name : draft.name) + "." : "Saved " + (saved ? saved.name : draft.name) + ".");
       await load(saved ? saved.id : selectedId, true);
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Save failed");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setBusy(false);
   }
@@ -236,7 +237,7 @@ export default function LetterTypeMasterClient() {
       setFlash((next ? "Reactivated " : "Deactivated ") + (saved ? saved.name : "letter type") + ".");
       await load(saved ? saved.id : selectedId, true);
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Update failed");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setBusy(false);
   }

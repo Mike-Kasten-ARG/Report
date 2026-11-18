@@ -7,6 +7,7 @@ import {
   requireDashboardId,
 } from "../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET() {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/last-opened");
   }
 }
 
@@ -52,6 +53,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant" || /dashboardId must|kind must|itemId must/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/last-opened");
   }
 }

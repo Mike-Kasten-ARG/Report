@@ -34,6 +34,7 @@ import {
   setUserPassword,
 } from "../../../../lib/auth/users";
 import { displayAllowedTabs, sanitizeGrantableTabIds } from "../../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -77,7 +78,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
     if (!detail) return NextResponse.json({ error: "User not found" }, { status: 404 });
     return NextResponse.json(detail);
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load user" }, { status: 500 });
+    return internalErrorResponse(e, "admin/users/id");
   }
 }
 

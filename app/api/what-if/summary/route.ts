@@ -3,6 +3,7 @@ import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { parseYearMonth } from "../../../lib/db";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import { describeWhatIf, encodeWhatIf, whatIfWindowLabel } from "../../../lib/whatIf/scenario";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,6 @@ export async function GET(request: Request) {
       mtd: scales.mtd,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "What-if failed" }, { status: 500 });
+    return internalErrorResponse(e, "what-if/summary");
   }
 }

@@ -9,8 +9,11 @@ import {
   type SalesmanScope,
 } from "../auth/salesmanFilter";
 import { peekRequestSalesmanScope } from "../auth/salesmanRequestScope";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
 import { SALESMAN_NONE_SENTINEL } from "../auth/userTypes";
 import { requestedTenantFromRequest, requestedTenantFromSearch } from "../tenant-scope";
+import { isPickOneTenantError, PICK_ONE_TENANT } from "../tenantScopeConstants";
 
 /**
  * Mike's 360 loaders must not fall open when peek/ALS is unbound.
@@ -131,6 +134,17 @@ export function scopedRequest(
   });
 }
 
+/** Nested 360 slice errors stay in a 200 payload — never put SQL/stacks in that string. */
+export function mikes360PublicError(err: unknown, logLabel: string): string {
+  if (err instanceof TenantAuthError) return err.message;
+  if (isPickOneTenantError(err)) {
+    if (typeof err === "string") return err;
+    return PICK_ONE_TENANT;
+  }
+  console.error("[mikes-360/" + logLabel + "]", err);
+  return INTERNAL_ERROR_MESSAGE;
+}
+
 export async function callGet(
   handler: (req: Request) => Promise<Response>,
   request: Request,
@@ -142,11 +156,13 @@ export async function callGet(
     const res = await handler(scopedRequest(request, path, filters, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false, error: String((data && data.error) || "Request failed"), data: null };
+      const raw = String((data && data.error) || "Request failed");
+      if (res.status >= 500) return { ok: false, error: mikes360PublicError(raw, path), data: null };
+      return { ok: false, error: raw, data: null };
     }
     return { ok: true, error: "", data: data };
-  } catch (e: any) {
-    return { ok: false, error: e && e.message ? String(e.message) : "Request failed", data: null };
+  } catch (e: unknown) {
+    return { ok: false, error: mikes360PublicError(e, path), data: null };
   }
 }
 

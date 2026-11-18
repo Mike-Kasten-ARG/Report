@@ -49,7 +49,7 @@ export function SliceError({ label, error }: { label: string; error?: string }) 
   if (!error || isPickOneTenantError(error)) return null;
   return (
     <p className="text-xs text-red-300 mt-2">
-      {label} unavailable: {error}
+      {label} unavailable. {PUBLIC_UI_ERROR_MESSAGE}
     </p>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CRM_CONTACT_TYPES } from "../../lib/crm/contactHygiene";
 import { patchCrmContact } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
+import { crmUserFacingError } from "../../lib/crm/userFacing";
 
 /**
  * Small B3 hook for Coder 4's Contacts drawer. Does not own /crm/contacts.
@@ -44,7 +45,7 @@ export default function ContactHygieneEditor({
     });
     setSaving(false);
     if (!result.contact) {
-      setError(result.error || "Failed to update contact");
+      setError(crmUserFacingError(result.error || "Failed to update contact"));
       return;
     }
     onSaved(result.contact);
@@ -100,7 +101,7 @@ export default function ContactHygieneEditor({
         />
         Don&apos;t send mass mail
       </label>
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      {error ? <p className="text-sm text-red-400">{crmUserFacingError(error)}</p> : null}
       <button type="button" className="ui-btn-primary w-full" disabled={saving} onClick={save}>
         {saving ? "Saving…" : "Save hygiene"}
       </button>

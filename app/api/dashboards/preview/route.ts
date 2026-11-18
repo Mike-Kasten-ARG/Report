@@ -7,6 +7,7 @@ import {
   normalizeLayout,
   resolveDashboardLayout,
 } from "../../../lib/dashboards";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,6 +27,6 @@ export async function POST(request: Request) {
     const resolved = await resolveDashboardLayout(layout, askCtx);
     return NextResponse.json({ resolved: resolved, filters: filters });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Preview failed" }, { status: 500 });
+    return internalErrorResponse(e, "dashboards/preview");
   }
 }

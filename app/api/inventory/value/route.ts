@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { buildValue, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,6 +17,6 @@ export async function GET(request: Request) {
     const bundle = await loadInventoryBundle(companyTag);
     return demoJson(buildValue(bundle, q));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "inventory/value");
   }
 }

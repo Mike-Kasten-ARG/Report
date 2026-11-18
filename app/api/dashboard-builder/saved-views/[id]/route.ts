@@ -3,6 +3,7 @@ import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { savedViewToContract } from "../../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../../lib/nav/tabs";
 import { deleteSavedView, updateSavedView } from "../../../../lib/savedViews";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,7 +47,7 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (/required/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/saved-views/id");
   }
 }
 
@@ -58,6 +59,6 @@ export async function DELETE(_request: Request, ctx: { params: { id: string } })
     if (!ok) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete saved view" }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/saved-views/id");
   }
 }

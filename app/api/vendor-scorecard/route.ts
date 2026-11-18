@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { NextResponse } from "next/server";
 import { percentileRank } from "../../lib/customerScorecard";
 import {
   VENDOR_SCORE_METRIC_IDS,
@@ -15,6 +14,7 @@ import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import { resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -543,6 +543,6 @@ export async function GET(request: Request) {
       trendSubtitle: trendSubtitle,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "vendor-scorecard");
   }
 }

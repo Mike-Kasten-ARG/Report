@@ -3,6 +3,7 @@ import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { proposeReportBlocks } from "../../../lib/reports/assist";
 import { askContextFromRequest, filtersFromBody } from "../../../lib/reports/resolve";
 import { MIKES_REPORT_BUILDER_TAB_ID } from "../../../lib/reports/types";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +24,6 @@ export async function POST(request: Request) {
     const proposal = await proposeReportBlocks({ request: request, ctx: ctx, question: question });
     return NextResponse.json({ proposal: proposal });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Ask Mike assist failed" }, { status: 500 });
+    return internalErrorResponse(e, "reports/assist");
   }
 }

@@ -3,6 +3,7 @@ import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { listLetterSends, parseLetterSendQuery } from "../../../../lib/collections/letterSendLedger";
 import { LIVE_COLLECTIONS_BULK_SEND_ENABLED, resolveLetterSendMode } from "../../../../lib/collections/letterSendSafeguards";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,12 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Send history failed";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letters/sends');
   }
 }

@@ -5,6 +5,7 @@ import { composeMorningBrief } from "../../../lib/briefing/compose";
 import { getBriefingSettings } from "../../../lib/briefing/settings";
 import { buildBriefPdf } from "../../../lib/export/briefPdf";
 import { fileStamp } from "../../../lib/export/tableExport";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +55,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "PDF failed" }, { status: 500 });
+    return internalErrorResponse(e, "executive-overview/pdf");
   }
 }

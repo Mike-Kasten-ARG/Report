@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
 import { deleteSavedPrompt, getSavedPrompt, updateSavedPrompt } from "../../../../lib/askSaved";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
     return NextResponse.json({ prompt: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load saved prompt" }, { status: 500 });
+    return internalErrorResponse(e, "ask/saved/id");
   }
 }
 
@@ -61,7 +62,7 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (/required/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "ask/saved/id");
   }
 }
 
@@ -86,6 +87,6 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete saved prompt" }, { status: 500 });
+    return internalErrorResponse(e, "ask/saved/id");
   }
 }

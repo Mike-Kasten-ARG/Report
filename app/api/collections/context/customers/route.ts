@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
 import { requireCollectionsTenantScope } from "../../../../lib/collections/letterAuth";
 import { loadContextCustomers, parseContextBucket } from "../../../../lib/collections/contextCustomers";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -24,6 +24,6 @@ export async function GET(request: Request) {
     });
     return demoJson(data);
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load customers" }, { status: 500 });
+    return internalErrorResponse(e, "collections/context/customers");
   }
 }

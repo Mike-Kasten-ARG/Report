@@ -3,6 +3,7 @@ import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents, toCrmAuditApiEvent } from "../../../lib/crm/audit";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,9 +41,12 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM audit");
-    return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_audit_events" } },
-      { status: setupStatus(msg) }
-    );
+    {
+      const __status = setupStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_audit_events" } }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/audit");
+    }
   }
 }

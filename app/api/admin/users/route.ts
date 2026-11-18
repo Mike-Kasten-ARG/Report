@@ -34,6 +34,7 @@ import {
   setUserPassword,
 } from "../../../lib/auth/users";
 import { displayAllowedTabs, sanitizeGrantableTabIds } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
       ...catalogPayload(),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list users" }, { status: 500 });
+    return internalErrorResponse(e, "admin/users");
   }
 }
 

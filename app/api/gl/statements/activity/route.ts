@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadCoaAlignment } from "../../../../lib/glCoaAlign";
 import { requireGlRead, withGlAlign } from "../../../../lib/glScope";
 import { loadAccountActivity } from "../../../../lib/glStatementLoad";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,6 +22,6 @@ export async function GET(request: Request) {
     const aligned = await loadCoaAlignment(scoped.scope, qYear);
     return NextResponse.json(withGlAlign(data, aligned.aligned));
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load activity" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements/activity");
   }
 }

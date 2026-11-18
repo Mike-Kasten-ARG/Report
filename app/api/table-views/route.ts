@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../lib/auth/sessionTenant";
 import { listSavedViews, upsertSavedView } from "../../lib/savedViews";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant" || /viewId/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "table-views");
   }
 }
 
@@ -42,6 +43,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant" || /required|full/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "table-views");
   }
 }

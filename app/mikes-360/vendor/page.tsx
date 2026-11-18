@@ -28,11 +28,10 @@ import { buildVendorDigIn, emptyDigIn } from "../../lib/scorecardDigIn";
 import { overlaySalesmanName, overlayVendorName } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { DataTimestamp, DashPageSkeleton, LoadStatus, TableSkeleton } from "../../components/DashLoadStates";
-import { Mikes360SliceGate } from "../../components/mikes360/shell";
+import { Mikes360SliceGate, SliceError } from "../../components/mikes360/shell";
 import { customer360Period, scorecardDriverPeriod, sidebarScopeLabel } from "../../lib/mikes360/customer360Period";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
-import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { formatDate } from "../../lib/format/display";
 import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 import { formatLevelPct } from "../../lib/formatSigned";
@@ -81,11 +80,6 @@ function KpiLink({ href, children }: { href: string; children: any }) {
       {children}
     </Link>
   );
-}
-
-function SliceError({ label, error }: { label: string; error?: string }) {
-  if (!error || isPickOneTenantError(error)) return null;
-  return <p className="text-xs text-red-300 mt-2">{label} unavailable: {error}</p>;
 }
 
 function MiniTable({

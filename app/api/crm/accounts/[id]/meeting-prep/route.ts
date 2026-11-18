@@ -3,6 +3,7 @@ import { requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
 import { loadCrmMeetingPrep } from "../../../../../lib/crm/meetingPrepLoad";
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,10 @@ export async function GET(request: Request, context: { params: { id: string } })
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to prep this meeting");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    const __status = crmRouteStatus(msg);
+    if (__status === 503 || __status < 500) {
+      return NextResponse.json({ error: msg }, { status: __status });
+    }
+    return internalErrorResponse(e, 'crm/accounts/id/meeting-prep');
   }
 }

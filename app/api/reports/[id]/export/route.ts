@@ -8,6 +8,7 @@ import {
   MIKES_REPORT_BUILDER_TAB_ID,
   renderLiveReport,
 } from "../../../../lib/reports";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,6 +81,6 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Export failed" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id/export");
   }
 }

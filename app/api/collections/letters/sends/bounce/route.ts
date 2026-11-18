@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { collectionsSetupHttpStatus } from "../../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../../lib/collections/letterAuth";
 import { markLetterSendBounced } from "../../../../../lib/collections/letterSendLedger";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, event: event }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Bounce update failed";
-    return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ ok: false, error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letters/sends/bounce');
   }
 }

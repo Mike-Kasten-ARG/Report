@@ -3,6 +3,7 @@ import { requireApiTenantScope } from "../../../../lib/tenant-scope";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "../../../../lib/collections/aging";
 import { loadCollectionsAgingBucket } from "../../../../lib/collections/loadAging";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -36,8 +37,11 @@ export async function GET(request: Request, ctx: { params: { bucket: string } })
         customer: searchParams.get("customer") || "",
       },
     });
+    if (data.error) {
+      return internalErrorResponse(data.error, "collections/aging/bucket");
+    }
     return demoJson(data);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Failed to load aging bucket" }, { status: 500 });
+    return internalErrorResponse(e, 'collections/aging/bucket');
   }
 }

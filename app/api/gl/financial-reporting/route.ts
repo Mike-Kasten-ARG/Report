@@ -6,6 +6,7 @@ import {
   parseFinancialReportScope,
   parseReportingPeriodQuery,
 } from "../../../lib/financial-reporting";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -31,6 +32,6 @@ export async function GET(request: Request) {
     const aligned = await loadCoaAlignment(scoped.scope, query.fiscalYear);
     return NextResponse.json(withGlAlign(pack, aligned.aligned));
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load financial reporting period" }, { status: 500 });
+    return internalErrorResponse(err, "gl/financial-reporting");
   }
 }

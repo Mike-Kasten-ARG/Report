@@ -5,6 +5,7 @@ import type { CrmMailboxStatus } from "../../../lib/crm/captureModel";
 import { configuredCaptureProviders } from "../../../lib/crm/captureOAuth";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -38,6 +39,12 @@ export async function GET(request: Request) {
     );
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to load mailbox status");
-    return NextResponse.json({ error: msg, configured: false, connected: false, providers: [], mailboxes: [] }, { status: crmRouteStatus(msg) });
+    {
+      const __status = crmRouteStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg, configured: false, connected: false, providers: [], mailboxes: [] }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/integrations");
+    }
   }
 }

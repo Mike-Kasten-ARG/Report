@@ -9,6 +9,7 @@ import {
 } from "../../../lib/collections/chasePauseStore";
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ pauses: pauses }, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
     const message = chasePauseDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/chase-pause');
   }
 }
 
@@ -110,6 +117,12 @@ export async function POST(request: Request) {
     });
   } catch (e: any) {
     const message = chasePauseDbSetupError(e);
-    return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ ok: false, error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ ok: false, error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/chase-pause');
   }
 }

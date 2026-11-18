@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runScheduledReportMail } from "../../../lib/reports";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -20,7 +21,7 @@ async function handle(request: Request) {
     const result = await runScheduledReportMail({ request: request });
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e && e.message ? e.message : "Cron report mail failed" }, { status: 500 });
+    return internalErrorResponse(e, "cron/report-mail");
   }
 }
 

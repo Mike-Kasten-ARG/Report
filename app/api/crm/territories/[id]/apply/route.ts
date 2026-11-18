@@ -11,6 +11,7 @@ import {
 import { applyCrmTerritory, getCrmTerritory } from "../../../../../lib/crm/assignmentStore";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,6 +65,10 @@ export async function POST(request: Request, context: { params: { id: string } }
     });
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to apply CRM territory");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    const __status = crmRouteStatus(msg);
+    if (__status === 503 || __status < 500) {
+      return NextResponse.json({ error: msg }, { status: __status });
+    }
+    return internalErrorResponse(e, 'crm/territories/id/apply');
   }
 }

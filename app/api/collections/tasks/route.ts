@@ -11,6 +11,7 @@ import { humanCollectorError, parseAssignBody } from "../../../lib/collections/a
 import { assignCollector } from "../../../lib/collections/assignmentStore";
 import { loadCollectionTasks } from "../../../lib/collections/loadTasks";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -132,7 +133,13 @@ export async function PATCH(request: Request) {
       );
     }
     const message = followUpDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/tasks');
   }
 }
 
@@ -233,6 +240,12 @@ export async function POST(request: Request) {
     });
   } catch (e) {
     const message = followUpDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/tasks');
   }
 }

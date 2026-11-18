@@ -5,6 +5,7 @@ import { todayItemTitle, type CrmTodayItem } from "../../../lib/crm/activitiesMv
 import { crmErrorText } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
 import { todayFollowUpReason, todaySalespersonLabels } from "../../../lib/crm/todayPresentation";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -85,9 +86,12 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM today follow-ups");
-    return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } },
-      { status: crmFollowUpHttpStatus(msg) }
-    );
+    {
+      const __status = crmFollowUpHttpStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/today");
+    }
   }
 }

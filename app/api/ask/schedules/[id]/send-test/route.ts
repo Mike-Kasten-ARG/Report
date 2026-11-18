@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAskSavedSession } from "../../../../../lib/askSaved/session";
 import { sendTestAskScheduleMail } from "../../../../../lib/askSchedules";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,6 @@ export async function POST(request: Request, ctx: { params: { id: string } }) {
     }
     return NextResponse.json({ ok: true, result: result.result });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Test email failed" }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules/id/send-test");
   }
 }

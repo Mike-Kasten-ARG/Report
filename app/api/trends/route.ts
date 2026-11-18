@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseInvoiceYearMonth, parseSlsmanCodesField } from "../../lib/invoiceSalesmanResolve";
 import { peakMonthInYoyView } from "../../lib/trendsPeakMonth";
@@ -8,6 +7,7 @@ import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
 import { scaleMoney } from "../../lib/whatIf/apply";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -431,6 +431,6 @@ export async function GET(request: Request) {
       sizeMix,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "trends");
   }
 }

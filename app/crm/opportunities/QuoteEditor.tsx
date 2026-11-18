@@ -119,7 +119,7 @@ export default function QuoteEditor({
       </div>
       {error ? (
         <p className="mt-3 text-sm text-red-300" role="alert">
-          {error}
+          {crmUserFacingError(error)}
         </p>
       ) : null}
       <div className="mt-4">

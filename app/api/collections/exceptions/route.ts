@@ -10,6 +10,7 @@ import {
 } from "../../../lib/collections/exceptionStore";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,7 +50,13 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    if (collectionsSetupHttpStatus(msg) === 503) {
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
+      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    }
+    return internalErrorResponse(e, 'collections/exceptions');
   }
 }
 
@@ -96,6 +103,12 @@ export async function POST(request: Request) {
     if (clientError(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    if (collectionsSetupHttpStatus(msg) === 503) {
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
+      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    }
+    return internalErrorResponse(e, 'collections/exceptions');
   }
 }

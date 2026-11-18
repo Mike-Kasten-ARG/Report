@@ -8,6 +8,7 @@ import { scaleGp, scaleMoney } from "../../lib/whatIf/apply";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth } from "../../lib/invoiceSalesmanResolve";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -196,6 +197,6 @@ export async function GET(request: Request) {
       cacheKey: scope.cacheKey,
     }, scoped.productExclusions));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "kpis");
   }
 }

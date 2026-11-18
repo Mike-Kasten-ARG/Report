@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../lib/demo/session";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +70,6 @@ export async function GET(request: Request) {
 
     return demoJson(result);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalErrorResponse(error, "products");
   }
 }

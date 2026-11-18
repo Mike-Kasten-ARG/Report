@@ -13,6 +13,7 @@ import {
   letterTypeMasterJson,
   listLetterTypeMasters,
 } from "../../../lib/collections/letterTypeStore";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,7 +21,8 @@ export const runtime = "nodejs";
 function clientErrorStatus(message: string): number {
   if (/not found/i.test(message)) return 404;
   if (collectionsSetupHttpStatus(message) === 503) return 503;
-  return 400;
+  if (/required|must be|Choose|Paste|Select a tenant/i.test(message)) return 400;
+  return 500;
 }
 
 /** Coder 2/4: GET /api/collections/letter-types → active [{ id, name, key, body, ... }]. ?all=1 includes inactive. */
@@ -39,7 +41,13 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const message = letterTypeDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letter-types');
   }
 }
 
@@ -71,6 +79,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, type: letterTypeMasterJson(saved) });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Create failed";
-    return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    if (clientErrorStatus(message) === 503) {
+      return NextResponse.json({ ok: false, error: message }, { status: 503 });
+    }
+    if (clientErrorStatus(message) === 400 || clientErrorStatus(message) === 404) {
+      return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letter-types');
   }
 }

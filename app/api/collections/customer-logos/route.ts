@@ -11,6 +11,7 @@ import {
 import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { deleteStoredLogoBlob, prepareHttpsLogoUrl, prepareUploadedLogo } from "../../../lib/collections/logoUpload";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ function clientErrorStatus(message: string): number {
   if (collectionsSetupHttpStatus(message) === 503) return 503;
   if (/not found/i.test(message)) return 404;
   if (/required|must be|Choose|Paste|Select a tenant/i.test(message)) return 400;
-  return 400;
+  return 500;
 }
 
 function customerIdFrom(searchParams: URLSearchParams, body?: Record<string, unknown> | null): string | null {
@@ -63,7 +64,13 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Failed to load logo";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    if (collectionsSetupHttpStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/customer-logos');
   }
 }
 
@@ -146,7 +153,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, logo: customerLogoPublicJson(saved) });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Failed to save logo";
-    return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    if (clientErrorStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (clientErrorStatus(message) === 400 || clientErrorStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/customer-logos');
   }
 }
 
@@ -185,6 +198,12 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ ok: true, removed: !!removed, customerId: customerId });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Failed to remove logo";
-    return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    if (clientErrorStatus(message) === 503) {
+      return NextResponse.json({ error: message }, { status: 503 });
+    }
+    if (clientErrorStatus(message) === 400 || clientErrorStatus(message) === 404) {
+      return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/customer-logos');
   }
 }

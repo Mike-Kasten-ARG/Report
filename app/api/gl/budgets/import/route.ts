@@ -22,6 +22,7 @@ import {
   saveBudgetImportMap,
   upsertBudgetLines,
 } from "../../../../lib/glBudget/store";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -93,7 +94,7 @@ export async function GET(request: Request) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load import catalog" }, { status: 500 });
+    return internalErrorResponse(e, "gl/budgets/import");
   }
 }
 
@@ -338,15 +339,16 @@ export async function POST(request: Request) {
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Import failed";
-    const status =
+    if (
       msg.indexOf("required") >= 0 ||
       msg.indexOf("not found") >= 0 ||
       msg.indexOf("not supported") >= 0 ||
       msg.indexOf("header") >= 0 ||
       msg.indexOf("Excel") >= 0 ||
       msg.indexOf("Upload") >= 0
-        ? 400
-        : 500;
-    return NextResponse.json({ error: msg }, { status: status });
+    ) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return internalErrorResponse(e, "gl/budgets/import");
   }
 }

@@ -8,6 +8,7 @@ import {
   letterTypeMasterJson,
   updateLetterTypeMaster,
 } from "../../../../lib/collections/letterTypeStore";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ export const runtime = "nodejs";
 function clientErrorStatus(message: string): number {
   if (/not found/i.test(message)) return 404;
   if (collectionsSetupHttpStatus(message) === 503) return 503;
-  return 400;
+  if (/required|must be|Choose|Paste|Select a tenant/i.test(message)) return 400;
+  return 500;
 }
 
 type RouteCtx = { params: { id: string } };
@@ -59,6 +61,12 @@ export async function PATCH(request: Request, ctx: RouteCtx) {
     return NextResponse.json({ ok: true, type: letterTypeMasterJson(saved) });
   } catch (e: any) {
     const message = e && e.message ? String(e.message) : "Update failed";
-    return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    if (clientErrorStatus(message) === 503) {
+      return NextResponse.json({ ok: false, error: message }, { status: 503 });
+    }
+    if (clientErrorStatus(message) === 400 || clientErrorStatus(message) === 404) {
+      return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    }
+    return internalErrorResponse(e, 'collections/letter-types/id');
   }
 }

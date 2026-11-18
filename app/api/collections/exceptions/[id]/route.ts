@@ -4,6 +4,7 @@ import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess
 import { exceptionCapabilitiesNote } from "../../../../lib/collections/exceptionWorkflow";
 import { getExceptionWorkflowCaps, updateException } from "../../../../lib/collections/exceptionStore";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -58,6 +59,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (clientError(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    if (collectionsSetupHttpStatus(msg) === 503) {
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
+      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    }
+    return internalErrorResponse(e, 'collections/exceptions/id');
   }
 }

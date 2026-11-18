@@ -5,6 +5,7 @@ import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../../lib/collections/ptpWorkflow";
 import { getPromiseWorkflowCaps, updatePromise } from "../../../../lib/collections/store";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -60,6 +61,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (clientError(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    if (collectionsSetupHttpStatus(msg) === 503) {
+      return NextResponse.json({ error: msg }, { status: 503 });
+    }
+    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
+      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+    }
+    return internalErrorResponse(e, 'collections/promises/id');
   }
 }

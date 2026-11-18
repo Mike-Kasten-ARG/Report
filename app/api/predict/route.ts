@@ -7,6 +7,7 @@ import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { runCrmPredictions } from "../../lib/predictive/crm";
 import { toPublicPredictResult } from "../../lib/predictive/public";
 import { runPredictions } from "../../lib/predictive/run";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,6 +60,6 @@ export async function GET(request: Request) {
     });
     return demoJson(toPublicPredictResult(result));
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Predict failed" }, { status: 500 });
+    return internalErrorResponse(e, "predict");
   }
 }

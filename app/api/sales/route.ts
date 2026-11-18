@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../lib/scope-sql";
@@ -6,6 +5,7 @@ import { demoJson, sessionDemoEnabled } from "../../lib/demo/session";
 import { parseInvoiceYearMonth, shapeInvoiceSalesRows } from "../../lib/invoiceSalesmanResolve";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { restateSalesRows } from "../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -64,6 +64,6 @@ export async function GET(request: Request) {
     const scales = await loadWhatIfScales(request);
     return demoJson(scales ? restateSalesRows(rows, scales.window) : rows);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalErrorResponse(error, "sales");
   }
 }

@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { EXPORT_ROW_MAX } from "../../../lib/drilldown";
 import { loadDrilldown } from "../../../lib/loadDrilldown";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,6 +70,6 @@ export async function GET(request: Request) {
       totalRows: Number(data.totalRows || rows.length),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Export failed" }, { status: 500 });
+    return internalErrorResponse(e, "drilldown/export");
   }
 }

@@ -5,6 +5,7 @@ import { parseCrmCaptureProvider } from "../../../../lib/crm/captureModel";
 import { fetchCaptureItems } from "../../../../lib/crm/captureProviders";
 import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,6 +71,9 @@ export async function POST(request: Request) {
     return demoJson({ ok: true, inserted: inserted, linked: linked, skipped: skipped });
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Failed to sync mailbox");
-    return NextResponse.json({ ok: false, error: msg }, { status: crmRouteStatus(msg) === 503 ? 503 : 500 });
+    if (crmRouteStatus(msg) === 503) {
+      return NextResponse.json({ ok: false, error: msg }, { status: 503 });
+    }
+    return internalErrorResponse(e, "crm/integrations/sync");
   }
 }

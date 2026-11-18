@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { localIsoDate } from "../lib/collections/followUp";
 import type { CollectionTask } from "../lib/collections/tasks";
+import { PUBLIC_UI_ERROR_MESSAGE, publicUiErrorText } from "../lib/http/publicErrorMessage";
 
 export type CreateTaskCustomer = {
   id: string;
@@ -103,7 +104,7 @@ export default function CollectionsCreateTaskForm({
     const payload = (await readJson(res)) as CreateTaskResponse | null;
     setBusy(false);
     if (!res.ok || !payload || payload.error) {
-      setError((payload && payload.error) || "Could not create follow-up task");
+      setError((payload && payload.error) || PUBLIC_UI_ERROR_MESSAGE);
       return;
     }
     setFlash("Follow-up scheduled for " + (payload.task && payload.task.followUpAt ? payload.task.followUpAt : followUpAt) + ".");
@@ -127,7 +128,7 @@ export default function CollectionsCreateTaskForm({
       )}
       {error ? (
         <div className="ui-error" role="alert">
-          <p className="text-sm text-red-200">{error}</p>
+          <p className="text-sm text-red-200">{publicUiErrorText(error)}</p>
         </div>
       ) : null}
       {flash ? <p className="text-sm text-green-300">{flash}</p> : null}

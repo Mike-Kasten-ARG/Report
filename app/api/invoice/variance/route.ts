@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { querySalesmanScope, requireApiTenantScope } from "../../../lib/tenant-scope";
 import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../../../lib/scope-sql";
 import { getSql } from "../../../lib/db";
@@ -14,6 +13,7 @@ import {
   shapeVarianceRows,
   varianceSearchLike,
 } from "../../../lib/invoiceDashVariance";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -168,6 +168,6 @@ export async function GET(request: Request) {
       truncated: truncated,
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error && error.message ? error.message : "Variance failed" }, { status: 500 });
+    return internalErrorResponse(error, "invoice/variance");
   }
 }

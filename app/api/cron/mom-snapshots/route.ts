@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runScheduledMomSnapshots } from "../../../lib/mom/run";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -22,10 +23,7 @@ async function handle(request: Request) {
     const result = await runScheduledMomSnapshots({ request: request, force: force });
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    return NextResponse.json(
-      { ok: false, error: e && e.message ? e.message : "MoM snapshot cron failed" },
-      { status: 500 }
-    );
+    return internalErrorResponse(e, "cron/mom-snapshots");
   }
 }
 

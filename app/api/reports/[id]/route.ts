@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../l
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { markOpenedSafe } from "../../../lib/builderOpens";
 import { deleteReport, getReport, MIKES_REPORT_BUILDER_TAB_ID, normalizeDoc, updateReport } from "../../../lib/reports";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
       report: Object.assign({}, report, { lastOpenedAt: openedAt || report.lastOpenedAt }),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load report" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id");
   }
 }
 
@@ -70,7 +71,7 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
     });
     return NextResponse.json({ report: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to save report" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id");
   }
 }
 
@@ -123,6 +124,6 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true, deleted: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete report" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id");
   }
 }

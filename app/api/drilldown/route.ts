@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { loadDrilldown } from "../../lib/loadDrilldown";
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { restateDrilldown } from "../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +23,6 @@ export async function GET(request: Request) {
         : null;
     return demoJson(scales ? restateDrilldown(data, scales) : data);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "drilldown");
   }
 }

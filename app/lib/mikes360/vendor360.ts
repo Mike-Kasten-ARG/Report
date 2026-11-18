@@ -19,7 +19,7 @@ import {
   type Vendor360Source,
 } from "./vendorBrief";
 import type { SalesmanScope } from "../auth/salesmanFilter";
-import { polish360Headline, text, type Mikes360LoadMode } from "./assemble";
+import { mikes360PublicError, polish360Headline, text, type Mikes360LoadMode } from "./assemble";
 import { displayFilterLabel, incomingRequestLabel } from "../demo/incomingFilterLabel";
 import { sessionDemoEnabled } from "../demo/session";
 import { resolveScopedTenantTags, scopeTagOpts } from "../tenantScopeQuery";
@@ -84,11 +84,13 @@ async function callGet(
     const res = await handler(scopedRequest(request, path, filters, extra));
     const data = await res.json();
     if (!res.ok || (data && data.error)) {
-      return { ok: false as const, error: String((data && data.error) || "Request failed"), data: null };
+      const raw = String((data && data.error) || "Request failed");
+      if (res.status >= 500) return { ok: false as const, error: mikes360PublicError(raw, path), data: null };
+      return { ok: false as const, error: raw, data: null };
     }
     return { ok: true as const, error: "", data: data };
-  } catch (e: any) {
-    return { ok: false as const, error: e && e.message ? String(e.message) : "Request failed", data: null };
+  } catch (e: unknown) {
+    return { ok: false as const, error: mikes360PublicError(e, path), data: null };
   }
 }
 
@@ -155,7 +157,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
     try {
       vendors = await listVendorsLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
-      listError = e && e.message ? String(e.message) : "Vendor list failed";
+      listError = mikes360PublicError(e, "vendor360");
     }
     return {
       vendors: vendors,
@@ -200,7 +202,7 @@ export async function loadVendor360(opts: Vendor360LoadOpts) {
       callGet(getLateInbound, opts.request, "/api/purchasing/late-inbound", filters, purchasingExtra),
       callGet(getApOpen, opts.request, "/api/ap/open", filters, apExtra),
       loadApDrilldown(apRowsReq, "ap-open").catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "AP drilldown failed" };
+        return { error: mikes360PublicError(e, "vendor360") };
       }),
     ]);
   };

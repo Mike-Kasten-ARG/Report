@@ -5,6 +5,7 @@ import { createCrmActivity, crmActivityLastTouch, listCrmActivity } from "../../
 import { lastTouchesFromNotes } from "../../../lib/crm/activityModel";
 import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,7 +45,13 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM activity");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: setupStatus(msg) });
+    {
+      const __status = setupStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/activity");
+    }
   }
 }
 
@@ -87,6 +94,12 @@ export async function POST(request: Request) {
     return demoJson({ note: saved, lastTouchAt: saved.createdAt });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to add CRM note");
-    return NextResponse.json({ error: msg }, { status: setupStatus(msg) });
+    {
+      const __status = setupStatus(msg);
+      if (__status === 503 || __status < 500) {
+        return NextResponse.json({ error: msg }, { status: __status });
+      }
+      return internalErrorResponse(e, "crm/activity");
+    }
   }
 }

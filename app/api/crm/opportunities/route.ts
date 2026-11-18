@@ -29,6 +29,7 @@ import {
   parseStaleOnly,
 } from "../../../lib/crm/stalePipeline";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,7 +77,11 @@ export async function GET(request: Request) {
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load CRM opportunities");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    const status = crmRouteStatus(msg);
+    if (status === 503 || status < 500) {
+      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
+    }
+    return internalErrorResponse(e, "crm/opportunities");
   }
 }
 
@@ -164,6 +169,10 @@ export async function POST(request: Request) {
     );
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to create CRM opportunity");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    const status = crmRouteStatus(msg);
+    if (status === 503 || status < 500) {
+      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
+    }
+    return internalErrorResponse(e, "crm/opportunities");
   }
 }

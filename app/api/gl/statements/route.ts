@@ -8,6 +8,7 @@ import { loadBuiltStatement } from "../../../lib/glStatementLoad";
 import { buildStatementPdf } from "../../../lib/glStatementPdf";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import { restateGlStatement } from "../../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -61,6 +62,6 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(scales ? restateGlStatement(payload, scales.scenario) : payload);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load statement" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements");
   }
 }

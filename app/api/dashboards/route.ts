@@ -15,6 +15,7 @@ import {
   normalizeScope,
   templateName,
 } from "../../lib/dashboards";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
       templates: listDashboardTemplates(),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list dashboards" }, { status: 500 });
+    return internalErrorResponse(e, "dashboards");
   }
 }
 
@@ -104,6 +105,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboards");
   }
 }

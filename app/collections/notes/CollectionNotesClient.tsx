@@ -8,6 +8,7 @@ import { noteTypeLabel, parseNoteType, parseNoteTypeFilter, type CollectionNoteT
 import { collectionsNotesHref } from "../../lib/collections/routes";
 import type { CollectionNote } from "../../lib/collections/types";
 import { formatDateTimeET } from "../../lib/format/datetime";
+import { PUBLIC_UI_ERROR_MESSAGE, publicUiErrorText } from "../../lib/http/publicErrorMessage";
 
 function fmtStamp(value: string) {
   return formatDateTimeET(value);
@@ -62,7 +63,7 @@ export default function CollectionNotesClient() {
         .then(function (res) {
           if (cancelled) return;
           if (!res.ok || res.body.error) {
-            setError(String(res.body.error || "Failed to load notes"));
+            setError(publicUiErrorText(res.body.error || PUBLIC_UI_ERROR_MESSAGE));
             setNotes([]);
           } else {
             setNotes(
@@ -79,7 +80,7 @@ export default function CollectionNotesClient() {
         })
         .catch(function (err) {
           if (cancelled) return;
-          setError(err instanceof Error ? err.message : "Failed to load notes");
+          setError(PUBLIC_UI_ERROR_MESSAGE);
           setLoading(false);
         });
       return function () {

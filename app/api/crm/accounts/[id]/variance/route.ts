@@ -5,6 +5,7 @@ import { crmCollectionsCustomerId } from "../../../../../lib/crm/collectionsBrid
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
 import { demoJson } from "../../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,6 +60,10 @@ export async function GET(request: Request, context: { params: { id: string } })
     return demoJson(data);
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to load account variance");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    const __status = crmRouteStatus(msg);
+    if (__status === 503 || __status < 500) {
+      return NextResponse.json({ error: msg }, { status: __status });
+    }
+    return internalErrorResponse(e, 'crm/accounts/id/variance');
   }
 }

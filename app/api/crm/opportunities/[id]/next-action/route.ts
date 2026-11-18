@@ -12,6 +12,7 @@ import {
 import { crmOpportunityHref } from "../../../../../lib/crm/opportunityRoutes";
 import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
+import { internalErrorResponse } from "../../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -124,6 +125,10 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     });
   } catch (e: any) {
     const msg = crmErrorText(e, "Failed to update CRM next action");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    const __status = crmRouteStatus(msg);
+    if (__status === 503 || __status < 500) {
+      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: __status });
+    }
+    return internalErrorResponse(e, 'crm/opportunities/id/next-action');
   }
 }
