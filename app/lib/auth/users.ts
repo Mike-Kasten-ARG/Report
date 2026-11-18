@@ -15,7 +15,8 @@ import {
   pruneMembershipAllowedTabs,
   setMembershipAllowedTabs,
 } from "./tabPermissions";
-import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail } from "./userEmail";
+import { SELF_EMAIL_LOCK_NS } from "./selfEmailRateLimit";
+import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail, UserEmailError, USER_EMAIL_IN_USE } from "./userEmail";
 
 export type AuthUserRow = {
   id: string;
@@ -130,7 +131,13 @@ export async function authenticateUser(username: string, password: string) {
     `) as Record<string, unknown>[];
   } catch (e: any) {
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
-    if (msg.indexOf("crypt") >= 0 || msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0) {
+    if (
+      msg.indexOf("crypt") >= 0 ||
+      msg.indexOf("gen_salt") >= 0 ||
+      msg.indexOf("invalid salt") >= 0 ||
+      msg.indexOf("permission denied") >= 0 ||
+      msg.indexOf("does not exist") >= 0
+    ) {
       const user = await findUserByUsername(wanted);
       if (!user) {
         await dummyPasswordCheck(password);
@@ -449,17 +456,90 @@ export async function createEndUser(opts: {
   });
 }
 
+function firstRow(rows: unknown): Record<string, unknown> | null {
+  if (!Array.isArray(rows) || !rows[0] || typeof rows[0] !== "object") return null;
+  return rows[0] as Record<string, unknown>;
+}
+
+function flagHit(value: unknown): boolean {
+  if (value === true || value === "t" || value === "true" || value === "T") return true;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 1;
+}
+
+/** True when another row already holds this normalized address. No DDL. */
+export async function otherUserOwnsEmail(userId: string, email: string | null) {
+  const id = str(userId);
+  const normalized = storedUserEmail(email);
+  if (!id || !normalized) return false;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT 1
+    FROM public.users
+    WHERE id <> ${id}::uuid
+      AND LOWER(BTRIM(email)) = ${normalized}::text
+    LIMIT 1
+  `;
+  return !!(rows && rows[0]);
+}
+
 /** Ask Mike Admin / user master — write users.email (already on prod; no DDL). */
 export async function setUserEmail(userId: string, email: unknown) {
   const user = await findUserById(userId);
   if (!user) throw new Error("User not found");
   const normalized = normalizeUserEmail(email);
   const sql = getSql();
-  await sql`
-    UPDATE public.users
-    SET email = ${normalized}
-    WHERE id = ${user.id}::uuid
-  `;
+  if (!sql || typeof sql.transaction !== "function") {
+    throw new Error("sql.transaction is required");
+  }
+  const queries = [
+    sql`SELECT pg_advisory_xact_lock(${SELF_EMAIL_LOCK_NS}::int, hashtext(${user.id}::text))`,
+  ];
+  if (normalized) {
+    queries.push(sql`SELECT pg_advisory_xact_lock(hashtext(('email:' || ${normalized}::text)))`);
+  }
+  queries.push(sql`
+    /* user_email_admin_commit */
+    WITH locked AS MATERIALIZED (
+      SELECT
+        id,
+        NULLIF(LOWER(BTRIM(COALESCE(email, ''))), '') AS before_email
+      FROM public.users
+      WHERE id = ${user.id}::uuid
+      FOR UPDATE
+    ),
+    taken AS (
+      SELECT CASE
+        WHEN ${normalized}::text IS NULL THEN 0
+        WHEN (SELECT before_email FROM locked) IS NOT DISTINCT FROM ${normalized}::text THEN 0
+        WHEN EXISTS (
+          SELECT 1
+          FROM public.users other
+          WHERE other.id <> ${user.id}::uuid
+            AND LOWER(BTRIM(other.email)) = ${normalized}::text
+        ) THEN 1
+        ELSE 0
+      END AS collision_int
+    ),
+    upd AS (
+      UPDATE public.users
+      SET email = ${normalized}::text
+      FROM taken
+      WHERE public.users.id = ${user.id}::uuid
+        AND taken.collision_int = 0
+      RETURNING public.users.id
+    )
+    SELECT
+      (SELECT COUNT(*)::int FROM locked) AS locked_n,
+      (SELECT collision_int FROM taken) AS collision_int,
+      (SELECT id FROM upd) AS updated_id
+  `);
+  const results = await sql.transaction(queries);
+  const rows = Array.isArray(results) ? results[results.length - 1] : results;
+  const row = firstRow(rows);
+  if (!row || !flagHit(row.locked_n)) throw new Error("User not found");
+  if (flagHit(row.collision_int)) throw new UserEmailError(409, USER_EMAIL_IN_USE);
+  if (!row.updated_id) throw new Error("Failed to save email");
   return findUserById(user.id);
 }
 

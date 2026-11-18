@@ -22,9 +22,15 @@ const sqlCalls: { text: string; values: unknown[] }[] = [];
 let memberships: MembershipRow[] = [];
 let tabGrants: TabGrantRow[] = [];
 let salesmanScopes: ScopeRow[] = [];
+let otherUserEmails: string[] = [];
+let currentUserEmail: string | null = null;
+const txnTexts: string[] = [];
 
 function resetStore() {
   sqlCalls.length = 0;
+  otherUserEmails = [];
+  currentUserEmail = null;
+  txnTexts.length = 0;
   tenants[CPG_ID] = { id: CPG_ID, name: "CPG Co", company_tag: "cpg", slug: "cpg", active: true, deleted_at: null };
   tenants[SS_ID] = { id: SS_ID, name: "Supply Solutions", company_tag: "ss", slug: "ss", active: false, deleted_at: null };
   tenants[NEW_ID] = { id: NEW_ID, name: "New Tenant", company_tag: "new", slug: "new", active: true, deleted_at: null };
@@ -57,11 +63,46 @@ function tenantJoinRow(m: MembershipRow) {
   };
 }
 
+function storedEmail(value: unknown) {
+  const text = String(value == null ? "" : value).trim().toLowerCase();
+  return text || null;
+}
+
+function executeAdminTxn(text: string, values: unknown[]) {
+  if (/pg_advisory_xact_lock/i.test(text)) return [];
+  if (text.indexOf("user_email_admin_commit") >= 0) {
+    const normalized = storedEmail(values[1]);
+    const before = storedEmail(currentUserEmail);
+    const changed = before !== normalized;
+    const taken =
+      changed &&
+      !!normalized &&
+      otherUserEmails.some(function (email) {
+        return storedEmail(email) === normalized;
+      });
+    if (taken) return [{ locked_n: 1, collision_int: 1, updated_id: null }];
+    return [{ locked_n: 1, collision_int: 0, updated_id: USER_ID }];
+  }
+  return [];
+}
+
 function createSql() {
-  const sql = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
+  const sql: any = function (strings: TemplateStringsArray | string, ...values: unknown[]) {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     const text = parts.join(" ");
     sqlCalls.push({ text: text, values: values });
+
+    if (/pg_advisory_xact_lock/i.test(text) || text.indexOf("user_email_admin_commit") >= 0) {
+      return Object.assign(Promise.resolve([]), { text: text, values: values });
+    }
+
+    if (/FROM\s+public\.users/i.test(text) && /LOWER\s*\(\s*BTRIM\s*\(\s*email/i.test(text) && /id <>/i.test(text)) {
+      const wanted = String(values[1] == null ? "" : values[1]).trim().toLowerCase();
+      const hit = otherUserEmails.some(function (email) {
+        return email.trim().toLowerCase() === wanted;
+      });
+      return Promise.resolve(hit ? [{ "?column?": 1 }] : []);
+    }
 
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
       return Promise.resolve([
@@ -72,6 +113,7 @@ function createSql() {
           is_master: false,
           force_demo: false,
           active: true,
+          email: currentUserEmail,
         },
       ]);
     }
@@ -240,6 +282,16 @@ function createSql() {
 
     return Promise.resolve([]);
   };
+  sql.transaction = async function (queries: { text?: string; values?: unknown[] }[]) {
+    const out: unknown[] = [];
+    for (let i = 0; i < queries.length; i++) {
+      const text = String(queries[i] && queries[i].text ? queries[i].text : "");
+      const values = queries[i] && queries[i].values ? queries[i].values : [];
+      txnTexts.push(text);
+      out.push(executeAdminTxn(text, values || []));
+    }
+    return out;
+  };
   return sql;
 }
 
@@ -258,6 +310,7 @@ let listMembershipTenants: typeof import("./users").listMembershipTenants;
 let listActiveTenants: typeof import("./users").listActiveTenants;
 let pickableTenantsForUser: typeof import("./users").pickableTenantsForUser;
 let resolveAdminUserEmailWrite: typeof import("./users").resolveAdminUserEmailWrite;
+let setUserEmail: typeof import("./users").setUserEmail;
 let saveMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").saveMembershipSalesmanScopes;
 let validateMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").validateMembershipSalesmanScopes;
 let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
@@ -271,6 +324,7 @@ before(async function () {
     listActiveTenants,
     pickableTenantsForUser,
     resolveAdminUserEmailWrite,
+    setUserEmail,
   } = await import("./users"));
   ({ saveMembershipSalesmanScopes, validateMembershipSalesmanScopes } = await import("../admin/userMasterLoad"));
   ({ resetUserSalesmanScopeEnsureForTests } = await import("./userSalesmanScope"));
@@ -538,6 +592,63 @@ test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", as
     }).length,
     0
   );
+});
+
+test("setUserEmail collision with different case is 409 and does not UPDATE", async function () {
+  resetStore();
+  otherUserEmails = ["taken@example.com"];
+  await assert.rejects(
+    function () {
+      return setUserEmail(USER_ID, "TAKEN@example.com");
+    },
+    function (err: unknown) {
+      return !!(
+        err &&
+        (err as { name?: string; status?: number; message?: string }).name === "UserEmailError" &&
+        (err as { status?: number }).status === 409 &&
+        (err as { message?: string }).message === "That email can't be used. Choose a different email."
+      );
+    }
+  );
+  assert.equal(
+    txnTexts.filter(function (text) {
+      return text.indexOf("user_email_admin_commit") >= 0;
+    }).length,
+    1
+  );
+});
+
+test("setUserEmail own address in different case is not a collision", async function () {
+  resetStore();
+  currentUserEmail = "cpg@example.com";
+  otherUserEmails = ["cpg@example.com"];
+  const user = await setUserEmail(USER_ID, "CPG@example.com");
+  assert.ok(user);
+});
+
+test("setUserEmail writes inside one transaction with user then address locks", async function () {
+  resetStore();
+  await setUserEmail(USER_ID, "new@example.com");
+  const locks = txnTexts.filter(function (text) {
+    return /pg_advisory_xact_lock/i.test(text);
+  });
+  assert.equal(locks.length, 2);
+  assert.match(locks[0], /hashtext\(/);
+  assert.equal(/email:/.test(locks[0]), false);
+  assert.match(locks[1], /email:/);
+  const lockCalls = sqlCalls.filter(function (call) {
+    return /pg_advisory_xact_lock/i.test(call.text);
+  });
+  assert.equal(lockCalls[0].values[0], 872012);
+  assert.equal(txnTexts[txnTexts.length - 1].indexOf("user_email_admin_commit") >= 0, true);
+});
+
+test("setUserEmail re-saving the same email skips collision", async function () {
+  resetStore();
+  currentUserEmail = "pat@example.com";
+  otherUserEmails = ["pat@example.com"];
+  const user = await setUserEmail(USER_ID, "PAT@example.com");
+  assert.ok(user);
 });
 
 test("resolveAdminUserEmailWrite is Master-only", async function () {

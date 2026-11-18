@@ -467,6 +467,9 @@ test("field client falls back to existing activity / opportunity APIs when Coder
 test("field helpers format today and empty copy without inventing a second activity table", function () {
   const now = new Date(2026, 8, 18, 12);
   assert.equal(localIsoDate(now), "2026-09-18");
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(localIsoDate(after7pmEt), "2026-11-10");
   assert.equal(parseIsoDateParam("2026-09-18T09:00:00.000Z"), "2026-09-18");
   assert.equal(formatFieldDateLabel("2026-09-18", now), "Today");
   assert.equal(fieldEmptyCopy().title, "Nothing on the list yet");

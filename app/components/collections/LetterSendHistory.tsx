@@ -42,8 +42,7 @@ export default function LetterSendHistory({ refreshKey }: { refreshKey?: number 
       <p className="doc-label">Outbound send history</p>
       <h2 className="text-lg font-semibold text-white">Who was recorded, skipped, blocked, or bounced</h2>
       <p className="mt-1 max-w-3xl text-sm text-m-text-muted">
-        Complete ledger for Collections letter email. Live bulk send is off
-        {result ? " · mode " + result.sendMode : ""}. Ask Mike can quote this history; he cannot send.
+        Complete ledger for Collections letter email. Ask Mike can quote this history; he cannot send.
       </p>
       {loading ? <UiLoading label="Loading send history" /> : null}
       {error && !events.length ? (
@@ -52,7 +51,7 @@ export default function LetterSendHistory({ refreshKey }: { refreshKey?: number 
         </div>
       ) : null}
       {!loading && !events.length && !error ? (
-        <UiEmpty>No outbound letter sends recorded yet. Preview a blast to start the ledger.</UiEmpty>
+        <UiEmpty>No outbound letter sends recorded yet.</UiEmpty>
       ) : null}
       {events.length ? (
         <div className="mt-3 overflow-x-auto">

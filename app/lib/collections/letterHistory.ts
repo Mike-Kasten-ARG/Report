@@ -1,5 +1,5 @@
 /**
- * Letter history log: one append-only row per assign, PDF print pack, or blast email.
+ * Letter history log: one append-only row per assign, PDF print pack, or email.
  * Stored in public.collection_letter_assignments (same table as #119).
  *
  * GET /api/collections/letters/history

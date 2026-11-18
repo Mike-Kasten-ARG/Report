@@ -1,5 +1,6 @@
 import type { CrmOpportunity, CrmOpenOpportunityStage } from "./opportunityModel";
 import { CRM_OPEN_OPPORTUNITY_STAGES, isOpenOpportunityStage, parseDateField, textField } from "./opportunityModel";
+import { nyToday } from "../collections/aging";
 import { crmNyDateKey } from "./activitiesMvpModel";
 import { opportunityWonMonth } from "./wonDate";
 
@@ -49,7 +50,7 @@ function money(value: number | null | undefined): number {
 }
 
 function ymd(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return nyToday(value);
 }
 
 function yearMonth(value: Date): string {

@@ -41,6 +41,10 @@ test("allowsMasterNoTenantApi is exact-path GET /api/me/email and POST /api/ask/
     false
   );
   assert.equal(
+    allowsMasterNoTenantApi({ isMaster: true, method: "PATCH", path: "/api/me/email" }),
+    false
+  );
+  assert.equal(
     allowsMasterNoTenantApi({ isMaster: true, method: "GET", path: "/api/me" }),
     false
   );

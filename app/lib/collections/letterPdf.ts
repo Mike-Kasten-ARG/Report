@@ -10,6 +10,7 @@ import { promiseNotesForInvoices, type LetterPromiseNote } from "./letterPromise
 import { fitLetterLogo, type LetterPdfLogo } from "./pdfImage";
 import { invoiceCountLabel, invoiceIdsForLetterCopy, remittanceInvoiceReference } from "./letterFormat";
 import { formatDate, formatMoneyExact } from "../format/display";
+import { letterAsOfIso } from "./aging";
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -903,8 +904,10 @@ function assemblePdf(
   return assemblePdfObjects(objects);
 }
 
-export function letterPdfFilename(type: CollectionLetterType, asOf: string) {
-  const day = String(asOf || new Date().toISOString().slice(0, 10)).slice(0, 10);
+export { letterAsOfIso };
+
+export function letterPdfFilename(type: CollectionLetterType, asOf?: string, now?: Date) {
+  const day = letterAsOfIso(asOf, now);
   return "collections-" + type.key + "-" + day + ".pdf";
 }
 
@@ -913,6 +916,7 @@ export function buildCollectionLetterPdf(opts: {
   template?: CollectionLetterTemplate;
   invoices: LetterInvoice[];
   asOf?: string;
+  now?: Date;
   tenantName?: string;
   /** Company sender on the letterhead (e.g. Y&B). Falls back to tenant name, then MCubed Collections. */
   senderName?: string | null;
@@ -923,7 +927,7 @@ export function buildCollectionLetterPdf(opts: {
   /** Optional PTP notes keyed by invoice id. Missing notes still print due context. */
   promises?: Record<string, LetterPromiseNote | null | undefined> | null;
 }): Buffer {
-  const asOf = String(opts.asOf || new Date().toISOString().slice(0, 10));
+  const asOf = letterAsOfIso(opts.asOf, opts.now);
   const tenantName = String(opts.tenantName || "").trim();
   const senderName = String(opts.senderName || "").trim();
   const sender = letterSenderName(senderName, tenantName);

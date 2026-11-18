@@ -314,3 +314,113 @@ test("Retry click refetches core and recovers the Fill & Rates page", async func
     root.unmount();
   });
 });
+
+test("slice Retry refetches only slices and never blanks Fill Rate", async function (t) {
+  const restoreDom = installMiniDom();
+  const origFetch = globalThis.fetch;
+  t.after(function () {
+    globalThis.fetch = origFetch;
+    restoreDom();
+  });
+
+  let coreCalls = 0;
+  let sliceCalls = 0;
+  let sliceShouldFail = true;
+  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    if (init && init.signal && init.signal.aborted) {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      throw err;
+    }
+    const url = String(input);
+    if (url.indexOf("/core") >= 0) {
+      coreCalls += 1;
+      return {
+        ok: true,
+        json: async function () {
+          return { partial: "core", kpis: { fillRate: 0.91, backorderRate: 0.09, ordered: 10, shipped: 9, boQty: 1 } };
+        },
+      } as Response;
+    }
+    sliceCalls += 1;
+    if (sliceShouldFail) throw new Error("statement timeout");
+    return {
+      ok: true,
+      json: async function () {
+        return { partial: "slices", kpis: { avgOrderAge: 4 }, rates: [{ yearmonth: "2026-10", fillPct: 91, bo: 9 }] };
+      },
+    } as Response;
+  } as typeof fetch;
+
+  const fillSeen: Array<number | null | undefined> = [];
+  let latest: any = null;
+  function Probe() {
+    const load = useOpsOverviewLoad("");
+    latest = load;
+    const fill = load.data && load.data.kpis ? load.data.kpis.fillRate : null;
+    fillSeen.push(fill);
+    if (load.slicesFailed) {
+      return createElement("div", null, String(fill), createElement("button", { type: "button", onClick: load.retry }, "Retry"));
+    }
+    return createElement("div", { "data-testid": "fill" }, fill == null ? "loading" : String(fill));
+  }
+
+  const rootEl = (globalThis.document as any).createElement("div");
+  (globalThis.document as any).body.appendChild(rootEl);
+  let root: any;
+  await act(async function () {
+    root = createRoot(rootEl);
+    root.render(createElement(Probe));
+  });
+
+  async function waitUntil(pred: () => boolean) {
+    for (let i = 0; i < 80; i++) {
+      if (pred()) return;
+      await act(async function () {
+        await new Promise(function (resolve) {
+          setTimeout(resolve, 20);
+        });
+      });
+    }
+    throw new Error(
+      "timed out: " +
+        JSON.stringify({
+          error: latest && latest.error,
+          slicesFailed: latest && latest.slicesFailed,
+          fill: latest && latest.data && latest.data.kpis && latest.data.kpis.fillRate,
+          coreCalls: coreCalls,
+          sliceCalls: sliceCalls,
+        })
+    );
+  }
+
+  await waitUntil(function () {
+    return !!(latest && latest.slicesFailed && latest.data && latest.data.kpis && latest.data.kpis.fillRate === 0.91);
+  });
+  assert.equal(coreCalls, 1);
+  assert.equal(latest.data.kpis.fillRate, 0.91);
+
+  sliceShouldFail = false;
+  const button = findButton(rootEl);
+  assert.ok(button, "Retry button should be in the slice error");
+  await act(async function () {
+    button.click();
+  });
+
+  await waitUntil(function () {
+    return !!(latest && latest.data && latest.data.kpis && latest.data.kpis.avgOrderAge === 4 && !latest.slicesFailed);
+  });
+  assert.equal(coreCalls, 1, "slice retry must not refetch core");
+  assert.ok(sliceCalls >= 2);
+  assert.equal(latest.data.kpis.fillRate, 0.91);
+  let fillPainted = false;
+  for (let i = 0; i < fillSeen.length; i++) {
+    if (fillSeen[i] === 0.91) fillPainted = true;
+    if (fillPainted) assert.equal(fillSeen[i], 0.91, "Fill Rate must never blank after core paint");
+  }
+  assert.equal(fillPainted, true);
+
+  await act(async function () {
+    root.unmount();
+  });
+});

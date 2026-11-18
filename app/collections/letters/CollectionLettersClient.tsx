@@ -9,9 +9,7 @@ import Customer360Link from "../../components/Customer360Link";
 import { collectionsBucketHref, collectionsBucketLabel, type CollectionsBucket } from "../../lib/collections/buckets";
 import { emptyBrokenPtpLookup, fetchBrokenPtpLookup, type BrokenPtpLookup } from "../../lib/collections/brokenPtp";
 import { fetchLetterCustomers, type LetterCustomer } from "../../lib/collections/invoiceShape";
-import LetterBlastPanel from "../../components/collections/LetterBlastPanel";
 import LetterSendHistory from "../../components/collections/LetterSendHistory";
-import { selectedBlastPacksFromWorklist } from "../../lib/collections/letterBlast";
 import {
   STUB_LETTER_TYPES,
   assignCollectionLetters,
@@ -88,11 +86,9 @@ export default function CollectionLettersClient({
   const [drawerCustomer, setDrawerCustomer] = useState<LetterCustomer | null>(null);
   const [createCustomer, setCreateCustomer] = useState<LetterCustomer | null>(null);
   const [showCreate, setShowCreate] = useState(true);
-  const [busy, setBusy] = useState<"assign" | "print" | "blast" | null>(null);
+  const [busy, setBusy] = useState<"assign" | "print" | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [showBlast, setShowBlast] = useState(false);
-  const [historyRefresh, setHistoryRefresh] = useState(0);
 
   useEffect(
     function () {
@@ -100,7 +96,6 @@ export default function CollectionLettersClient({
       setLoading(true);
       setLoadError(null);
       setSelected({});
-      setShowBlast(false);
       setPtpLookup(emptyBrokenPtpLookup());
       fetchBrokenPtpLookup().then(function (ptp) {
         if (cancelled) return;
@@ -227,9 +222,21 @@ export default function CollectionLettersClient({
     [types, typeId]
   );
 
-  const selectedPacks = useMemo(
+  const selectedCustomerCount = useMemo(
     function () {
-      return selectedBlastPacksFromWorklist(customers, selected);
+      const seen: Record<string, boolean> = {};
+      let n = 0;
+      for (let i = 0; i < customers.length; i++) {
+        const invoices = customers[i].invoices;
+        for (let j = 0; j < invoices.length; j++) {
+          if (!selected[invoices[j].id]) continue;
+          const id = invoices[j].customerId || customers[i].id;
+          if (!id || seen[id]) continue;
+          seen[id] = true;
+          n += 1;
+        }
+      }
+      return n;
     },
     [customers, selected]
   );
@@ -455,9 +462,9 @@ export default function CollectionLettersClient({
                 " invoice" +
                 (selectedIds.length === 1 ? "" : "s") +
                 " · " +
-                compactCount(selectedPacks.length) +
+                compactCount(selectedCustomerCount) +
                 " customer" +
-                (selectedPacks.length === 1 ? "" : "s")
+                (selectedCustomerCount === 1 ? "" : "s")
               : "No invoices selected"}
             {selectedIds.length ? " · all selected invoices print" : ""}
             {selectedIds.length > 40 ? " · invoice table continues across pages" : ""}
@@ -469,48 +476,11 @@ export default function CollectionLettersClient({
           <button type="button" className="ui-btn" disabled={!!busy || !selectedIds.length} onClick={runAssign}>
             {busy === "assign" ? "Assigning…" : "Assign letter type"}
           </button>
-          <button
-            type="button"
-            className="ui-btn"
-            disabled={!!busy || !selectedPacks.length}
-            onClick={function () {
-              setActionError(null);
-              setShowBlast(true);
-            }}
-          >
-            Blast email
-          </button>
           <button type="button" className="ui-btn-primary" disabled={!!busy || !selectedIds.length} onClick={runPrint}>
             {busy === "print" ? "Printing…" : "Print PDF"}
           </button>
         </div>
       </div>
-
-      {showBlast ? (
-        <LetterBlastPanel
-          letterType={selectedType}
-          packs={selectedPacks}
-          busy={busy === "blast"}
-          onBusy={function (next) {
-            setBusy(next ? "blast" : null);
-          }}
-          onClose={function () {
-            if (busy === "blast") return;
-            setShowBlast(false);
-          }}
-          onFlash={function (message) {
-            setFlash(message);
-          }}
-          onError={function (message) {
-            setActionError(message || null);
-          }}
-          onRecorded={function () {
-            setHistoryRefresh(function (n) {
-              return n + 1;
-            });
-          }}
-        />
-      ) : null}
 
       {typesNote ? (
         <p className="mb-4 rounded-lg border border-m-border bg-m-card/50 px-3 py-2 text-xs text-m-text-muted">{typesNote}</p>
@@ -691,7 +661,7 @@ export default function CollectionLettersClient({
         </ul>
       ) : null}
 
-      <LetterSendHistory refreshKey={historyRefresh} />
+      <LetterSendHistory />
 
       <p className="mt-6 text-xs text-m-text-muted">
         Drill URL: <code className="text-m-text/80">{collectionsBucketHref(bucket)}</code>

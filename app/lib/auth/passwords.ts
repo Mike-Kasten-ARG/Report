@@ -11,6 +11,18 @@ export function isBcryptHash(hash: string) {
   return hash.indexOf("$2") === 0;
 }
 
+/**
+ * bcryptjs writes $2b$; Postgres crypt() does not support $2b$ or $2y$.
+ * Compare those in Node. $2a$ stays on SQL crypt() (seed/reset scripts).
+ */
+export function isNodeBcryptHash(hash: string) {
+  return hash.indexOf("$2b$") === 0 || hash.indexOf("$2y$") === 0;
+}
+
+export function isPostgresCryptBcryptHash(hash: string) {
+  return hash.indexOf("$2a$") === 0;
+}
+
 export async function hashPassword(plain: string) {
   return bcrypt.hash(plain, BCRYPT_COST);
 }
@@ -33,9 +45,27 @@ export async function dummyPasswordCheck(plain: string) {
   }
 }
 
+async function bcryptCompare(plain: string, hash: string) {
+  try {
+    return await bcrypt.compare(plain, hash);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * $2b$/$2y$ → bcrypt.compare in Node (Postgres crypt() cannot verify them).
+ * $2a$ and other hashes → SQL crypt(). A crypt() throw on $2a$ falls back to
+ * bcrypt.compare (not AUTH_CRYPT). A crypt() throw on any other hash is
+ * AUTH_CRYPT (caller treats as outage, 500, not counted).
+ */
 export async function verifyPassword(plain: string, passwordHash: string) {
   const hash = String(passwordHash || "").trim();
   if (!plain || !hash) return false;
+
+  if (isNodeBcryptHash(hash)) {
+    return bcryptCompare(plain, hash);
+  }
 
   let cryptError = "";
   try {
@@ -49,14 +79,9 @@ export async function verifyPassword(plain: string, passwordHash: string) {
     console.error("[auth] crypt verify failed", cryptError);
   }
 
-  if (hash.indexOf("$2b$") === 0 || hash.indexOf("$2y$") === 0) {
-    try {
-      if (await bcrypt.compare(plain, hash)) return true;
-    } catch {
-      // ignore
-    }
+  if (cryptError) {
+    if (isPostgresCryptBcryptHash(hash)) return bcryptCompare(plain, hash);
+    throw new Error("AUTH_CRYPT");
   }
-
-  if (cryptError) throw new Error("AUTH_CRYPT");
   return false;
 }

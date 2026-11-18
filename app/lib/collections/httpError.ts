@@ -39,10 +39,6 @@ export const COLLECTIONS_CLIENT_400 = new Set([
   "exceptionType is required (invoice_dispute, short_pay, unapplied_cash, missing_pod, pricing, tax, account_hold)",
   "Company sender name is required (e.g. Y&B or the legal name).",
   "Logo must be an https image URL or a PNG/JPEG data URL.",
-  "Blast pack mixed customers; send aborted for isolation.",
-  "LIVE_COLLECTIONS_BULK_SEND_ENABLED is on — refuse this build.",
-  "Mock send refused — recipient is not a valid email.",
-  "Bounce updates accept only the mock provider. Live webhooks are not wired.",
 ]);
 
 export const COLLECTIONS_CLIENT_404 = new Set(["Promise not found", "Exception not found"]);

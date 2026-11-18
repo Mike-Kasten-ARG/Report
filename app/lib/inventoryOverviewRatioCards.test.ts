@@ -5,12 +5,16 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import { KpiSkelBar, KpiSkeleton } from "../components/DashLoadStates";
+import DashSliceRetry from "../components/DashSliceRetry";
 import {
   INVENTORY_OVERVIEW_RATIO_KPI,
   inventoryOverviewRatioCardView,
   inventoryOverviewRatioCardsReady,
   inventoryOverviewRatioKpiCards,
 } from "./inventoryOverviewRatioCards";
+import { DASH_SLICES_ERROR } from "./dashSliceLoad";
+import { contrastRatio, DARK_THEME_TOKENS, LIGHT_HIERARCHY, LIGHT_THEME_TOKENS } from "./theme/appearance";
+import { HIERARCHY_DEFAULTS } from "./theme/hierarchy";
 import { mergeCoreSlices } from "./useCoreThenSlices";
 
 function readRepo(rel: string) {
@@ -23,13 +27,18 @@ const SETTLED = { gmroi: 1.63, turns: 8.56, totalValue: 4120000 };
 
 (globalThis as { React?: typeof React }).React = React;
 
-function paintedRatioText(data: Parameters<typeof inventoryOverviewRatioCardView>[0]) {
-  const cards = inventoryOverviewRatioKpiCards(data);
+function paintedRatioText(
+  data: Parameters<typeof inventoryOverviewRatioCardView>[0],
+  extras?: Parameters<typeof inventoryOverviewRatioKpiCards>[1]
+) {
+  const cards = inventoryOverviewRatioKpiCards(data, extras);
   return cards
     .map(function (card) {
       const value = card.valuePending
         ? renderToStaticMarkup(createElement(KpiSkelBar, { strong: true, className: "inline-block" }))
-        : card.value;
+        : card.failed
+          ? DASH_SLICES_ERROR
+          : card.value;
       return card.title + " " + card.subtitle + " " + value;
     })
     .join(" | ");
@@ -47,6 +56,8 @@ test("core first-paint GMROI/turns stay in skeleton even when the payload still 
   assert.equal(cards[1].subtitle, INVENTORY_OVERVIEW_RATIO_KPI[1].subtitle);
   assert.equal(cards[0].valuePending, true);
   assert.equal(cards[1].valuePending, true);
+  assert.equal(cards[0].failed, false);
+  assert.equal(cards[1].failed, false);
   assert.equal(cards[0].value, "");
   assert.equal(cards[1].value, "");
   const html = paintedRatioText(core);
@@ -85,6 +96,8 @@ test("settled SKU-bundle figures paint after slices merge, matching the GMROI pa
   const cards = inventoryOverviewRatioKpiCards(merged);
   assert.equal(cards[0].valuePending, false);
   assert.equal(cards[1].valuePending, false);
+  assert.equal(cards[0].failed, false);
+  assert.equal(cards[1].failed, false);
   assert.equal(cards[0].value, "1.63");
   assert.equal(cards[1].value, "8.56");
   const html = paintedRatioText(merged);
@@ -105,10 +118,62 @@ test("cached full payload can show ratios while slices refresh; filling core can
   assert.equal(paintedRatioText(fillingCore).indexOf("1.92"), -1);
 });
 
+test("a failed slice clears valuePending and shows the quiet error, never flash figures", function () {
+  const core = { partial: "core" as const, kpis: { totalValue: 4120000, gmroi: null, turns: null } };
+  assert.deepEqual(inventoryOverviewRatioCardView(core, { slicesFailed: true }), { kind: "error" });
+  const cards = inventoryOverviewRatioKpiCards(core, { slicesFailed: true });
+  assert.equal(cards[0].valuePending, false);
+  assert.equal(cards[1].valuePending, false);
+  assert.equal(cards[0].failed, true);
+  assert.equal(cards[1].failed, true);
+  assert.equal(cards[0].value, "");
+  assert.equal(cards[1].value, "");
+  const flash = { partial: "core" as const, kpis: CORE_FLASH };
+  const flashCards = inventoryOverviewRatioKpiCards(flash, { slicesFailed: true });
+  assert.equal(flashCards[0].failed, true);
+  assert.equal(flashCards[0].value, "");
+  const html = paintedRatioText(flash, { slicesFailed: true });
+  assert.match(html, /Couldn(?:'|’)t load this section/);
+  assert.equal(html.indexOf("1.92"), -1);
+  const retryHtml = renderToStaticMarkup(
+    createElement(DashSliceRetry, { onRetry: function () {}, kicker: "GMROI (annualized)" })
+  );
+  assert.match(retryHtml, /text-alert-critical/);
+  assert.match(retryHtml, />Retry</);
+  assert.match(retryHtml, /Couldn(?:'|&#x27;|&apos;)t load this section/);
+  assert.equal(retryHtml.indexOf("1.92"), -1);
+});
+
+test("Couldn't load error ink meets 4.5:1 in Light and Dark at card surfaces", function () {
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load this section.");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "light card");
+  assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.dark) >= 4.5, "light page");
+  assert.ok(contrastRatio(HIERARCHY_DEFAULTS["alert-critical"].hex, DARK_THEME_TOKENS.card) >= 4.5, "dark card");
+  assert.ok(contrastRatio(HIERARCHY_DEFAULTS["alert-critical"].hex, DARK_THEME_TOKENS.dark) >= 4.5, "dark page");
+  const kpi = readRepo("app/components/KPICard.tsx");
+  assert.match(kpi, /text-alert-critical/);
+  assert.match(kpi, /DASH_SLICES_ERROR/);
+  const retry = readRepo("app/components/DashSliceRetry.tsx");
+  assert.match(retry, /text-alert-critical/);
+  assert.doesNotMatch(retry, /hidden (sm|md|lg):/);
+  assert.doesNotMatch(kpi, /valueError[\s\S]{0,400}hidden (sm|md|lg):/);
+});
+
+test("cached settled ratios stay on screen if a later slice refresh fails", function () {
+  const cachedFull = { partial: "full" as const, kpis: SETTLED };
+  const cards = inventoryOverviewRatioKpiCards(cachedFull, { slicesFailed: true });
+  assert.equal(cards[0].failed, false);
+  assert.equal(cards[0].valuePending, false);
+  assert.equal(cards[0].value, "1.63");
+  assert.equal(cards[1].value, "8.56");
+});
+
 test("Overview page holds GMROI/turns labels with valuePending until the ratio view is ready", function () {
   const page = readRepo("app/inventory-dash/overview/page.tsx");
   assert.match(page, /inventoryOverviewRatioKpiCards/);
   assert.match(page, /valuePending=\{card\.valuePending\}/);
+  assert.match(page, /valueError=\{card\.failed\}/);
+  assert.match(page, /onRetry=\{card\.failed \? retry : undefined\}/);
   assert.match(page, /value=\{card\.value\}/);
   assert.equal(page.indexOf("fmtTurns(kpis.gmroi"), -1);
   assert.equal(page.indexOf("fmtTurns(kpis.turns"), -1);
