@@ -15,8 +15,6 @@ const SKIP_DIRS = new Set(["node_modules", ".next", "e2e"]);
 export const FILE_ALLOWLIST = new Set([
   "app/lib/auth/masterNoTenantApi.ts",
   "app/lib/http/internalError.ts",
-  "app/lib/tenant-scope.ts",
-  "app/api/filters/route.ts",
   "app/components/admin/AskMikeAdminErrorState.tsx",
   "scripts/check-raw-error-leaks.mjs",
   "scripts/check-raw-error-leaks.test.ts",
@@ -27,6 +25,9 @@ export const SYMBOL_ALLOWLIST = new Set([
   "arErrorResponse",
   "filtersFailedResponse",
   "tenantScopeFailedResponse",
+  "tenantAuthErrorResponse",
+  "crmMasterClientErrorResponse",
+  "managedTenantErrorResponse",
 ]);
 
 export const PREFIX_ALLOWLIST = [];
@@ -34,7 +35,7 @@ export const PREFIX_ALLOWLIST = [];
 const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422)\s*:\s*(?:400|401|403|404|409|422)\b/;
 
 const JSON_LEAK_VALUE =
-  /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
+  /error:\s*(?:(?:e|err|error|overlayErr)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
 
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
@@ -42,11 +43,11 @@ const JSON_DBERROR_VALUE =
   /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
 const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
 const FIELD_LEAK_VALUE =
-  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
+  /(?:[A-Za-z_]*Error|skipReason|detail|warnings):\s*(?:msg\b|message\b|(?:raw|stored|text)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
 const TODO_RAW_CONCAT =
-  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$|TODO\(backend\)[^;\n`]{0,200}\$\{\s*(?:msg|orig|message|e\.message)|TODO\(backend\)[^;\n]{0,80}\+\s*(?:msg|orig|message|e\.message)/m;
+  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$|\+\s*orig\s*[;)]|\+\s*String\(\s*(?:e|err|error)(?:\.message)?\s*\)|TODO\(backend\)[^;\n`]{0,200}\$\{\s*(?:msg|orig|message|e\.message|String\(\s*e)|TODO\(backend\)[^;\n]{0,80}\+\s*(?:msg|orig|message|e\.message|String\(\s*(?:e|err|error))/m;
 const LIB_ERROR_LEAK =
-  /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
+  /error:\s*(?:msg\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -116,7 +117,7 @@ function extractParenCall(text, keywordIndex) {
 function enclosingFunctionName(text, index) {
   const before = String(text || "").slice(0, index);
   const re =
-    /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(|(?:export\s+)?(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:function\b|\(|[A-Za-z_])/g;
+    /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(|(?:export\s+)?(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:function\b|\()/g;
   let last = null;
   let m;
   while ((m = re.exec(before))) last = m[1] || m[2];
@@ -124,8 +125,43 @@ function enclosingFunctionName(text, index) {
 }
 
 function nearbyTypedAuth(text, index) {
-  const snippet = String(text || "").slice(Math.max(0, index - 320), Math.min(String(text || "").length, index + 80));
-  return /instanceof\s+TenantAuthError/.test(snippet) || /isUserEmailError\s*\(/.test(snippet);
+  const before = String(text || "").slice(0, index);
+  const re =
+    /if\s*\(\s*(?:(?:e|err|error|overlayErr)\s+instanceof\s+TenantAuthError|isUserEmailError\s*\()/g;
+  let last = null;
+  let m;
+  while ((m = re.exec(before))) last = m;
+  if (!last) return false;
+  const openParen = before.indexOf("(", last.index);
+  let depth = 0;
+  let condEnd = -1;
+  for (let i = openParen; i < before.length; i++) {
+    if (before[i] === "(") depth += 1;
+    else if (before[i] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        condEnd = i;
+        break;
+      }
+    }
+  }
+  if (condEnd < 0) return false;
+  let i = condEnd + 1;
+  while (i < before.length && /\s/.test(before[i])) i += 1;
+  if (i >= before.length) return false;
+  if (before[i] !== "{") return before.slice(condEnd).indexOf("}") < 0;
+  let braces = 0;
+  let parens = 0;
+  for (let j = i; j < before.length; j++) {
+    const ch = before[j];
+    if (ch === "(") parens += 1;
+    else if (ch === ")") parens -= 1;
+    else if (parens === 0) {
+      if (ch === "{") braces += 1;
+      else if (ch === "}") braces -= 1;
+    }
+  }
+  return braces > 0;
 }
 
 function jsonCallSafe(callSrc, text, index) {

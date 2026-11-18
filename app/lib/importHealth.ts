@@ -4,6 +4,7 @@
  * Deltas live on app-owned import_health_snapshots — never ALTER nte_*.
  */
 
+import { logMaskedSetupError, maskedLogHint } from "./auth/setupHttpCopy";
 import {
   FRESHNESS_DOMAINS,
   FRESHNESS_STALE_HOURS,
@@ -97,6 +98,25 @@ export type ImportHealthError = {
   status: string;
   detail: string;
 };
+
+export const IMPORT_HEALTH_COUNT_PUBLIC = "Could not count rows for this table.";
+export const IMPORT_HEALTH_PROBE_PUBLIC = "Could not read CRM Inform tables.";
+
+const IMPORT_HEALTH_HINT =
+  /^(missing_relation|missing_column|permission_denied|timeout|connection|setup_error)(?::[A-Za-z_][A-Za-z0-9_]*)?$/;
+
+/** Class-only hint or generic copy. Never return driver/SQL text. */
+export function publicImportHealthDetail(raw: unknown, fallback = IMPORT_HEALTH_COUNT_PUBLIC): string {
+  const message =
+    raw && typeof raw === "object" && "message" in raw
+      ? String((raw as { message?: unknown }).message || "")
+      : String(raw == null ? "" : raw);
+  const text = message.trim();
+  if (IMPORT_HEALTH_HINT.test(text)) return text;
+  const hint = maskedLogHint(raw && typeof raw === "object" ? raw : new Error(text));
+  if (hint && hint !== "error") return hint;
+  return fallback;
+}
 
 
 export type PublicSchema = {
@@ -264,8 +284,8 @@ export async function countTableRows(opts: {
     const n = rows[0] && rows[0].n != null ? Number(rows[0].n) : 0;
     return { rows: Number.isFinite(n) ? n : 0, error: null };
   } catch (e: unknown) {
-    const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "count failed";
-    return { rows: null, error: message };
+    logMaskedSetupError("importHealth/count", e);
+    return { rows: null, error: publicImportHealthDetail(e) };
   }
 }
 
@@ -882,9 +902,9 @@ export async function loadImportHealth(opts: {
         domains.push(crmDomain);
       }
     } catch (e: unknown) {
-      const message = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "CRM Inform probe failed";
+      logMaskedSetupError("importHealth/crm-inform", e);
       crmProbeFailed = true;
-      crmProbeDetail = message.slice(0, 280);
+      crmProbeDetail = publicImportHealthDetail(e, IMPORT_HEALTH_PROBE_PUBLIC);
       errors.push({
         source: "CRM Inform",
         summary: "Could not read CRM Inform tables",
@@ -914,7 +934,7 @@ export async function loadImportHealth(opts: {
       source: quoteRelation(biCounts[i].table),
       summary: "Row count failed",
       status: "error",
-      detail: String(biCounts[i].error).slice(0, 280),
+      detail: publicImportHealthDetail(biCounts[i].error),
     });
   }
 

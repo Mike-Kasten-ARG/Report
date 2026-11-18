@@ -1,12 +1,52 @@
-import { todoSetupMessage } from "../auth/setupHttpCopy";
+import { logMaskedSetupError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { isPredictMode } from "../askSaved/normalize";
 import type { SavedPromptMode } from "../askSaved/types";
 import { isUuid } from "../askSaved/ids";
+import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
 
 export const CUSTOM_BRIEF_PROMPT_MAX = 5;
 export const CUSTOM_BRIEF_PATH = "/executive-overview/custom";
 export const MORNING_BRIEF_PATH = "/executive-overview";
 export const CUSTOM_BRIEF_TIMEZONE = "America/New_York";
+export const CUSTOM_BRIEF_ASK_PUBLIC = "Ask Mike could not answer this prompt.";
+export const CUSTOM_BRIEF_EMAIL_PUBLIC = "Could not load Custom Brief this morning.";
+
+const CUSTOM_BRIEF_ASK_ALLOWLIST = new Set([
+  CUSTOM_BRIEF_ASK_PUBLIC,
+  "Ask Mike failed",
+  "Ask a question first.",
+  "This Ask Mike saved prompt is no longer available.",
+  "No response from Mike",
+  "Forbidden",
+  "Unauthorized",
+  "CRM is not available for this login.",
+  INTERNAL_ERROR_MESSAGE,
+  "Ask Mike has no OpenAI credentials.",
+]);
+
+/** Section/email copy: known Ask strings pass through; SQL/unknown become generic. */
+export function publicCustomBriefAskError(raw: unknown): string {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return CUSTOM_BRIEF_ASK_PUBLIC;
+  if (CUSTOM_BRIEF_ASK_ALLOWLIST.has(text)) return text;
+  if (text.indexOf("Ask Mike has no OpenAI credentials.") === 0) return "Ask Mike has no OpenAI credentials.";
+  return CUSTOM_BRIEF_ASK_PUBLIC;
+}
+
+export function customBriefEmailFailureSection(e?: unknown): {
+  title: string;
+  summary: string;
+  href: string;
+  bullets: string[];
+} {
+  logMaskedSetupError("briefing/custom-brief-email", e);
+  return {
+    title: "Custom Brief",
+    summary: CUSTOM_BRIEF_EMAIL_PUBLIC,
+    href: CUSTOM_BRIEF_PATH,
+    bullets: [],
+  };
+}
 
 export type CustomBriefConfig = {
   customBriefEnabled: boolean;
@@ -274,7 +314,7 @@ export function sectionFromAskError(meta: CustomBriefPromptMeta, error: string):
     answer: null,
     sources: [],
     nextSteps: [],
-    error: error || "Ask Mike could not answer this prompt.",
+    error: publicCustomBriefAskError(error),
   };
 }
 
@@ -294,7 +334,9 @@ export function customBriefSectionsToEmail(sections: CustomBriefSection[]): {
     }
     out.push({
       title: "Custom Brief · " + row.name + (row.predict ? " · Predict" : ""),
-      summary: row.error ? "Could not load this prompt: " + row.error : row.answer || "Mike did not return an answer.",
+      summary: row.error
+        ? "Could not load this prompt: " + publicCustomBriefAskError(row.error)
+        : row.answer || "Mike did not return an answer.",
       href: CUSTOM_BRIEF_PATH,
       bullets: bullets,
     });

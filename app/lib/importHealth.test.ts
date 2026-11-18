@@ -10,8 +10,11 @@ import {
   formatRowCount,
   formatRowDelta,
   healthBanner,
+  countTableRows,
+  IMPORT_HEALTH_COUNT_PUBLIC,
   loadImportHealth,
   previousCountsFromSnapshot,
+  publicImportHealthDetail,
   shouldWriteSnapshot,
   snapshotPayloadFromDomains,
   summarizeHealth,
@@ -22,6 +25,7 @@ import {
   worstHealth,
   type ImportHealthQueryFn,
 } from "./importHealth";
+import { loadImportHealthPage } from "./importHealthLoad";
 import { classifyBiProduct, classifyCrmProduct } from "./importHealthProducts";
 import {
   classifyLifecycleStatus,
@@ -859,6 +863,108 @@ test("page loader skips CRM INFORM when the tenant is not licensed", function ()
   assert.match(load, /crmQuery = crmLicensed \? liveCrmQuery : null/);
   assert.match(load, /loadTenantProductFlags/);
   assert.match(load, /crmLicensed/);
+});
+
+test("count and CRM Inform probe failures keep SQL out of errors[].detail and the UI payload", async function () {
+  const sentinel = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const counted = await countTableRows({
+      query: async function () {
+        throw new Error(sentinel);
+      },
+      table: "nte_invoice_h",
+      tenantCol: "tenant_id",
+      companyTag: "yb",
+    });
+    assert.equal(counted.rows, null);
+    assert.ok(counted.error);
+    assert.equal(String(counted.error).indexOf("does not exist") < 0, true);
+    assert.equal(String(counted.error).indexOf("SELECT") < 0, true);
+    assert.equal(publicImportHealthDetail(new Error(sentinel)).indexOf("SELECT") < 0, true);
+
+    const query: ImportHealthQueryFn = async function (text) {
+      if (text.indexOf("information_schema.tables") >= 0) {
+        return [{ table_name: "nte_invoice_h" }, { table_name: "nte_invoice_d" }];
+      }
+      if (text.indexOf("information_schema.columns") >= 0) {
+        return [
+          { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+          { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+          { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+          { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+        ];
+      }
+      if (text.indexOf("COUNT(*)") >= 0) throw new Error(sentinel);
+      return [];
+    };
+    const crmQuery: ImportHealthQueryFn = async function () {
+      throw new Error("permission denied for table users GRANT SELECT");
+    };
+    const report = await loadImportHealth({
+      companyTag: "yb",
+      query: query,
+      crmQuery: crmQuery,
+      crmLicensed: true,
+      crmConfigured: true,
+      now: new Date("2026-09-19T12:00:00.000Z"),
+    });
+    const dumped = JSON.stringify(report);
+    assert.equal(dumped.indexOf("does not exist") < 0, true);
+    assert.equal(dumped.indexOf("SELECT") < 0, true);
+    assert.equal(dumped.indexOf("GRANT") < 0, true);
+    assert.equal(dumped.indexOf("permission denied for table") < 0, true);
+    assert.ok(report.errors.length >= 1);
+    for (let i = 0; i < report.errors.length; i++) {
+      const detail = String(report.errors[i].detail || "");
+      assert.equal(detail.indexOf("does not exist") < 0, true);
+      assert.equal(detail.indexOf("SELECT") < 0, true);
+      assert.ok(detail === IMPORT_HEALTH_COUNT_PUBLIC || /^(missing_relation|permission_denied|timeout|connection|setup_error)/.test(detail) || detail === "Could not read CRM Inform tables.");
+    }
+    const payload = toImportHealthUiPayload(
+      {
+        timezone: report.timezone,
+        overall: report.overall,
+        overallStatus: report.overallStatus,
+        jobState: report.jobState,
+        lastFail: report.lastFail,
+        stale: report.stale,
+        staleHours: report.staleHours,
+        runningStaleHours: report.runningStaleHours,
+        thresholds: report.thresholds,
+        domains: report.domains,
+        errors: report.errors,
+        recon: { summary: "ok", checks: [], partialDomainIds: [] },
+        dollarRecon: { summary: "", toleranceCents: 0, rows: [] },
+        sourceMode: report.sourceMode,
+        sourceSummary: report.sourceSummary,
+        snapshotAt: report.snapshotAt,
+        snapshotNote: report.snapshotNote,
+      },
+      "Mike's Supply House"
+    );
+    const ui = JSON.stringify(payload);
+    assert.equal(isImportHealthUiPayload(payload), true);
+    assert.equal(ui.indexOf("does not exist") < 0, true);
+    assert.equal(ui.indexOf("SELECT") < 0, true);
+    assert.equal(ui.indexOf("GRANT") < 0, true);
+
+    const page = await loadImportHealthPage({
+      companyTag: "yb",
+      query: query,
+      crmQuery: crmQuery,
+      crmLicensed: true,
+      now: new Date("2026-09-19T12:00:00.000Z"),
+      persist: false,
+    });
+    const loader = JSON.stringify(page.errors);
+    assert.equal(loader.indexOf("does not exist") < 0, true);
+    assert.equal(loader.indexOf("SELECT") < 0, true);
+    assert.equal(loader.indexOf("permission denied for table") < 0, true);
+  } finally {
+    console.error = original;
+  }
 });
 
 test("Workspace Import health stays on the Data freshness route", function () {

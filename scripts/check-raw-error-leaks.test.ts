@@ -10,8 +10,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(FILE_ALLOWLIST.has("app/lib/auth/masterNoTenantApi.ts"), true);
   assert.equal(FILE_ALLOWLIST.has("app/lib/http/internalError.ts"), true);
-  assert.equal(FILE_ALLOWLIST.has("app/lib/tenant-scope.ts"), true);
-  assert.equal(FILE_ALLOWLIST.has("app/api/filters/route.ts"), true);
+  assert.equal(FILE_ALLOWLIST.has("app/lib/tenant-scope.ts"), false);
+  assert.equal(FILE_ALLOWLIST.has("app/api/filters/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/components/admin/AskMikeAdminErrorState.tsx"), true);
   assert.equal(FILE_ALLOWLIST.has("app/api/admin/ar/invoices/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/open-orders/route.ts"), false);
@@ -20,6 +20,9 @@ test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(SYMBOL_ALLOWLIST.has("arErrorResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("filtersFailedResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("tenantScopeFailedResponse"), true);
+  assert.equal(SYMBOL_ALLOWLIST.has("tenantAuthErrorResponse"), true);
+  assert.equal(SYMBOL_ALLOWLIST.has("crmMasterClientErrorResponse"), true);
+  assert.equal(SYMBOL_ALLOWLIST.has("managedTenantErrorResponse"), true);
   assert.equal(PREFIX_ALLOWLIST.length, 0);
   assert.equal(FILE_ALLOWLIST.has("app/api/admin/ar/"), false);
 });
@@ -234,6 +237,83 @@ test("fail.error without a literal safe status is a leak", function () {
   );
   assert.ok(leak503.length >= 1);
   assert.equal(leak503[0].kind, "route-json-loaded");
+});
+
+test("typed UserEmailError guard does not skip a later raw error.message branch", function () {
+  const hits = scanSource(
+    "app/lib/admin/userEmailWrite.ts",
+    `export function adminUserWriteErrorResponse(e: unknown, fallback: string) {
+  if (isUserEmailError(e)) {
+    return NextResponse.json({ error: e.message }, { status: e.status });
+  }
+  const message = e && e.message ? String(e.message) : fallback;
+  return NextResponse.json({ error: e.message }, { status: 400 });
+}`
+  );
+  assert.ok(
+    hits.some(function (hit) {
+      return hit.kind === "lib-error-message";
+    })
+  );
+});
+
+test("lastError: text, error: msg, and detail/warnings from messages are leaks", function () {
+  const last = scanSource("app/lib/briefing/settings.ts", `return { lastError: text };`);
+  assert.ok(
+    last.some(function (hit) {
+      return hit.kind === "field-error";
+    })
+  );
+  const libMsg = scanSource(
+    "app/lib/admin/userEmailWrite.ts",
+    `export function dump(e: unknown) {
+  const msg = e && (e as Error).message ? String((e as Error).message) : "x";
+  return NextResponse.json({ error: msg }, { status: 400 });
+}`
+  );
+  assert.ok(
+    libMsg.some(function (hit) {
+      return hit.kind === "lib-error-message";
+    })
+  );
+  const detail = scanSource("app/lib/importHealth.ts", `errors.push({ detail: message, source: "x" });`);
+  assert.ok(
+    detail.some(function (hit) {
+      return hit.kind === "field-error";
+    })
+  );
+  const warnings = scanSource("app/lib/collections/loadHomepage.ts", `return { warnings: message };`);
+  assert.ok(
+    warnings.some(function (hit) {
+      return hit.kind === "field-error";
+    })
+  );
+});
+
+test("TODO + orig and + String(e) concatenations are leaks", function () {
+  const orig = scanSource(
+    "app/lib/reports/schema.ts",
+    `export function reportsDbSetupError(e: any) {
+  const orig = e && e.message ? String(e.message) : "";
+  return "TODO(backend): create public.mike_reports. " + orig;
+}`
+  );
+  assert.ok(
+    orig.some(function (hit) {
+      return hit.kind === "todo-concat";
+    })
+  );
+  const strE = scanSource(
+    "app/lib/reports/schema.ts",
+    `export function reportsDbSetupError(e: any) {
+  return "TODO(backend): create public.mike_reports. " + String(e);
+}`
+  );
+  assert.ok(
+    strE.some(function (hit) {
+      return hit.kind === "todo-concat";
+    })
+  );
 });
 
 test("TenantAuthError status pass-through is allowed", function () {

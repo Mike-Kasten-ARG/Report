@@ -1726,5 +1726,13 @@ test("sendClaimedEmail stores curated copy, not provider or SQL text", async fun
   assert.equal(String(result.email.error).indexOf("invalid API key") < 0, true);
   const stored = await seeded.store.findEmailById(claimed!.id);
   assert.equal(stored && stored.error, AR_EMAIL_PUBLIC_ERROR);
+  let written: string | null = null;
+  for (let i = 0; i < memory.emailLog.length; i++) {
+    if (String(memory.emailLog[i].id) !== claimed!.id) continue;
+    written = memory.emailLog[i].error == null ? null : String(memory.emailLog[i].error);
+  }
+  assert.equal(written, AR_EMAIL_PUBLIC_ERROR);
+  assert.equal(String(written).indexOf("zz_sentinel_c") < 0, true);
+  assert.equal(String(written).indexOf("invalid API key") < 0, true);
 });
 

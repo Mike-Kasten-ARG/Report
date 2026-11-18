@@ -1041,6 +1041,17 @@ export async function updateCrmContactHygiene(
   }, { inform: true });
 }
 
+export const CONTACT_PROFILE_WRITE_PUBLIC = "Failed to save contact details";
+
+/** Override-write failures: setup keeps a thrown TODO prefix; everything else is generic. */
+export function rethrowContactProfileWrite(e: unknown): never {
+  const msg = e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e || "");
+  if (isCrmSchemaSetupError(e) || isCrmSetupMessage(msg)) {
+    throw new Error(contactOverrideSetupError(e));
+  }
+  throw new Error(CONTACT_PROFILE_WRITE_PUBLIC);
+}
+
 export async function updateCrmContact(
   id: string,
   patch: { hygiene?: CrmContactHygienePatch; profile?: CrmContactProfilePatch },
@@ -1083,11 +1094,7 @@ export async function updateCrmContact(
         actorId: opts.actorId,
       });
     } catch (e: unknown) {
-      const msg = e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e || "");
-      if (isCrmSchemaSetupError(e) || isCrmSetupMessage(msg)) {
-        throw new Error(contactOverrideSetupError(e));
-      }
-      throw new Error("Failed to save contact details");
+      rethrowContactProfileWrite(e);
     }
     const reloaded = await loadCrmContact(result.contact.id, {
       tenantId: tenantId,

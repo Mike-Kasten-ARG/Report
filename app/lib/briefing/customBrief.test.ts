@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CUSTOM_BRIEF_ASK_PUBLIC,
+  CUSTOM_BRIEF_EMAIL_PUBLIC,
   CUSTOM_BRIEF_PATH,
   CUSTOM_BRIEF_PROMPT_MAX,
   CUSTOM_BRIEF_TIMEZONE,
+  customBriefEmailFailureSection,
   addCustomBriefPromptId,
   customBriefAsOf,
   customBriefAvailableRows,
@@ -93,6 +96,30 @@ test("missing prompts and Ask Mike errors fail soft as isolated sections", funct
   assert.equal(email[0].href, CUSTOM_BRIEF_PATH);
   assert.match(email[0].title, /Custom Brief/);
   assert.match(email[1].summary, /Could not load this prompt/);
+});
+
+test("Custom Brief Ask-run and email summaries never include SQL sentinel text", function () {
+  const sentinel = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const failed = sectionFromAskError(
+      { id: ID_B, name: "Cash", prompt: "How is cash?", mode: "normal", missing: false },
+      sentinel
+    );
+    assert.equal(failed.error, CUSTOM_BRIEF_ASK_PUBLIC);
+    assert.equal(String(failed.error).indexOf("zz_sentinel_c") < 0, true);
+    const emailed = customBriefSectionsToEmail([failed]);
+    assert.match(emailed[0].summary, /Could not load this prompt/);
+    assert.equal(emailed[0].summary.indexOf("zz_sentinel_c") < 0, true);
+    assert.equal(emailed[0].summary.indexOf("SELECT") < 0, true);
+    const morning = customBriefEmailFailureSection(new Error(sentinel));
+    assert.equal(morning.summary, CUSTOM_BRIEF_EMAIL_PUBLIC);
+    assert.equal(morning.summary.indexOf(sentinel) < 0, true);
+    assert.equal(JSON.stringify(morning).indexOf("zz_sentinel_c") < 0, true);
+  } finally {
+    console.error = original;
+  }
 });
 
 test("empty reason is no_prompts only when Custom Brief is on with zero picks", function () {

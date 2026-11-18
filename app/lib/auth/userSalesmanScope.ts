@@ -3,7 +3,7 @@
  * Never ALTER nte_*. Codes are validated against nte_invoice_h.slsman ∪ nte_so_h.slsman.
  */
 
-import { todoSetupMessage } from "./setupHttpCopy";
+import { logMaskedSetupError, todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import { MASTER_SLSMAN_WILDCARD, textKey } from "./crmRoles";
 import {
@@ -489,8 +489,8 @@ export async function loadCrmHints(userId: string, tenantId: string): Promise<Cr
     }
     return { ok: true, crmRole: role, crmSlsmanCodes: uniqueSlsmanCodes(codes) };
   } catch (e: unknown) {
-    const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : String(e || "");
-    return { ok: false, error: msg || "crm_user_salesman unread" };
+    logMaskedSetupError("auth/crm-user-salesman", e);
+    return { ok: false, error: "crm_user_salesman unread" };
   }
 }
 
