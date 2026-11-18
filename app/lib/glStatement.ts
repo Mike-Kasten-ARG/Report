@@ -103,8 +103,8 @@ export type StatementMoney = {
 
 export type StatementColumnTie = {
   netIncome: number;
-  incomeSummary: number;
-  difference: number;
+  incomeSummary: number | null;
+  difference: number | null;
 };
 
 export type StatementColumnTies = {
@@ -224,9 +224,10 @@ export type StatementRecon = {
   label: string;
   note: string;
   netIncome: number;
-  incomeSummary: number;
-  difference: number;
-  differencePct: number;
+  /** Null when Income Summary is absent — never a fake $0 compare. */
+  incomeSummary: number | null;
+  difference: number | null;
+  differencePct: number | null;
   /**
    * P&L: true when an Income Summary (IS catch-all) account exists at the as-of
    * period, including a legitimate $0 balance. False means the account is
@@ -1020,7 +1021,17 @@ export function buildStatement(opts: {
     kind === "bs"
       ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
       : plRecon(computed["net-income"], leftoverIncomeSummaryYtd, incomeSummaryAvailable);
-  const columnTies = kind === "pl" ? plColumnTies(computed["net-income"], leftoverIncomeSummaryMonth, leftoverIncomeSummaryYtd, leftoverIncomeSummaryPriorYtd, leftoverIncomeSummaryLast12) : undefined;
+  const columnTies =
+    kind === "pl"
+      ? plColumnTies(
+          computed["net-income"],
+          leftoverIncomeSummaryMonth,
+          leftoverIncomeSummaryYtd,
+          leftoverIncomeSummaryPriorYtd,
+          leftoverIncomeSummaryLast12,
+          incomeSummaryAvailable
+        )
+      : undefined;
   const presentSlots: FiscalSlot[] = [];
   const seenSlot: Record<string, boolean> = {};
   for (let i = 0; i < opts.periods.length; i++) {
@@ -1038,7 +1049,7 @@ export function buildStatement(opts: {
   const reconcilingGroups = (opts.reconcilingGroups || []).slice();
 
   if (kind === "pl" && recon.status === "review_required" && !opts.skipAutoExclude && leftoverIncomeSummaryYtd) {
-    const residual = recon.difference;
+    const residual = recon.difference == null ? 0 : recon.difference;
     const contrib: Record<string, number> = {};
     for (let i = 0; i < accounts.length; i++) {
       const acct = accounts[i];
@@ -1143,7 +1154,14 @@ function bsRecon(
   };
 }
 
-function columnTie(netIncome: number, incomeSummary: number): StatementColumnTie {
+function columnTie(netIncome: number, incomeSummary: number | null): StatementColumnTie {
+  if (incomeSummary == null) {
+    return {
+      netIncome: netIncome,
+      incomeSummary: null,
+      difference: null,
+    };
+  }
   return {
     netIncome: netIncome,
     incomeSummary: incomeSummary,
@@ -1156,9 +1174,18 @@ function plColumnTies(
   incomeSummaryMonth: number,
   incomeSummaryYtd: number,
   incomeSummaryPriorYtd: number,
-  incomeSummaryLast12: number
+  incomeSummaryLast12: number,
+  incomeSummaryAvailable: boolean
 ): StatementColumnTies {
   const money = net || emptyMoney();
+  if (!incomeSummaryAvailable) {
+    return {
+      current: columnTie(money.current, null),
+      ytd: columnTie(money.ytd, null),
+      priorYear: columnTie(money.priorYear, null),
+      last12: columnTie(money.last12, null),
+    };
+  }
   return {
     current: columnTie(money.current, incomeSummaryMonth),
     ytd: columnTie(money.ytd, incomeSummaryYtd),
@@ -1179,9 +1206,9 @@ function plRecon(
       label: PL_INCOME_SUMMARY_UNAVAILABLE,
       note: PL_INCOME_SUMMARY_UNAVAILABLE,
       netIncome: ni,
-      incomeSummary: 0,
-      difference: 0,
-      differencePct: 0,
+      incomeSummary: null,
+      difference: null,
+      differencePct: null,
       incomeSummaryAvailable: false,
     };
   }

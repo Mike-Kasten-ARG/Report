@@ -50,6 +50,34 @@ export const INSUFFICIENT_HISTORY_FLAG = {
   lightFg: "#92400e",
 } as const;
 
+/**
+ * Light-only chart ink remaps. Dark keeps the `from` hex in JSX.
+ * Graphics need ≥3:1; legend/label text needs ≥4.5:1 on white.
+ */
+export type LightChartRemap = {
+  from: string;
+  to: string;
+  cssVar: string | null;
+  minGraphics: number;
+  minText: number;
+  label: string;
+};
+
+export const LIGHT_CHART_SERIES_REMAP: LightChartRemap[] = [
+  { from: "#93c5fd", to: "#0369a1", cssVar: "--chart-4", minGraphics: 3, minText: 4.5, label: "Invoices / Backorder rate" },
+  { from: "#3b82f6", to: "#0369a1", cssVar: "--chart-4", minGraphics: 3, minText: 4.5, label: "Working Capital MoM / operating / On Time / GMROI" },
+  { from: "#c4a574", to: "#b45309", cssVar: "--chart-3", minGraphics: 3, minText: 4.5, label: "Gross Margin % / Late" },
+  { from: "#a78bfa", to: "#6d28d9", cssVar: null, minGraphics: 3, minText: 4.5, label: "Warehouse Committed" },
+  { from: "#22c55e", to: "#15803d", cssVar: "--chart-5", minGraphics: 3, minText: 4.5, label: "Warehouse Fill %" },
+];
+
+/** Stroke/fill already follow tokens; legend text/icons still inherit the raw hex. */
+export const LIGHT_CHART_LEGEND_REMAP: LightChartRemap[] = [
+  { from: "#c2185b", to: LIGHT_THEME_TOKENS.accent, cssVar: "--m-accent-hex", minGraphics: 3, minText: 4.5, label: "Writers Lines / Backordered" },
+  { from: "#9e8fb8", to: LIGHT_THEME_TOKENS.muted, cssVar: "--m-text-muted-hex", minGraphics: 3, minText: 4.5, label: "GL Budget / Future" },
+  { from: "#60a5fa", to: LIGHT_HIERARCHY.forecast.hex, cssVar: "--forecast-hex", minGraphics: 3, minText: 4.5, label: "Remaining #60a5fa series" },
+];
+
 export function isAppearance(value: unknown): value is Appearance {
   return value === "dark" || value === "light";
 }

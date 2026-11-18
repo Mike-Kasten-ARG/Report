@@ -86,7 +86,7 @@ export const AR_AP_DASH_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Print or blast a collection letter, log a promise, or open the task calendar.",
+            "Print a collection letter, log a promise, or open the task calendar.",
             "Apply a cash receipt or void an invoice.",
             "Expect salesman to filter AP.",
           ],

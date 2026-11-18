@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import DashSliceRetry from "../../components/DashSliceRetry";
 import { ChartSkeleton, DataTimestamp, KpiSkeletonGrid, TableSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
 import PurchasingFilters from "../../components/PurchasingFilters";
@@ -21,6 +22,7 @@ import { UiError } from "../../components/UiStates";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
 import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
+import { dashSliceSectionState } from "../../lib/dashSliceLoad";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -48,7 +50,7 @@ function lateSplitSubtitle(dollars: any, action: string) {
 export default function PurchasingOverviewPage() {
   const query = usePurchasingQuery();
   const urls = progressiveDashUrls("/api/purchasing/overview/core", "/api/purchasing/overview", query.suffix);
-  const { data, loading, filling, error } = useCoreThenSlices(urls.core, urls.slices);
+  const { data, loading, filling, error, slicesFailed, retry } = useCoreThenSlices(urls.core, urls.slices);
 
   if (error && !data) {
     return (
@@ -85,6 +87,10 @@ export default function PurchasingOverviewPage() {
   const ruleNote = data?.ruleNote ? (
     <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p>
   ) : null;
+  const monthlyState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: monthly });
+  const vendorState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: topVendors });
+  const attentionState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: attention });
+  const linesCompleteFailed = !!(slicesFailed && (kpis.pctLinesComplete == null || !Number.isFinite(Number(kpis.pctLinesComplete))));
   const attentionItems = [];
   for (let i = 0; i < attention.length; i++) {
     const row = attention[i];
@@ -100,13 +106,17 @@ export default function PurchasingOverviewPage() {
       </li>
     );
   }
-  const attentionBody = !attention.length ? (
+  const attentionBody = attentionState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Needs attention" />
+  ) : !attention.length ? (
     <p className="text-sm text-m-text-muted">Nothing flashing on open POs or receipts.</p>
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
   );
   const receiptFeedLoaded = data?.receiptFeedLoaded === true;
-  const monthlyBody = !monthly.length ? (
+  const monthlyBody = monthlyState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Ordered vs received" />
+  ) : monthlyState === "empty" || !monthly.length ? (
     <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
@@ -129,7 +139,9 @@ export default function PurchasingOverviewPage() {
       </BarChart>
     </ResponsiveContainer>
   );
-  const vendorBody = !topVendors.length ? (
+  const vendorBody = vendorState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Top vendors by open $" />
+  ) : !topVendors.length ? (
     <p className="text-sm text-m-text-muted">No open vendor dollars.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
@@ -197,8 +209,10 @@ export default function PurchasingOverviewPage() {
           title="% lines complete"
           value={pctLabel(kpis.pctLinesComplete)}
           status={pctLabel(kpis.pctLinesComplete) === UNAVAILABLE_LABEL}
+          valueError={linesCompleteFailed}
+          onRetry={linesCompleteFailed ? retry : undefined}
           subtitle="Share of PO lines that are complete"
-          drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
+          drilldown={linesCompleteFailed ? undefined : { dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard
           title="Past promise"
@@ -220,7 +234,7 @@ export default function PurchasingOverviewPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
-          <ChartContainer title="Ordered vs received (last 12 months)">
+          <ChartContainer title="Ordered vs received (last 12 months)" loading={monthlyState === "loading"}>
             <div className="h-72">{monthlyBody}</div>
           </ChartContainer>
         </div>
@@ -229,7 +243,7 @@ export default function PurchasingOverviewPage() {
             <p className="text-[11px] uppercase tracking-widest text-m-text-muted font-semibold mb-3">Needs attention</p>
             {attentionBody}
           </div>
-          <ChartContainer title="Top vendors by open $">
+          <ChartContainer title="Top vendors by open $" loading={vendorState === "loading"}>
             <div className="h-56">{vendorBody}</div>
           </ChartContainer>
         </div>

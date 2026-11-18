@@ -13,9 +13,23 @@
 import { nyCalendarIso } from "../years";
 import type { CollectionLetterAssignment } from "./letters";
 
+export { nyCalendarIso };
+
 export const COLLECTIONS_AGING_API = "/api/collections/aging";
 export const COLLECTIONS_LETTERS_PATH = "/collections/letters";
 export const COLLECTIONS_AGING_TZ = "America/New_York";
+
+/** America/New_York calendar day. Not UTC. Canonical JS "today" / as-of. */
+export function nyToday(now?: Date): string {
+  return nyCalendarIso(now);
+}
+
+/** Letter as-of / filename day. Explicit YYYY-MM-DD wins; otherwise NY today. */
+export function letterAsOfIso(asOf?: string | null, now?: Date): string {
+  const raw = String(asOf || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  return nyToday(now);
+}
 
 /** Product "today" for days past due. Neon tagged SQL cannot bind this — inline it. */
 export const COLLECTIONS_AGING_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
@@ -37,7 +51,7 @@ export function collectionsAgingDueIso(dueDate: string | Date | null | undefined
   if (dueDate == null || dueDate === "") return null;
   if (dueDate instanceof Date) {
     if (Number.isNaN(dueDate.getTime())) return null;
-    return dueDate.toISOString().slice(0, 10);
+    return nyCalendarIso(dueDate);
   }
   const text = String(dueDate).trim().slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;

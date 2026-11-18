@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import DashSliceRetry from "../../components/DashSliceRetry";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { DashPageSkeleton, TableSkeleton } from "../../components/DashLoadStates";
 import KPICard from "../../components/KPICard";
@@ -23,6 +24,7 @@ import { UiError } from "../../components/UiStates";
 import { applyDemoOverlay } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
+import { dashSliceSectionState } from "../../lib/dashSliceLoad";
 import { RETURNS_OVERVIEW_ERROR } from "../../lib/returnsOverviewMode";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 import { useReturnsQuery } from "../../lib/useReturnsQuery";
@@ -49,7 +51,7 @@ export default function ReturnsOverviewPage() {
   const demo = useDemoMode();
   const { go } = useDrillMenu();
   const urls = progressiveDashUrls("/api/returns/overview/core", "/api/returns/overview", query.suffix);
-  const { data, loading, error, filling, retry } = useCoreThenSlices(urls.core, urls.slices, {
+  const { data, loading, error, filling, slicesFailed, retry } = useCoreThenSlices(urls.core, urls.slices, {
     errorMessage: RETURNS_OVERVIEW_ERROR,
   });
   const view = useMemo(
@@ -107,14 +109,22 @@ export default function ReturnsOverviewPage() {
       </li>
     );
   }
-  const attentionBody = filling && !attention.length ? (
+  const monthlyState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: monthly });
+  const attentionState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: attention });
+  const customerState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: topCustomers });
+  const productState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: topProducts });
+  const attentionBody = attentionState === "loading" ? (
     <TableSkeleton rows={4} />
+  ) : attentionState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Needs attention" />
   ) : !attention.length ? (
     <p className="text-sm text-m-text-muted">No accounts or SKUs with rising returns vs the prior period.</p>
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
   );
-  const monthlyBody = !monthly.length ? (
+  const monthlyBody = monthlyState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Return $ vs prior year" />
+  ) : !monthly.length ? (
     <p className="text-sm text-m-text-muted">No monthly return activity for this filter.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
@@ -134,7 +144,9 @@ export default function ReturnsOverviewPage() {
       </BarChart>
     </ResponsiveContainer>
   );
-  const customerBody = !topCustomers.length ? (
+  const customerBody = customerState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Top customers by return $" />
+  ) : !topCustomers.length ? (
     <p className="text-sm text-m-text-muted">No return dollars by customer.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
@@ -158,7 +170,9 @@ export default function ReturnsOverviewPage() {
       </BarChart>
     </ResponsiveContainer>
   );
-  const productBody = !topProducts.length ? (
+  const productBody = productState === "error" ? (
+    <DashSliceRetry error={error} onRetry={retry} kicker="Top products by return $" />
+  ) : !topProducts.length ? (
     <p className="text-sm text-m-text-muted">No return dollars by product.</p>
   ) : (
     <ResponsiveContainer width="100%" height="100%">
@@ -243,7 +257,7 @@ export default function ReturnsOverviewPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
         <div className="xl:col-span-8">
-          <ChartContainer title="Return $ vs prior year (last 12 months)" loading={filling && !monthly.length}>
+          <ChartContainer title="Return $ vs prior year (last 12 months)" loading={monthlyState === "loading"}>
             <div className="h-72">{monthlyBody}</div>
           </ChartContainer>
         </div>
@@ -256,10 +270,10 @@ export default function ReturnsOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <ChartContainer title="Top customers by return $" loading={filling && !topCustomers.length}>
+        <ChartContainer title="Top customers by return $" loading={customerState === "loading"}>
           <div className="h-56">{customerBody}</div>
         </ChartContainer>
-        <ChartContainer title="Top products by return $" loading={filling && !topProducts.length}>
+        <ChartContainer title="Top products by return $" loading={productState === "loading"}>
           <div className="h-56">{productBody}</div>
         </ChartContainer>
       </div>

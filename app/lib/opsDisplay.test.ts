@@ -7,7 +7,7 @@ import { Bar, BarChart, Line, LineChart } from "recharts";
 import { test } from "node:test";
 import { formatLevelPct } from "./formatSigned";
 import { mergeOpsOverview, opsOverviewChartState } from "./opsOverviewMode";
-import { fillRatesChartRow, fillRatesChartRows, warehouseChartLabel, warehouseHeatChartRows } from "./opsDisplay";
+import { fillRatesChartRow, fillRatesChartRows, formatWarehouseHeatTooltip, warehouseChartLabel, warehouseHeatChartRows } from "./opsDisplay";
 
 function collectTs(dir: string, out: string[]) {
   const entries = readdirSync(dir, { withFileTypes: true });
@@ -113,6 +113,10 @@ test("warehouse heat chart rows keep Fill % off Recharts paint keys", function (
   assert.match(page, /fill="#60a5fa"/);
   assert.match(page, /fill="#22c55e"/);
   assert.doesNotMatch(page, /dataKey="fill"/);
+  assert.match(page, /formatWarehouseHeatTooltip/);
+  assert.equal(formatWarehouseHeatTooltip(55.558, "Fill %"), "55.6%");
+  assert.equal(formatWarehouseHeatTooltip(55.558, "OH"), "56");
+  assert.notEqual(String(55.558), formatWarehouseHeatTooltip(55.558, "Fill %"));
 
   const core = readFileSync("app/lib/opsWarehouseCore.ts", "utf8");
   assert.match(core, /fillPct:/);

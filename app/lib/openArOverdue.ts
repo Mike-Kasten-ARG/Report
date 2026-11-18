@@ -426,10 +426,10 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
           *,
           CASE
             WHEN inv_date IS NULL THEN 'Unknown'
-            WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 30 THEN '0-30'
-            WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 60 THEN '31-60'
-            WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 90 THEN '61-90'
-            WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 150 THEN '91-150'
+            WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 30 THEN '0-30'
+            WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 60 THEN '31-60'
+            WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 90 THEN '61-90'
+            WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 150 THEN '91-150'
             ELSE '150+'
           END as age_bucket,
           CASE
