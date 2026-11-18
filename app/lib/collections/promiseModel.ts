@@ -14,7 +14,8 @@ export type PromiseStatus = (typeof PROMISE_STATUSES)[number];
 
 const PENDING_ALIASES: Record<string, true> = { pending: true, open: true, waiting: true };
 
-export function utcToday(now?: Date): string {
+/** America/New_York calendar day. Not UTC. */
+export function nyToday(now?: Date): string {
   return nyCalendarIso(now);
 }
 
@@ -44,7 +45,7 @@ export function isPromiseBroken(status: string, followUpAt: string, today?: stri
   if (st === "kept" || st === "cancelled") return false;
   const due = parseFollowUpAt(promisedAt) || parseFollowUpAt(followUpAt);
   if (!due) return false;
-  return due < (today || utcToday());
+  return due < (today || nyToday());
 }
 
 export function displayPromiseStatus(
@@ -86,7 +87,7 @@ export type BrokenPromiseFollowUp = {
 export function brokenPromiseFollowUp(opts: { customerId: string; followUpAt?: unknown }): BrokenPromiseFollowUp {
   return {
     taskId: promiseTaskId(opts.customerId),
-    followUpAt: requireFollowUpAt(opts.followUpAt != null ? opts.followUpAt : utcToday()),
+    followUpAt: requireFollowUpAt(opts.followUpAt != null ? opts.followUpAt : nyToday()),
     source: "promise",
   };
 }

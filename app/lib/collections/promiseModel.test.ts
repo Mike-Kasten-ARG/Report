@@ -15,7 +15,7 @@ import {
   shouldWriteBrokenFollowUp,
   summarizePromisesByCustomer,
   toPromiseCalendarItem,
-  utcToday,
+  nyToday,
 } from "./promiseModel";
 import { taskFromArAgingRow } from "./tasks";
 import { nyCalendarIso } from "../years";
@@ -38,7 +38,7 @@ test("parseFollowUpAt accepts ISO date and datetime, rejects junk", function () 
 
 test("PTP due today after 7 PM ET is not broken on the NY calendar", function () {
   const now = new Date("2026-11-11T00:30:00.000Z");
-  const today = utcToday(now);
+  const today = nyToday(now);
   assert.equal(today, "2026-11-10");
   assert.equal(today, nyCalendarIso(now));
   assert.equal(isPromiseBroken("open", "2026-11-10", today), false);

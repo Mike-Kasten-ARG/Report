@@ -17,7 +17,7 @@ import {
   collectionsAgingTodaySql,
   daysPastDueOnNyCalendar,
 } from "./aging";
-import { isPromiseBroken, utcToday } from "./promiseModel";
+import { isPromiseBroken, nyToday } from "./promiseModel";
 import { openPtpFromPromises, overdueFollowUpsFromTasks } from "./managerStrip";
 import { nyCalendarIso } from "../years";
 import { TENANT_SCOPE_MISMATCH } from "../tenantScopeQuery";
@@ -59,6 +59,16 @@ function followUpTask(partial: Partial<CollectionTask>): CollectionTask {
   };
 }
 
+test("utcToday is renamed to nyToday; NY helpers stay canonical in aging.ts", function () {
+  const promise = repoSrc("app/lib/collections/promiseModel.ts");
+  assert.equal(/\bfunction utcToday\b/.test(promise), false);
+  assert.equal(/\bexport function nyToday\b/.test(promise), true);
+  const aging = repoSrc("app/lib/collections/aging.ts");
+  assert.equal(aging.indexOf("export const COLLECTIONS_AGING_TODAY_SQL") >= 0, true);
+  assert.equal(aging.indexOf("export function daysPastDueOnNyCalendar") >= 0, true);
+  assert.equal(aging.indexOf("export function collectionsAgingTodaySql") >= 0, true);
+});
+
 test("NY today SQL helper matches the inlined America/New_York expression", function () {
   assert.equal(COLLECTIONS_AGING_TODAY_SQL, collectionsAgingTodaySql());
   assert.equal(COLLECTIONS_AGING_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
@@ -67,11 +77,11 @@ test("NY today SQL helper matches the inlined America/New_York expression", func
 
 test("JS helpers after 7 PM ET keep due-today on the NY calendar, not UTC", function () {
   assert.equal(nyCalendarIso(AFTER_7PM_ET), NY_TODAY);
-  assert.equal(utcToday(AFTER_7PM_ET), NY_TODAY);
+  assert.equal(nyToday(AFTER_7PM_ET), NY_TODAY);
   assert.equal(daysPastDueOnNyCalendar("2026-11-10", AFTER_7PM_ET), 0);
   assert.equal(daysPastDueOnNyCalendar("2026-11-09", AFTER_7PM_ET), 1);
-  assert.equal(isPromiseBroken("open", "2026-11-10", utcToday(AFTER_7PM_ET)), false);
-  assert.equal(isPromiseBroken("open", "2026-11-09", utcToday(AFTER_7PM_ET)), true);
+  assert.equal(isPromiseBroken("open", "2026-11-10", nyToday(AFTER_7PM_ET)), false);
+  assert.equal(isPromiseBroken("open", "2026-11-09", nyToday(AFTER_7PM_ET)), true);
   const ptp = openPtpFromPromises(
     [
       { status: "open", followUpAt: "2026-11-10", amount: 125 },
