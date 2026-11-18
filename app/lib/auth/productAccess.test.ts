@@ -155,6 +155,8 @@ test("gatedProductIdForPath covers product pages/APIs and skips shared chrome", 
   assert.equal(gatedProductIdForPath("/master-settings/tenants"), null);
   assert.equal(gatedProductIdForPath("/api/master-settings/tenants"), null);
   assert.equal(gatedProductIdForPath("/api/settings/theme"), null);
+  assert.equal(gatedProductIdForPath("/profile"), null);
+  assert.equal(gatedProductIdForPath("/api/me/email"), null);
   assert.equal(gatedProductIdForPath("/cycle-count"), null);
   assert.equal(gatedProductIdForPath("/truck-routing"), null);
   assert.equal(sessionCanAccessProductPath({ isMaster: true }, "/cycle-count"), true);

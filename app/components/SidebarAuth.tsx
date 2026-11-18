@@ -1,6 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { sessionCanEditProfileEmail } from "../lib/auth/profileEmailErrors";
+import { PROFILE_HREF } from "../lib/auth/profileHref";
 import { sidebarFooterTenantLabel, tenantLabelFromSession } from "../lib/auth/tenantFilter";
 import { overlayTenantLabel } from "../lib/demo/overlay";
 import { useDemoMode } from "../lib/demo/useDemoMode";
@@ -30,6 +33,7 @@ export default function SidebarAuth({
       sessionLabel: tenantLabelFromSession(user),
     })
   );
+  const showProfile = sessionCanEditProfileEmail(user);
 
   return (
     <div className="min-w-0 overflow-x-hidden p-4 border-t border-m-border shrink-0 space-y-2.5">
@@ -41,6 +45,11 @@ export default function SidebarAuth({
           <p className="text-xs text-m-text-muted truncate" title={tenantLabel || "No tenant"}>
             {tenantLabel || "No tenant"}
           </p>
+          {showProfile ? (
+            <Link href={PROFILE_HREF} className="ui-btn w-full text-center">
+              Profile
+            </Link>
+          ) : null}
           <button
             type="button"
             onClick={function () {
@@ -53,6 +62,15 @@ export default function SidebarAuth({
         </>
       ) : (
         <>
+          {showProfile ? (
+            <Link
+              href={PROFILE_HREF}
+              title="Profile"
+              className="flex h-11 w-full items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-m-text"
+            >
+              P
+            </Link>
+          ) : null}
           <button
             type="button"
             title="Sign out"

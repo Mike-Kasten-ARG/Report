@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import bcrypt from "bcryptjs";
 import { before, mock, test } from "node:test";
 
 const sqlCalls: { strings: string[]; values: unknown[] }[] = [];
@@ -11,7 +12,16 @@ function createSql() {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     sqlCalls.push({ strings: parts, values: values });
     const text = parts.join(" ");
-    if (/FROM\s+public\.users/i.test(text)) return Promise.resolve(userRows);
+    if (/FROM\s+public\.users/i.test(text)) {
+      if (/crypt\s*\(/i.test(text)) {
+        const hash =
+          userRows[0] && typeof userRows[0].password_hash === "string" ? String(userRows[0].password_hash) : "";
+        if (hash.indexOf("$2b$") === 0 || hash.indexOf("$2y$") === 0) {
+          throw new Error("gen_salt: invalid salt specification");
+        }
+      }
+      return Promise.resolve(userRows);
+    }
     if (/crypt\s*\(/i.test(text)) return Promise.resolve([{ ok: false }]);
     return Promise.resolve([]);
   };
@@ -48,6 +58,29 @@ test("unknown user still runs SQL crypt() against a dummy hash", async function 
     return typeof value === "string" && value.indexOf("$2a$") === 0;
   });
   assert.equal(typeof hash, "string");
+});
+
+test("login $2b$ hash: wrong password is bad_password, right password succeeds", async function () {
+  const password = "correct-horse-2b-login";
+  const hash = await bcrypt.hash(password, 4);
+  assert.equal(hash.indexOf("$2b$"), 0);
+  userRows = [
+    {
+      id: "11111111-1111-1111-1111-111111111111",
+      username: "bob",
+      password_hash: hash,
+      is_master: false,
+      active: true,
+      pw_ok: false,
+    },
+  ];
+  const wrong = await authenticateUser("bob", "bad-password");
+  assert.equal(wrong.error, "bad_password");
+  assert.equal(wrong.user, undefined);
+  const right = await authenticateUser("bob", password);
+  assert.equal(right.error, undefined);
+  assert.ok(right.user);
+  assert.equal(right.user && right.user.username, "bob");
 });
 
 test("wrong password uses crypt() on the users row, not the dummy-only path", async function () {
