@@ -10,9 +10,10 @@
  * the password was right. Fail closed on counter errors (throw; the route
  * maps that through internalErrorResponse).
  *
- * Password check uses verifyPassword. $2a/$2b/$2y hashes are bcrypt.compare
- * in Node (Postgres crypt() cannot verify $2b$). A completed compare that
- * returns false is a counted 401; AUTH_CRYPT / other throws are outages
+ * Password check uses verifyPassword. $2b$/$2y$ are bcrypt.compare in Node
+ * (Postgres crypt() cannot verify them). $2a$ uses SQL crypt(), with
+ * bcrypt.compare only if crypt() throws. A completed false compare or
+ * crypt() false is a counted 401; AUTH_CRYPT / other throws are outages
  * (500, not counted). Lockout is pre-checked so crypt/compare do not run
  * when already capped. The write is one transaction: pg_advisory_xact_lock
  * then SELECT ... FOR UPDATE (email + active), then re-check lockout and
@@ -164,7 +165,8 @@ export type SaveSelfEmailChangeResult = SaveSelfEmailChangeOk | SelfEmailGuardFa
 
 /**
  * (i) pre-check lockout without crypt/compare
- * (ii) verifyPassword — $2a/$2b/$2y via bcrypt.compare; other hashes via crypt()
+ * (ii) verifyPassword — $2b$/$2y$ via bcrypt.compare; $2a$ via crypt()
+ * (bcrypt.compare if crypt() throws); other hashes via crypt()
  * (iii) one locked transaction that SELECTs the row FOR UPDATE, re-checks
  * lockout and the 3/24h cap, then inserts a failure row or UPDATE + audits.
  * Password is never passed into the write transaction; only a 0/1 integer is.

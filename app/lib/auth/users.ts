@@ -130,7 +130,13 @@ export async function authenticateUser(username: string, password: string) {
     `) as Record<string, unknown>[];
   } catch (e: any) {
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
-    if (msg.indexOf("crypt") >= 0 || msg.indexOf("permission denied") >= 0 || msg.indexOf("does not exist") >= 0) {
+    if (
+      msg.indexOf("crypt") >= 0 ||
+      msg.indexOf("gen_salt") >= 0 ||
+      msg.indexOf("invalid salt") >= 0 ||
+      msg.indexOf("permission denied") >= 0 ||
+      msg.indexOf("does not exist") >= 0
+    ) {
       const user = await findUserByUsername(wanted);
       if (!user) {
         await dummyPasswordCheck(password);

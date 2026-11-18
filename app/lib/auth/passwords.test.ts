@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { afterEach, before, mock, test } from "node:test";
 
 let cryptShouldThrow = false;
+let cryptOk = false;
 let cryptCalls = 0;
 
 mock.module(new URL("../db.ts", import.meta.url).href, {
@@ -14,7 +15,7 @@ mock.module(new URL("../db.ts", import.meta.url).href, {
           if (/crypt\(/i.test(text)) {
             cryptCalls += 1;
             if (cryptShouldThrow) throw new Error("gen_salt: invalid salt specification");
-            return [{ ok: false }];
+            return [{ ok: cryptOk }];
           }
           return [];
         });
@@ -26,15 +27,18 @@ mock.module(new URL("../db.ts", import.meta.url).href, {
 
 let verifyPassword: typeof import("./passwords").verifyPassword;
 let isNodeBcryptHash: typeof import("./passwords").isNodeBcryptHash;
+let isPostgresCryptBcryptHash: typeof import("./passwords").isPostgresCryptBcryptHash;
 
 before(async function () {
   const mod = await import("./passwords");
   verifyPassword = mod.verifyPassword;
   isNodeBcryptHash = mod.isNodeBcryptHash;
+  isPostgresCryptBcryptHash = mod.isPostgresCryptBcryptHash;
 });
 
 afterEach(function () {
   cryptShouldThrow = false;
+  cryptOk = false;
   cryptCalls = 0;
 });
 
@@ -48,8 +52,31 @@ test("verifyPassword $2b$ uses bcrypt.compare: wrong is false, right is true, cr
   assert.equal(cryptCalls, 0);
 });
 
-test("verifyPassword $2a$ and $2y$ prefixes are Node bcrypt hashes", function () {
-  assert.equal(isNodeBcryptHash("$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV"), true);
+test("verifyPassword $2a$ goes through SQL crypt() when crypt() returns", async function () {
+  const hash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+  assert.equal(isPostgresCryptBcryptHash(hash), true);
+  assert.equal(isNodeBcryptHash(hash), false);
+  cryptOk = false;
+  assert.equal(await verifyPassword("wrong-password", hash), false);
+  assert.equal(cryptCalls, 1);
+  cryptOk = true;
+  assert.equal(await verifyPassword("any-password", hash), true);
+  assert.equal(cryptCalls, 2);
+});
+
+test("verifyPassword $2a$ falls back to bcrypt.compare when crypt() throws", async function () {
+  const password = "correct-horse-battery";
+  const b2b = await bcrypt.hash(password, 4);
+  const hash = "$2a$" + b2b.slice(4);
+  cryptShouldThrow = true;
+  assert.equal(await verifyPassword("wrong-password", hash), false);
+  assert.equal(await verifyPassword(password, hash), true);
+  assert.ok(cryptCalls >= 1);
+});
+
+test("verifyPassword $2b$ and $2y$ are Node-only; $2a$ is SQL crypt", function () {
+  assert.equal(isNodeBcryptHash("$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV"), false);
+  assert.equal(isPostgresCryptBcryptHash("$2a$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV"), true);
   assert.equal(isNodeBcryptHash("$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV"), true);
   assert.equal(isNodeBcryptHash("$2b$04$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV"), true);
   assert.equal(isNodeBcryptHash("md5notbcrypt"), false);

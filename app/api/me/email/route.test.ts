@@ -21,6 +21,8 @@ const NEW_EMAIL = "new@example.com";
 const PASSWORD = "correct-horse";
 const WRONG_PASSWORD = "wrong-password";
 const B2B_PASSWORD = "correct-horse-2b";
+const A2_PASSWORD = "correct-horse-2a";
+const A2_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 const SECRET_DB = "secret db detail";
 let b2bHash = "";
 
@@ -73,7 +75,7 @@ function execute(text: string): Record<string, unknown>[] {
   }
   if (/crypt\(/i.test(text) && /\bAS ok\b/i.test(text)) {
     cryptCalls += 1;
-    if (cryptThrows || /\$2[aby]\$/.test(text)) {
+    if (cryptThrows || /\$2[by]\$/.test(text)) {
       throw new Error("gen_salt: invalid salt specification");
     }
     return [{ ok: passwordMatches }];
@@ -423,6 +425,49 @@ test("PATCH /api/me/email $2b$ hash: wrong password 401 counted, 6th 429, right 
   assert.equal(failInserts, ATTEMPT_USER_MAX);
   assert.equal(usersUpdated, 0);
   assert.equal(cryptCalls, 0);
+});
+
+test("PATCH /api/me/email $2a$ hash goes through crypt(): wrong 401 counted, 6th 429, right 200", async function () {
+  asUser();
+  userRow = {
+    id: USER_ID,
+    username: "pat",
+    password_hash: A2_HASH,
+    is_master: false,
+    force_demo: false,
+    active: true,
+    email: FULL_EMAIL,
+  };
+  assert.equal(A2_HASH.indexOf("$2a$"), 0);
+  passwordMatches = true;
+
+  const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: A2_PASSWORD }));
+  assert.equal(ok.status, 200);
+  assert.equal(usersUpdated, 1);
+  assert.equal(failInserts, 0);
+  assert.ok(cryptCalls >= 1);
+
+  usersUpdated = 0;
+  failInserts = 0;
+  attemptUserN = 0;
+  cryptCalls = 0;
+  passwordMatches = false;
+  userRow.email = FULL_EMAIL;
+
+  for (let i = 0; i < ATTEMPT_USER_MAX; i++) {
+    const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: WRONG_PASSWORD }));
+    assert.equal(res.status, 401, "wrong password try " + (i + 1));
+    assert.deepEqual(await res.json(), { error: SELF_EMAIL_PASSWORD_INCORRECT });
+    assert.equal(failInserts, i + 1);
+    assert.equal(usersUpdated, 0);
+    assert.equal(userRow.email, FULL_EMAIL);
+  }
+  const sixth = await PATCH(patchRequest({ email: NEW_EMAIL, password: WRONG_PASSWORD }));
+  assert.equal(sixth.status, 429);
+  assert.deepEqual(await sixth.json(), { error: SELF_EMAIL_RATE_LIMITED });
+  assert.equal(failInserts, ATTEMPT_USER_MAX);
+  assert.equal(usersUpdated, 0);
+  assert.ok(cryptCalls >= ATTEMPT_USER_MAX);
 });
 
 test("PATCH /api/me/email inactive user is 403 and does not write", async function () {
