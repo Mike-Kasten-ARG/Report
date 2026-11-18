@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { patchCrmContact } from "../../lib/crm/contactsClient";
 import type { CrmContact } from "../../lib/crm/contacts";
-import { crmUserFacingError } from "../../lib/crm/userFacing";
+import { crmApiUiErrorText } from "../../lib/crm/userFacing";
 
 function sourceNote(source?: string) {
   return source === "override" ? "Saved in CRM" : "";
@@ -52,7 +52,7 @@ export default function ContactProfileEditor({
     const result = await patchCrmContact(contact.id, patch);
     setSaving(false);
     if (!result.contact) {
-      setError(crmUserFacingError(result.error || "Failed to update contact"));
+      setError(crmApiUiErrorText(result.error || "Failed to update contact", result.status));
       return;
     }
     onSaved(result.contact);
@@ -99,7 +99,7 @@ export default function ContactProfileEditor({
           }}
         />
       </label>
-      {error ? <p className="text-sm text-red-400">{crmUserFacingError(error)}</p> : null}
+      {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <button type="button" className="ui-btn-primary w-full" disabled={saving || !dirty} onClick={save}>
         {saving ? "Saving…" : "Save details"}
       </button>

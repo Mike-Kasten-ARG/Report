@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import CustomerContextDrawer from "../../components/collections/CustomerContextDrawer";
-import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import { UiEmpty, UiLoading } from "../../components/UiStates";
 import { noteTypeLabel, parseNoteType, parseNoteTypeFilter, type CollectionNoteType } from "../../lib/collections/noteModel";
 import { collectionsNotesHref } from "../../lib/collections/routes";
 import type { CollectionNote } from "../../lib/collections/types";
 import { formatDateTimeET } from "../../lib/format/datetime";
-import { PUBLIC_UI_ERROR_MESSAGE, publicUiErrorText } from "../../lib/http/publicErrorMessage";
+import { PUBLIC_UI_ERROR_MESSAGE, apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 function fmtStamp(value: string) {
   return formatDateTimeET(value);
@@ -56,14 +56,23 @@ export default function CollectionNotesClient() {
       const href = "/api/collections/notes?limit=200" + (typeParam ? "&type=" + encodeURIComponent(typeParam) : "");
       fetch(href, { cache: "no-store" })
         .then(function (res) {
-          return res.json().then(function (body) {
-            return { ok: res.ok, body: body as { notes?: CollectionNote[]; error?: string } };
-          });
+          return res.json().then(
+            function (body) {
+              return { ok: res.ok, status: res.status, body: body as { notes?: CollectionNote[]; error?: string } };
+            },
+            function () {
+              return {
+                ok: res.ok,
+                status: res.status,
+                body: { error: PUBLIC_UI_ERROR_MESSAGE } as { notes?: CollectionNote[]; error?: string },
+              };
+            }
+          );
         })
         .then(function (res) {
           if (cancelled) return;
           if (!res.ok || res.body.error) {
-            setError(publicUiErrorText(res.body.error || PUBLIC_UI_ERROR_MESSAGE));
+            setError(apiUiErrorText(res.body.error || PUBLIC_UI_ERROR_MESSAGE, res.status));
             setNotes([]);
           } else {
             setNotes(
@@ -195,8 +204,8 @@ export default function CollectionNotesClient() {
       </div>
 
       {error ? (
-        <div className="mb-4">
-          <UiError title="Collection notes" error={error} />
+        <div className="mb-4 ui-error" role="alert">
+          <p className="text-sm text-red-200">{error}</p>
         </div>
       ) : null}
       {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}

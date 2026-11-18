@@ -8,7 +8,7 @@ import type { CollectionException, CollectionNote, CollectionPromise } from "../
 import { formatDateTimeET } from "../../lib/format/datetime";
 import { formatMoneyExact } from "../../lib/format/display";
 import ExceptionsPanel from "./ExceptionsPanel";
-import { PUBLIC_UI_ERROR_MESSAGE, publicUiErrorText } from "../../lib/http/publicErrorMessage";
+import { apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export type PromiseNotesInvoice = {
   invoiceNum: string;
@@ -104,7 +104,7 @@ export default function PromiseNotesPanel({
           const payload = await readJson(res);
           if (cancelled) return;
           if (!res.ok) {
-            setError((payload && payload.error) || "Failed to load customer context");
+            setError(apiUiErrorText((payload && payload.error) || "Failed to load customer context", res.status));
             setData(null);
             setLoading(false);
             return;
@@ -136,7 +136,7 @@ export default function PromiseNotesPanel({
         })
         .catch(function (e) {
           if (cancelled) return;
-          setError(publicUiErrorText(e));
+          setError(apiUiErrorText(e, 0));
           setLoading(false);
         });
       return function () {
@@ -189,7 +189,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not add note");
+      setError(apiUiErrorText((payload && payload.error) || "Could not add note", res.status));
       return;
     }
     setNoteBody("");
@@ -224,7 +224,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not log promise");
+      setError(apiUiErrorText((payload && payload.error) || "Could not log promise", res.status));
       return;
     }
     setAmount("");
@@ -246,7 +246,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not update promise");
+      setError(apiUiErrorText((payload && payload.error) || "Could not update promise", res.status));
       return;
     }
     load();
@@ -264,7 +264,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not save exception");
+      setError(apiUiErrorText((payload && payload.error) || "Could not save exception", res.status));
       return false;
     }
     setFlash("Exception saved.");
@@ -283,7 +283,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not update exception");
+      setError(apiUiErrorText((payload && payload.error) || "Could not update exception", res.status));
       return;
     }
     setFlash("Exception updated.");
@@ -302,7 +302,7 @@ export default function PromiseNotesPanel({
     const payload = await readJson(res);
     setBusy(null);
     if (!res.ok) {
-      setError((payload && payload.error) || "Could not record partial payment");
+      setError(apiUiErrorText((payload && payload.error) || "Could not record partial payment", res.status));
       return;
     }
     setPartialById(function (prev) {
@@ -316,7 +316,7 @@ export default function PromiseNotesPanel({
     <div className="space-y-5">
       {error ? (
         <div className="ui-error" role="alert">
-          <p className="text-sm text-red-200">{publicUiErrorText(error)}</p>
+          <p className="text-sm text-red-200">{error}</p>
         </div>
       ) : null}
       {flash ? <p className="text-sm text-green-300">{flash}</p> : null}

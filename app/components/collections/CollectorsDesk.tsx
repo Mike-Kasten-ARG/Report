@@ -22,7 +22,7 @@ import KPICard from "../KPICard";
 import { UiEmpty } from "../UiStates";
 import CollectorAssignField from "./CollectorAssignField";
 import type { CollectionTask } from "../../lib/collections/tasks";
-import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
+import { apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 type CollectorsResponse = {
   owner?: string;
@@ -72,13 +72,22 @@ export default function CollectorsDesk() {
       setError(null);
       fetch(COLLECTIONS_COLLECTORS_API + suffix, { cache: "no-store" })
         .then(function (res) {
-          return res.json().then(function (body) {
-            return { ok: res.ok, body: body as CollectorsResponse };
-          });
+          return res.json().then(
+            function (body) {
+              return { ok: res.ok, status: res.status, body: body as CollectorsResponse };
+            },
+            function () {
+              return {
+                ok: res.ok,
+                status: res.status,
+                body: { error: "Failed to load collectors" } as CollectorsResponse,
+              };
+            }
+          );
         })
         .then(function (res) {
           if (!res.ok || res.body?.error) {
-            setError(humanCollectorError(res.body?.error || "Failed to load collectors"));
+            setError(apiUiErrorText(humanCollectorError(res.body?.error || "Failed to load collectors"), res.status));
             setData(res.body || null);
           } else {
             setData(res.body);
@@ -86,7 +95,7 @@ export default function CollectorsDesk() {
           setLoading(false);
         })
         .catch(function (err) {
-          setError(humanCollectorError(err instanceof Error ? err.message : "Failed to load collectors"));
+          setError(apiUiErrorText(humanCollectorError(err instanceof Error ? err.message : "Failed to load collectors"), 0));
           setLoading(false);
         });
     },
@@ -122,7 +131,7 @@ export default function CollectorsDesk() {
       return { error: "Could not assign collector" };
     });
     if (!res.ok || body.error) {
-      setError(humanCollectorError(body.error || "Could not assign collector"));
+      setError(apiUiErrorText(humanCollectorError(body.error || "Could not assign collector"), res.status));
       return;
     }
     load();
@@ -255,7 +264,7 @@ export default function CollectorsDesk() {
 
       {error ? (
         <div className="ui-error mb-4" role="alert">
-          <p className="text-sm text-red-200/90">{publicUiErrorText(error)}</p>
+          <p className="text-sm text-red-200/90">{error}</p>
         </div>
       ) : null}
       {loading ? <p className="mb-3 text-xs text-m-text-muted">Refreshing…</p> : null}

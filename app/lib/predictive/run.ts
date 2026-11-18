@@ -39,12 +39,11 @@ function groupOf(
 async function safe<T>(label: string, run: () => Promise<T>, fallback: T): Promise<T> {
   try {
     return await run();
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "failed";
+  } catch {
     if (typeof fallback === "object" && fallback && "skipReason" in (fallback as object)) {
       return fallback;
     }
-    throw new Error(label + ": " + msg);
+    throw new Error(label + " unavailable");
   }
 }
 

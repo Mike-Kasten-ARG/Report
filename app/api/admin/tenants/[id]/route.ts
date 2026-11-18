@@ -9,9 +9,6 @@ import {
   updateManagedTenant,
 } from "../../../../lib/auth/tenantStore";
 import {
-  TENANT_ALREADY_DELETED,
-  TENANT_CONFIRM_MISMATCH,
-  TENANT_CONFIRM_REQUIRED,
   deleteManagedTenant,
   parseTenantDeleteConfirm,
 } from "../../../../lib/auth/tenantDelete";
@@ -23,6 +20,7 @@ import {
   setTenantProductAccess,
 } from "../../../../lib/auth/productAccessStore";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
+import { managedTenantErrorResponse } from "../../../../lib/auth/managedTenantHttp";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -131,11 +129,7 @@ export async function PATCH(
 
     return NextResponse.json({ ok: true, tenant: serializeAdminTenant(tenant, products) });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update tenant";
-    if ((msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) === 400 || (msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) === 404) {
-      return NextResponse.json({ error: msg }, { status: (msg.indexOf("TODO(backend)") >= 0 ? 500 : msg === "Tenant not found" ? 404 : 400) });
-    }
-    return internalErrorResponse(e, "admin/tenants/id");
+    return managedTenantErrorResponse(e, "admin/tenants/id");
   }
 }
 
@@ -165,16 +159,6 @@ export async function DELETE(
       counts: deleted.counts,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to delete tenant";
-    if (msg === TENANT_ALREADY_DELETED || msg === "Tenant not found") {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg === TENANT_CONFIRM_MISMATCH || msg === TENANT_CONFIRM_REQUIRED || msg.indexOf("last active") >= 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (msg.indexOf("TODO(backend)") < 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "admin/tenants/id");
+    return managedTenantErrorResponse(e, "admin/tenants/id");
   }
 }

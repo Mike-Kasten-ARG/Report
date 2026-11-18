@@ -21,25 +21,42 @@ export const FILE_ALLOWLIST = new Set([
   "app/components/admin/AskMikeAdminErrorState.tsx",
   "scripts/check-raw-error-leaks.mjs",
   "scripts/check-raw-error-leaks.test.ts",
+  "app/api/admin/ar/balance/audit/route.ts",
+  "app/api/admin/ar/balance/route.ts",
+  "app/api/admin/ar/invoices/[id]/mark-paid/route.ts",
+  "app/api/admin/ar/invoices/[id]/pdf/route.ts",
+  "app/api/admin/ar/invoices/[id]/send/route.ts",
+  "app/api/admin/ar/invoices/[id]/undo-paid/route.ts",
+  "app/api/admin/ar/invoices/[id]/void/route.ts",
+  "app/api/admin/ar/invoices/route.ts",
+  "app/api/admin/ar/ledger/route.ts",
+  "app/api/admin/ar/payables/[id]/void/route.ts",
+  "app/api/admin/ar/payables/route.ts",
+  "app/api/admin/ar/run/route.ts",
+  "app/api/admin/ar/summary/route.ts",
+  "app/api/admin/ar/templates/[id]/route.ts",
+  "app/api/admin/ar/templates/route.ts",
+  "app/api/admin/ar/tenants/route.ts",
+  "app/api/open-orders/backorders/route.ts",
+  "app/api/open-orders/route.ts",
+  "app/api/quotes/customers/route.ts",
+  "app/api/quotes/route.ts",
 ]);
 
-export const PREFIX_ALLOWLIST = [
-  "app/api/admin/ar/",
-  "app/api/open-orders/",
-  "app/api/quotes/",
-];
+export const PREFIX_ALLOWLIST = [];
 
 const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422|503)\b/;
+const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422|503)\s*:\s*(?:400|401|403|404|409|422|503)\b/;
 const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error)\.status\b/;
+const HELPER_STATUS =
+  /\bstatus:\s*(?:collectionsSetupHttpStatus|crmRouteStatus|crmFollowUpHttpStatus|crmFollowUpCompleteHttpStatus)\(/;
 const GATED_VAR_STATUS = /\b(?:__status|status)\s*===\s*503\s*\|\|\s*(?:__status|status)\s*<\s*500\b/;
-const SETUP_503 = /(?:collectionsSetupHttpStatus|clientErrorStatus|crmRouteStatus|crmFollowUpHttpStatus|crmFollowUpCompleteHttpStatus)\([^)]*\)\s*===\s*503/;
-const CURATED_400 = /(?:collectionsSetupHttpStatus|clientErrorStatus)\([^)]*\)\s*===\s*400/;
 
 const JSON_LEAK_VALUE =
   /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
 
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
-const JSON_LOADED_500 = /error:\s*(?:loaded|data|summary|result)\.error\b/;
+const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -52,11 +69,7 @@ function posix(file) {
 }
 
 function allowed(rel) {
-  if (FILE_ALLOWLIST.has(rel)) return true;
-  for (let i = 0; i < PREFIX_ALLOWLIST.length; i++) {
-    if (rel.indexOf(PREFIX_ALLOWLIST[i]) === 0) return true;
-  }
-  return false;
+  return FILE_ALLOWLIST.has(rel);
 }
 
 function walk(dir, out) {
@@ -88,17 +101,37 @@ function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-function windowAround(src, index, before, after) {
-  return src.slice(Math.max(0, index - before), Math.min(src.length, index + after));
+function lastCallStart(text, index) {
+  const jsonAt = text.lastIndexOf("NextResponse.json", index);
+  const demoAt = text.lastIndexOf("demoJson(", index);
+  return Math.max(jsonAt, demoAt);
 }
 
-function jsonCallSafe(snippet) {
-  if (SAFE_STATUS.test(snippet)) return true;
-  if (TENANT_AUTH_STATUS.test(snippet)) return true;
-  if (GATED_VAR_STATUS.test(snippet)) return true;
-  if (SETUP_503.test(snippet)) return true;
-  if (CURATED_400.test(snippet)) return true;
-  if (/\bstatus:\s*(?:__status|status)\b/.test(snippet) && GATED_VAR_STATUS.test(snippet)) return true;
+function extractParenCall(text, keywordIndex) {
+  if (keywordIndex < 0) return "";
+  const open = text.indexOf("(", keywordIndex);
+  if (open < 0) return "";
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return text.slice(keywordIndex, i + 1);
+    }
+  }
+  return text.slice(keywordIndex, Math.min(text.length, keywordIndex + 400));
+}
+
+function jsonCallSafe(callSrc, preamble) {
+  if (!callSrc) return false;
+  if (SAFE_STATUS.test(callSrc)) return true;
+  if (SAFE_TERNARY.test(callSrc)) return true;
+  if (TENANT_AUTH_STATUS.test(callSrc)) return true;
+  if (HELPER_STATUS.test(callSrc)) return true;
+  if (/\bstatus:\s*(?:__status|status)\b/.test(callSrc) && GATED_VAR_STATUS.test(String(preamble || "") + callSrc)) {
+    return true;
+  }
   return false;
 }
 
@@ -111,27 +144,32 @@ export function scanSource(rel, src) {
     const re = new RegExp(JSON_LEAK_VALUE.source, "g");
     let m;
     while ((m = re.exec(text))) {
-      const before = windowAround(text, m.index, 280, 0);
-      const snippet = windowAround(text, m.index, 280, 220);
-      if (before.lastIndexOf("NextResponse.json") < 0 && before.lastIndexOf("demoJson(") < 0) continue;
-      if (jsonCallSafe(snippet)) continue;
+      const callStart = lastCallStart(text, m.index);
+      if (callStart < 0) continue;
+      const callSrc = extractParenCall(text, callStart);
+      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
+      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (jsonCallSafe(callSrc, preamble)) continue;
       hits.push({ rel: rel, kind: "route-json", snippet: m[0] });
     }
     const msgRe = new RegExp(JSON_MSG_VALUE.source, "g");
     while ((m = msgRe.exec(text))) {
-      const before = windowAround(text, m.index, 280, 0);
-      const snippet = windowAround(text, m.index, 280, 240);
-      if (before.lastIndexOf("NextResponse.json") < 0) continue;
-      if (jsonCallSafe(snippet)) continue;
-      if (/\bstatus:\s*500\b/.test(snippet) || !/\bstatus:\s*/.test(snippet)) {
-        hits.push({ rel: rel, kind: "route-json-msg", snippet: m[0] });
-      }
+      const callStart = lastCallStart(text, m.index);
+      if (callStart < 0) continue;
+      const callSrc = extractParenCall(text, callStart);
+      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
+      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (jsonCallSafe(callSrc, preamble)) continue;
+      hits.push({ rel: rel, kind: "route-json-msg", snippet: m[0] });
     }
-    const loadedRe = new RegExp(JSON_LOADED_500.source, "g");
+    const loadedRe = new RegExp(JSON_LOADER_VALUE.source, "g");
     while ((m = loadedRe.exec(text))) {
-      const snippet = windowAround(text, m.index, 200, 160);
-      if (!/NextResponse\.json/.test(snippet)) continue;
-      if (!/\bstatus:\s*500\b/.test(snippet)) continue;
+      const callStart = lastCallStart(text, m.index);
+      if (callStart < 0) continue;
+      const callSrc = extractParenCall(text, callStart);
+      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
+      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (jsonCallSafe(callSrc, preamble)) continue;
       hits.push({ rel: rel, kind: "route-json-loaded", snippet: m[0] });
     }
   }
@@ -140,7 +178,7 @@ export function scanSource(rel, src) {
     const re = new RegExp(TSX_RENDER_LEAK.source, "g");
     let m;
     while ((m = re.exec(text))) {
-      const snippet = windowAround(text, m.index, 180, 80);
+      const snippet = text.slice(Math.max(0, m.index - 180), Math.min(text.length, m.index + 80));
       if (SANITIZING_BOX.test(snippet)) continue;
       hits.push({ rel: rel, kind: "tsx-render", snippet: m[0] });
     }

@@ -19,6 +19,7 @@ import {
   PRODUCT_ACCESS_SETUP_ERROR,
 } from "../../../lib/auth/productAccessStore";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { managedTenantErrorResponse } from "../../../lib/auth/managedTenantHttp";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -85,10 +86,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, tenant: serializeAdminTenant(tenant, products) });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to create tenant";
-    if (msg.indexOf("TODO(backend)") < 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "admin/tenants");
+    return managedTenantErrorResponse(e, "admin/tenants");
   }
 }

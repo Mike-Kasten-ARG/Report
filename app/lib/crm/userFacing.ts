@@ -4,6 +4,7 @@
  * IDs stay on hrefs / API params; they do not belong in UI text.
  */
 
+import { apiUiErrorText } from "../http/publicErrorMessage";
 import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import { isCrmSetupMessage } from "./schemaErrors";
 
@@ -55,4 +56,13 @@ export function crmUserFacingError(error: unknown, fallback = "Something went wr
     return "This list isn’t available yet. Try again later.";
   }
   return fallback;
+}
+
+/** CRM editors: keep 4xx/503 copy (already sanitized), generic otherwise. */
+export function crmApiUiErrorText(error: unknown, status?: number): string {
+  const code = Number(status);
+  if (code === 503 || (code >= 400 && code < 500)) {
+    return crmUserFacingError(error);
+  }
+  return apiUiErrorText(error, status);
 }

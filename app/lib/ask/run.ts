@@ -53,6 +53,7 @@ import {
   overlayVendorName,
 } from "../demo/overlay";
 import { sessionDemoEnabled } from "../demo/session";
+import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
 import { CUSTOMER_360_HEALTH_PROMPT_RULES } from "../mikes360/customerBrief";
 import {
   askDeniedTenantMessage,
@@ -703,7 +704,9 @@ export async function runAskQuestion(input: AskQuestionInput): Promise<AskQuesti
     });
     const data = await res.json();
     if (!res.ok) {
-      return { ok: false, status: 500, error: (data && data.error && data.error.message) || "OpenAI request failed" };
+      const openaiMsg = data && data.error && data.error.message ? String(data.error.message) : "";
+      console.error("[ask/openai]", res.status, openaiMsg || "OpenAI request failed");
+      return { ok: false, status: 500, error: INTERNAL_ERROR_MESSAGE };
     }
 
     const msg = data.choices && data.choices[0] && data.choices[0].message;

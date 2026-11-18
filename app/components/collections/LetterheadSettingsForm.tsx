@@ -13,7 +13,7 @@ import {
 import { LETTERHEAD_SENDER_MAX } from "../../lib/collections/letterhead";
 import { DEMO_COMPANY_NAME } from "../../lib/demo/overlay";
 import { useDemoMode } from "../../lib/demo/useDemoMode";
-import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
+import { apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export default function LetterheadSettingsForm() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,7 +40,7 @@ export default function LetterheadSettingsForm() {
       setLoading(false);
       if (result.status === 401) setError("Unauthorized");
       else if (result.status === 403) setError("Master Collections access required. Select a tenant.");
-      else if (result.error && result.status >= 400) setError(result.error);
+      else if (result.error) setError(apiUiErrorText(result.error, result.status));
     });
     return function () {
       cancelled = true;
@@ -62,7 +62,7 @@ export default function LetterheadSettingsForm() {
     const result = await saveLetterheadSender(sender);
     setBusy(null);
     if (result.error) {
-      setError(result.error);
+      setError(apiUiErrorText(result.error, result.status));
       return;
     }
     applySaved(result.settings, "Saved sender company " + result.settings.senderName + ".");
@@ -75,7 +75,7 @@ export default function LetterheadSettingsForm() {
     const result = await uploadLetterheadLogo(sender, file);
     setBusy(null);
     if (result.error) {
-      setError(result.error);
+      setError(apiUiErrorText(result.error, result.status));
       return;
     }
     setUrl("");
@@ -88,7 +88,7 @@ export default function LetterheadSettingsForm() {
     const result = await saveLetterheadLogoUrl(sender, url);
     setBusy(null);
     if (result.error) {
-      setError(result.error);
+      setError(apiUiErrorText(result.error, result.status));
       return;
     }
     setUrl("");
@@ -101,7 +101,7 @@ export default function LetterheadSettingsForm() {
     const result = await removeLetterheadLogo();
     setBusy(null);
     if (result.error) {
-      setError(result.error);
+      setError(apiUiErrorText(result.error, result.status));
       return;
     }
     applySaved(result.settings, "Removed company letterhead logo. Letters still print.");
@@ -212,7 +212,7 @@ export default function LetterheadSettingsForm() {
           ) : null}
           {error ? (
             <p className="text-sm text-rose-300" role="alert">
-              {publicUiErrorText(error)}
+              {error}
             </p>
           ) : null}
         </form>

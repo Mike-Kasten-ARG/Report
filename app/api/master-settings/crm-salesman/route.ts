@@ -9,6 +9,7 @@ import {
 } from "../../../lib/auth/crmSalesmanAdminStore";
 import { requireMasterAdmin } from "../../../lib/auth/sessionTenant";
 import { textKey } from "../../../lib/auth/crmRoles";
+import { crmMasterClientErrorResponse } from "../../../lib/auth/crmMasterHttp";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, ...(await loadCrmSalesmanAdmin(tenantId)) });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to save CRM salesman mapping" }, { status: 400 });
+    return crmMasterClientErrorResponse(e, "master-settings/crm-salesman");
   }
 }
 
@@ -154,6 +155,6 @@ export async function DELETE(request: Request) {
     });
     return NextResponse.json({ ok: true, removed: removed, ...(await loadCrmSalesmanAdmin(tenantId)) });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to remove CRM salesman mapping" }, { status: 400 });
+    return crmMasterClientErrorResponse(e, "master-settings/crm-salesman");
   }
 }

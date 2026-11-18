@@ -1,24 +1,16 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../../lib/collections/letterAuth";
 import { isLetterTypeWriteError, parseLetterTypeWrite } from "../../../../lib/collections/letterTypes";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 import {
   getLetterTypeMaster,
   letterTypeMasterJson,
   updateLetterTypeMaster,
 } from "../../../../lib/collections/letterTypeStore";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function clientErrorStatus(message: string): number {
-  if (/not found/i.test(message)) return 404;
-  if (collectionsSetupHttpStatus(message) === 503) return 503;
-  if (/required|must be|Choose|Paste|Select a tenant/i.test(message)) return 400;
-  return 500;
-}
 
 type RouteCtx = { params: { id: string } };
 
@@ -60,13 +52,6 @@ export async function PATCH(request: Request, ctx: RouteCtx) {
     });
     return NextResponse.json({ ok: true, type: letterTypeMasterJson(saved) });
   } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Update failed";
-    if (clientErrorStatus(message) === 503) {
-      return NextResponse.json({ ok: false, error: message }, { status: 503 });
-    }
-    if (clientErrorStatus(message) === 400 || clientErrorStatus(message) === 404) {
-      return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
-    }
-    return internalErrorResponse(e, 'collections/letter-types/id');
+    return collectionsHttpResponse(e, "collections/letter-types/id", { okFalse: true });
   }
 }

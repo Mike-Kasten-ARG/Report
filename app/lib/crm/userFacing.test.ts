@@ -5,11 +5,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import {
+  crmApiUiErrorText,
   crmDisplayLabel,
   crmLooksInternal,
   crmUserFacingError,
   isCrmOpaqueId,
 } from "./userFacing";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../http/publicErrorMessage";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "../..");
@@ -67,6 +69,15 @@ test("crmUserFacingError strips table names, env vars, and GRANT leftovers", fun
   assert.equal(crmUserFacingError("relation does not exist"), "This list isn’t available yet. Try again later.");
   assert.equal(crmLooksInternal("Notes from public.crm_activities"), true);
   assert.equal(crmLooksInternal("Notes and last-touch on Accounts and Contacts."), false);
+});
+
+test("crmApiUiErrorText keeps 4xx copy and hides SQL 500s", function () {
+  assert.equal(crmApiUiErrorText("Company / account name is required.", 400), "Company / account name is required.");
+  assert.equal(
+    crmApiUiErrorText("relation public.nte_invoice_h does not exist LEAK-SQL-STACK", 500),
+    PUBLIC_UI_ERROR_MESSAGE
+  );
+  assert.equal(crmApiUiErrorText("fetch failed", 0), PUBLIC_UI_ERROR_MESSAGE);
 });
 
 test("customer-facing CRM screens do not leak table names, env vars, or id field labels", function () {

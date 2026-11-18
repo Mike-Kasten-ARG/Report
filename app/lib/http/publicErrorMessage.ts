@@ -74,6 +74,20 @@ export function publicUiErrorText(error: unknown): string {
 }
 
 /**
+ * Form/editor helper: curated API 4xx and 503 copy stays visible.
+ * 5xx, network (status 0 / missing), and parse failures stay generic.
+ */
+export function apiUiErrorText(error: unknown, status?: number): string {
+  if (isPickOneTenantError(error)) return pickOneUiConstant(error);
+  const code = Number(status);
+  if (code === 503 || (code >= 400 && code < 500)) {
+    const text = publicErrorText(error);
+    return text || PUBLIC_UI_ERROR_MESSAGE;
+  }
+  return PUBLIC_UI_ERROR_MESSAGE;
+}
+
+/**
  * Admin box: Pick-one is a notice; TenantAuthError / curated form 400s stay;
  * everything else (500s, SQL, JSON parse) is generic.
  */

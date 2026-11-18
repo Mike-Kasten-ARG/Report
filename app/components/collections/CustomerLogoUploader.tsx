@@ -8,7 +8,7 @@ import {
   uploadCustomerLogoFile,
   type CustomerLogoPayload,
 } from "../../lib/collections/customerLogoClient";
-import { publicUiErrorText } from "../../lib/http/publicErrorMessage";
+import { apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 export default function CustomerLogoUploader({
   customerId,
@@ -36,7 +36,7 @@ export default function CustomerLogoUploader({
         setLoading(false);
         if (result.status === 401) setError("Unauthorized");
         else if (result.status === 403) setError("Master Collections access required.");
-        else if (result.error && result.status >= 500) setError(result.error);
+        else if (result.error) setError(apiUiErrorText(result.error, result.status));
       });
       return function () {
         cancelled = true;
@@ -56,7 +56,7 @@ export default function CustomerLogoUploader({
       setUrl("");
       return;
     }
-    setError(result.error || "Upload failed.");
+    setError(apiUiErrorText(result.error || "Upload failed.", result.status));
   }
 
   async function onSaveUrl() {
@@ -69,7 +69,7 @@ export default function CustomerLogoUploader({
       setUrl("");
       return;
     }
-    setError(result.error || "Save failed.");
+    setError(apiUiErrorText(result.error || "Save failed.", result.status));
   }
 
   async function onRemove() {
@@ -81,7 +81,7 @@ export default function CustomerLogoUploader({
       setLogo(null);
       return;
     }
-    setError(result.error || "Remove failed.");
+    setError(apiUiErrorText(result.error || "Remove failed.", result.status));
   }
 
   const label = customerName ? customerName : "this customer";
@@ -150,7 +150,7 @@ export default function CustomerLogoUploader({
       </label>
       {error ? (
         <p className="mt-3 text-sm text-rose-300" role="alert">
-          {publicUiErrorText(error)}
+          {error}
         </p>
       ) : null}
     </section>

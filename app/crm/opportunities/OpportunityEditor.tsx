@@ -11,7 +11,8 @@ import {
   type CrmOpportunityStage,
 } from "../../lib/crm/opportunityModel";
 import { CRM_OPPORTUNITIES_API_HREF, crmOpportunityApiHref, crmOpportunityHref } from "../../lib/crm/opportunityRoutes";
-import { crmDisplayLabel, crmUserFacingError } from "../../lib/crm/userFacing";
+import { crmDisplayLabel, crmApiUiErrorText } from "../../lib/crm/userFacing";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 
 export type AccountOption = { nteCustomerId: string; name: string };
 
@@ -115,7 +116,7 @@ export default function OpportunityEditor({
         return {};
       });
       if (!res.ok) {
-        setError(crmUserFacingError(data.error || "Save failed"));
+        setError(crmApiUiErrorText(data.error || "Save failed", res.status));
         return;
       }
       const id = data.opportunity && data.opportunity.id ? String(data.opportunity.id) : "";
@@ -126,7 +127,7 @@ export default function OpportunityEditor({
       router.refresh();
       setOpen(false);
     } catch {
-      setError("Save failed");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     } finally {
       setBusy(false);
     }
@@ -265,7 +266,7 @@ export default function OpportunityEditor({
       </div>
       {error ? (
         <p className="mt-3 text-sm text-red-300" role="alert">
-          {crmUserFacingError(error)}
+          {error}
         </p>
       ) : null}
       <div className="mt-4">
