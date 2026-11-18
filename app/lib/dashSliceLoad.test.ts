@@ -29,13 +29,30 @@ test("slice retry stays on slices when core data is already painted", function (
 });
 
 test("dashSliceErrorMessage is generic and ignores AbortError", function () {
-  assert.equal(DASH_SLICES_ERROR, "Couldn't load");
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load this section.");
   assert.equal(dashSliceErrorMessage({ error: "statement timeout" }), DASH_SLICES_ERROR);
   assert.equal(dashSliceErrorMessage(null, { name: "AbortError", message: "aborted" }), null);
   assert.equal(dashSliceErrorMessage(null, { message: "Unexpected token <" }), DASH_SLICES_ERROR);
   assert.equal(dashSliceErrorMessage({}, null, 504), DASH_SLICES_ERROR);
   assert.equal(dashSliceErrorMessage({ cover: [] }, null, 200), null);
-  assert.equal(dashSliceErrorMessage({ error: "timeout" }, null, 500, "Couldn't load this chart. Retry"), "Couldn't load this chart. Retry");
+  assert.equal(dashSliceErrorMessage({ error: "timeout" }, null, 500), DASH_SLICES_ERROR);
+});
+
+test("DashSliceRetry and every slice caller share DASH_SLICES_ERROR", function () {
+  const retry = readRepo("app/components/DashSliceRetry.tsx");
+  const kpi = readRepo("app/components/KPICard.tsx");
+  const opsRetry = readRepo("app/components/OpsOverviewSliceRetry.tsx");
+  const core = readRepo("app/lib/useCoreThenSlices.ts");
+  const opsMode = readRepo("app/lib/opsOverviewMode.ts");
+  const opsLoad = readRepo("app/lib/useOpsOverviewLoad.ts");
+  assert.match(retry, /DASH_SLICES_ERROR/);
+  assert.match(kpi, /DASH_SLICES_ERROR/);
+  assert.match(opsRetry, /DashSliceRetry/);
+  assert.doesNotMatch(opsRetry, /CardError/);
+  assert.match(opsMode, /OPS_SLICES_ERROR = DASH_SLICES_ERROR/);
+  assert.match(core, /DASH_SLICES_ERROR/);
+  assert.doesNotMatch(core, /customerError \|\| DASH_SLICES_ERROR/);
+  assert.match(opsLoad, /OPS_SLICES_ERROR/);
 });
 
 test("mutation check: reintroducing the swallow fails the slice-error assertion", function () {

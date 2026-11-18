@@ -507,7 +507,7 @@ test("a rejected slice leaves GMROI/turns in error and keeps core KPI values", a
   assert.equal(recovered[0].value, "1.63");
   assert.equal(recovered[1].value, "8.56");
   assert.equal(latest.data.kpis.totalValue, 4120000);
-  assert.equal(DASH_SLICES_ERROR, "Couldn't load");
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load this section.");
 
   await act(async function () {
     root.unmount();

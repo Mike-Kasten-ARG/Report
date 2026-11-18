@@ -133,19 +133,19 @@ test("a failed slice clears valuePending and shows the quiet error, never flash 
   assert.equal(flashCards[0].failed, true);
   assert.equal(flashCards[0].value, "");
   const html = paintedRatioText(flash, { slicesFailed: true });
-  assert.match(html, /Couldn(?:'|’)t load/);
+  assert.match(html, /Couldn(?:'|’)t load this section/);
   assert.equal(html.indexOf("1.92"), -1);
   const retryHtml = renderToStaticMarkup(
     createElement(DashSliceRetry, { onRetry: function () {}, kicker: "GMROI (annualized)" })
   );
   assert.match(retryHtml, /text-alert-critical/);
   assert.match(retryHtml, />Retry</);
-  assert.match(retryHtml, /Couldn(?:'|&#x27;|&apos;)t load/);
+  assert.match(retryHtml, /Couldn(?:'|&#x27;|&apos;)t load this section/);
   assert.equal(retryHtml.indexOf("1.92"), -1);
 });
 
 test("Couldn't load error ink meets 4.5:1 in Light and Dark at card surfaces", function () {
-  assert.equal(DASH_SLICES_ERROR, "Couldn't load");
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load this section.");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.card) >= 4.5, "light card");
   assert.ok(contrastRatio(LIGHT_HIERARCHY["alert-critical"].hex, LIGHT_THEME_TOKENS.dark) >= 4.5, "light page");
   assert.ok(contrastRatio(HIERARCHY_DEFAULTS["alert-critical"].hex, DARK_THEME_TOKENS.card) >= 4.5, "dark card");

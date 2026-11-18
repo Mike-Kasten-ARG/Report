@@ -11,7 +11,7 @@ export default function DashSliceRetry({
   onRetry?: () => void;
   kicker?: string;
 }) {
-  logDashSliceError(error, DASH_SLICES_ERROR);
+  logDashSliceError(error);
   return (
     <div>
       {kicker ? <p className="text-[11px] font-medium uppercase tracking-wider text-commentary mb-1">{kicker}</p> : null}

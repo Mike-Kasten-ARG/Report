@@ -137,7 +137,7 @@ export function useCoreThenSlices(
 
       function failSlices(msg: string, raw?: unknown) {
         sliceError = msg;
-        logDashSliceError(raw == null ? msg : raw, msg);
+        logDashSliceError(raw == null ? msg : raw);
         setSlicesFailed(true);
         setError(msg);
         setFilling(false);
@@ -145,7 +145,7 @@ export function useCoreThenSlices(
 
       function applySlices(d: any, status?: number) {
         if (ac.signal.aborted || coreFailed) return;
-        const msg = dashSliceErrorMessage(d, null, status, customerError || DASH_SLICES_ERROR);
+        const msg = dashSliceErrorMessage(d, null, status);
         if (msg) {
           failSlices(msg, d && d.error);
           return;
@@ -194,7 +194,7 @@ export function useCoreThenSlices(
                 return { status: r.status, body: d };
               },
               function () {
-                return { status: r.status, body: { error: customerError || DASH_SLICES_ERROR } };
+                return { status: r.status, body: { error: DASH_SLICES_ERROR } };
               }
             );
           })
@@ -202,7 +202,7 @@ export function useCoreThenSlices(
             applySlices(got.body, got.status);
           })
           .catch(function (err) {
-            const msg = dashSliceErrorMessage(null, err, undefined, customerError || DASH_SLICES_ERROR);
+            const msg = dashSliceErrorMessage(null, err);
             if (!msg) return;
             failSlices(msg, err);
           });

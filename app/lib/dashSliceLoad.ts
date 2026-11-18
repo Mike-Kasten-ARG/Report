@@ -3,7 +3,7 @@
  * Slice failures must not blank already-painted core data.
  */
 
-export const DASH_SLICES_ERROR = "Couldn't load";
+export const DASH_SLICES_ERROR = "Couldn't load this section.";
 
 export type DashSliceSectionState = "loading" | "ready" | "empty" | "error";
 export type DashRetryScope = "slices" | "all";
@@ -33,19 +33,16 @@ export function dashRetryScope(opts: { hasData: boolean; slicesFailed: boolean }
 export function dashSliceErrorMessage(
   d?: { error?: unknown } | null,
   err?: { name?: string; message?: string } | null,
-  status?: number,
-  customerError?: string
+  status?: number
 ): string | null {
   if (err && err.name === "AbortError") return null;
-  const copy = customerError || DASH_SLICES_ERROR;
-  if (d && d.error) return copy;
-  if (typeof status === "number" && status >= 400) return copy;
-  if (err) return copy;
+  if (d && d.error) return DASH_SLICES_ERROR;
+  if (typeof status === "number" && status >= 400) return DASH_SLICES_ERROR;
+  if (err) return DASH_SLICES_ERROR;
   return null;
 }
 
-export function logDashSliceError(raw: unknown, customerCopy?: string) {
-  const copy = customerCopy || DASH_SLICES_ERROR;
+export function logDashSliceError(raw: unknown) {
   const msg = raw == null ? "" : String(raw);
-  if (msg && msg !== copy) console.error(raw);
+  if (msg && msg !== DASH_SLICES_ERROR) console.error(raw);
 }
