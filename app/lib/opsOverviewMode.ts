@@ -1,9 +1,11 @@
+import { DASH_SLICES_ERROR, dashSliceErrorMessage, dashSliceSectionState, type DashSliceSectionState } from "./dashSliceLoad";
+
 export type OpsOverviewLoadMode = "core" | "slices" | "full";
-export type OpsOverviewChartState = "loading" | "ready" | "empty" | "error";
+export type OpsOverviewChartState = DashSliceSectionState;
 
 export const OPS_SLICES_START_DELAY_MS = 250;
 export const OPS_FILTERS_DEFER_MS = 800;
-export const OPS_SLICES_ERROR = "Couldn't load this chart. Retry";
+export const OPS_SLICES_ERROR = DASH_SLICES_ERROR;
 
 /** Client-facing 500 copy for Fill & Rates core / slices / full. Log the real error server-side. */
 export const OPS_OVERVIEW_ERROR = "Couldn't load this chart. Retry";
@@ -57,11 +59,7 @@ export function opsOverviewSliceErrorMessage(
   err?: { name?: string; message?: string } | null,
   status?: number
 ) {
-  if (err && err.name === "AbortError") return null;
-  if (d && d.error) return OPS_SLICES_ERROR;
-  if (typeof status === "number" && status >= 400) return OPS_SLICES_ERROR;
-  if (err) return OPS_SLICES_ERROR;
-  return null;
+  return dashSliceErrorMessage(d, err, status);
 }
 
 /** 500 JSON for /api/ops/overview?slices=1 — never the raw exception text. */
@@ -75,11 +73,7 @@ export function opsOverviewChartState(opts: {
   failed?: boolean;
   rows?: unknown[] | null;
 }): OpsOverviewChartState {
-  const rows = opts.rows || [];
-  if (rows.length) return "ready";
-  if (opts.filling) return "loading";
-  if (opts.failed) return "error";
-  return "empty";
+  return dashSliceSectionState(opts);
 }
 
 function keepCoreSeries(coreArr: any, sliceArr: any) {

@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import ChartContainer from "../../components/ChartContainer";
+import DashSliceRetry from "../../components/DashSliceRetry";
 import { useDrillMenu } from "../../components/ContextMenu";
 import { ChartSkeleton, KpiSkeletonGrid } from "../../components/DashLoadStates";
 import DonutChart from "../../components/DonutChart";
@@ -29,6 +30,7 @@ import { toDemandChartSeries } from "../../lib/inventoryPresent";
 import { fmtTurns } from "../../lib/inventoryRatios";
 import { useInventoryQuery } from "../../lib/useInventoryQuery";
 import { inventoryOverviewRatioKpiCards } from "../../lib/inventoryOverviewRatioCards";
+import { dashSliceSectionState } from "../../lib/dashSliceLoad";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -99,7 +101,7 @@ export default function InventoryOverviewPage() {
   const router = useRouter();
   const pathname = usePathname();
   const urls = progressiveDashUrls("/api/inventory/overview/core", "/api/inventory/overview", query.suffix);
-  const { data, loading, filling, error } = useCoreThenSlices(urls.core, urls.slices);
+  const { data, loading, filling, error, slicesFailed, retry } = useCoreThenSlices(urls.core, urls.slices);
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -150,7 +152,14 @@ export default function InventoryOverviewPage() {
   const kpis = data?.kpis || {};
   const catalogs = data?.catalogs || {};
   const series = toDemandChartSeries(data?.demandSeries || [], weekLabel);
-  const ratioCards = inventoryOverviewRatioKpiCards(data);
+  const ratioCards = inventoryOverviewRatioKpiCards(data, { slicesFailed: slicesFailed });
+  const coverState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.cover });
+  const revenueState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.revenueByRank });
+  const valueRankState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.valueByRank });
+  const turnoverState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.turnoverByRank });
+  const gmroiState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.gmroiByRank });
+  const topOhState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.topOh });
+  const topValueState = dashSliceSectionState({ filling: filling, failed: slicesFailed, rows: data?.topValue });
 
   return (
     <div>
@@ -255,8 +264,10 @@ export default function InventoryOverviewPage() {
             title={card.title}
             value={card.value}
             valuePending={card.valuePending}
+            valueError={card.failed}
+            onRetry={card.failed ? retry : undefined}
             subtitle={card.subtitle}
-            drilldown={{ dash: "inventory", metric: card.metric }}
+            drilldown={card.failed ? undefined : { dash: "inventory", metric: card.metric }}
           />
         ))}
       </div>
@@ -295,9 +306,12 @@ export default function InventoryOverviewPage() {
           </ChartContainer>
         </div>
         <div className="xl:col-span-5">
-          <ChartContainer title="Weeks of cover (SKU count)">
+          <ChartContainer title="Weeks of cover (SKU count)" loading={coverState === "loading"}>
             <p className="text-[10px] text-m-text-muted mb-2">On hand ÷ average weekly demand.</p>
             <div className="h-64">
+              {coverState === "error" ? (
+                <DashSliceRetry error={error} onRetry={retry} kicker="Weeks of cover" />
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={data?.cover || []}
@@ -317,27 +331,50 @@ export default function InventoryOverviewPage() {
                   <Bar dataKey="value" name="SKUs" fill="#c2185b" radius={[4, 4, 0, 0]} cursor="pointer" />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </ChartContainer>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money metric="invRevenue" />
-        <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money metric="invValue" />
-        <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} metric="invTurns" />
+        {revenueState === "error" ? (
+          <div className="bg-m-card rounded-lg p-4 border border-m-border">
+            <DashSliceRetry error={error} onRetry={retry} kicker="Inventory Analysis — Revenue (12-week sales $)" />
+          </div>
+        ) : (
+          <RankTable title="Inventory Analysis — Revenue (12-week sales $)" rows={data?.revenueByRank || []} money metric="invRevenue" />
+        )}
+        {valueRankState === "error" ? (
+          <div className="bg-m-card rounded-lg p-4 border border-m-border">
+            <DashSliceRetry error={error} onRetry={retry} kicker="Inventory Analysis — On Hand Value" />
+          </div>
+        ) : (
+          <RankTable title="Inventory Analysis — On Hand Value" rows={data?.valueByRank || []} money metric="invValue" />
+        )}
+        {turnoverState === "error" ? (
+          <div className="bg-m-card rounded-lg p-4 border border-m-border">
+            <DashSliceRetry error={error} onRetry={retry} kicker="Inventory Analysis — Turnover (annualized)" />
+          </div>
+        ) : (
+          <RankTable title="Inventory Analysis — Turnover (annualized)" rows={data?.turnoverByRank || []} metric="invTurns" />
+        )}
       </div>
 
       <div className="mb-6">
-        <ChartContainer title="Inventory Analysis — GMROI by rank (annualized)">
+        <ChartContainer title="Inventory Analysis — GMROI by rank (annualized)" loading={gmroiState === "loading"}>
           <p className="text-[10px] text-m-text-muted mb-2">
             Gross margin return on inventory $ by rank. Green = Uniform Demand, orange = Variable. Click a bar
             to dig in.
           </p>
-          <GmroiRankGroupChart
-            rows={data?.gmroiByRank || []}
-            onRank={(rank, demand) => go({ dash: "inventory", metric: "gmroi", rank: rank, demand: demand })}
-          />
+          {gmroiState === "error" ? (
+            <DashSliceRetry error={error} onRetry={retry} kicker="GMROI by rank" />
+          ) : (
+            <GmroiRankGroupChart
+              rows={data?.gmroiByRank || []}
+              onRank={(rank, demand) => go({ dash: "inventory", metric: "gmroi", rank: rank, demand: demand })}
+            />
+          )}
         </ChartContainer>
       </div>
 
@@ -359,8 +396,11 @@ export default function InventoryOverviewPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ChartContainer title="Top 10 Products — On Hand">
+        <ChartContainer title="Top 10 Products — On Hand" loading={topOhState === "loading"}>
           <div className="h-72">
+            {topOhState === "error" ? (
+              <DashSliceRetry error={error} onRetry={retry} kicker="Top 10 Products — On Hand" />
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={data?.topOh || []}
@@ -381,10 +421,14 @@ export default function InventoryOverviewPage() {
                 <Bar dataKey="value" name="On hand" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </ChartContainer>
-        <ChartContainer title="Top 10 Products — Value">
+        <ChartContainer title="Top 10 Products — Value" loading={topValueState === "loading"}>
           <div className="h-72">
+            {topValueState === "error" ? (
+              <DashSliceRetry error={error} onRetry={retry} kicker="Top 10 Products — Value" />
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={data?.topValue || []}
@@ -405,6 +449,7 @@ export default function InventoryOverviewPage() {
                 <Bar dataKey="value" name="Value" fill="#d4a574" radius={[0, 4, 4, 0]} cursor="pointer" />
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
         </ChartContainer>
       </div>

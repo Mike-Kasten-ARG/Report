@@ -15,7 +15,9 @@ test("KPI values keep main dark sizes; clamp is light-only except fitValue", fun
   assert.match(src, /kpi-card-value/);
   assert.match(src, /fitValue/);
   assert.match(src, /valuePending/);
+  assert.match(src, /valueError/);
   assert.match(src, /KpiSkelBar/);
+  assert.match(src, /text-alert-critical/);
   assert.match(src, /text-green-400/);
   assert.doesNotMatch(src, /text-\[clamp\(/);
   assert.match(brief, /title="YTD"[\s\S]*fitValue/);

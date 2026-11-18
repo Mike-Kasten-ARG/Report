@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { dashRetryScope } from "./dashSliceLoad";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 import {
   mergeOpsOverview,
@@ -23,8 +24,14 @@ export function useOpsOverviewLoad(suffix: string) {
   const [seenSuffix, setSeenSuffix] = useState(suffix);
   const [retryNonce, setRetryNonce] = useState(0);
   const skipCacheRef = useRef(false);
+  const slicesOnlyRef = useRef(false);
+  const dataRef = useRef(data);
+  const slicesFailedRef = useRef(slicesFailed);
+  dataRef.current = data;
+  slicesFailedRef.current = slicesFailed;
   if (seenSuffix !== suffix) {
     skipCacheRef.current = true;
+    slicesOnlyRef.current = false;
     setSeenSuffix(suffix);
     setData(null);
     setLoading(true);
@@ -43,10 +50,22 @@ export function useOpsOverviewLoad(suffix: string) {
       const cacheKey = dashCacheKey("ops-overview", suffix, demoOn);
       const cached = readDashCache(cacheKey);
       const skipCache = skipCacheRef.current;
+      const slicesOnly = slicesOnlyRef.current;
       skipCacheRef.current = false;
+      slicesOnlyRef.current = false;
       setError(null);
       setSlicesFailed(false);
-      if (cached && cached.data && !skipCache) {
+
+      let coreApplied = false;
+      let coreFailed = false;
+      let pendingSlices: any = null;
+      let slicesDone = false;
+      let sliceError: string | null = null;
+
+      if (slicesOnly) {
+        coreApplied = true;
+        setFilling(true);
+      } else if (cached && cached.data && !skipCache) {
         setData(cached.data);
         setFromCache(true);
         setCachedAt(cached.cachedAt);
@@ -59,12 +78,6 @@ export function useOpsOverviewLoad(suffix: string) {
         setLoading(true);
         setFilling(true);
       }
-
-      let coreApplied = false;
-      let coreFailed = false;
-      let pendingSlices: any = null;
-      let slicesDone = false;
-      let sliceError: string | null = null;
 
       function apply(d: any) {
         if (d && d.error) setError(OPS_OVERVIEW_ERROR);
@@ -115,29 +128,31 @@ export function useOpsOverviewLoad(suffix: string) {
       }
 
       const urls = progressiveOpsOverviewUrls(suffix);
-      fetch(urls.core, { signal: ac.signal })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (d) {
-          if (ac.signal.aborted) return;
-          if (d && d.error) {
-            coreFailed = true;
-            setError(OPS_OVERVIEW_ERROR);
+      if (!slicesOnly) {
+        fetch(urls.core, { signal: ac.signal })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (d) {
+            if (ac.signal.aborted) return;
+            if (d && d.error) {
+              coreFailed = true;
+              setError(OPS_OVERVIEW_ERROR);
+              setLoading(false);
+              setFilling(false);
+              return;
+            }
+            apply(d);
+            coreApplied = true;
             setLoading(false);
-            setFilling(false);
-            return;
-          }
-          apply(d);
-          coreApplied = true;
-          setLoading(false);
-          if (pendingSlices) applySlices(pendingSlices);
-          else if (slicesDone) setFilling(false);
-        })
-        .catch(function (err) {
-          coreFailed = true;
-          fail(err);
-        });
+            if (pendingSlices) applySlices(pendingSlices);
+            else if (slicesDone) setFilling(false);
+          })
+          .catch(function (err) {
+            coreFailed = true;
+            fail(err);
+          });
+      }
 
       const slicesTimer = setTimeout(function () {
         if (ac.signal.aborted) return;
@@ -166,7 +181,7 @@ export function useOpsOverviewLoad(suffix: string) {
             if (!msg) return;
             failSlices(msg);
           });
-      }, OPS_SLICES_START_DELAY_MS);
+      }, slicesOnly ? 0 : OPS_SLICES_START_DELAY_MS);
 
       return function () {
         clearTimeout(slicesTimer);
@@ -178,12 +193,23 @@ export function useOpsOverviewLoad(suffix: string) {
 
   function retry() {
     skipCacheRef.current = true;
+    const scope = dashRetryScope({
+      hasData: !!dataRef.current,
+      slicesFailed: slicesFailedRef.current,
+    });
     setError(null);
-    setData(null);
-    setLoading(true);
-    setFilling(true);
-    setFromCache(false);
-    setCachedAt(null);
+    setSlicesFailed(false);
+    if (scope === "slices") {
+      slicesOnlyRef.current = true;
+      setFilling(true);
+    } else {
+      slicesOnlyRef.current = false;
+      setData(null);
+      setLoading(true);
+      setFilling(true);
+      setFromCache(false);
+      setCachedAt(null);
+    }
     setRetryNonce(function (n) {
       return n + 1;
     });

@@ -6,7 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import OpsOverviewSliceRetry from "../components/OpsOverviewSliceRetry";
-import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
+import { DASH_SLICES_ERROR } from "./dashSliceLoad";
 import {
   mergeOpsOverview,
   OPS_CORE_KPI_KEYS,
@@ -156,7 +156,7 @@ test("Fill & Rates loader surfaces slice failure and offers retry", function () 
 test("slice retry chrome shows Retry and never a false empty label", function () {
   const src = readRepo("app/components/OpsOverviewSliceRetry.tsx");
   assert.match(src, /Retry/);
-  assert.match(src, /CardError/);
+  assert.match(src, /DashSliceRetry/);
   assert.match(src, /onRetry/);
   assert.equal(src.indexOf("No invoice lines"), -1);
   assert.equal(src.indexOf("No open orders"), -1);
@@ -172,7 +172,8 @@ test("slice retry chrome shows Retry and never a false empty label", function ()
 test("ops overview slices 500 JSON is generic and never the raw exception", function () {
   const raw = 'relation "public.nte_invoice_d" does not exist';
   assert.deepEqual(opsOverviewSlicesErrorJson(), { error: OPS_SLICES_ERROR });
-  assert.equal(OPS_SLICES_ERROR, "Couldn't load this chart. Retry");
+  assert.equal(OPS_SLICES_ERROR, DASH_SLICES_ERROR);
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load this section.");
   assert.equal(JSON.stringify(opsOverviewSlicesErrorJson()).indexOf(raw), -1);
   assert.equal(opsOverviewSliceErrorMessage({ error: raw }), OPS_SLICES_ERROR);
   assert.equal(opsOverviewSliceErrorMessage({ error: raw }).indexOf("nte_invoice_d"), -1);
@@ -208,7 +209,8 @@ test("raw database error text is never rendered on the slice retry chrome", func
   assert.equal(html.indexOf(raw), -1);
   assert.equal(html.indexOf("nte_invoice_d"), -1);
   assert.equal(html.indexOf("does not exist"), -1);
-  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.match(html, /Couldn(?:'|&#x27;|&apos;)t load this section/);
+  assert.doesNotMatch(html, /This card could not load/);
   assert.doesNotMatch(html, /Couldn(?:'|&#x27;|&apos;)t load this chart/);
   assert.match(html, />Retry</);
 });
