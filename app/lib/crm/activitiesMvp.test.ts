@@ -132,6 +132,18 @@ test("follow-up HTTP status maps missing parents and bad orphans", function () {
   assert.equal(crmFollowUpHttpStatus("due must be overdue, today, or upcoming"), 400);
   assert.equal(crmFollowUpHttpStatus("TODO(backend): GRANT SELECT ON public.crm_activities"), 503);
   assert.equal(crmFollowUpClientError("opportunityId is required"), true);
+  assert.equal(
+    crmFollowUpHttpStatus(
+      'null value in column "customerId" violates not-null constraint DETAIL: Fail amount required'
+    ),
+    500
+  );
+  assert.equal(
+    crmFollowUpClientError(
+      'null value in column "customerId" violates not-null constraint DETAIL: Fail amount required'
+    ),
+    false
+  );
 });
 
 test("follow-up rows map account_cust_num and opportunity hrefs", function () {

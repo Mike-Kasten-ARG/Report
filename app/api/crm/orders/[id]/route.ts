@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getBookedSalesOrder } from "../../../../lib/crm/quoteTruth";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -31,11 +30,6 @@ export async function GET(request: Request, context: { params: { id: string } })
       source: { env: "CRM_DATABASE_URL", table: "public.nte_so_h" },
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load booked sales order");
-    const __status = crmRouteStatus(msg);
-    if (__status === 503 || __status < 500) {
-      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: __status });
-    }
-    return internalErrorResponse(e, 'crm/orders/id');
+    return crmHttpResponse(e, "crm/orders/id", { fallback: "Failed to load booked sales order", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }

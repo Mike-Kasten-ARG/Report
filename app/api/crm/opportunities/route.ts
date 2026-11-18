@@ -20,7 +20,6 @@ import {
   stageQueryFromParams,
 } from "../../../lib/crm/opportunityRoutes";
 import { opportunityMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { attachStalePipeline } from "../../../lib/crm/stalePipelineLoad";
 import {
   DEFAULT_STALE_DAYS,
@@ -29,7 +28,7 @@ import {
   parseStaleOnly,
 } from "../../../lib/crm/stalePipeline";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -76,12 +75,7 @@ export async function GET(request: Request) {
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM opportunities");
-    const status = crmRouteStatus(msg);
-    if (status === 503 || status < 500) {
-      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
-    }
-    return internalErrorResponse(e, "crm/opportunities");
+    return crmHttpResponse(e, "crm/opportunities", { fallback: "Failed to load CRM opportunities", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }
 
@@ -168,11 +162,6 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to create CRM opportunity");
-    const status = crmRouteStatus(msg);
-    if (status === 503 || status < 500) {
-      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
-    }
-    return internalErrorResponse(e, "crm/opportunities");
+    return crmHttpResponse(e, "crm/opportunities", { fallback: "Failed to create CRM opportunity", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }

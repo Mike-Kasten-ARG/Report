@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { isLetterBlastParseError, parseLetterBlastBody } from "../../../../lib/collections/letterBlast";
 import { previewOrSendLetterBlast, tenantLabelForBlast } from "../../../../lib/collections/letterBlastMail";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
 import { findLetterMaster } from "../../../../lib/collections/letterTypes";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,11 +46,7 @@ export async function POST(request: Request) {
       userId: scoped.userId,
     });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Blast email failed";
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ ok: false, error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/letters/blast-email');
+} catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letters/blast-email', { okFalse: true });
   }
 }

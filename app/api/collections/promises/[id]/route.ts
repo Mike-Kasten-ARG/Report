@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../../lib/collections/ptpWorkflow";
 import { getPromiseWorkflowCaps, updatePromise } from "../../../../lib/collections/store";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function clientError(msg: string) {
-  return /required|followUpAt|promisedAt|amount|payment|paidAmount|cancelled|Select a tenant/i.test(msg);
-}
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -56,14 +52,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       capabilities: capabilities,
       setupNote: capabilitiesNote(capabilities),
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update promise";
-    if (clientError(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/promises/id');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/promises/id');
   }
 }

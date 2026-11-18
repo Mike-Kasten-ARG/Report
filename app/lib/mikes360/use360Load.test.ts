@@ -330,7 +330,7 @@ test("core then slices-failure keeps the cached badge and original timestamp", f
   assert.equal(thrown.fromCache, true);
   assert.equal(thrown.cachedAt, OLD_CACHE_AT);
   assert.equal(thrown.fetchedAt, null);
-  assert.equal(thrown.error, "Failed to fetch data");
+  assert.equal(thrown.error, "Something went wrong. Please try again.");
 
   const customer = readFileSync(join(process.cwd(), "app/mikes-360/customer/page.tsx"), "utf8");
   const salesman = readFileSync(join(process.cwd(), "app/mikes-360/salesman/page.tsx"), "utf8");

@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { loadCrmCoaching, requireCrmCoachingApi } from "../../../lib/crm/coachingLoad";
-import { crmFollowUpHttpStatus } from "../../../lib/crm/activitiesMvpModel";
-import { crmErrorText } from "../../../lib/crm/schemaErrors";
 import { crmScopePayload } from "../../../lib/crm/accountsAuth";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { crmFollowUpHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,16 +31,6 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to load coaching workspace");
-    {
-      const __status = crmFollowUpHttpStatus(msg);
-      if (__status === 503 || __status < 500) {
-        return NextResponse.json({
-        error: msg,
-        source: { tables: ["public.crm_opportunities", "public.crm_activities", "public.crm_user_salesman"] },
-      }, { status: __status });
-      }
-      return internalErrorResponse(e, "crm/coaching");
-    }
+    return crmFollowUpHttpResponse(e, "crm/coaching", { fallback: "Failed to load coaching workspace", extra: { source: { tables: ["public.crm_opportunities", "public.crm_activities", "public.crm_user_salesman"] } } });
   }
 }

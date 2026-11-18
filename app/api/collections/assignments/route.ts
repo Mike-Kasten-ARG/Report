@@ -7,9 +7,8 @@ import {
   parseOwnerFilter,
 } from "../../../lib/collections/assignment";
 import { assignCollector, listAssignments, loadCollectorRoster } from "../../../lib/collections/assignmentStore";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,11 +34,7 @@ export async function GET(request: Request) {
       roster: roster,
     });
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Failed to load collector assignments";
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: humanCollectorError(msg) }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/assignments');
+    return collectionsHttpResponse(e, 'collections/assignments', { setupCopy: humanCollectorError });
   }
 }
 
@@ -84,13 +79,6 @@ export async function POST(request: Request) {
       owner: saved ? saved.owner : null,
     });
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Failed to assign collector";
-    if (/required|Customer is required/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: humanCollectorError(msg) }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/assignments');
+    return collectionsHttpResponse(e, 'collections/assignments', { setupCopy: humanCollectorError });
   }
 }

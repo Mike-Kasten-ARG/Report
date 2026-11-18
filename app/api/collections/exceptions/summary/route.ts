@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { openExceptionRows } from "../../../../lib/collections/exceptionContract";
 import { exceptionCapabilitiesNote } from "../../../../lib/collections/exceptionWorkflow";
 import { getExceptionWorkflowCaps, loadExceptionSummaries } from "../../../../lib/collections/exceptionStore";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,14 +48,7 @@ export async function GET(request: Request) {
       capabilities: capabilities,
       setupNote: exceptionCapabilitiesNote(capabilities),
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load exception summary";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/exceptions/summary');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/exceptions/summary');
   }
 }

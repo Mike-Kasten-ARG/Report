@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { CUSTOMER_LOGO_MAX_BYTES } from "../../../lib/collections/customerLogos";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import {
   clearLetterheadLogo,
   getLetterheadSettings,
@@ -13,7 +12,6 @@ import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { demoJson } from "../../../lib/demo/session";
 import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 import { deleteStoredLogoBlob, prepareHttpsLogoUrl, prepareUploadedLogo } from "../../../lib/collections/logoUpload";
-import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,12 +43,8 @@ export async function GET(request: Request) {
       { settings: letterheadPublicJson(settings) },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Failed to load letterhead";
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/letterhead');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letterhead');
   }
 }
 

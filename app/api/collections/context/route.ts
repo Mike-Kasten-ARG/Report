@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../lib/collections/ptpWorkflow";
 import { loadCustomerContext } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,14 +39,7 @@ export async function GET(request: Request) {
       exceptionCapabilities: data.exceptionCapabilities,
       exceptionSetupNote: data.exceptionSetupNote,
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load customer context";
-    if (msg === "Select a tenant" || /customerId is required/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/context');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/context');
   }
 }

@@ -11,12 +11,11 @@ import {
   parseOpportunityVarianceIds,
   uniqueOpportunityCustomerIds,
 } from "../../../../lib/crm/opportunityVariance";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { customerVariancePeriod } from "../../../../lib/mikes360/customerVariance";
 import { loadCustomerVarianceSoftnessBatch } from "../../../../lib/mikes360/loadCustomerVariance";
 import { parseYearMonth } from "../../../../lib/db";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -118,11 +117,6 @@ export async function GET(request: Request) {
 
     return demoJson(payload, { headers: { "Cache-Control": "no-store" } });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load opportunity account variance");
-    const __status = crmRouteStatus(msg);
-    if (__status === 503 || __status < 500) {
-      return NextResponse.json({ error: msg }, { status: __status });
-    }
-    return internalErrorResponse(e, 'crm/opportunities/variance');
+    return crmHttpResponse(e, "crm/opportunities/variance", { fallback: "Failed to load opportunity account variance" });
   }
 }

@@ -3,10 +3,8 @@ import {
   loadCrmInactivityExceptions,
   requireCrmManagerExceptionsApi,
 } from "../../../../lib/crm/inactivityExceptions";
-import { crmFollowUpHttpStatus } from "../../../../lib/crm/activitiesMvpModel";
-import { crmErrorText } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmFollowUpHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,13 +27,6 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to load inactivity exceptions");
-    {
-      const __status = crmFollowUpHttpStatus(msg);
-      if (__status === 503 || __status < 500) {
-        return NextResponse.json({ error: msg, source: { tables: ["public.crm_user_salesman", "public.crm_activities"] } }, { status: __status });
-      }
-      return internalErrorResponse(e, "crm/exceptions/inactivity");
-    }
+    return crmFollowUpHttpResponse(e, "crm/exceptions/inactivity", { fallback: "Failed to load inactivity exceptions", extra: { source: { tables: ["public.crm_user_salesman", "public.crm_activities"] } } });
   }
 }

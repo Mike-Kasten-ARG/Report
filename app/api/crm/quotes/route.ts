@@ -8,9 +8,8 @@ import { crmOpportunityHref, ownerFilterFromParams, quoteStatusFromParams, searc
 import { emptyWarehouseQuoteSummary } from "../../../lib/crm/quoteConversion";
 import { quoteMatchesOwnerFilter } from "../../../lib/crm/ownerFilters";
 import { scopeForOwnerFilter } from "../../../lib/crm/rolePreviewApply";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,12 +63,7 @@ export async function GET(request: Request) {
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM quotes");
-    const status = crmRouteStatus(msg);
-    if (status === 503 || status < 500) {
-      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
-    }
-    return internalErrorResponse(e, "crm/quotes");
+    return crmHttpResponse(e, "crm/quotes", { fallback: "Failed to load CRM quotes", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }
 
@@ -121,11 +115,6 @@ export async function POST(request: Request) {
     });
     return demoJson({ quote: quote, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to create CRM quote");
-    const status = crmRouteStatus(msg);
-    if (status === 503 || status < 500) {
-      return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: status });
-    }
-    return internalErrorResponse(e, "crm/quotes");
+    return crmHttpResponse(e, "crm/quotes", { fallback: "Failed to create CRM quote", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }

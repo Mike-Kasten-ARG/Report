@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../lib/collections/letterAuth";
 import {
   isLetterTypeWriteError,
@@ -10,11 +9,9 @@ import {
 import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 import {
   createLetterTypeMaster,
-  letterTypeDbSetupError,
   letterTypeMasterJson,
   listLetterTypeMasters,
 } from "../../../lib/collections/letterTypeStore";
-import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,12 +30,8 @@ export async function GET(request: Request) {
       }),
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = letterTypeDbSetupError(e);
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/letter-types');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letter-types');
   }
 }
 

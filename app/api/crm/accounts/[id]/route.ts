@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCrmAccount } from "../../../../lib/crm/accounts";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +25,6 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     return demoJson({ account: account, tenantId: gated.tenantId, crmScope: crmScopePayload(gated.scope) });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM account");
-    const __status = crmRouteStatus(msg);
-    if (__status === 503 || __status < 500) {
-      return NextResponse.json({ error: msg }, { status: __status });
-    }
-    return internalErrorResponse(e, 'crm/accounts/id');
+    return crmHttpResponse(e, "crm/accounts/id", { fallback: "Failed to load CRM account" });
   }
 }

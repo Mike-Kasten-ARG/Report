@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { ingestCapturedItems } from "../../../../lib/crm/capture";
 import { parseCaptureIngestBody } from "../../../../lib/crm/captureProviders";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,10 +28,6 @@ export async function POST(request: Request) {
     });
     return demoJson({ ok: true, ...result }, { status: 201 });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to ingest captured activity");
-    if (crmRouteStatus(msg) === 503) {
-      return NextResponse.json({ ok: false, error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, "crm/integrations/ingest");
+    return crmHttpResponse(e, "crm/integrations/ingest", { fallback: "Failed to ingest captured activity" });
   }
 }

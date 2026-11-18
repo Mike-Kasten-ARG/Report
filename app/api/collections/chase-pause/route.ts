@@ -2,14 +2,12 @@ import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { isChasePauseWriteError, parseChasePauseBody } from "../../../lib/collections/chasePause";
 import {
-  chasePauseDbSetupError,
   listChasePauses,
   resolveChasePause,
   upsertChasePause,
 } from "../../../lib/collections/chasePauseStore";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -46,12 +44,8 @@ export async function GET(request: Request) {
       pausedOnly: true,
     });
     return NextResponse.json({ pauses: pauses }, { headers: { "Cache-Control": "no-store" } });
-  } catch (e: any) {
-    const message = chasePauseDbSetupError(e);
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/chase-pause');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/chase-pause');
   }
 }
 
@@ -112,11 +106,7 @@ export async function POST(request: Request) {
       openPtp: status.openPtp,
       reason: status.reason,
     });
-  } catch (e: any) {
-    const message = chasePauseDbSetupError(e);
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ ok: false, error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/chase-pause');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, "collections/chase-pause", { okFalse: true });
   }
 }

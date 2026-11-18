@@ -85,3 +85,45 @@ test("unreadable logo bytes throw a typed 400, not a generic Error", async funct
     }
   }
 });
+
+test("collectionsHttpResponse 503 setup copy never includes appended SQL", async function () {
+  const sql =
+    'TODO(backend): GRANT SELECT/INSERT on collection_promises. relation "x" does not exist SELECT amount, customerId FROM collection_promises WHERE 1=1';
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments));
+  };
+  try {
+    const res = collectionsHttpResponse(new Error(sql), "collections/promises");
+    const body = await readJson(res);
+    assert.equal(res.status, 503);
+    assert.equal(body.error, "TODO(backend): GRANT SELECT/INSERT on collection_promises.");
+    assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
+    assert.equal(JSON.stringify(body).indexOf("SELECT amount") < 0, true);
+    assert.ok(logged.length >= 1);
+  } finally {
+    console.error = original;
+  }
+});
+
+test("collectionsHttpResponse does not treat raw DB text as a 400", async function () {
+  const leak =
+    'null value in column "customerId" violates not-null constraint DETAIL: Fail amount required';
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments));
+  };
+  try {
+    const res = collectionsHttpResponse(new Error(leak), "collections/promises");
+    const body = await readJson(res);
+    assert.equal(res.status, 500);
+    assert.equal(body.error, INTERNAL_ERROR_MESSAGE);
+    assert.equal(JSON.stringify(body).indexOf("customerId") < 0, true);
+    assert.equal(JSON.stringify(body).indexOf("amount required") < 0, true);
+    assert.ok(logged.length >= 1);
+  } finally {
+    console.error = original;
+  }
+});

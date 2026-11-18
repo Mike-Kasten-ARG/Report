@@ -13,42 +13,24 @@ const SKIP_DIRS = new Set(["node_modules", ".next", "e2e"]);
 
 /** Whole files the scanner must not fail. Keep this list short and named. */
 export const FILE_ALLOWLIST = new Set([
-  "app/api/me/email/route.ts",
-  "app/api/filters/route.ts",
-  "app/lib/mcubedAr/http.ts",
-  "app/lib/openOrderCombinedFilters.ts",
   "app/lib/auth/masterNoTenantApi.ts",
   "app/components/admin/AskMikeAdminErrorState.tsx",
   "scripts/check-raw-error-leaks.mjs",
   "scripts/check-raw-error-leaks.test.ts",
-  "app/api/admin/ar/balance/audit/route.ts",
-  "app/api/admin/ar/balance/route.ts",
-  "app/api/admin/ar/invoices/[id]/mark-paid/route.ts",
-  "app/api/admin/ar/invoices/[id]/pdf/route.ts",
-  "app/api/admin/ar/invoices/[id]/send/route.ts",
-  "app/api/admin/ar/invoices/[id]/undo-paid/route.ts",
-  "app/api/admin/ar/invoices/[id]/void/route.ts",
-  "app/api/admin/ar/invoices/route.ts",
-  "app/api/admin/ar/ledger/route.ts",
-  "app/api/admin/ar/payables/[id]/void/route.ts",
-  "app/api/admin/ar/payables/route.ts",
-  "app/api/admin/ar/run/route.ts",
-  "app/api/admin/ar/summary/route.ts",
-  "app/api/admin/ar/templates/[id]/route.ts",
-  "app/api/admin/ar/templates/route.ts",
-  "app/api/admin/ar/tenants/route.ts",
-  "app/api/open-orders/backorders/route.ts",
-  "app/api/open-orders/route.ts",
-  "app/api/quotes/customers/route.ts",
-  "app/api/quotes/route.ts",
+]);
+
+/** Function bodies that already sanitize (typed 4xx / generic 500). */
+export const SYMBOL_ALLOWLIST = new Set([
+  "arErrorResponse",
+  "filtersFailedResponse",
+  "tenantScopeFailedResponse",
 ]);
 
 export const PREFIX_ALLOWLIST = [];
 
-const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422|503)\b/;
-const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422|503)\s*:\s*(?:400|401|403|404|409|422|503)\b/;
-const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error)\.status\b/;
-const GATED_VAR_STATUS = /\b(?:__status|status)\s*===\s*503\s*\|\|\s*(?:__status|status)\s*<\s*500\b/;
+const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422)\b/;
+const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422)\s*:\s*(?:400|401|403|404|409|422)\b/;
+const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error|overlayErr)\.status\b/;
 
 const JSON_LEAK_VALUE =
   /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
@@ -121,14 +103,20 @@ function extractParenCall(text, keywordIndex) {
   return text.slice(keywordIndex, Math.min(text.length, keywordIndex + 400));
 }
 
+function enclosingFunctionName(text, index) {
+  const before = String(text || "").slice(0, index);
+  const re = /(?:export\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  let last = null;
+  let m;
+  while ((m = re.exec(before))) last = m[1];
+  return last;
+}
+
 function jsonCallSafe(callSrc, preamble) {
   if (!callSrc) return false;
   if (SAFE_STATUS.test(callSrc)) return true;
   if (SAFE_TERNARY.test(callSrc)) return true;
   if (TENANT_AUTH_STATUS.test(callSrc)) return true;
-  if (/\bstatus:\s*(?:__status|status)\b/.test(callSrc) && GATED_VAR_STATUS.test(String(preamble || "") + callSrc)) {
-    return true;
-  }
   return false;
 }
 
@@ -146,6 +134,7 @@ export function scanSource(rel, src) {
       const callSrc = extractParenCall(text, callStart);
       if (m.index < callStart || m.index > callStart + callSrc.length) continue;
       const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
       if (jsonCallSafe(callSrc, preamble)) continue;
       hits.push({ rel: rel, kind: "route-json", snippet: m[0] });
     }
@@ -156,6 +145,7 @@ export function scanSource(rel, src) {
       const callSrc = extractParenCall(text, callStart);
       if (m.index < callStart || m.index > callStart + callSrc.length) continue;
       const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
       if (jsonCallSafe(callSrc, preamble)) continue;
       hits.push({ rel: rel, kind: "route-json-msg", snippet: m[0] });
     }
@@ -166,6 +156,7 @@ export function scanSource(rel, src) {
       const callSrc = extractParenCall(text, callStart);
       if (m.index < callStart || m.index > callStart + callSrc.length) continue;
       const preamble = text.slice(Math.max(0, callStart - 220), callStart);
+      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
       if (jsonCallSafe(callSrc, preamble)) continue;
       hits.push({ rel: rel, kind: "route-json-loaded", snippet: m[0] });
     }

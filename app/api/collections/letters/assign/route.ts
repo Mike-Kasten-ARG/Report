@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { isLetterSelectionError, parseLetterSelection } from "../../../../lib/collections/letterTypes";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +58,7 @@ export async function POST(request: Request) {
       },
     });
     return NextResponse.json({ ok: true, assignmentId: saved.assignmentId });
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Assign failed";
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ ok: false, error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/letters/assign');
+} catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letters/assign', { okFalse: true });
   }
 }

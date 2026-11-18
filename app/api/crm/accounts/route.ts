@@ -9,8 +9,7 @@ import { parseLiteFlag } from "../../../lib/crm/chromeLoad";
 import { parseGeoSearchParams } from "../../../lib/crm/geo";
 import { applyDemoOverlay } from "../../../lib/demo/overlay";
 import { sessionDemoEnabled } from "../../../lib/demo/session";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -66,13 +65,6 @@ export async function GET(request: Request) {
     }
     return NextResponse.json(overlaid);
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM accounts");
-    {
-      const __status = crmRouteStatus(msg);
-      if (__status === 503 || __status < 500) {
-        return NextResponse.json({ error: msg }, { status: __status });
-      }
-      return internalErrorResponse(e, "crm/accounts");
-    }
+    return crmHttpResponse(e, "crm/accounts", { fallback: "Failed to load CRM accounts" });
   }
 }

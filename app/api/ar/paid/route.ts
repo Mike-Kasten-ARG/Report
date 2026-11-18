@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   AR_PAID_TENANT_CONCURRENCY,
+  AR_PAID_TIMEOUT_MESSAGE,
   applyArPaidServerTiming,
   arPaidHttpError,
   loadPaidSliceCached,
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
       const headers = new Headers();
       if (fail.retryAfter) headers.set("Retry-After", fail.retryAfter);
       return applyArPaidServerTiming(
-        NextResponse.json({ error: fail.error }, { status: 503, headers: headers }),
+        NextResponse.json({ error: AR_PAID_TIMEOUT_MESSAGE }, { status: 503, headers: headers }),
         startedAt,
         retriedTenants
       );

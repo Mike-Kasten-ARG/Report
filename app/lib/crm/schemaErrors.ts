@@ -7,6 +7,8 @@
  * Owner DDL + GRANT: app/lib/crm/schema.sql (Coder 5 / Big Dog pack).
  */
 
+import { stripAppendedDriverText } from "../auth/setupHttpCopy";
+
 export const CRM_SCHEMA_SQL = "app/lib/crm/schema.sql";
 export const CRM_APP_ROLE = "authenticator";
 
@@ -74,14 +76,50 @@ export function crmRouteStatus(msg: string): number {
   return isCrmSetupMessage(msg) ? 503 : 500;
 }
 
+export const CRM_GENERIC_SETUP =
+  "TODO(backend): GRANT the CRM_DATABASE_URL role on this table (see " +
+  CRM_SCHEMA_SQL +
+  "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
+
+export function crmPublicSetupCopy(msg: string): string {
+  const text = String(msg || "").trim();
+  if (text.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(text);
+  if (text === "CRM_DATABASE_URL is not set") return text;
+  if (
+    text.indexOf("must use CRM_DATABASE_URL") >= 0 &&
+    text.indexOf("permission denied") < 0 &&
+    text.indexOf("does not exist") < 0
+  ) {
+    return text;
+  }
+  if (text.indexOf(" was not found on CRM_DATABASE_URL") >= 0 && text.indexOf("permission denied") < 0) {
+    return text;
+  }
+  if (
+    (text.indexOf(" is missing a name column") >= 0 ||
+      text.indexOf(" is missing contact_type") >= 0 ||
+      text.indexOf(" is missing is_primary_email") >= 0 ||
+      text.indexOf(" is missing dont_send_mass_mail") >= 0 ||
+      (text.indexOf(" is missing ") >= 0 && text.indexOf(" (tried ") >= 0)) &&
+    text.indexOf("permission denied") < 0 &&
+    text.indexOf("does not exist") < 0 &&
+    text.indexOf("null value") < 0
+  ) {
+    return text;
+  }
+  return CRM_GENERIC_SETUP;
+}
+
 export function crmErrorText(e: unknown, fallback: string): string {
   const msg = errorText(e).trim();
-  return msg || fallback;
+  const text = msg || fallback;
+  if (isCrmSetupMessage(text)) return crmPublicSetupCopy(text);
+  return text;
 }
 
 export function crmTableSetupError(opts: CrmSetupTableOpts): string {
   const orig = errorText(opts.error) || "database access failed";
-  if (orig.indexOf("TODO(backend)") === 0) return orig;
+  if (orig.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(orig);
   const table = opts.table.indexOf(".") >= 0 ? opts.table : "public." + crmTableIdent(opts.table);
   const privs = opts.privileges || "SELECT";
   if (opts.inform) {
@@ -92,8 +130,7 @@ export function crmTableSetupError(opts: CrmSetupTableOpts): string {
       table +
       " to the CRM_DATABASE_URL role (see " +
       CRM_SCHEMA_SQL +
-      "). Do not CREATE this Inform table from the app. " +
-      orig
+      "). Do not CREATE this Inform table from the app."
     );
   }
   return (
@@ -103,8 +140,7 @@ export function crmTableSetupError(opts: CrmSetupTableOpts): string {
     table +
     " to the CRM_DATABASE_URL role (see " +
     CRM_SCHEMA_SQL +
-    "). If the table is missing, CREATE it as the database owner — do not CREATE from the app. " +
-    orig
+    "). If the table is missing, CREATE it as the database owner — do not CREATE from the app."
   );
 }
 

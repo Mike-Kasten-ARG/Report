@@ -3,9 +3,9 @@ import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { ingestCapturedItems, listMailboxConnections, liveAccessToken, loadMailboxConnection, markMailboxSync } from "../../../../lib/crm/capture";
 import { parseCrmCaptureProvider } from "../../../../lib/crm/captureModel";
 import { fetchCaptureItems } from "../../../../lib/crm/captureProviders";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { crmErrorText } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,10 +70,6 @@ export async function POST(request: Request) {
     }
     return demoJson({ ok: true, inserted: inserted, linked: linked, skipped: skipped });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to sync mailbox");
-    if (crmRouteStatus(msg) === 503) {
-      return NextResponse.json({ ok: false, error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, "crm/integrations/sync");
+    return crmHttpResponse(e, "crm/integrations/sync", { fallback: "Failed to sync mailbox" });
   }
 }

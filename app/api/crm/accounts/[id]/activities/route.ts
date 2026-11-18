@@ -2,13 +2,11 @@ import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../../lib/crm/activityAuth";
 import {
   createCrmFollowUp,
-  crmFollowUpHttpStatus,
   listCrmFollowUps,
   requireCrmFollowUpAccount,
 } from "../../../../../lib/crm/activitiesMvp";
-import { crmErrorText } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
-import { internalErrorResponse } from "../../../../../lib/http/internalError";
+import { crmFollowUpHttpResponse } from "../../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,14 +38,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load account activities");
-    {
-      const __status = crmFollowUpHttpStatus(msg);
-      if (__status === 503 || __status < 500) {
-        return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: __status });
-      }
-      return internalErrorResponse(e, "crm/accounts/id/activities");
-    }
+    return crmFollowUpHttpResponse(e, "crm/accounts/id/activities", { fallback: "Failed to load account activities", extra: { source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } } });
   }
 }
 
@@ -71,13 +62,6 @@ export async function POST(request: Request, context: { params: { id: string } }
     });
     return demoJson({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to create account activity");
-    {
-      const __status = crmFollowUpHttpStatus(msg);
-      if (__status === 503 || __status < 500) {
-        return NextResponse.json({ error: msg }, { status: __status });
-      }
-      return internalErrorResponse(e, "crm/accounts/id/activities");
-    }
+    return crmFollowUpHttpResponse(e, "crm/accounts/id/activities", { fallback: "Failed to create account activity" });
   }
 }

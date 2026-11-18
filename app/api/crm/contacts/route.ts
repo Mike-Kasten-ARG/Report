@@ -8,24 +8,24 @@ import {
   loadCrmContacts,
 } from "../../../lib/crm/contacts";
 import { parseContactFilters } from "../../../lib/crm/contactsSource";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function sourceErrorResponse(e: unknown, fallback: string) {
-  const msg = crmErrorText(e, fallback);
   const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
-  const status = e instanceof ContactHygieneWriteError ? e.status : crmRouteStatus(msg);
-  if (status === 503 || status < 500) {
+  if (e instanceof ContactHygieneWriteError) {
     return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
-      { status: status }
+      { error: e.message, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
+      { status: e.status }
     );
   }
-  return internalErrorResponse(e, "crm/contacts");
+  return crmHttpResponse(e, "crm/contacts", {
+    fallback: fallback,
+    extra: { source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
+  });
 }
 
 export async function GET(request: Request) {

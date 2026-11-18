@@ -135,16 +135,30 @@ export function requireOpportunityId(value: unknown): string {
   return id;
 }
 
+export const CRM_FOLLOW_UP_CLIENT_400 = new Set([
+  "Select a tenant",
+  "type must be call, email, or note",
+  "body is required",
+  "body is too long",
+  "accountCustNum is required",
+  "opportunityId is required",
+  "followUpAt must be an ISO date",
+  "due must be overdue, today, or upcoming",
+  "opportunity has no account",
+  "opportunity does not belong to this account",
+]);
+
+export const CRM_FOLLOW_UP_CLIENT_404 = new Set(["Account not found", "Opportunity not found"]);
+
 export function crmFollowUpClientError(msg: string): boolean {
-  return /required|type must be|too long|ISO date|accountCustNum|opportunityId|does not belong|has no account|due must be/i.test(
-    msg
-  );
+  return CRM_FOLLOW_UP_CLIENT_400.has(String(msg || ""));
 }
 
 export function crmFollowUpHttpStatus(msg: string): number {
-  if (crmRouteStatus(msg) === 503) return 503;
-  if (/Account not found|Opportunity not found/i.test(msg)) return 404;
-  return crmFollowUpClientError(msg) ? 400 : 500;
+  const text = String(msg || "");
+  if (crmRouteStatus(text) === 503) return 503;
+  if (CRM_FOLLOW_UP_CLIENT_404.has(text)) return 404;
+  return crmFollowUpClientError(text) ? 400 : 500;
 }
 
 export function parseFollowUpAt(value: unknown): string | null {

@@ -168,7 +168,8 @@ test("fetchBrokenPtpLookup failure stays interim / not-live", async function () 
   });
   assert.equal(threw.source, "interim");
   assert.equal(threw.status, 0);
-  assert.match(threw.error || "", /network down/);
+  assert.match(threw.error || "", /Something went wrong/);
+  assert.doesNotMatch(threw.error || "", /network down/);
 });
 
 test("fetchBrokenPtpLookup 200 with rows keeps brokenPromiseCount per customer", async function () {

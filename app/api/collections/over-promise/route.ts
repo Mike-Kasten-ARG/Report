@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { loadOverPromiseWorklist } from "../../../lib/collections/loadOverPromise";
 import {
@@ -9,7 +8,7 @@ import {
   summarizeOverPromise,
 } from "../../../lib/collections/overPromise";
 import { demoJson } from "../../../lib/demo/session";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,14 +46,7 @@ export async function GET(request: Request) {
       filtered: customers.length !== data.customers.length || rows.length !== data.rows.length,
       logic: "open-ar-exceeds-customer-promise",
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load exceeding-promise worklist";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 503) {
-      return NextResponse.json({ error: msg }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/over-promise');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/over-promise');
   }
 }

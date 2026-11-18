@@ -8,11 +8,9 @@ import {
   parseCustomerLogoId,
   upsertCustomerLogo,
 } from "../../../lib/collections/customerLogos";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 import { deleteStoredLogoBlob, prepareHttpsLogoUrl, prepareUploadedLogo } from "../../../lib/collections/logoUpload";
-import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,12 +54,8 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Failed to load logo";
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/customer-logos');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/customer-logos');
   }
 }
 

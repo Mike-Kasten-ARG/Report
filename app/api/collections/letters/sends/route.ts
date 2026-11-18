@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { listLetterSends, parseLetterSendQuery } from "../../../../lib/collections/letterSendLedger";
 import { LIVE_COLLECTIONS_BULK_SEND_ENABLED, resolveLetterSendMode } from "../../../../lib/collections/letterSendSafeguards";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -30,11 +29,7 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Send history failed";
-    if (collectionsSetupHttpStatus(message) === 503) {
-      return NextResponse.json({ error: message }, { status: 503 });
-    }
-    return internalErrorResponse(e, 'collections/letters/sends');
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letters/sends');
   }
 }
