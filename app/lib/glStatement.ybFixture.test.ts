@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseGlMoney, periodsFromGlBalanceRows, type GlBalanceSourceRow } from "./glLib";
+import { parseGlPeriodBalance, periodsFromGlBalanceRows, type GlBalanceSourceRow } from "./glLib";
 import { buildCashFlowStatement } from "./glCashFlow";
 import { buildStatement } from "./glStatement";
 
@@ -22,8 +22,8 @@ function lineMoney(
 }
 
 function sourceFrom76(row: Record<string, unknown>): GlBalanceSourceRow {
-  const bals: number[] = [];
-  for (let p = 1; p <= 12; p++) bals.push(parseGlMoney(row["p" + p]));
+  const bals: Array<number | null> = [];
+  for (let p = 1; p <= 12; p++) bals.push(parseGlPeriodBalance(row["p" + p]));
   return {
     tenantId: String(row.tenant_id || ""),
     glNum: String(row.gl_num || ""),

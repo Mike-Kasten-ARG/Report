@@ -275,7 +275,7 @@ export default function GlStatementView({
         {data.budget && data.budget.allocated ? " · Annual budget is spread across fiscal periods P01–P12." : ""}.
       </p>
       {data.isMaster && kind === "pl" ? (
-        <p className="text-xs text-amber-200/90 mb-4" data-testid="gl-statement-admin-recon-diff">
+        <p className="text-xs text-amber-800 dark:text-amber-200 mb-4" data-testid="gl-statement-admin-recon-diff">
           {formatPlReconAdminStrip(data.recon)}
         </p>
       ) : (

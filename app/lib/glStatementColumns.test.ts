@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { join } from "node:path";
 import {
-  parseGlMoney,
+  parseGlPeriodBalance,
   periodsFromGlBalanceRows,
   type GlBalanceSourceRow,
   type GlPeriod,
@@ -368,8 +368,8 @@ test("yb FY2026 P09 trailing NI through the real loader path (no Income Summary 
     readFileSync(join(process.cwd(), "app/lib/glFixtures/rows76-yb.json"), "utf8")
   ) as Array<Record<string, unknown>>;
   function sourceFrom76(row: Record<string, unknown>): GlBalanceSourceRow {
-    const bals: number[] = [];
-    for (let p = 1; p <= 12; p++) bals.push(parseGlMoney(row["p" + p]));
+    const bals: Array<number | null> = [];
+    for (let p = 1; p <= 12; p++) bals.push(parseGlPeriodBalance(row["p" + p]));
     return {
       tenantId: String(row.tenant_id || ""),
       glNum: String(row.gl_num || ""),
@@ -399,7 +399,7 @@ test("yb FY2026 P09 trailing NI through the real loader path (no Income Summary 
   // Real loader drops IS catch-all copies, so leftover IS is absent and recon is not performed.
   // Do not claim a per-column tie against Income Summary on this path.
   assert.equal(built.recon.incomeSummaryAvailable, false);
-  assert.equal(built.recon.incomeSummary, 0);
+  assert.equal(built.recon.incomeSummary, null);
   assert.equal(built.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.equal(round2(built.recon.netIncome), 1971839.21);
   assert.ok(built.columnTies);

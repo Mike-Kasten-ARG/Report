@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import { UiError } from "../components/UiStates";
 import { formatCount, formatMoney } from "./format/display";
+import { PUBLIC_UI_ERROR_MESSAGE } from "./http/publicErrorMessage";
 import {
   RETURNS_CORE_QUERY_CONTRACT,
   RETURNS_QTY_SQL,
@@ -136,5 +137,6 @@ test("raw database error text is never rendered on Returns Overview retry chrome
   );
   assert.equal(html.indexOf(raw), -1);
   assert.equal(html.indexOf("57014"), -1);
-  assert.match(html, /Couldn(?:'|&#x27;|&apos;)t load this chart\. Retry/);
+  assert.match(html, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.doesNotMatch(html, /Couldn(?:'|&#x27;|&apos;)t load this chart/);
 });

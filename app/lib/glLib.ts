@@ -82,6 +82,14 @@ export function parseGlMoney(value: unknown) {
   return paren ? -n : n;
 }
 
+/** Keep SQL NULL / blank period columns as null so they do not unpack as a present $0. */
+export function parseGlPeriodBalance(value: unknown): number | null {
+  if (value == null) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  return parseGlMoney(value);
+}
+
 export function parseGlDate(value: unknown) {
   const text = String(value == null ? "" : value).trim();
   if (!text) return null;
@@ -319,7 +327,7 @@ export type GlBalanceSourceRow = {
   fiscalYear: string;
   fiscal01: string | null;
   suf: string;
-  bals: number[];
+  bals: Array<number | null>;
 };
 
 /**
@@ -394,9 +402,9 @@ export function dedupeGlBalanceRows<T extends {
 }
 
 function sourceFromSqlRow(row: Record<string, unknown>): GlBalanceSourceRow {
-  const bals: number[] = [];
+  const bals: Array<number | null> = [];
   for (let p = 0; p < PERIOD_COLS.length; p++) {
-    bals.push(parseGlMoney(row[PERIOD_COLS[p]]));
+    bals.push(parseGlPeriodBalance(row[PERIOD_COLS[p]]));
   }
   return {
     tenantId: String(row.tenant_id || "").trim(),
@@ -424,8 +432,12 @@ export function unpackGlBalanceRows(rows: GlBalanceSourceRow[]): { unfiltered: G
     const yearNum = fiscalYearNum(fiscalYear);
     if (yearNum && available.indexOf(yearNum) < 0) available.push(yearNum);
     for (let p = 0; p < 12; p++) {
-      const endBal = bals[p] || 0;
-      const prev = p === 0 ? 0 : bals[p - 1];
+      const raw = bals[p];
+      // Catch-all Income Summary: a NULL/blank mid-year column is absent, not $0.
+      if (isGlCatchAllGroup(row.groupCode) && raw == null) continue;
+      const endBal = raw == null ? 0 : raw;
+      const prevRaw = p === 0 ? 0 : bals[p - 1];
+      const prev = prevRaw == null ? 0 : prevRaw;
       const amount = statement === "BS" ? endBal : endBal - prev;
       const endDate = periodEndDate(fiscal01, fiscalYear, p + 1);
       const dateYear = endDate ? parseInt(endDate.slice(0, 4), 10) : 0;
