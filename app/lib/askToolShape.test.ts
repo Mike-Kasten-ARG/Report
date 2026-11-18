@@ -25,11 +25,21 @@ test("exec overview keeps MTD and YTD on their own windows", function () {
   const shaped = shapeAskExecutiveOverview({
     mtd: 752769.68,
     ytd: 13402990.54,
+    thisWeek: 346992.04,
+    lastWeek: 585172.21,
+    lastWeekToDate: 347205.95,
+    thisWeekVsLastWeekPct: (346992.04 - 347205.95) / 347205.95,
     windows: {
       mtdStart: "2026-10-01",
       mtdEnd: "2026-10-18",
       ytdStart: "2026-01-01",
       ytdEnd: "2026-10-18",
+      thisWeekStart: "2026-11-08",
+      thisWeekEnd: "2026-11-10",
+      lastWeekToDateStart: "2026-11-01",
+      lastWeekToDateEnd: "2026-11-03",
+      lastWeekStart: "2026-11-01",
+      lastWeekEnd: "2026-11-07",
     },
     exceptions: [],
   });
@@ -37,6 +47,11 @@ test("exec overview keeps MTD and YTD on their own windows", function () {
   assert.equal(shaped.ytd, 13402990.54);
   assert.equal(shaped.mtdStart, "2026-10-01");
   assert.equal(shaped.ytdStart, "2026-01-01");
+  assert.equal(shaped.thisWeek, 346992.04);
+  assert.equal(shaped.lastWeek, 585172.21);
+  assert.equal(shaped.lastWeekToDate, 347205.95);
+  assert.notEqual(shaped.lastWeekToDate, shaped.lastWeek);
+  assert.ok(Math.abs(Number(shaped.thisWeekVsLastWeekPct) * 100 + 0.0616) < 0.01);
 });
 
 test("salesperson scorecard recomputes GP% and returns every rep row", function () {

@@ -1,7 +1,8 @@
 // @ts-nocheck
 import { getSql } from "./db";
-import { clampRate, labels, num, text, type OpsQuery } from "./opsQuery";
+import { clampRate, labels, num, opsInvoiceScanStart, text, type OpsQuery } from "./opsQuery";
 import { OPS_OVERVIEW_RULE } from "./opsOverviewCore";
+import { fillRatesChartRow } from "./opsDisplay";
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 function sortWhse(a: string, b: string) {
@@ -12,15 +13,16 @@ function sortWhse(a: string, b: string) {
 }
 
 /**
- * Charts + catalogs + LMTD/LYTD trend + avg order age.
- * Header-driven joins, nested REPLACE (not REGEXP), no SELECT *.
- * YearMonth options come from the monthly series (no extra DISTINCT scan).
+ * Catalogs + LMTD/LYTD trend + avg order age + extra chart months.
+ * Invoice scans use opsInvoiceScanStart (same book as core KPIs), not the
+ * 3-year sidebar default. Avg order age is live open SOs (not the invoice
+ * year/month window). Header-driven joins, nested REPLACE, no SELECT *.
  */
 export async function loadOverviewSlices(q: OpsQuery) {
   const sql = getSql();
   const companyTag = q.companyTag == null ? null : q.companyTag;
   const tenantTags = resolveScopedTenantTags(q);
-  const startDate = q.startDate;
+  const startDate = opsInvoiceScanStart(q);
   const endDate = q.endDate;
   const salesman = q.salesman;
   const branch = q.branch;
@@ -28,8 +30,6 @@ export async function loadOverviewSlices(q: OpsQuery) {
   const priceGroup = q.priceGroup;
   const warehouse = q.warehouse;
   const writer = q.writer;
-  const soStartDate = q.soStartDate;
-  const soEndDate = q.soEndDate;
   const prevStart = q.prevStart;
   const prevEnd = q.prevEnd;
 
@@ -96,13 +96,19 @@ export async function loadOverviewSlices(q: OpsQuery) {
         AND (${writer}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(h.writer_name), ''), NULLIF(TRIM(h.ord_entby), ''), 'Unknown')) = LOWER(${writer}))
         AND (
           ${warehouse}::text IS NULL
-          OR LOWER(
-            CASE
-              WHEN NULLIF(TRIM(h.whse), '') IS NULL THEN 'Unknown'
-              WHEN TRIM(h.whse) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(h.whse), '0'), ''), '0')
-              ELSE TRIM(h.whse)
-            END
-          ) = LOWER(${warehouse})
+          OR EXISTS (
+            SELECT 1 FROM public.nte_invoice_d dwh
+            WHERE dwh."INVOICE#" = h.invoice_num
+              AND TRIM(dwh."PROD") IS DISTINCT FROM 'SP'
+              AND TRIM(dwh.tenant_id::text) = ANY(${tenantTags}::text[])
+              AND LOWER(
+                CASE
+                  WHEN NULLIF(TRIM(COALESCE(NULLIF(TRIM(dwh."LINE.ITEM.WHSE"), ''), h.whse)), '') IS NULL THEN 'Unknown'
+                  WHEN TRIM(COALESCE(NULLIF(TRIM(dwh."LINE.ITEM.WHSE"), ''), h.whse)) ~ '^[0-9]+$' THEN COALESCE(NULLIF(LTRIM(TRIM(COALESCE(NULLIF(TRIM(dwh."LINE.ITEM.WHSE"), ''), h.whse)), '0'), ''), '0')
+                  ELSE TRIM(COALESCE(NULLIF(TRIM(dwh."LINE.ITEM.WHSE"), ''), h.whse))
+                END
+              ) = LOWER(${warehouse})
+          )
         )
       GROUP BY 1
       ORDER BY 1
@@ -174,7 +180,6 @@ export async function loadOverviewSlices(q: OpsQuery) {
           )
       ) x
       WHERE ord_date IS NOT NULL
-        AND (${soStartDate}::date IS NULL OR ord_date BETWEEN ${soStartDate}::date AND ${soEndDate}::date)
       GROUP BY 1
       ORDER BY 1
     `,
@@ -211,7 +216,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
     if (ym && yearMonths.indexOf(ym) < 0) yearMonths.push(ym);
   }
 
-  const rates: { yearmonth: string; fill: number; bo: number; invoices: number }[] = [];
+  const rates: { yearmonth: string; fillPct: number; bo: number; invoices: number }[] = [];
   const monthQty: Record<string, { shp: number; ord: number; bo: number }> = {};
   const warehouseSet: string[] = [];
   for (let i = 0; i < lineMonth.length; i++) {
@@ -230,12 +235,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
     const row = monthQty[ym];
     const fill = clampRate(row.shp, row.ord);
     const bo = clampRate(row.bo, row.ord);
-    rates.push({
-      yearmonth: ym,
-      fill: fill == null ? 0 : fill * 100,
-      bo: bo == null ? 0 : bo * 100,
-      invoices: invoiceMap[ym] || 0,
-    });
+    rates.push(fillRatesChartRow(ym, fill, bo, invoiceMap[ym] || 0));
   }
   yearMonths.sort();
 

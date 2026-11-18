@@ -22,6 +22,6 @@ Runtime source of truth: `app/lib/briefCardDrill.ts` (`BRIEF_CARD_DRILL_DOCS`, `
 | Current AR / AR + Inv − AP | AR Open | Customer 360, else Salesman 360 | Why is AR / working capital this size? |
 | Current AP | AP Open | Vendor 360 | Why is open AP this size? |
 | Inventory value | Inventory Value | Product, Product Line, or Vendor 360 | Why is inventory valued here? |
-| Yesterday / this week / last week / MTD / LMTD / YTD / LYTD | Invoice Overview; Invoice drilldown when customer or product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales … versus the matching prior window? |
+| Yesterday / this week / last full week / MTD / LMTD / YTD / LYTD | Invoice Overview; Invoice drilldown when customer or product is set | Customer → Product → Salesman → Product Line 360 | Why are {window} invoice sales … versus the matching prior window? |
 
 360 is omitted when no entity filter is set (the chooser page is not a useful Brief drill). Multi-select product lines do not open Product Line 360. UI copy is Y&B / Ask Mike BI only — never Hermes.

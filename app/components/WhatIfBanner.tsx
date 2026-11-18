@@ -4,7 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useInvoiceQuery } from "../lib/useInvoiceQuery";
-import { moneyWords, parseWhatIfParam } from "../lib/whatIf/scenario";
+import { isWhatIfPromptLanding } from "../lib/whatIf/promptCatalog";
+import {
+  isApWhatIfKind,
+  isArWhatIfKind,
+  isGlWhatIfKind,
+  isOpenOrderWhatIfKind,
+  isReturnsWhatIfKind,
+  moneyWords,
+  parseWhatIfParam,
+} from "../lib/whatIf/scenario";
 
 type Impact = {
   error?: string;
@@ -41,20 +50,46 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
     };
   }, [suffix, code]);
 
+  const openOrders = isOpenOrderPath(pathname);
+  const returnsDash = isReturnsPath(pathname);
+  const glDash = isGlPath(pathname);
+  const arDash = isArPath(pathname);
+  const apDash = isApPath(pathname);
+
+  if (isWhatIfPromptLanding(pathname)) return null;
+
   if (!scenario) {
     if (!prompt) return null;
     return (
       <div className="mb-6 rounded-lg border border-m-border bg-m-card px-4 py-3">
-        <p className="text-sm text-m-text">These are the real invoice numbers.</p>
-        <Link href={askHref(searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
+        <p className="text-sm text-m-text">
+          {openOrders
+            ? "These are the real open-order numbers."
+            : returnsDash
+              ? "These are the real return numbers."
+              : glDash
+                ? "These are the real GL numbers."
+                : arDash
+                  ? "These are the real AR numbers."
+                  : apDash
+                    ? "These are the real AP numbers."
+                    : "These are the real invoice numbers."}
+        </p>
+        <Link href={askHref(pathname, searchParams)} className="mt-1 inline-block text-sm text-m-accent hover:underline">
           Ask a what-if to rebuild them
         </Link>
       </div>
     );
   }
 
-  const actualHref = realInvoiceHref(pathname, searchParams);
-  const book = impact && impact.window;
+  const actualHref = realNumbersHref(pathname, searchParams);
+  const operational =
+    isOpenOrderWhatIfKind(scenario.kind) ||
+    isReturnsWhatIfKind(scenario.kind) ||
+    isGlWhatIfKind(scenario.kind) ||
+    isArWhatIfKind(scenario.kind) ||
+    isApWhatIfKind(scenario.kind);
+  const book = !operational && impact && impact.window;
 
   return (
     <section className="mb-6 rounded-lg border border-m-accent/40 bg-m-card px-4 py-4" aria-label="What if">
@@ -73,7 +108,19 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
         </p>
       ) : (
         <p className="mt-2 text-sm text-m-text" aria-live="polite">
-          {impact && impact.sentence ? impact.sentence : "Restating the invoice dashboards…"}
+          {impact && impact.sentence
+            ? impact.sentence
+            : openOrders
+              ? "Restating the open-order dashboards…"
+              : returnsDash
+                ? "Restating the returns dashboards…"
+                : glDash
+                  ? "Restating the GL dashboards…"
+                  : arDash
+                    ? "Restating the AR dashboards…"
+                    : apDash
+                      ? "Restating the AP dashboards…"
+                      : "Restating the invoice dashboards…"}
         </p>
       )}
       {book ? (
@@ -84,7 +131,17 @@ export function WhatIfBanner({ prompt }: { prompt?: boolean }) {
         </div>
       ) : null}
       <p className="mt-3 text-xs text-m-text-muted">
-        Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars.
+        {openOrders
+          ? "Open orders, backorders, quotes, and customer breakdown all use these what-if dollars."
+          : returnsDash
+            ? "Returns overview, lines, customers, and products all use these what-if dollars."
+            : glDash
+              ? "GL Overview, P&L, cash flow, and ratios all use these what-if dollars."
+              : arDash
+                ? "AR Open and AR Paid use these what-if dollars."
+                : apDash
+                  ? "AP Open and AP Payments use these what-if dollars."
+                  : "Overview, margin, trends, products, customers, states, and ship via all use these what-if dollars."}
       </p>
     </section>
   );
@@ -104,17 +161,62 @@ function trimPct(n: number) {
   return String(Math.round(n * 100) / 100) + "%";
 }
 
-function askHref(searchParams: { toString(): string }) {
+function askHref(pathname: string, searchParams: { toString(): string }) {
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
   const qs = params.toString();
-  return qs ? "/what-if?" + qs : "/what-if";
+  const path = isOpenOrderPath(pathname)
+    ? "/what-if/open-orders"
+    : isReturnsPath(pathname)
+      ? "/what-if/returns"
+      : isGlPath(pathname)
+        ? "/what-if/gl"
+        : isArPath(pathname)
+          ? "/what-if/ar"
+          : isApPath(pathname)
+            ? "/what-if/ap"
+            : "/what-if/invoice";
+  return qs ? path + "?" + qs : path;
 }
 
-function realInvoiceHref(pathname: string, searchParams: { toString(): string }) {
-  const path = pathname.startsWith("/what-if/invoice")
-    ? "/invoice-dash" + pathname.slice("/what-if/invoice".length)
-    : pathname;
+function isOpenOrderPath(pathname: string) {
+  return pathname.startsWith("/what-if/open-orders") || pathname.startsWith("/open-order-dash");
+}
+
+function isReturnsPath(pathname: string) {
+  return pathname.startsWith("/what-if/returns") || pathname.startsWith("/returns-dash");
+}
+
+function isGlPath(pathname: string) {
+  return pathname.startsWith("/what-if/gl") || pathname.startsWith("/gl-dash");
+}
+
+function isArPath(pathname: string) {
+  return pathname.startsWith("/what-if/ar");
+}
+
+function isApPath(pathname: string) {
+  return pathname.startsWith("/what-if/ap");
+}
+
+function realNumbersHref(pathname: string, searchParams: { toString(): string }) {
+  let path = pathname;
+  if (pathname.startsWith("/what-if/invoice")) {
+    path = "/invoice-dash" + pathname.slice("/what-if/invoice".length);
+  } else if (pathname.startsWith("/what-if/open-orders")) {
+    path = "/open-order-dash" + pathname.slice("/what-if/open-orders".length);
+  } else if (pathname.startsWith("/what-if/returns")) {
+    path = "/returns-dash" + pathname.slice("/what-if/returns".length);
+  } else if (pathname.startsWith("/what-if/gl")) {
+    path = "/gl-dash" + pathname.slice("/what-if/gl".length);
+  } else if (pathname.startsWith("/what-if/ar")) {
+    path = "/ar-ap-dash" + pathname.slice("/what-if/ar".length);
+  } else if (pathname.startsWith("/what-if/ap")) {
+    const rest = pathname.slice("/what-if/ap".length);
+    if (rest === "/open" || rest === "") path = "/ar-ap-dash/ap-open";
+    else if (rest === "/payments") path = "/ar-ap-dash/ap-payments";
+    else path = "/ar-ap-dash" + rest;
+  }
   const params = new URLSearchParams(searchParams.toString());
   params.delete("whatIf");
   const qs = params.toString();

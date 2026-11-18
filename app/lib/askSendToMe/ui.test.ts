@@ -17,6 +17,27 @@ test("AskMike mounts AskMikeSendToMe once in the header and passes surface", fun
   assert.match(header, /AskMikeSendToMe/);
 });
 
+test("no-tenant Master confirm dialog warns before a partial send with the real dropped count", function () {
+  assert.match(askMike, /isMaster=\{!!\(sessionUser && sessionUser\.isMaster\)\}/);
+  assert.match(sendUi, /noTenantMasterAskSendPreview\(history\)/);
+  assert.match(sendUi, /noTenantMasterDroppedTurnsNote/);
+  assert.match(sendUi, /data-testid="ask-mike-send-to-me-dropped"/);
+  assert.match(sendUi, /preview\.droppedNote/);
+  assert.match(sendUi, /preview\.allDroppedHint/);
+  assert.match(sendUi, /ASK_SEND_SELECT_TENANT_HINT|allDroppedHint/);
+  const dialog = sendUi.slice(sendUi.indexOf("ask-mike-send-to-me-confirm"), sendUi.indexOf("{sending ? \"Sending"));
+  assert.match(dialog, /ask-mike-send-to-me-dropped/);
+  assert.match(dialog, /ask-mike-send-to-me-error/);
+});
+
+test("no-tenant Master confirm Send is disabled when every turn would be dropped", function () {
+  assert.match(sendUi, /const allDropped = !!preview\.allDroppedHint/);
+  assert.match(sendUi, /if \(!ready \|\| sending \|\| allDropped\) return/);
+  const dialog = sendUi.slice(sendUi.indexOf("ask-mike-send-to-me-confirm"), sendUi.indexOf("{sending ? \"Sending"));
+  assert.match(dialog, /disabled=\{sending \|\| allDropped\}/);
+  assert.match(dialog, /error \|\| preview\.allDroppedHint/);
+});
+
 test("Send to me stays disabled until there is an answer and hasEmail", function () {
   assert.match(sendUi, /conversationHasAnswer\(hasAnswer\) && hasEmail/);
   assert.match(sendUi, /disabled=\{!ready \|\| sending\}/);

@@ -24,6 +24,7 @@ import {
 } from "./askToolShape";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
+import { askPurchasingReceiptPayload } from "./receiptFeed";
 import { parsePurchasingQuery } from "./purchasingQuery";
 import { loadReturnsOverview } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
@@ -40,6 +41,7 @@ import { loadProduct360 } from "./mikes360/product360";
 import { tenantQualifiedSku } from "./mikes360/productDrillHref";
 import { askMikePrediction } from "./predictive/public";
 import { runPredictions } from "./predictive/run";
+import { destForApQuestion, destForArQuestion, destForGlQuestion } from "./whatIf/promptCatalog";
 import { encodeWhatIf, parseWhatIfParam, parseWhatIfQuestion } from "./whatIf/scenario";
 import { COLLECTIONS_ASK_TOOLS } from "./collections/askTools";
 import { CRM_ASK_TOOLS } from "./crm/askTools";
@@ -566,6 +568,17 @@ function scenarioFromToolArgs(args: Record<string, unknown> | null | undefined, 
   const amount = Number(args && args.amount);
   const hold = args && args.hold === "sales" ? "sales" : "cost";
   if (kind === "gp-points" || kind === "gp-target") return parseWhatIfParam(kind + ":" + amount + ":" + hold);
+  if (
+    String(kind).indexOf("oo-") === 0 ||
+    kind === "quote-convert" ||
+    String(kind).indexOf("ret-") === 0 ||
+    String(kind).indexOf("gl-") === 0 ||
+    String(kind).indexOf("ar-") === 0 ||
+    String(kind).indexOf("ap-") === 0
+  ) {
+    const n = Number.isFinite(amount) && amount ? amount : 1;
+    return parseWhatIfParam(kind + ":" + n);
+  }
   return parseWhatIfParam(kind + ":" + amount);
 }
 
@@ -573,7 +586,7 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "get_executive_overview",
     description:
-      "Company health snapshot: this week / last week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
+      "Company health snapshot: this week vs last week to date (LWTD, matched elapsed days) / last full week / MTD / YTD sales and GP, AR/AP, inventory, fill rate, shorts, expiring quotes. When a month is named, MTD is that month and YTD is Jan 1 through the end of that month (or today if it is the current month).",
     parameters: schema(),
     run: async function (ctx, args) {
       const scoped = withFilters(ctx, args);
@@ -1233,10 +1246,14 @@ const ASK_TOOLS: AskToolDef[] = [
   {
     name: "run_what_if",
     description:
-      "Restate invoice merchandise sales and gross profit for a plain-English what-if, such as GP 5 points higher. Quote data.sentence. Do not invent the impact.",
+      "Restate invoice, open-order, returns, GL, AR, or AP dollars for a plain-English what-if, such as GP 5 points higher, collect 10% of outstanding receivables, or pay 25% of outstanding AP. Quote data.sentence. Do not invent the impact.",
     parameters: schema({
       question: { type: "string", description: "The user's what-if, in their words" },
-      kind: { type: "string", description: "gp-points, gp-target, sales-pct, price-pct, cost-pct, or volume-pct" },
+      kind: {
+        type: "string",
+        description:
+          "gp-points, gp-target, sales-pct, price-pct, cost-pct, volume-pct, open-order oo-clear-older, oo-cancel-bo, oo-ship-shippable, oo-lose-largest, oo-prioritize-margin, oo-warehouse-capacity, oo-supplier-delay, quote-convert, returns ret-pct, ret-top-products, ret-cap-rate, ret-company-avg, ret-worst-branch, GL gl-sales-pct, gl-opex-pct, gl-gm-points, gl-top-opex, gl-payroll-pct, gl-cogs-pct, gl-rev-gm, gl-dso-days, gl-ar-amt, gl-inv-pct, gl-dpo-days, gl-debt-amt, gl-capex-amt, gl-op-profit-amt, AR ar-collect-pct, ar-overdue-pct, ar-top-overdue, ar-largest-pct, ar-overdue-share, ar-ontime-pct, ar-days-faster, or AP ap-pay-pct, ap-overdue-pay, ap-dpo-days, ap-dpo-target, ap-discount-capture, ap-discount-pct",
+      },
       amount: { type: "number", description: "Points, target GP%, or percent change" },
       hold: { type: "string", description: "cost holds product cost and moves selling price. sales holds merchandise sales." },
     }),
@@ -1249,6 +1266,111 @@ const ASK_TOOLS: AskToolDef[] = [
       const result = await callGet(getWhatIfSummary, ctx, "/api/what-if/summary", { whatIf: code });
       if (!result.ok) return result;
       const data = result.data || {};
+      const ordersRoot = whatIfAllowed(ctx) ? "/what-if/open-orders" : "/open-order-dash";
+      const orders = href(ctx, ordersRoot + "/orders", { whatIf: code });
+      if (String(scenario.kind).indexOf("ar-") === 0) {
+        const dest = destForArQuestion(scenario) || "/what-if/ar/open";
+        const open = href(ctx, whatIfAllowed(ctx) ? "/what-if/ar/open" : "/ar-ap-dash/open", { whatIf: code });
+        const paid = href(ctx, whatIfAllowed(ctx) ? "/what-if/ar/paid" : "/ar-ap-dash/paid", { whatIf: code });
+        const landing = dest.indexOf("/paid") >= 0 ? paid : open;
+        const landingLabel = dest.indexOf("/paid") >= 0 ? "AR Paid Invoices" : "AR Open Invoices";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if AR")],
+          nextSteps: [step(landingLabel, landing), step("AR Open Invoices", open), step("AR Paid Invoices", paid)],
+        };
+      }
+      if (String(scenario.kind).indexOf("ap-") === 0) {
+        const dest = destForApQuestion(scenario) || "/what-if/ap/open";
+        const open = href(ctx, whatIfAllowed(ctx) ? "/what-if/ap/open" : "/ar-ap-dash/ap-open", { whatIf: code });
+        const payments = href(ctx, whatIfAllowed(ctx) ? "/what-if/ap/payments" : "/ar-ap-dash/ap-payments", { whatIf: code });
+        const landing =
+          dest.indexOf("/payments") >= 0
+            ? payments
+            : open;
+        const landingLabel = dest.indexOf("/payments") >= 0 ? "AP Payments" : "AP Open Invoices";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if AP")],
+          nextSteps: [step(landingLabel, landing), step("AP Open Invoices", open), step("AP Payments", payments)],
+        };
+      }
+      if (String(scenario.kind).indexOf("gl-") === 0) {
+        const glRoot = whatIfAllowed(ctx) ? "/what-if/gl" : "/gl-dash";
+        const dest = destForGlQuestion(scenario) || glRoot + "/overview";
+        const destPath = dest.replace("/what-if/gl", glRoot);
+        const overview = href(ctx, glRoot + "/overview", { whatIf: code });
+        const pl = href(ctx, glRoot + "/statements/pl", { whatIf: code });
+        const bs = href(ctx, glRoot + "/statements/bs", { whatIf: code });
+        const cashFlow = href(ctx, glRoot + "/cash-flow", { whatIf: code });
+        const ratios = href(ctx, glRoot + "/ratios", { whatIf: code });
+        const landing = href(ctx, destPath, { whatIf: code });
+        const landingLabel =
+          destPath.indexOf("/statements/pl") >= 0
+            ? "P&L"
+            : destPath.indexOf("/statements/bs") >= 0
+              ? "Balance Sheet"
+              : destPath.indexOf("/ratios") >= 0
+                ? "Financial Ratios"
+                : "GL Overview";
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source(landingLabel, landing, "what-if GL")],
+          nextSteps: [step(landingLabel, landing), step("GL Overview", overview), step("P&L", pl), step("Balance Sheet", bs), step("Cash Flow", cashFlow), step("Financial Ratios", ratios)],
+        };
+      }
+      if (String(scenario.kind).indexOf("ret-") === 0) {
+        const returnsRoot = whatIfAllowed(ctx) ? "/what-if/returns" : "/returns-dash";
+        const overview = href(ctx, returnsRoot + "/overview", { whatIf: code });
+        const customers = href(ctx, returnsRoot + "/customers", { whatIf: code });
+        const products = href(ctx, returnsRoot + "/products", { whatIf: code });
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources: [source("Returns overview", overview, "return $")],
+          nextSteps: [step("Returns Overview", overview), step("Customers", customers), step("Products", products)],
+        };
+      }
+      if (String(scenario.kind).indexOf("oo-") === 0 || scenario.kind === "quote-convert") {
+        const quotes = href(ctx, ordersRoot + "/quotes", { whatIf: code });
+        const backorders = href(ctx, ordersRoot + "/backorders", { whatIf: code });
+        const customers = href(ctx, ordersRoot + "/customer-breakdown", { whatIf: code });
+        return {
+          ok: true,
+          data: {
+            sentence: data.sentence,
+            label: data.label,
+            assumption: data.assumption,
+          },
+          sources:
+            scenario.kind === "quote-convert"
+              ? [source("Quotes", quotes, "quoted $")]
+              : [source("Open Orders", orders, "open SO $")],
+          nextSteps:
+            scenario.kind === "quote-convert"
+              ? [step("Quotes", quotes), step("Customer Breakdown", customers)]
+              : [step("Open Orders", orders), step("Backorder Report", backorders)],
+        };
+      }
       const root = whatIfAllowed(ctx) ? "/what-if/invoice" : "/invoice-dash";
       const overview = href(ctx, root + "/overview", { whatIf: code });
       const margin = href(ctx, root + "/margin", { whatIf: code });
@@ -1265,10 +1387,12 @@ const ASK_TOOLS: AskToolDef[] = [
         sources: [
           source("Invoice overview", overview, "merchandise sales"),
           source("Margin report", margin, "gross profit"),
+          source("Open Orders", orders, "open SO $"),
         ],
         nextSteps: [
           step("Open the what-if dashboard", overview),
           step("Margin report", margin),
+          step("Open Orders", orders),
           step("Trends", trends),
         ],
       };
@@ -1325,15 +1449,20 @@ const ASK_TOOLS: AskToolDef[] = [
       try {
         const q = withScopedTenantTags(parsePurchasingQuery(askRequest(scoped, "/api/purchasing/overview")), askTenantOpts(scoped));
         const data = await loadPurchasingOverview(q);
+        const receipt = askPurchasingReceiptPayload(data);
         return {
           ok: true,
           data: {
             window: data.windows,
             vsLabel: data.vsLabel,
             kpiLabel: data.kpiLabel,
-            kpis: data.kpis,
+            kpis: Object.assign({}, data.kpis, { receivedValueYtd: receipt.receivedValueYtd }),
             topVendors: firstN(data.topVendors, 8),
             needsAttention: firstN(data.needsAttention, 6),
+            receiptFeedLoaded: receipt.receiptFeedLoaded,
+            feed_loaded: receipt.feed_loaded,
+            receiptFeedMissingTags: receipt.receiptFeedMissingTags,
+            receiptNote: receipt.receiptNote,
           },
           sources: [
             source("Purchasing Overview", href(scoped, "/purchasing-dash/overview"), "open PO $ / YTD ordered"),
@@ -1556,7 +1685,7 @@ const ASK_TOOLS: AskToolDef[] = [
   },
   {
     name: "get_gl_overview",
-    description: "GL as-of net sales, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
+    description: "GL as-of product sales YTD, gross margin %, quick ratio, and top group balances vs prior year. Months after as-of are Budget / Future and stay out of actual KPIs, YTD, and variance.",
     parameters: schema(),
     run: async function (ctx, args) {
       const denied = refuseGl(ctx);
@@ -1578,7 +1707,7 @@ const ASK_TOOLS: AskToolDef[] = [
           alignmentBanner: d.alignmentBanner || null,
         },
         sources: [
-          source("GL Overview", href(scoped, "/gl-dash/overview"), "net sales / GM% / quick ratio"),
+          source("GL Overview", href(scoped, "/gl-dash/overview"), "product sales YTD / GM% / quick ratio"),
           source("Financial Ratios", href(scoped, "/gl-dash/ratios"), "liquidity and cash-cycle ratios"),
         ],
         nextSteps: [

@@ -6,6 +6,7 @@ import {
   buildStatement,
   defaultBsLayout,
   defaultLineIdForGroup,
+  PL_INCOME_SUMMARY_UNAVAILABLE,
 } from "./glStatement";
 import { buildGlOverviewModel, buildGlRatiosModel } from "./glOverview";
 import {
@@ -487,7 +488,8 @@ test("CPG FY2026 P09 Product sales, GP, and YTD NI hit the re-smoke targets", fu
   assert.equal(lineMoney(pl, "net-sales", "current"), 1455095.16);
   assert.equal(lineMoney(pl, "gross-profit", "current"), 412243.02);
   assert.equal(pl.recon.status, "incomplete");
-  assert.equal(pl.recon.label, "n/a");
+  assert.equal(pl.recon.incomeSummaryAvailable, false);
+  assert.equal(pl.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.ok(cf);
   assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
 });
@@ -558,7 +560,8 @@ test("aa FY2026 P09 Product sales is Sep current; NI YTD is the earlier 868,324.
   assert.equal(lineMoney(pl, "sales-product", "ytd"), 8961301.75);
   assert.equal(lineMoney(pl, "net-income", "current"), 147390.23);
   assert.equal(lineMoney(pl, "net-income", "ytd"), 868324.99);
-  assert.equal(pl.recon.label, "n/a");
+  assert.equal(pl.recon.incomeSummaryAvailable, false);
+  assert.equal(pl.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.ok(cf);
   assert.equal(round2(cf.netIncome), 868324.99);
   assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));

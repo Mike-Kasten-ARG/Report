@@ -155,7 +155,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "Morning Brief — company health to start the day.",
             "Invoice Dash — merchandise dollars, invoice count, GP%, mix, variance.",
             "Returns Dash — return dollars by customer, product, and line.",
-            "GL Dash — net sales, cash flow, budgets, financial ratios.",
+            "GL Dash — product sales YTD, cash flow, budgets, financial ratios.",
             "AR/AP Dash — open and paid invoices, overdue AR versus AP, month-over-month.",
             "Open Order Dash — open orders, expiring quotes, customer backlog.",
             "Inventory Dash — on-hand value, shorts, GMROI and turns.",

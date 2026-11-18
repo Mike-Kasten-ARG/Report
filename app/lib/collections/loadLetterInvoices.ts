@@ -128,15 +128,24 @@ export async function loadLetterInvoices(opts: {
         CASE
           WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN 0
           WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}'
-            AND TRIM(ar.due_date)::timestamp::date < CURRENT_DATE
-            THEN (CURRENT_DATE - TRIM(ar.due_date)::timestamp::date)
+            AND TRIM(ar.due_date)::timestamp::date < (now() AT TIME ZONE 'America/New_York')::date
+            THEN ((now() AT TIME ZONE 'America/New_York')::date - TRIM(ar.due_date)::timestamp::date)
           ELSE 0
         END as days_past_due
       FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h
-        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      -- One header per invoice: (tenant, invoice_num) on nte_invoice_h is not unique.
+      LEFT JOIN LATERAL (
+        SELECT hdr.cust_nm, hdr.cust_num, hdr.branch, hdr.slmn_name_full, hdr.slsman
+        FROM public.nte_invoice_h hdr
+        WHERE NULLIF(TRIM(hdr.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])
+        ORDER BY
+          CASE WHEN NULLIF(TRIM(hdr.cust_nm), '') IS NULL THEN 1 ELSE 0 END,
+          NULLIF(TRIM(hdr.cust_nm), ''),
+          NULLIF(TRIM(hdr.cust_num), '')
+        LIMIT 1
+      ) h ON TRUE
       WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND (
           ${invoiceKeys.length}::int > 0

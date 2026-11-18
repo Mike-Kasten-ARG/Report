@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import CrmCaptureBanner from "../../components/crm/CrmCaptureBanner";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied } from "../../lib/crm/accountsAuth";
 import { CRM_CAPTURE_HREF } from "../../lib/crm/captureModel";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import CrmActivityClient from "./CrmActivityClient";
@@ -34,8 +34,8 @@ export default async function CrmActivityPage({
     nte_customer_id?: string | string[];
   };
 }) {
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Activity" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Activity" />;
   }
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">

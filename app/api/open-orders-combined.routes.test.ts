@@ -301,7 +301,7 @@ function rowsForSql(sqlText: string, values: unknown[], strings?: string[]) {
     });
     return rows;
   }
-  if (/nte_quotes_h/.test(sqlText) && /converted/.test(sqlText) && /LIMIT 25000/.test(sqlText)) {
+  if (/nte_quotes_h/.test(sqlText) && /as quote_date/.test(sqlText) && /as converted/.test(sqlText)) {
     const rows: Record<string, unknown>[] = [];
     for (let i = 0; i < use.length; i++) {
       const tag = use[i];
@@ -484,7 +484,7 @@ test("combined open-orders totals equal the sum of each tenant and stamp branch 
   assert.doesNotMatch(joined, /FROM public\.nte_so_d d[\s\S]{0,400}unnest\(/);
 });
 
-test("combined quotes fans out one LIMIT 25000 query per tenant then merges", async function () {
+test("combined quotes fans out one header query per tenant then merges", async function () {
   salesmanRows = [
     { userId: USER_ID, tenantId: CPG_ID, userType: "salesman", slsmanCodes: ["CT"] },
     { userId: USER_ID, tenantId: BF_ID, userType: "tenant_admin", slsmanCodes: [] },
@@ -500,7 +500,7 @@ test("combined quotes fans out one LIMIT 25000 query per tenant then merges", as
   assert.equal(Number(all.body.kpis.quoted), Number(cpg.body.kpis.quoted) + Number(bf.body.kpis.quoted));
   const quoteQueries = sqlCalls.filter(function (call) {
     const text = call.strings.join("");
-    return /nte_quotes_h/.test(text) && /LIMIT 25000/.test(text);
+    return /nte_quotes_h/.test(text) && /as quote_date/.test(text) && /as converted/.test(text);
   });
   assert.ok(quoteQueries.length >= 2, "expected per-tenant quote header queries, got " + quoteQueries.length);
   const tagSets = quoteQueries.map(function (call) {
@@ -666,7 +666,7 @@ test("open-order combined APIs skip a BI-off tenant in scope instead of 403", as
   assert.deepEqual(exclusionNotes(quotes.body), ["BF excluded: no BI access"]);
   const quoteQueries = sqlCalls.filter(function (call) {
     const text = call.strings.join("");
-    return /nte_quotes_h/.test(text) && /LIMIT 25000/.test(text);
+    return /nte_quotes_h/.test(text) && /as quote_date/.test(text) && /as converted/.test(text);
   });
   assert.ok(quoteQueries.length >= 1);
   for (let i = 0; i < quoteQueries.length; i++) {

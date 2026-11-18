@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export default function CollectionsOverPromisePage() {
   return (
-    <CollectionsPageFrame>
+    <CollectionsPageFrame title="Invoices exceeding promise">
       <CollectionsOverPromise />
     </CollectionsPageFrame>
   );

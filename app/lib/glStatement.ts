@@ -32,7 +32,8 @@ import {
   type GlPeriod,
 } from "./glLib";
 import { periodizeBudgetLines } from "./glBudget/allocate";
-import { GL_INSUFFICIENT_DATA } from "./glCopy";
+import { GL_INSUFFICIENT_DATA, PL_INCOME_SUMMARY_UNAVAILABLE } from "./glCopy";
+import { fmtAcct, fmtPct } from "./glFormat";
 import {
   fiscalSlotKey,
   last12FiscalSlots,
@@ -226,6 +227,12 @@ export type StatementRecon = {
   incomeSummary: number;
   difference: number;
   differencePct: number;
+  /**
+   * P&L: true when an Income Summary (IS catch-all) account exists at the as-of
+   * period, including a legitimate $0 balance. False means the account is
+   * absent — do not render net income vs $0.00 / 0.0%.
+   */
+  incomeSummaryAvailable: boolean;
 };
 
 export type StatementAsOf = {
@@ -258,7 +265,7 @@ export type BuiltStatement = {
   /**
    * Leftover Income Summary math when catch-all IS rows are present on the
    * builder input. The real loader drops those copies (dedupeGlBalanceRows),
-   * so these ties are n/a on the live path — same as recon.
+   * so these ties are not performed on the live path — same as recon.
    */
   columnTies?: StatementColumnTies;
   /** Set only on P&L trailing. Null/absent on standard, Balance Sheet, and Cash Flow. */
@@ -634,13 +641,18 @@ function toDateAsOfLabel(year: number, period: number, periods: GlPeriod[]) {
   return (months[period - 1] || "P" + String(period).padStart(2, "0")) + " " + year + " (to date)";
 }
 
-export function resolveStatementAsOf(periods: GlPeriod[], year: number | null, month: number | null): StatementAsOf {
+export function resolveStatementAsOf(
+  periods: GlPeriod[],
+  year: number | null,
+  month: number | null,
+  now?: Date
+): StatementAsOf {
   const years = uniqueYears(periods);
   let latestY = 0;
   for (let i = 0; i < years.length; i++) if (years[i] > latestY) latestY = years[i];
   const asYear = year || latestY;
   const explicit = month != null && month >= 1 && month <= 12;
-  const asPeriod = explicit ? month : latestActivePeriod(periods, asYear);
+  const asPeriod = explicit ? month : latestActivePeriod(periods, asYear, now);
   const periodBit = "P" + String(asPeriod).padStart(2, "0");
   return {
     year: asYear,
@@ -857,6 +869,7 @@ export function buildStatement(opts: {
   const unmapped: string[] = [];
   const isEndBal: Record<string, number> = {};
   let leftoverIncomeSummaryYtd = 0;
+  let incomeSummaryAvailable = false;
   let tbPlYtd = 0;
   let tbPlPrior = 0;
 
@@ -875,6 +888,7 @@ export function buildStatement(opts: {
     }
     if (catchAll && isCurrentYear && row.period === asOf.period) {
       leftoverIncomeSummaryYtd += row.endBal;
+      incomeSummaryAvailable = true;
     }
     if (catchAll) continue;
 
@@ -1005,7 +1019,7 @@ export function buildStatement(opts: {
   const recon =
     kind === "bs"
       ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
-      : plRecon(computed["net-income"], leftoverIncomeSummaryYtd);
+      : plRecon(computed["net-income"], leftoverIncomeSummaryYtd, incomeSummaryAvailable);
   const columnTies = kind === "pl" ? plColumnTies(computed["net-income"], leftoverIncomeSummaryMonth, leftoverIncomeSummaryYtd, leftoverIncomeSummaryPriorYtd, leftoverIncomeSummaryLast12) : undefined;
   const presentSlots: FiscalSlot[] = [];
   const seenSlot: Record<string, boolean> = {};
@@ -1097,6 +1111,7 @@ function emptyRecon(status: DollarReconStatus, note: string): StatementRecon {
     incomeSummary: 0,
     difference: 0,
     differencePct: 0,
+    incomeSummaryAvailable: false,
   };
 }
 
@@ -1124,6 +1139,7 @@ function bsRecon(
     incomeSummary: le,
     difference: centsMoney(books.variance),
     differencePct: books.percent,
+    incomeSummaryAvailable: true,
   };
 }
 
@@ -1151,17 +1167,22 @@ function plColumnTies(
   };
 }
 
-function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): StatementRecon {
+function plRecon(
+  net: StatementMoney | undefined,
+  incomeSummaryYtd: number,
+  incomeSummaryAvailable: boolean
+): StatementRecon {
   const ni = net ? net.ytd : 0;
-  if (!incomeSummaryYtd) {
+  if (!incomeSummaryAvailable) {
     return {
       status: "incomplete",
-      label: "n/a",
-      note: "Income summary isn't on this statement, so this check doesn't apply.",
+      label: PL_INCOME_SUMMARY_UNAVAILABLE,
+      note: PL_INCOME_SUMMARY_UNAVAILABLE,
       netIncome: ni,
       incomeSummary: 0,
       difference: 0,
       differencePct: 0,
+      incomeSummaryAvailable: false,
     };
   }
   const books = glBooksVariance(ni, incomeSummaryYtd);
@@ -1177,8 +1198,41 @@ function plRecon(net: StatementMoney | undefined, incomeSummaryYtd: number): Sta
     incomeSummary: incomeSummaryYtd,
     difference: centsMoney(ni - incomeSummaryYtd),
     differencePct: books.percent,
+    incomeSummaryAvailable: true,
   };
 }
+
+/** True when P&L recon was skipped because Income Summary is absent. */
+export function plIncomeSummaryUnavailable(recon?: Pick<StatementRecon, "incomeSummaryAvailable"> | null) {
+  return !!(recon && recon.incomeSummaryAvailable === false);
+}
+
+/**
+ * Single P&L comparison string. Absent Income Summary returns the status only —
+ * never "$0.00" or "0.0%" for a missing account.
+ */
+export function formatPlReconComparison(recon: StatementRecon): string {
+  if (plIncomeSummaryUnavailable(recon)) return PL_INCOME_SUMMARY_UNAVAILABLE;
+  return (
+    "net income " +
+    fmtAcct(recon.netIncome) +
+    " vs Income Summary " +
+    fmtAcct(recon.incomeSummary) +
+    " · difference " +
+    fmtAcct(recon.difference) +
+    " (" +
+    fmtPct(recon.differencePct, true) +
+    ")"
+  );
+}
+
+/** Master admin strip: same comparison, or the unavailable status with no numbers. */
+export function formatPlReconAdminStrip(recon: StatementRecon): string {
+  if (plIncomeSummaryUnavailable(recon)) return PL_INCOME_SUMMARY_UNAVAILABLE;
+  return "Admin: " + formatPlReconComparison(recon);
+}
+
+export { PL_INCOME_SUMMARY_UNAVAILABLE };
 
 export function statementExportRows(built: BuiltStatement) {
   const moneyCols = statementColumnsFor(built);

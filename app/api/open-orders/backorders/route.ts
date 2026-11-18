@@ -6,6 +6,8 @@ import { num, parseOpenOrderQuery } from "../../../lib/openOrderQuery";
 import { querySalesmanScope, requireApiTenantScope, salesmanByTenantUnnest, withProductExclusions } from "../../../lib/tenant-scope";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpenOrderQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateBackorders } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -60,7 +62,8 @@ export async function GET(request: Request) {
     const combined = scope.mode === "combined";
     const ageFilter = q.age;
 
-    const [factRows, writerRows, salesmanCodeRows, salesmanNameRows] = await Promise.all([
+    const [scales, factRows, writerRows, salesmanCodeRows, salesmanNameRows] = await Promise.all([
+      loadWhatIfScales(request),
       sql`
         WITH lines AS (
           SELECT
@@ -441,18 +444,17 @@ export async function GET(request: Request) {
       return 0;
     });
 
-    return demoJson(
-      withProductExclusions(
-        {
-          kpis: kpis,
-          salesmen: salesmen,
-          linesByWriter: linesByWriter,
-          writers: presentWriterCatalog(writerRows, combined),
-          salesmanOptions: salesmanOptions,
-        },
-        scoped.productExclusions
-      )
+    const payload = withProductExclusions(
+      {
+        kpis: kpis,
+        salesmen: salesmen,
+        linesByWriter: linesByWriter,
+        writers: presentWriterCatalog(writerRows, combined),
+        salesmanOptions: salesmanOptions,
+      },
+      scoped.productExclusions
     );
+    return demoJson(scales ? restateBackorders(payload, scales) : payload);
   } catch (e: unknown) {
     return tenantScopeFailedResponse(e, BACKORDERS_FAILED);
   }

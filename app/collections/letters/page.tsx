@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import CollectionLettersChrome, { lettersBucketFromSearch, lettersCustomerFromSearch } from "./CollectionLettersChrome";
 import CollectionLettersClient from "./CollectionLettersClient";
+import CollectionsAccessGate from "../../components/collections/CollectionsAccessGate";
 import CollectionsAskMikePanel from "../../components/CollectionsAskMikePanel";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +19,12 @@ export default function CollectionLettersPage({
   const bucket = lettersBucketFromSearch(searchParams);
   const customer = lettersCustomerFromSearch(searchParams);
   return (
-    <div>
-      <CollectionsAskMikePanel />
-      <CollectionLettersChrome bucket={bucket} customer={customer} />
-      <CollectionLettersClient bucket={bucket} customer={customer} />
-    </div>
+    <CollectionsAccessGate title="Collection Letters">
+      <div>
+        <CollectionsAskMikePanel />
+        <CollectionLettersChrome bucket={bucket} customer={customer} />
+        <CollectionLettersClient bucket={bucket} customer={customer} />
+      </div>
+    </CollectionsAccessGate>
   );
 }

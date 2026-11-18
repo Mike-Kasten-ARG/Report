@@ -35,7 +35,7 @@ export default function CollectionLettersChrome({
           Letter types
         </Link>
         . Homepage drills use
-        <code className="mx-1 text-m-text/80">?bucket=0-30|30-60|60-90|90-120|120+</code>
+        <code className="mx-1 text-m-text/80">?bucket=current|1-30|30-60|60-90|90-120|120+</code>
         (omit or <code className="text-m-text/80">all</code> for unfiltered).
       </p>
       <div className="mt-5">
@@ -59,7 +59,7 @@ export default function CollectionLettersChrome({
                 aria-selected={active}
                 className={tabClass(active)}
               >
-                {value}
+                {value === "current" ? "Current" : value}
               </Link>
             );
           })}

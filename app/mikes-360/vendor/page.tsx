@@ -34,6 +34,7 @@ import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 import { UiError } from "../../components/UiStates";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { formatDate } from "../../lib/format/display";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 import { formatLevelPct } from "../../lib/formatSigned";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -323,14 +324,23 @@ export default function Vendor360Page() {
             <KpiLink href={hrefs.receipts || "/purchasing-dash/receipts"}>
               <KPICard
                 title={bookPeriod.currentKind + " receipts"}
-                value={shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)}
-                subtitle={shownCount(
-                  purchasingPending,
-                  filling,
-                  purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount,
-                  "receipts",
-                  bookPeriod.currentLabel
-                )}
+                value={
+                  purchasing && purchasing.receiptFeedLoaded === false
+                    ? NO_RECEIPT_DATA_LOADED
+                    : shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)
+                }
+                status={!!(purchasing && purchasing.receiptFeedLoaded === false)}
+                subtitle={
+                  purchasing && purchasing.receiptFeedLoaded === false
+                    ? NO_RECEIPT_DATA_LOADED
+                    : shownCount(
+                        purchasingPending,
+                        filling,
+                        purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount,
+                        "receipts",
+                        bookPeriod.currentLabel
+                      )
+                }
               />
             </KpiLink>
             <KpiLink href={hrefs.lateInbound || "/purchasing-dash/late-inbound"}>
@@ -514,7 +524,11 @@ export default function Vendor360Page() {
                 </Link>
               </div>
               <MiniTable
-                empty="No receipts for this vendor in this filter."
+                empty={
+                  purchasing && purchasing.receiptFeedLoaded === false
+                    ? NO_RECEIPT_DATA_LOADED
+                    : "No receipts for this vendor in this filter."
+                }
                 columns={[
                   { key: "recDate", label: "Date", format: "date" },
                   { key: "poNum", label: "PO #" },

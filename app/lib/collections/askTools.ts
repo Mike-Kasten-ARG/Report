@@ -101,7 +101,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_aging",
     description:
-      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
+      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (Current, 1-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -177,7 +177,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_kpis",
     description:
-      "Collections manager strip: aging $ by bucket, open promise-to-pay, letters sent, overdue follow-ups, invoices exceeding promise. Master-only.",
+      "Collections manager strip: aging $ by bucket, open promise-to-pay, print packs, overdue follow-ups, invoices exceeding promise. Master-only.",
     parameters: {
       type: "object",
       properties: {},
@@ -197,7 +197,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
         data: data,
         sources: [
           src("Collections KPIs", COLLECTIONS_HOME_HREF, "manager strip"),
-          src("Collection Letters", letterHref, "letters sent"),
+          src("Collection Letters", letterHref, "print packs"),
           src("Invoices exceeding promise", COLLECTIONS_OVER_PROMISE_HREF, "open AR exceeds PTP"),
         ],
         nextSteps: [

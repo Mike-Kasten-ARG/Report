@@ -119,7 +119,7 @@ export function collectionsHomepageKpiCards(kpis: CollectionsHomepageKpis): Coll
   return [
     {
       id: "past-due",
-      title: "Past due $",
+      title: "Open AR $",
       value: formatCollectionsHomepageMoney(kpis.pastDueAmount),
       subtitle: "Open AR on the aging dashboard.",
       href: COLLECTIONS_HOME_HREF,
@@ -136,7 +136,7 @@ export function collectionsHomepageKpiCards(kpis: CollectionsHomepageKpis): Coll
     },
     {
       id: "letters-sent",
-      title: "Letters sent",
+      title: "Print packs",
       value: formatCollectionsHomepageCount(kpis.lettersSent),
       subtitle: "Print packs in letter history.",
       href: COLLECTIONS_LETTERS_HREF,
@@ -170,7 +170,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       icon: "bar-chart-3",
       blurb: "Days-past-due buckets. Drill a band into Letters.",
       metric: formatCollectionsHomepageMoney(kpis.pastDueAmount),
-      metricLabel: "past due",
+      metricLabel: "open AR",
     },
     {
       id: "task-list",
@@ -204,7 +204,7 @@ export function collectionsHomepageTiles(kpis: CollectionsHomepageKpis): Collect
       icon: "mail",
       blurb: "Assign and print collection letters.",
       metric: formatCollectionsHomepageCount(kpis.lettersSent),
-      metricLabel: "sent",
+      metricLabel: "print packs",
     },
     {
       id: "letter-types",

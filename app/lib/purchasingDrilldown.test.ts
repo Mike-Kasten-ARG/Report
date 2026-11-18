@@ -66,7 +66,7 @@ test("drilldown GET stays on the explicit salesmanScope path and demoJson", func
   const route = read("app/api/drilldown/route.ts");
   assert.match(route, /requireApiTenant/);
   assert.match(route, /querySalesmanScope\(scoped\.scope\)/);
-  assert.match(route, /return demoJson\(data\)/);
+  assert.match(route, /return demoJson\(/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /parsePurchasingQuery\(request,\s*options && options\.salesmanScope\)/);
   assert.match(loader, /resolveDemoPurchasingQuery/);
@@ -152,6 +152,7 @@ test("receipts drill header aggregates are unbounded and use the card amount exp
   assert.match(lib, /buildReceiptsListSql\(/);
   const loader = read("app/lib/loadPurchasingDrilldown.ts");
   assert.match(loader, /totals\.totalValue/);
+  assert.match(loader, /packReceiptDrilldown/);
   assert.match(loader, /kind === ["']open["'] \|\| kind === ["']late["']/);
   assert.match(loader, /totals\.poCount != null/);
 });
@@ -172,7 +173,7 @@ test("open and overdue drills use the same unbounded CROSS JOIN header totals", 
 test("late inbound detail tenant bind does not stick to the header param list", function () {
   const lib = read("app/lib/purchasingLib.ts");
   const lateFn = lib.slice(lib.indexOf("export async function loadLateInbound"), lib.indexOf("export function buildOrderedPosListSql"));
-  assert.match(lateFn, /const lineParams = filt\.params\.slice\(\)/);
+  assert.match(lateFn, /const lineParams = \[pairTags, pairPos\]/);
   assert.match(lateFn, /tenantAnd\("d", q, lineParams\)/);
   assert.match(lateFn, /runSql\(lineSql, lineParams\)/);
   assert.equal(lateFn.includes('tenantAnd("d", q, filt.params)'), false);

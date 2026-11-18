@@ -5,6 +5,102 @@ export const WHAT_IF_KINDS = [
   "price-pct",
   "cost-pct",
   "volume-pct",
+  "oo-clear-older",
+  "oo-cancel-bo",
+  "oo-ship-shippable",
+  "oo-lose-largest",
+  "oo-prioritize-margin",
+  "oo-warehouse-capacity",
+  "oo-supplier-delay",
+  "quote-convert",
+  "ret-pct",
+  "ret-top-products",
+  "ret-cap-rate",
+  "ret-company-avg",
+  "ret-worst-branch",
+  "gl-sales-pct",
+  "gl-opex-pct",
+  "gl-gm-points",
+  "gl-top-opex",
+  "gl-payroll-pct",
+  "gl-cogs-pct",
+  "gl-rev-gm",
+  "gl-dso-days",
+  "gl-ar-amt",
+  "gl-inv-pct",
+  "gl-dpo-days",
+  "gl-debt-amt",
+  "gl-capex-amt",
+  "gl-op-profit-amt",
+  "ar-collect-pct",
+  "ar-overdue-pct",
+  "ar-top-overdue",
+  "ar-largest-pct",
+  "ar-overdue-share",
+  "ar-ontime-pct",
+  "ar-days-faster",
+  "ap-pay-pct",
+  "ap-overdue-pay",
+  "ap-dpo-days",
+  "ap-dpo-target",
+  "ap-discount-capture",
+  "ap-discount-pct",
+] as const;
+
+export const OPEN_ORDER_WHAT_IF_KINDS = [
+  "oo-clear-older",
+  "oo-cancel-bo",
+  "oo-ship-shippable",
+  "oo-lose-largest",
+  "oo-prioritize-margin",
+  "oo-warehouse-capacity",
+  "oo-supplier-delay",
+] as const;
+
+export const QUOTE_WHAT_IF_KINDS = ["quote-convert"] as const;
+
+export const RETURNS_WHAT_IF_KINDS = [
+  "ret-pct",
+  "ret-top-products",
+  "ret-cap-rate",
+  "ret-company-avg",
+  "ret-worst-branch",
+] as const;
+
+export const GL_WHAT_IF_KINDS = [
+  "gl-sales-pct",
+  "gl-opex-pct",
+  "gl-gm-points",
+  "gl-top-opex",
+  "gl-payroll-pct",
+  "gl-cogs-pct",
+  "gl-rev-gm",
+  "gl-dso-days",
+  "gl-ar-amt",
+  "gl-inv-pct",
+  "gl-dpo-days",
+  "gl-debt-amt",
+  "gl-capex-amt",
+  "gl-op-profit-amt",
+] as const;
+
+export const AR_WHAT_IF_KINDS = [
+  "ar-collect-pct",
+  "ar-overdue-pct",
+  "ar-top-overdue",
+  "ar-largest-pct",
+  "ar-overdue-share",
+  "ar-ontime-pct",
+  "ar-days-faster",
+] as const;
+
+export const AP_WHAT_IF_KINDS = [
+  "ap-pay-pct",
+  "ap-overdue-pay",
+  "ap-dpo-days",
+  "ap-dpo-target",
+  "ap-discount-capture",
+  "ap-discount-pct",
 ] as const;
 
 export type WhatIfKind = (typeof WHAT_IF_KINDS)[number];
@@ -16,6 +112,8 @@ export type WhatIfScenario = {
   amount: number;
   /** For margin changes: cost means price (and sales) move. sales means the rate changes and dollars of sales stay put. */
   hold: WhatIfHold;
+  /** Customer / company name for ret-company-avg. */
+  name?: string;
 };
 
 export type WhatIfResult = {
@@ -53,6 +151,63 @@ export function roundPct(n: number) {
 
 export function scaleMoney(value: number, factor: number) {
   return roundMoney((Number(value) || 0) * factor);
+}
+
+export function isOpenOrderWhatIfKind(kind: string) {
+  for (let i = 0; i < OPEN_ORDER_WHAT_IF_KINDS.length; i++) {
+    if (OPEN_ORDER_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isQuoteWhatIfKind(kind: string) {
+  for (let i = 0; i < QUOTE_WHAT_IF_KINDS.length; i++) {
+    if (QUOTE_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isReturnsWhatIfKind(kind: string) {
+  for (let i = 0; i < RETURNS_WHAT_IF_KINDS.length; i++) {
+    if (RETURNS_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isGlWhatIfKind(kind: string) {
+  for (let i = 0; i < GL_WHAT_IF_KINDS.length; i++) {
+    if (GL_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isArWhatIfKind(kind: string) {
+  for (let i = 0; i < AR_WHAT_IF_KINDS.length; i++) {
+    if (AR_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function isApWhatIfKind(kind: string) {
+  for (let i = 0; i < AP_WHAT_IF_KINDS.length; i++) {
+    if (AP_WHAT_IF_KINDS[i] === kind) return true;
+  }
+  return false;
+}
+
+export function identitySlice(): WhatIfSlice {
+  return {
+    actualSales: 0,
+    actualGp: 0,
+    actualGpPct: 0,
+    sales: 0,
+    gp: 0,
+    gpPct: 0,
+    salesFactor: 1,
+    gpFactor: 1,
+    capped: false,
+    note: "",
+  };
 }
 
 export function unitFactorFor(scenario: WhatIfScenario) {
@@ -124,6 +279,17 @@ export function applyWhatIf(sales: number, gp: number, scenario: WhatIfScenario)
     const denom = 1 - target / 100;
     const newSales = cost / denom;
     return finish(newSales, newSales - cost, cost, capped, note);
+  }
+
+  if (
+    isOpenOrderWhatIfKind(kind) ||
+    isQuoteWhatIfKind(kind) ||
+    isReturnsWhatIfKind(kind) ||
+    isGlWhatIfKind(kind) ||
+    isArWhatIfKind(kind) ||
+    isApWhatIfKind(kind)
+  ) {
+    return finish(actualSales, actualGp, cost, false, "");
   }
 
   if (kind === "price-pct") {

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** Slim manager strip above Coder 1 Aging cards. Do not fold the strip into those cards. */
 export default function CollectionsHomepage() {
   return (
-    <CollectionsPageFrame>
+    <CollectionsPageFrame title="Aging Dashboard">
       <CollectionsAgingCards asPage />
     </CollectionsPageFrame>
   );

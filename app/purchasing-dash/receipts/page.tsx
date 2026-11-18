@@ -21,6 +21,7 @@ import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { DashPageSkeleton } from "../../components/DashLoadStates";
 import { UiError } from "../../components/UiStates";
 import { formatAsOf } from "../../lib/format/display";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 
@@ -127,7 +128,12 @@ export default function PurchasingReceiptsPage() {
       </tr>
     );
   }
-  const emptyRows = !rows.length ? <p className="text-sm text-m-text-muted px-4 py-6">No receipts for this filter.</p> : null;
+  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
+  const emptyRows = !rows.length ? (
+    <p className="text-sm text-m-text-muted px-4 py-6">
+      {receiptFeedLoaded ? "No receipts for this filter." : NO_RECEIPT_DATA_LOADED}
+    </p>
+  ) : null;
   const extraCount =
     Number(totals.matching || 0) > Number(totals.loaded || 0)
       ? " of " + Number(totals.matching || 0).toLocaleString("en-US")
@@ -170,17 +176,19 @@ export default function PurchasingReceiptsPage() {
       </form>
 
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
-        <KPICard title="MTD receipts" value={kpiCount(kpis.mtdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts", period: "mtd" }} />
-        <KPICard title="MTD received $" value={kpiMoney(kpis.mtdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd", period: "mtd" }} />
-        <KPICard title="YTD receipts" value={kpiCount(kpis.ytdCount)} drilldown={{ dash: "purchasing", metric: "poReceipts", period: "ytd" }} />
-        <KPICard title="YTD received $" value={kpiMoney(kpis.ytdValue)} drilldown={{ dash: "purchasing", metric: "poReceivedYtd", period: "ytd" }} />
-        <KPICard title="Distinct POs" value={kpiCount(kpis.distinctPos)} subtitle="YTD receipts" />
-        <KPICard title="Avg PO → first receipt" value={kpiDays(kpis.avgLeadDays)} subtitle="When both dates exist" />
+        <KPICard title="MTD receipts" value={receiptFeedLoaded ? kpiCount(kpis.mtdCount) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceipts", period: "mtd" } : undefined} />
+        <KPICard title="MTD received $" value={receiptFeedLoaded ? kpiMoney(kpis.mtdValue) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceivedYtd", period: "mtd" } : undefined} />
+        <KPICard title="YTD receipts" value={receiptFeedLoaded ? kpiCount(kpis.ytdCount) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceipts", period: "ytd" } : undefined} />
+        <KPICard title="YTD received $" value={receiptFeedLoaded ? kpiMoney(kpis.ytdValue) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceivedYtd", period: "ytd" } : undefined} />
+        <KPICard title="Distinct POs" value={receiptFeedLoaded ? kpiCount(kpis.distinctPos) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} subtitle="YTD receipts" />
+        <KPICard title="Avg PO → first receipt" value={receiptFeedLoaded ? kpiDays(kpis.avgLeadDays) : NO_RECEIPT_DATA_LOADED} status={!receiptFeedLoaded} subtitle="When both dates exist" />
       </div>
 
       <ChartContainer title="Receipts by month">
         <div className="h-64 mb-8">
-          {!(data?.monthly || []).length ? (
+          {!receiptFeedLoaded ? (
+            <p className="text-sm text-m-text-muted">{NO_RECEIPT_DATA_LOADED}</p>
+          ) : !(data?.monthly || []).length ? (
             <p className="text-sm text-m-text-muted">No monthly receipts.</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -196,11 +204,13 @@ export default function PurchasingReceiptsPage() {
         </div>
       </ChartContainer>
 
-      <p className="text-xs text-m-text-muted mb-3">
-        Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
-        {extraCount}{" "}
-        receipt rows.
-      </p>
+      {receiptFeedLoaded ? (
+        <p className="text-xs text-m-text-muted mb-3">
+          Showing {Number(totals.loaded || 0).toLocaleString("en-US")}
+          {extraCount}{" "}
+          receipt rows.
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <p className="text-sm text-white font-medium">Receipt rows</p>
         <ExportButtons path="/api/purchasing/receipts" suffix={query.suffix} />

@@ -252,8 +252,8 @@ export async function runArDueInvoices(): Promise<ArRunLive> {
   return liveJson<ArRunLive>("POST", "run");
 }
 
-export async function loadArTemplates(): Promise<{ rows: TemplateRow[] }> {
-  return liveJson<{ rows: TemplateRow[] }>("GET", "templates");
+export async function loadArTemplates(): Promise<{ rows: TemplateRow[]; sendAllowlist?: string[] }> {
+  return liveJson<{ rows: TemplateRow[]; sendAllowlist?: string[] }>("GET", "templates");
 }
 
 export async function createArTemplate(input: {

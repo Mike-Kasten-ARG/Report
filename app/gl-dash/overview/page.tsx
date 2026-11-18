@@ -21,6 +21,7 @@ import { UiError } from "../../components/UiStates";
 import { FilterMultiSelect, FilterSelect, compactMoney } from "../../components/OpenOrderControls";
 import { formatLevelPct } from "../../lib/formatSigned";
 import { formatDate } from "../../lib/format/display";
+import { GL_OVERVIEW_PRODUCT_SALES_YTD_LABEL } from "../../lib/glCopy";
 import { fmtAcct, fmtRatio } from "../../lib/glFormat";
 import { useGlQuery } from "../../lib/useGlQuery";
 
@@ -158,7 +159,7 @@ export default function GlOverviewPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <KPICard title={(kpis.acYear || "") + " End Balance"} value={fmtAcct(kpis.endBalance)} subtitle="Selected groups, latest actual period" />
         <KPICard
-          title="Net Sales YTD"
+          title={GL_OVERVIEW_PRODUCT_SALES_YTD_LABEL}
           value={kpis.netSalesInsufficient ? "insufficient data" : compactMoney(kpis.netSales || 0)}
           subtitle="Actuals through the as-of month"
         />

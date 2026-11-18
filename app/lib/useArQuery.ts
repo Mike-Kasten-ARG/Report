@@ -11,6 +11,7 @@ export function useArQuery() {
   const age = searchParams.get("age") || "";
   const dueBucket = searchParams.get("dueBucket") || "";
   const terms = searchParams.get("terms") || "";
+  const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
@@ -21,12 +22,14 @@ export function useArQuery() {
   if (age) params.set("age", age);
   if (dueBucket) params.set("dueBucket", dueBucket);
   if (terms) params.set("terms", terms);
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     ...base,
     customer,
     age,
     dueBucket,
     terms,
+    whatIf,
     suffix: querySuffix(params, base.tenantId),
     hrefSuffix: querySuffix(params, base.tenantId),
   };

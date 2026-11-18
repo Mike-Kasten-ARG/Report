@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { duePeriods, nextRunDate, periodDates } from "./period";
+import { parseAllowlist } from "./templates";
+import { DEFAULT_AR_SEND_ALLOWLIST } from "./types";
 
 test("31st monthly clamp through February and leap years", function () {
   const monthly = { cycle: "monthly" as const, startDate: "2026-01-31", anchorDay: 31 };
@@ -56,5 +58,14 @@ test("duePeriods is current-only until invoices exist and skips paused months af
   assert.deepEqual(fromLast, [
     { periodStart: "2026-10-18", periodEnd: "2026-11-17" },
     { periodStart: "2026-11-18", periodEnd: "2026-12-17" },
+  ]);
+});
+
+test("parseAllowlist empty raw uses the #396 default send allowlist", function () {
+  assert.deepEqual(parseAllowlist(""), [DEFAULT_AR_SEND_ALLOWLIST]);
+  assert.deepEqual(parseAllowlist(null), [DEFAULT_AR_SEND_ALLOWLIST]);
+  assert.deepEqual(parseAllowlist("qa-one@qa.invalid, qa-two@qa.invalid"), [
+    "qa-one@qa.invalid",
+    "qa-two@qa.invalid",
   ]);
 });

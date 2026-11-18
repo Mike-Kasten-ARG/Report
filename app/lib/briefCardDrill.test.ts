@@ -59,11 +59,12 @@ test("pickBrief360 prefers the most specific entity for the card family and skip
 });
 
 test("week and YTD why questions stay on Morning Brief tools and include the live dollar amounts", function () {
-  const week = briefCardDrill("this-week", LEE, { thisWeek: 48000, lastWeek: 52000 });
+  const week = briefCardDrill("this-week", LEE, { thisWeek: 48000, lastWeek: 52000, lastWeekToDate: 41000 });
   assert.equal(week.dashHref.indexOf("/invoice-dash/overview") === 0, true);
   assert.equal(week.mike360!.label, "Salesman 360");
   assert.match(week.whyQuestion, /this week's invoice sales for salesman Lee, branch East/);
-  assert.match(week.whyQuestion, /\$48K versus last week \$52K/);
+  assert.match(week.whyQuestion, /\$48K versus LWTD \$41K/);
+  assert.equal(week.whyQuestion.indexOf("versus last week $52K") < 0, true);
   assert.equal(week.whyLabel, "Ask why");
   assert.equal(week.predict, false);
 

@@ -5,6 +5,8 @@ import { parseReturnsQuery } from "../../../lib/returnsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoReturnsQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateReturnsProducts } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,7 +20,8 @@ export async function GET(request: Request) {
     const q = await resolveDemoReturnsQuery(
       Object.assign({}, parseReturnsQuery(request, scoped.salesmanScope), { companyTag: companyTag })
     );
-    return demoJson(await loadReturnProducts(q));
+    const [scales, data] = await Promise.all([loadWhatIfScales(request), loadReturnProducts(q)]);
+    return demoJson(scales ? restateReturnsProducts(data, scales) : data);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

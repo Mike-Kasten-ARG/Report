@@ -38,6 +38,13 @@ test("inventory core route stays a thin lambda on the slim loader", function () 
   assert.equal(/\binventoryLib\b/.test(src), false);
 });
 
+test("inventory core first paint does not publish GMROI or turns", function () {
+  const src = readRepo("app/lib/inventoryOverviewCore.ts");
+  assert.equal(src.indexOf("skuInventoryRatios"), -1);
+  assert.match(src, /gmroi:\s*null/);
+  assert.match(src, /turns:\s*null/);
+});
+
 test("inventory bundle demand no longer groups all-time invoice_d attributes", function () {
   const src = readRepo("app/lib/inventoryLib.ts");
   assert.equal(src.indexOf("REGEXP_REPLACE("), -1);
@@ -67,7 +74,8 @@ test("inventory and brief core SUMs DISTINCT ON latest nte_inventory_value row p
   assert.equal(brief.indexOf(INV_VALUE_DEDUP_SQL.orderBy) >= 0, true);
   assert.equal(slices.indexOf(INV_VALUE_DEDUP_SQL.distinctOn) >= 0, true);
   assert.equal(inv.indexOf("COUNT(DISTINCT"), -1);
-  assert.equal(brief.indexOf("COUNT(DISTINCT"), -1);
+  assert.equal(brief.indexOf("COUNT(DISTINCT CASE WHEN") >= 0, true);
+  assert.equal(brief.indexOf("COUNT(DISTINCT h."), -1);
 });
 
 test("inventory overview SQL is read-only NTE and matches invoice headers to the same tenant", function () {
