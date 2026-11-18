@@ -129,11 +129,11 @@ export async function loadOpenArForCustomers(opts: {
         CASE
           WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN 0
           WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}'
-            THEN GREATEST(0, CURRENT_DATE - TRIM(ar.due_date)::timestamp::date)
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - TRIM(ar.due_date)::timestamp::date)
           WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'
-            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY'))
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY'))
           WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)'
-            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY'))
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY'))
           ELSE 0
         END as days_past_due
       FROM public.nte_accounting_open_ar ar

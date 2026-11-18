@@ -12,9 +12,10 @@
  *   Overdue FUs    → public.collection_task_follow_ups + Task List followUpAt
  */
 
-import { collectionsLettersHref, LETTER_BUCKET_IDS, type LetterBucketId } from "./routes";
+import { nyCalendarIso } from "../years";
 import { bucketIdFromDaysPastDue, parseAgingBucketParam } from "./aging";
-import { localIsoDate, normalizeFollowUpAt } from "./followUp";
+import { collectionsLettersHref, LETTER_BUCKET_IDS, type LetterBucketId } from "./routes";
+import { normalizeFollowUpAt } from "./followUp";
 import type { CollectionTask } from "./tasks";
 
 export const COLLECTIONS_MANAGER_STRIP_API = "/api/collections/manager-strip";
@@ -249,7 +250,7 @@ export function openPtpFromPromises(
   }>,
   today?: string
 ): StripCountMetric {
-  const day = normalizeFollowUpAt(today) || localIsoDate();
+  const day = normalizeFollowUpAt(today) || nyCalendarIso();
   let amount = 0;
   let count = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -277,7 +278,7 @@ export function lettersSentFromHistory(opts: { total?: unknown; pdfCount?: unkno
 }
 
 export function overdueFollowUpsFromTasks(tasks: CollectionTask[], today?: string): StripCountMetric {
-  const day = normalizeFollowUpAt(today) || localIsoDate();
+  const day = normalizeFollowUpAt(today) || nyCalendarIso();
   let count = 0;
   let amount = 0;
   for (let i = 0; i < tasks.length; i++) {

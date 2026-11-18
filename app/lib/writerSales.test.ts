@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { careFor, entryStatus, sameInitials, shapeWriterReport } from "./writerSales";
+import { scopedSql } from "./scope-sql";
+import { buildTenantScope } from "./tenant-scope";
+import { careFor, entryStatus, loadWriterSales, sameInitials, shapeWriterReport } from "./writerSales";
 
 test("writer sales queries stay inside the tenant scope", function () {
   const source = readFileSync(new URL("./writerSales.ts", import.meta.url), "utf8");
   assert.equal(source.indexOf("nteScopeFrag") >= 0, true);
   assert.equal(source.indexOf("nteTenantFrag") >= 0, true);
   assert.equal(source.indexOf("getSql()") >= 0, false);
+  assert.match(source, /TRIM\(ddim\.tenant_id::text\) = ANY\(\$3::text\[\]\)/);
 });
 
 test("writer and salesman are the same person only when initials match exactly", function () {
@@ -96,4 +99,140 @@ test("writer report splits self-entered sales and scales merchandise", function 
   assert.equal(scaled.writers[0].selfSales, 200);
   assert.equal(scaled.care.writer.sales, 100);
   assert.equal(scaled.kpis.selfPct, plain.kpis.selfPct);
+});
+
+const CPG_SCOPE = buildTenantScope({
+  tenants: [{ id: "11111111-1111-1111-1111-111111111111", tag: "cpg", name: "CPG" }],
+  salesmanByTenant: { cpg: null },
+});
+
+function pgliteSql(db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) {
+  const sql: any = async function (strings: TemplateStringsArray | string, ...values: unknown[]) {
+    if (typeof strings === "string") {
+      const result = await db.query(strings, values);
+      return result.rows;
+    }
+    let text = String(strings[0] || "");
+    const params: unknown[] = [];
+    for (let i = 0; i < values.length; i++) {
+      params.push(values[i]);
+      text += "$" + params.length + String(strings[i + 1] || "");
+    }
+    const result = await db.query(text, params);
+    return result.rows;
+  };
+  return sql;
+}
+
+async function seedWriterSales(db: { exec: (sql: string) => Promise<unknown> }, includeOtherTenant: boolean) {
+  const header = "nte_invoice_h";
+  const detail = "nte_invoice_d";
+  await db.exec(
+    "CREATE SCHEMA IF NOT EXISTS public;" +
+      "DROP TABLE IF EXISTS public." +
+      detail +
+      ";" +
+      "DROP TABLE IF EXISTS public." +
+      header +
+      ";" +
+      "CREATE TABLE public." +
+      header +
+      " (" +
+      " tenant_id text, invoice_num text, inv_date text, ord_entby text, writer_name text," +
+      " slsman text, slmn_name_full text, mdse_amt text, cust_num text, cust_nm text, branch text);" +
+      "CREATE TABLE public." +
+      detail +
+      " (" +
+      " tenant_id text, \"INVOICE#\" text, \"PROD\" text, \"PROD.LINE\" text, \"PRICE.GROUP\" text);" +
+      "INSERT INTO public." +
+      header +
+      " VALUES" +
+      " ('cpg', 'INV-1', '2026-06-01', 'JC', 'John Cooper', 'JC', 'John Cooper', '100', '100', 'Acme', 'DAL')," +
+      " ('cpg', 'INV-2', '2026-06-02', 'JC', 'John Cooper', 'JC', 'John Cooper', '40', '100', 'Acme', 'DAL');" +
+      "INSERT INTO public." +
+      detail +
+      " VALUES" +
+      " ('cpg', 'INV-1', 'PIPE', 'WIDGET', 'A')," +
+      " ('cpg', 'INV-2', 'PIPE', 'PIPE', 'A');"
+  );
+  if (!includeOtherTenant) return;
+  await db.exec(
+    "INSERT INTO public." +
+      header +
+      " VALUES" +
+      " ('bf', 'INV-1', '2026-06-01', 'ZZ', 'Other Tenant Writer', 'ZZ', 'Other Tenant Writer', '999', '900', 'Other Co', 'NY');" +
+      "INSERT INTO public." +
+      detail +
+      " VALUES" +
+      " ('bf', 'INV-1', 'PIPE', 'PIPE', 'A');"
+  );
+}
+
+function writerQ(db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }, productLine: string | null) {
+  return {
+    sql: scopedSql(pgliteSql(db)),
+    scope: CPG_SCOPE,
+    startDate: "2026-01-01",
+    endDate: "2026-12-31",
+    salesman: null,
+    branch: null,
+    productLine: productLine,
+    priceGroup: null,
+    writer: null,
+  };
+}
+
+test("writer sales PGlite load excludes another tenant and keeps in-scope totals", async function () {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const mixed = new PGlite();
+  const own = new PGlite();
+  try {
+    await seedWriterSales(mixed, true);
+    await seedWriterSales(own, false);
+
+    const mixedAll = shapeWriterReport(await loadWriterSales(writerQ(mixed, null)), null);
+    const ownAll = shapeWriterReport(await loadWriterSales(writerQ(own, null)), null);
+    assert.equal(mixedAll.kpis.sales, 140);
+    assert.equal(ownAll.kpis.sales, 140);
+    assert.equal(mixedAll.kpis.sales, ownAll.kpis.sales);
+    assert.equal(mixedAll.kpis.orders, ownAll.kpis.orders);
+    assert.equal(mixedAll.writers.length, 1);
+    assert.equal(mixedAll.writers[0].initials, "JC");
+    assert.equal(
+      mixedAll.writers.some(function (row: { name: string }) {
+        return row.name.indexOf("Other Tenant") >= 0;
+      }),
+      false
+    );
+    assert.equal(
+      mixedAll.salesmen.some(function (row: { initials: string }) {
+        return row.initials === "ZZ";
+      }),
+      false
+    );
+
+    const mixedPipe = shapeWriterReport(await loadWriterSales(writerQ(mixed, "PIPE")), null);
+    const ownPipe = shapeWriterReport(await loadWriterSales(writerQ(own, "PIPE")), null);
+    assert.equal(mixedPipe.kpis.sales, 40);
+    assert.equal(ownPipe.kpis.sales, 40);
+    assert.equal(mixedPipe.kpis.sales, ownPipe.kpis.sales);
+    assert.equal(mixedPipe.kpis.orders, 1);
+    assert.equal(mixedPipe.writers[0].initials, "JC");
+    assert.equal(mixedPipe.writers[0].sales, 40);
+
+    const otherLines = await mixed.query(
+      "SELECT tenant_id FROM public.nte_invoice_d WHERE TRIM(tenant_id::text) = ANY($1::text[])",
+      [["cpg"]]
+    );
+    assert.equal(otherLines.rows.length, 2);
+    assert.equal(
+      otherLines.rows.some(function (row: { tenant_id: string }) {
+        return String(row.tenant_id) === "bf";
+      }),
+      false
+    );
+  } finally {
+    await mixed.close();
+    await own.close();
+  }
 });
