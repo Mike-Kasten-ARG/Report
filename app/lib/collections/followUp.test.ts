@@ -96,6 +96,9 @@ test("month grid is 42 Sunday-start cells and week view is 7 days", function () 
 });
 
 test("localIsoDate is YYYY-MM-DD", function () {
-  assert.match(localIsoDate(new Date(2026, 8, 16)), /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(localIsoDate(new Date(2026, 8, 16)), "2026-09-16");
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.match(localIsoDate(after7pmEt), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(localIsoDate(after7pmEt), "2026-11-10");
+  assert.equal(localIsoDate(new Date("2026-09-16T16:00:00.000Z")), "2026-09-16");
 });

@@ -32,6 +32,7 @@ import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
 import StalePipelineFilter from "./StalePipelineFilter";
 import { demoPayload } from "../../lib/demo/session";
+import { nyToday } from "../../lib/collections/aging";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +91,7 @@ export default async function CrmOpportunitiesPage({
         })
       : marked;
     const opportunities = await demoPayload(scoped);
-    asOf = new Date().toISOString().slice(0, 10);
+    asOf = nyToday();
     const filtered = q
       ? opportunities.filter(function (row) {
           return opportunityMatchesQuery(row, q);

@@ -62,8 +62,10 @@ function followUpTask(partial: Partial<CollectionTask>): CollectionTask {
 test("utcToday is renamed to nyToday; NY helpers stay canonical in aging.ts", function () {
   const promise = repoSrc("app/lib/collections/promiseModel.ts");
   assert.equal(/\bfunction utcToday\b/.test(promise), false);
-  assert.equal(/\bexport function nyToday\b/.test(promise), true);
+  assert.equal(/\bexport function nyToday\b/.test(promise), false);
+  assert.equal(/\bnyToday\b/.test(promise), true);
   const aging = repoSrc("app/lib/collections/aging.ts");
+  assert.equal(/\bexport function nyToday\b/.test(aging), true);
   assert.equal(aging.indexOf("export const COLLECTIONS_AGING_TODAY_SQL") >= 0, true);
   assert.equal(aging.indexOf("export function daysPastDueOnNyCalendar") >= 0, true);
   assert.equal(aging.indexOf("export function collectionsAgingTodaySql") >= 0, true);

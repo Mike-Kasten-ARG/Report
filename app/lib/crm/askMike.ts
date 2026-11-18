@@ -29,6 +29,7 @@ import {
 } from "./opportunityRoutes";
 import { crmProspectHref } from "./prospectRoutes";
 import { crmContactDetailHref } from "./routes";
+import { nyToday } from "../collections/aging";
 
 export const CRM_ASK_SURFACE_IDS = [
   "home",
@@ -525,7 +526,8 @@ export function compactQuotesForAsk(
     href?: string;
     soOrderNum?: string;
     soHref?: string | null;
-  }>
+  }>,
+  now?: Date
 ): {
   count: number;
   amount: number;
@@ -542,8 +544,9 @@ export function compactQuotesForAsk(
   }>;
 } {
   const list = Array.isArray(quotes) ? quotes : [];
-  const today = new Date().toISOString().slice(0, 10);
-  const horizon = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const clock = now || new Date();
+  const today = nyToday(clock);
+  const horizon = nyToday(new Date(clock.getTime() + 14 * 86400000));
   let amount = 0;
   let expiringSoon = 0;
   const top: Array<{
