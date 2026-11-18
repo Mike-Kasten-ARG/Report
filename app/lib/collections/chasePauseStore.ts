@@ -87,7 +87,7 @@ export async function listOpenPtps(opts: {
       FROM public.collection_promises
       WHERE tenant_id = ${tenantId}::uuid
         AND status = 'open'
-        AND follow_up_at >= CURRENT_DATE
+        AND follow_up_at >= (now() AT TIME ZONE 'America/New_York')::date
         AND (${customerId}::text IS NULL OR customer_id = ${customerId})
         AND (
           ${invoiceId}::text IS NULL

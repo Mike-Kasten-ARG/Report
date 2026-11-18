@@ -18,6 +18,7 @@ import {
 } from "./letterTypes";
 import { type CustomerEmailResolution } from "./customerEmailXref";
 import { formatMoneyExact } from "../format/display";
+import { letterAsOfIso } from "./aging";
 import {
   classifyTypedEmail,
   type LetterSendDisposition,
@@ -395,9 +396,10 @@ export function blastInvoiceIds(packs: BlastCustomerPack[]): string[] {
 export function letterBlastPdfFilename(opts: {
   key: string;
   customerId: string;
-  asOf: string;
+  asOf?: string;
+  now?: Date;
 }): string {
-  const day = String(opts.asOf || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const day = letterAsOfIso(opts.asOf, opts.now);
   const customer = text(opts.customerId)
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/-+/g, "-")

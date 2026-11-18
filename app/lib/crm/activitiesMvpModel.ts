@@ -4,6 +4,7 @@
  * Hard rule: no commission fields or copy. Not a CRM object.
  */
 
+import { nyCalendarIso } from "../years";
 import { polishStoredText } from "../format/quality";
 import { crmAccountHref } from "./accountsRoutes";
 import { crmOpportunityHref } from "./opportunityRoutes";
@@ -157,13 +158,7 @@ export function parseFollowUpAt(value: unknown): string | null {
 }
 
 export function crmLocalIsoDate(now?: Date): string {
-  const d = now || new Date();
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: CRM_TODAY_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
+  return nyCalendarIso(now);
 }
 
 export function parseCrmTodayDueFilter(value: unknown): CrmTodayDueFilter | "all" | null {
