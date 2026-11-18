@@ -16,6 +16,10 @@ export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
 export const SELF_EMAIL_RATE_LIMITED = "Too many attempts. Try again later.";
 /** Collision with another user. Does not confirm that account exists. */
 export const USER_EMAIL_IN_USE = "That email can't be used. Choose a different email.";
+/** Two-key advisory lock namespace; do not collide with Ask-send 872011. */
+export const USER_EMAIL_LOCK_NS = 872012;
+/** Prefix for the address advisory lock: hashtext('email:' || lower(btrim(new))). */
+export const USER_EMAIL_ADDR_LOCK_PREFIX = "email:";
 
 export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
 

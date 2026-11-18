@@ -100,9 +100,13 @@ function execute(text: string): Record<string, unknown>[] {
       return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     if (otherOwnsEmail) {
-      failInserts += 1;
-      attemptUserN += 1;
-      return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
+      const before = locked.before_email ? String(locked.before_email).toLowerCase() : "";
+      const same = before && text.indexOf("[[" + before + "]]") >= 0;
+      if (!same) {
+        failInserts += 1;
+        attemptUserN += 1;
+        return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
+      }
     }
     usersUpdated += 1;
     return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: USER_ID, fail_id: null, ...locked }];
@@ -386,6 +390,7 @@ test("PATCH /api/me/email collision with different case is 409, counted, and doe
 
 test("PATCH /api/me/email own address in different case is not a collision", async function () {
   asUser();
+  otherOwnsEmail = true;
   const res = await PATCH(patchRequest({ email: "PAT@example.com", password: PASSWORD }));
   assert.equal(res.status, 200);
   const data = await res.json();
@@ -393,6 +398,15 @@ test("PATCH /api/me/email own address in different case is not a collision", asy
   assert.equal(data.maskedEmail, "p***@example.com");
   assert.equal(usersUpdated, 1);
   assert.equal(failInserts, 0);
+});
+
+test("PATCH /api/me/email re-saving the same email skips collision and is not a counted 409", async function () {
+  asUser();
+  otherOwnsEmail = true;
+  const res = await PATCH(patchRequest({ email: FULL_EMAIL, password: PASSWORD }));
+  assert.equal(res.status, 200);
+  assert.equal(failInserts, 0);
+  assert.equal(usersUpdated, 1);
 });
 
 test("PATCH /api/me/email collision 409 counts toward the attempt cap", async function () {

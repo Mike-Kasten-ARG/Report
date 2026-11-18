@@ -12,6 +12,7 @@ let attemptIpN = 0;
 let changeN = 0;
 let usersUpdated = 0;
 let otherOwnsEmail = false;
+const lockOrder: string[] = [];
 
 function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
   if (typeof strings === "string") return strings;
@@ -41,7 +42,11 @@ function createSql() {
   sql.transaction = async function (queries: { text?: string }[]) {
     const out: unknown[] = [];
     for (let i = 0; i < queries.length; i++) {
-      out.push(execute(String(queries[i] && queries[i].text ? queries[i].text : "")));
+      const text = String(queries[i] && queries[i].text ? queries[i].text : "");
+      if (/pg_advisory_xact_lock/i.test(text)) {
+        lockOrder.push(/email:/.test(text) ? "address" : "user");
+      }
+      out.push(execute(text));
     }
     return out;
   };
@@ -94,7 +99,11 @@ function execute(text: string): Record<string, unknown>[] {
       return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     if (otherOwnsEmail) {
-      return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
+      const before = String(locked.before_email || "").toLowerCase();
+      const same = before && text.indexOf("[[" + before + "]]") >= 0;
+      if (!same) {
+        return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
+      }
     }
     usersUpdated += 1;
     return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: USER_ID, fail_id: null, ...locked }];
@@ -121,6 +130,7 @@ afterEach(function () {
   changeN = 0;
   usersUpdated = 0;
   otherOwnsEmail = false;
+  lockOrder.length = 0;
 });
 
 test("attempt cap trips at the per-user and per-IP thresholds", function () {
@@ -214,6 +224,45 @@ test("saveSelfEmailChange success UPDATEs when under the cap", async function ()
   assert.equal(usersUpdated, 1);
 });
 
+test("saveSelfEmailChange takes the user lock then the address lock", async function () {
+  await saveSelfEmailChange({
+    userId: USER_ID,
+    username: "pat",
+    password: "ok",
+    passwordHash: "x",
+    nextEmail: "new@example.com",
+    ipHash: hashClientIp("203.0.113.9"),
+  });
+  assert.deepEqual(lockOrder, ["user", "address"]);
+});
+
+test("saveSelfEmailChange clearing email takes only the user lock", async function () {
+  const result = await saveSelfEmailChange({
+    userId: USER_ID,
+    username: "pat",
+    password: "ok",
+    passwordHash: "x",
+    nextEmail: null,
+    ipHash: hashClientIp("203.0.113.9"),
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(lockOrder, ["user"]);
+});
+
+test("saveSelfEmailChange re-saving the same email skips collision", async function () {
+  otherOwnsEmail = true;
+  const result = await saveSelfEmailChange({
+    userId: USER_ID,
+    username: "pat",
+    password: "ok",
+    passwordHash: "x",
+    nextEmail: "PAT@example.com",
+    ipHash: hashClientIp("203.0.113.9"),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(usersUpdated, 1);
+});
+
 test("saveSelfEmailChange collision with another user is 409 and does not UPDATE", async function () {
   otherOwnsEmail = true;
   const result = await saveSelfEmailChange({
@@ -240,4 +289,7 @@ test("commit SQL binds flags as 0/1 integers, never uncast booleans", function (
   assert.match(src, /LOWER\(BTRIM\(other\.email\)\) = \$\{nextEmail\}::text/);
   assert.match(src, /other\.id <> \$\{id\}::uuid/);
   assert.match(src, /flags\.collision_int = 0/);
+  assert.match(src, /hashtext\(\('email:' \|\| \$\{nextEmail\}::text\)\)/);
+  assert.match(src, /IS NOT DISTINCT FROM \$\{nextEmail\}::text THEN 0/);
+  assert.match(src, /'reason',\s*'collision'/);
 });

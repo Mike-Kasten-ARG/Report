@@ -15,13 +15,15 @@
  * bcrypt.compare only if crypt() throws. A completed false compare or
  * crypt() false is a counted 401; AUTH_CRYPT / other throws are outages
  * (500, not counted). Lockout is pre-checked so crypt/compare do not run
- * when already capped. The write is one transaction: pg_advisory_xact_lock
- * then SELECT ... FOR UPDATE (email + active), then re-check lockout and
+ * when already capped. The write is one transaction: user advisory lock,
+ * then address advisory lock (when claiming a non-null address), then
+ * SELECT ... FOR UPDATE (email + active), then re-check lockout and
  * either insert the failure row or UPDATE + audit. A case/whitespace
  * collision with another user is a counted 409 (same attempt bucket),
- * not an UPDATE. Flags go in as 0/1 integers with explicit casts so
- * Neon HTTP TEXT binds do not become `text = boolean`. Inactive users
- * are 403 and are not counted.
+ * not an UPDATE, and only runs when the normalized address changes.
+ * Failed collision rows store after_json.reason = "collision". Flags go
+ * in as 0/1 integers with explicit casts so Neon HTTP TEXT binds do not
+ * become `text = boolean`. Inactive users are 403 and are not counted.
  *
  * IP is x-vercel-forwarded-for when present, else first hop of
  * x-forwarded-for, else empty. Stored as sha256 in after_json.ipHash, never
@@ -36,6 +38,7 @@ import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_RATE_LIMITED,
   USER_EMAIL_IN_USE,
+  USER_EMAIL_LOCK_NS,
   maskUserEmail,
   storedUserEmail,
 } from "./userEmail";
@@ -48,7 +51,7 @@ export const SELF_EMAIL_ATTEMPT_USER_MAX = 5;
 export const SELF_EMAIL_ATTEMPT_IP_MAX = 20;
 export const SELF_EMAIL_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 /** Two-key advisory lock namespace; do not collide with Ask-send 872011. */
-export const SELF_EMAIL_LOCK_NS = 872012;
+export const SELF_EMAIL_LOCK_NS = USER_EMAIL_LOCK_NS;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -174,11 +177,12 @@ export type SaveSelfEmailChangeResult = SaveSelfEmailChangeOk | SelfEmailGuardFa
  * (i) pre-check lockout without crypt/compare
  * (ii) verifyPassword — $2b$/$2y$ via bcrypt.compare; $2a$ via crypt()
  * (bcrypt.compare if crypt() throws); other hashes via crypt()
- * (iii) one locked transaction that SELECTs the row FOR UPDATE, re-checks
- * lockout, the 3/24h cap, and lower(trim(email)) against other users, then
- * inserts a failure row or UPDATE + audits. Password is never passed into
- * the write transaction; only a 0/1 integer is. AUTH_CRYPT and other
- * verify throws propagate (500, not counted).
+ * (iii) one transaction: user lock, then address lock, then SELECT the
+ * row FOR UPDATE, re-check lockout / 3/24h cap, and lower(trim(email))
+ * against other users only when the address changes, then insert a
+ * failure row or UPDATE + audits. Password is never passed into the
+ * write transaction; only a 0/1 integer is. AUTH_CRYPT and other verify
+ * throws propagate (500, not counted).
  */
 export async function saveSelfEmailChange(opts: {
   userId: string;
@@ -247,9 +251,13 @@ export async function commitSelfEmailChange(opts: {
   const passwordOkInt = opts.passwordOk ? 1 : 0;
   const sql = getSql();
   requireTxn(sql);
-  const results = await sql.transaction([
+  const queries = [
     sql`SELECT pg_advisory_xact_lock(${SELF_EMAIL_LOCK_NS}::int, hashtext(${id}::text))`,
-    sql`
+  ];
+  if (nextEmail) {
+    queries.push(sql`SELECT pg_advisory_xact_lock(hashtext(('email:' || ${nextEmail}::text)))`);
+  }
+  queries.push(sql`
       /* self_email_change_commit */
       WITH locked AS MATERIALIZED (
         SELECT
@@ -263,6 +271,7 @@ export async function commitSelfEmailChange(opts: {
       taken AS (
         SELECT CASE
           WHEN ${nextEmail}::text IS NULL THEN 0
+          WHEN (SELECT before_email FROM locked) IS NOT DISTINCT FROM ${nextEmail}::text THEN 0
           WHEN EXISTS (
             SELECT 1
             FROM public.users other
@@ -341,7 +350,14 @@ export async function commitSelfEmailChange(opts: {
           ${id}::text,
           'Profile email re-auth failed',
           NULL,
-          ${failAfterJson}::jsonb,
+          CASE
+            WHEN ${passwordOkInt}::int = 1 /* pw_ok */ AND collision_int = 1 THEN
+              jsonb_build_object(
+                'ipHash', NULLIF(${ipHash}::text, ''),
+                'reason', 'collision'
+              )
+            ELSE ${failAfterJson}::jsonb
+          END,
           NULL,
           NULL
         FROM flags
@@ -427,8 +443,9 @@ export async function commitSelfEmailChange(opts: {
       FROM (SELECT 1) AS _
       LEFT JOIN change_ins ON true
     `,
-  ]);
-  const rows = Array.isArray(results) ? results[1] : results;
+  );
+  const results = await sql.transaction(queries);
+  const rows = Array.isArray(results) ? results[results.length - 1] : results;
   const row = firstRow(rows);
   if (!row) throw new Error("self-email commit: invalid result");
   if (!flagHit(row.locked_n)) throw new Error("self-email commit: user not found");
