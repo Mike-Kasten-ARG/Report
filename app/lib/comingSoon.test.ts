@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PRODUCT_ACCESS_IDS } from "./auth/productAccess";
 import {
   CYCLE_COUNT_BODY,
+  CYCLE_COUNT_HEADING,
   CYCLE_COUNT_HREF,
   CYCLE_COUNT_PRODUCT_NAME,
   COMING_SOON_HEADING,
@@ -13,8 +14,10 @@ import {
   TRUCK_ROUTING_PRODUCT_NAME,
 } from "./comingSoon";
 import {
+  isBareProductPath,
   isLoginMasterOnlyPath,
   PRODUCTS,
+  productFromPath,
   productsForSession,
   sessionCanAccessProductPath,
 } from "./products";
@@ -50,10 +53,9 @@ test("Coming Soon copy matches the CRM placeholder tone", function () {
   assert.equal(CYCLE_COUNT_PRODUCT_NAME, "Ask Mike Cycle Count");
   assert.equal(TRUCK_ROUTING_PRODUCT_NAME, "Ask Mike Truck Routing");
   assert.equal(COMING_SOON_HEADING, "Coming soon");
-  assert.match(CYCLE_COUNT_BODY, /dedicated Cycle Count product is on the way/);
+  assert.equal(CYCLE_COUNT_HEADING, "BRB");
+  assert.equal(CYCLE_COUNT_BODY, "Be right back.");
   assert.match(TRUCK_ROUTING_BODY, /dedicated Truck Routing product is on the way/);
-  assert.match(CYCLE_COUNT_BODY, /own sign-in/);
-  assert.match(CYCLE_COUNT_BODY, /this page is a placeholder/);
   assert.match(TRUCK_ROUTING_BODY, /own sign-in/);
   assert.match(TRUCK_ROUTING_BODY, /this page is a placeholder/);
 });
@@ -78,26 +80,34 @@ test("master sees Coming Soon switcher entries; non-master does not", function (
     sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["bi", "crm"] }, TRUCK_ROUTING_HREF),
     false
   );
+  assert.equal(productFromPath(CYCLE_COUNT_HREF).chrome, "app");
+  assert.equal(productFromPath(TRUCK_ROUTING_HREF).chrome, "app");
+  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), false);
+  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), false);
 });
 
-test("Coming Soon pages reuse the CRM placeholder shell and theme tokens", function () {
+test("Coming Soon pages reuse the CRM placeholder copy and theme tokens", function () {
   const shell = read("app/components/ComingSoonPage.tsx");
   const cyclePage = read("app/cycle-count/page.tsx");
   const truckPage = read("app/truck-routing/page.tsx");
-  assert.match(shell, /ProductSwitcher/);
-  assert.match(shell, /variant="stacked"/);
-  assert.match(shell, /Coming soon/);
+  assert.doesNotMatch(shell, /ProductSwitcher/);
+  assert.match(shell, /heading/);
+  assert.match(shell, /COMING_SOON_HEADING/);
   assert.match(shell, /text-m-accent/);
   assert.match(shell, /text-m-text/);
   assert.match(shell, /text-m-text-muted/);
-  assert.match(shell, /bg-m-dark/);
   assert.match(shell, /bg-m-accent-2\/20/);
   assert.match(shell, /bg-m-accent\/15/);
   assert.doesNotMatch(shell, /text-white/);
   assert.match(cyclePage, /ComingSoonPage/);
   assert.match(cyclePage, /CYCLE_COUNT_PRODUCT_NAME/);
+  assert.match(cyclePage, /CYCLE_COUNT_HEADING/);
   assert.match(truckPage, /ComingSoonPage/);
   assert.match(truckPage, /TRUCK_ROUTING_PRODUCT_NAME/);
+  assert.doesNotMatch(truckPage, /CYCLE_COUNT_HEADING/);
+  const cycleLayout = read("app/cycle-count/layout.tsx");
+  assert.match(cycleLayout, /CYCLE_COUNT_HEADING/);
+  assert.doesNotMatch(cycleLayout, /Coming soon/);
 });
 
 test("Coming Soon routes are server-gated with requireMasterPage, not UI-hide only", function () {

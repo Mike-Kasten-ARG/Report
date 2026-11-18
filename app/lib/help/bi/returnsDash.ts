@@ -21,6 +21,7 @@ export const RETURNS_DASH_ARTICLE: HelpArticle = {
             "Lines — invoice-level return rows with Search and Sort (Date, Return $, Abs qty, Customer, Product, GP $).",
             "Customers — top return $ and highest return rate versus that account’s own sales.",
             "Products — same pattern for SKUs, including description and product line.",
+            "What If — under What If → Returns: reduce total returns by X%, top 5 returned products improve X%, every customer below X% return rate, a named company to the company average, worst-branch returns drop X%, and returns increase X% next quarter. Those rebuild Overview, Lines, Customers, and Products. Gross sales stay.",
           ],
         },
         {

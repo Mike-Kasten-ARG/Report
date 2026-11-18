@@ -21,7 +21,7 @@ const HOME_BLURBS: Record<string, string> = {
   "mikes-360": "Customer 360 plus vendor, salesman, product, and product-line views.",
   "mikes-report-builder": "Report Builder and Dashboard Builder in one studio.",
   "invoice-dash": "Revenue, margin, freight, leaks, trends, variance, and customer mix.",
-  "what-if": "Ask what would change, then see the invoice dashboards rebuilt.",
+  "what-if": "Pick Invoice, Open Orders, Returns, or GL, then ask what would change.",
   "returns-dash": "Returns by customer, product, and line.",
   "gl-dash": "P&L, balance sheet, financial reports, mapping, cash flow, budgets, and ratios.",
   "ar-ap-dash": "Open and paid AR/AP, plus month-over-month.",
@@ -72,6 +72,7 @@ export function homeTiles(opts: TabAccess): HomeTile[] {
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     if (section.disabled) continue;
+    if (section.grantOf) continue;
     if (!canAccessTab(opts, section.id)) continue;
     tiles.push({
       id: section.id,

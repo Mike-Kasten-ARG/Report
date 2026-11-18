@@ -34,7 +34,7 @@ export async function GET(request: Request) {
         { key: "dueDate", label: "Due", format: "date" },
         { key: "ageDays", label: "Age", format: "number" },
         { key: "qtyOpen", label: "Qty open", format: "number" },
-        { key: "openLineValue", label: "Open $", format: "money" },
+        { key: "openValue", label: "Open $", format: "money" },
         { key: "products", label: "Products" },
         { key: "status", label: "Status" },
       ],

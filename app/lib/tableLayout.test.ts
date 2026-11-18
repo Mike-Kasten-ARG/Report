@@ -258,3 +258,22 @@ test("non-backorder drills stay table-fixed and keep their subtitles", function 
   assert.equal(raw.indexOf('searchParams.get("bo")'), -1);
   assert.match(raw, /data\?\.dash === ["']inventory["'] \|\| isBackorderWideTable/);
 });
+
+test("AP paid drilldown uses wide scroll so Applied $ and Check $ headers stay readable", function () {
+  const raw = read("app/components/RawDataPage.tsx");
+  const drill = read("app/lib/loadApDrilldown.ts");
+  const scrollStart = raw.indexOf("const scrollLayout");
+  const scroll = raw.slice(scrollStart, raw.indexOf(";", scrollStart) + 1);
+  assert.match(scroll, /data\?\.dash === ["']ap-paid["']/);
+  assert.match(raw, /scrollLayout=\{scrollLayout\}/);
+  assert.match(raw, /minWidth: col\.minWidth/);
+  assert.match(drill, /key: "paid", label: "Applied \$", format: "money", minWidth:/);
+  assert.match(drill, /key: "checkAmount", label: "Check \$", format: "money", minWidth:/);
+  assert.ok(tableColumnMinWidthPx("paid", "Applied $") >= 148);
+  assert.ok(tableColumnMinWidthPx("checkAmount", "Check $") >= 148);
+  assert.ok(tableColumnMinWidthPx("paid", "Applied $") >= measureTableTextPx("Applied $ ↑"));
+  assert.ok(tableColumnMinWidthPx("checkAmount", "Check $") >= measureTableTextPx("Check $ ↑"));
+  assert.ok(tableColumnFitWidthPx("paid", "Applied $", ["$665.00"]) >= tableColumnMinWidthPx("paid", "Applied $"));
+  assert.equal(tableScrollCellClass("money").indexOf("truncate"), -1);
+  assert.equal(tableScrollCellClass("money").indexOf("ellipsis"), -1);
+});

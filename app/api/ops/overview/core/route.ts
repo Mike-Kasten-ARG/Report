@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { loadOverviewCore } from "../../../../lib/opsOverviewCore";
+import { opsOverviewErrorJson } from "../../../../lib/opsOverviewMode";
 import { parseOpsQuery } from "../../../../lib/opsQuery";
 import { demoJson } from "../../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../../lib/demo/resolveIdentityFilter";
@@ -21,7 +22,8 @@ export async function GET(request: Request) {
       Object.assign({}, parseOpsQuery(request, scoped.salesmanScope), { companyTag: scoped.companyTag })
     );
     return demoJson(await loadOverviewCore(q));
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch (e: unknown) {
+    console.error(e);
+    return NextResponse.json(opsOverviewErrorJson(), { status: 500 });
   }
 }

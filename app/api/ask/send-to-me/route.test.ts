@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import { hashSendToMeEmail } from "../../../lib/askSendToMe/hash";
+import { ASK_SEND_SELECT_TENANT_HINT } from "../../../lib/askSendToMe/types";
 import type { TenantScope } from "../../../lib/tenant-scope";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
@@ -476,4 +477,144 @@ test("POST /api/ask/send-to-me stays 200 when the audit write fails after a succ
   assert.equal(auditCalls.length, 0);
   assert.equal(JSON.stringify(data).indexOf("audit write failed"), -1);
   assert.equal(JSON.stringify(data).indexOf(SAMPLE_EMAIL), -1);
+});
+
+function masterNoTenant() {
+  sessionUser = {
+    userId: USER_ID,
+    username: "master",
+    isMaster: true,
+    forceDemo: false,
+    demoMode: false,
+    allowedTabs: ["ask-mike"],
+    allowedProducts: ["bi", "crm", "collections"],
+  };
+  userRow = Object.assign({}, userRow, { is_master: true, force_demo: false });
+  gateOk = false;
+  gateStatus = 403;
+  gateError = "Select a tenant";
+  authed();
+}
+
+test("POST /api/ask/send-to-me no-tenant Master drops tenant-tagged history and 400s", async function () {
+  masterNoTenant();
+  const res = await POST(req({ surface: "bi", history: matchingHistory() }));
+  assert.equal(res.status, 400);
+  const data = await res.json();
+  assert.equal(data.error, ASK_SEND_SELECT_TENANT_HINT);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("POST /api/ask/send-to-me no-tenant Master never puts tenant-tagged turns in mailer html or text", async function () {
+  masterNoTenant();
+  const emptyKey = "tenants:|lock:|rep:";
+  const secrets = [
+    "CPG SECRET ALPHA",
+    "SUP SECRET BETA",
+    "BF SECRET GAMMA",
+    "UNTAGGED SECRET DELTA",
+  ];
+  const res = await POST(
+    req({
+      surface: "bi",
+      history: [
+        { role: "user", content: "CPG Q", tenantId: "cpg", salesman: "all" },
+        { role: "assistant", content: secrets[0], tenantId: "cpg", salesman: "all" },
+        { role: "user", content: "SUP Q", tenantId: "sup", salesman: "all" },
+        { role: "assistant", content: secrets[1], tenantId: "sup", salesman: "all" },
+        { role: "assistant", content: secrets[2], tenantId: "bf", salesman: "all" },
+        { role: "assistant", content: "", tenantId: "cpg", salesman: "all" },
+        { role: "assistant", content: secrets[3] },
+        { role: "user", content: "hello", scopeKey: emptyKey },
+        { role: "assistant", content: "safe empty-scope omega", scopeKey: emptyKey },
+      ],
+    })
+  );
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.kept, 2);
+  assert.equal(data.dropped, 7);
+  assert.equal(mailCalls.length, 1);
+  const html = String(mailCalls[0].html || "");
+  const text = String(mailCalls[0].text || "");
+  assert.ok(html.length > 0);
+  assert.ok(text.length > 0);
+  for (let i = 0; i < secrets.length; i++) {
+    assert.equal(html.indexOf(secrets[i]), -1, "html " + secrets[i]);
+    assert.equal(text.indexOf(secrets[i]), -1, "text " + secrets[i]);
+  }
+  assert.equal(html.indexOf("CPG Q"), -1);
+  assert.equal(text.indexOf("CPG Q"), -1);
+  assert.match(html, /safe empty-scope omega/);
+  assert.match(text, /safe empty-scope omega/);
+  assert.equal((text.match(/^Mike:/gm) || []).length, 1, "empty tenant-tagged turn must not add a Mike block");
+  assert.equal((text.match(/^You:/gm) || []).length, 1);
+});
+
+test("POST /api/ask/send-to-me no-tenant Master sends only empty-scope matching turns", async function () {
+  masterNoTenant();
+  const emptyKey = "tenants:|lock:|rep:";
+  const res = await POST(
+    req({
+      surface: "bi",
+      history: [
+        { role: "assistant", content: "CPG leak $99", tenantId: "cpg", salesman: "all" },
+        { role: "assistant", content: "untagged leak" },
+        { role: "user", content: "hello", scopeKey: emptyKey },
+        { role: "assistant", content: "safe empty-scope", scopeKey: emptyKey },
+      ],
+    })
+  );
+  assert.equal(res.status, 200);
+  assert.equal(mailCalls.length, 1);
+  const html = String(mailCalls[0].html || "");
+  assert.equal(html.indexOf("CPG leak"), -1);
+  assert.equal(html.indexOf("untagged leak"), -1);
+  assert.match(html, /safe empty-scope/);
+  assert.deepEqual(mailCalls[0].to, [SAMPLE_EMAIL]);
+});
+
+test("POST /api/ask/send-to-me no-tenant non-Master is 403", async function () {
+  sessionUser = {
+    userId: USER_ID,
+    username: "pat",
+    isMaster: false,
+    forceDemo: false,
+    demoMode: false,
+    allowedTabs: ["ask-mike"],
+    allowedProducts: ["bi"],
+  };
+  gateOk = false;
+  gateStatus = 403;
+  gateError = "Select a tenant";
+  authed();
+  const res = await POST(req({ surface: "bi", history: matchingHistory() }));
+  assert.equal(res.status, 403);
+  const data = await res.json();
+  assert.equal(data.error, "Select a tenant");
+  assert.equal(mailCalls.length, 0);
+});
+
+test("POST /api/ask/send-to-me no-tenant Master Demo is 403", async function () {
+  masterNoTenant();
+  sessionUser.forceDemo = true;
+  userRow = Object.assign({}, userRow, { force_demo: true });
+  const res = await POST(req({ surface: "bi", history: matchingHistory() }));
+  assert.equal(res.status, 403);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("POST /api/ask/send-to-me no-tenant Master still 400s recipient override", async function () {
+  masterNoTenant();
+  const res = await POST(
+    req({
+      surface: "bi",
+      history: matchingHistory(),
+      to: "other@example.com",
+    })
+  );
+  assert.equal(res.status, 400);
+  const data = await res.json();
+  assert.equal(data.error, "Recipient cannot be supplied");
+  assert.equal(mailCalls.length, 0);
 });

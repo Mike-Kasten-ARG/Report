@@ -26,7 +26,7 @@ export const REPORT_TEMPLATES: {
     meta: {
       id: "executive-one-pager",
       name: "Executive one-pager",
-      description: "Company health one-pager: sales, AR, working capital, and what needs attention.",
+      description: "Company health one-pager: sales, AR, working capital, and what needs attention. Letter portrait is one page for the starter; extra rows paginate.",
       tools: ["get_executive_overview", "get_sales_scorecard"],
     },
     build: function () {

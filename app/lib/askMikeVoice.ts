@@ -67,7 +67,13 @@ export type SendToMeCommand = {
   remainder: string;
 };
 
-const SEND_TO_ME_PHRASES = ["send this to me", "email this to me", "send me this", "send it to me"];
+const SEND_TO_ME_PHRASES = [
+  "send this to me",
+  "email this to me",
+  "send me this",
+  "send it to me",
+  "email me this",
+];
 
 const EMAIL_IN_SPEECH = /[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/;
 
@@ -87,6 +93,75 @@ const QUESTION_STARTERS = [
   "which",
 ];
 
+const QUESTION_FRAME_WORDS = new Set(
+  QUESTION_STARTERS.concat([
+    "i",
+    "you",
+    "he",
+    "she",
+    "it",
+    "we",
+    "they",
+    "me",
+    "him",
+    "her",
+    "us",
+    "them",
+    "my",
+    "your",
+    "his",
+    "its",
+    "our",
+    "their",
+    "one",
+    "this",
+    "that",
+    "these",
+    "those",
+    "should",
+    "shall",
+    "may",
+    "might",
+    "must",
+    "need",
+    "ought",
+    "have",
+    "has",
+    "had",
+    "having",
+    "be",
+    "am",
+    "is",
+    "are",
+    "was",
+    "were",
+    "being",
+    "been",
+    "get",
+    "got",
+    "not",
+    "no",
+    "never",
+    "a",
+    "an",
+    "the",
+    "to",
+    "for",
+    "of",
+    "in",
+    "on",
+    "at",
+    "by",
+    "with",
+    "from",
+    "about",
+    "if",
+    "or",
+    "and",
+    "please",
+  ])
+);
+
 function normalizeUtterance(text: string): string {
   return String(text || "")
     .toLowerCase()
@@ -98,18 +173,70 @@ function normalizeUtterance(text: string): string {
     .trim();
 }
 
+function stripTrailingPlease(normalized: string): string {
+  return normalized.replace(/(?:\s+please)+$/g, "").trim();
+}
+
 const COMMAND_SEPARATOR = "[^A-Za-z0-9@.'+\\-]+";
 
 function stripTrailingCommand(raw: string, phrase: string): string {
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, COMMAND_SEPARATOR);
-  const re = new RegExp(COMMAND_SEPARATOR + escaped + "[\\s.!?,'\"]*$", "i");
-  return raw.replace(re, "").replace(/[\s,;:/=]+$/g, "").trim();
+  const re = new RegExp(
+    COMMAND_SEPARATOR + escaped + "(?:" + COMMAND_SEPARATOR + "please)*[\\s.!?,'\"]*$",
+    "i"
+  );
+  return stripTrailingConnectives(raw.replace(re, ""));
+}
+
+function stripTrailingConnectives(raw: string): string {
+  let s = String(raw || "").trim();
+  const punct = /[\s,;:/=&]+$/;
+  const connective = /(?:[\s,;:/=]*\s+)?(?:and\s+then|also|plus|then|and|&)[\s,;:/=]*$/i;
+  for (;;) {
+    let next = s.replace(punct, "").trim();
+    next = next.replace(connective, "").trim().replace(punct, "").trim();
+    if (/^please$/i.test(next)) next = "";
+    if (next === s) return next;
+    s = next;
+  }
+}
+
+function tokenBase(token: string): string {
+  let t = String(token || "").toLowerCase();
+  if (t.endsWith("n't")) {
+    t = t.slice(0, -3);
+    if (t === "ca") t = "can";
+    else if (t === "wo") t = "will";
+    else if (t === "sha") t = "shall";
+  }
+  return t.replace(/'(s|re|ve|ll|d|m)$/i, "").replace(/'$/g, "");
 }
 
 function startsWithQuestionWord(normalized: string): boolean {
-  const first = (normalized.split(" ")[0] || "").replace(/'s$/i, "").replace(/'$/g, "");
+  const first = tokenBase(normalized.split(" ")[0] || "");
   for (let i = 0; i < QUESTION_STARTERS.length; i++) {
     if (first === QUESTION_STARTERS[i]) return true;
+  }
+  return false;
+}
+
+function remainderIsQuestionAboutSending(normalizedRemainder: string): boolean {
+  if (!normalizedRemainder) return false;
+  if (!startsWithQuestionWord(normalizedRemainder)) return false;
+  const tokens = normalizedRemainder.split(" ");
+  for (let i = 0; i < tokens.length; i++) {
+    const base = tokenBase(tokens[i]);
+    if (base && !QUESTION_FRAME_WORDS.has(base)) return false;
+  }
+  return true;
+}
+
+function hasTrailingSendToMePhrase(text: string): boolean {
+  const normalized = stripTrailingPlease(normalizeUtterance(text));
+  if (!normalized) return false;
+  for (let i = 0; i < SEND_TO_ME_PHRASES.length; i++) {
+    const phrase = SEND_TO_ME_PHRASES[i];
+    if (normalized === phrase || normalized.endsWith(" " + phrase)) return true;
   }
   return false;
 }
@@ -120,35 +247,75 @@ export function detectSendToMeCommand(text: string): SendToMeCommand {
   if (EMAIL_IN_SPEECH.test(raw)) return { isCommand: false, remainder: raw };
   if (raw.trim().endsWith("?")) return { isCommand: false, remainder: raw };
 
-  const normalized = normalizeUtterance(raw);
-  if (startsWithQuestionWord(normalized)) return { isCommand: false, remainder: raw };
+  const normalized = stripTrailingPlease(normalizeUtterance(raw));
   for (let i = 0; i < SEND_TO_ME_PHRASES.length; i++) {
     const phrase = SEND_TO_ME_PHRASES[i];
     if (normalized === phrase) return { isCommand: true, remainder: "" };
     if (normalized.endsWith(" " + phrase)) {
-      return { isCommand: true, remainder: stripTrailingCommand(raw, phrase) };
+      const remainder = stripTrailingCommand(raw, phrase);
+      if (
+        startsWithQuestionWord(normalized) &&
+        remainderIsQuestionAboutSending(stripTrailingPlease(normalizeUtterance(remainder)))
+      ) {
+        return { isCommand: false, remainder: raw };
+      }
+      return { isCommand: true, remainder: remainder };
     }
   }
   return { isCommand: false, remainder: raw };
 }
 
-export function applyVoiceFinalTranscript(
-  current: string,
-  spoken: string,
-  onSendToMe?: () => void
-): string {
+export type VoiceFinalTranscript = {
+  next: string;
+  isCommand: boolean;
+  remainder: string;
+};
+
+export function applyVoiceFinalTranscript(current: string, spoken: string): VoiceFinalTranscript {
   const spokenHit = detectSendToMeCommand(spoken);
   if (spokenHit.isCommand) {
-    if (onSendToMe) onSendToMe();
-    return spokenHit.remainder ? appendDictation(current, spokenHit.remainder) : String(current || "");
+    if (spokenHit.remainder) {
+      return { next: spokenHit.remainder, isCommand: true, remainder: spokenHit.remainder };
+    }
+    return { next: stripTrailingConnectives(String(current || "")), isCommand: true, remainder: "" };
   }
   const combined = appendDictation(current, spoken);
+  if (hasTrailingSendToMePhrase(spoken)) return { next: combined, isCommand: false, remainder: "" };
   const combinedHit = detectSendToMeCommand(combined);
   if (combinedHit.isCommand) {
-    if (onSendToMe) onSendToMe();
-    return combinedHit.remainder;
+    return { next: combinedHit.remainder, isCommand: true, remainder: combinedHit.remainder };
   }
-  return combined;
+  return { next: combined, isCommand: false, remainder: "" };
+}
+
+export type VoiceSendPlan = {
+  action: "openConfirm" | "askThenConfirm";
+  question: string;
+  nextInput: string;
+};
+
+export function planVoiceSendToMe(opts: {
+  remainder: string;
+  nextInput: string;
+  hasAnswer: boolean;
+}): VoiceSendPlan {
+  const question = String(opts.remainder || "").trim();
+  if (question) {
+    return { action: "askThenConfirm", question: question, nextInput: "" };
+  }
+  const leftover = String(opts.nextInput || "").trim();
+  if (leftover && !opts.hasAnswer) {
+    return { action: "askThenConfirm", question: leftover, nextInput: "" };
+  }
+  return { action: "openConfirm", question: "", nextInput: leftover };
+}
+
+export function shouldOpenSendToMeAfterAsk(opts: {
+  pending: boolean;
+  answerOk: boolean;
+  cancelled?: boolean;
+}): boolean {
+  return !!opts.pending && !!opts.answerOk && !opts.cancelled;
 }
 
 export function voiceTalkCopy(state: VoiceTalkState): { label: string; hint: string; aria: string } {

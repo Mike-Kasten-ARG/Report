@@ -13,7 +13,7 @@ export { newId, isUuid } from "./ids";
 export { emptyDoc, normalizeDoc, normalizeBlock, isDraftDoc, listBlockTypes } from "./normalize";
 export { uniqueReportName, findReusableEmpty, isUntitledName } from "./names";
 export { listReportTemplates, buildTemplateDoc, templateName } from "./templates";
-export { layoutReport, PAPER_THEME } from "./layout";
+export { layoutReport, PAPER_THEME, exportPageCountLabel } from "./layout";
 export type { LaidOutPage, LaidItem } from "./layout";
 export { buildReportPdf } from "./composePdf";
 export { buildReportCsv } from "./exportCsv";

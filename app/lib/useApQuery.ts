@@ -12,6 +12,7 @@ export function useApQuery() {
   const dueBucket = searchParams.get("dueBucket") || "";
   const terms = searchParams.get("terms") || "";
   const payStatus = searchParams.get("payStatus") || searchParams.get("status") || "";
+  const whatIf = searchParams.get("whatIf") || "";
 
   const params = new URLSearchParams();
   if (base.year) params.set("year", base.year);
@@ -22,6 +23,7 @@ export function useApQuery() {
   if (dueBucket) params.set("dueBucket", dueBucket);
   if (terms) params.set("terms", terms);
   if (payStatus) params.set("payStatus", payStatus);
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     ...base,
     vendor,
@@ -29,6 +31,7 @@ export function useApQuery() {
     dueBucket,
     terms,
     payStatus,
+    whatIf,
     suffix: querySuffix(params, base.tenantId),
     hrefSuffix: querySuffix(params, base.tenantId),
   };

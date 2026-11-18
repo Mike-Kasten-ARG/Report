@@ -264,6 +264,8 @@ test("catalog extras fail; unlisted pages default in and do not fail npm test", 
   assert.equal(coverage.extra.length, 0, "catalog paths not in app:\n" + coverage.extra.join("\n"));
   assert.equal(isListedRoute("/open-order-dash/backorders"), true);
   assert.equal(isListedRoute("/invoice-dash/overview"), true);
+  assert.equal(isListedRoute("/what-if/open-orders/orders"), true);
+  assert.equal(isListedRoute("/what-if/invoice/voided"), true);
   const fallback = defaultUnlistedScreen("/brand-new-dash/page");
   assert.equal(fallback.smoke, false);
   assert.equal(fallback.batch, "later");

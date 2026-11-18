@@ -13,11 +13,21 @@ import {
 } from "./dataFreshness";
 import {
   CRM_INFORM_DOMAIN,
+  countTableRows,
   execHealthQuery,
   findSchemaTable,
   type ImportHealthQueryFn,
   type PublicSchema,
 } from "./importHealth";
+import {
+  NO_RECEIPT_DATA_DETAIL,
+  NO_RECEIPT_DATA_LOADED,
+  PO_HEADER_TABLE,
+  PO_LINE_TABLE,
+  RECEIPT_FEED_CHECK_ID,
+  RECEIPT_FEED_CHECK_LABEL,
+  RECEIPT_FEED_TABLE,
+} from "./receiptFeed";
 
 export type ReconCheckStatus = "ok" | "watch" | "gap" | "missing" | "skipped";
 
@@ -707,6 +717,97 @@ export function summarizeRecon(checks: ReconCheck[]): string {
   return "Reconciliation found " + bits.join(", ") + ".";
 }
 
+export async function receiptFeedCheck(opts: {
+  query?: ImportHealthQueryFn;
+  schema: PublicSchema;
+  companyTag: string;
+}): Promise<ReconCheck> {
+  const receiptTable = findSchemaTable(opts.schema.byTable, RECEIPT_FEED_TABLE);
+  const headerTable = findSchemaTable(opts.schema.byTable, PO_HEADER_TABLE);
+  const lineTable = findSchemaTable(opts.schema.byTable, PO_LINE_TABLE);
+  function base(status: ReconCheckStatus, extra: Omit<ReconCheck, "id" | "label" | "domainId" | "samples" | "status">): ReconCheck {
+    return {
+      id: RECEIPT_FEED_CHECK_ID,
+      label: RECEIPT_FEED_CHECK_LABEL,
+      domainId: "purchasing",
+      status: status,
+      expected: extra.expected,
+      landed: extra.landed,
+      gapCount: extra.gapCount,
+      gapLabel: extra.gapLabel,
+      note: extra.note,
+      samples: [],
+    };
+  }
+  if (!headerTable && !lineTable) {
+    return base("skipped", {
+      expected: "Receipt rows when the PO book is loaded",
+      landed: "PO extract not on Neon",
+      gapCount: null,
+      gapLabel: "Skipped — purchase-order extract was not found",
+      note: "Receipt-feed coverage is checked when purchase-order headers or lines are present.",
+    });
+  }
+  async function counted(table: string | null) {
+    if (!table) return { present: false, rows: null as number | null };
+    const cols = colNames(opts.schema.byTable[table] || []);
+    const tenantCol = pickTenantColumn(cols);
+    const result = await countTableRows({
+      query: opts.query,
+      table: table,
+      tenantCol: tenantCol,
+      companyTag: opts.companyTag,
+    });
+    return { present: true, rows: result.rows };
+  }
+  const [headers, lines, receipts] = await Promise.all([
+    counted(headerTable),
+    counted(lineTable),
+    counted(receiptTable),
+  ]);
+  const poBook = (headers.rows || 0) + (lines.rows || 0);
+  if (!receiptTable) {
+    return base(poBook > 0 ? "missing" : "skipped", {
+      expected: "Receipt rows when the PO book is loaded",
+      landed: "Receipt extract not on Neon",
+      gapCount: poBook > 0 ? poBook : null,
+      gapLabel: "Receipt extract missing",
+      note:
+        poBook > 0
+          ? NO_RECEIPT_DATA_LOADED + ". " + NO_RECEIPT_DATA_DETAIL
+          : "Receipt extract is not on this warehouse.",
+    });
+  }
+  const receiptRows = receipts.rows;
+  const landed =
+    receiptRows == null ? "Could not count receipt rows" : receiptRows.toLocaleString("en-US") + " receipt rows";
+  if (receiptRows == null) {
+    return base("watch", {
+      expected: "Receipt rows when the PO book is loaded",
+      landed: landed,
+      gapCount: null,
+      gapLabel: "Could not count receipt rows",
+      note: "Read-only probe could not count the receipt feed.",
+    });
+  }
+  if (poBook > 0 && receiptRows === 0) {
+    return base("gap", {
+      expected: "Receipt rows when the PO book is loaded",
+      landed: landed,
+      gapCount: poBook,
+      gapLabel: NO_RECEIPT_DATA_LOADED,
+      note: NO_RECEIPT_DATA_LOADED + ". " + NO_RECEIPT_DATA_DETAIL,
+    });
+  }
+  return base("ok", {
+    expected: "Receipt rows when the PO book is loaded",
+    landed: landed,
+    gapCount: 0,
+    gapLabel: receiptRows > 0 ? "Receipt feed has rows" : "PO book and receipt feed are both empty",
+    note: receiptRows > 0 ? "Receipt feed has landed rows." : "No purchase-order book to compare against.",
+  });
+}
+
 export async function loadImportRecon(opts: {
   companyTag: string;
   query?: ImportHealthQueryFn;
@@ -741,6 +842,13 @@ export async function loadImportRecon(opts: {
   });
   const pairRows = await Promise.all(pairJobs);
   for (let i = 0; i < pairRows.length; i++) checks.push(pairRows[i]);
+  checks.push(
+    await receiptFeedCheck({
+      query: opts.query,
+      schema: opts.schema,
+      companyTag: companyTag,
+    })
+  );
 
   if (opts.crmQuery && opts.crmSchema) {
     const crmJobs = CRM_RECON_PAIRS.map(function (pair) {

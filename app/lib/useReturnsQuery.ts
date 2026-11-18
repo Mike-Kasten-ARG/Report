@@ -25,6 +25,8 @@ export function useReturnsQuery() {
   if (q) params.set("q", q);
   if (sort) params.set("sort", sort);
   if (page) params.set("page", page);
+  const whatIf = searchParams.get("whatIf") || "";
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     year: base.year,
     month: base.month,

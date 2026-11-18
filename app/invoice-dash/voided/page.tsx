@@ -8,6 +8,7 @@ import ChartContainer from "../../components/ChartContainer";
 import { useDrillMenu } from "../../components/ContextMenu";
 import KPICard from "../../components/KPICard";
 import { compactCount, compactMoney, FilterSearchSelect } from "../../components/OpenOrderControls";
+import { UiError } from "../../components/UiStates";
 import { useInvoiceQuery } from "../../lib/useInvoiceQuery";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
@@ -82,10 +83,7 @@ export default function VoidedOrdersPage() {
     return (
       <div>
         <h1 className="text-2xl font-bold text-white mb-6">Voided Orders</h1>
-        <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400 font-medium">API Error</p>
-          <p className="text-red-300 text-sm mt-1">{error}</p>
-        </div>
+        <UiError error={error} />
       </div>
     );
   }

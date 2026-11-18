@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useDrillMenu } from "./ContextMenu";
+import { KpiSkelBar } from "./DashLoadStates";
 import type { DrilldownQuery } from "../lib/drilldown";
 import { COPY } from "../lib/copy/format";
 import type { IconName } from "../lib/icons";
@@ -18,6 +19,8 @@ interface KPICardProps {
   trendTitle?: string;
   subtitle?: string;
   subtitlePending?: boolean;
+  /** Skeleton the value slot only; title, subtitle, and card size stay put. */
+  valuePending?: boolean;
   drilldown?: DrilldownQuery;
   valueClassName?: string;
   /** Strongest ink for the 2-second exec number. */
@@ -38,6 +41,7 @@ export default function KPICard({
   trendTitle,
   subtitle,
   subtitlePending,
+  valuePending = false,
   drilldown,
   valueClassName,
   tone = "secondary",
@@ -67,10 +71,18 @@ export default function KPICard({
             : `kpi-card-value${fitValue ? " kpi-card-value-fit" : ""} font-semibold tracking-tight whitespace-nowrap tabular-nums overflow-hidden ${valueClassName || valueTone}`
         }
         style={status ? { whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
-        title={hoverExact || value}
+        title={valuePending ? undefined : hoverExact || value}
+        role={valuePending ? "status" : undefined}
+        aria-label={valuePending ? "Loading " + title : undefined}
       >
-        {value}
-        {hoverExact ? <span className="sr-only"> Exact {hoverExact}</span> : null}
+        {valuePending ? (
+          <KpiSkelBar strong className="inline-block h-[0.72em] w-[3.75ch] align-middle" />
+        ) : (
+          <>
+            {value}
+            {hoverExact ? <span className="sr-only"> Exact {hoverExact}</span> : null}
+          </>
+        )}
       </p>
       {trend && (
         <p

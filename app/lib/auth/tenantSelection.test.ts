@@ -86,7 +86,7 @@ test("select-tenant route returns Forbidden tenant before any update()", functio
   assert.match(page, /tenantSelection/);
   assert.doesNotMatch(page, /fetch\(SELECT_TENANT_API_PATH/);
   const switchAt = page.indexOf("switchSessionTenant");
-  const navAt = page.indexOf("router.replace(href)");
+  const navAt = page.indexOf("router.replace(withCurrentYearFilter(href))");
   assert.ok(switchAt >= 0, "select-tenant page uses switchSessionTenant");
   assert.ok(navAt > switchAt, "navigation runs only after switchSessionTenant");
   assert.match(page, /if \(!switched\.ok\)/);

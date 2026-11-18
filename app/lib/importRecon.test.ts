@@ -8,6 +8,7 @@ import {
   informDateExpr,
   isObviousGap,
   loadImportRecon,
+  receiptFeedCheck,
   reconPartialDomainIds,
   sanitizeReconNotePrefix,
   sanitizeReconPrefix,
@@ -16,6 +17,7 @@ import {
 } from "./importRecon";
 import { tablesByName, type ImportHealthQueryFn } from "./importHealth";
 import type { SchemaColumn } from "./dataFreshness";
+import { NO_RECEIPT_DATA_LOADED, RECEIPT_FEED_CHECK_ID } from "./receiptFeed";
 
 function schemaFrom(rows: { table: string; name: string }[]) {
   const columns: SchemaColumn[] = [];
@@ -276,3 +278,41 @@ test("BI recon does not treat nte_customer as a BI field — customer master is 
   });
   assert.doesNotMatch(JSON.stringify(expected || {}), /nte_customer/);
 });
+
+test("PO receipt feed recon is a gap when this tenant's PO book has rows and receipts are 0", async function () {
+  const schema = schemaFrom([
+    { table: "nte_po_h", name: "po_num" },
+    { table: "nte_po_h", name: "tenant_id" },
+    { table: "nte_po_d", name: "po_num" },
+    { table: "nte_po_d", name: "tenant_id" },
+    { table: "nte_po_receipts", name: "po_num" },
+    { table: "nte_po_receipts", name: "tenant_id" },
+    { table: "nte_invoice_h", name: "invoice_num" },
+    { table: "nte_invoice_d", name: "INVOICE#" },
+    { table: "nte_so_h", name: "order_num" },
+    { table: "nte_so_d", name: "ORDER#" },
+    { table: "nte_quotes_h", name: "order_num" },
+    { table: "nte_quotes_d", name: "order_num" },
+    { table: "nte_accounting_open_ar", name: "invoice_num" },
+    { table: "nte_accounting_open_ap", name: "invoice_num" },
+    { table: "nte_inventory_value", name: "prod_num" },
+    { table: "nte_inventory_status", name: "prod_num" },
+    { table: "nte_glb", name: "gl_num" },
+  ]);
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_receipts") >= 0) return [{ n: 0 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_h") >= 0) return [{ n: 12116 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_d") >= 0) return [{ n: 51055 }];
+    if (text.indexOf("COUNT(DISTINCT") >= 0) return [{ n: 10 }];
+    if (text.indexOf("NOT EXISTS") >= 0) return [{ n: 0 }];
+    return [];
+  };
+  const check = await receiptFeedCheck({ companyTag: "yb", query: query, schema: schema });
+  assert.equal(check.id, RECEIPT_FEED_CHECK_ID);
+  assert.equal(check.status, "gap");
+  assert.equal(check.gapLabel, NO_RECEIPT_DATA_LOADED);
+  assert.match(check.note, /No receipt data loaded/);
+  const report = await loadImportRecon({ companyTag: "yb", query: query, schema: schema });
+  assert.ok(report.partialDomainIds.indexOf("purchasing") >= 0);
+});
+

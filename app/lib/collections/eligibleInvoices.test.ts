@@ -12,6 +12,7 @@ import {
   sliceEligibleInvoicesForDisplay,
   tasksFromEligibleInvoices,
 } from "./eligibleInvoices";
+import { COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL } from "./loadEligibleInvoices";
 
 function invoice(partial: Partial<CollectionsAgingInvoice> & { daysPastDueRaw?: number | null }): CollectionsAgingInvoice {
   return normalizeAgingInvoice({
@@ -72,6 +73,14 @@ test("Aging, Letters, and Task List project the same eligible invoices", functio
   assert.equal(currentOnly.exclusion.invoiceCount, 1);
   assert.equal(currentOnly.exclusion.balance, 80);
   assert.equal(currentOnly.population.customerCount, 1);
+
+  const futureInv = invoice({ invoiceNum: "FUT", daysPastDueRaw: -12, dueDate: "2026-11-22", balance: 40, customerKey: "C8" });
+  const notYetDue = tasksFromEligibleInvoices([futureInv]);
+  assert.equal(notYetDue.tasks.length, 0);
+  assert.equal(notYetDue.exclusion.reason, "current-not-overdue");
+  const lettersCurrent = letterCustomersFromEligible([futureInv], "current");
+  assert.equal(lettersCurrent.invoiceCount, 1);
+  assert.equal(lettersCurrent.balance, 40);
 });
 
 test("display slices never change eligible totals", function () {
@@ -97,6 +106,18 @@ test("task rows keep customer open AR from the shared invoice book", function ()
   assert.equal(rows[0].balance, 50);
   assert.equal(rows[0].due_1_30, 20);
   assert.equal(rows[0].due_31_60, 30);
+});
+
+test("not-yet-due invoices stay in Task List Current, not 1-30", function () {
+  const rows = arAgingRowsFromEligibleInvoices([
+    invoice({ invoiceNum: "FUT", customerKey: "C1", daysPastDueRaw: -5, dueDate: "2026-11-15", balance: 20 }),
+    invoice({ invoiceNum: "TODAY", customerKey: "C1", daysPastDueRaw: 0, dueDate: "2026-11-10", balance: 10 }),
+    invoice({ invoiceNum: "D1", customerKey: "C1", daysPastDueRaw: 1, dueDate: "2026-11-09", balance: 5 }),
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].current, 30);
+  assert.equal(rows[0].due_1_30, 5);
+  assert.equal(rows[0].overdueBalance, 5);
 });
 
 test("Coder 2 Task List contract is loadEligibleInvoicePopulation from eligibleInvoices.ts", function () {
@@ -138,4 +159,43 @@ test("Aging, Letters, and Task List loaders share loadEligibleOpenArInvoices and
   assert.equal(/LIMIT \$\{limit\}/.test(aging), false);
   assert.equal(loader.indexOf("WHERE x.balance > 0") >= 0, true);
   assert.equal(loader.indexOf("ALTER") < 0, true);
+  assert.equal(loader.indexOf("(now() AT TIME ZONE 'America/New_York')::date - x.due_date") >= 0, true);
+  assert.equal(loader.indexOf("CURRENT_DATE - x.due_date") < 0, true);
+});
+
+test("eligible book uses the shared h.cust_nm display name, not shipto-first", function () {
+  const loader = readFileSync(join(process.cwd(), "app/lib/collections/loadEligibleInvoices.ts"), "utf8");
+  const context = readFileSync(join(process.cwd(), "app/lib/collections/contextCustomers.ts"), "utf8");
+  const letters = readFileSync(join(process.cwd(), "app/lib/collections/loadLetterInvoices.ts"), "utf8");
+  assert.equal(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL.indexOf("h.cust_nm") >= 0, true);
+  assert.equal(loader.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(context.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(letters.indexOf(COLLECTIONS_CUSTOMER_DISPLAY_NAME_SQL) >= 0, true);
+  assert.equal(
+    loader.indexOf("COALESCE(NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_name") < 0,
+    true
+  );
+  assert.equal(loader.indexOf("LEFT JOIN LATERAL") >= 0, true);
+  assert.equal(loader.indexOf("FROM public.nte_invoice_h hdr") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(loader.indexOf("TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])") >= 0, true);
+  assert.equal(loader.indexOf("LIMIT 1") >= 0, true);
+  assert.equal(loader.indexOf("LEFT JOIN public.nte_invoice_h h") < 0, true);
+  assert.equal(/JOIN\s+public\.nte_customer/i.test(loader), false);
+});
+
+test("Letters name search for M.R. Electric matches the eligible customer name", function () {
+  const invoices = [
+    invoice({ invoiceNum: "INV-189", customerKey: "0000189", customerName: "M.R. ELECTRIC", daysPastDueRaw: 40, balance: 125 }),
+    invoice({ invoiceNum: "INV-1", customerKey: "00000001", customerName: "00000001", daysPastDueRaw: 40, balance: 50 }),
+  ];
+  const letters = letterCustomersFromEligible(invoices, null);
+  const q = "m.r. electric";
+  const hits = letters.customers.filter(function (row) {
+    return row.name.toLowerCase().indexOf(q) >= 0 || row.id.toLowerCase().indexOf(q) >= 0;
+  });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].id, "0000189");
+  assert.equal(hits[0].name, "M.R. ELECTRIC");
 });
