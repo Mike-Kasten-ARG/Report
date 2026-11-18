@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nyToday } from "../collections/aging";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
 import { asCrmQuote, customerJoinSql, quoteHeaderSelect, resetQuoteTruthCustomerJoinForTests } from "./quoteTruth";
@@ -54,6 +55,24 @@ test("deriveQuoteStatus: converted wins, then E flag or exp_date before NY today
   assert.equal(positionStatusLetter("Q,e,V", "E"), false);
   assert.equal(parseQuoteStatusFilter("Converted"), "converted");
   assert.equal(parseQuoteStatusFilter("nope"), "");
+});
+
+test("a quote expiring today is still open at 7:30 PM ET", function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(nyToday(after7pmEt), "2026-11-10");
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "11/10/2026", now: after7pmEt }),
+    "open"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "2026-11-10", now: after7pmEt }),
+    "open"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "11/09/2026", now: after7pmEt }),
+    "expired"
+  );
 });
 
 test("Inform money and MM/DD/YYYY dates parse for quote dollars", function () {
@@ -115,8 +134,14 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /public\.nte_so_d/);
   assert.match(src, /TRIM\(h\.cust_num\)/);
   assert.match(src, /position\('E' in COALESCE\(h\.all_status/);
-  assert.match(src, /America\/New_York/);
+  assert.match(src, /COLLECTIONS_AGING_TODAY_SQL/);
+  assert.match(src, /collections\/aging/);
+  assert.doesNotMatch(src, /CURRENT_DATE/);
   assert.doesNotMatch(src, /quoteDashboardStatus/);
+  const modelSrc = readFileSync(join(here, "quoteTruthModel.ts"), "utf8");
+  assert.match(modelSrc, /nyToday/);
+  assert.match(modelSrc, /collections\/aging/);
+  assert.doesNotMatch(modelSrc, /toISOString\(\)\.slice\(0,\s*10\)/);
   assert.match(src, /quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_converted/);

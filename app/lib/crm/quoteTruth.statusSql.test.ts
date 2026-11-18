@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { statusSql } from "./quoteTruth";
+import { collectionsAgingTodaySql, nyToday } from "../collections/aging";
+import { CRM_QUOTE_TODAY_SQL, statusSql } from "./quoteTruth";
 import { deriveQuoteStatus } from "./quoteTruthModel";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -49,9 +50,39 @@ const CASES: Array<{
 test("statusSql does not import BI quoteDashboardStatus and uses NY today", function () {
   const src = readFileSync(join(here, "quoteTruth.ts"), "utf8");
   assert.doesNotMatch(src, /quoteDashboardStatus/);
-  assert.match(src, /America\/New_York/);
+  assert.doesNotMatch(src, /CURRENT_DATE/);
+  assert.equal(CRM_QUOTE_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
   assert.match(statusSql(), /America\/New_York/);
+  assert.doesNotMatch(statusSql(), /CURRENT_DATE/);
   assert.match(statusSql(), /position\('E' in COALESCE\(h\.all_status/);
+});
+
+test("statusSql: quote expiring today is still open at 7:30 PM ET", async function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(nyToday(after7pmEt), "2026-11-10");
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "11/10/2026", now: after7pmEt }),
+    "open"
+  );
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    const todaySql = collectionsAgingTodaySql("'2026-11-11 00:30:00+00'::timestamptz");
+    const sql =
+      "SELECT " +
+      statusSql(todaySql) +
+      " AS status FROM (SELECT $1::text AS all_status, $2::text AS exp_date) AS h" +
+      " CROSS JOIN (SELECT CASE WHEN $3::boolean THEN 'Q1'::text ELSE NULL::text END AS quote_num) AS conv";
+    const result = await db.query(sql, ["Q,V", "11/10/2026", false]);
+    const sqlStatus = String(result.rows[0] && (result.rows[0] as { status?: unknown }).status || "");
+    assert.equal(sqlStatus, "open");
+    const past = await db.query(sql, ["Q,V", "11/09/2026", false]);
+    const pastStatus = String(past.rows[0] && (past.rows[0] as { status?: unknown }).status || "");
+    assert.equal(pastStatus, "expired");
+  } finally {
+    await db.close();
+  }
 });
 
 test("statusSql matches deriveQuoteStatus on PGlite with explicit casts", async function () {

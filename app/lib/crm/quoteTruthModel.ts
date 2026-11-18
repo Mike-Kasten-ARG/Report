@@ -1,4 +1,4 @@
-import { nyCalendarIso } from "../years";
+import { nyCalendarIso, nyToday } from "../collections/aging";
 import { crmAccountHref } from "./accountsRoutes";
 import { parseAmount, parseDateField, textField } from "./opportunityModel";
 import { crmOrderHref, crmQuoteHref } from "./opportunityRoutes";
@@ -139,13 +139,13 @@ export function deriveQuoteStatus(opts: {
   if (opts.converted) return "converted";
   if (positionStatusLetter(opts.allStatus, "E")) return "expired";
   const expIso = quoteExpCalendarIso(opts.expDate);
-  if (expIso && expIso < nyCalendarIso(opts.now || new Date())) return "expired";
+  if (expIso && expIso < nyToday(opts.now || new Date())) return "expired";
   return "open";
 }
 
 function quoteExpCalendarIso(value: unknown): string {
   if (value instanceof Date && Number.isFinite(value.getTime())) {
-    return value.toISOString().slice(0, 10);
+    return nyCalendarIso(value);
   }
   return parseInformDate(value);
 }
