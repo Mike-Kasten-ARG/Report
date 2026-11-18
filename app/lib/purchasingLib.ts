@@ -37,6 +37,7 @@ import {
   listedPoPairs,
   overlayLateLineDisplay,
   pickLateInboundLineColumns,
+  trimLateLineTenantBind,
 } from "./lateInboundDisplay";
 import { mapPoDetailLines, pickPoLineSourceColumns } from "./poLineMap";
 import { sqlBusinessDate } from "./sqlDate";
@@ -1628,6 +1629,7 @@ export async function loadLateInbound(q) {
     // Pair arrays, then tenantAnd as $3. Later header counts still use filt.params.
     const lineParams = [pairTags, pairPos];
     tenantAnd("d", q, lineParams);
+    lineParams[2] = trimLateLineTenantBind(lineParams[2]);
     const lineSql = buildLateInboundLineSql({
       dPo: dPo,
       prod: lateCols.prod,
@@ -1640,9 +1642,8 @@ export async function loadLateInbound(q) {
 
   const linesByKey = aggregateLateLinesByKey(lineRows);
   for (let i = 0; i < out.length; i++) {
-    const painted = overlayLateLineDisplay(out[i].openValue, linesByKey[lateLineKey(out[i].tenantId, out[i].poNum)] || null);
+    const painted = overlayLateLineDisplay(linesByKey[lateLineKey(out[i].tenantId, out[i].poNum)] || null);
     out[i].qtyOpen = painted.qtyOpen;
-    out[i].openLineValue = painted.openLineValue;
     out[i].products = painted.products;
   }
 
