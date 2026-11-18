@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  LETTERS_BLAST_EMAIL_PATH,
   STUB_LETTER_TYPES,
   assignCollectionLetters,
   buildLetterActionBody,
-  buildLetterBlastBody,
   fetchLetterTypes,
   parseLetterTypesPayload,
-  postCollectionLetterBlast,
   printCollectionLettersPdf,
   fetchLetterSends,
   LETTERS_SENDS_PATH,
@@ -106,66 +103,18 @@ test("assignCollectionLetters returns { ok, assignmentId } and Unauthorized on 4
   assert.equal(unauth.assignmentId, null);
 });
 
-test("buildLetterBlastBody is one invoice list plus optional this-send overrides", function () {
-  const body = buildLetterBlastBody(
-    { id: "reminder", name: "Reminder", key: "reminder" },
-    ["INV-1", "INV-2"],
-    { C1: "ap@acme.com" },
-    true,
-    [{ customerId: "C1", invoiceIds: ["INV-1"] }, { customerId: "C2", invoiceIds: ["INV-2"] }]
-  );
-  assert.equal(LETTERS_BLAST_EMAIL_PATH, "/api/collections/letters/blast-email");
-  assert.deepEqual(body.invoiceIds, ["INV-1", "INV-2"]);
-  assert.equal(body.preview, true);
-  assert.deepEqual(body.overrides, { C1: "ap@acme.com" });
-  assert.deepEqual(body.customers, [
-    { customerId: "C1", invoiceIds: ["INV-1"] },
-    { customerId: "C2", invoiceIds: ["INV-2"] },
-  ]);
-  assert.equal("customerId" in body, false);
-});
-
-test("postCollectionLetterBlast posts to blast-email and returns per-customer rows", async function () {
-  const body = buildLetterBlastBody({ id: "reminder", name: "Reminder", key: "reminder" }, ["INV-1"]);
-  const ok = await postCollectionLetterBlast(body, async function (url, init) {
-    assert.equal(String(url), LETTERS_BLAST_EMAIL_PATH);
-    assert.equal(init && init.method, "POST");
-    return new Response(
-      JSON.stringify({
-        ok: true,
-        preview: false,
-        sent: 1,
-        skipped: 0,
-        errors: 0,
-        rows: [{ customerId: "C1", invoiceIds: ["INV-1"], status: "sent" }],
-      }),
-      { status: 200 }
-    );
-  });
-  assert.equal(ok.ok, true);
-  assert.equal(ok.result && ok.result.sent, 1);
-  const unauth = await postCollectionLetterBlast(body, async function () {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
-  });
-  assert.equal(unauth.ok, false);
-  assert.equal(unauth.status, 401);
-});
-
 test("fetchLetterSends reads the outbound ledger", async function () {
   const ok = await fetchLetterSends({ customerId: "C1" }, async function (url) {
     assert.equal(String(url), LETTERS_SENDS_PATH + "?customerId=C1");
     return new Response(
       JSON.stringify({
         events: [{ id: "s1", customerId: "C1", recipient: "ap@acme.com", status: "mocked" }],
-        sendMode: "mock",
-        liveSendEnabled: false,
       }),
       { status: 200 }
     );
   });
   assert.equal(ok.status, 200);
   assert.equal(ok.events.length, 1);
-  assert.equal(ok.liveSendEnabled, false);
   const unauth = await fetchLetterSends(null, async function () {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   });

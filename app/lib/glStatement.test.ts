@@ -4,7 +4,10 @@ import { readFileSync } from "fs";
 import { periodsForCombinedView, type GlPeriod } from "./glLib";
 import {
   annotateMappingRows,
+  formatPlReconAdminStrip,
+  formatPlReconComparison,
   PL_ACTUAL_BUDGET_COLUMNS,
+  PL_INCOME_SUMMARY_UNAVAILABLE,
   STATEMENT_MONEY_COLUMNS,
   buildStatement,
   defaultLineIdForGroup,
@@ -14,6 +17,7 @@ import {
   parseStatementKind,
   parseStatementBudgetPick,
   pickStatementBudget,
+  plIncomeSummaryUnavailable,
   plLineNiSign,
   resolveLineId,
   resolveStatementAsOf,
@@ -21,6 +25,8 @@ import {
   statementExportRows,
 } from "./glStatement";
 import { buildStatementPdf } from "./glStatementPdf";
+import { fmtAcct } from "./glFormat";
+import { contrastRatio, DARK_THEME_TOKENS, LIGHT_THEME_TOKENS } from "./theme/appearance";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
 import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
 import { buildCashFlowStatement } from "./glCashFlow";
@@ -297,6 +303,7 @@ test("P&L badge is RECONCILED when net income ties to as-of Income Summary, not 
   assert.equal(built.recon.incomeSummary, 60);
   assert.equal(built.recon.status, "reconciled");
   assert.equal(built.recon.label, "RECONCILED");
+  assert.equal(built.recon.incomeSummaryAvailable, true);
   assert.doesNotMatch(built.recon.note, /difference/i);
   assert.match(built.recon.note, /\$1/);
   assert.equal(built.recon.difference, 0);
@@ -432,8 +439,20 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(view.indexOf("gl-statement-budget-empty") >= 0, true);
   assert.equal(view.indexOf("fmtAcct") >= 0, true);
   assert.equal(view.indexOf("fmtPct") >= 0, true);
+  assert.equal(view.indexOf("formatPlReconAdminStrip") >= 0, true);
+  assert.equal(view.indexOf("data.recon.difference") >= 0, false);
+  assert.equal(view.indexOf("data.recon.incomeSummary") >= 0, false);
+  assert.match(view, /text-amber-800 dark:text-amber-200/);
+  assert.equal(view.indexOf("text-amber-200/90") >= 0, false);
+  assert.ok(contrastRatio("#92400e", "#ffffff") >= 4.5, "amber-800 on white");
+  assert.ok(contrastRatio("#92400e", LIGHT_THEME_TOKENS.dark) >= 4.5, "amber-800 on light page");
+  assert.ok(contrastRatio("#fde68a", DARK_THEME_TOKENS.card) >= 4.5, "amber-200 on dark card");
+  assert.ok(contrastRatio("#fde68a", DARK_THEME_TOKENS.dark) >= 4.5, "amber-200 on dark page");
+  assert.ok(contrastRatio("#fde68a", "#ffffff") < 2, "raw amber-200 fails Light AA");
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
   assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
+  assert.equal(pdf.indexOf("wrapToWidth(stamp.meta") >= 0, true);
+  assert.equal(pdf.indexOf("HEADER_H = 78") >= 0, true);
   assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
@@ -482,14 +501,118 @@ test("combined P&L gross profit equals the sum of tenant GPs when the same GL is
   assert.equal(round2(11200 + 30996.41), 42196.41);
 });
 
-test("P&L check is n/a when Income Summary rows are gone after IS-row dedupe", function () {
+test("P&L recon is a single status when Income Summary is absent, with no $0.00 comparison", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 2839941.35, endBal: 2839941.35 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.netIncome, 2839941.35);
+  assert.equal(built.recon.incomeSummaryAvailable, false);
+  assert.equal(plIncomeSummaryUnavailable(built.recon), true);
+  assert.equal(built.recon.status, "incomplete");
+  assert.equal(built.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
+  assert.equal(built.recon.note, PL_INCOME_SUMMARY_UNAVAILABLE);
+  assert.equal(built.recon.label, built.recon.note);
+  const comparison = formatPlReconComparison(built.recon);
+  const strip = formatPlReconAdminStrip(built.recon);
+  assert.equal(comparison, PL_INCOME_SUMMARY_UNAVAILABLE);
+  assert.equal(strip, PL_INCOME_SUMMARY_UNAVAILABLE);
+  assert.equal(built.recon.incomeSummary, null);
+  assert.equal(built.recon.difference, null);
+  assert.equal(built.recon.differencePct, null);
+  assert.equal(fmtAcct(built.recon.incomeSummary), "—");
+  assert.doesNotMatch(comparison, /\$/);
+  assert.doesNotMatch(comparison, /%/);
+  assert.doesNotMatch(comparison, /\$0\.00/);
+  assert.doesNotMatch(comparison, /0\.0%/);
+  assert.doesNotMatch(strip, /\$2,839,941\.35/);
+  assert.doesNotMatch(strip, /net income/);
+  assert.doesNotMatch(strip, /difference/);
+  const pdf = buildStatementPdf(built).toString("latin1");
+  assert.match(pdf, /Income Summary unavailable, reconciliation not performed/);
+  assert.doesNotMatch(pdf, /vs Income Summary/);
+  const exportNote = built.asOf.label + " · " + built.recon.label;
+  assert.equal(exportNote.indexOf(PL_INCOME_SUMMARY_UNAVAILABLE) >= 0, true);
+  assert.doesNotMatch(exportNote, /\$0\.00/);
+});
+
+test("P&L recon keeps a nonzero difference when Income Summary is present", function () {
   const periods = [
     period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
     period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 50, endBal: 50 }),
   ];
   const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.incomeSummaryAvailable, true);
+  assert.equal(plIncomeSummaryUnavailable(built.recon), false);
+  assert.equal(built.recon.netIncome, 60);
+  assert.equal(built.recon.incomeSummary, 50);
+  assert.equal(built.recon.difference, 10);
+  assert.equal(built.recon.status, "review_required");
+  assert.equal(built.recon.label, "REVIEW REQUIRED");
+  const comparison = formatPlReconComparison(built.recon);
+  const strip = formatPlReconAdminStrip(built.recon);
+  assert.match(comparison, /net income \$60\.00 vs Income Summary \$50\.00/);
+  assert.match(comparison, /difference \$10\.00/);
+  assert.match(strip, /^Admin: /);
+  assert.doesNotMatch(comparison, /unavailable/i);
+});
+
+test("P&L recon keeps a zero difference when Income Summary is present and ties", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 60, endBal: 60 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.incomeSummaryAvailable, true);
+  assert.equal(built.recon.netIncome, 60);
+  assert.equal(built.recon.incomeSummary, 60);
+  assert.equal(built.recon.difference, 0);
+  assert.equal(built.recon.differencePct, 0);
+  assert.equal(built.recon.status, "reconciled");
+  const comparison = formatPlReconComparison(built.recon);
+  assert.match(comparison, /net income \$60\.00 vs Income Summary \$60\.00/);
+  assert.match(comparison, /difference \$0\.00 \(0\.0%\)/);
+  assert.equal(formatPlReconAdminStrip(built.recon).indexOf("Admin: ") === 0, true);
+});
+
+test("long PDF header wraps the recon line instead of clipping it", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 9, amount: 100, endBal: 100 }),
+  ];
+  const built = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 9,
+    columnLayout: "trailing",
+    layoutName: "Saved tenant layout with a very long name that must wrap",
+    savedLayout: true,
+  });
+  const pdf = buildStatementPdf(built).toString("latin1");
+  assert.match(pdf, /Income Summary unavailable/);
+  assert.match(pdf, /reconciliation not performed/);
+  assert.match(pdf, /Last 12 months/);
+  assert.doesNotMatch(pdf, /Income Summary unavail\.\.\./);
+});
+
+test("P&L recon treats a present Income Summary with a zero balance as a real compare, not absent", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 0, endBal: 0 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.incomeSummaryAvailable, true);
+  assert.equal(plIncomeSummaryUnavailable(built.recon), false);
   assert.equal(built.recon.netIncome, 60);
   assert.equal(built.recon.incomeSummary, 0);
-  assert.equal(built.recon.status, "incomplete");
-  assert.equal(built.recon.label, "n/a");
+  assert.equal(built.recon.difference, 60);
+  assert.equal(built.recon.status, "review_required");
+  assert.notEqual(built.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
+  const comparison = formatPlReconComparison(built.recon);
+  assert.match(comparison, /net income \$60\.00 vs Income Summary \$0\.00/);
+  assert.match(comparison, /difference \$60\.00/);
+  assert.doesNotMatch(comparison, /unavailable/i);
 });

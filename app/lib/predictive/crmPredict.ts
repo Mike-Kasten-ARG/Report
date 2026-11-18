@@ -3,6 +3,7 @@
  * No CRM_DATABASE_URL / Neon imports — tests stay offline.
  */
 
+import { nyToday } from "../collections/aging";
 import { crmAccountHref } from "../crm/accountsRoutes";
 import { crmContactDetailHref } from "../crm/routes";
 import { isOpenOpportunityStage } from "../crm/opportunityModel";
@@ -23,8 +24,8 @@ import {
 } from "./rules";
 import type { Prediction } from "./types";
 
-export function todayYmd() {
-  return new Date().toISOString().slice(0, 10);
+export function todayYmd(now?: Date) {
+  return nyToday(now);
 }
 
 function ymdOf(value: string) {

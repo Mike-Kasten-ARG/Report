@@ -4,18 +4,15 @@
  * Promised pay date is a separate field (`promisedAt`) — do not rename followUpAt.
  */
 
-import { FOLLOW_UP_AT_FIELD, localIsoDate, normalizeFollowUpAt } from "./followUp";
+import { nyToday } from "./aging";
+import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "./followUp";
 
-export { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt };
+export { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt, nyToday };
 
 export const PROMISE_STATUSES = ["open", "kept", "broken", "cancelled"] as const;
 export type PromiseStatus = (typeof PROMISE_STATUSES)[number];
 
 const PENDING_ALIASES: Record<string, true> = { pending: true, open: true, waiting: true };
-
-export function utcToday(): string {
-  return localIsoDate();
-}
 
 export function parseFollowUpAt(value: unknown): string | null {
   return normalizeFollowUpAt(value);
@@ -43,7 +40,7 @@ export function isPromiseBroken(status: string, followUpAt: string, today?: stri
   if (st === "kept" || st === "cancelled") return false;
   const due = parseFollowUpAt(promisedAt) || parseFollowUpAt(followUpAt);
   if (!due) return false;
-  return due < (today || utcToday());
+  return due < (today || nyToday());
 }
 
 export function displayPromiseStatus(
@@ -85,7 +82,7 @@ export type BrokenPromiseFollowUp = {
 export function brokenPromiseFollowUp(opts: { customerId: string; followUpAt?: unknown }): BrokenPromiseFollowUp {
   return {
     taskId: promiseTaskId(opts.customerId),
-    followUpAt: requireFollowUpAt(opts.followUpAt != null ? opts.followUpAt : utcToday()),
+    followUpAt: requireFollowUpAt(opts.followUpAt != null ? opts.followUpAt : nyToday()),
     source: "promise",
   };
 }

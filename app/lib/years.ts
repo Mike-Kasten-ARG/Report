@@ -286,18 +286,39 @@ export function sundayOnOrBefore(iso: string) {
 }
 
 /**
- * Sunday–Saturday week containing as-of (this week ends at as-of when incomplete)
- * and the prior complete Sunday–Saturday week.
+ * Sunday–Saturday week containing as-of (this week ends at as-of when incomplete),
+ * last-week-to-date (same elapsed days last week), and the prior complete
+ * Sunday–Saturday week as a full-week reference.
+ *
+ * MTD/YTD already compare matched elapsed periods. This week (Sun through as-of)
+ * follows the same rule: Tuesday compares Sun–Tue vs prior Sun–Tue, not vs the
+ * full prior Sun–Sat. When as-of is Saturday, LWTD equals last full week.
  */
 export function weekSalesWindows(asOfIso: string) {
   const thisWeekStart = sundayOnOrBefore(asOfIso);
   const lastWeekEnd = addIsoDaysUtc(thisWeekStart, -1);
+  const lastWeekStart = addIsoDaysUtc(lastWeekEnd, -6);
+  const elapsedDays = inclusiveIsoDays(thisWeekStart, asOfIso);
+  const lastWeekToDateEnd = addIsoDaysUtc(lastWeekStart, Math.max(elapsedDays, 1) - 1);
   return {
     thisWeekStart: thisWeekStart,
     thisWeekEnd: asOfIso,
-    lastWeekStart: addIsoDaysUtc(lastWeekEnd, -6),
+    lastWeekToDateStart: lastWeekStart,
+    lastWeekToDateEnd: lastWeekToDateEnd,
+    lastWeekStart: lastWeekStart,
     lastWeekEnd: lastWeekEnd,
   };
+}
+
+/** Same (curr − prev) / |prev| ratio MTD/YTD and week KPIs use. */
+export function briefPctChange(curr: number, prev: number) {
+  if (!prev) return curr ? 1 : 0;
+  return (curr - prev) / Math.abs(prev);
+}
+
+/** UI trend rounding: one decimal percent point (e.g. -0.4068 → -40.7). */
+export function briefTrendPctPoints(pct: number) {
+  return Math.round(pct * 1000) / 10;
 }
 
 /**
@@ -309,7 +330,8 @@ export function briefSalesScanStart(w: { ytdStart: string; lastWeekStart: string
 }
 
 /**
- * CEO windows: yesterday, this/last week (Sun–Sat), MTD vs last-month-to-date, YTD vs last-year-to-date.
+ * CEO windows: yesterday, this week vs last-week-to-date, last full week,
+ * MTD vs last-month-to-date, YTD vs last-year-to-date.
  * Sidebar year/month shift the as-of date; empty filters use today (America/New_York).
  */
 export function executiveWindows(year: number | null, month: number | null, now = new Date()) {
@@ -336,6 +358,8 @@ export function executiveWindows(year: number | null, month: number | null, now 
     yesterday: yesterday,
     thisWeekStart: weeks.thisWeekStart,
     thisWeekEnd: weeks.thisWeekEnd,
+    lastWeekToDateStart: weeks.lastWeekToDateStart,
+    lastWeekToDateEnd: weeks.lastWeekToDateEnd,
     lastWeekStart: weeks.lastWeekStart,
     lastWeekEnd: weeks.lastWeekEnd,
     mtdStart: isoDay(y, m, 1),

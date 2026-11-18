@@ -17,6 +17,11 @@ export type NavSection = {
   name: string;
   /** User Master label when the sidebar row is a child of a group. */
   grantName?: string;
+  /**
+   * User Master grant id when this row is a category under another grantable tab.
+   * What If Invoice / Open Orders / Returns / GL / AR / AP (and later Inventory, Purchasing) share "what-if".
+   */
+  grantOf?: string;
   icon: IconName;
   path?: string;
   href: string;
@@ -118,13 +123,15 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/invoice-dash/freight" },
       { name: "Margin Leak", path: "/invoice-dash/margin-leak" },
       { name: "Voided Orders", path: "/invoice-dash/voided" },
+      { name: "Writer / Salesman", path: "/invoice-dash/writers" },
     ],
   },
   {
     id: "what-if",
-    name: "Invoice",
+    name: "Prompts",
     grantName: "What If",
     icon: "sparkles",
+    path: "/what-if",
     href: "/what-if",
     pathPrefixes: ["/what-if"],
     apiPrefixes: [
@@ -141,8 +148,25 @@ export const NAV_SECTIONS: NavSection[] = [
       "/api/products",
       "/api/orders",
       "/api/vendors",
+      "/api/open-orders",
+      "/api/quotes",
+      "/api/returns",
+      "/api/gl",
+      "/api/ar",
+      "/api/ap",
     ],
+    subtabs: [],
+  },
+  {
+    id: "what-if-invoice",
+    name: "Invoice",
+    grantOf: "what-if",
+    icon: "file-text",
+    href: "/what-if/invoice",
+    pathPrefixes: ["/what-if/invoice"],
+    apiPrefixes: [],
     subtabs: [
+      { name: "Prompts", path: "/what-if/invoice" },
       { name: "Overview", path: "/what-if/invoice/overview" },
       { name: "Detail", path: "/what-if/invoice/detail" },
       { name: "Margin Report", path: "/what-if/invoice/margin" },
@@ -156,6 +180,84 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Freight", path: "/what-if/invoice/freight" },
       { name: "Margin Leak", path: "/what-if/invoice/margin-leak" },
       { name: "Voided Orders", path: "/what-if/invoice/voided" },
+      { name: "Writer / Salesman", path: "/what-if/invoice/writers" },
+    ],
+  },
+  {
+    id: "what-if-open-orders",
+    name: "Open Orders",
+    grantOf: "what-if",
+    icon: "clipboard-list",
+    href: "/what-if/open-orders",
+    pathPrefixes: ["/what-if/open-orders"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/open-orders" },
+      { name: "Orders", path: "/what-if/open-orders/orders" },
+      { name: "Backorder Report", path: "/what-if/open-orders/backorders" },
+      { name: "Quotes", path: "/what-if/open-orders/quotes" },
+      { name: "Customer Breakdown", path: "/what-if/open-orders/customer-breakdown" },
+    ],
+  },
+  {
+    id: "what-if-returns",
+    name: "Returns",
+    grantOf: "what-if",
+    icon: "undo-2",
+    href: "/what-if/returns",
+    pathPrefixes: ["/what-if/returns"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/returns" },
+      { name: "Overview", path: "/what-if/returns/overview" },
+      { name: "Lines", path: "/what-if/returns/lines" },
+      { name: "Customers", path: "/what-if/returns/customers" },
+      { name: "Products", path: "/what-if/returns/products" },
+    ],
+  },
+  {
+    id: "what-if-gl",
+    name: "GL",
+    grantOf: "what-if",
+    icon: "bar-chart-3",
+    href: "/what-if/gl",
+    pathPrefixes: ["/what-if/gl"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/gl" },
+      { name: "Overview", path: "/what-if/gl/overview" },
+      { name: "P&L", path: "/what-if/gl/statements/pl" },
+      { name: "Balance Sheet", path: "/what-if/gl/statements/bs" },
+      { name: "Cash Flow", path: "/what-if/gl/cash-flow" },
+      { name: "Financial Ratios", path: "/what-if/gl/ratios" },
+    ],
+  },
+  {
+    id: "what-if-ar",
+    name: "AR",
+    grantOf: "what-if",
+    icon: "banknote",
+    href: "/what-if/ar",
+    pathPrefixes: ["/what-if/ar"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/ar" },
+      { name: "AR Open Invoices", path: "/what-if/ar/open" },
+      { name: "AR Paid Invoices", path: "/what-if/ar/paid" },
+    ],
+  },
+  {
+    id: "what-if-ap",
+    name: "AP",
+    grantOf: "what-if",
+    icon: "receipt",
+    href: "/what-if/ap",
+    pathPrefixes: ["/what-if/ap"],
+    apiPrefixes: [],
+    subtabs: [
+      { name: "Prompts", path: "/what-if/ap" },
+      { name: "AP Open Invoices", path: "/what-if/ap/open" },
+      { name: "AP Payments", path: "/what-if/ap/payments" },
     ],
   },
   {
@@ -187,6 +289,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { name: "Statement Builder", path: "/gl-dash/statements/builder" },
       { name: "Mapping", path: "/gl-dash/statements/mapping" },
       { name: "Financial Reports", path: "/gl-dash/financial-reporting" },
+      { name: "Budget Dashboard", path: "/gl-dash/budgets/dashboard" },
       { name: "Budgets", path: "/gl-dash/budgets" },
       { name: "Raw Data", path: "/gl-dash/raw" },
       { name: "Financial Ratios", path: "/gl-dash/ratios" },
@@ -369,7 +472,7 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 const GRANTABLE_NAV = NAV_SECTIONS.filter(function (section) {
-  return !section.masterOnly && !section.tenantAlways;
+  return !section.masterOnly && !section.tenantAlways && !section.grantOf;
 });
 
 export const GRANTABLE_TABS: GrantableTab[] = GRANTABLE_NAV.map(function (section) {
@@ -403,6 +506,14 @@ export function uniqueNavSubtabs(section: {
 
 export function isGrantableTabId(value: string): boolean {
   return !!GRANTABLE_ID_SET[value];
+}
+
+/** User Master grant for a sidebar row. Category rows (What If Invoice) share the parent id. */
+export function grantTabId(tabId: string): string {
+  for (let i = 0; i < NAV_SECTIONS.length; i++) {
+    if (NAV_SECTIONS[i].id === tabId) return NAV_SECTIONS[i].grantOf || tabId;
+  }
+  return tabId;
 }
 
 export function sanitizeGrantableTabIds(value: unknown): string[] {
@@ -508,13 +619,14 @@ export function tabAccessFromUser(user: {
 }
 
 export function canAccessTab(opts: TabAccess, tabId: string): boolean {
-  if (tabId === "gl-dash" && opts.hasGlAccess === false) return false;
+  const grantId = grantTabId(tabId);
+  if ((tabId === "gl-dash" || tabId === "what-if-gl") && opts.hasGlAccess === false) return false;
   if (opts.isMaster) return true;
-  if (tabId === MASTER_SETTINGS_TAB_ID) return false;
-  if (tabId === SETTINGS_TAB_ID) return true;
-  if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(tabId);
+  if (grantId === MASTER_SETTINGS_TAB_ID) return false;
+  if (grantId === SETTINGS_TAB_ID) return true;
+  if (!Array.isArray(opts.allowedTabs)) return isGrantableTabId(grantId);
   for (let i = 0; i < opts.allowedTabs.length; i++) {
-    if (opts.allowedTabs[i] === tabId) return true;
+    if (opts.allowedTabs[i] === grantId) return true;
   }
   return false;
 }
@@ -543,13 +655,19 @@ export function tabIdForPagePath(pathname: string): string | null {
     return null;
   }
   if (isPublicLegalPath(path)) return null;
+  let bestId: string | null = null;
+  let bestLen = -1;
   for (let i = 0; i < NAV_SECTIONS.length; i++) {
     const section = NAV_SECTIONS[i];
     for (let j = 0; j < section.pathPrefixes.length; j++) {
-      if (pathMatchesPrefix(path, section.pathPrefixes[j])) return section.id;
+      const prefix = section.pathPrefixes[j];
+      if (pathMatchesPrefix(path, prefix) && prefix.length > bestLen) {
+        bestId = section.id;
+        bestLen = prefix.length;
+      }
     }
   }
-  return null;
+  return bestId;
 }
 
 const OPEN_API_PREFIXES = ["/api/filters", "/api/version", "/api/auth", "/api/schema", "/api/freshness", "/api/table-views"];
@@ -586,7 +704,16 @@ export function tabIdsForApiPath(pathname: string, searchParams?: { get(name: st
     const dash = searchParams && searchParams.get ? searchParams.get("dash") : null;
     const ids = [drilldownDashTabId(dash)];
     const whatIf = searchParams && searchParams.get ? searchParams.get("whatIf") : null;
-    if (whatIf && ids.indexOf("invoice-dash") >= 0 && ids.indexOf("what-if") < 0) ids.push("what-if");
+    if (
+      whatIf &&
+      (ids.indexOf("invoice-dash") >= 0 ||
+        ids.indexOf("open-order-dash") >= 0 ||
+        ids.indexOf("returns-dash") >= 0 ||
+        ids.indexOf("ar-ap-dash") >= 0) &&
+      ids.indexOf("what-if") < 0
+    ) {
+      ids.push("what-if");
+    }
     return ids;
   }
   const hits: string[] = [];

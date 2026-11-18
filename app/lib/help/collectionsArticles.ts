@@ -70,7 +70,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Skip Home and go straight to Aging when you need the five days-past-due cards. Go to Task List for the calendar. Go to Letters to assign, print, or email. Go to Exceeding promise when open AR is bigger than the promise.",
+          text: "Skip Home and go straight to Aging when you need the six days-past-due cards. Go to Task List for the calendar. Go to Letters to assign, print, or email. Go to Exceeding promise when open AR is bigger than the promise.",
         },
       ],
     },
@@ -103,11 +103,11 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Home — /collections — command center KPIs and launch cards.",
-            "Homepage (Aging) — /collections/homepage — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
+            "Homepage (Aging) — /collections/homepage — open AR by Current, 1-30, 30-60, 60-90, 90-120, 120+.",
             "Task List — /collections/task-list — chase queue and calendar. Add ?view=calendar for the calendar. Add ?owner= to open one collector’s queue.",
             "Collectors — /collections/collectors — assign owners, balance by collector, overdue follow-ups, broken promises, activity, and recovery.",
             "Exceeding promise — /collections/over-promise — customers whose open AR is greater than promised $.",
-            "Letters — /collections/letters — assign a letter type, print the PDF pack, or blast email.",
+            "Letters — /collections/letters — assign a letter type and print the PDF pack.",
             "Letter types — /collections/letter-types — template wording the print pack reads.",
             "Document settings — /collections/letterhead — company sender name and letterhead logo.",
             "Notes — /collections/notes — call logs and promise notes.",
@@ -115,7 +115,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "The same list is in the Collections sidebar. Home KPI cards and launch tiles jump to those routes. Aging bucket cards jump to Letters with ?bucket=0-30 (or 30-60, 60-90, 90-120, 120+).",
+          text: "The same list is in the Collections sidebar. Home KPI cards and launch tiles jump to those routes. Aging bucket cards jump to Letters with ?bucket=current (or 1-30, 30-60, 60-90, 90-120, 120+).",
         },
       ],
     },
@@ -223,7 +223,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
   slug: "aging",
   title: "Aging Dashboard",
   summary:
-    "Open AR by days past due. Five cards — 0-30, 30-60, 60-90, 90-120, 120+ — plus customer and open-AR totals. Click a card to open Letters in that bucket.",
+    "Open AR by days past due. Six cards — Current, 1-30, 30-60, 60-90, 90-120, 120+ — plus customer and open-AR totals. Click a card to open Letters in that bucket.",
   sections: [
     {
       id: "what-it-is",
@@ -237,7 +237,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Totals — how many customers, and how much open AR, across every bucket.",
-            "Five cards — 0-30, 30-60, 60-90, 90-120, 120+. Each shows dollars and customer count.",
+            "Six cards — Current, 1-30, 30-60, 60-90, 90-120, 120+. Each shows dollars and customer count.",
             "As-of date — when the extract behind the cards landed, when the API sends one.",
             "Manager strip — $ by bucket, Open PTP $, Print packs, Overdue follow-ups, Exceeding promise. Same strip as Task List.",
           ],
@@ -246,7 +246,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Half-open buckets",
-          text: "0-30 is 0 up to (but not including) 30 days past due. 30-60 is 30 up to 60, and so on. 120+ is 120 days and older. Not-yet-due invoices and invoices with no due date land in 0-30.",
+          text: "Current is not yet due (including due today) and invoices with no due date. 1-30 is 1 up to (but not including) 30 days past due. 30-60 is 30 up to 60, and so on. 120+ is 120 days and older.",
         },
       ],
     },
@@ -259,7 +259,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           items: [
             "You want the past-due picture before you write letters.",
             "You know the band (60-90, 120+) and want to drill into Letters with that filter.",
-            "Home’s Open AR $ card looked off and you want the five-card split.",
+            "Home’s Open AR $ card looked off and you want the six-card split.",
           ],
         },
         {
@@ -276,8 +276,8 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
           type: "ol",
           items: [
             "Open Homepage (Aging) from the Collections rail, or click Open AR $ / the Aging tile on Home.",
-            "Read the two totals, then the five cards. Older bands are usually the hotter chase.",
-            "Click a card. Letters opens with ?bucket=0-30 (or 30-60, 60-90, 90-120, 120+).",
+            "Read the two totals, then the six cards. Older bands are usually the hotter chase.",
+            "Click a card. Letters opens with ?bucket=current (or 1-30, 30-60, 60-90, 90-120, 120+).",
             "Use the manager strip to jump to Letters, the Task List calendar, or Exceeding promise without leaving the picture.",
           ],
         },
@@ -293,13 +293,13 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Homepage and Letters share one bucket set: 0-30, 30-60, 60-90, 90-120, 120+. Task List filters use a different set — Current, 1-30, 31-60, 61-90, 91-150, 150+ — because that queue is built from the AR aging row, not the letter worklist.",
+          text: "Homepage and Letters share one bucket set: Current, 1-30, 30-60, 60-90, 90-120, 120+. Task List filters use a different set — Current, 1-30, 31-60, 61-90, 91-150, 150+ — because that queue is built from the AR aging row, not the letter worklist.",
         },
         {
           type: "callout",
           tone: "tip",
           title: "Pick the desk that matches the job",
-          text: "Writing a letter? Use Homepage → Letters with 0-30 … 120+. Scheduling a call? Use Task List filters. Do not expect the same bucket labels on both screens.",
+          text: "Writing a letter? Use Homepage → Letters with Current … 120+. Scheduling a call? Use Task List filters. Do not expect the same overdue band labels on both screens.",
         },
       ],
     },
@@ -328,7 +328,7 @@ export const COLLECTIONS_AGING_ARTICLE: HelpArticle = {
             {
               title: "Past due by bucket",
               prompt: "Who is past due, and which aging buckets hold the most open AR?",
-              why: "Same five cards you see on Aging, quoted in the drawer.",
+              why: "Same six cards you see on Aging, quoted in the drawer.",
             },
             {
               title: "Morning strip",
@@ -374,7 +374,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
   slug: "letters",
   title: "Collection letters",
   summary:
-    "Select open invoices, assign a letter type, print one PDF pack (one letter per customer), or blast email. Same-customer invoices share one statement with an invoice table, totals, and a remit line.",
+    "Select open invoices, assign a letter type, and print one PDF pack (one letter per customer). Same-customer invoices share one statement with an invoice table, totals, and a remit line.",
   sections: [
     {
       id: "what-it-is",
@@ -387,12 +387,11 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Aging tabs — All, plus 0-30, 30-60, 60-90, 90-120, 120+. Homepage cards land you on a tab via ?bucket=.",
+            "Aging tabs — All, plus Current, 1-30, 30-60, 60-90, 90-120, 120+. Homepage cards land you on a tab via ?bucket=.",
             "Find customer — name or customer #. A ?customer= link from another desk opens that account.",
             "Letter type — Reminder, Past due, Final notice, or any active type from Letter types.",
             "Assign letter type — records the type on the selected invoices (history action: assign).",
             "Print PDF — downloads one print pack. One letter per customer; every selected invoice is on the line table (additional pages if needed).",
-            "Blast email — one send per customer, after an exact recipient + message + PDF preview. Live bulk email is blocked; confirm records a dry-run or mock.",
           ],
         },
       ],
@@ -406,7 +405,6 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
           items: [
             "You clicked an Aging card and want to write that band.",
             "You need a paper or PDF statement with letterhead, invoice lines, amount due, and a remit CTA.",
-            "You want to preview the same pack as email, one message per customer, without a live send.",
             "You need to see who already got a letter (ask Mike “letter status,” or stay here and work the list).",
           ],
         },
@@ -443,28 +441,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Assign is not print",
-          text: "Assign letter type records which template you chose. It does not create a PDF or send mail. Print PDF is the live paper path. Blast email is preview + dry-run/mock only until a future live-send PR.",
-        },
-      ],
-    },
-    {
-      id: "blast-email",
-      heading: "How to blast email",
-      blocks: [
-        {
-          type: "ol",
-          items: [
-            "Select invoices the same way you would for print. The panel groups them into one pack per customer — invoices never cross customers.",
-            "Click Blast email. Preview exact recipients, skip/block reasons, the message, and the PDF attachment before you record anything.",
-            "If an address is missing, type an override for that customer. Invalid overrides are blocked. Overrides are for this send only; they are not saved to the account.",
-            "Record dry-run / mock. Live bulk email cannot fire. History stores success, skip, block, fail, and bounce per customer.",
-          ],
-        },
-        {
-          type: "callout",
-          tone: "tip",
-          title: "Preview first — no live send",
-          text: "Do not skip the preview. A missing or invalid email is cheaper to catch here than in a customer inbox. Duplicate packs are skipped. Mike can quote send history; he cannot send the blast for you.",
+          text: "Assign letter type records which template you chose. It does not create a PDF or send mail. Print PDF is the live paper path.",
         },
       ],
     },
@@ -493,7 +470,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Rewrite template copy. That is Letter types.",
             "Change company letterhead. That is Document settings.",
             "Post payments or change invoice balances.",
-            "Email two customers in one message, or attach invoices from customer A onto customer B’s letter.",
+            "Email a collection letter. Print the PDF pack and send it yourself if needed.",
           ],
         },
       ],
@@ -531,7 +508,6 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Letter types stubbed. — The live catalog did not load. You can still assign/print on the fallback Reminder / Past due / Final notice, then fix Letter types.",
             "No open invoices in this bucket. — Change the tab to All, or create a follow-up task with a customer # and date. Letters do not require a bucket.",
             "PDF missing the logo. — Open Document settings, save sender, upload a PNG/JPEG. Letters still print without a logo.",
-            "Blast preview has no email. — Type an override for this send, or fix the customer email off this screen.",
           ],
         },
       ],
@@ -543,7 +519,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
   slug: "letter-types",
   title: "Letter types",
   summary:
-    "Master catalog for collection letter wording. Print packs and blast email read this live text — subject, greeting, body, closing — not a leftover draft.",
+    "Master catalog for collection letter wording. Print packs read this live text — subject, greeting, body, closing — not a leftover draft.",
   sections: [
     {
       id: "what-it-is",
@@ -551,7 +527,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Letter types at /collections/letter-types is the template master. Reminder, Past due, and Final notice ship as seeded types. You can edit them, deactivate them, or add new types. Letters assign/print/email pick from the active list.",
+          text: "Letter types at /collections/letter-types is the template master. Reminder, Past due, and Final notice ship as seeded types. You can edit them, deactivate them, or add new types. Letters assign/print pick from the active list.",
         },
         {
           type: "ul",
@@ -571,7 +547,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Type these tokens in subject or body. They fill when someone prints or emails, from the invoices on that letter:",
+          text: "Type these tokens in subject or body. They fill when someone prints, from the invoices on that letter:",
         },
         {
           type: "ul",
@@ -733,7 +709,7 @@ export const COLLECTIONS_LETTERHEAD_ARTICLE: HelpArticle = {
           items: [
             "Edit Reminder / Past due / Final notice paragraphs. That is Letter types.",
             "Set a different letterhead per letter type. One company sender, one company logo.",
-            "Store a blast-email override. That override lives only on the Letters send preview.",
+            "Send a collection letter by email. Print the PDF pack from Letters.",
           ],
         },
       ],
@@ -877,7 +853,7 @@ export const COLLECTIONS_TASK_LIST_ARTICLE: HelpArticle = {
           items: [
             "Post a payment or close an invoice.",
             "Print a letter. Use Letters after you pick the account.",
-            "Use Homepage bucket ids (0-30 … 120+). Task List aging filters are Current, 1-30, 31-60, 61-90, 91-150, 150+.",
+            "Use Homepage bucket ids (current … 120+). Task List aging filters are Current, 1-30, 31-60, 61-90, 91-150, 150+.",
             "Change a promise-to-pay. Kept, broken, and cancelled live on Notes / the promise desk.",
           ],
         },
@@ -1420,7 +1396,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Open the desk itself when you need to check invoices, print a pack, blast email, edit a letter type, upload letterhead, or type a call log. Mike will still point you at those screens.",
+          text: "Open the desk itself when you need to check invoices, print a pack, edit a letter type, upload letterhead, or type a call log. Mike will still point you at those screens.",
         },
       ],
     },
@@ -1502,7 +1478,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
         {
           type: "ul",
           items: [
-            "Aging — open AR by 0-30, 30-60, 60-90, 90-120, 120+.",
+            "Aging — open AR by Current, 1-30, 30-60, 60-90, 90-120, 120+.",
             "Task List — follow-up queue and high-priority counts.",
             "Calendar — overdue, due today, upcoming follow-ups.",
             "Manager strip / Home KPIs — aging $, open PTP, print packs, overdue follow-ups, exceeding promise.",
@@ -1523,7 +1499,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
           items: [
             "Invent, estimate, or “ballpark” a balance. If a desk does not compute it, he says so.",
             "Change invoices, promises, letter templates, letterhead, or Workspace settings.",
-            "Print a letter, blast email, or upload a logo. Those stay on their screens.",
+            "Print a letter or upload a logo. Those stay on their screens.",
             "See another tenant, or combine two companies.",
             "Answer BI sales, inventory, purchasing, GL, or CRM pipeline from inside Collections.",
             "Rewrite letter paragraphs or pick who to threaten. He will name the desk.",

@@ -24,7 +24,11 @@ export function mergeCoreSlices(prev: any, next: any) {
   return Object.assign({}, prev, next);
 }
 
-export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
+export function useCoreThenSlices(
+  coreUrl: string,
+  slicesUrl: string,
+  opts?: { errorMessage?: string }
+) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [filling, setFilling] = useState(false);
@@ -32,6 +36,8 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const customerError = opts && opts.errorMessage ? opts.errorMessage : "";
   const loadKey = coreUrl + "|" + slicesUrl;
   const [seenKey, setSeenKey] = useState(loadKey);
   const skipCacheRef = useRef(false);
@@ -74,8 +80,17 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
       let coreFailed = false;
       let pendingSlices: any = null;
 
+      function faceError(raw: unknown) {
+        const msg = raw == null ? "" : String(raw);
+        if (customerError) {
+          if (msg && msg !== customerError) console.error(raw);
+          return customerError;
+        }
+        return msg || "Failed to fetch data";
+      }
+
       function apply(d: any) {
-        if (d && d.error) setError(d.error);
+        if (d && d.error) setError(faceError(d.error));
         else {
           setError(null);
           setFetchedAt(new Date().toISOString());
@@ -92,7 +107,7 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
 
       function fail(err: any) {
         if (err && err.name === "AbortError") return;
-        setError(err && err.message ? err.message : "Failed to fetch data");
+        setError(faceError(err && err.message ? err.message : "Failed to fetch data"));
         setLoading(false);
         setFilling(false);
       }
@@ -105,7 +120,7 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
           if (ac.signal.aborted) return;
           if (d && d.error) {
             coreFailed = true;
-            setError(d.error);
+            setError(faceError(d.error));
             setLoading(false);
             setFilling(false);
             return;
@@ -150,8 +165,21 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
         ac.abort();
       };
     },
-    [coreUrl, slicesUrl]
+    [coreUrl, slicesUrl, retryNonce, customerError]
   );
+
+  function retry() {
+    skipCacheRef.current = true;
+    setError(null);
+    setData(null);
+    setLoading(true);
+    setFilling(true);
+    setFromCache(false);
+    setCachedAt(null);
+    setRetryNonce(function (n) {
+      return n + 1;
+    });
+  }
 
   return {
     data: data,
@@ -161,5 +189,6 @@ export function useCoreThenSlices(coreUrl: string, slicesUrl: string) {
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    retry: retry,
   };
 }

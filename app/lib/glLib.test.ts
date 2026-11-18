@@ -6,6 +6,7 @@ import {
   buildStatement,
   defaultBsLayout,
   defaultLineIdForGroup,
+  PL_INCOME_SUMMARY_UNAVAILABLE,
 } from "./glStatement";
 import { buildGlOverviewModel, buildGlRatiosModel } from "./glOverview";
 import {
@@ -20,6 +21,7 @@ import {
   isCurrentLiabilityGroup,
   ratioFeedMarks,
   isGlCatchAllGroup,
+  parseGlPeriodBalance,
   periodsFromGlBalanceRows,
   pickPreferredReport,
   presentAmount,
@@ -29,6 +31,7 @@ import {
   unpackGlBalanceRows,
   type GlBalanceSourceRow,
 } from "./glLib";
+import { fmtAcct } from "./glFormat";
 
 function round2(n: number) {
   return Math.round(n * 100) / 100;
@@ -44,7 +47,7 @@ function balsAt(values: { p8?: number; p9?: number }): number[] {
 }
 
 function source(
-  partial: Partial<GlBalanceSourceRow> & { glNum: string; groupCode: string; bals: number[] }
+  partial: Partial<GlBalanceSourceRow> & { glNum: string; groupCode: string; bals: Array<number | null> }
 ): GlBalanceSourceRow {
   return {
     tenantId: partial.tenantId || "cpg",
@@ -393,6 +396,8 @@ test("loadGlPeriods SQL tenant-scopes group join and JS-dedupes nte_glb", functi
   assert.equal(groupSql.indexOf("TRIM(tenant_id::text) = ANY(${tags}::text[])") >= 0, true);
   assert.equal(src.indexOf("TRIM(g.tenant_id) = TRIM(b.tenant_id::text)") >= 0, true);
   assert.equal(src.indexOf("WHEN reports ILIKE '%trial balance%' OR reports ILIKE '%budget%' THEN 2") >= 0, true);
+  assert.equal(src.indexOf("parseGlPeriodBalance") >= 0, true);
+  assert.equal(src.indexOf("isGlCatchAllGroup(row.groupCode) && raw == null") >= 0, true);
 });
 
 test("attachActuals and loadGlCatalog tenant-scope the group join and skip IS catch-all copies", function () {
@@ -487,7 +492,8 @@ test("CPG FY2026 P09 Product sales, GP, and YTD NI hit the re-smoke targets", fu
   assert.equal(lineMoney(pl, "net-sales", "current"), 1455095.16);
   assert.equal(lineMoney(pl, "gross-profit", "current"), 412243.02);
   assert.equal(pl.recon.status, "incomplete");
-  assert.equal(pl.recon.label, "n/a");
+  assert.equal(pl.recon.incomeSummaryAvailable, false);
+  assert.equal(pl.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.ok(cf);
   assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
 });
@@ -558,7 +564,8 @@ test("aa FY2026 P09 Product sales is Sep current; NI YTD is the earlier 868,324.
   assert.equal(lineMoney(pl, "sales-product", "ytd"), 8961301.75);
   assert.equal(lineMoney(pl, "net-income", "current"), 147390.23);
   assert.equal(lineMoney(pl, "net-income", "ytd"), 868324.99);
-  assert.equal(pl.recon.label, "n/a");
+  assert.equal(pl.recon.incomeSummaryAvailable, false);
+  assert.equal(pl.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.ok(cf);
   assert.equal(round2(cf.netIncome), 868324.99);
   assert.equal(round2(cf.netIncome), round2(pl.recon.netIncome));
@@ -856,6 +863,65 @@ test("loadGlPeriods and loadGlCatalog use the same report-label ranking ORDER BY
       assert.equal(src.indexOf(GROUP_REPORT_RANK_SQL[i]) >= 0, true, files[f] + " " + GROUP_REPORT_RANK_SQL[i]);
     }
   }
+});
+
+test("NULL mid-year Income Summary columns stay absent instead of unpacking to $0", function () {
+  assert.equal(parseGlPeriodBalance(null), null);
+  assert.equal(parseGlPeriodBalance(""), null);
+  assert.equal(parseGlPeriodBalance("   "), null);
+  assert.equal(parseGlPeriodBalance("0.00"), 0);
+  assert.equal(parseGlPeriodBalance("-60.00"), -60);
+
+  const bals: Array<number | null> = [null, null, null, null, null, null, null, null, null, null, null, -60];
+  const isRow = source({
+    glNum: "3900",
+    groupCode: "IS",
+    reports: "BALANCE SHEET",
+    bals: bals,
+  });
+  const rev = source({
+    glNum: "4000",
+    groupCode: "PSI",
+    reports: "INCOME STATEMENT",
+    bals: [-10, -20, -30, -40, -50, -60, -70, -80, -90, -100, -110, -120],
+  });
+  const unpacked = unpackGlBalanceRows([isRow, rev]).unfiltered;
+  const isP09 = unpacked.filter(function (row) {
+    return row.glNum === "3900" && row.period === 9;
+  });
+  const isP12 = unpacked.filter(function (row) {
+    return row.glNum === "3900" && row.period === 12;
+  });
+  assert.equal(isP09.length, 0, "NULL P09 must not unpack to a present $0 row");
+  assert.equal(isP12.length, 1);
+  assert.equal(round2(isP12[0].endBal), 60);
+
+  const mid = buildStatement({ kind: "pl", periods: unpacked, year: 2026, month: 9 });
+  assert.equal(mid.recon.incomeSummaryAvailable, false);
+  assert.equal(mid.recon.incomeSummary, null);
+  assert.equal(mid.recon.difference, null);
+  assert.equal(mid.recon.differencePct, null);
+  assert.equal(fmtAcct(mid.recon.incomeSummary), "—");
+  assert.equal(mid.columnTies && mid.columnTies.ytd.incomeSummary, null);
+  assert.equal(mid.columnTies && mid.columnTies.current.incomeSummary, null);
+  assert.equal(mid.columnTies && mid.columnTies.ytd.difference, null);
+
+  const yearEnd = buildStatement({ kind: "pl", periods: unpacked, year: 2026, month: 12 });
+  assert.equal(yearEnd.recon.incomeSummaryAvailable, true);
+  assert.equal(round2(yearEnd.recon.incomeSummary || 0), 60);
+  assert.notEqual(fmtAcct(yearEnd.recon.incomeSummary), "—");
+
+  const zeroIs = source({
+    glNum: "3900",
+    groupCode: "IS",
+    reports: "BALANCE SHEET",
+    bals: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  });
+  const zeroP09 = unpackGlBalanceRows([zeroIs]).unfiltered.filter(function (row) {
+    return row.period === 9;
+  });
+  assert.equal(zeroP09.length, 1);
+  assert.equal(zeroP09[0].endBal, 0);
 });
 
 

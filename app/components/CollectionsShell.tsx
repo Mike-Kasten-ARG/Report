@@ -48,7 +48,7 @@ export default function CollectionsShell() {
         <div className="h-14 px-2 flex items-center gap-2">
           <button
             type="button"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-white hover:bg-m-card/70"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-m-text hover:bg-m-card/70"
             aria-expanded={mobileOpen}
             aria-controls="collections-sidebar"
             onClick={function () {
@@ -96,7 +96,7 @@ export default function CollectionsShell() {
               onClick={function () {
                 setCollapsed(!collapsed);
               }}
-              className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-white ${collapsed ? "" : "ml-auto"}`}
+              className={`hidden lg:inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text-muted hover:bg-m-card hover:text-m-text ${collapsed ? "" : "ml-auto"}`}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
               <Icon name={collapsed ? "chevron-right" : "chevron-left"} size={20} />
@@ -106,7 +106,7 @@ export default function CollectionsShell() {
               onClick={function () {
                 setMobileOpen(false);
               }}
-              className="ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-white lg:hidden"
+              className="ml-auto h-11 px-3 rounded-lg border border-m-border text-sm text-m-text lg:hidden"
             >
               Close
             </button>
@@ -125,7 +125,7 @@ export default function CollectionsShell() {
                 href={item.path}
                 title={item.name}
                 className={`flex min-h-11 items-center gap-3 px-4 py-3 text-sm font-medium transition-colors ${
-                  active ? "bg-m-card text-white" : "text-m-text hover:bg-m-card/50 hover:text-white"
+                  active ? "bg-m-card text-m-text" : "text-m-text hover:bg-m-card/50 hover:text-m-text"
                 }`}
               >
                 <span className="icon-well icon-well-nav" aria-hidden="true">

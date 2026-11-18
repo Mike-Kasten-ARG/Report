@@ -129,18 +129,27 @@ export async function loadOpenArForCustomers(opts: {
         CASE
           WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN 0
           WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}'
-            THEN GREATEST(0, CURRENT_DATE - TRIM(ar.due_date)::timestamp::date)
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - TRIM(ar.due_date)::timestamp::date)
           WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'
-            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY'))
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}'), 'MM/DD/YYYY'))
           WHEN TRIM(ar.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)'
-            THEN GREATEST(0, CURRENT_DATE - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY'))
+            THEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - to_date(substring(TRIM(ar.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY'))
           ELSE 0
         END as days_past_due
       FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h
-        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      -- One header per invoice: (tenant, invoice_num) on nte_invoice_h is not unique.
+      LEFT JOIN LATERAL (
+        SELECT hdr.cust_nm, hdr.cust_num
+        FROM public.nte_invoice_h hdr
+        WHERE NULLIF(TRIM(hdr.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])
+        ORDER BY
+          CASE WHEN NULLIF(TRIM(hdr.cust_nm), '') IS NULL THEN 1 ELSE 0 END,
+          NULLIF(TRIM(hdr.cust_nm), ''),
+          NULLIF(TRIM(hdr.cust_num), '')
+        LIMIT 1
+      ) h ON TRUE
       WHERE TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND EXISTS (
           SELECT 1 FROM jsonb_to_recordset(${customerJson}::jsonb) AS k(tag text, cust text)
@@ -148,7 +157,7 @@ export async function loadOpenArForCustomers(opts: {
             AND LOWER(NULLIF(TRIM(ar.cust_num), '')) = LOWER(TRIM(k.cust))
         )
       ORDER BY COALESCE(NULLIF(TRIM(ar.invoice_num), ''), '')
-      LIMIT ${limit}
+      LIMIT ${limit}::int
     `;
     const out: OverPromiseInvoiceInput[] = [];
     for (let i = 0; i < rows.length; i++) {

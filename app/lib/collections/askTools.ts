@@ -101,7 +101,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_aging",
     description:
-      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (0-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
+      "Ask Mike Collections aging dashboard: open AR by days-past-due bucket (Current, 1-30, 30-60, 60-90, 90-120, 120+). Who is past due. Master-only.",
     parameters: {
       type: "object",
       properties: {
@@ -211,7 +211,7 @@ export const COLLECTIONS_ASK_TOOLS: CollectionsAskToolDef[] = [
   {
     name: "get_collections_letters",
     description:
-      "Collection letter status from assign / print / email history plus the outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send blast email. Live bulk send is blocked. Master-only.",
+      "Collection letter status from assign / print / email history plus the outbound send ledger (recipient, dry-run/mock/skip/block/fail/bounce). Reads history only — does not send email. Master-only.",
     parameters: {
       type: "object",
       properties: {

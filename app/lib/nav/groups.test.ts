@@ -193,6 +193,139 @@ test("Briefings and Mike's 360 flatten to subcategories; Finance keeps section r
   );
   assert.equal(flattenedGroupSubtabs({ name: "Finance" }, finance[0] ? finance[0].sections : []), null);
   assert.equal(flattenedGroupSubtabs({ name: "Overview" }, briefings ? [briefings] : []), null);
+
+  const whatIf = navSectionById("what-if");
+  const invoice = navSectionById("what-if-invoice");
+  const openOrders = navSectionById("what-if-open-orders");
+  const returns = navSectionById("what-if-returns");
+  const gl = navSectionById("what-if-gl");
+  const ar = navSectionById("what-if-ar");
+  const ap = navSectionById("what-if-ap");
+  assert.ok(whatIf);
+  assert.ok(invoice);
+  assert.ok(openOrders);
+  assert.ok(returns);
+  assert.ok(gl);
+  assert.ok(ar);
+  assert.ok(ap);
+  assert.equal(whatIf && whatIf.name, "Prompts");
+  assert.equal(invoice && invoice.name, "Invoice");
+  assert.equal(openOrders && openOrders.name, "Open Orders");
+  assert.equal(returns && returns.name, "Returns");
+  assert.equal(gl && gl.name, "GL");
+  assert.equal(ar && ar.name, "AR");
+  assert.equal(ap && ap.name, "AP");
+  assert.equal(invoice && invoice.grantOf, "what-if");
+  assert.equal(openOrders && openOrders.grantOf, "what-if");
+  assert.equal(returns && returns.grantOf, "what-if");
+  assert.equal(gl && gl.grantOf, "what-if");
+  assert.equal(ar && ar.grantOf, "what-if");
+  assert.equal(ap && ap.grantOf, "what-if");
+  assert.equal(invoice && invoice.href, "/what-if/invoice");
+  assert.equal(openOrders && openOrders.href, "/what-if/open-orders");
+  assert.equal(returns && returns.href, "/what-if/returns");
+  assert.equal(gl && gl.href, "/what-if/gl");
+  assert.equal(ar && ar.href, "/what-if/ar");
+  assert.equal(ap && ap.href, "/what-if/ap");
+  assert.equal(
+    flattenedGroupSubtabs(
+      { name: "What If" },
+      whatIf && invoice && openOrders && returns && gl && ar && ap
+        ? [whatIf, invoice, openOrders, returns, gl, ar, ap]
+        : []
+    ),
+    null
+  );
+  const invoiceTabs = (invoice ? invoice.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const openOrderTabs = (openOrders ? openOrders.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const returnsTabs = (returns ? returns.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const glTabs = (gl ? gl.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const arTabs = (ar ? ar.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  const apTabs = (ap ? ap.subtabs : []).map(function (tab) {
+    return tab.name;
+  });
+  assert.equal(invoiceTabs[0], "Prompts");
+  assert.ok(invoiceTabs.indexOf("Voided Orders") >= 0);
+  assert.equal(openOrderTabs[0], "Prompts");
+  assert.ok(openOrderTabs.indexOf("Orders") >= 0);
+  assert.ok(openOrderTabs.indexOf("Backorder Report") >= 0);
+  assert.ok(openOrderTabs.indexOf("Quotes") >= 0);
+  assert.ok(openOrderTabs.indexOf("Customer Breakdown") >= 0);
+  assert.equal(returnsTabs[0], "Prompts");
+  assert.ok(returnsTabs.indexOf("Overview") >= 0);
+  assert.ok(returnsTabs.indexOf("Lines") >= 0);
+  assert.ok(returnsTabs.indexOf("Customers") >= 0);
+  assert.ok(returnsTabs.indexOf("Products") >= 0);
+  assert.equal(glTabs[0], "Prompts");
+  assert.ok(glTabs.indexOf("Overview") >= 0);
+  assert.ok(glTabs.indexOf("P&L") >= 0);
+  assert.ok(glTabs.indexOf("Cash Flow") >= 0);
+  assert.ok(glTabs.indexOf("Financial Ratios") >= 0);
+  assert.equal(arTabs[0], "Prompts");
+  assert.ok(arTabs.indexOf("AR Open Invoices") >= 0);
+  assert.ok(arTabs.indexOf("AR Paid Invoices") >= 0);
+  assert.equal(apTabs[0], "Prompts");
+  assert.ok(apTabs.indexOf("AP Open Invoices") >= 0);
+  assert.ok(apTabs.indexOf("AP Payments") >= 0);
+  assert.equal(tabIdForPagePath("/what-if"), "what-if");
+  assert.equal(tabIdForPagePath("/what-if/invoice"), "what-if-invoice");
+  assert.equal(tabIdForPagePath("/what-if/invoice/voided"), "what-if-invoice");
+  assert.equal(tabIdForPagePath("/what-if/open-orders"), "what-if-open-orders");
+  assert.equal(tabIdForPagePath("/what-if/open-orders/quotes"), "what-if-open-orders");
+  assert.equal(tabIdForPagePath("/what-if/returns"), "what-if-returns");
+  assert.equal(tabIdForPagePath("/what-if/returns/products"), "what-if-returns");
+  assert.equal(tabIdForPagePath("/what-if/gl"), "what-if-gl");
+  assert.equal(tabIdForPagePath("/what-if/gl/statements/pl"), "what-if-gl");
+  assert.equal(tabIdForPagePath("/what-if/ar"), "what-if-ar");
+  assert.equal(tabIdForPagePath("/what-if/ar/open"), "what-if-ar");
+  assert.equal(tabIdForPagePath("/what-if/ap"), "what-if-ap");
+  assert.equal(tabIdForPagePath("/what-if/ap/payments"), "what-if-ap");
+  assert.equal(expandedSectionName("/what-if/invoice"), "Invoice");
+  assert.equal(expandedSectionName("/what-if/invoice/overview"), "Invoice");
+  assert.equal(expandedSectionName("/what-if/open-orders"), "Open Orders");
+  assert.equal(expandedSectionName("/what-if/open-orders/backorders"), "Open Orders");
+  assert.equal(expandedSectionName("/what-if/returns"), "Returns");
+  assert.equal(expandedSectionName("/what-if/returns/lines"), "Returns");
+  assert.equal(expandedSectionName("/what-if/gl"), "GL");
+  assert.equal(expandedSectionName("/what-if/gl/cash-flow"), "GL");
+  assert.equal(expandedSectionName("/what-if/ar"), "AR");
+  assert.equal(expandedSectionName("/what-if/ap"), "AP");
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-invoice"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-open-orders"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-returns"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-gl"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-ar"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["what-if"] }, "what-if-ap"), true);
+  assert.equal(canAccessTab({ isMaster: false, allowedTabs: ["invoice-dash"] }, "what-if-invoice"), false);
+  assert.equal(
+    GRANTABLE_TABS.filter(function (tab) {
+      return tab.id === "what-if";
+    }).length,
+    1
+  );
+  assert.equal(
+    GRANTABLE_TABS.filter(function (tab) {
+      return (
+        tab.id === "what-if-invoice" ||
+        tab.id === "what-if-open-orders" ||
+        tab.id === "what-if-returns" ||
+        tab.id === "what-if-gl" ||
+        tab.id === "what-if-ar" ||
+        tab.id === "what-if-ap"
+      );
+    }).length,
+    0
+  );
 });
 
 test("Customer 360 route stays active under the Mike's 360 group", function () {

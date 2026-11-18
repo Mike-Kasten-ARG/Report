@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied } from "../../lib/crm/accountsAuth";
 import { localIsoDate, parseIsoDateParam } from "../../lib/crm/fieldPath";
 import { CRM_TODAY_HREF } from "../../lib/crm/nav";
 import CrmRouteClient from "./CrmRouteClient";
@@ -25,8 +25,8 @@ export default async function CrmRoutePage({
   searchParams: { date?: string | string[] };
 }) {
   const date = parseIsoDateParam(firstParam(searchParams.date), localIsoDate());
-  if (await crmPageCombinedDenied()) {
-    return <CrmPickOneCompany title="Route" />;
+  if (await crmPageDenied()) {
+    return <CrmPageAccessNotice title="Route" />;
   }
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-5 sm:max-w-3xl sm:px-6">

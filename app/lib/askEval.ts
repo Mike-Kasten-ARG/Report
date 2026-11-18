@@ -1,5 +1,10 @@
 import { isAskCrmPipelineQuestion } from "./ask/crmPipelineIntent";
 import { isAskSalesBookQuestion, isAskTopCustomersQuestion } from "./ask/period";
+import {
+  ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION,
+  ASK_YTD_SALES_AND_INVENTORY_QUESTION,
+  toolsForRequestedAskMetrics,
+} from "./ask/metrics";
 
 export type AskEvalCase = {
   id: string;
@@ -10,7 +15,7 @@ export type AskEvalCase = {
 };
 
 export const GL_ASK_CHIP_ID = "gl-ratio";
-export const GL_ASK_CHIP = "GL net sales / quick ratio";
+export const GL_ASK_CHIP = "GL product sales YTD / quick ratio";
 
 /** Hide the GL starter when the session has no GL access (same flag as nav). */
 export function askStarterCases(opts?: { hasGlAccess?: boolean | null }): AskEvalCase[] {
@@ -107,11 +112,25 @@ export const ASK_EVAL_CASES: AskEvalCase[] = [
     chip: "AR vs AP overdue",
   },
   {
+    id: "ytd-sales-ar-overdue",
+    question: ASK_YTD_SALES_AND_AR_OVERDUE_QUESTION,
+    domain: "Invoice / AR",
+    expectedTools: ["get_sales", "get_ar_ap_summary"],
+    chip: "YTD sales / AR overdue %",
+  },
+  {
+    id: "ytd-sales-inventory",
+    question: ASK_YTD_SALES_AND_INVENTORY_QUESTION,
+    domain: "Invoice / Inventory",
+    expectedTools: ["get_sales", "get_inventory_overview"],
+    chip: "YTD sales / inventory value",
+  },
+  {
     id: "gl-ratio",
-    question: "What is GL net sales and the quick ratio?",
+    question: "What is GL product sales YTD and the quick ratio?",
     domain: "GL",
     expectedTools: ["get_gl_overview", "get_gl_ratios"],
-    chip: "GL net sales / quick ratio",
+    chip: GL_ASK_CHIP,
   },
   {
     id: "orders-quotes",
@@ -187,7 +206,12 @@ export function suggestAskTools(question: string): string[] {
   const q = String(question || "").toLowerCase();
   const hits: string[] = [];
 
-  if (/\bwhat[ -]?if\b/.test(q)) {
+  if (
+    /\bwhat[ -]?if\b/.test(q) ||
+    /clear orders older than|cancel .+ of backorders|ship all shippable|lose (?:the )?largest customer|prioritize highest-?margin|increase warehouse capacity|simulat(?:e|ing) supplier delays/.test(
+      q
+    )
+  ) {
     addTool(hits, "run_what_if");
     return hits;
   }
@@ -227,7 +251,7 @@ export function suggestAskTools(question: string): string[] {
     addTool(hits, "get_gl_ratios");
   }
   if (/cash flow|operating cash/.test(q)) addTool(hits, "get_gl_cash_flow");
-  if (/\bgl\b|net sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
+  if (/\bgl\b|net sales|product sales|income statement|balance sheet/.test(q)) addTool(hits, "get_gl_overview");
 
   if (/open order|expir.*quote|\bquotes?\b/.test(q)) addTool(hits, "get_open_orders_summary");
 
@@ -314,7 +338,9 @@ export function suggestAskTools(question: string): string[] {
   if (/\bytd\b/.test(q) && /\bmtd\b/.test(q)) addTool(hits, "get_executive_overview");
   if (/ytd|mtd/.test(q) && hits.length === 0) addTool(hits, "get_executive_overview");
   if (!hits.length) addTool(hits, "get_executive_overview");
-  return hits.slice(0, 4);
+  const needed = toolsForRequestedAskMetrics(question);
+  for (let i = 0; i < needed.length; i++) addTool(hits, needed[i]);
+  return hits.slice(0, Math.max(4, needed.length));
 }
 
 export function needsGrounding(question: string) {

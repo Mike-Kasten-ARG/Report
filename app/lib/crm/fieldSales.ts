@@ -111,10 +111,13 @@ export function crmVisitOutcome(value: unknown): CrmVisitOutcome {
 export function addCalendarDays(isoDate: string, days: number, now?: Date): string {
   const raw = parseIsoDateParam(isoDate, localIsoDate(now));
   const parts = raw.split("-");
-  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  if (isNaN(d.getTime())) return raw;
-  d.setDate(d.getDate() + days);
-  return localIsoDate(d);
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (!y || !m || !d) return raw;
+  const next = new Date(Date.UTC(y, m - 1, d + days));
+  if (isNaN(next.getTime())) return raw;
+  return next.toISOString().slice(0, 10);
 }
 
 export function nextFollowUpFromOutcome(outcomeId: unknown, today?: string, now?: Date): string {

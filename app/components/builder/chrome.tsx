@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import PickOneTenantNotice from "../PickOneTenantNotice";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../../lib/http/publicErrorMessage";
 import { isPickOneTenantError } from "../../lib/tenantScopeConstants";
 import { UiEmpty } from "../UiStates";
 
@@ -55,7 +56,7 @@ export function BuilderError({
   }
   return (
     <div role="alert" className="ui-error mb-6 text-sm text-red-200">
-      <p>{message}</p>
+      <p>{PUBLIC_UI_ERROR_MESSAGE}</p>
       {onRetry ? (
         <button type="button" onClick={onRetry} className="mt-2 text-xs text-white hover:text-m-accent underline">
           Try again

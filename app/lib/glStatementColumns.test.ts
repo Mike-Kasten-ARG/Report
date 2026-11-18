@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "fs";
 import { join } from "node:path";
 import {
-  parseGlMoney,
+  parseGlPeriodBalance,
   periodsFromGlBalanceRows,
   type GlBalanceSourceRow,
   type GlPeriod,
@@ -13,6 +13,7 @@ import {
   filterDrillMonths,
   last12FiscalSlots,
   parsePlColumnLayout,
+  PL_INCOME_SUMMARY_UNAVAILABLE,
   statementColumnsFor,
   statementExportColumns,
   statementExportRows,
@@ -367,8 +368,8 @@ test("yb FY2026 P09 trailing NI through the real loader path (no Income Summary 
     readFileSync(join(process.cwd(), "app/lib/glFixtures/rows76-yb.json"), "utf8")
   ) as Array<Record<string, unknown>>;
   function sourceFrom76(row: Record<string, unknown>): GlBalanceSourceRow {
-    const bals: number[] = [];
-    for (let p = 1; p <= 12; p++) bals.push(parseGlMoney(row["p" + p]));
+    const bals: Array<number | null> = [];
+    for (let p = 1; p <= 12; p++) bals.push(parseGlPeriodBalance(row["p" + p]));
     return {
       tenantId: String(row.tenant_id || ""),
       glNum: String(row.gl_num || ""),
@@ -395,10 +396,11 @@ test("yb FY2026 P09 trailing NI through the real loader path (no Income Summary 
   assert.equal(round2((money && money.ytd) || 0), 1971839.21);
   assert.equal(round2((money && money.priorYear) || 0), 2202425.57);
   assert.equal(round2((money && money.last12) || 0), 2590193.52);
-  // Real loader drops IS catch-all copies, so leftover IS is 0 and recon is n/a.
+  // Real loader drops IS catch-all copies, so leftover IS is absent and recon is not performed.
   // Do not claim a per-column tie against Income Summary on this path.
-  assert.equal(built.recon.incomeSummary, 0);
-  assert.equal(built.recon.label, "n/a");
+  assert.equal(built.recon.incomeSummaryAvailable, false);
+  assert.equal(built.recon.incomeSummary, null);
+  assert.equal(built.recon.label, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.equal(round2(built.recon.netIncome), 1971839.21);
   assert.ok(built.columnTies);
   assert.equal(round2(built.columnTies!.ytd.netIncome), round2(built.recon.netIncome));

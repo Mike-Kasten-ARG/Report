@@ -63,7 +63,7 @@ test("product catalog is Ask Mike BI plus master-only CRM and Collections", func
       {
         id: "cycle-count",
         label: "Ask Mike Cycle Count",
-        description: "Coming soon",
+        description: "BRB",
         href: CYCLE_COUNT_HREF,
         masterOnly: false,
         loginMasterOnly: true,
@@ -140,8 +140,8 @@ test("productFromPath uses pathPrefixes so new products can be added without a s
   assert.equal(isBareProductPath("/collections/letterhead"), false);
   assert.equal(isBareProductPath("/collections/notes"), false);
   assert.equal(isBareProductPath("/invoice-dash"), false);
-  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), true);
-  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), true);
+  assert.equal(isBareProductPath(CYCLE_COUNT_HREF), false);
+  assert.equal(isBareProductPath(TRUCK_ROUTING_HREF), false);
 });
 
 test("productsForSession lists every product for master and BI-only by default for others", function () {
@@ -232,9 +232,7 @@ test("master-only path helper covers CRM and Collections pages and APIs", functi
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/assign"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/pdf"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/history"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/letters/blast-email"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/letters/sends"), true);
-  assert.equal(isMasterOnlyAppPath("/api/collections/letters/sends/bounce"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/chase-pause"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/promises"), true);
   assert.equal(isMasterOnlyAppPath("/api/collections/promises/summary"), true);
@@ -319,8 +317,7 @@ test("logo product switcher menu is not clipped by Demo toggle chrome", function
   const sidebar = readFileSync(join(root, "app/components/Sidebar.tsx"), "utf8");
   const crm = readFileSync(join(root, "app/components/CrmChrome.tsx"), "utf8");
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
-  const comingSoon = readFileSync(join(root, "app/components/ComingSoonPage.tsx"), "utf8");
-  const chromeFiles = [sidebar, crm, collections, comingSoon];
+  const chromeFiles = [sidebar, crm, collections];
 
   assert.match(switcher, /productSwitcherRootClass/);
   assert.match(switcher, /aria-haspopup="menu"/);

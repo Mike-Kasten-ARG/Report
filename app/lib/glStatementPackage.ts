@@ -1,5 +1,5 @@
 import type { CashFlowStatement } from "./glCashFlow";
-import type { BuiltStatement, StatementAsOf } from "./glStatement";
+import { plIncomeSummaryUnavailable, type BuiltStatement, type StatementAsOf } from "./glStatement";
 
 export type StatementPackageMissing = "pl" | "bs" | "cf" | "periods";
 
@@ -26,7 +26,7 @@ export function statementHasDeliverableData(built: BuiltStatement | null | undef
     built.kind === "pl" &&
     built.recon &&
     built.recon.status === "incomplete" &&
-    built.recon.label !== "n/a"
+    !plIncomeSummaryUnavailable(built.recon)
   ) {
     return false;
   }

@@ -108,7 +108,7 @@ test("as-of is capped at the current calendar period even if later actuals exist
 
 test("statement as-of without an explicit month uses actuals, not MAX(period)", function () {
   const rows = booksThroughSepWithFutureBudget();
-  const asOf = resolveStatementAsOf(rows, 2026, null);
+  const asOf = resolveStatementAsOf(rows, 2026, null, OCT_17);
   assert.equal(asOf.period, 9);
   assert.equal(asOf.year, 2026);
   const catalog = catalogReportingPeriods(rows);
@@ -264,7 +264,7 @@ test("as-of 2026-09 with today 2026-10 treats Oct–Dec as Budget / Future and k
     false
   );
 
-  const cash = buildCashFlowStatement(rows, 2026, null);
+  const cash = buildCashFlowStatement(rows, 2026, null, { now: OCT_17 });
   assert.ok(cash);
   assert.equal(cash.asOf, "2026-09");
   assert.equal(cash.asOfLabel, "Sep 2026 (to date)");

@@ -19,6 +19,8 @@ import {
   crmExplicitTenantMatchesSession,
   crmMasterMembershipTenantId,
   crmPageCombinedDenied,
+  crmPageDenied,
+  crmPageSelectTenantDenied,
   crmRequestTenantSelector,
   PICK_ONE_COMPANY,
   requireCrmAccountsApi,
@@ -562,21 +564,82 @@ test("every /crm server page denies All mode before CRM SQL", function () {
   const skipped: string[] = [];
   for (let i = 0; i < files.length; i++) {
     const src = readFileSync(files[i], "utf8");
-    if (/^export default function \w+.*\{\s*redirect\(/m.test(src) || /redirect\(/.test(src) && !/crmPageCombinedDenied/.test(src)) {
+    if (/^export default function \w+.*\{\s*redirect\(/m.test(src) || /redirect\(/.test(src) && !/crmPageDenied/.test(src)) {
       skipped.push(files[i]);
       continue;
     }
-    assert.match(src, /crmPageCombinedDenied/, files[i] + " must deny All mode before CRM SQL");
-    assert.match(src, /CrmPickOneCompany/, files[i] + " must show Pick one company");
+    assert.match(src, /crmPageDenied/, files[i] + " must deny All mode / no tenant before CRM SQL");
+    assert.match(src, /CrmPageAccessNotice/, files[i] + " must show the CRM access notice");
   }
   assert.ok(skipped.length >= 1);
   const home = read("app/crm/page.tsx");
-  const homeDenied = home.indexOf("crmPageCombinedDenied");
+  const homeDenied = home.indexOf("crmPageDenied");
   const homeLoad = home.indexOf("loadCrmHomepage");
   assert.ok(homeDenied >= 0 && homeLoad >= 0 && homeDenied < homeLoad);
   const auth = read("app/lib/crm/accountsAuth.ts");
   const resolveFn = auth.slice(auth.indexOf("export async function resolveCrmPageContext"));
+  assert.ok(resolveFn.indexOf("crmPageSelectTenantDenied") < resolveFn.indexOf("crmPageCombinedDenied"));
   assert.ok(resolveFn.indexOf("crmPageCombinedDenied") < resolveFn.indexOf("crmAccountsTenantId"));
+});
+
+test("no-tenant Master CRM page and API are Select a tenant, not Forbidden, with no data", async function () {
+  let lookups = 0;
+  setSessionAuthForTests(async function () {
+    return {
+      user: {
+        userId: "master-1",
+        username: "master",
+        isMaster: true,
+        tenantId: "",
+        tenantCompanyTag: "",
+        allowedProducts: ["crm"],
+      },
+    };
+  });
+  setFindActiveTenantForTests(async function () {
+    lookups += 1;
+    return { id: "x", name: "x", slug: null, company_tag: "x", active: true };
+  });
+  assert.equal(await crmPageSelectTenantDenied(), true);
+  assert.equal(await crmPageDenied(), true);
+  assert.equal(await crmPageCombinedDenied(), false);
+  await assert.rejects(
+    function () {
+      return resolveCrmPageContext();
+    },
+    function (e: unknown) {
+      assert.ok(e instanceof TenantAuthError);
+      assert.equal((e as InstanceType<typeof TenantAuthError>).status, 403);
+      assert.equal((e as InstanceType<typeof TenantAuthError>).message, "Select a tenant");
+      assert.notEqual((e as InstanceType<typeof TenantAuthError>).message, "Forbidden");
+      return true;
+    }
+  );
+  const gated = await requireCrmAccountsApi(new Request("http://local.test/api/crm/quotes"));
+  assert.equal(gated.ok, false);
+  if (!gated.ok) {
+    assert.equal(gated.response.status, 403);
+    const body = await gated.response.json();
+    assert.equal(body.error, "Select a tenant");
+    assert.notEqual(body.error, "Forbidden");
+  }
+  assert.equal(lookups, 0);
+
+  const notice = read("app/components/crm/CrmSelectTenant.tsx");
+  const access = read("app/components/crm/CrmPageAccessNotice.tsx");
+  const ui = read("app/components/crm/CrmUiError.tsx");
+  const mw = read("middleware.ts");
+  const exemptions = read("app/lib/auth/masterNoTenantApi.ts");
+  assert.match(notice, /heading="Select a tenant"/);
+  assert.match(notice, /SELECT_TENANT_PATH/);
+  assert.match(notice, /Open the tenant picker/);
+  assert.match(access, /crmPageSelectTenantDenied/);
+  assert.match(access, /CrmSelectTenant/);
+  assert.match(ui, /text === "Select a tenant"/);
+  assert.match(ui, /CrmSelectTenant/);
+  assert.match(mw, /productId === "crm" && !path\.startsWith\("\/api\/"\)/);
+  assert.doesNotMatch(mw, /productId === "crm" \|\| productId === "collections"/);
+  assert.doesNotMatch(exemptions, /\/api\/crm/);
 });
 
 test("join tenantIn locks UUID tenant_id and fail-closes empty cols", function () {

@@ -2,6 +2,12 @@
 
 export const GL_ALIGN_BANNER = "GLs do not align please use single tenant";
 export const GL_INSUFFICIENT_DATA = "insufficient data";
+/** GL Overview KPI: product + other sales. Distinct from P&L "Net sales". */
+export const GL_OVERVIEW_PRODUCT_SALES_YTD_LABEL = "Product sales YTD";
+/** P&L / income-statement subtotal. Includes other income; do not rename. */
+export const PL_NET_SALES_LABEL = "Net sales";
+/** P&L recon when the Income Summary account is absent — never a fake $0.00 / 0.0%. */
+export const PL_INCOME_SUMMARY_UNAVAILABLE = "Income Summary unavailable, reconciliation not performed";
 /** Combined budget/actuals: a membership tenant has no matching budget. */
 export const GL_MISSING_BUDGET_BANNER = "Some tenants have no budget";
 

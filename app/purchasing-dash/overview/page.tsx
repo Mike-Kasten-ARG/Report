@@ -19,6 +19,7 @@ import PurchasingFilters from "../../components/PurchasingFilters";
 import { compactCount, compactMoney } from "../../components/OpenOrderControls";
 import { UiError } from "../../components/UiStates";
 import { formatMonth, UNAVAILABLE_LABEL } from "../../lib/format/display";
+import { NO_RECEIPT_DATA_LOADED } from "../../lib/receiptFeed";
 import { usePurchasingQuery } from "../../lib/usePurchasingQuery";
 import { progressiveDashUrls, useCoreThenSlices } from "../../lib/useCoreThenSlices";
 
@@ -37,6 +38,11 @@ function kpiMoney(value: any) {
 function kpiCount(value: any) {
   if (value == null || !Number.isFinite(Number(value))) return UNAVAILABLE_LABEL;
   return compactCount(Number(value));
+}
+
+function lateSplitSubtitle(dollars: any, action: string) {
+  if (dollars == null || !Number.isFinite(Number(dollars)) || !(Number(dollars) > 0)) return action;
+  return compactMoney(Number(dollars)) + " open · " + action;
 }
 
 export default function PurchasingOverviewPage() {
@@ -60,7 +66,7 @@ export default function PurchasingOverviewPage() {
         <p className="text-sm text-m-text-muted mb-4" role="status">
           Reading the books… KPIs first.
         </p>
-        <KpiSkeletonGrid count={4} colsClass="grid-cols-2 lg:grid-cols-4" />
+        <KpiSkeletonGrid count={7} colsClass="grid-cols-2 lg:grid-cols-4" />
         <TableSkeleton title="Needs attention" rows={3} />
         <ChartSkeleton />
       </div>
@@ -74,7 +80,8 @@ export default function PurchasingOverviewPage() {
   const topVendors = data?.topVendors || [];
   const monthly = data?.monthly || [];
   const kpiLabel = data?.kpiLabel || "YTD";
-  const overdueClass = kpis.overdueOpenPos ? "text-orange-400" : undefined;
+  const pastPromiseClass = kpis.pastPromisePos ? "text-alert-critical text-xl sm:text-2xl" : undefined;
+  const agedNoDueClass = kpis.agedNoDuePos ? "text-alert-critical text-xl sm:text-2xl" : undefined;
   const ruleNote = data?.ruleNote ? (
     <p className="text-[11px] text-m-text-muted mb-6">{data.ruleNote}</p>
   ) : null;
@@ -98,6 +105,7 @@ export default function PurchasingOverviewPage() {
   ) : (
     <ul className="divide-y divide-m-border">{attentionItems}</ul>
   );
+  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
   const monthlyBody = !monthly.length ? (
     <p className="text-sm text-m-text-muted">No monthly purchasing activity for this filter.</p>
   ) : (
@@ -110,11 +118,14 @@ export default function PurchasingOverviewPage() {
       >
         <CartesianGrid stroke="#2d2240" strokeDasharray="3 3" />
         <XAxis dataKey="yearmonth" tick={TICK} />
-        <YAxis tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
+        <YAxis
+          tick={TICK}
+          tickFormatter={(v) => (Number(v) === 0 && !receiptFeedLoaded ? "" : compactMoney(Number(v)))}
+        />
         <Tooltip formatter={(v) => compactMoney(Number(v || 0))} />
         <Legend />
         <Bar dataKey="ordered" name="Ordered" fill="#c2185b" radius={[4, 4, 0, 0]} />
-        <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} />
+        {receiptFeedLoaded ? <Bar dataKey="received" name="Received" fill="#7dd3fc" radius={[4, 4, 0, 0]} /> : null}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -152,7 +163,7 @@ export default function PurchasingOverviewPage() {
       {ruleNote}
       {filling ? <p className="text-[11px] text-m-accent mb-4">Loading vendors, monthly activity, and catalogs…</p> : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8 items-stretch min-w-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8 items-stretch min-w-0">
         <KPICard
           title="Open POs"
           value={kpiCount(kpis.openPoCount)}
@@ -175,11 +186,12 @@ export default function PurchasingOverviewPage() {
         />
         <KPICard
           title={kpiLabel + " received"}
-          value={kpiMoney(kpis.receivedValueYtd)}
-          trend={kpis.receivedTrend}
-          trendUp={kpis.receivedTrendUp}
-          subtitle="By receipt date"
-          drilldown={{ dash: "purchasing", metric: "poReceivedYtd" }}
+          value={receiptFeedLoaded ? kpiMoney(kpis.receivedValueYtd) : NO_RECEIPT_DATA_LOADED}
+          status={!receiptFeedLoaded}
+          trend={receiptFeedLoaded ? kpis.receivedTrend : undefined}
+          trendUp={receiptFeedLoaded ? kpis.receivedTrendUp : undefined}
+          subtitle={receiptFeedLoaded ? "By receipt date" : NO_RECEIPT_DATA_LOADED}
+          drilldown={receiptFeedLoaded ? { dash: "purchasing", metric: "poReceivedYtd" } : undefined}
         />
         <KPICard
           title="% lines complete"
@@ -189,11 +201,20 @@ export default function PurchasingOverviewPage() {
           drilldown={{ dash: "purchasing", metric: "poLinesComplete" }}
         />
         <KPICard
-          title="Overdue open POs"
-          value={kpiCount(kpis.overdueOpenPos)}
-          valueClassName={overdueClass}
-          subtitle="Past request / est date"
-          drilldown={{ dash: "purchasing", metric: "poOverdue", overdue: "1" }}
+          title="Past promise"
+          value={kpiCount(kpis.pastPromisePos)}
+          valueClassName={pastPromiseClass}
+          fitValue
+          subtitle={lateSplitSubtitle(kpis.pastPromiseValue, "Chase a missed delivery")}
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
+        />
+        <KPICard
+          title="No promise date"
+          value={kpiCount(kpis.agedNoDuePos)}
+          valueClassName={agedNoDueClass}
+          fitValue
+          subtitle={lateSplitSubtitle(kpis.agedNoDueValue, "Aged 14+ days · get a date")}
+          drilldown={{ dash: "purchasing", metric: "poLateInbound" }}
         />
       </div>
 

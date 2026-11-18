@@ -30,6 +30,8 @@ export function useOpenOrderQuery() {
   if (status) params.set("status", status);
   if (expireDays) params.set("expireDays", expireDays);
   if (state) params.set("state", state);
+  const whatIf = searchParams.get("whatIf") || "";
+  if (whatIf) params.set("whatIf", whatIf);
   return {
     ...base,
     warehouse,

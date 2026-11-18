@@ -1,29 +1,87 @@
 /**
  * Shared Collections aging contract for Coder 1 (homepage) and Coder 2 (letters).
  *
- * Days past due = CURRENT_DATE - due_date on open AR (nte_accounting_open_ar).
- * Buckets are half-open except the last: 0-30 is [0, 30), 30-60 is [30, 60), …, 120+ is [120, ∞).
- * Not-yet-due invoices (negative days) clamp to 0 and land in 0-30.
- * Missing due_date also lands in 0-30 with dueDateUnknown=true.
- *
- * Do not reuse AR Dash / Task List bucket ids (Current, 1-30, 31-60, 61-90, 91-150, 150+).
+ * Days past due = America/New_York today - due_date on open AR (nte_accounting_open_ar).
+ * Do not use CURRENT_DATE / UTC midnight — after 7 PM ET that is already tomorrow.
+ * Current is not yet due (days < 1), including due today and unknown due dates.
+ * Unknown due dates stay Current; do not age them off invoice date.
+ * Overdue buckets are strictly past due and half-open except the last:
+ * 1-30 is [1, 30), 30-60 is [30, 60), …, 120+ is [120, ∞).
+ * Overdue is invoiceIsOverdue (days > 0 with a known due date).
  */
 
+import { nyCalendarIso } from "../years";
 import type { CollectionLetterAssignment } from "./letters";
+
+export { nyCalendarIso };
 
 export const COLLECTIONS_AGING_API = "/api/collections/aging";
 export const COLLECTIONS_LETTERS_PATH = "/collections/letters";
+export const COLLECTIONS_AGING_TZ = "America/New_York";
+
+/** America/New_York calendar day. Not UTC. Canonical JS "today" / as-of. */
+export function nyToday(now?: Date): string {
+  return nyCalendarIso(now);
+}
+
+/** Letter as-of / filename day. Explicit YYYY-MM-DD wins; otherwise NY today. */
+export function letterAsOfIso(asOf?: string | null, now?: Date): string {
+  const raw = String(asOf || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  return nyToday(now);
+}
+
+/** Product "today" for days past due. Neon tagged SQL cannot bind this — inline it. */
+export const COLLECTIONS_AGING_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+
+export function collectionsAgingTodaySql(nowExpr = "now()"): string {
+  return "(" + nowExpr + " AT TIME ZONE 'America/New_York')::date";
+}
+
+export function collectionsAgingDaysSql(dueExpr: string, nowExpr = "now()"): string {
+  return "(" + collectionsAgingTodaySql(nowExpr) + " - " + dueExpr + ")";
+}
+
+/** Signed days past due. Unknown / NULL due_date stays NULL (Current) — never fall back to inv_date. */
+export function collectionsAgingDaysPastDueSql(dueExpr: string, nowExpr = "now()"): string {
+  return "CASE WHEN " + dueExpr + " IS NULL THEN NULL ELSE " + collectionsAgingDaysSql(dueExpr, nowExpr) + " END";
+}
+
+export function collectionsAgingDueIso(dueDate: string | Date | null | undefined): string | null {
+  if (dueDate == null || dueDate === "") return null;
+  if (dueDate instanceof Date) {
+    if (Number.isNaN(dueDate.getTime())) return null;
+    return nyCalendarIso(dueDate);
+  }
+  const text = String(dueDate).trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+/** Same calendar subtraction as COLLECTIONS_AGING_TODAY_SQL - due_date. */
+export function daysPastDueOnNyCalendar(dueDate: string | Date | null | undefined, now?: Date): number | null {
+  const due = collectionsAgingDueIso(dueDate);
+  if (!due) return null;
+  const todayMs = Date.parse(nyCalendarIso(now) + "T00:00:00Z");
+  const dueMs = Date.parse(due + "T00:00:00Z");
+  if (!Number.isFinite(todayMs) || !Number.isFinite(dueMs)) return null;
+  return Math.round((todayMs - dueMs) / 86400000);
+}
+
+export function bucketIdFromDueDate(dueDate: string | Date | null | undefined, now?: Date): CollectionsAgingBucketId {
+  const due = collectionsAgingDueIso(dueDate);
+  return bucketIdFromDaysPastDue(daysPastDueOnNyCalendar(due, now), !due);
+}
 
 export const COLLECTIONS_AGING_NOTE =
   "Aging is days past due on open AR invoices (balance > 0), tenant-scoped by session. Letter assignment and email are not in this layer.";
 
-export type CollectionsAgingBucketId = "0-30" | "30-60" | "60-90" | "90-120" | "120+";
+export type CollectionsAgingBucketId = "current" | "1-30" | "30-60" | "60-90" | "90-120" | "120+";
 
 export type CollectionsAgingBucketDef = {
   id: CollectionsAgingBucketId;
   label: string;
-  /** Inclusive lower bound in days past due (0 = due today or later / unknown due date). */
-  minDays: number;
+  /** Inclusive lower bound in days past due; null = unbounded below (Current). */
+  minDays: number | null;
   /** Exclusive upper bound; null means unbounded (120+). */
   maxDaysExclusive: number | null;
   description: string;
@@ -31,11 +89,18 @@ export type CollectionsAgingBucketDef = {
 
 export const COLLECTIONS_AGING_BUCKETS: CollectionsAgingBucketDef[] = [
   {
-    id: "0-30",
-    label: "0-30",
-    minDays: 0,
+    id: "current",
+    label: "Current",
+    minDays: null,
+    maxDaysExclusive: 1,
+    description: "days past due < 1 (not yet due, due today, and invoices with no due date)",
+  },
+  {
+    id: "1-30",
+    label: "1-30",
+    minDays: 1,
     maxDaysExclusive: 30,
-    description: "0 ≤ days past due < 30 (includes current / not yet due and invoices with no due date)",
+    description: "1 ≤ days past due < 30",
   },
   {
     id: "30-60",
@@ -169,9 +234,9 @@ export function agingBucketDef(id: CollectionsAgingBucketId): CollectionsAgingBu
   return COLLECTIONS_AGING_BUCKETS[0];
 }
 
-/** SQL filter bounds for a bucket. Unknown due dates only belong in 0-30. */
+/** SQL filter bounds for a bucket. Unknown due dates only belong in Current. */
 export function agingBucketSqlBounds(id: CollectionsAgingBucketId): {
-  minDays: number;
+  minDays: number | null;
   maxDaysExclusive: number | null;
   includeUnknownDue: boolean;
 } {
@@ -179,7 +244,7 @@ export function agingBucketSqlBounds(id: CollectionsAgingBucketId): {
   return {
     minDays: def.minDays,
     maxDaysExclusive: def.maxDaysExclusive,
-    includeUnknownDue: id === "0-30",
+    includeUnknownDue: id === "current",
   };
 }
 
@@ -199,7 +264,8 @@ export function parseAgingBucketParam(raw: string | null | undefined): Collectio
     .toLowerCase()
     .replace(/%2b/gi, "+")
     .replace(/\s+/g, "");
-  if (value === "0-30" || value === "0_30") return "0-30";
+  if (value === "current" || value === "notyetdue" || value === "not-yet-due" || value === "not_yet_due") return "current";
+  if (value === "1-30" || value === "1_30" || value === "0-30" || value === "0_30") return "1-30";
   if (value === "30-60" || value === "30_60") return "30-60";
   if (value === "60-90" || value === "60_90") return "60-90";
   if (value === "90-120" || value === "90_120") return "90-120";
@@ -208,13 +274,14 @@ export function parseAgingBucketParam(raw: string | null | undefined): Collectio
 }
 
 /**
- * Map a signed days-past-due value (CURRENT_DATE - due_date) onto a Collections bucket.
- * null / unknown due date → 0-30.
+ * Map a signed days-past-due value (America/New_York today - due_date) onto a Collections bucket.
+ * null / unknown due date and not-yet-due (including due today) → current.
  */
 export function bucketIdFromDaysPastDue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): CollectionsAgingBucketId {
-  if (unknownDue || daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return "0-30";
-  const days = Math.max(0, Math.floor(Number(daysPastDueRaw)));
-  if (days < 30) return "0-30";
+  if (unknownDue || daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return "current";
+  const days = Math.floor(Number(daysPastDueRaw));
+  if (days < 1) return "current";
+  if (days < 30) return "1-30";
   if (days < 60) return "30-60";
   if (days < 90) return "60-90";
   if (days < 120) return "90-120";

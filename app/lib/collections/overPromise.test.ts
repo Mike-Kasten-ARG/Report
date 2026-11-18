@@ -17,6 +17,8 @@ import {
 } from "./overPromise";
 import { summarizePromisesByCustomer } from "./promiseModel";
 import { collectionsLettersWorkHref } from "./routes";
+import { daysPastDueOnNyCalendar } from "./aging";
+import { nyCalendarIso } from "../years";
 
 const TODAY = "2026-09-16";
 
@@ -368,4 +370,43 @@ test("single mode with no scope still matches untagged promises to tagged invoic
   assert.equal(customers[0].customerId, "1001");
   assert.equal(customers[0].openAmount, 500);
   assert.equal(customers[0].promisedAmount, 100);
+});
+
+test("over-promise days and PTP due today stay on the NY calendar after 7 PM ET", function () {
+  const now = new Date("2026-11-11T00:30:00.000Z");
+  const today = nyCalendarIso(now);
+  const days = daysPastDueOnNyCalendar("2026-11-10", now);
+  assert.equal(today, "2026-11-10");
+  assert.equal(days, 0);
+  const rows = buildOverPromiseRows({
+    invoices: [
+      invoice({
+        invoiceId: "INV-TODAY",
+        openAmount: 200,
+        dueDate: "2026-11-10",
+        daysPastDue: days,
+      }),
+    ],
+    promises: [
+      promise({
+        id: "p-today",
+        invoiceIds: ["INV-TODAY"],
+        amount: 50,
+        status: "open",
+        followUpAt: "2026-11-10",
+      }),
+    ],
+    today: today,
+  });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].broken, false);
+  assert.equal(rows[0].status, "Open");
+  assert.equal(rows[0].overPromise, true);
+  assert.equal(isNonKeptPromise(promise({
+    id: "p-today",
+    invoiceIds: ["INV-TODAY"],
+    amount: 50,
+    status: "open",
+    followUpAt: "2026-11-10",
+  }), today), true);
 });

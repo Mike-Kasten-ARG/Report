@@ -10,6 +10,8 @@ import { resolveCombinedStatementLayout } from "../../../lib/glStatementLayoutCo
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
 import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { GL_COMBINED_ALIGNMENT_BANNER, resolveStatementPeriodForScope } from "../../../lib/glTenantScope";
+import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
+import { restateGlCashFlow } from "../../../lib/whatIf/restate";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -81,18 +83,18 @@ export async function GET(request: Request) {
           { status: 500 }
         );
       }
-      return NextResponse.json(
-        presentCombinedCashFlow(fan.parts, {
-          layoutName: layoutName,
-          savedLayout: savedLayout,
-          layoutSource: layoutSource,
-          alignmentBanner: GL_COMBINED_ALIGNMENT_BANNER,
-          partialBanner: fan.partialBanner,
-          monthAlignBanner: fan.monthAlignBanner,
-          missingTenants: fan.missingTenants,
-          failedTenants: fan.failedTenants,
-        })
-      );
+      const scales = await loadWhatIfScales(request);
+      const payload = presentCombinedCashFlow(fan.parts, {
+        layoutName: layoutName,
+        savedLayout: savedLayout,
+        layoutSource: layoutSource,
+        alignmentBanner: GL_COMBINED_ALIGNMENT_BANNER,
+        partialBanner: fan.partialBanner,
+        monthAlignBanner: fan.monthAlignBanner,
+        missingTenants: fan.missingTenants,
+        failedTenants: fan.failedTenants,
+      });
+      return NextResponse.json(scales ? restateGlCashFlow(payload, scales.scenario) : payload);
     }
 
     const resolved = await resolveStatementPeriodForScope(request, scoped.load);
@@ -113,17 +115,17 @@ export async function GET(request: Request) {
       scoped.scope,
       calendar.year || (resolved.catalog[0] && resolved.catalog[0].calendarYear) || null
     );
-    return NextResponse.json(
-      withGlAlign(
-        Object.assign({}, next, {
-          layoutName: layoutName,
-          savedLayout: savedLayout,
-          layoutSource: layoutSource,
-          alignmentBanner: resolved.alignmentBanner,
-        }),
-        aligned.aligned
-      )
+    const scales = await loadWhatIfScales(request);
+    const payload = withGlAlign(
+      Object.assign({}, next, {
+        layoutName: layoutName,
+        savedLayout: savedLayout,
+        layoutSource: layoutSource,
+        alignmentBanner: resolved.alignmentBanner,
+      }),
+      aligned.aligned
     );
+    return NextResponse.json(scales ? restateGlCashFlow(payload, scales.scenario) : payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

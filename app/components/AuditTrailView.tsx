@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { AUDIT_ACTION_LABELS } from "../lib/audit/actions";
 import { formatDateTimeET } from "../lib/format/datetime";
 import { tenantUiLabel } from "../lib/auth/tenantFilter";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../lib/http/publicErrorMessage";
 import { PickOneOrFallback } from "./PickOneTenantNotice";
 
 type TenantOpt = { id: string; name: string; companyTag: string };
@@ -154,7 +155,7 @@ export default function AuditTrailView(props: AuditTrailViewProps) {
           error={error}
           fallback={
             <p className="mb-4 text-sm text-red-300" role="alert">
-              {error}
+              {PUBLIC_UI_ERROR_MESSAGE}
             </p>
           }
         />

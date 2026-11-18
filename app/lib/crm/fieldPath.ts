@@ -18,6 +18,7 @@ import {
   type CrmOpportunityStage,
 } from "./opportunityModel";
 import { crmOpportunityHref } from "./opportunityRoutes";
+import { nyToday } from "../collections/aging";
 import { applyTodaySalespersonLabels, isDateOnlyStamp, todayWarehouseAccountNumber } from "./todayPresentation";
 
 export { CRM_FIELD_HREF, CRM_TODAY_HREF };
@@ -125,11 +126,7 @@ function boolish(value: unknown): boolean {
 }
 
 export function localIsoDate(now?: Date): string {
-  const d = now || new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return y + "-" + m + "-" + day;
+  return nyToday(now);
 }
 
 export function parseIsoDateParam(value: unknown, fallback?: string): string {

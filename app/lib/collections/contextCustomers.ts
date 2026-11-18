@@ -80,10 +80,19 @@ export async function loadContextCustomers(opts: {
           ELSE NULL
         END as due_date
       FROM public.nte_accounting_open_ar ar
-      LEFT JOIN public.nte_invoice_h h
-        ON NULLIF(TRIM(h.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
-        AND TRIM(h.tenant_id::text) = TRIM(ar.tenant_id::text)
-        AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
+      -- One header per invoice: (tenant, invoice_num) on nte_invoice_h is not unique.
+      LEFT JOIN LATERAL (
+        SELECT hdr.cust_nm, hdr.cust_num
+        FROM public.nte_invoice_h hdr
+        WHERE NULLIF(TRIM(hdr.invoice_num), '') = NULLIF(TRIM(ar.invoice_num), '')
+          AND TRIM(hdr.tenant_id::text) = TRIM(ar.tenant_id::text)
+          AND TRIM(hdr.tenant_id::text) = ANY(${tenantTags}::text[])
+        ORDER BY
+          CASE WHEN NULLIF(TRIM(hdr.cust_nm), '') IS NULL THEN 1 ELSE 0 END,
+          NULLIF(TRIM(hdr.cust_nm), ''),
+          NULLIF(TRIM(hdr.cust_num), '')
+        LIMIT 1
+      ) h ON TRUE
       WHERE 1=1
         AND TRIM(ar.tenant_id::text) = ANY(${tenantTags}::text[])
         AND NULLIF(TRIM(ar.invoice_num), '') IS NOT NULL
@@ -93,9 +102,8 @@ export async function loadContextCustomers(opts: {
       SELECT
         *,
         CASE
-          WHEN due_date IS NOT NULL THEN GREATEST(0, CURRENT_DATE - due_date)
-          WHEN inv_date IS NOT NULL THEN GREATEST(0, CURRENT_DATE - inv_date)
-          ELSE NULL
+          WHEN due_date IS NULL THEN NULL
+          ELSE (now() AT TIME ZONE 'America/New_York')::date - due_date
         END as days_past_due
       FROM parsed
     ),
@@ -103,11 +111,12 @@ export async function loadContextCustomers(opts: {
       SELECT
         *,
         CASE
-          WHEN days_past_due IS NULL THEN 'Unknown'
-          WHEN days_past_due <= 30 THEN '0-30'
-          WHEN days_past_due <= 60 THEN '30-60'
-          WHEN days_past_due <= 90 THEN '60-90'
-          WHEN days_past_due <= 120 THEN '90-120'
+          WHEN days_past_due IS NULL THEN 'current'
+          WHEN days_past_due < 1 THEN 'current'
+          WHEN days_past_due < 30 THEN '1-30'
+          WHEN days_past_due < 60 THEN '30-60'
+          WHEN days_past_due < 90 THEN '60-90'
+          WHEN days_past_due < 120 THEN '90-120'
           ELSE '120+'
         END as age_bucket
       FROM computed
@@ -138,12 +147,12 @@ export async function loadContextCustomers(opts: {
           ORDER BY balance DESC NULLS LAST, customer, invoice_num
         ) as rn
       FROM bucketed
-      WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket})
+      WHERE (${bucket}::text IS NULL OR age_bucket = ${bucket}::text)
         AND (
           ${q}::text IS NULL
-          OR LOWER(customer) LIKE '%' || ${q} || '%'
-          OR LOWER(cust_num) LIKE '%' || ${q} || '%'
-          OR LOWER(invoice_num) LIKE '%' || ${q} || '%'
+          OR LOWER(customer) LIKE '%' || ${q}::text || '%'
+          OR LOWER(cust_num) LIKE '%' || ${q}::text || '%'
+          OR LOWER(invoice_num) LIKE '%' || ${q}::text || '%'
         )
     ) ranked
     WHERE rn <= 2000

@@ -1,6 +1,5 @@
 /**
  * Letter Type Master + Coder 2/4 print-pack contract.
- * Blast email is a separate send path (POST /api/collections/letters/blast-email).
  *
  * Store: public.collection_letter_types (global, not tenant-scoped)
  *   id text PK, key text UNIQUE, name text,
@@ -33,13 +32,7 @@
  *      Company letterhead + sender from public.collection_letterhead_settings
  *      (GET/POST/DELETE /api/collections/letterhead). Distinct from customer logos.
  *      Layout is a collections letter (letterhead band, invoice table, amount due),
- *      not a stacked text dump. Email / Coder 5 blast UI is out of scope.
- *
- * POST /api/collections/letters/blast-email
- *      body { letterTypeId | key, invoiceIds, overrides?: { [customerId]: email }, preview?: true }
- *      One email per customer. Server regroups invoices (no cross-customer leakage).
- *      Recipients from Customer→Email xref (stub: xref_not_loaded). Overrides are not stored.
- *      Confirm is dry-run / mock only. LIVE_COLLECTIONS_BULK_SEND_ENABLED stays false.
+ *      not a stacked text dump.
  *
  * GET  /api/collections/letters/history
  *      ?customerId=&invoiceId=&letterTypeId=&action=assign|pdf|email&from=&to=&limit=
@@ -47,8 +40,6 @@
  *
  * GET  /api/collections/letters/sends
  *      complete outbound ledger (recipient, subject, status, bounce)
- * POST /api/collections/letters/sends/bounce
- *      mock-only bounce status — live webhooks rejected.
  *
  * Customer 360 from a letter row (do not invent a second 360 route):
  *   import { customer360Href } from "../mikes360/customerHref"

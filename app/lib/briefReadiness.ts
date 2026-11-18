@@ -260,6 +260,7 @@ export function pickCoreMoneyFields(core: any) {
     "yesterday",
     "thisWeek",
     "lastWeek",
+    "lastWeekToDate",
     "thisWeekVsLastWeekPct",
     "ytdGp",
     "ar",

@@ -4,7 +4,7 @@
  * Aging $ by bucket prefers Coder 1 / Big Dog:
  *   GET /api/collections/aging
  *   GET /api/collections/aging/buckets  (openAmount alias of balance)
- * Bucket ids match LETTER_BUCKET_IDS / Coder 1 half-open days-past-due.
+ * Bucket ids match LETTER_BUCKET_IDS / Coder 1 days-past-due (Current + overdue).
  *
  * Other cells are honest empty when their store is missing:
  *   Open PTP $     → public.collection_promises (Coder 5)
@@ -12,8 +12,10 @@
  *   Overdue FUs    → public.collection_task_follow_ups + Task List followUpAt
  */
 
+import { nyCalendarIso } from "../years";
+import { bucketIdFromDaysPastDue, parseAgingBucketParam } from "./aging";
 import { collectionsLettersHref, LETTER_BUCKET_IDS, type LetterBucketId } from "./routes";
-import { localIsoDate, normalizeFollowUpAt } from "./followUp";
+import { normalizeFollowUpAt } from "./followUp";
 import type { CollectionTask } from "./tasks";
 
 export const COLLECTIONS_MANAGER_STRIP_API = "/api/collections/manager-strip";
@@ -76,7 +78,7 @@ export function emptyAgingBuckets(): StripAgingBucket[] {
     const id = STRIP_AGING_BUCKET_IDS[i];
     out.push({
       id: id,
-      label: id,
+      label: id === "current" ? "Current" : id,
       balance: 0,
       invoiceCount: 0,
       customerCount: 0,
@@ -130,28 +132,23 @@ export function isLetterBucketId(value: string): value is LetterBucketId {
   return STRIP_AGING_BUCKET_IDS.indexOf(value as LetterBucketId) >= 0;
 }
 
-/** Map Coder 1 days-past-due (CURRENT_DATE - due_date) onto half-open buckets. */
+/** Map Coder 1 days-past-due (America/New_York today - due_date) onto Current + overdue buckets. */
 export function stripBucketFromDaysPastDue(daysPastDueRaw: number | null | undefined, unknownDue?: boolean): LetterBucketId {
-  if (unknownDue || daysPastDueRaw == null || !Number.isFinite(Number(daysPastDueRaw))) return "0-30";
-  const days = Math.max(0, Math.floor(Number(daysPastDueRaw)));
-  if (days < 30) return "0-30";
-  if (days < 60) return "30-60";
-  if (days < 90) return "60-90";
-  if (days < 120) return "90-120";
-  return "120+";
+  return bucketIdFromDaysPastDue(daysPastDueRaw, unknownDue);
 }
 
 function bucketFromRow(raw: Record<string, unknown>): StripAgingBucket | null {
   const idRaw = text(raw.id || raw.bucketId || raw.bucket || raw.label);
-  if (!isLetterBucketId(idRaw)) return null;
+  const id = parseAgingBucketParam(idRaw);
+  if (!id || !isLetterBucketId(id)) return null;
   const balance = raw.openAmount != null && raw.openAmount !== "" ? money(raw.openAmount) : money(raw.balance);
   return {
-    id: idRaw,
-    label: text(raw.label) || idRaw,
+    id: id,
+    label: id === "current" ? text(raw.label) || "Current" : id,
     balance: balance,
     invoiceCount: int(raw.invoiceCount ?? raw.invoice_count),
     customerCount: int(raw.customerCount ?? raw.customer_count),
-    lettersPath: text(raw.lettersPath || raw.href) || collectionsLettersHref(idRaw),
+    lettersPath: text(raw.lettersPath || raw.href) || collectionsLettersHref(id),
   };
 }
 
@@ -253,7 +250,7 @@ export function openPtpFromPromises(
   }>,
   today?: string
 ): StripCountMetric {
-  const day = normalizeFollowUpAt(today) || localIsoDate();
+  const day = normalizeFollowUpAt(today) || nyCalendarIso();
   let amount = 0;
   let count = 0;
   for (let i = 0; i < rows.length; i++) {
@@ -281,7 +278,7 @@ export function lettersSentFromHistory(opts: { total?: unknown; pdfCount?: unkno
 }
 
 export function overdueFollowUpsFromTasks(tasks: CollectionTask[], today?: string): StripCountMetric {
-  const day = normalizeFollowUpAt(today) || localIsoDate();
+  const day = normalizeFollowUpAt(today) || nyCalendarIso();
   let count = 0;
   let amount = 0;
   for (let i = 0; i < tasks.length; i++) {

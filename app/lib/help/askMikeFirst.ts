@@ -155,7 +155,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "Morning Brief — company health to start the day.",
             "Invoice Dash — merchandise dollars, invoice count, GP%, mix, variance.",
             "Returns Dash — return dollars by customer, product, and line.",
-            "GL Dash — net sales, cash flow, budgets, financial ratios.",
+            "GL Dash — product sales YTD, cash flow, budgets, financial ratios.",
             "AR/AP Dash — open and paid invoices, overdue AR versus AP, month-over-month.",
             "Open Order Dash — open orders, expiring quotes, customer backlog.",
             "Inventory Dash — on-hand value, shorts, GMROI and turns.",
@@ -185,7 +185,7 @@ export const ASK_MIKE_FIRST_ARTICLE: HelpArticle = {
             "Quote a dash you are not allowed to open. He only reads tabs you can access.",
             "Talk about BI sales or inventory from inside CRM, or about collections aging from inside CRM — he will send you to the right product.",
             "Talk about CRM pipeline from inside Collections, or the other way around.",
-            "Print a letter, blast email, or build a report layout. Those stay on their own screens.",
+            "Print a letter or build a report layout. Those stay on their own screens.",
           ],
         },
         {

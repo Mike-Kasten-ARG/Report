@@ -12,6 +12,7 @@ import {
   stripBucketFromDaysPastDue,
 } from "./managerStrip";
 import type { CollectionTask } from "./tasks";
+import { nyCalendarIso } from "../years";
 
 function task(partial: Partial<CollectionTask>): CollectionTask {
   return {
@@ -37,12 +38,14 @@ function task(partial: Partial<CollectionTask>): CollectionTask {
   };
 }
 
-test("strip buckets follow Coder 1 half-open days past due", function () {
-  assert.equal(stripBucketFromDaysPastDue(null, true), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(-4), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(0), "0-30");
-  assert.equal(stripBucketFromDaysPastDue(29), "0-30");
+test("strip buckets follow Coder 1 Current + overdue days past due", function () {
+  assert.equal(stripBucketFromDaysPastDue(null, true), "current");
+  assert.equal(stripBucketFromDaysPastDue(-4), "current");
+  assert.equal(stripBucketFromDaysPastDue(0), "current");
+  assert.equal(stripBucketFromDaysPastDue(1), "1-30");
+  assert.equal(stripBucketFromDaysPastDue(29), "1-30");
   assert.equal(stripBucketFromDaysPastDue(30), "30-60");
+  assert.equal(stripBucketFromDaysPastDue(31), "30-60");
   assert.equal(stripBucketFromDaysPastDue(59), "30-60");
   assert.equal(stripBucketFromDaysPastDue(90), "90-120");
   assert.equal(stripBucketFromDaysPastDue(120), "120+");
@@ -52,19 +55,21 @@ test("agingBucketsFromApiPayload reads GET /api/collections/aging balance", func
   const parsed = agingBucketsFromApiPayload({
     asOf: "2026-09-16",
     buckets: [
-      { id: "0-30", label: "0-30", balance: 100, invoiceCount: 2, customerCount: 1, lettersPath: "/collections/letters?bucket=0-30" },
+      { id: "1-30", label: "1-30", balance: 100, invoiceCount: 2, customerCount: 1, lettersPath: "/collections/letters?bucket=1-30" },
       { id: "120+", balance: 500, invoiceCount: 1, customerCount: 1 },
     ],
     totals: { balance: 600 },
   });
   assert.equal(parsed && parsed.available, true);
-  assert.equal(parsed && parsed.buckets.length, 5);
-  assert.equal(parsed && parsed.buckets[0].balance, 100);
-  assert.equal(parsed && parsed.buckets[4].id, "120+");
-  assert.equal(parsed && parsed.buckets[4].balance, 500);
-  assert.equal(parsed && parsed.buckets[1].balance, 0);
+  assert.equal(parsed && parsed.buckets.length, 6);
+  assert.equal(parsed && parsed.buckets[0].id, "current");
+  assert.equal(parsed && parsed.buckets[1].id, "1-30");
+  assert.equal(parsed && parsed.buckets[1].balance, 100);
+  assert.equal(parsed && parsed.buckets[5].id, "120+");
+  assert.equal(parsed && parsed.buckets[5].balance, 500);
+  assert.equal(parsed && parsed.buckets[2].balance, 0);
   assert.equal(parsed && parsed.totalBalance, 600);
-  assert.equal(parsed && parsed.buckets[4].lettersPath.indexOf("bucket=") >= 0, true);
+  assert.equal(parsed && parsed.buckets[5].lettersPath.indexOf("bucket=") >= 0, true);
 });
 
 test("agingBucketsFromApiPayload reads /aging/buckets openAmount alias", function () {
@@ -91,7 +96,7 @@ test("agingBucketsFromApiPayload is null for unrelated payloads", function () {
 test("honest empty strip uses dashes-ready zeros and availability flags", function () {
   const empty = emptyManagerStrip();
   assert.equal(empty.aging.available, false);
-  assert.equal(empty.aging.buckets.length, 5);
+  assert.equal(empty.aging.buckets.length, 6);
   assert.equal(empty.openPtp.available, false);
   assert.equal(empty.openPtp.amount, 0);
   assert.equal(empty.lettersSent.available, false);
@@ -127,6 +132,20 @@ test("print packs prefer pdf action count when history has action", function () 
   assert.equal(noAction.count, 3);
 });
 
+test("PTP due today after 7 PM ET stays in the open PTP count", function () {
+  const today = nyCalendarIso(new Date("2026-11-11T00:30:00.000Z"));
+  assert.equal(today, "2026-11-10");
+  const metric = openPtpFromPromises(
+    [
+      { status: "open", followUpAt: "2026-11-10", amount: 125 },
+      { status: "open", followUpAt: "2026-11-09", amount: 40 },
+    ],
+    today
+  );
+  assert.equal(metric.count, 1);
+  assert.equal(metric.amount, 125);
+});
+
 test("overdue follow-ups are followUpAt before today", function () {
   const metric = overdueFollowUpsFromTasks(
     [
@@ -140,6 +159,19 @@ test("overdue follow-ups are followUpAt before today", function () {
   assert.equal(metric.amount, 40);
 });
 
+test("follow-up due today after 7 PM ET is not overdue", function () {
+  const today = nyCalendarIso(new Date("2026-11-11T00:30:00.000Z"));
+  const metric = overdueFollowUpsFromTasks(
+    [
+      task({ id: "cust:A", followUpAt: "2026-11-10", overdueBalance: 10 }),
+      task({ id: "cust:B", followUpAt: "2026-11-09", overdueBalance: 25 }),
+    ],
+    today
+  );
+  assert.equal(metric.count, 1);
+  assert.equal(metric.amount, 25);
+});
+
 test("mergeOverdueFollowUps prefers store count and task amount", function () {
   const merged = mergeOverdueFollowUps(
     { available: true, count: 3, amount: 0, note: null },
@@ -149,18 +181,22 @@ test("mergeOverdueFollowUps prefers store count and task amount", function () {
   assert.equal(merged.amount, 250);
 });
 
-test("agingFromSqlRows fills all five Coder 1 buckets", function () {
+test("agingFromSqlRows fills all Coder 1 buckets and aliases 0-30 to 1-30", function () {
   const aging = agingFromSqlRows(
     [
       { bucketId: "0-30", balance: 10, invoiceCount: 1, customerCount: 1 },
+      { bucketId: "current", balance: 5, invoiceCount: 1, customerCount: 1 },
       { bucketId: "90-120", balance: 90, invoiceCount: 2, customerCount: 1 },
     ],
     "2026-09-16"
   );
   assert.equal(aging.available, true);
   assert.equal(aging.source, "open-ar");
-  assert.equal(aging.buckets[0].balance, 10);
-  assert.equal(aging.buckets[3].id, "90-120");
-  assert.equal(aging.buckets[3].balance, 90);
-  assert.equal(aging.totalBalance, 100);
+  assert.equal(aging.buckets[0].id, "current");
+  assert.equal(aging.buckets[0].balance, 5);
+  assert.equal(aging.buckets[1].id, "1-30");
+  assert.equal(aging.buckets[1].balance, 10);
+  assert.equal(aging.buckets[4].id, "90-120");
+  assert.equal(aging.buckets[4].balance, 90);
+  assert.equal(aging.totalBalance, 105);
 });

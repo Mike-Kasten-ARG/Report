@@ -9,6 +9,7 @@
  * regardless of source (`task` vs `promise`). Do not rename this field.
  */
 
+import { nyToday } from "./aging";
 import type { CollectionTask } from "./tasks";
 
 export const FOLLOW_UP_AT_FIELD = "followUpAt" as const;
@@ -42,10 +43,9 @@ function pad2(n: number) {
   return n < 10 ? "0" + n : String(n);
 }
 
-/** Local calendar day as ISO date. Do not use Date#toISOString (UTC shift). */
+/** America/New_York calendar day as ISO date. Do not use Date#toISOString (UTC shift). */
 export function localIsoDate(date?: Date): string {
-  const d = date || new Date();
-  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  return nyToday(date);
 }
 
 function utcIsoDate(date: Date): string {
@@ -94,15 +94,14 @@ export function isoFromParts(year: number, month: number, day: number): string |
 export function addIsoDays(iso: string, days: number): string {
   const parts = parseIsoDate(iso);
   if (!parts) return localIsoDate();
-  const d = new Date(parts.year, parts.month - 1, parts.day + days);
-  return localIsoDate(d);
+  return utcIsoDate(new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days)));
 }
 
 export function weekStartSunday(iso: string): string {
   const parts = parseIsoDate(iso);
   if (!parts) return weekStartSunday(localIsoDate());
-  const d = new Date(parts.year, parts.month - 1, parts.day);
-  return localIsoDate(new Date(parts.year, parts.month - 1, parts.day - d.getDay()));
+  const d = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  return utcIsoDate(new Date(Date.UTC(parts.year, parts.month - 1, parts.day - d.getUTCDay())));
 }
 
 export type CalendarCell = {
@@ -112,14 +111,14 @@ export type CalendarCell = {
 
 /** 42-cell Sunday-start month grid. */
 export function monthGrid(year: number, month: number): CalendarCell[] {
-  const first = new Date(year, month - 1, 1);
-  const start = new Date(year, month - 1, 1 - first.getDay());
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const start = new Date(Date.UTC(year, month - 1, 1 - first.getUTCDay()));
   const cells: CalendarCell[] = [];
   for (let i = 0; i < 42; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + i));
     cells.push({
-      followUpAt: localIsoDate(d),
-      inMonth: d.getMonth() === month - 1,
+      followUpAt: utcIsoDate(d),
+      inMonth: d.getUTCMonth() === month - 1,
     });
   }
   return cells;

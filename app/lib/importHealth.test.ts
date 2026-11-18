@@ -55,6 +55,30 @@ test("health rank prefers failed over partial over stale over running over queue
   assert.match(healthBanner("stale").text, /hours/);
 });
 
+test("Purchasing with this tenant's PO book and 0 receipt rows is Partial, not Healthy", function () {
+  assert.equal(
+    classifyDomainHealth({
+      missingRequired: false,
+      missingOptionalOnly: false,
+      tablesMissingRequired: 0,
+      tablesExpectedRequired: 3,
+      emptyWhileSiblingsHaveRows: false,
+      loadStale: false,
+      watermarkFailed: false,
+      runningTooLong: false,
+      watermarkRunning: false,
+      watermarkQueued: false,
+      reconPartial: false,
+      coveragePartial: true,
+      hasRows: true,
+      hasStamp: true,
+      hasFreshClock: true,
+      present: true,
+    }),
+    "partial"
+  );
+});
+
 test("classifyDomainHealth maps missing, empty, stale, and recon gaps", function () {
   assert.equal(
     classifyDomainHealth({
@@ -599,6 +623,100 @@ test("live freshness payload satisfies the UI contract and never sets mock", asy
     }),
     false
   );
+});
+
+test("loadImportHealth marks Purchasing Partial when this tenant has 0 nte_po_receipts rows", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [
+        { table_name: "nte_invoice_h" },
+        { table_name: "nte_invoice_d" },
+        { table_name: "nte_po_h" },
+        { table_name: "nte_po_d" },
+        { table_name: "nte_po_receipts" },
+      ];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_po_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_d", column_name: "PO#", data_type: "text" },
+        { table_name: "nte_po_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_receipts", column_name: "rec_date", data_type: "text" },
+        { table_name: "nte_po_receipts", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_receipts") >= 0) return [{ n: 0 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_h") >= 0) return [{ n: 12116 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_d") >= 0) return [{ n: 51055 }];
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 100 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  const purchasing = report.domains.find(function (row) {
+    return row.id === "purchasing";
+  });
+  const invoices = report.domains.find(function (row) {
+    return row.id === "invoices";
+  });
+  assert.equal(purchasing && purchasing.status, "partial");
+  assert.equal(summarizeHealth(purchasing && purchasing.status ? purchasing.status : "fresh"), "Partial");
+  assert.match(purchasing && purchasing.note ? purchasing.note : "", /No receipt data loaded/);
+  assert.equal(invoices && invoices.status, "fresh");
+  assert.equal(report.products.bi.status, "partial");
+});
+
+test("loadImportHealth keeps Purchasing Healthy when receipt rows landed", async function () {
+  const query: ImportHealthQueryFn = async function (text) {
+    if (text.indexOf("information_schema.tables") >= 0) {
+      return [
+        { table_name: "nte_invoice_h" },
+        { table_name: "nte_invoice_d" },
+        { table_name: "nte_po_h" },
+        { table_name: "nte_po_d" },
+        { table_name: "nte_po_receipts" },
+      ];
+    }
+    if (text.indexOf("information_schema.columns") >= 0) {
+      return [
+        { table_name: "nte_invoice_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_invoice_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "INVOICE#", data_type: "text" },
+        { table_name: "nte_invoice_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_h", column_name: "loaded_at", data_type: "timestamp with time zone" },
+        { table_name: "nte_po_h", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_d", column_name: "PO#", data_type: "text" },
+        { table_name: "nte_po_d", column_name: "tenant_id", data_type: "text" },
+        { table_name: "nte_po_receipts", column_name: "rec_date", data_type: "text" },
+        { table_name: "nte_po_receipts", column_name: "tenant_id", data_type: "text" },
+      ];
+    }
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_receipts") >= 0) return [{ n: 80 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_h") >= 0) return [{ n: 12116 }];
+    if (text.indexOf("COUNT(*)") >= 0 && text.indexOf("nte_po_d") >= 0) return [{ n: 51055 }];
+    if (text.indexOf("COUNT(*)") >= 0) return [{ n: 100 }];
+    if (text.indexOf("loaded_at") >= 0) return [{ stamp: "2026-09-19T10:00:00.000Z" }];
+    return [];
+  };
+  const report = await loadImportHealth({
+    companyTag: "yb",
+    query: query,
+    now: new Date("2026-09-19T12:00:00.000Z"),
+  });
+  const purchasing = report.domains.find(function (row) {
+    return row.id === "purchasing";
+  });
+  assert.equal(purchasing && purchasing.status, "fresh");
+  assert.doesNotMatch(purchasing && purchasing.note ? purchasing.note : "", /No receipt data loaded/);
 });
 
 test("loadImportHealth stays off CREATE and nte ALTER", function () {

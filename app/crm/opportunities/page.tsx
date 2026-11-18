@@ -5,8 +5,8 @@ import CrmUiError from "../../components/crm/CrmUiError";
 import { crmUserFacingError } from "../../lib/crm/userFacing";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
-import CrmPickOneCompany from "../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../../lib/crm/accountsAuth";
 import {
   formatCrmMoney,
   isOpenOpportunityStage,
@@ -32,6 +32,7 @@ import OpportunityPipeline from "./OpportunityPipeline";
 import OpportunitySearchForm from "./OpportunitySearchForm";
 import StalePipelineFilter from "./StalePipelineFilter";
 import { demoPayload } from "../../lib/demo/session";
+import { nyToday } from "../../lib/collections/aging";
 
 export const dynamic = "force-dynamic";
 
@@ -59,10 +60,10 @@ export default async function CrmOpportunitiesPage({
   const owner = ownerFilterFromParams(searchParams);
   const staleOnly = staleOnlyFromParams(searchParams);
   const staleDays = staleDaysFromParams(searchParams);
-  if (await crmPageCombinedDenied()) {
+  if (await crmPageDenied()) {
     return (
       <CrmOpportunitiesFrame>
-        <CrmPickOneCompany title="Pipeline" />
+        <CrmPageAccessNotice title="Pipeline" />
       </CrmOpportunitiesFrame>
     );
   }
@@ -90,7 +91,7 @@ export default async function CrmOpportunitiesPage({
         })
       : marked;
     const opportunities = await demoPayload(scoped);
-    asOf = new Date().toISOString().slice(0, 10);
+    asOf = nyToday();
     const filtered = q
       ? opportunities.filter(function (row) {
           return opportunityMatchesQuery(row, q);

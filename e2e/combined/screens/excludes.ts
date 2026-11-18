@@ -53,6 +53,7 @@ export const CATALOG_EXCLUDES: CatalogExclude[] = [
   { path: "/open-order-dash/drilldown", reason: "later batch B5" },
   { path: "/open-order-dash/executive-scoreboards", reason: "later batch B5" },
   { path: "/open-order-dash/quotes", reason: "later batch B5" },
+  { path: "/what-if", reason: "what-if rebuilds of live invoice and open-order dashes", prefix: true },
   { path: "/operations-dash", reason: "later batch (operations)", prefix: true },
   { path: "/purchasing-dash", reason: "later batch (purchasing)", prefix: true },
   { path: "/returns-dash", reason: "later batch (returns)", prefix: true },

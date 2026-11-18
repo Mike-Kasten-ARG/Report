@@ -9,6 +9,8 @@ import { loadArDrilldown } from "../../../lib/loadArDrilldown";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
+import { restateArOpen } from "../../../lib/whatIf/ar";
+import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -140,10 +142,10 @@ export async function GET(request: Request) {
             *,
             CASE
               WHEN inv_date IS NULL THEN 'Unknown'
-              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 30 THEN '0-30'
-              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 60 THEN '31-60'
-              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 90 THEN '61-90'
-              WHEN GREATEST(0, CURRENT_DATE - inv_date) <= 150 THEN '91-150'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 30 THEN '0-30'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 60 THEN '31-60'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 90 THEN '61-90'
+              WHEN GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 150 THEN '91-150'
               ELSE '150+'
             END as age_bucket,
             CASE
@@ -156,7 +158,7 @@ export async function GET(request: Request) {
               ELSE '150+'
             END as due_bucket,
             CASE WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE THEN 1 ELSE 0 END as is_overdue,
-            CASE WHEN disc_due_date IS NOT NULL AND disc_due_date >= CURRENT_DATE THEN disc_amt ELSE 0 END as potential_disc
+            CASE WHEN disc_due_date IS NOT NULL AND disc_due_date >= (now() AT TIME ZONE 'America/New_York')::date THEN disc_amt ELSE 0 END as potential_disc
           FROM parsed
           WHERE (${startDate}::date IS NULL OR inv_date BETWEEN ${startDate}::date AND ${endDate}::date)
         ),
@@ -322,8 +324,7 @@ export async function GET(request: Request) {
       if (!selectedCustomerName) selectedCustomerName = customer;
     }
 
-    return demoJson({
-      ...withProductExclusions({
+    const payload = withProductExclusions({
       kpis: {
         ...kpi,
         overduePct: shared.ready ? shared.overduePct : kpi.balance > 0 ? (kpi.overdueAmt / kpi.balance) * 100 : 0,
@@ -336,8 +337,9 @@ export async function GET(request: Request) {
       customers: catalog,
       selectedCustomer: customer || "",
       selectedCustomerName: selectedCustomerName,
-    }, scoped.productExclusions),
-    });
+    }, scoped.productExclusions);
+    const scenario = scenarioFromRequest(request);
+    return demoJson(scenario ? restateArOpen(payload, scenario) : payload);
   } catch (e: any) {
     return NextResponse.json({ error: e.message }, { status: 500 });
   }

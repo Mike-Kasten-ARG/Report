@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { shouldReplayVoiceRequest } from "../lib/askMikeVoice";
+import {
+  noTenantMasterAskSendPreview,
+  noTenantMasterDroppedTurnsNote,
+} from "../lib/askSendToMe/historyPreview";
 
 export { shouldReplayVoiceRequest, stepVoiceRequest } from "../lib/askMikeVoice";
 export type { VoiceRequestState } from "../lib/askMikeVoice";
@@ -36,6 +40,7 @@ export function applySendToMeVoiceRequest(opts: {
 export default function AskMikeSendToMe({
   surface,
   tenantId,
+  isMaster = false,
   salesman,
   history,
   hasAnswer,
@@ -45,6 +50,7 @@ export default function AskMikeSendToMe({
 }: {
   surface: "bi" | "crm" | "collections";
   tenantId?: string;
+  isMaster?: boolean;
   salesman?: string;
   history: AskMikeSendHistoryTurn[];
   hasAnswer: boolean;
@@ -155,9 +161,14 @@ export default function AskMikeSendToMe({
 
   const ready = conversationHasAnswer(hasAnswer) && hasEmail;
   const hint = !hasEmail ? ASK_MIKE_SEND_NO_EMAIL_HINT : !hasAnswer ? "Ask a question first" : "";
+  const noTenantMaster = !!isMaster && !String(tenantId || "").trim();
+  const preview = noTenantMaster
+    ? noTenantMasterAskSendPreview(history)
+    : { kept: 0, dropped: 0, droppedNote: "", allDroppedHint: "" };
+  const allDropped = !!preview.allDroppedHint;
 
   async function send() {
-    if (!ready || sending) return;
+    if (!ready || sending || allDropped) return;
     setSending(true);
     setError("");
     setToast("");
@@ -174,7 +185,7 @@ export default function AskMikeSendToMe({
           history: history,
         }),
       });
-      let data: { error?: string; maskedEmail?: string } = {};
+      let data: { error?: string; maskedEmail?: string; dropped?: unknown } = {};
       try {
         data = await res.json();
       } catch {
@@ -197,7 +208,15 @@ export default function AskMikeSendToMe({
         return;
       }
       setOpen(false);
-      setToast("Sent to your email");
+      let toastText = "Sent to your email";
+      if (noTenantMaster) {
+        const dropped = Number(data.dropped);
+        const note = Number.isFinite(dropped)
+          ? noTenantMasterDroppedTurnsNote(dropped)
+          : preview.droppedNote;
+        if (note) toastText = toastText + ". " + note;
+      }
+      setToast(toastText);
     } catch (e: any) {
       setError(e && e.message ? String(e.message) : "Could not send this conversation.");
     } finally {
@@ -223,7 +242,7 @@ export default function AskMikeSendToMe({
         Send to me
       </button>
       {toast ? (
-        <p className="absolute right-0 top-full z-10 mt-1 whitespace-nowrap text-[11px] text-m-accent" data-testid="ask-mike-send-to-me-toast">
+        <p className="absolute right-0 top-full z-10 mt-1 max-w-[18rem] text-[11px] leading-snug text-m-accent" data-testid="ask-mike-send-to-me-toast">
           {toast}
         </p>
       ) : null}
@@ -247,9 +266,14 @@ export default function AskMikeSendToMe({
           <p className="text-xs text-m-text">
             Email this conversation to {maskedEmail || "your email"}?
           </p>
-          {error ? (
+          {preview.droppedNote ? (
+            <p className="mt-2 text-[11px] leading-snug text-m-text-muted" data-testid="ask-mike-send-to-me-dropped">
+              {preview.droppedNote}
+            </p>
+          ) : null}
+          {error || preview.allDroppedHint ? (
             <p className="mt-2 text-[11px] text-[#ffb4c6]" data-testid="ask-mike-send-to-me-error">
-              {error}
+              {error || preview.allDroppedHint}
             </p>
           ) : null}
           <div className="mt-3 flex justify-end gap-2">
@@ -266,7 +290,7 @@ export default function AskMikeSendToMe({
             </button>
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || allDropped}
               onClick={() => void send()}
               className="min-h-9 rounded bg-m-accent px-3 text-[11px] font-medium text-m-on-accent disabled:opacity-50"
             >

@@ -192,6 +192,26 @@ test("supplier reliability combines on-time and fill", function () {
   assert.ok(bad.score >= 75);
 });
 
+test("supplier reliability does not treat overdue as on-time when this tenant has no receipt rows", function () {
+  const proxy = supplierRiskScore({
+    openCount: 10,
+    overdueOpens: 0,
+    pctComplete: 0.98,
+    fillPct: 0.97,
+    onTimePct: null,
+  });
+  assert.equal(proxy.onTime, 1);
+  const noProxy = supplierRiskScore({
+    openCount: 10,
+    overdueOpens: 0,
+    pctComplete: 0.98,
+    fillPct: 0.97,
+    onTimePct: null,
+    allowReceiptOnTimeProxy: false,
+  });
+  assert.equal(noProxy.onTime, null);
+});
+
 test("supplier reliability does not invent medium confidence on empty books", function () {
   const empty = supplierRiskScore({
     openCount: 0,

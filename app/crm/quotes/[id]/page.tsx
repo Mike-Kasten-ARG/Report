@@ -4,8 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
 import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
-import CrmPickOneCompany from "../../../components/crm/CrmPickOneCompany";
-import { crmPageCombinedDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
+import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
+import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { daysBetweenInformDates, formatDaysToConvert } from "../../../lib/crm/quoteConversion";
@@ -48,10 +48,10 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
   const quoteId = decodeURIComponent(String(params.id || "")).trim();
   if (!quoteId) notFound();
 
-  if (await crmPageCombinedDenied()) {
+  if (await crmPageDenied()) {
     return (
       <CrmOpportunitiesFrame>
-        <CrmPickOneCompany title="Quote" />
+        <CrmPageAccessNotice title="Quote" />
       </CrmOpportunitiesFrame>
     );
   }

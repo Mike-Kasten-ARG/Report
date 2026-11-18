@@ -153,11 +153,16 @@ export default function GlBudgetsPage() {
         ". Company, branch, dept, and account are labels on the header — GL actuals stay company-level."
       }
       actions={
-        canWrite ? (
-          <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
-            Import Excel / CSV
+        <>
+          <Link href="/gl-dash/budgets/dashboard" className="ui-btn">
+            Dashboard
           </Link>
-        ) : null
+          {canWrite ? (
+            <Link href="/gl-dash/budgets/import" className="ui-btn-primary">
+              Import Excel / CSV
+            </Link>
+          ) : null}
+        </>
       }
       filterSlot={
         canWrite ? (

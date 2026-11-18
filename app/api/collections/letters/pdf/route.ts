@@ -5,6 +5,7 @@ import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { loadLetterPdfLogos } from "../../../../lib/collections/customerLogos";
 import { loadLetterheadPdfAssets } from "../../../../lib/collections/letterhead";
+import { letterAsOfIso } from "../../../../lib/collections/aging";
 import { buildCollectionLetterPdf, letterPdfFilename } from "../../../../lib/collections/letterPdf";
 import { loadLetterPromiseNotes } from "../../../../lib/collections/letterPdfPromises";
 import { loadLetterInvoices } from "../../../../lib/collections/loadLetterInvoices";
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
       invoiceIds: parsed.invoiceIds,
       customerId: parsed.customerId,
     });
-    const asOf = new Date().toISOString().slice(0, 10);
+    const asOf = letterAsOfIso();
     const customerIds: string[] = [];
     for (let i = 0; i < invoices.length; i++) {
       if (invoices[i].customerId) customerIds.push(invoices[i].customerId);

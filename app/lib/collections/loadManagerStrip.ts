@@ -60,7 +60,7 @@ export async function loadAgingFromCollectionsApi(
   }
 }
 
-/** Same five Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
+/** Same Coder 1 buckets, invoice grain, when the aging routes are not live yet. */
 export async function loadAgingFromOpenAr(companyTag: string, scope?: TenantScope): Promise<StripAging> {
   const tenantTags = resolveNteTags({ companyTag: companyTag, scope: scope });
   try {
@@ -74,16 +74,17 @@ export async function loadAgingFromOpenAr(companyTag: string, scope?: TenantScop
         COUNT(DISTINCT (x.tenant_tag, x.customer_key))::int as customer_count
       FROM (
         SELECT
-          CURRENT_DATE::text as as_of,
+          (now() AT TIME ZONE 'America/New_York')::date::text as as_of,
           TRIM(ar.tenant_id::text) as tenant_tag,
           COALESCE(NULLIF(TRIM(ar.cust_num), ''), 'Unknown') as customer_key,
           COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0) as balance,
           CASE
-            WHEN due_date IS NULL THEN '0-30'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 30 THEN '0-30'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 60 THEN '30-60'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 90 THEN '60-90'
-            WHEN GREATEST(0, CURRENT_DATE - due_date) < 120 THEN '90-120'
+            WHEN due_date IS NULL THEN 'current'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) < 1 THEN 'current'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) < 30 THEN '1-30'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) < 60 THEN '30-60'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) < 90 THEN '60-90'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) < 120 THEN '90-120'
             ELSE '120+'
           END as bucket_id
         FROM (
@@ -132,11 +133,11 @@ export async function loadOpenPtp(tenantId: string): Promise<StripCountMetric> {
     const rows = await sql`
       SELECT
         COALESCE(SUM(CASE
-          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN amount
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= (now() AT TIME ZONE 'America/New_York')::date THEN amount
           ELSE 0
         END), 0) as amount,
         COALESCE(SUM(CASE
-          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN 1
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= (now() AT TIME ZONE 'America/New_York')::date THEN 1
           ELSE 0
         END), 0)::int as count
       FROM public.collection_promises
@@ -195,7 +196,7 @@ export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<S
       SELECT COUNT(*)::int as count
       FROM public.collection_task_follow_ups
       WHERE tenant_id = ${id}::uuid
-        AND follow_up_at < CURRENT_DATE
+        AND follow_up_at < (now() AT TIME ZONE 'America/New_York')::date
     `;
     const rec = asRecord(rows[0]);
     return countMetric({ count: rec.count, amount: 0 });
