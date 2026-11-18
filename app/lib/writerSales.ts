@@ -243,23 +243,18 @@ function headerFilters(q, usePeople) {
   };
 }
 
-function shiftPlaceholders(text, offset) {
-  return text.replace(/\$(\d+)/g, function (_match, n) {
-    return "$" + (Number(n) + offset);
-  });
-}
-
 function dimFrag(q, scope) {
   const tenant = nteTenantFrag("ddim", scope);
+  // Keep tenant_id = ANY in this SQL literal. F2 extracts the EXISTS string;
+  // concatenating tenant.text hid the helper and failed the guard.
   const text =
     "(($1::text IS NULL AND $2::text IS NULL) OR EXISTS (" +
     "SELECT 1 FROM public.nte_invoice_d ddim " +
     "WHERE ddim.\"INVOICE#\" = h.invoice_num " +
     "AND TRIM(ddim.tenant_id::text) = TRIM(h.tenant_id::text) " +
     "AND TRIM(ddim.\"PROD\") IS DISTINCT FROM 'SP' " +
-    "AND " +
-    shiftPlaceholders(tenant.text, 2) +
-    " AND ($1::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim.\"PROD.LINE\"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($1::text, ',')) AS x))" +
+    "AND TRIM(ddim.tenant_id::text) = ANY($3::text[]) " +
+    "AND ($1::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim.\"PROD.LINE\"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($1::text, ',')) AS x))" +
     " AND ($2::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(ddim.\"PRICE.GROUP\"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array($2::text, ',')) AS x))" +
     "))";
   return { __sqlFrag: true, text: text, values: [q.productLine, q.priceGroup].concat(tenant.values) };
