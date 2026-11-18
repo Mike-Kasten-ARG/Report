@@ -21,7 +21,7 @@ import { packageBudgetCoverValue } from "./glStatementPackageBudget";
 const PAGE_W = 612;
 const PAGE_H = 792;
 const MARGIN = 40;
-const HEADER_H = 62;
+const HEADER_H = 78;
 const FOOTER_H = 28;
 const COL = {
   label: MARGIN,
@@ -674,6 +674,7 @@ type Stamp = {
 function stampPages(pages: Page[], stamp: Stamp) {
   const count = pages.length || 1;
   const scope = scopeLine(stamp.ctx);
+  const metaLines = wrapToWidth(stamp.meta, 8, PAGE_W - MARGIN * 2);
   for (let i = 0; i < pages.length; i++) {
     const ops = pages[i].ops;
     ops.push({
@@ -702,18 +703,20 @@ function stampPages(pages: Page[], stamp: Stamp) {
       size: 14,
       bold: true,
     });
-    ops.push({
-      t: "text",
-      x: MARGIN,
-      y: PAGE_H - MARGIN - 32,
-      text: stamp.meta,
-      size: 8,
-      gray: 0.3,
-    });
+    for (let m = 0; m < metaLines.length; m++) {
+      ops.push({
+        t: "text",
+        x: MARGIN,
+        y: PAGE_H - MARGIN - 32 - m * 10,
+        text: metaLines[m],
+        size: 8,
+        gray: 0.3,
+      });
+    }
     ops.push({
       t: "rule",
       x: MARGIN,
-      y: PAGE_H - MARGIN - 40,
+      y: PAGE_H - MARGIN - 40 - Math.max(0, metaLines.length - 1) * 10,
       w: PAGE_W - MARGIN * 2,
       lw: 0.8,
       gray: 0.2,

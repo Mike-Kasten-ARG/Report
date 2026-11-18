@@ -107,7 +107,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Save in the drawer. Hygiene does not send email and does not change Collections letter blasts by itself — Collections can use these flags later.",
+          text: "Save in the drawer. Hygiene does not send email and does not change Collections letters by itself — Collections can use these flags later.",
         },
       ],
     },
@@ -137,7 +137,7 @@ export const CRM_CONTACTS_ARTICLE: HelpArticle = {
           type: "ul",
           items: [
             "Create a company. That is + Create on Accounts (a prospect).",
-            "Send a letter or blast. That is Ask Mike Collections.",
+            "Send a collection letter. That is Ask Mike Collections.",
             "Store call notes as the source of truth — write those on Activity (they also appear on the account / contact slots).",
             "Geocode a street pin. Near me uses ZIP or city+state, then miles from you.",
             "Show people from another tenant.",

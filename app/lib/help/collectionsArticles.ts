@@ -107,7 +107,7 @@ export const COLLECTIONS_LANDING_ARTICLE: HelpArticle = {
             "Task List — /collections/task-list — chase queue and calendar. Add ?view=calendar for the calendar. Add ?owner= to open one collector’s queue.",
             "Collectors — /collections/collectors — assign owners, balance by collector, overdue follow-ups, broken promises, activity, and recovery.",
             "Exceeding promise — /collections/over-promise — customers whose open AR is greater than promised $.",
-            "Letters — /collections/letters — assign a letter type, print the PDF pack, or blast email.",
+            "Letters — /collections/letters — assign a letter type and print the PDF pack.",
             "Letter types — /collections/letter-types — template wording the print pack reads.",
             "Document settings — /collections/letterhead — company sender name and letterhead logo.",
             "Notes — /collections/notes — call logs and promise notes.",
@@ -374,7 +374,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
   slug: "letters",
   title: "Collection letters",
   summary:
-    "Select open invoices, assign a letter type, print one PDF pack (one letter per customer), or blast email. Same-customer invoices share one statement with an invoice table, totals, and a remit line.",
+    "Select open invoices, assign a letter type, and print one PDF pack (one letter per customer). Same-customer invoices share one statement with an invoice table, totals, and a remit line.",
   sections: [
     {
       id: "what-it-is",
@@ -392,7 +392,6 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Letter type — Reminder, Past due, Final notice, or any active type from Letter types.",
             "Assign letter type — records the type on the selected invoices (history action: assign).",
             "Print PDF — downloads one print pack. One letter per customer; every selected invoice is on the line table (additional pages if needed).",
-            "Blast email — one send per customer, after an exact recipient + message + PDF preview. Live bulk email is blocked; confirm records a dry-run or mock.",
           ],
         },
       ],
@@ -406,7 +405,6 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
           items: [
             "You clicked an Aging card and want to write that band.",
             "You need a paper or PDF statement with letterhead, invoice lines, amount due, and a remit CTA.",
-            "You want to preview the same pack as email, one message per customer, without a live send.",
             "You need to see who already got a letter (ask Mike “letter status,” or stay here and work the list).",
           ],
         },
@@ -443,28 +441,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
           type: "callout",
           tone: "note",
           title: "Assign is not print",
-          text: "Assign letter type records which template you chose. It does not create a PDF or send mail. Print PDF is the live paper path. Blast email is preview + dry-run/mock only until a future live-send PR.",
-        },
-      ],
-    },
-    {
-      id: "blast-email",
-      heading: "How to blast email",
-      blocks: [
-        {
-          type: "ol",
-          items: [
-            "Select invoices the same way you would for print. The panel groups them into one pack per customer — invoices never cross customers.",
-            "Click Blast email. Preview exact recipients, skip/block reasons, the message, and the PDF attachment before you record anything.",
-            "If an address is missing, type an override for that customer. Invalid overrides are blocked. Overrides are for this send only; they are not saved to the account.",
-            "Record dry-run / mock. Live bulk email cannot fire. History stores success, skip, block, fail, and bounce per customer.",
-          ],
-        },
-        {
-          type: "callout",
-          tone: "tip",
-          title: "Preview first — no live send",
-          text: "Do not skip the preview. A missing or invalid email is cheaper to catch here than in a customer inbox. Duplicate packs are skipped. Mike can quote send history; he cannot send the blast for you.",
+          text: "Assign letter type records which template you chose. It does not create a PDF or send mail. Print PDF is the live paper path.",
         },
       ],
     },
@@ -493,7 +470,7 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Rewrite template copy. That is Letter types.",
             "Change company letterhead. That is Document settings.",
             "Post payments or change invoice balances.",
-            "Email two customers in one message, or attach invoices from customer A onto customer B’s letter.",
+            "Email a collection letter. Print the PDF pack and send it yourself if needed.",
           ],
         },
       ],
@@ -531,7 +508,6 @@ export const COLLECTIONS_LETTERS_ARTICLE: HelpArticle = {
             "Letter types stubbed. — The live catalog did not load. You can still assign/print on the fallback Reminder / Past due / Final notice, then fix Letter types.",
             "No open invoices in this bucket. — Change the tab to All, or create a follow-up task with a customer # and date. Letters do not require a bucket.",
             "PDF missing the logo. — Open Document settings, save sender, upload a PNG/JPEG. Letters still print without a logo.",
-            "Blast preview has no email. — Type an override for this send, or fix the customer email off this screen.",
           ],
         },
       ],
@@ -543,7 +519,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
   slug: "letter-types",
   title: "Letter types",
   summary:
-    "Master catalog for collection letter wording. Print packs and blast email read this live text — subject, greeting, body, closing — not a leftover draft.",
+    "Master catalog for collection letter wording. Print packs read this live text — subject, greeting, body, closing — not a leftover draft.",
   sections: [
     {
       id: "what-it-is",
@@ -551,7 +527,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Letter types at /collections/letter-types is the template master. Reminder, Past due, and Final notice ship as seeded types. You can edit them, deactivate them, or add new types. Letters assign/print/email pick from the active list.",
+          text: "Letter types at /collections/letter-types is the template master. Reminder, Past due, and Final notice ship as seeded types. You can edit them, deactivate them, or add new types. Letters assign/print pick from the active list.",
         },
         {
           type: "ul",
@@ -571,7 +547,7 @@ export const COLLECTIONS_LETTER_TYPES_ARTICLE: HelpArticle = {
       blocks: [
         {
           type: "p",
-          text: "Type these tokens in subject or body. They fill when someone prints or emails, from the invoices on that letter:",
+          text: "Type these tokens in subject or body. They fill when someone prints, from the invoices on that letter:",
         },
         {
           type: "ul",
@@ -733,7 +709,7 @@ export const COLLECTIONS_LETTERHEAD_ARTICLE: HelpArticle = {
           items: [
             "Edit Reminder / Past due / Final notice paragraphs. That is Letter types.",
             "Set a different letterhead per letter type. One company sender, one company logo.",
-            "Store a blast-email override. That override lives only on the Letters send preview.",
+            "Send a collection letter by email. Print the PDF pack from Letters.",
           ],
         },
       ],
@@ -1420,7 +1396,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Open the desk itself when you need to check invoices, print a pack, blast email, edit a letter type, upload letterhead, or type a call log. Mike will still point you at those screens.",
+          text: "Open the desk itself when you need to check invoices, print a pack, edit a letter type, upload letterhead, or type a call log. Mike will still point you at those screens.",
         },
       ],
     },
@@ -1523,7 +1499,7 @@ export const COLLECTIONS_ASK_MIKE_ARTICLE: HelpArticle = {
           items: [
             "Invent, estimate, or “ballpark” a balance. If a desk does not compute it, he says so.",
             "Change invoices, promises, letter templates, letterhead, or Workspace settings.",
-            "Print a letter, blast email, or upload a logo. Those stay on their screens.",
+            "Print a letter or upload a logo. Those stay on their screens.",
             "See another tenant, or combine two companies.",
             "Answer BI sales, inventory, purchasing, GL, or CRM pipeline from inside Collections.",
             "Rewrite letter paragraphs or pick who to threaten. He will name the desk.",

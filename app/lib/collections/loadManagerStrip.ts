@@ -133,11 +133,11 @@ export async function loadOpenPtp(tenantId: string): Promise<StripCountMetric> {
     const rows = await sql`
       SELECT
         COALESCE(SUM(CASE
-          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN amount
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= (now() AT TIME ZONE 'America/New_York')::date THEN amount
           ELSE 0
         END), 0) as amount,
         COALESCE(SUM(CASE
-          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= CURRENT_DATE THEN 1
+          WHEN LOWER(COALESCE(status, '')) = 'open' AND follow_up_at >= (now() AT TIME ZONE 'America/New_York')::date THEN 1
           ELSE 0
         END), 0)::int as count
       FROM public.collection_promises
@@ -196,7 +196,7 @@ export async function loadOverdueFollowUpsFromStore(tenantId: string): Promise<S
       SELECT COUNT(*)::int as count
       FROM public.collection_task_follow_ups
       WHERE tenant_id = ${id}::uuid
-        AND follow_up_at < CURRENT_DATE
+        AND follow_up_at < (now() AT TIME ZONE 'America/New_York')::date
     `;
     const rec = asRecord(rows[0]);
     return countMetric({ count: rec.count, amount: 0 });

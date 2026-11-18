@@ -128,8 +128,8 @@ export async function loadLetterInvoices(opts: {
         CASE
           WHEN NULLIF(TRIM(ar.due_date), '') IS NULL THEN 0
           WHEN TRIM(ar.due_date) ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}'
-            AND TRIM(ar.due_date)::timestamp::date < CURRENT_DATE
-            THEN (CURRENT_DATE - TRIM(ar.due_date)::timestamp::date)
+            AND TRIM(ar.due_date)::timestamp::date < (now() AT TIME ZONE 'America/New_York')::date
+            THEN ((now() AT TIME ZONE 'America/New_York')::date - TRIM(ar.due_date)::timestamp::date)
           ELSE 0
         END as days_past_due
       FROM public.nte_accounting_open_ar ar

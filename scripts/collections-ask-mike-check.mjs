@@ -23,8 +23,6 @@ const lettersClient = read("app/collections/letters/CollectionLettersClient.tsx"
 const agingCards = read("app/components/CollectionsAgingCards.tsx");
 const taskList = read("app/components/CollectionsTaskList.tsx");
 const letterPdf = read("app/lib/collections/letterPdf.ts");
-const letterBlast = read("app/lib/collections/letterBlast.ts");
-const blastPanel = read("app/components/collections/LetterBlastPanel.tsx");
 const notesPage = read("app/collections/notes/page.tsx");
 const notesClient = read("app/collections/notes/CollectionNotesClient.tsx");
 const letterheadPage = read("app/collections/letterhead/page.tsx");
@@ -72,7 +70,6 @@ check("panel on letter-types page wrapper", /CollectionsAskMikePanel/.test(lette
 check("did not rewrite Aging cards", !/AskMike/.test(agingCards) && !/ask-mike/.test(agingCards));
 check("did not rewrite Task List core", !/AskMike/.test(taskList) && !/ask-mike/.test(taskList));
 check("did not rewrite Letters client / PDF", !/AskMike/.test(lettersClient) && !/AskMike/.test(letterPdf));
-check("did not rewrite blast email", !/AskMike/.test(letterBlast) && !/AskMike/.test(blastPanel));
 check("did not rewrite notes / letterhead / letter-type cores", !/AskMike/.test(notesClient) && !/AskMike/.test(letterheadForm) && !/AskMike/.test(letterTypesClient));
 check("saved open event", /saved/.test(askOpen) && /pendingSaved/.test(askUi));
 check("AskMikeSaved still has Schedule", /AskMikeSchedules/.test(savedUi) && /Schedule/.test(savedUi));

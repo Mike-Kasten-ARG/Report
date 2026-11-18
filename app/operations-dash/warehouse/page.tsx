@@ -16,7 +16,7 @@ import KPICard from "../../components/KPICard";
 import ExportButtons from "../../components/ExportButtons";
 import OpsFilters from "../../components/OpsFilters";
 import { compactQty } from "../../components/OpenOrderControls";
-import { warehouseHeatChartRows } from "../../lib/opsDisplay";
+import { formatWarehouseHeatTooltip, warehouseHeatChartRows } from "../../lib/opsDisplay";
 import { formatLevelPct } from "../../lib/formatSigned";
 import { useOpsQuery } from "../../lib/useOpsQuery";
 import { useWarehouseLoad } from "../../lib/useWarehouseLoad";
@@ -114,7 +114,7 @@ export default function OpsWarehousePage() {
                 <XAxis dataKey="warehouseLabel" tick={TICK} />
                 <YAxis yAxisId="left" tick={TICK} tickFormatter={(v) => compactQty(Number(v))} />
                 <YAxis yAxisId="right" orientation="right" tick={TICK} domain={[0, 100]} tickFormatter={(v) => v + "%"} />
-                <Tooltip />
+                <Tooltip formatter={function (v: any, name: any) { return formatWarehouseHeatTooltip(v, name); }} />
                 <Legend />
                 <Bar yAxisId="left" dataKey="boQty" name="Backordered quantity" fill="#c2185b" radius={[4, 4, 0, 0]} />
                 <Bar yAxisId="left" dataKey="oh" name="OH" fill="#60a5fa" radius={[4, 4, 0, 0]} />

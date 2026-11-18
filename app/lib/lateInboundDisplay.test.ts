@@ -12,6 +12,7 @@ import {
   listedPoPairs,
   overlayLateLineDisplay,
   pickLateInboundLineColumns,
+  trimLateLineTenantBind,
 } from "./lateInboundDisplay";
 
 function read(rel: string) {
@@ -58,33 +59,32 @@ test("Eclipse QTY.OPEN / PROD / LINE# still win on Late Inbound overlay when pre
   assert.equal(fields.lineNum, "LINE#");
 });
 
-test("example late POs show mapped qty and always header Open $", function () {
+test("example late POs show mapped qty", function () {
   for (let i = 0; i < EXAMPLE_POS.length; i++) {
     const row = EXAMPLE_POS[i];
-    const painted = overlayLateLineDisplay(row.headerOpen, {
+    const painted = overlayLateLineDisplay({
       qtyOpen: row.qtyOpen,
       prods: ["SKU-" + row.poNum],
     });
     assert.equal(painted.qtyOpen, row.qtyOpen, row.poNum + " qty");
-    assert.equal(painted.openLineValue, row.headerOpen, row.poNum + " open $");
     assert.equal(painted.products, "SKU-" + row.poNum);
+    assert.equal(painted.openLineValue, undefined, row.poNum + " no leftover Open $ copy");
   }
 });
 
-test("Open $ is always the header, even when line qty is present", function () {
-  const painted = overlayLateLineDisplay(38.3, { qtyOpen: 2, prods: ["X"] });
-  assert.equal(painted.openLineValue, 38.3);
-  assert.equal(overlayLateLineDisplay(38.3, null).openLineValue, 38.3);
-  assert.equal(overlayLateLineDisplay(798.24, { qtyOpen: 0, prods: [] }).openLineValue, 798.24);
+test("overlay does not copy header Open $ onto openLineValue", function () {
+  const painted = overlayLateLineDisplay({ qtyOpen: 2, prods: ["X"] });
+  assert.equal("openLineValue" in painted, false);
+  assert.equal(overlayLateLineDisplay(null).openLineValue, undefined);
+  assert.equal(overlayLateLineDisplay({ qtyOpen: 0, prods: [] }).openLineValue, undefined);
 });
 
 test("unmapped or NULL or 0 line qty paints as dash, not 0", function () {
-  assert.equal(overlayLateLineDisplay(38.3, null).qtyOpen, null);
-  assert.equal(overlayLateLineDisplay(38.3, { qtyOpen: 0, prods: [] }).qtyOpen, null);
+  assert.equal(overlayLateLineDisplay(null).qtyOpen, null);
+  assert.equal(overlayLateLineDisplay({ qtyOpen: 0, prods: [] }).qtyOpen, null);
   const key = lateLineKey("cpg", "037540");
   const agg = aggregateLateLinesByKey([{ tenant_id: "cpg", po_num: "037540", qty_open: null, prod: "X" }]);
-  assert.equal(overlayLateLineDisplay(709.85, agg[key] || null).qtyOpen, null);
-  assert.equal(overlayLateLineDisplay(709.85, agg[key] || null).openLineValue, 709.85);
+  assert.equal(overlayLateLineDisplay(agg[key] || null).qtyOpen, null);
 });
 
 test("PO 037557-shaped: 11 lines, only VSB15L24 open, Products lists that SKU only", function () {
@@ -102,10 +102,9 @@ test("PO 037557-shaped: 11 lines, only VSB15L24 open, Products lists that SKU on
     { tenant_id: "cpg", po_num: "037557", qty_open: 0, prod: "CLOSED-11", line_cnt: "19" },
   ];
   assert.equal(lines.length, 11);
-  const painted = overlayLateLineDisplay(38.3, aggregateLateLinesByKey(lines)[lateLineKey("cpg", "037557")]);
+  const painted = overlayLateLineDisplay(aggregateLateLinesByKey(lines)[lateLineKey("cpg", "037557")]);
   assert.equal(painted.qtyOpen, 2);
   assert.equal(painted.products, "VSB15L24");
-  assert.equal(painted.openLineValue, 38.3);
   assert.equal(painted.products.indexOf("A1EA61"), -1);
   assert.equal(painted.products.indexOf("VS-B17N14"), -1);
   assert.equal(painted.products.indexOf("VS-A16A31"), -1);
@@ -117,18 +116,54 @@ test("all-zero open qty lines keep Qty — and Products —", function () {
     { tenant_id: "cpg", po_num: "H-ONLY", qty_open: 0, prod: "B" },
     { tenant_id: "cpg", po_num: "H-ONLY", qty_open: null, prod: "C" },
   ];
-  const painted = overlayLateLineDisplay(836.45, aggregateLateLinesByKey(lines)[lateLineKey("cpg", "H-ONLY")]);
+  const painted = overlayLateLineDisplay(aggregateLateLinesByKey(lines)[lateLineKey("cpg", "H-ONLY")]);
   assert.equal(painted.qtyOpen, null);
   assert.equal(painted.products, "");
-  assert.equal(painted.openLineValue, 836.45);
 });
 
-test("13-PO grain case: header open $ stays, Qty Open is dash, never $0", function () {
-  const header = 10863.82 / 13;
-  const painted = overlayLateLineDisplay(header, { qtyOpen: 0, prods: ["CLOSED-LINE"] });
+test("13-PO grain case: Qty Open is dash when every line qty is 0", function () {
+  const painted = overlayLateLineDisplay({ qtyOpen: 0, prods: ["CLOSED-LINE"] });
   assert.equal(painted.qtyOpen, null);
-  assert.equal(painted.openLineValue, header);
-  assert.notEqual(painted.openLineValue, 0);
+});
+
+test("Qty sums only q > 0, matching Products gating, including string numerics and negatives", function () {
+  const key = lateLineKey("cpg", "MIX");
+  const agg = aggregateLateLinesByKey([
+    { tenant_id: "cpg", po_num: "MIX", qty_open: "2.000", prod: "OPEN" },
+    { tenant_id: "cpg", po_num: "MIX", qty_open: "0.00", prod: "ZERO" },
+    { tenant_id: "cpg", po_num: "MIX", qty_open: " 0 ", prod: "SPACED" },
+    { tenant_id: "cpg", po_num: "MIX", qty_open: -3, prod: "NEG" },
+    { tenant_id: "cpg", po_num: "MIX", qty_open: "-1.5", prod: "NEGSTR" },
+  ]);
+  assert.equal(agg[key].qtyOpen, 2);
+  assert.deepEqual(agg[key].prods, ["OPEN"]);
+  const painted = overlayLateLineDisplay(agg[key]);
+  assert.equal(painted.qtyOpen, 2);
+  assert.equal(painted.products, "OPEN");
+
+  const mixed = aggregateLateLinesByKey([
+    { tenant_id: "cpg", po_num: "NEGPO", qty_open: 5, prod: "KEEP" },
+    { tenant_id: "cpg", po_num: "NEGPO", qty_open: -4, prod: "OVER" },
+  ]);
+  assert.equal(mixed[lateLineKey("cpg", "NEGPO")].qtyOpen, 5);
+  assert.deepEqual(mixed[lateLineKey("cpg", "NEGPO")].prods, ["KEEP"]);
+
+  const negOnly = aggregateLateLinesByKey([{ tenant_id: "cpg", po_num: "NEGONLY", qty_open: -4, prod: "OVER" }]);
+  assert.equal(negOnly[lateLineKey("cpg", "NEGONLY")].qtyOpen, 0);
+  assert.equal(overlayLateLineDisplay(negOnly[lateLineKey("cpg", "NEGONLY")]).qtyOpen, null);
+});
+
+test("$3 tenant bind array elements are trimmed; SQL stays tenant_id = ANY($3)", function () {
+  assert.deepEqual(trimLateLineTenantBind([" cpg ", "\tyb", "  "]), ["cpg", "yb", ""]);
+  assert.deepEqual(trimLateLineTenantBind(null), []);
+  const sql = buildLateInboundLineSql({
+    dPo: 'd."po_num"',
+    prod: "product",
+    qtySql: "NULL",
+    lineNum: "line_cnt",
+    limit: LATE_LINE_ROW_MAX,
+  });
+  assert.match(sql, /TRIM\(d\.tenant_id::text\) = ANY\(\$3::text\[\]\)/);
 });
 
 test("line SQL keys listed (tenant, PO) pairs, orders, and uses a deterministic cap", function () {
@@ -168,7 +203,7 @@ test("a cap hit drops the incomplete last PO instead of a partial qty sum", func
   const agg = aggregateLateLinesByKey(complete.rows);
   assert.equal(agg[lateLineKey("cpg", "A")].qtyOpen, 2);
   assert.equal(agg[lateLineKey("cpg", "B")], undefined);
-  assert.equal(overlayLateLineDisplay(50, agg[lateLineKey("cpg", "B")] || null).qtyOpen, null);
+  assert.equal(overlayLateLineDisplay(agg[lateLineKey("cpg", "B")] || null).qtyOpen, null);
 });
 
 test("same PO# in two tenants does not mix line qty in the overlay map", function () {
@@ -180,10 +215,9 @@ test("same PO# in two tenants does not mix line qty in the overlay map", functio
   assert.equal(agg[lateLineKey("cpg", "037557")].qtyOpen, 2);
   assert.equal(agg[lateLineKey("yb", "037557")].qtyOpen, 99);
   assert.equal(agg["037557"], undefined);
-  const cpg = overlayLateLineDisplay(38.3, agg[lateLineKey("cpg", "037557")]);
-  const yb = overlayLateLineDisplay(10, agg[lateLineKey("yb", "037557")]);
+  const cpg = overlayLateLineDisplay(agg[lateLineKey("cpg", "037557")]);
+  const yb = overlayLateLineDisplay(agg[lateLineKey("yb", "037557")]);
   assert.equal(cpg.qtyOpen, 2);
-  assert.equal(cpg.openLineValue, 38.3);
   assert.equal(yb.qtyOpen, 99);
   assert.equal(yb.products.indexOf("CPG-SKU"), -1);
 });
@@ -212,7 +246,7 @@ test("PGlite line SQL for one tenant's listed PO does not pull the other tenant'
     lineNum: cols.lineNum,
     limit: LATE_LINE_ROW_MAX,
   });
-  const result = await db.query(sql, [["cpg"], ["037557"], ["cpg", "yb"]]);
+  const result = await db.query(sql, [["cpg"], ["037557"], trimLateLineTenantBind([" cpg ", " yb "])]);
   const rows = result.rows || [];
   assert.equal(rows.length, 1);
   assert.equal(textish(rows[0].tenant_id), "cpg");
@@ -239,6 +273,8 @@ test("Late Inbound loader uses overlay helpers and leaves global aliases unused"
   assert.match(lateFn, /lateLineKey\(out\[i\]\.tenantId, out\[i\]\.poNum\)/);
   assert.match(lateFn, /const lineParams = \[pairTags, pairPos\]/);
   assert.match(lateFn, /tenantAnd\("d", q, lineParams\)/);
+  assert.match(lateFn, /trimLateLineTenantBind\(lineParams\[2\]\)/);
+  assert.doesNotMatch(lateFn, /openLineValue/);
   assert.match(lateFn, /TRIM\(h\.tenant_id::text\) as tenant_id/);
   assert.match(lateFn, /limit: LATE_ROW_MAX/);
   assert.doesNotMatch(lateFn, /poDetailOpenExtSql/);
@@ -248,6 +284,12 @@ test("Late Inbound loader uses overlay helpers and leaves global aliases unused"
   assert.match(lateFn, /lateOpenPredicateSql\(/);
   assert.match(lateFn, /lateOpenSplitSelectSql\(/);
   assert.match(lateFn, /\$0 header open dollars/);
+
+  const overlay = read("app/lib/lateInboundDisplay.ts");
+  assert.match(overlay, /Fail-safe: LATE_LINE_ROW_MAX=5000/);
+  assert.match(overlay, /Later unfetched POs and any\n\/\/ straddling PO/);
+  assert.doesNotMatch(overlay, /openLineValue/);
+  assert.match(overlay, /q != null && q > 0/);
 
   const schema = read("app/lib/purchasingSchema.ts");
   assert.doesNotMatch(schema.slice(schema.indexOf("const DETAIL_ALIASES"), schema.indexOf("const RECEIPT_ALIASES")), /actbal_due/);

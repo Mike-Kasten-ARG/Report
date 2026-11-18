@@ -25,6 +25,8 @@ import {
   statementExportRows,
 } from "./glStatement";
 import { buildStatementPdf } from "./glStatementPdf";
+import { fmtAcct } from "./glFormat";
+import { contrastRatio, DARK_THEME_TOKENS, LIGHT_THEME_TOKENS } from "./theme/appearance";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
 import { catalogReportingPeriods, parseReportingPeriodQuery, resolveReportingPeriod } from "app/lib/financial-reporting";
 import { buildCashFlowStatement } from "./glCashFlow";
@@ -440,8 +442,17 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(view.indexOf("formatPlReconAdminStrip") >= 0, true);
   assert.equal(view.indexOf("data.recon.difference") >= 0, false);
   assert.equal(view.indexOf("data.recon.incomeSummary") >= 0, false);
+  assert.match(view, /text-amber-800 dark:text-amber-200/);
+  assert.equal(view.indexOf("text-amber-200/90") >= 0, false);
+  assert.ok(contrastRatio("#92400e", "#ffffff") >= 4.5, "amber-800 on white");
+  assert.ok(contrastRatio("#92400e", LIGHT_THEME_TOKENS.dark) >= 4.5, "amber-800 on light page");
+  assert.ok(contrastRatio("#fde68a", DARK_THEME_TOKENS.card) >= 4.5, "amber-200 on dark card");
+  assert.ok(contrastRatio("#fde68a", DARK_THEME_TOKENS.dark) >= 4.5, "amber-200 on dark page");
+  assert.ok(contrastRatio("#fde68a", "#ffffff") < 2, "raw amber-200 fails Light AA");
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
   assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
+  assert.equal(pdf.indexOf("wrapToWidth(stamp.meta") >= 0, true);
+  assert.equal(pdf.indexOf("HEADER_H = 78") >= 0, true);
   assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
@@ -506,6 +517,10 @@ test("P&L recon is a single status when Income Summary is absent, with no $0.00 
   const strip = formatPlReconAdminStrip(built.recon);
   assert.equal(comparison, PL_INCOME_SUMMARY_UNAVAILABLE);
   assert.equal(strip, PL_INCOME_SUMMARY_UNAVAILABLE);
+  assert.equal(built.recon.incomeSummary, null);
+  assert.equal(built.recon.difference, null);
+  assert.equal(built.recon.differencePct, null);
+  assert.equal(fmtAcct(built.recon.incomeSummary), "—");
   assert.doesNotMatch(comparison, /\$/);
   assert.doesNotMatch(comparison, /%/);
   assert.doesNotMatch(comparison, /\$0\.00/);
@@ -560,6 +575,26 @@ test("P&L recon keeps a zero difference when Income Summary is present and ties"
   assert.match(comparison, /net income \$60\.00 vs Income Summary \$60\.00/);
   assert.match(comparison, /difference \$0\.00 \(0\.0%\)/);
   assert.equal(formatPlReconAdminStrip(built.recon).indexOf("Admin: ") === 0, true);
+});
+
+test("long PDF header wraps the recon line instead of clipping it", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 9, amount: 100, endBal: 100 }),
+  ];
+  const built = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 9,
+    columnLayout: "trailing",
+    layoutName: "Saved tenant layout with a very long name that must wrap",
+    savedLayout: true,
+  });
+  const pdf = buildStatementPdf(built).toString("latin1");
+  assert.match(pdf, /Income Summary unavailable/);
+  assert.match(pdf, /reconciliation not performed/);
+  assert.match(pdf, /Last 12 months/);
+  assert.doesNotMatch(pdf, /Income Summary unavail\.\.\./);
 });
 
 test("P&L recon treats a present Income Summary with a zero balance as a real compare, not absent", function () {
