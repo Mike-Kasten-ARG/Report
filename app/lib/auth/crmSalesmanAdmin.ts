@@ -4,6 +4,7 @@
  * Manager = full tenant (no manager→reps map). Master = is_master / role=master (stores slsman='*').
  */
 
+import { todoSetupMessage } from "./setupHttpCopy";
 import {
   MASTER_SLSMAN_WILDCARD,
   isCrmUserRole,
@@ -194,10 +195,15 @@ export function collectDistinctSlsman(rows: unknown): InformSlsmanOpt[] {
 
 export function crmSalesmanWriteError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
   const lower = msg.toLowerCase();
-  if (!msg || lower.indexOf("permission denied") >= 0 || lower.indexOf("does not exist") >= 0 || lower.indexOf("undefined table") >= 0) {
-    return CRM_SALESMAN_WRITE_ERROR + (msg ? " " + msg : "");
+  if (
+    msg.indexOf("TODO(backend)") === 0 ||
+    !msg ||
+    lower.indexOf("permission denied") >= 0 ||
+    lower.indexOf("does not exist") >= 0 ||
+    lower.indexOf("undefined table") >= 0
+  ) {
+    return todoSetupMessage(msg, CRM_SALESMAN_WRITE_ERROR);
   }
   return msg;
 }

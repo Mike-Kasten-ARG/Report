@@ -37,8 +37,12 @@ const JSON_LEAK_VALUE =
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
 const JSON_DBERROR_VALUE =
-  /dbError:\s*(?:\w*DbSetupError\s*\(|(?:e|err|error)\.message|String\s*\()/;
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
 const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
+const FIELD_LEAK_VALUE =
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
+const TODO_RAW_CONCAT =
+  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$/m;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -149,6 +153,22 @@ export function scanSource(rel, src) {
     scanJsonPattern(rel, text, JSON_LOADER_VALUE, "route-json-loaded", hits);
     scanJsonPattern(rel, text, JSON_DBERROR_VALUE, "route-json-dberror", hits, { ignoreSafeStatus: true });
     scanJsonPattern(rel, text, JSON_SETUP_FN_VALUE, "route-json-setupfn", hits, { ignoreSafeStatus: true });
+  }
+
+  if (/\.(ts|tsx)$/.test(rel) && !/\.test\.(ts|tsx)$/.test(rel)) {
+    const fieldRe = new RegExp(FIELD_LEAK_VALUE.source, "g");
+    let fieldMatch;
+    while ((fieldMatch = fieldRe.exec(text))) {
+      hits.push({ rel: rel, kind: "field-error", snippet: fieldMatch[0] });
+    }
+  }
+
+  if (rel.indexOf("app/lib/") === 0 && /\.ts$/.test(rel) && !/\.test\.ts$/.test(rel)) {
+    const concatRe = new RegExp(TODO_RAW_CONCAT.source, "g");
+    let concatMatch;
+    while ((concatMatch = concatRe.exec(text))) {
+      hits.push({ rel: rel, kind: "todo-concat", snippet: concatMatch[0].slice(0, 80) });
+    }
   }
 
   if (/\.tsx$/.test(rel)) {

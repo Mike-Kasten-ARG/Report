@@ -82,6 +82,9 @@ test("admin UI lives under Master Settings and does not rewrite book-scope store
   assert.equal(CRM_SALESMAN_ADMIN_HREF, "/master-settings/crm-salesman");
   assert.match(adminStore, /FROM public\.nte_so_h/);
   assert.match(adminStore, /FROM public\.nte_invoice_h/);
+  assert.match(adminStore, /setupError: ok \? null : CRM_ROLES_SETUP_PUBLIC/);
+  assert.doesNotMatch(adminStore, /setupError: ok \? null : crmRolesSetupError/);
+  assert.doesNotMatch(adminStore, /TODO\(backend\): GRANT SELECT ON public\.crm_user_salesman/);
   assert.doesNotMatch(admin, /CREATE TABLE/i);
   assert.doesNotMatch(admin, /ALTER TABLE/i);
   assert.doesNotMatch(adminStore, /CREATE TABLE/i);

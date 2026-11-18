@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { checkRawErrorLeaks, FILE_ALLOWLIST, PREFIX_ALLOWLIST, SYMBOL_ALLOWLIST, scanSource } from "./check-raw-error-leaks.mjs";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(FILE_ALLOWLIST.has("app/lib/auth/masterNoTenantApi.ts"), true);
@@ -53,6 +58,43 @@ test("dbError: xDbSetupError(e) is a leak even on 200", function () {
   );
   assert.ok(hits.length >= 1);
   assert.equal(hits[0].kind, "route-json-dberror");
+});
+
+test("dbError: msg, customBriefDbError: e.message, lastError: e.message, skipReason: e.message are leaks", function () {
+  const dbMsg = scanSource(
+    "app/api/settings/theme/route.ts",
+    `return NextResponse.json({ dbError: msg });`
+  );
+  assert.ok(dbMsg.some(function (hit) { return hit.kind === "route-json-dberror"; }));
+  const custom = scanSource(
+    "app/api/briefing/settings/route.ts",
+    `return NextResponse.json({ customBriefDbError: e.message });`
+  );
+  assert.ok(custom.some(function (hit) { return hit.kind === "route-json-dberror" || hit.kind === "field-error"; }));
+  const last = scanSource(
+    "app/lib/briefing/settings.ts",
+    `return { lastError: e.message };`
+  );
+  assert.ok(last.some(function (hit) { return hit.kind === "field-error"; }));
+  const skip = scanSource(
+    "app/lib/predictive/crm.ts",
+    `return { skipReason: e.message };`
+  );
+  assert.ok(skip.some(function (hit) { return hit.kind === "field-error"; }));
+});
+
+test("TODO + msg concat in a setup builder is a leak", function () {
+  const hits = scanSource(
+    "app/lib/reports/schema.ts",
+    `export function reportsDbSetupError(e: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return (
+    "TODO(backend): create public.mike_reports. " +
+    msg
+  );
+}`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "todo-concat"; }));
 });
 
 test("error: xDbSetupError(e) is a leak", function () {
@@ -174,6 +216,37 @@ test("TSX {error.message} is a leak unless it is a sanitizing box", function () 
     `return <CrmUiError title="Quotes" error={error && error.message ? error.message : "Failed"} />;`
   );
   assert.equal(boxed.length, 0);
+});
+
+test("setup builders return prefix-only copy, not TODO + raw", function () {
+  const files = [
+    "app/lib/reports/schema.ts",
+    "app/lib/dashboards/schema.ts",
+    "app/lib/auth/crmRolesStore.ts",
+    "app/lib/auth/productAccessStore.ts",
+    "app/lib/auth/tabPermissions.ts",
+    "app/lib/auth/userSalesmanScope.ts",
+    "app/lib/auth/crmUserAccess.ts",
+    "app/lib/importHealthStore.ts",
+    "app/lib/glStatement/store.ts",
+    "app/lib/askSendToMe/store.ts",
+    "app/lib/crm/assignmentStore.ts",
+    "app/lib/crm/contactOverrides.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const rel = files[i];
+    const src = readFileSync(join(root, rel), "utf8");
+    const hits = scanSource(rel, src);
+    assert.equal(
+      hits.filter(function (hit) {
+        return hit.kind === "todo-concat";
+      }).length,
+      0,
+      rel
+    );
+    assert.match(src, /todoSetupMessage/);
+    assert.doesNotMatch(src, /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg/);
+  }
 });
 
 test("repo scan has no raw error leaks", function () {

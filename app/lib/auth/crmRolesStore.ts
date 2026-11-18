@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import { loadAssignedCustomerNums } from "../crm/assignmentStore";
 import { mergeBookCustomerNums } from "../crm/assignment";
@@ -13,6 +14,9 @@ import {
 
 export const CRM_ROLES_SETUP_ERROR =
   "TODO(backend): GRANT SELECT ON public.crm_user_salesman to the app role (table is LIVE — do not CREATE).";
+
+export const CRM_ROLES_SETUP_PUBLIC =
+  "CRM roles setup is incomplete. Ask the database owner to grant the app role.";
 
 type ProbeState = "unknown" | "ok" | "missing";
 
@@ -30,8 +34,7 @@ function isMissingRelation(e: unknown) {
 
 export function crmRolesSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return CRM_ROLES_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(msg, CRM_ROLES_SETUP_ERROR);
 }
 
 /** Probe-first only. Table already exists — never CREATE. */

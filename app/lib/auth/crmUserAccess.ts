@@ -10,6 +10,7 @@
  * No NTE_* ALTER. Do not run against CRM_DATABASE_URL.
  */
 
+import { todoSetupMessage } from "./setupHttpCopy";
 import { isForcedDemoUser } from "../demo/forceFlag";
 import {
   sessionAllowsDemoProducts,
@@ -175,6 +176,5 @@ export function applyCrmUserAccessToProducts(
 
 export function crmUserAccessSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return CRM_USER_ACCESS_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(msg, CRM_USER_ACCESS_SETUP_ERROR);
 }

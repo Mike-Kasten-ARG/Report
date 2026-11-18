@@ -21,7 +21,7 @@ import {
   type CrmDirectoryUser,
   type CrmInactivityPayload,
 } from "./inactivityExceptionsModel";
-import { crmErrorText, requireCrmTable, wrapCrmDb } from "./schemaErrors";
+import { crmPageError, requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export {
   CRM_INACTIVITY_API,
@@ -200,7 +200,7 @@ export async function loadCrmInactivityExceptionsSafe(tenantId: string): Promise
   try {
     return { data: await loadCrmInactivityExceptions({ tenantId: tenantId }), error: "" };
   } catch (e: unknown) {
-    return { data: null, error: crmErrorText(e, "Failed to load inactivity exceptions") };
+    return { data: null, error: crmPageError(e, "Failed to load inactivity exceptions") };
   }
 }
 

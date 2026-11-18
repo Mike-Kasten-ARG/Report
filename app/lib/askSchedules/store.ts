@@ -1,4 +1,4 @@
-import { todoSetupMessage } from "../auth/setupHttpCopy";
+import { publicStoredLastError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { ensureAskSavedSchema, getSavedPrompt } from "../askSaved/store";
 import { isUuid, newId } from "../askSaved/ids";
@@ -35,6 +35,13 @@ export const ASK_SCHEDULE_SETUP_TODO =
 
 export const ASK_SCHEDULE_SETUP_PUBLIC =
   "Ask Mike schedules aren't available yet. An administrator needs to finish setup.";
+
+export const ASK_SCHEDULE_LAST_ERROR_PUBLIC =
+  "The last scheduled Ask Mike send failed. Try again or check the recipient list.";
+
+export function askScheduleLastErrorFromRow(row: { last_error?: unknown } | null | undefined): string | null {
+  return publicStoredLastError(row && row.last_error, ASK_SCHEDULE_LAST_ERROR_PUBLIC);
+}
 
 export function askScheduleDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
@@ -86,7 +93,7 @@ function rowToSchedule(row: any): AskSchedule {
     extraRecipients: extraRecipients,
     recipients: mergeRecipients(ownerEmail, extraRecipients),
     lastSentAt: isoOrNull(row && row.last_sent_at),
-    lastError: row && row.last_error ? String(row.last_error) : null,
+    lastError: askScheduleLastErrorFromRow(row),
     lastSentLocalDate: row && row.last_sent_local_date ? String(row.last_sent_local_date) : null,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),

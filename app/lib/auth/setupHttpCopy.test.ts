@@ -7,7 +7,10 @@ import {
   PUBLIC_SETUP_MESSAGE,
   curatedSetupCopy,
   logMaskedSetupError,
+  maskedLogHint,
+  publicStoredLastError,
   stripAppendedDriverText,
+  thrownSetupError,
   todoSetupMessage,
 } from "./setupHttpCopy";
 
@@ -51,6 +54,67 @@ test("logMaskedSetupError keeps a relation hint and omits SQL and secrets", func
   } finally {
     console.error = original;
   }
+});
+
+test("timeouts and other non-setup errors are not logged as setup_error", function () {
+  const timeout = new Error("canceling statement due to statement timeout");
+  (timeout as Error & { code?: string }).code = "57014";
+  assert.equal(maskedLogHint(timeout), "timeout");
+  const timedOut = new Error("connect ETIMEDOUT");
+  (timedOut as Error & { code?: string }).code = "ETIMEDOUT";
+  assert.equal(maskedLogHint(timedOut), "timeout");
+  const refused = new Error("connect ECONNREFUSED 127.0.0.1:5432");
+  (refused as Error & { code?: string }).code = "ECONNREFUSED";
+  assert.equal(maskedLogHint(refused), "connection");
+  assert.equal(maskedLogHint(new Error("boom")), "error");
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments).join(" "));
+  };
+  try {
+    logMaskedSetupError("settings/theme", timeout);
+    logMaskedSetupError("settings/theme", refused);
+    assert.match(logged[0], /timeout/);
+    assert.equal(logged[0].indexOf("setup_error") < 0, true);
+    assert.match(logged[1], /connection/);
+    assert.equal(logged.join(" ").indexOf("5432") < 0, true);
+    assert.equal(logged.join(" ").indexOf("127.0.0.1") < 0, true);
+  } finally {
+    console.error = original;
+  }
+});
+
+test("wrapped briefing setup throw keeps a permission_denied log hint", function () {
+  const orig = new Error("permission denied for table morning_brief_settings");
+  const wrapped = thrownSetupError(PREFIX, orig);
+  assert.equal(wrapped.message.indexOf("TODO(backend)") === 0, true);
+  assert.equal(wrapped.message.indexOf("permission denied") < 0, true);
+  assert.equal(maskedLogHint(wrapped), "permission_denied:morning_brief_settings");
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments).join(" "));
+  };
+  try {
+    logMaskedSetupError("briefing/settings", wrapped);
+    assert.match(logged[0], /permission_denied:morning_brief_settings/);
+    assert.equal(logged[0].indexOf("postgres://") < 0, true);
+    assert.equal(logged[0].indexOf("password") < 0, true);
+  } finally {
+    console.error = original;
+  }
+});
+
+test("publicStoredLastError never returns seeded provider or SQL text", function () {
+  const raw = 'Resend error: invalid API key postgres://user:secret@host/db relation "zz_sentinel_c" does not exist';
+  const copy = "The last morning brief failed to send. Try again or check the recipient list.";
+  const out = publicStoredLastError(raw, copy);
+  assert.equal(out, copy);
+  assert.equal(String(out).indexOf("Resend") < 0, true);
+  assert.equal(String(out).indexOf("secret") < 0, true);
+  assert.equal(publicStoredLastError("", copy), null);
+  assert.equal(publicStoredLastError(null, copy), null);
 });
 
 test("setupHttpCopy is a keep-prefix helper, not a deny-list of phrases", function () {

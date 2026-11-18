@@ -86,7 +86,7 @@ function mapHeader(row: Record<string, unknown>, extras?: { lineCount?: number; 
   };
 }
 
-function duplicateBudgetError(name: string, fiscalYear: string, versionKind: GlBudgetVersionKind) {
+export function duplicateBudgetError(name: string, fiscalYear: string, versionKind: GlBudgetVersionKind) {
   return (
     "A budget named \"" +
     name +
@@ -94,7 +94,7 @@ function duplicateBudgetError(name: string, fiscalYear: string, versionKind: GlB
     fiscalYear +
     " (" +
     versionKind +
-    "). If this is a new version of the same budget, run app/lib/glBudget/owner-setup.sql so uniqueness includes version_kind."
+    "). If this is a new version of the same budget, pick a different version kind."
   );
 }
 

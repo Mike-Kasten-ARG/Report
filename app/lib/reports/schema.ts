@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { attachLastOpenedAt, openedAtMapSafe } from "../builderOpens";
 import { getSql } from "../db";
 import { newId, isUuid } from "./ids";
@@ -15,13 +16,12 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+export const REPORTS_SETUP_TODO =
+  "TODO(backend): create public.mike_reports / mike_report_schedules / mike_report_send_log as the database owner (see app/lib/reports/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
 export function reportsDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.mike_reports / mike_report_schedules / mike_report_send_log as the database owner (see app/lib/reports/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, REPORTS_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {

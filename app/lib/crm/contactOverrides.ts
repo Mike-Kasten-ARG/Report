@@ -4,6 +4,7 @@
  * Reads prefer override when the column is non-null; else Inform / nte_contacts.
  */
 
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import {
   isContactHygieneParseError,
@@ -112,9 +113,7 @@ function nullableText(value: unknown): string | null {
 }
 
 export function contactOverrideSetupError(e?: unknown) {
-  const msg = errorText(e);
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return CONTACT_OVERRIDE_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(errorText(e), CONTACT_OVERRIDE_SETUP_ERROR);
 }
 
 export function resetContactOverridesForTests() {

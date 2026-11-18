@@ -7,8 +7,6 @@
  * Owner DDL + GRANT: app/lib/crm/schema.sql (Coder 5 / Big Dog pack).
  */
 
-import { stripAppendedDriverText } from "../auth/setupHttpCopy";
-
 export const CRM_SCHEMA_SQL = "app/lib/crm/schema.sql";
 export const CRM_APP_ROLE = "authenticator";
 
@@ -100,11 +98,17 @@ export function crmErrorText(e: unknown, fallback: string): string {
   return text;
 }
 
+/** Server-rendered CRM pages: setup copy or a generic fallback. Never raw driver text. */
+export function crmPageError(e: unknown, fallback: string): string {
+  const msg = errorText(e).trim();
+  if (isCrmSetupMessage(msg)) return crmPublicSetupCopy(msg);
+  return fallback;
+}
+
 export function crmTableSetupError(opts: CrmSetupTableOpts): string {
-  const orig = errorText(opts.error) || "database access failed";
   const table = opts.table.indexOf(".") >= 0 ? opts.table : "public." + crmTableIdent(opts.table);
   const privs = opts.privileges || "SELECT";
-  const built = opts.inform
+  return opts.inform
     ? "TODO(backend): GRANT " +
       privs +
       " ON " +
@@ -119,12 +123,6 @@ export function crmTableSetupError(opts: CrmSetupTableOpts): string {
       " to the CRM_DATABASE_URL role (see " +
       CRM_SCHEMA_SQL +
       "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
-  if (orig.indexOf("TODO(backend)") === 0) {
-    const kept = stripAppendedDriverText(orig, [built]);
-    if (orig === built || orig.indexOf(built) === 0) return kept;
-    return orig;
-  }
-  return built;
 }
 
 export async function probeCrmTable(sql: any, table: string): Promise<void> {

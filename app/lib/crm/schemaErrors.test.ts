@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  CRM_GENERIC_SETUP,
   CRM_SCHEMA_SQL,
+  crmPageError,
   crmRouteStatus,
   crmTableIdent,
   crmTableSetupError,
@@ -28,7 +30,10 @@ test("CRM setup errors map permission denied to TODO(backend) GRANT copy", funct
   assert.match(denied, /app\/lib\/crm\/schema\.sql/);
   assert.doesNotMatch(denied, /permission denied/);
   assert.doesNotMatch(denied, /Hermes/i);
-  assert.equal(crmTableSetupError({ table: "public.crm_quotes", privileges: "SELECT", error: denied }), denied);
+  const fromTodo = crmTableSetupError({ table: "public.crm_quotes", privileges: "SELECT", error: denied });
+  assert.match(fromTodo, /^TODO\(backend\): GRANT SELECT ON public\.crm_quotes/);
+  assert.doesNotMatch(fromTodo, /crm_opportunities/);
+  assert.doesNotMatch(fromTodo, /permission denied/);
 
   const inform = crmTableSetupError({
     table: "nte_contacts",
@@ -114,4 +119,17 @@ test("CRM runtime modules do not CREATE; owner pack has GRANT + CREATE IF NOT EX
   const probeSrc = readFileSync(join(here, "schemaErrors.ts"), "utf8");
   assert.match(probeSrc, /SELECT 1 FROM public\." \+ name \+ " LIMIT 0/);
   assert.doesNotMatch(probeSrc, /CREATE TABLE IF NOT EXISTS/i);
+});
+
+test("crmPageError never returns non-setup driver or provider text", function () {
+  const raw =
+    'Resend error: invalid API key relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  const coaching = crmPageError(new Error(raw), "Failed to load coaching workspace");
+  assert.equal(coaching, "Failed to load coaching workspace");
+  assert.equal(String(coaching).indexOf("Resend") < 0, true);
+  assert.equal(String(coaching).indexOf("zz_sentinel_c") < 0, true);
+  const inactivity = crmPageError(new Error(raw), "Failed to load inactivity exceptions");
+  assert.equal(inactivity, "Failed to load inactivity exceptions");
+  assert.equal(crmPageError(new Error("permission denied for table crm_activities"), "Failed"), CRM_GENERIC_SETUP);
+  assert.equal(crmPageError(new Error("TODO(backend): GRANT SELECT ON public.crm_activities"), "Failed"), CRM_GENERIC_SETUP);
 });

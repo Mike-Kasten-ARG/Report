@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../lib/auth/sessionTenant";
 import { setTenantScopeReadersForTests } from "../../lib/tenant-scope";
+import { clientError } from "../../lib/http/clientError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../lib/http/internalError";
 import { parseYearMonth } from "../../lib/parseYearMonth";
 
@@ -127,6 +128,29 @@ test("gl/budgets POST regex-word raw DB error is 500 not 400", async function ()
   } finally {
     console.error = original;
   }
+});
+
+test("gl/budgets POST duplicate name is a typed ClientError 400, never 500 or owner-setup.sql", async function () {
+  const copy =
+    'A budget named "FY26" already exists for fiscal year 2026 (working). If this is a new version of the same budget, pick a different version kind.';
+  throwBox.err = clientError(400, copy);
+  authAs();
+  const { POST } = await import("./budgets/route.ts");
+  const res = await POST(
+    new Request("http://local.test/api/gl/budgets?tenant=cpg", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "FY26", fiscalYear: "2026" }),
+    })
+  );
+  const body = await res.json();
+  const dumped = JSON.stringify(body);
+  assert.equal(res.status, 400);
+  assert.equal(body.error, copy);
+  assert.equal(body.code == null, true);
+  assert.equal(dumped.indexOf("owner-setup.sql") < 0, true);
+  assert.equal(dumped.indexOf("TODO(backend)") < 0, true);
+  assert.equal(dumped.indexOf("zz_sentinel_c") < 0, true);
 });
 
 test("gl/budgets POST still returns curated 400 for Budget name is required", async function () {

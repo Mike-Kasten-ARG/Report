@@ -3,7 +3,7 @@
  * Do not use CRM_DATABASE_URL. The app role has DML after owner GRANT, not CREATE on public.
  */
 
-import { stripAppendedDriverText } from "../auth/setupHttpCopy";
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 
 export function isCollectionsPermissionError(e: unknown): boolean {
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
@@ -32,13 +32,8 @@ export function parseMissingColumnName(e: unknown): string | null {
 
 export function collectionsSetupErrorMessage(e: unknown, todoPrefix: string): string {
   const msg =
-    e && (e as { message?: string }).message ? String((e as { message: string }).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) {
-    const prefix = String(todoPrefix || "").trim();
-    if (prefix.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(msg, [prefix]);
-    return msg;
-  }
-  return String(todoPrefix || "").trim();
+    e && (e as { message?: string }).message ? String((e as { message: string }).message) : "";
+  return todoSetupMessage(msg, String(todoPrefix || "").trim());
 }
 
 /** Owner DDL / missing GRANT is a setup failure, not an application 500. */

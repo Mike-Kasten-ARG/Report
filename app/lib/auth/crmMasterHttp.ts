@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { internalErrorResponse } from "../http/internalError";
-import { CRM_ROLES_SETUP_ERROR } from "./crmRolesStore";
+import { CRM_ROLES_SETUP_ERROR, CRM_ROLES_SETUP_PUBLIC } from "./crmRolesStore";
 import { CRM_SALESMAN_WRITE_ERROR } from "./crmSalesmanAdmin";
 import { curatedSetupCopy, logMaskedSetupError } from "./setupHttpCopy";
 
@@ -20,8 +20,7 @@ const CLIENT_400 = new Set([
 
 const CLIENT_404 = new Set(["User not found", "Tenant not found"]);
 
-export const CRM_ROLES_SETUP_PUBLIC =
-  "CRM roles setup is incomplete. Ask the database owner to grant the app role.";
+export { CRM_ROLES_SETUP_PUBLIC };
 export const CRM_SALESMAN_SETUP_PUBLIC =
   "CRM salesman setup is incomplete. Ask the database owner to grant the app role.";
 

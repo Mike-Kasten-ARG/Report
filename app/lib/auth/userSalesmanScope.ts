@@ -3,6 +3,7 @@
  * Never ALTER nte_*. Codes are validated against nte_invoice_h.slsman ∪ nte_so_h.slsman.
  */
 
+import { todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import { MASTER_SLSMAN_WILDCARD, textKey } from "./crmRoles";
 import {
@@ -122,8 +123,7 @@ function codesFromRow(value: unknown): string[] {
 
 export function userSalesmanScopeSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return USER_SALESMAN_SCOPE_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(msg, USER_SALESMAN_SCOPE_SETUP_ERROR);
 }
 
 export async function ensureUserSalesmanScopeSchema(): Promise<boolean> {

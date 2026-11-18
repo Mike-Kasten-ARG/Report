@@ -1,3 +1,4 @@
+import { publicStoredLastError } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import {
   DEFAULT_BRIEFING_TIMEZONE,
@@ -38,6 +39,13 @@ function isoOrNull(value: unknown): string | null {
   return text || null;
 }
 
+export const REPORT_SCHEDULE_LAST_ERROR_PUBLIC =
+  "The last scheduled report failed to send. Try again or check the recipient list.";
+
+export function reportScheduleLastErrorFromRow(row: { last_error?: unknown } | null | undefined): string | null {
+  return publicStoredLastError(row && row.last_error, REPORT_SCHEDULE_LAST_ERROR_PUBLIC);
+}
+
 export function defaultReportSchedule(): ReportSchedule {
   return {
     recipients: [],
@@ -63,7 +71,7 @@ function rowToSchedule(row: any): ReportSchedule {
     attachPdf: boolish(row && row.attach_pdf, true),
     attachCsv: boolish(row && row.attach_csv, false),
     lastSentAt: isoOrNull(row && row.last_sent_at),
-    lastError: row && row.last_error ? String(row.last_error) : null,
+    lastError: reportScheduleLastErrorFromRow(row),
     lastSentLocalDate: row && row.last_sent_local_date ? String(row.last_sent_local_date) : null,
   };
 }

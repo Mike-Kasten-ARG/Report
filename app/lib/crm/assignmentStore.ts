@@ -4,6 +4,7 @@
  * Book visibility unions these assignments with nte_so_h (crmRolesStore).
  */
 
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import {
   crmAuthenticatedActor,
@@ -56,9 +57,7 @@ function isMissingRelation(e: unknown) {
 }
 
 export function assignmentSetupError(e?: unknown) {
-  const msg = errorText(e);
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return CRM_ASSIGNMENT_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(errorText(e), CRM_ASSIGNMENT_SETUP_ERROR);
 }
 
 export function resetCrmAssignmentStoreForTests() {

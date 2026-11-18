@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import {
   GRANTABLE_TAB_IDS,
@@ -25,9 +26,8 @@ function isMissingRelation(e: any) {
 }
 
 export function tabPermissionsSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return TAB_PERMISSIONS_SETUP_ERROR + " " + msg;
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, TAB_PERMISSIONS_SETUP_ERROR);
 }
 
 export async function ensureTabPermissionsSchema(): Promise<boolean> {
