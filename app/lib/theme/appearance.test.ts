@@ -6,6 +6,8 @@ import {
   APPEARANCE_BOOTSTRAP_SCRIPT,
   APPEARANCE_STORAGE_KEY,
   DEFAULT_APPEARANCE,
+  LIGHT_CHART_LEGEND_REMAP,
+  LIGHT_CHART_SERIES_REMAP,
   LIGHT_HIERARCHY,
   LIGHT_THEME_TOKENS,
   DARK_THEME_TOKENS,
@@ -15,6 +17,7 @@ import {
   lightTokensForScheme,
   normalizeAppearance,
 } from "./appearance";
+import { HIERARCHY_DEFAULTS } from "./hierarchy";
 import { LOGIN_GATE_TOKENS } from "./schemes";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./apply";
 
@@ -204,6 +207,141 @@ test("light #60a5fa legend labels remap app-wide to forecast, not only on Fill &
   assert.match(iconFillBlock, /--forecast-hex/);
   assert.doesNotMatch(iconFillBlock, /stroke:/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*\.recharts-legend-item-text\[style\*=.60a5fa/);
+});
+
+function hexRgbParts(hex: string) {
+  const n = parseInt(String(hex).replace("#", ""), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return { spaced: r + ", " + g + ", " + b, compact: r + "," + g + "," + b };
+}
+
+function cssHasLightRemap(css: string, from: string, toToken: string) {
+  const lower = from.toLowerCase();
+  const upper = from.toUpperCase();
+  const bare = lower.replace("#", "");
+  const rgb = hexRgbParts(from);
+  assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[stroke="' + lower + '"\\]'));
+  assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[stroke="' + upper + '"\\]'));
+  assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[fill="' + lower + '"\\]'));
+  assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[fill="' + upper + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-item-text\\[style\\*="' + bare + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-item-text\\[style\\*="' + bare.toUpperCase() + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-item-text\\[style\\*="' + rgb.spaced + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-item-text\\[style\\*="' + rgb.compact + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-icon\\[stroke="' + lower + '"\\]'));
+  assert.match(css, new RegExp('recharts-legend-icon\\[fill="' + lower + '"\\]'));
+  const strokeIdx = css.indexOf('html[data-theme="light"] [stroke="' + lower + '"]');
+  const strokeBlock = css.slice(strokeIdx, css.indexOf("}", strokeIdx) + 1);
+  assert.match(strokeBlock, new RegExp(toToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.doesNotMatch(css, new RegExp('html\\[data-theme="dark"\\][^{]*' + bare, "i"));
+}
+
+test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay put", function () {
+  assert.equal(Number(contrastRatio("#93c5fd", "#ffffff").toFixed(2)), 1.8);
+  assert.ok(contrastRatio("#93c5fd", "#ffffff") < 3, "raw #93c5fd fails graphical 3:1");
+  assert.equal(Number(contrastRatio("#3b82f6", "#ffffff").toFixed(2)), 3.68);
+  assert.ok(contrastRatio("#3b82f6", "#ffffff") < 4.5, "raw #3b82f6 fails AA text");
+  assert.ok(contrastRatio("#3b82f6", "#ffffff") >= 3, "raw #3b82f6 already meets graphics 3:1");
+
+  const byFrom: Record<string, (typeof LIGHT_CHART_SERIES_REMAP)[number]> = {};
+  for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
+    byFrom[LIGHT_CHART_SERIES_REMAP[i].from] = LIGHT_CHART_SERIES_REMAP[i];
+  }
+  assert.equal(byFrom["#93c5fd"].to, "#0369a1");
+  assert.equal(byFrom["#3b82f6"].to, "#0369a1");
+  assert.equal(byFrom["#c4a574"].to, "#b45309");
+  assert.equal(byFrom["#a78bfa"].to, "#6d28d9");
+  assert.equal(byFrom["#22c55e"].to, "#15803d");
+
+  const lightTargets: Record<string, string> = {};
+  for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
+    const row = LIGHT_CHART_SERIES_REMAP[i];
+    const onWhite = contrastRatio(row.to, "#ffffff");
+    const onCard = contrastRatio(row.to, LIGHT_THEME_TOKENS.card);
+    assert.ok(onWhite >= row.minGraphics, row.label + " graphics " + onWhite.toFixed(2));
+    assert.ok(onWhite >= row.minText, row.label + " text " + onWhite.toFixed(2));
+    assert.ok(onCard >= row.minGraphics, row.label + " graphics on card");
+    assert.ok(onCard >= row.minText, row.label + " text on card");
+    lightTargets[row.label] = row.to.toLowerCase();
+  }
+  assert.notEqual(lightTargets["Invoices / Backorder rate"], LIGHT_THEME_TOKENS.accent.toLowerCase());
+  assert.notEqual(lightTargets["Invoices / Backorder rate"], LIGHT_THEME_TOKENS.accent2.toLowerCase());
+  assert.notEqual(lightTargets["Invoices / Backorder rate"], LIGHT_HIERARCHY.forecast.hex.toLowerCase());
+  assert.notEqual(lightTargets["Warehouse Committed"], lightTargets["Warehouse Fill %"]);
+  assert.notEqual(lightTargets["Warehouse Committed"], LIGHT_HIERARCHY.forecast.hex.toLowerCase());
+  assert.notEqual(lightTargets["Gross Margin % / Late"], LIGHT_HIERARCHY.forecast.hex.toLowerCase());
+  assert.notEqual(lightTargets["Gross Margin % / Late"], lightTargets["Working Capital MoM / operating / On Time / GMROI"]);
+
+  for (let i = 0; i < LIGHT_CHART_LEGEND_REMAP.length; i++) {
+    const row = LIGHT_CHART_LEGEND_REMAP[i];
+    const onWhite = contrastRatio(row.to, "#ffffff");
+    assert.ok(onWhite >= row.minText, row.label + " legend " + onWhite.toFixed(2));
+  }
+
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
+    const row = LIGHT_CHART_SERIES_REMAP[i];
+    cssHasLightRemap(css, row.from, row.cssVar || row.to);
+  }
+  assert.match(css, /recharts-legend-item-text\[style\*="c2185b"\]/);
+  assert.match(css, /recharts-legend-item-text\[style\*="C2185B"\]/);
+  assert.match(css, /recharts-legend-item-text\[style\*="9e8fb8"\]/);
+  assert.match(css, /recharts-legend-item-text\[style\*="9E8FB8"\]/);
+  assert.match(css, /recharts-legend-item-text\[style\*="60A5FA"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[stroke="#60A5FA"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="rgba\(59,130,246,0\.35\)"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
+  assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
+  const fillIcon = css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-icon[stroke="#60a5fa"]');
+  const genericIcon = css.indexOf('html[data-theme="light"] .recharts-legend-icon[stroke="#60a5fa"]');
+  assert.ok(genericIcon >= 0 && fillIcon > genericIcon, "Fill & Rates icon remap must follow the generic icon rule");
+  const fillIconBlock = css.slice(fillIcon, css.indexOf("}", fillIcon) + 1);
+  assert.match(fillIconBlock, /--m-accent-2-hex/);
+  const fillLabel = css.slice(
+    css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fillPct"]')
+  );
+  assert.match(fillLabel.slice(0, fillLabel.indexOf("}") + 1), /--m-accent-2-hex/);
+  const boLabel = css.slice(
+    css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="bo"]')
+  );
+  assert.match(boLabel.slice(0, boLabel.indexOf("}") + 1), /--m-accent-hex/);
+
+  assert.equal(DARK_THEME_TOKENS.accent, "#1E90FF");
+  assert.equal(DARK_THEME_TOKENS.card, "#121a28");
+  assert.equal(HIERARCHY_DEFAULTS.forecast.hex, "#5ea8ba");
+  assert.equal(HIERARCHY_DEFAULTS["alert-critical"].hex, "#f87171");
+  assert.ok(contrastRatio("#60a5fa", DARK_THEME_TOKENS.card) >= 4.5);
+  assert.ok(contrastRatio("#93c5fd", DARK_THEME_TOKENS.card) >= 3);
+  assert.ok(contrastRatio("#3b82f6", DARK_THEME_TOKENS.card) >= 3);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#93c5fd/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#3b82f6/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#c4a574/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#a78bfa/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#22c55e/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#6d28d9/i);
+  assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
+  const darkFill = css.slice(
+    css.indexOf('html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fillPct"]')
+  );
+  assert.match(darkFill.slice(0, darkFill.indexOf("}") + 1), /#60a5fa/);
+
+  const charts = readFileSync(join(process.cwd(), "app/components/OpsOverviewCharts.tsx"), "utf8");
+  const writers = readFileSync(join(process.cwd(), "app/operations-dash/writers/page.tsx"), "utf8");
+  const warehouse = readFileSync(join(process.cwd(), "app/operations-dash/warehouse/page.tsx"), "utf8");
+  const glOverview = readFileSync(join(process.cwd(), "app/gl-dash/overview/page.tsx"), "utf8");
+  const glRatios = readFileSync(join(process.cwd(), "app/gl-dash/ratios/page.tsx"), "utf8");
+  assert.match(charts, /stroke="#93c5fd"/);
+  assert.match(charts, /fill="#93c5fd55"/);
+  assert.match(writers, /stroke="#93c5fd"/);
+  assert.match(writers, /name="Lines" stroke="#c2185b"/);
+  assert.match(warehouse, /fill="#a78bfa"/);
+  assert.match(warehouse, /fill="#22c55e"/);
+  assert.match(warehouse, /fill="#c2185b"/);
+  assert.match(glOverview, /stroke="#3b82f6"/);
+  assert.match(glOverview, /name="Budget \/ Future" stroke="#9e8fb8"/);
+  assert.match(glRatios, /name="Gross Margin %" stroke="#c4a574"/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
