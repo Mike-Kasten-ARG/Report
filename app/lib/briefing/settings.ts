@@ -125,7 +125,7 @@ function isoOrNull(value: unknown): string | null {
   return text;
 }
 
-function rowToSettings(row: any): BriefingSettings {
+export function rowToSettings(row: any): BriefingSettings {
   const custom = pickCustomBriefFromRow(row);
   return {
     recipients: normalizeRecipients(row && row.recipients),

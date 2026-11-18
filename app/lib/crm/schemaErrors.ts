@@ -61,7 +61,7 @@ export function isCrmSetupMessage(msg: string): boolean {
   if (lower.indexOf("permission denied") >= 0) return true;
   if (/was not found on CRM_DATABASE_URL/i.test(text)) return true;
   if (
-    /is missing a name column|is missing contact_type|is missing is_primary_email|is missing dont_send_mass_mail/i.test(
+    /is missing a name column|is missing contact_type|is missing is_primary_email|is missing dont_send_mass_mail|No nte_contacts columns available/i.test(
       text
     )
   ) {

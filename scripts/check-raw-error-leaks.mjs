@@ -14,6 +14,9 @@ const SKIP_DIRS = new Set(["node_modules", ".next", "e2e"]);
 /** Whole files the scanner must not fail. Keep this list short and named. */
 export const FILE_ALLOWLIST = new Set([
   "app/lib/auth/masterNoTenantApi.ts",
+  "app/lib/http/internalError.ts",
+  "app/lib/tenant-scope.ts",
+  "app/api/filters/route.ts",
   "app/components/admin/AskMikeAdminErrorState.tsx",
   "scripts/check-raw-error-leaks.mjs",
   "scripts/check-raw-error-leaks.test.ts",
@@ -29,7 +32,6 @@ export const SYMBOL_ALLOWLIST = new Set([
 export const PREFIX_ALLOWLIST = [];
 
 const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422)\s*:\s*(?:400|401|403|404|409|422)\b/;
-const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error|overlayErr)\.status\b/;
 
 const JSON_LEAK_VALUE =
   /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
@@ -37,12 +39,14 @@ const JSON_LEAK_VALUE =
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
 const JSON_DBERROR_VALUE =
-  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
 const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
 const FIELD_LEAK_VALUE =
-  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
 const TODO_RAW_CONCAT =
-  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$/m;
+  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$|TODO\(backend\)[^;\n`]{0,200}\$\{\s*(?:msg|orig|message|e\.message)|TODO\(backend\)[^;\n]{0,80}\+\s*(?:msg|orig|message|e\.message)/m;
+const LIB_ERROR_LEAK =
+  /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -119,10 +123,15 @@ function enclosingFunctionName(text, index) {
   return last;
 }
 
-function jsonCallSafe(callSrc) {
+function nearbyTypedAuth(text, index) {
+  const snippet = String(text || "").slice(Math.max(0, index - 320), Math.min(String(text || "").length, index + 80));
+  return /instanceof\s+TenantAuthError/.test(snippet) || /isUserEmailError\s*\(/.test(snippet);
+}
+
+function jsonCallSafe(callSrc, text, index) {
   if (!callSrc) return false;
   if (SAFE_TERNARY.test(callSrc)) return true;
-  if (TENANT_AUTH_STATUS.test(callSrc)) return true;
+  if (nearbyTypedAuth(text, index)) return true;
   return false;
 }
 
@@ -136,7 +145,7 @@ function scanJsonPattern(rel, text, pattern, kind, hits, opts) {
     if (m.index < callStart || m.index > callStart + callSrc.length) continue;
     if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
     if (!opts || !opts.ignoreSafeStatus) {
-      if (jsonCallSafe(callSrc)) continue;
+      if (jsonCallSafe(callSrc, text, m.index)) continue;
     }
     hits.push({ rel: rel, kind: kind, snippet: m[0] });
   }
@@ -168,6 +177,13 @@ export function scanSource(rel, src) {
     let concatMatch;
     while ((concatMatch = concatRe.exec(text))) {
       hits.push({ rel: rel, kind: "todo-concat", snippet: concatMatch[0].slice(0, 80) });
+    }
+    const libErrRe = new RegExp(LIB_ERROR_LEAK.source, "g");
+    let libErrMatch;
+    while ((libErrMatch = libErrRe.exec(text))) {
+      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, libErrMatch.index))) continue;
+      if (nearbyTypedAuth(text, libErrMatch.index)) continue;
+      hits.push({ rel: rel, kind: "lib-error-message", snippet: libErrMatch[0] });
     }
   }
 

@@ -61,7 +61,7 @@ export function defaultReportSchedule(): ReportSchedule {
   };
 }
 
-function rowToSchedule(row: any): ReportSchedule {
+export function rowToSchedule(row: any): ReportSchedule {
   return {
     recipients: normalizeRecipients(row && row.recipients),
     daysOfWeek: normalizeDaysOfWeek(row && row.days_of_week),

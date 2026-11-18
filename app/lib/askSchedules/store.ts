@@ -74,7 +74,7 @@ function isoOrNull(value: unknown): string | null {
   return text || null;
 }
 
-function rowToSchedule(row: any): AskSchedule {
+export function rowToSchedule(row: any): AskSchedule {
   const ownerEmail = normalizeOwnerEmail(row && row.owner_email);
   const extraRecipients = normalizeExtraRecipients(row && row.extra_recipients);
   return {

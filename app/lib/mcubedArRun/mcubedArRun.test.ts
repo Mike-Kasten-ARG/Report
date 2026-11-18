@@ -28,6 +28,7 @@ import { captureDeliveryStatus, refreshDeliveryStatuses } from "./delivery";
 import { sendClaimedEmail, sendInvoiceExplicit } from "./send";
 import { createHarnessStore, createPostgresStore, type ArStore } from "./store";
 import {
+  AR_EMAIL_PUBLIC_ERROR,
   HELD_CPO_LABEL,
   INVOICE_NOT_OPEN_EMAIL,
   MAX_SEND_ATTEMPTS,
@@ -1698,3 +1699,32 @@ test("wiring: real mcubedAr imports, no shims, cron, no AUTOSEND default", funct
   assert.doesNotMatch(runSrc, /TODO\(backend\)/);
   assert.doesNotMatch(runSrc, /MCUBED_AR_AUTOSEND.: .1./);
 });
+
+test("sendClaimedEmail stores curated copy, not provider or SQL text", async function () {
+  const memory = createMemoryArStore();
+  const seeded = await pendingOpenInvoice(memory);
+  const invoice = await seeded.store.findInvoice(seeded.invoiceId);
+  const email = await seeded.store.findEmailByInvoice(seeded.invoiceId);
+  assert.ok(invoice);
+  assert.ok(email);
+  const claimed = await seeded.store.claimEmailLog(email!.id);
+  assert.ok(claimed);
+  const raw =
+    'Resend error: invalid API key relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  const result = await sendClaimedEmail({
+    store: seeded.store,
+    invoice: invoice!,
+    email: claimed!,
+    env: sendEnv(),
+    fetchImpl: async function () {
+      return new Response(JSON.stringify({ message: raw }), { status: 500 });
+    },
+  });
+  assert.equal(result.email.status, "failed");
+  assert.equal(result.email.error, AR_EMAIL_PUBLIC_ERROR);
+  assert.equal(String(result.email.error).indexOf("zz_sentinel_c") < 0, true);
+  assert.equal(String(result.email.error).indexOf("invalid API key") < 0, true);
+  const stored = await seeded.store.findEmailById(claimed!.id);
+  assert.equal(stored && stored.error, AR_EMAIL_PUBLIC_ERROR);
+});
+

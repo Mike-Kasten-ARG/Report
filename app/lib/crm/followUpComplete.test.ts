@@ -479,8 +479,9 @@ test("complete route, UI, and Today merge stay on crm_* follow-ups", function ()
   );
   assert.ok(resolveFn.indexOf("followUpCompleteAllowed") < resolveFn.indexOf("getCrmOpportunity"));
   assert.ok(resolveFn.indexOf("throw crmFollowUpNotFound()") < resolveFn.indexOf("getCrmOpportunity"));
-  assert.match(route, /isCrmFollowUpClientError/);
-  assert.match(route, /crmHttpResponse/);
+  assert.match(route, /crmFollowUpHttpResponse/);
+  assert.doesNotMatch(route, /isCrmFollowUpClientError/);
+  assert.doesNotMatch(route, /error: e\.message/);
   assert.doesNotMatch(route, /crmFollowUpHttpStatus/);
   assert.doesNotMatch(store, /requireCrmFollowUpParents/);
   assert.doesNotMatch(store, /requireStageChangeNextAction/);

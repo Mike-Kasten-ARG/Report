@@ -11,6 +11,7 @@ import {
   dbEmailIdempotencyKey,
   isoStamp,
   isTerminalDelivery,
+  publicArEmailError,
   terminalDeliveryStatus,
   type ArEmailLog,
   type ArEmailStatus,
@@ -72,7 +73,7 @@ function mapEmail(row: Record<string, unknown>): ArEmailLog {
     idempotency_key: text(row.idempotency_key),
     status: (text(row.status) as ArEmailStatus) || "pending",
     resend_id: row.resend_id == null || row.resend_id === "" ? null : text(row.resend_id),
-    error: row.error == null || row.error === "" ? null : text(row.error),
+    error: row.error == null || row.error === "" ? null : publicArEmailError(text(row.error)),
     attempts: Number(row.attempts) || 0,
     sent_at: isoStamp(row.sent_at),
     delivery_status: row.delivery_status == null || row.delivery_status === "" ? null : text(row.delivery_status),
@@ -459,7 +460,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       };
       memory.emailLog.push({ ...row });
       writes += 1;
-      return cloneEmail(row);
+      return mapEmail(memory.emailLog[memory.emailLog.length - 1]);
     },
     async saveEmailLog(row: ArEmailLog) {
       for (let i = 0; i < memory.emailLog.length; i++) {
@@ -486,7 +487,7 @@ export function createHarnessStore(memory: MemoryArStore): ArStore & { memory: M
       const next = keepAcceptedSend(row);
       memory.emailLog.push({ ...next, sent_at: isoStamp(next.sent_at), delivery_checked_at: isoStamp(next.delivery_checked_at) });
       writes += 1;
-      return cloneEmail(keepAcceptedSend(next));
+      return mapEmail(memory.emailLog[memory.emailLog.length - 1]);
     },
     async updateDeliveryStatus(input) {
       for (let i = 0; i < memory.emailLog.length; i++) {

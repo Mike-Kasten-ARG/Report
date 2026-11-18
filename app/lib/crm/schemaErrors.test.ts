@@ -54,6 +54,7 @@ test("CRM setup classifiers and HTTP status", function () {
   assert.equal(isCrmSchemaSetupError(new Error("TODO(backend): GRANT SELECT ON public.x")), true);
   assert.equal(isCrmSetupMessage("CRM_DATABASE_URL is not set"), true);
   assert.equal(isCrmSetupMessage("TODO(backend): GRANT SELECT ON public.crm_activities"), true);
+  assert.equal(isCrmSetupMessage("No nte_contacts columns available to insert"), true);
   assert.equal(crmRouteStatus("permission denied for table crm_prospects"), 503);
   assert.equal(crmRouteStatus("Failed to load CRM accounts"), 500);
   assert.equal(crmTableIdent("public.crm_activities"), "crm_activities");

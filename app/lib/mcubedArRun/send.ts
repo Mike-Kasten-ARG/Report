@@ -7,6 +7,7 @@ import {
   HELD_CPO_LABEL,
   INVOICE_NOT_OPEN_EMAIL,
   RESEND_CONFIRM_ERROR,
+  publicArEmailError,
   resendIdempotencyKey,
   serializeArEmail,
   type ArEmailLog,
@@ -18,7 +19,8 @@ export type SendResult =
   | { ok: false; status: number; error: string; email?: ArEmailLog };
 
 function errorMessage(err: unknown, fallback: string) {
-  return err && (err as Error).message ? (err as Error).message : fallback;
+  const raw = err && (err as Error).message ? (err as Error).message : fallback;
+  return publicArEmailError(raw) || fallback;
 }
 
 async function keepSent(opts: {

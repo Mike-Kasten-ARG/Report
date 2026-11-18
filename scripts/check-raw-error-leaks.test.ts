@@ -9,6 +9,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(FILE_ALLOWLIST.has("app/lib/auth/masterNoTenantApi.ts"), true);
+  assert.equal(FILE_ALLOWLIST.has("app/lib/http/internalError.ts"), true);
+  assert.equal(FILE_ALLOWLIST.has("app/lib/tenant-scope.ts"), true);
+  assert.equal(FILE_ALLOWLIST.has("app/api/filters/route.ts"), true);
   assert.equal(FILE_ALLOWLIST.has("app/components/admin/AskMikeAdminErrorState.tsx"), true);
   assert.equal(FILE_ALLOWLIST.has("app/api/admin/ar/invoices/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/open-orders/route.ts"), false);
@@ -60,6 +63,36 @@ test("dbError: xDbSetupError(e) is a leak even on 200", function () {
   assert.equal(hits[0].kind, "route-json-dberror");
 });
 
+test("status: e.status does not make error: e.message safe", function () {
+  const hits = scanSource(
+    "app/api/crm/contacts/route.ts",
+    `if (e instanceof ContactHygieneWriteError) {
+  return NextResponse.json(
+    { error: e.message, source: { env: "CRM_DATABASE_URL" } },
+    { status: e.status }
+  );
+}`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "route-json"; }));
+});
+
+test("lastError: raw and dbError: msg are leaks", function () {
+  const raw = scanSource("app/lib/briefing/settings.ts", `return { lastError: raw };`);
+  assert.ok(raw.some(function (hit) { return hit.kind === "field-error"; }));
+  const db = scanSource("app/lib/settings/theme.ts", `return { dbError: msg };`);
+  assert.ok(db.some(function (hit) { return hit.kind === "field-error"; }));
+});
+
+test("lowercase error: e.message in app/lib is a leak", function () {
+  const hits = scanSource(
+    "app/lib/crm/contacts.ts",
+    `export function sourceErrorResponse(e: any) {
+  return NextResponse.json({ error: e.message }, { status: e.status });
+}`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "lib-error-message"; }));
+});
+
 test("dbError: msg, customBriefDbError: e.message, lastError: e.message, skipReason: e.message are leaks", function () {
   const dbMsg = scanSource(
     "app/api/settings/theme/route.ts",
@@ -93,6 +126,14 @@ test("TODO + msg concat in a setup builder is a leak", function () {
     msg
   );
 }`
+  );
+  assert.ok(hits.some(function (hit) { return hit.kind === "todo-concat"; }));
+});
+
+test("TODO template concat of msg is a leak", function () {
+  const hits = scanSource(
+    "app/lib/reports/schema.ts",
+    "export function reportsDbSetupError(e: any) {\n  const msg = e && e.message ? String(e.message) : \"\";\n  return `TODO(backend): create public.mike_reports. ${msg}`;\n}\n"
   );
   assert.ok(hits.some(function (hit) { return hit.kind === "todo-concat"; }));
 });

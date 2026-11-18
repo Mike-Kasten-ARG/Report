@@ -317,8 +317,17 @@ test("loadCrmContact and hygiene updates forward companyTag into the account joi
   assert.match(update, /updateCrmContactHygiene\([\s\S]*companyTag: opts\.companyTag/);
   assert.match(update, /loadCrmContact\([\s\S]*companyTag: opts\.companyTag/);
   const api = readFileSync(join(here, "../../api/crm/contacts/[id]/route.ts"), "utf8");
+  const listApi = readFileSync(join(here, "../../api/crm/contacts/route.ts"), "utf8");
   assert.match(api, /loadCrmContact\([\s\S]*companyTag: gated\.companyTag/);
   assert.match(api, /updateCrmContact\([\s\S]*companyTag: gated\.companyTag/);
+  const wrap = update.slice(update.indexOf("upsertContactOverride"), update.indexOf("const reloaded"));
+  assert.match(wrap, /Failed to save contact details/);
+  assert.match(wrap, /contactOverrideSetupError/);
+  assert.doesNotMatch(wrap, /throw new ContactHygieneWriteError/);
+  assert.doesNotMatch(listApi, /error: e\.message/);
+  assert.doesNotMatch(api, /error: e\.message/);
+  assert.match(listApi, /crmContactsHttpResponse/);
+  assert.match(api, /crmContactsHttpResponse/);
 });
 
 test("contact primary line puts account name beside contact name", function () {

@@ -26,6 +26,7 @@ import {
 } from "./contactHygiene";
 import {
   applyContactOverrides,
+  contactOverrideSetupError,
   findOverrideContactIds,
   upsertContactOverride,
   type CrmContactProfilePatch,
@@ -63,7 +64,13 @@ import {
   type PgColumn,
 } from "./contactsSource";
 import { crmAccountHref, crmContactDetailHref } from "./routes";
-import { probeCrmTable, wrapCrmDb, crmTableSetupError } from "./schemaErrors";
+import {
+  probeCrmTable,
+  wrapCrmDb,
+  crmTableSetupError,
+  isCrmSchemaSetupError,
+  isCrmSetupMessage,
+} from "./schemaErrors";
 
 /** Coder 2 dotted create events: contact.created (not contact_created / contact.create). */
 export const CRM_CONTACT_CREATED_EVENT_TYPE = "contact.created";
@@ -1077,10 +1084,10 @@ export async function updateCrmContact(
       });
     } catch (e: unknown) {
       const msg = e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e || "");
-      throw new ContactHygieneWriteError(
-        msg || "Failed to save contact details",
-        /TODO\(backend\)/.test(msg) ? 503 : 500
-      );
+      if (isCrmSchemaSetupError(e) || isCrmSetupMessage(msg)) {
+        throw new Error(contactOverrideSetupError(e));
+      }
+      throw new Error("Failed to save contact details");
     }
     const reloaded = await loadCrmContact(result.contact.id, {
       tenantId: tenantId,
