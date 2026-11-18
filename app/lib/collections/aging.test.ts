@@ -351,6 +351,16 @@ test("Aging, Letters, and manager strip SQL age on America/New_York today, not C
   assert.equal(context.indexOf("WHEN due_date IS NULL THEN NULL") >= 0, true);
 });
 
+test("days past due after 7 PM ET stay on the America/New_York calendar", function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(nyCalendarIso(after7pmEt), "2026-11-10");
+  assert.equal(daysPastDueOnNyCalendar("2026-11-10", after7pmEt), 0);
+  assert.equal(daysPastDueOnNyCalendar("2026-11-09", after7pmEt), 1);
+  assert.equal(invoiceIsOverdue(daysPastDueOnNyCalendar("2026-11-10", after7pmEt)), false);
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, collectionsAgingTodaySql());
+  assert.equal(COLLECTIONS_AGING_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+});
+
 test("coming-soon aging stub is gone; invoices route stays a static path", function () {
   const stub = "Open AR aging is not available yet.";
   const loader = readFileSync(join(process.cwd(), "app/lib/collections/loadAging.ts"), "utf8");

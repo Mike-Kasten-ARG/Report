@@ -28,7 +28,7 @@ import {
   requireFollowUpAt,
   shouldWriteBrokenFollowUp,
   summarizePromisesByCustomer,
-  utcToday,
+  nyToday,
   type PromiseCustomerSummary,
 } from "./promiseModel";
 import {
@@ -362,7 +362,7 @@ async function writeCalendarFollowUp(opts: {
 }
 
 async function writeBrokenFollowUp(opts: { tenantId: string; customerId: string; userId?: string | null }) {
-  const write = brokenPromiseFollowUp({ customerId: opts.customerId, followUpAt: utcToday() });
+  const write = brokenPromiseFollowUp({ customerId: opts.customerId, followUpAt: nyToday() });
   if (write.taskId === "cust:") return;
   await upsertFollowUp({
     tenantId: opts.tenantId,
@@ -384,7 +384,7 @@ export async function listPromises(tenantId: string | string[], filters: Promise
   const from = parseFollowUpAt(filters.from);
   const to = parseFollowUpAt(filters.to);
   const brokenOnly = filters.broken === true;
-  const today = utcToday();
+  const today = nyToday();
   const limit = Math.min(5000, Math.max(1, Number(filters.limit) || 200));
 
   const caps = await loadPromiseWorkflowCaps();
@@ -933,7 +933,7 @@ async function writePromiseHistoryNote(opts: {
 
 async function persistOverduePromises(tenantId: string, customerId: string) {
   const sql = getSql();
-  const today = utcToday();
+  const today = nyToday();
   let rows;
   try {
     rows = await sql`
