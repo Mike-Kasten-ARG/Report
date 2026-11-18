@@ -3,6 +3,8 @@
  * Warehouse codes stay as filter keys; only the axis text changes.
  */
 
+import { formatNumber } from "./format/display";
+
 const NAME_KEYS = ["warehouseName", "name", "whseName", "label"];
 
 function textOf(value: unknown): string {
@@ -70,6 +72,14 @@ export function fillRatesChartRows(rates: unknown): { yearmonth: string; fillPct
     });
   }
   return rows;
+}
+
+/** Tooltip for mixed warehouse heat series. Fill % matches Fill & Rates (1 decimal). */
+export function formatWarehouseHeatTooltip(value: unknown, name: unknown): string {
+  const n = Number(value || 0);
+  const finite = Number.isFinite(n) ? n : 0;
+  if (String(name) === "Fill %") return finite.toFixed(1) + "%";
+  return formatNumber(finite, { digits: 0, empty: "0" });
 }
 
 /** Chart rows use fillPct so Recharts cannot treat Fill % as SVG paint. */
