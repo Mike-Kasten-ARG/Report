@@ -21,6 +21,7 @@ export {
   getHomeDashboardIdSafe,
   getHomeDashboardPref,
   homeDashboardDbSetupError,
+  HOME_DASHBOARD_SETUP_PUBLIC,
   probeHomeDashboardSchema,
   setHomeDashboard,
   type HomeDashboardPref,

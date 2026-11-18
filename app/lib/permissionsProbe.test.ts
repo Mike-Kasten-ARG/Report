@@ -65,11 +65,11 @@ test("setup errors stay TODO(backend) and list APIs stay usable", function () {
   const glRoute = read("app/api/gl/budgets/route.ts");
   const auditRoute = read("app/api/settings/audit/route.ts");
   const themeRoute = read("app/api/settings/theme/route.ts");
-  assert.match(briefingRoute, /dbError: briefingDbSetupError/);
-  assert.match(momRoute, /dbError: momDbSetupError/);
-  assert.match(glRoute, /dbError: glBudgetDbSetupError/);
-  assert.match(auditRoute, /dbError: auditDbSetupError/);
-  assert.match(themeRoute, /dbError: themeDbSetupError/);
+  assert.match(briefingRoute, /dbError: publicDbSetupMessage/);
+  assert.match(momRoute, /dbError: publicDbSetupMessage/);
+  assert.match(glRoute, /dbError: publicDbSetupMessage/);
+  assert.match(auditRoute, /dbError: publicDbSetupMessage/);
+  assert.match(themeRoute, /dbError: publicDbSetupMessage/);
   assert.match(read("app/lib/briefing/settings.ts"), /TODO\(backend\): create public\.morning_brief_settings/);
   assert.match(read("app/lib/mom/schema.ts"), /TODO\(backend\): create public\.mom_snapshots/);
   assert.match(read("app/lib/glBudget/schema.ts"), /TODO\(backend\): create public\.gl_budget/);

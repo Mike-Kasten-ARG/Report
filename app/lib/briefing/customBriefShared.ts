@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { isPredictMode } from "../askSaved/normalize";
 import type { SavedPromptMode } from "../askSaved/types";
 import { isUuid } from "../askSaved/ids";
@@ -215,14 +216,16 @@ export function isMissingColumn(e: unknown) {
   );
 }
 
+export const CUSTOM_BRIEF_SETUP_TODO =
+  "TODO(backend): add Custom Brief columns on public.morning_brief_settings as the database owner " +
+  "(see app/lib/briefing/custom-brief.sql). Request paths probe and do not ALTER.";
+
+export const CUSTOM_BRIEF_SETUP_PUBLIC =
+  "Custom Brief isn't available yet. An administrator needs to finish setup.";
+
 export function customBriefDbSetupError(e?: unknown) {
   const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): add Custom Brief columns on public.morning_brief_settings as the database owner " +
-    "(see app/lib/briefing/custom-brief.sql). Request paths probe and do not ALTER. " +
-    msg
-  );
+  return todoSetupMessage(msg, CUSTOM_BRIEF_SETUP_TODO);
 }
 
 export type CustomBriefPromptMeta = {

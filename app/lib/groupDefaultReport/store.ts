@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid } from "../dashboards/ids";
 import type { GroupDefaultPref } from "./catalog";
@@ -12,13 +13,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+export const GROUP_DEFAULT_SETUP_TODO =
+  "TODO(backend): create public.user_group_default_report as the database owner (see app/lib/groupDefaultReport/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to authenticator.";
+
+export const GROUP_DEFAULT_SETUP_PUBLIC =
+  "Group default report isn't available yet. An administrator needs to finish setup.";
+
 export function groupDefaultReportDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.user_group_default_report as the database owner (see app/lib/groupDefaultReport/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to authenticator. " +
-    (msg || "table is missing")
-  );
+  return todoSetupMessage(msg, GROUP_DEFAULT_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {

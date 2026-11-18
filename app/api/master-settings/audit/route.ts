@@ -9,8 +9,9 @@ import {
   auditFilterActions,
   isAuditSetupError,
   listAuditEvents,
-  auditDbSetupError,
+  AUDIT_SETUP_PUBLIC,
 } from "../../../lib/audit";
+import { publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,7 @@ export async function GET(request: Request) {
         actions: auditFilterActions(),
         tenants: [],
         users: [],
-        dbError: auditDbSetupError(e),
+        dbError: publicDbSetupMessage(e, "master-settings/audit", AUDIT_SETUP_PUBLIC),
       });
     }
     return internalErrorResponse(e, "master-settings/audit");

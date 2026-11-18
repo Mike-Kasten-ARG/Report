@@ -6,7 +6,9 @@ import {
   markMailboxSync,
   resolveCaptureSyncScope,
 } from "../../../lib/crm/capture";
+import { CRM_SYNC_PUBLIC_ERROR } from "../../../lib/crm/captureModel";
 import { fetchCaptureItems } from "../../../lib/crm/captureProviders";
+import { logMaskedSetupError } from "../../../lib/auth/setupHttpCopy";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -82,12 +84,12 @@ async function handle(request: Request) {
         });
       } catch (e: unknown) {
         errors += 1;
-        const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "Sync failed";
+        logMaskedSetupError("cron/crm-capture-sync", e);
         await markMailboxSync({
           tenantId: connection.tenantId,
           userId: connection.userId,
           provider: connection.provider,
-          error: msg,
+          error: CRM_SYNC_PUBLIC_ERROR,
         });
       }
     }

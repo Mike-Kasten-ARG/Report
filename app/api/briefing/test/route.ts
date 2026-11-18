@@ -3,7 +3,7 @@ import { runMorningBrief } from "../../../lib/briefing/run";
 import { requireApiSessionTab, restrictedSalesmanResponse } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse } from "../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,10 +53,9 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Test brief failed";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ ok: false, error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "briefing/test");
+    return curatedRouteErrorResponse(e, "briefing/test", {
+      client400: new Set(["Select a tenant"]),
+      extra: { ok: false },
+    });
   }
 }

@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
-import { deleteSavedPrompt, getSavedPrompt, updateSavedPrompt } from "../../../../lib/askSaved";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { ASK_SAVED_LIST_MAX, deleteSavedPrompt, getSavedPrompt, updateSavedPrompt } from "../../../../lib/askSaved";
+import { ASK_SAVED_SETUP_PUBLIC } from "../../../../lib/askSaved/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../../lib/http/curatedRouteError";
+
+const ASK_SAVED_CLIENT_400 = new Set([
+  "Select a tenant",
+  "Prompt text is required",
+  "Sign in is required to save Ask Mike prompts",
+  "Saved list is full (" + ASK_SAVED_LIST_MAX + "). Delete one before saving another.",
+]);
+const ASK_SAVED_CLIENT_404 = new Set(["Saved prompt not found"]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +28,12 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved prompt not found" }, { status: 404 });
     return NextResponse.json({ prompt: saved });
   } catch (e: any) {
-    return internalErrorResponse(e, "ask/saved/id");
+    return curatedRouteErrorResponse(e, "ask/saved/id", {
+      client400: ASK_SAVED_CLIENT_400,
+      client404: ASK_SAVED_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SAVED_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -58,11 +72,12 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     });
     return NextResponse.json({ prompt: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update saved prompt";
-    if (/required/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/saved/id");
+    return curatedRouteErrorResponse(e, "ask/saved/id", {
+      client400: ASK_SAVED_CLIENT_400,
+      client404: ASK_SAVED_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SAVED_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -87,6 +102,11 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return internalErrorResponse(e, "ask/saved/id");
+    return curatedRouteErrorResponse(e, "ask/saved/id", {
+      client400: ASK_SAVED_CLIENT_400,
+      client404: ASK_SAVED_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SAVED_SETUP_PUBLIC,
+    });
   }
 }

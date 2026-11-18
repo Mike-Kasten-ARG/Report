@@ -1,8 +1,20 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../lib/askSaved/session";
-import { createAskSchedule, lastOwnerEmail, listAskSchedules } from "../../../lib/askSchedules";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { ASK_SCHEDULE_LIST_MAX, createAskSchedule, lastOwnerEmail, listAskSchedules } from "../../../lib/askSchedules";
+import { ASK_SCHEDULE_SETUP_PUBLIC } from "../../../lib/askSchedules/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+
+const ASK_SCHEDULE_CLIENT_400 = new Set([
+  "Select a tenant",
+  "Sign in is required to schedule Ask Mike prompts",
+  "Pick a saved prompt",
+  "Saved prompt not found",
+  "Add at least one recipient",
+  "Your email is required",
+  "Schedule list is full (" + ASK_SCHEDULE_LIST_MAX + "). Delete one before adding another.",
+  "Could not save schedule",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,11 +30,11 @@ export async function GET(request: Request) {
     ]);
     return NextResponse.json({ schedules: schedules, defaultEmail: defaultEmail });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to list Ask Mike schedules";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/schedules");
+    return curatedRouteErrorResponse(e, "ask/schedules", {
+      client400: ASK_SCHEDULE_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SCHEDULE_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -64,17 +76,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to save schedule";
-    if (
-      msg === "Select a tenant" ||
-      /required/i.test(msg) ||
-      /full/i.test(msg) ||
-      /not found/i.test(msg) ||
-      /pick a saved/i.test(msg) ||
-      /recipient/i.test(msg)
-    ) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/schedules");
+    return curatedRouteErrorResponse(e, "ask/schedules", {
+      client400: ASK_SCHEDULE_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SCHEDULE_SETUP_PUBLIC,
+    });
   }
 }

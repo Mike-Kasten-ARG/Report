@@ -3,7 +3,11 @@ import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { savedViewToContract } from "../../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../../lib/nav/tabs";
 import { deleteSavedView, updateSavedView } from "../../../../lib/savedViews";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { SAVED_VIEWS_SETUP_PUBLIC } from "../../../../lib/savedViews/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../../lib/http/curatedRouteError";
+
+const SAVED_VIEW_CLIENT_400 = new Set(["Select a tenant", "viewId is required", "View name is required"]);
+const SAVED_VIEW_CLIENT_404 = new Set(["Saved view not found"]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,11 +47,12 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ view: savedViewToContract(saved) });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update saved view";
-    if (/required/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboard-builder/saved-views/id");
+    return curatedRouteErrorResponse(e, "dashboard-builder/saved-views/id", {
+      client400: SAVED_VIEW_CLIENT_400,
+      client404: SAVED_VIEW_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -59,6 +64,11 @@ export async function DELETE(_request: Request, ctx: { params: { id: string } })
     if (!ok) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return internalErrorResponse(e, "dashboard-builder/saved-views/id");
+    return curatedRouteErrorResponse(e, "dashboard-builder/saved-views/id", {
+      client400: SAVED_VIEW_CLIENT_400,
+      client404: SAVED_VIEW_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }

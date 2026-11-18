@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { getSql } from "../db";
+import { clientError } from "../http/clientError";
 import {
   fiscalYearNum,
   isGlCatchAllGroup,
@@ -267,7 +268,7 @@ export async function createGlBudget(input: {
       msg.toLowerCase().indexOf("gl_budget_tenant_name_year") >= 0 ||
       msg.toLowerCase().indexOf("duplicate") >= 0
     ) {
-      throw new Error(duplicateBudgetError(name, fiscalYear, prefs.versionKind));
+      throw clientError(400, duplicateBudgetError(name, fiscalYear, prefs.versionKind));
     }
     wrapGlBudgetDb(e);
   }
@@ -338,7 +339,7 @@ export async function updateGlBudget(input: {
   } catch (e: any) {
     const msg = String((e && e.message) || "");
     if (msg.toLowerCase().indexOf("duplicate") >= 0 || msg.toLowerCase().indexOf("gl_budget_tenant_name_year") >= 0) {
-      throw new Error(duplicateBudgetError(name, fiscalYear, versionKind));
+      throw clientError(400, duplicateBudgetError(name, fiscalYear, versionKind));
     }
     throw e;
   }

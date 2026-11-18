@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
+import { CRM_GENERIC_SETUP } from "../../../lib/crm/httpError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 
 const listBox: { impl: () => Promise<unknown> } = {
@@ -79,10 +80,7 @@ test("CRM activity GET 503 setup SQL stays curated copy", async function () {
     const res = await GET(new Request("http://local.test/api/crm/activity"));
     const body = await res.json();
     assert.equal(res.status, 503);
-    assert.equal(
-      body.error,
-      "TODO(backend): GRANT SELECT, INSERT, UPDATE ON public.crm_activities to the CRM_DATABASE_URL role (see app/lib/crm/schema.sql). If the table is missing, CREATE it as the database owner — do not CREATE from the app."
-    );
+    assert.equal(body.error, CRM_GENERIC_SETUP);
     assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
     assert.equal(JSON.stringify(body).indexOf("SELECT entity_id") < 0, true);
     assert.equal(JSON.stringify(body).indexOf('relation "x"') < 0, true);

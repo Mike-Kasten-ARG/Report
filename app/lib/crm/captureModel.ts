@@ -11,6 +11,11 @@ export const CRM_CAPTURE_HREF = "/crm/integrations";
 export const CRM_CAPTURE_API = "/api/crm/integrations";
 export const CRM_CAPTURE_TABLE = "public.crm_activities";
 export const CRM_MAILBOX_TABLE = "public.crm_mailbox_connections";
+export const CRM_SYNC_PUBLIC_ERROR = "Mailbox sync failed. Try again or reconnect Outlook or Google.";
+
+export function publicMailboxLastError(raw: unknown): string {
+  return String(raw == null ? "" : raw).trim() ? CRM_SYNC_PUBLIC_ERROR : "";
+}
 
 export const CRM_CAPTURE_PROVIDERS = ["microsoft", "google"] as const;
 export type CrmCaptureProvider = (typeof CRM_CAPTURE_PROVIDERS)[number];

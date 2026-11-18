@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CRM_ROLES_SETUP_ERROR } from "./crmRolesStore";
-import { crmMasterClientErrorResponse } from "./crmMasterHttp";
+import { CRM_ROLES_SETUP_PUBLIC, CRM_SALESMAN_SETUP_PUBLIC, crmMasterClientErrorResponse } from "./crmMasterHttp";
 import { CRM_SALESMAN_WRITE_ERROR } from "./crmSalesmanAdmin";
-import { managedTenantErrorResponse } from "./managedTenantHttp";
+import { PRODUCT_ACCESS_SETUP_PUBLIC, managedTenantErrorResponse } from "./managedTenantHttp";
 import { PRODUCT_ACCESS_SETUP_ERROR } from "./productAccessStore";
-import { tenantsWriteSetupError } from "./tenantMaster";
+import { TENANTS_WRITE_SETUP_PUBLIC, tenantsWriteSetupError } from "./tenantMaster";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../http/internalError";
 
 const SQL = "relation public.nte_invoice_h does not exist LEAK-SQL-STACK at Object.query";
@@ -91,7 +91,7 @@ test("tenant GRANT setup is 503 curated copy without extra SQL", async function 
     const write = managedTenantErrorResponse(new Error(tenantsWriteSetupError(new Error(SQL))), "admin/tenants");
     const writeBody = await readJson(write);
     assert.equal(write.status, 503);
-    assert.equal(writeBody.error, tenantsWriteSetupError());
+    assert.equal(writeBody.error, TENANTS_WRITE_SETUP_PUBLIC);
     assert.equal(String(writeBody.error).indexOf(SQL) < 0, true);
 
     const products = managedTenantErrorResponse(
@@ -100,7 +100,7 @@ test("tenant GRANT setup is 503 curated copy without extra SQL", async function 
     );
     const productsBody = await readJson(products);
     assert.equal(products.status, 503);
-    assert.equal(productsBody.error, PRODUCT_ACCESS_SETUP_ERROR);
+    assert.equal(productsBody.error, PRODUCT_ACCESS_SETUP_PUBLIC);
     assert.ok(logged.length >= 1);
   } finally {
     console.error = original;
@@ -121,6 +121,14 @@ test("unknown tenant throws including sql.transaction stay 500", async function 
   }
 });
 
+test("GET and PATCH agree: User is not on this tenant is 403", async function () {
+  const res = crmMasterClientErrorResponse(new Error("User is not on this tenant"), "admin/crm-users/id");
+  const body = await readJson(res);
+  assert.equal(res.status, 403);
+  assert.equal(body.error, "User is not on this tenant");
+  assert.equal(body.code, undefined);
+});
+
 test("crm master GRANT setup is 503 curated copy without extra SQL", async function () {
   const logged: unknown[] = [];
   const original = console.error;
@@ -134,7 +142,7 @@ test("crm master GRANT setup is 503 curated copy without extra SQL", async funct
     );
     const rolesBody = await readJson(roles);
     assert.equal(roles.status, 503);
-    assert.equal(rolesBody.error, CRM_ROLES_SETUP_ERROR);
+    assert.equal(rolesBody.error, CRM_ROLES_SETUP_PUBLIC);
     assert.equal(String(rolesBody.error).indexOf(SQL) < 0, true);
 
     const write = crmMasterClientErrorResponse(
@@ -143,7 +151,7 @@ test("crm master GRANT setup is 503 curated copy without extra SQL", async funct
     );
     const writeBody = await readJson(write);
     assert.equal(write.status, 503);
-    assert.equal(writeBody.error, CRM_SALESMAN_WRITE_ERROR);
+    assert.equal(writeBody.error, CRM_SALESMAN_SETUP_PUBLIC);
     assert.equal(JSON.stringify(writeBody).indexOf(SQL) < 0, true);
     assert.ok(logged.length >= 1);
   } finally {

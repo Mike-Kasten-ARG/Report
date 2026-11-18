@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid } from "../dashboards/ids";
 
@@ -11,13 +12,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+export const HOME_DASHBOARD_SETUP_TODO =
+  "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to <DATABASE_URL_ROLE>.";
+
+export const HOME_DASHBOARD_SETUP_PUBLIC =
+  "Home screen preference isn't available yet. An administrator needs to finish setup.";
+
 export function homeDashboardDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.user_home_dashboards as the database owner (see app/lib/homeDashboard/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to <DATABASE_URL_ROLE>. " +
-    (msg || "table is missing")
-  );
+  return todoSetupMessage(msg, HOME_DASHBOARD_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {

@@ -22,6 +22,7 @@ import {
   type CollectionTaskFilters,
   type CollectionTaskSummary,
 } from "./tasks";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import type { TenantScope } from "../tenant-scope";
 
 export type CollectionTaskListResult = {
@@ -212,7 +213,7 @@ export async function loadCollectionTasks(opts: {
       population: countsFromBook(book),
     });
   } catch (e) {
-    const message = e instanceof Error && e.message ? e.message : "Failed to load eligible open AR invoices.";
+    const message = loggedGenericError(e, "Failed to load eligible open AR invoices.", "loadCollectionTasks");
     try {
       const merged = await stampAndMergeFollowUps([], tenantIdsFromOpts(opts.tenantId), opts.scope);
       const tasks = filterCollectionTasks(merged, opts.filters || {});

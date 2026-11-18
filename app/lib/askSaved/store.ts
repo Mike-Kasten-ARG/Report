@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid, newId } from "./ids";
 import { normalizeMode, normalizeName, requirePrompt } from "./normalize";
@@ -13,13 +14,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function askSavedDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.ask_mike_saved_prompts as the database owner (see app/lib/askSaved/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+export const ASK_SAVED_SETUP_TODO =
+  "TODO(backend): create public.ask_mike_saved_prompts as the database owner (see app/lib/askSaved/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
+export const ASK_SAVED_SETUP_PUBLIC =
+  "Saved prompts aren't available yet. An administrator needs to finish setup.";
+
+export function askSavedDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, ASK_SAVED_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {

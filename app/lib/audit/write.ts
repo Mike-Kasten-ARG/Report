@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 
 const JSON_MAX = 16000;
@@ -52,13 +53,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function auditDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.audit_events as the database owner (see app/lib/audit/schema.sql), then GRANT SELECT/INSERT to the app role. " +
-    msg
-  );
+export const AUDIT_SETUP_TODO =
+  "TODO(backend): create public.audit_events as the database owner (see app/lib/audit/schema.sql), then GRANT SELECT/INSERT to the app role.";
+
+export const AUDIT_SETUP_PUBLIC =
+  "Audit trail isn't available yet. An administrator needs to finish setup.";
+
+export function auditDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, AUDIT_SETUP_TODO);
 }
 
 function redact(value: unknown): unknown {

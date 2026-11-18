@@ -22,6 +22,9 @@ import {
   saveBudgetImportMap,
   upsertBudgetLines,
 } from "../../../../lib/glBudget/store";
+import { BUDGET_SETUP_USER, GL_BUDGET_CLIENT_400, GL_BUDGET_CLIENT_404 } from "../../../../lib/glBudget/httpError";
+import { isGlBudgetSetupError } from "../../../../lib/glBudget/schema";
+import { curatedRouteErrorResponse } from "../../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -338,17 +341,13 @@ export async function POST(request: Request) {
       partial: partial,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Import failed";
-    if (
-      msg.indexOf("required") >= 0 ||
-      msg.indexOf("not found") >= 0 ||
-      msg.indexOf("not supported") >= 0 ||
-      msg.indexOf("header") >= 0 ||
-      msg.indexOf("Excel") >= 0 ||
-      msg.indexOf("Upload") >= 0
-    ) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "gl/budgets/import");
+    return curatedRouteErrorResponse(e, "gl/budgets/import", {
+      client400: GL_BUDGET_CLIENT_400,
+      client404: GL_BUDGET_CLIENT_404,
+      isSetup: function (err) {
+        return isGlBudgetSetupError(err);
+      },
+      setupCopy: BUDGET_SETUP_USER,
+    });
   }
 }

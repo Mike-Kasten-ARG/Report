@@ -4,14 +4,14 @@ import { demoJson } from "../../../lib/demo/session";
 import {
   customBriefAsOf,
   customBriefColumnsReady,
-  customBriefDbSetupError,
+  CUSTOM_BRIEF_SETUP_PUBLIC,
   customBriefEmptyReason,
   isMissingColumn,
   resolveCustomBriefPrompts,
   runCustomBriefSections,
 } from "../../../lib/briefing/customBrief";
 import { getBriefingSettings, isBriefingSetupError } from "../../../lib/briefing/settings";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -44,7 +44,7 @@ export async function GET(request: Request) {
           timezone: "America/New_York",
           sections: [],
           emptyReason: "disabled",
-          dbError: customBriefDbSetupError(e),
+          dbError: publicDbSetupMessage(e, "executive-overview/custom", CUSTOM_BRIEF_SETUP_PUBLIC),
         });
       }
       throw e;
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
         timezone: "America/New_York",
         sections: [],
         emptyReason: "disabled",
-        dbError: customBriefDbSetupError(),
+        dbError: CUSTOM_BRIEF_SETUP_PUBLIC,
       });
     }
 
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
           timezone: "America/New_York",
           sections: [],
           emptyReason: "disabled",
-          dbError: e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Could not load briefing settings",
+          dbError: publicDbSetupMessage(e, "executive-overview/custom", CUSTOM_BRIEF_SETUP_PUBLIC),
         });
       }
       throw e;
@@ -124,10 +124,8 @@ export async function GET(request: Request) {
       emptyReason: null,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load Custom Brief";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "executive-overview/custom");
+    return curatedRouteErrorResponse(e, "executive-overview/custom", {
+      client400: new Set(["Select a tenant"]),
+    });
   }
 }

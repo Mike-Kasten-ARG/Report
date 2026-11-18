@@ -4,6 +4,7 @@ export {
   writeAuditEvent,
   ensureAuditSchema,
   auditDbSetupError,
+  AUDIT_SETUP_PUBLIC,
   auditActorFromTenant,
   auditActorFromMaster,
 } from "./write";

@@ -6,6 +6,7 @@
 import {
   CRM_CAPTURE_API,
   parseCrmCaptureProvider,
+  publicMailboxLastError,
   type CrmCaptureProvider,
   type CrmMailboxStatus,
 } from "./captureModel";
@@ -30,7 +31,7 @@ function mapMailbox(value: unknown): CrmMailboxStatus | null {
     mailboxEmail: text(row.mailboxEmail || row.mailbox_email),
     status: statusRaw === "error" ? "error" : statusRaw === "disconnected" ? "disconnected" : "connected",
     lastSyncAt: text(row.lastSyncAt || row.last_sync_at),
-    lastError: text(row.lastError || row.last_error),
+    lastError: publicMailboxLastError(row.lastError || row.last_error),
   };
 }
 

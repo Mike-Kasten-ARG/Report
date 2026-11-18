@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { customBriefColumnsReady } from "./customBriefProbe";
 import {
@@ -198,13 +199,15 @@ function rowCompanyTag(row: any): string {
   return String((row && (row.company_tag || row.companyTag)) || "").trim();
 }
 
-export function briefingDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.morning_brief_settings and morning_brief_send_log as the database owner, then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
-  );
+export const BRIEFING_SETUP_TODO =
+  "TODO(backend): create public.morning_brief_settings and morning_brief_send_log as the database owner, then GRANT SELECT/INSERT/UPDATE to the app role.";
+
+export const BRIEFING_SETUP_PUBLIC =
+  "Morning Brief settings aren't available yet. An administrator needs to finish setup.";
+
+export function briefingDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, BRIEFING_SETUP_TODO);
 }
 
 export async function ensureBriefingSchema() {

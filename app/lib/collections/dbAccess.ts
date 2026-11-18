@@ -33,7 +33,11 @@ export function parseMissingColumnName(e: unknown): string | null {
 export function collectionsSetupErrorMessage(e: unknown, todoPrefix: string): string {
   const msg =
     e && (e as { message?: string }).message ? String((e as { message: string }).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(msg);
+  if (msg.indexOf("TODO(backend)") === 0) {
+    const prefix = String(todoPrefix || "").trim();
+    if (prefix.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(msg, [prefix]);
+    return msg;
+  }
   return String(todoPrefix || "").trim();
 }
 

@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid, newId } from "../dashboards/ids";
 import {
@@ -22,13 +23,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function savedViewsDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.mike_table_views as the database owner (see app/lib/savedViews/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+export const SAVED_VIEWS_SETUP_TODO =
+  "TODO(backend): create public.mike_table_views as the database owner (see app/lib/savedViews/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
+export const SAVED_VIEWS_SETUP_PUBLIC =
+  "Saved views aren't available yet. An administrator needs to finish setup.";
+
+export function savedViewsDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, SAVED_VIEWS_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {

@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { after, afterEach, test } from "node:test";
 import { setSessionAuthForTests } from "../../lib/auth/sessionTenant";
 import { freezeArKpis } from "../../lib/mom/freeze";
+import { MOM_SETUP_PUBLIC } from "../../lib/mom/schema";
 import { setListMomSnapshotsForTests } from "../../lib/mom/store";
+import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../lib/http/internalError";
 import type { MomSnapshotRow } from "../../lib/mom/types";
 import { PICK_ONE_TENANT, setTenantScopeReadersForTests } from "../../lib/tenant-scope";
 
@@ -270,5 +272,50 @@ test("JWT CPG restricted reading tenant=bf uses BF's unrestricted lock, not the 
   assert.equal(cpg.canBackfill, false);
   if (cpg.access === "locked") {
     assert.equal(card(cpg, "openBalance"), null);
+  }
+});
+
+const SENTINEL = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+
+test("MoM GET SQL sentinel stays out of the 200 dbError body", async function () {
+  installReaders();
+  useSession(session({ tenantSelection: "cpg" }));
+  setListMomSnapshotsForTests(async function () {
+    throw new Error("TODO(backend): create public.mom_snapshots. " + SENTINEL);
+  });
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const route = await import("./snapshots/route");
+    const res = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=cpg"));
+    const body = await res.json();
+    const dumped = JSON.stringify(body);
+    assert.equal(res.status, 200);
+    assert.equal(body.dbError, MOM_SETUP_PUBLIC);
+    assert.equal(dumped.indexOf("zz_sentinel_c") < 0, true);
+    assert.equal(dumped.indexOf("TODO(backend)") < 0, true);
+  } finally {
+    console.error = original;
+  }
+});
+
+test("MoM GET raw SQL sentinel is a generic 500", async function () {
+  installReaders();
+  useSession(session({ tenantSelection: "cpg" }));
+  setListMomSnapshotsForTests(async function () {
+    throw new Error(SENTINEL);
+  });
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const route = await import("./snapshots/route");
+    const res = await route.GET(req("/api/mom/snapshots", "section=ar&month=2026-04&tenant=cpg"));
+    const body = await res.json();
+    assert.equal(res.status, 500);
+    assert.equal(body.error, INTERNAL_ERROR_MESSAGE);
+    assert.equal(body.code, INTERNAL_ERROR_CODE);
+    assert.equal(JSON.stringify(body).indexOf("zz_sentinel_c") < 0, true);
+  } finally {
+    console.error = original;
   }
 });

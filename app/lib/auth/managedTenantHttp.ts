@@ -5,7 +5,7 @@
 import { NextResponse } from "next/server";
 import { internalErrorResponse } from "../http/internalError";
 import { PRODUCT_ACCESS_SETUP_ERROR } from "./productAccessStore";
-import { curatedSetupCopy } from "./setupHttpCopy";
+import { curatedSetupCopy, logMaskedSetupError, PUBLIC_SETUP_MESSAGE } from "./setupHttpCopy";
 import {
   TENANT_ALREADY_DELETED,
   TENANT_CONFIRM_MISMATCH,
@@ -13,7 +13,7 @@ import {
   TENANT_DELETE_LAST_ACTIVE,
   TENANTS_DELETED_AT_SETUP_ERROR,
 } from "./tenantDelete";
-import { tenantsWriteSetupError } from "./tenantMaster";
+import { TENANTS_WRITE_SETUP_PUBLIC, TENANTS_WRITE_SETUP_TODO } from "./tenantMaster";
 
 const CLIENT_400 = new Set([
   "Company tag is required and must match this company's id (for example mg).",
@@ -34,7 +34,19 @@ const CLIENT_400 = new Set([
 
 const CLIENT_404 = new Set(["Tenant not found", TENANT_ALREADY_DELETED]);
 
-const SETUP_PREFIXES = [tenantsWriteSetupError(), PRODUCT_ACCESS_SETUP_ERROR, TENANTS_DELETED_AT_SETUP_ERROR];
+export const PRODUCT_ACCESS_SETUP_PUBLIC =
+  "Product access setup is incomplete. Ask the database owner to finish setup.";
+export const TENANTS_DELETED_AT_SETUP_PUBLIC =
+  "Tenant delete setup is incomplete. Ask the database owner to finish setup.";
+
+const SETUP_PREFIXES = [TENANTS_WRITE_SETUP_TODO, PRODUCT_ACCESS_SETUP_ERROR, TENANTS_DELETED_AT_SETUP_ERROR];
+
+function publicSetupBody(setupPrefix: string): string {
+  if (setupPrefix === PRODUCT_ACCESS_SETUP_ERROR) return PRODUCT_ACCESS_SETUP_PUBLIC;
+  if (setupPrefix === TENANTS_DELETED_AT_SETUP_ERROR) return TENANTS_DELETED_AT_SETUP_PUBLIC;
+  if (setupPrefix === TENANTS_WRITE_SETUP_TODO) return TENANTS_WRITE_SETUP_PUBLIC;
+  return PUBLIC_SETUP_MESSAGE;
+}
 
 function errorMessage(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -47,8 +59,8 @@ export function managedTenantErrorResponse(err: unknown, logLabel: string): Next
   const msg = errorMessage(err);
   const setup = curatedSetupCopy(msg, SETUP_PREFIXES);
   if (setup) {
-    console.error("[" + logLabel + "]", err);
-    return NextResponse.json({ error: setup }, { status: 503 });
+    logMaskedSetupError(logLabel, err);
+    return NextResponse.json({ error: publicSetupBody(setup) }, { status: 503 });
   }
   if (CLIENT_404.has(msg)) return NextResponse.json({ error: msg }, { status: 404 });
   if (CLIENT_400.has(msg)) return NextResponse.json({ error: msg }, { status: 400 });

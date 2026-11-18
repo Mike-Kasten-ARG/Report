@@ -2,7 +2,15 @@ import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { listOpenedAt, markOpened, normalizeOpenKind } from "../../../lib/builderOpens";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+import { PUBLIC_SETUP_MESSAGE } from "../../../lib/auth/setupHttpCopy";
+
+const BUILDER_OPEN_CLIENT_400 = new Set([
+  "Select a tenant",
+  "kind must be dashboard or report",
+  "itemId must be a dashboard or report id",
+  "Sign in is required to persist last opened",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,11 +24,11 @@ export async function GET(request: Request) {
     const opens = await listOpenedAt(scoped.tenant.tenantId, scoped.tenant.userId, kind || undefined);
     return NextResponse.json({ opens: opens });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to list last opened";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "builder/opens");
+    return curatedRouteErrorResponse(e, "builder/opens", {
+      client400: BUILDER_OPEN_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: PUBLIC_SETUP_MESSAGE,
+    });
   }
 }
 
@@ -40,10 +48,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ open: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to mark last opened";
-    if (msg === "Select a tenant" || /kind must|itemId must/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "builder/opens");
+    return curatedRouteErrorResponse(e, "builder/opens", {
+      client400: BUILDER_OPEN_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: PUBLIC_SETUP_MESSAGE,
+    });
   }
 }

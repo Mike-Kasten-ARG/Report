@@ -1,4 +1,5 @@
 import { getSql } from "../db";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import {
   agingInvoiceFromSql,
   type CollectionsAgingInvoice,
@@ -139,9 +140,9 @@ export async function loadEligibleOpenArInvoices(opts: {
       truncated: false,
     };
   } catch (e) {
-    const message = e instanceof Error && e.message ? e.message : "Failed to load eligible open AR invoices.";
-    console.error("loadEligibleOpenArInvoices", message);
-    return emptyPopulation(message);
+    return emptyPopulation(
+      loggedGenericError(e, "Failed to load eligible open AR invoices.", "loadEligibleOpenArInvoices")
+    );
   }
 }
 

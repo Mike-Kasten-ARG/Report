@@ -77,33 +77,16 @@ export function crmRouteStatus(msg: string): number {
 }
 
 export const CRM_GENERIC_SETUP =
-  "TODO(backend): GRANT the CRM_DATABASE_URL role on this table (see " +
-  CRM_SCHEMA_SQL +
-  "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
+  "CRM database setup is incomplete. Ask the database owner to grant the app role and create missing tables.";
 
 export function crmPublicSetupCopy(msg: string): string {
   const text = String(msg || "").trim();
-  if (text.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(text);
   if (text === "CRM_DATABASE_URL is not set") return text;
   if (
     text.indexOf("must use CRM_DATABASE_URL") >= 0 &&
+    text.indexOf("TODO(backend)") !== 0 &&
     text.indexOf("permission denied") < 0 &&
     text.indexOf("does not exist") < 0
-  ) {
-    return text;
-  }
-  if (text.indexOf(" was not found on CRM_DATABASE_URL") >= 0 && text.indexOf("permission denied") < 0) {
-    return text;
-  }
-  if (
-    (text.indexOf(" is missing a name column") >= 0 ||
-      text.indexOf(" is missing contact_type") >= 0 ||
-      text.indexOf(" is missing is_primary_email") >= 0 ||
-      text.indexOf(" is missing dont_send_mass_mail") >= 0 ||
-      (text.indexOf(" is missing ") >= 0 && text.indexOf(" (tried ") >= 0)) &&
-    text.indexOf("permission denied") < 0 &&
-    text.indexOf("does not exist") < 0 &&
-    text.indexOf("null value") < 0
   ) {
     return text;
   }
@@ -119,29 +102,29 @@ export function crmErrorText(e: unknown, fallback: string): string {
 
 export function crmTableSetupError(opts: CrmSetupTableOpts): string {
   const orig = errorText(opts.error) || "database access failed";
-  if (orig.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(orig);
   const table = opts.table.indexOf(".") >= 0 ? opts.table : "public." + crmTableIdent(opts.table);
   const privs = opts.privileges || "SELECT";
-  if (opts.inform) {
-    return (
-      "TODO(backend): GRANT " +
+  const built = opts.inform
+    ? "TODO(backend): GRANT " +
       privs +
       " ON " +
       table +
       " to the CRM_DATABASE_URL role (see " +
       CRM_SCHEMA_SQL +
       "). Do not CREATE this Inform table from the app."
-    );
+    : "TODO(backend): GRANT " +
+      privs +
+      " ON " +
+      table +
+      " to the CRM_DATABASE_URL role (see " +
+      CRM_SCHEMA_SQL +
+      "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
+  if (orig.indexOf("TODO(backend)") === 0) {
+    const kept = stripAppendedDriverText(orig, [built]);
+    if (orig === built || orig.indexOf(built) === 0) return kept;
+    return orig;
   }
-  return (
-    "TODO(backend): GRANT " +
-    privs +
-    " ON " +
-    table +
-    " to the CRM_DATABASE_URL role (see " +
-    CRM_SCHEMA_SQL +
-    "). If the table is missing, CREATE it as the database owner — do not CREATE from the app."
-  );
+  return built;
 }
 
 export async function probeCrmTable(sql: any, table: string): Promise<void> {

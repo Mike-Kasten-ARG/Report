@@ -3,7 +3,8 @@ import { tenantDisplayLabel } from "../../../lib/auth/tenantFilter";
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
 import { GL_INSUFFICIENT_DATA, glScopeCustomer, glWriteIdentity, missingBudgetBanner, requireGlRead, requireGlWrite, withGlAlign } from "../../../lib/glScope";
 import { budgetDisplayForTenant, tenantsMissingBudgets } from "../../../lib/glStatementBudgetCombined";
-import { glBudgetDbSetupError, glBudgetPrefsColumnsReady, isGlBudgetSetupError } from "../../../lib/glBudget/schema";
+import { glBudgetPrefsColumnsReady, isGlBudgetSetupError } from "../../../lib/glBudget/schema";
+import { BUDGET_SETUP_USER, GL_BUDGET_CLIENT_400 } from "../../../lib/glBudget/httpError";
 import {
   GL_BUDGET_SCOPE_KINDS,
   GL_BUDGET_VERSIONS,
@@ -14,6 +15,7 @@ import {
 } from "../../../lib/glBudget/prefs";
 import { GL_BUDGET_STATUSES, type GlBudgetStatus } from "../../../lib/glBudget/types";
 import { createGlBudget, listGlBudgets, loadBudgetScopeCatalog } from "../../../lib/glBudget/store";
+import { curatedRouteErrorResponse, publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -91,7 +93,10 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     if (isGlBudgetSetupError(e)) {
-      return NextResponse.json({ budgets: [], dbError: glBudgetDbSetupError(e) });
+      return NextResponse.json({
+        budgets: [],
+        dbError: publicDbSetupMessage(e, "gl/budgets", BUDGET_SETUP_USER),
+      });
     }
     return internalErrorResponse(e, "gl/budgets");
   }
@@ -132,13 +137,12 @@ export async function POST(request: Request) {
       }),
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to create budget";
-    if (isGlBudgetSetupError(e)) {
-      return NextResponse.json({ error: glBudgetDbSetupError(e) }, { status: 503 });
-    }
-    if (msg.indexOf("already exists") >= 0 || msg.indexOf("required") >= 0 || msg.indexOf("TODO(backend)") === 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "gl/budgets");
+    return curatedRouteErrorResponse(e, "gl/budgets", {
+      client400: GL_BUDGET_CLIENT_400,
+      isSetup: function (err) {
+        return isGlBudgetSetupError(err);
+      },
+      setupCopy: BUDGET_SETUP_USER,
+    });
   }
 }

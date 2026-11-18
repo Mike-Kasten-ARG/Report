@@ -12,9 +12,10 @@ import {
   loadUserThemeId,
   normalizeThemeId,
   saveUserThemeId,
-  themeDbSetupError,
+  THEME_SETUP_PUBLIC,
   THEME_COOKIE,
 } from "../../../lib/theme";
+import { publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -70,7 +71,7 @@ export async function GET() {
       themeId: null,
       schemes: schemesPayload(),
       persisted: false,
-      dbError: themeDbSetupError(e),
+      dbError: publicDbSetupMessage(e, "settings/theme", THEME_SETUP_PUBLIC),
     });
   }
 }
@@ -99,7 +100,7 @@ export async function PUT(request: Request) {
     const response = NextResponse.json({
       themeId: next,
       name: scheme.name,
-      dbError: themeDbSetupError(e),
+      dbError: publicDbSetupMessage(e, "settings/theme", THEME_SETUP_PUBLIC),
     });
     return themeCookie(response, next);
   }

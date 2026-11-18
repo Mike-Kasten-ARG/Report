@@ -5,7 +5,7 @@ import {
   allowedReportsForUser,
   findReport,
   firstReportInGroup,
-  groupDefaultReportDbSetupError,
+  GROUP_DEFAULT_SETUP_PUBLIC,
   isGroupKey,
   isReportKey,
   listResolvedGroupDefaults,
@@ -17,7 +17,7 @@ import {
   type GroupDefaultSession,
 } from "../../../lib/groupDefaultReport";
 import { canAccessTab, type TabAccess } from "../../../lib/nav/tabs";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,15 +42,15 @@ function accessOf(tenant: { isMaster: boolean; allowedTabs: string[] | null; has
   return { isMaster: tenant.isMaster, allowedTabs: tenant.allowedTabs, hasGlAccess: tenant.hasGlAccess };
 }
 
-function setupStatus(e: any) {
-  const msg = e && e.message ? String(e.message) : "Failed to load group default";
-  if (msg === "Select a tenant" || /groupKey is required|reportKey is required/i.test(msg)) {
-    return NextResponse.json({ error: msg }, { status: 400 });
-  }
-  if (msg.indexOf("TODO(backend)") === 0) {
-    return NextResponse.json({ error: groupDefaultReportDbSetupError(e), defaults: [] }, { status: 503 });
-  }
-  return internalErrorResponse(e, "nav/group-default-report");
+const GROUP_DEFAULT_CLIENT_400 = new Set(["Select a tenant", "groupKey is required", "reportKey is required"]);
+
+function setupStatus(e: unknown) {
+  return curatedRouteErrorResponse(e, "nav/group-default-report", {
+    client400: GROUP_DEFAULT_CLIENT_400,
+    isSetup: isTodoOrPermissionSetup,
+    setupCopy: GROUP_DEFAULT_SETUP_PUBLIC,
+    setupExtra: { defaults: [] },
+  });
 }
 
 function readGroupKey(source: { groupKey?: unknown; group_key?: unknown }): string {

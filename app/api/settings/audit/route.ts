@@ -10,8 +10,9 @@ import {
   auditFilterActions,
   isAuditSetupError,
   listAuditEvents,
-  auditDbSetupError,
+  AUDIT_SETUP_PUBLIC,
 } from "../../../lib/audit";
+import { publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export async function GET(request: Request) {
         users: [],
         tenantId: tenantId,
         tenantName: scoped.tenant.tenantName,
-        dbError: auditDbSetupError(e),
+        dbError: publicDbSetupMessage(e, "settings/audit", AUDIT_SETUP_PUBLIC),
       });
     }
     return internalErrorResponse(e, "settings/audit");

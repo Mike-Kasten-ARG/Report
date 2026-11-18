@@ -1,8 +1,21 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
-import { deleteAskSchedule, getAskSchedule, updateAskSchedule } from "../../../../lib/askSchedules";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { ASK_SCHEDULE_LIST_MAX, deleteAskSchedule, getAskSchedule, updateAskSchedule } from "../../../../lib/askSchedules";
+import { ASK_SCHEDULE_SETUP_PUBLIC } from "../../../../lib/askSchedules/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../../lib/http/curatedRouteError";
+
+const ASK_SCHEDULE_CLIENT_400 = new Set([
+  "Select a tenant",
+  "Sign in is required to schedule Ask Mike prompts",
+  "Pick a saved prompt",
+  "Saved prompt not found",
+  "Add at least one recipient",
+  "Your email is required",
+  "Schedule list is full (" + ASK_SCHEDULE_LIST_MAX + "). Delete one before adding another.",
+  "Could not save schedule",
+]);
+const ASK_SCHEDULE_CLIENT_404 = new Set(["Schedule not found"]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +32,12 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
-    return internalErrorResponse(e, "ask/schedules/id");
+    return curatedRouteErrorResponse(e, "ask/schedules/id", {
+      client400: ASK_SCHEDULE_CLIENT_400,
+      client404: ASK_SCHEDULE_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SCHEDULE_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -77,11 +95,12 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update schedule";
-    if (/required/i.test(msg) || /not found/i.test(msg) || /pick a saved/i.test(msg) || /recipient/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/schedules/id");
+    return curatedRouteErrorResponse(e, "ask/schedules/id", {
+      client400: ASK_SCHEDULE_CLIENT_400,
+      client404: ASK_SCHEDULE_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SCHEDULE_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -109,6 +128,11 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return internalErrorResponse(e, "ask/schedules/id");
+    return curatedRouteErrorResponse(e, "ask/schedules/id", {
+      client400: ASK_SCHEDULE_CLIENT_400,
+      client404: ASK_SCHEDULE_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SCHEDULE_SETUP_PUBLIC,
+    });
   }
 }

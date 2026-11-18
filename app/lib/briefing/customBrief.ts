@@ -25,6 +25,7 @@ export {
   customBriefAsOf,
   customBriefAvailableRows,
   customBriefDbSetupError,
+  CUSTOM_BRIEF_SETUP_PUBLIC,
   customBriefEmptyReason,
   customBriefNeedsColumns,
   customBriefSectionsToEmail,

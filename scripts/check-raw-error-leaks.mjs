@@ -28,7 +28,6 @@ export const SYMBOL_ALLOWLIST = new Set([
 
 export const PREFIX_ALLOWLIST = [];
 
-const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422)\b/;
 const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422)\s*:\s*(?:400|401|403|404|409|422)\b/;
 const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error|overlayErr)\.status\b/;
 
@@ -37,6 +36,9 @@ const JSON_LEAK_VALUE =
 
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
+const JSON_DBERROR_VALUE =
+  /dbError:\s*(?:\w*DbSetupError\s*\(|(?:e|err|error)\.message|String\s*\()/;
+const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -105,19 +107,35 @@ function extractParenCall(text, keywordIndex) {
 
 function enclosingFunctionName(text, index) {
   const before = String(text || "").slice(0, index);
-  const re = /(?:export\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  const re =
+    /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(|(?:export\s+)?(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:function\b|\(|[A-Za-z_])/g;
   let last = null;
   let m;
-  while ((m = re.exec(before))) last = m[1];
+  while ((m = re.exec(before))) last = m[1] || m[2];
   return last;
 }
 
-function jsonCallSafe(callSrc, preamble) {
+function jsonCallSafe(callSrc) {
   if (!callSrc) return false;
-  if (SAFE_STATUS.test(callSrc)) return true;
   if (SAFE_TERNARY.test(callSrc)) return true;
   if (TENANT_AUTH_STATUS.test(callSrc)) return true;
   return false;
+}
+
+function scanJsonPattern(rel, text, pattern, kind, hits, opts) {
+  const re = new RegExp(pattern.source, "g");
+  let m;
+  while ((m = re.exec(text))) {
+    const callStart = lastCallStart(text, m.index);
+    if (callStart < 0) continue;
+    const callSrc = extractParenCall(text, callStart);
+    if (m.index < callStart || m.index > callStart + callSrc.length) continue;
+    if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
+    if (!opts || !opts.ignoreSafeStatus) {
+      if (jsonCallSafe(callSrc)) continue;
+    }
+    hits.push({ rel: rel, kind: kind, snippet: m[0] });
+  }
 }
 
 export function scanSource(rel, src) {
@@ -126,40 +144,11 @@ export function scanSource(rel, src) {
   const text = stripComments(src);
 
   if (rel.indexOf("app/api/") === 0 && /\/route\.ts$/.test(rel)) {
-    const re = new RegExp(JSON_LEAK_VALUE.source, "g");
-    let m;
-    while ((m = re.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json", snippet: m[0] });
-    }
-    const msgRe = new RegExp(JSON_MSG_VALUE.source, "g");
-    while ((m = msgRe.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json-msg", snippet: m[0] });
-    }
-    const loadedRe = new RegExp(JSON_LOADER_VALUE.source, "g");
-    while ((m = loadedRe.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json-loaded", snippet: m[0] });
-    }
+    scanJsonPattern(rel, text, JSON_LEAK_VALUE, "route-json", hits);
+    scanJsonPattern(rel, text, JSON_MSG_VALUE, "route-json-msg", hits);
+    scanJsonPattern(rel, text, JSON_LOADER_VALUE, "route-json-loaded", hits);
+    scanJsonPattern(rel, text, JSON_DBERROR_VALUE, "route-json-dberror", hits, { ignoreSafeStatus: true });
+    scanJsonPattern(rel, text, JSON_SETUP_FN_VALUE, "route-json-setupfn", hits, { ignoreSafeStatus: true });
   }
 
   if (/\.tsx$/.test(rel)) {

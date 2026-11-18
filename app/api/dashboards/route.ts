@@ -15,6 +15,7 @@ import {
   normalizeScope,
   templateName,
 } from "../../lib/dashboards";
+import { curatedRouteErrorResponse } from "../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -101,10 +102,8 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ dashboard: saved });
   } catch (e: any) {
-    const msg = e && e.message ? e.message : "Failed to create dashboard";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboards");
+    return curatedRouteErrorResponse(e, "dashboards", {
+      client400: new Set(["Select a tenant"]),
+    });
   }
 }

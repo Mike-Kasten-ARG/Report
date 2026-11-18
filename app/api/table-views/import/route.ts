@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
-import { importSavedViews } from "../../../lib/savedViews";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { importSavedViews, TABLE_VIEW_LIST_MAX } from "../../../lib/savedViews";
+import { SAVED_VIEWS_SETUP_PUBLIC } from "../../../lib/savedViews/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+
+const TABLE_VIEW_CLIENT_400 = new Set([
+  "Select a tenant",
+  "viewId is required",
+  "View name is required",
+  "Sign in is required to save table views",
+  "Saved views are full (" + TABLE_VIEW_LIST_MAX + "). Delete one before saving another.",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,10 +30,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ imported: views.length, views: views });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to import saved views";
-    if (msg === "Select a tenant" || /required|viewId/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "table-views/import");
+    return curatedRouteErrorResponse(e, "table-views/import", {
+      client400: TABLE_VIEW_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }

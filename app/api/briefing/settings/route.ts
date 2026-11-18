@@ -2,15 +2,15 @@ import { NextResponse } from "next/server";
 import { listScorecardBriefMeta } from "../../../lib/briefing/scorecards";
 import { requireApiSessionTab, restrictedSalesmanResponse } from "../../../lib/auth/sessionTenant";
 import {
-  briefingDbSetupError,
+  BRIEFING_SETUP_PUBLIC,
   defaultBriefingSettings,
   isBriefingSetupError,
   loadBriefingSettings,
   saveBriefingSettings,
 } from "../../../lib/briefing/settings";
 import {
+  CUSTOM_BRIEF_SETUP_PUBLIC,
   customBriefColumnsReady,
-  customBriefDbSetupError,
   isMissingColumn,
   listCustomBriefPickerPrompts,
   resolveCustomBriefPrompts,
@@ -18,7 +18,7 @@ import {
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import type { BriefingSettings } from "../../../lib/briefing/types";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 
 function briefingAuditPayload(settings: BriefingSettings) {
   return {
@@ -50,9 +50,12 @@ export async function GET() {
       customBriefReady = await customBriefColumnsReady();
     } catch (e: unknown) {
       customBriefReady = false;
-      customBriefDbError = isMissingColumn(e) || isBriefingSetupError(e) ? customBriefDbSetupError(e) : null;
+      customBriefDbError =
+        isMissingColumn(e) || isBriefingSetupError(e)
+          ? publicDbSetupMessage(e, "briefing/settings/custom", CUSTOM_BRIEF_SETUP_PUBLIC)
+          : null;
     }
-    if (!customBriefReady && !customBriefDbError) customBriefDbError = customBriefDbSetupError();
+    if (!customBriefReady && !customBriefDbError) customBriefDbError = CUSTOM_BRIEF_SETUP_PUBLIC;
     const picker = await listCustomBriefPickerPrompts(tenantId, scoped.tenant.userId);
     const selectedPrompts = customBriefReady
       ? await resolveCustomBriefPrompts(tenantId, settings.customBriefUserId, settings.customBriefPromptIds)
@@ -70,17 +73,15 @@ export async function GET() {
       return NextResponse.json({
         settings: defaultBriefingSettings(),
         persisted: false,
-        dbError: briefingDbSetupError(e),
+        dbError: publicDbSetupMessage(e, "briefing/settings", BRIEFING_SETUP_PUBLIC),
         customBriefReady: false,
         savedPrompts: [],
         customBriefPrompts: [],
       });
     }
-    const msg = e && e.message ? String(e.message) : "Failed to load settings";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "briefing/settings");
+    return curatedRouteErrorResponse(e, "briefing/settings", {
+      client400: new Set(["Select a tenant"]),
+    });
   }
 }
 
@@ -134,13 +135,12 @@ export async function PUT(request: Request) {
     });
     return NextResponse.json({ settings: settings, scorecards: listScorecardBriefMeta() });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to save settings";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    if (isBriefingSetupError(e)) {
-      return NextResponse.json({ error: briefingDbSetupError(e) }, { status: 503 });
-    }
-    return internalErrorResponse(e, "briefing/settings");
+    return curatedRouteErrorResponse(e, "briefing/settings", {
+      client400: new Set(["Select a tenant"]),
+      isSetup: function (err) {
+        return isBriefingSetupError(err);
+      },
+      setupCopy: BRIEFING_SETUP_PUBLIC,
+    });
   }
 }

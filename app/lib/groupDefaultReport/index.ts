@@ -34,6 +34,7 @@ export {
   getGroupDefaultReport,
   getGroupDefaultReportSafe,
   groupDefaultReportDbSetupError,
+  GROUP_DEFAULT_SETUP_PUBLIC,
   listGroupDefaultReports,
   listGroupDefaultReportsSafe,
   probeGroupDefaultReportSchema,

@@ -5,7 +5,7 @@ import { canAccessTab } from "../../../lib/nav/tabs";
 import { currentMonthKey, monthLabel } from "../../../lib/mom/clock";
 import { captureTenantSection } from "../../../lib/mom/run";
 import { dashboardPayload } from "../../../lib/mom/payload";
-import { isMomSetupError, momDbSetupError } from "../../../lib/mom/schema";
+import { isMomSetupError, MOM_SETUP_PUBLIC } from "../../../lib/mom/schema";
 import {
   MOM_CAPTURE_FORBIDDEN,
   applyMomReadScope,
@@ -17,6 +17,7 @@ import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from 
 import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
 import { PICK_ONE_TENANT_STATUS, pickOneTenantResponseBody } from "../../../lib/tenantScopeConstants";
 import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
+import { publicDbSetupMessage } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -130,7 +131,7 @@ export async function GET(request: Request) {
               readCompanyTag: tenant.tenantCompanyTag,
             })
           : empty),
-        dbError: momDbSetupError(e),
+        dbError: publicDbSetupMessage(e, "mom/snapshots", MOM_SETUP_PUBLIC),
       });
     }
     return internalErrorResponse(e, "mom/snapshots");
