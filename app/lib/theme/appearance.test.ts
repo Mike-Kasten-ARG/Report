@@ -217,7 +217,7 @@ function hexRgbParts(hex: string) {
   return { spaced: r + ", " + g + ", " + b, compact: r + "," + g + "," + b };
 }
 
-function cssHasLightRemap(css: string, from: string, toToken: string) {
+function cssHasLightRemap(css: string, from: string, toToken: string, extras?: { alpha8?: boolean }) {
   const lower = from.toLowerCase();
   const upper = from.toUpperCase();
   const bare = lower.replace("#", "");
@@ -232,18 +232,111 @@ function cssHasLightRemap(css: string, from: string, toToken: string) {
   assert.match(css, new RegExp('recharts-legend-item-text\\[style\\*="' + rgb.compact + '"\\]'));
   assert.match(css, new RegExp('recharts-legend-icon\\[stroke="' + lower + '"\\]'));
   assert.match(css, new RegExp('recharts-legend-icon\\[fill="' + lower + '"\\]'));
-  const strokeIdx = css.indexOf('html[data-theme="light"] [stroke="' + lower + '"]');
+  const strokeSel = 'html[data-theme="light"] [stroke="' + lower + '"]';
+  const strokeIdx = css.indexOf(strokeSel);
+  assert.ok(strokeIdx >= 0, "missing " + strokeSel);
   const strokeBlock = css.slice(strokeIdx, css.indexOf("}", strokeIdx) + 1);
   assert.match(strokeBlock, new RegExp(toToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.doesNotMatch(css, new RegExp('html\\[data-theme="dark"\\][^{]*' + bare, "i"));
+  if (extras && extras.alpha8) {
+    assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[fill="#' + bare + '55"\\]'));
+    assert.match(css, new RegExp('html\\[data-theme="light"\\] \\[fill="#' + bare.toUpperCase() + '55"\\]'));
+  }
+}
+
+function hexToLab(hex: string) {
+  const rgb = hexRgbParts(hex);
+  const parts = rgb.compact.split(",");
+  function lin(v: number) {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  }
+  const r = lin(Number(parts[0]));
+  const g = lin(Number(parts[1]));
+  const b = lin(Number(parts[2]));
+  const x = r * 0.4124564 + g * 0.3575761 + b * 0.1804375;
+  const y = r * 0.2126729 + g * 0.7151522 + b * 0.072175;
+  const z = r * 0.0193339 + g * 0.119192 + b * 0.9503041;
+  function f(t: number) {
+    return t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29;
+  }
+  const fx = f(x / 0.95047);
+  const fy = f(y / 1);
+  const fz = f(z / 1.08883);
+  return { L: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz) };
+}
+
+function deltaE2000(hex1: string, hex2: string) {
+  const lab1 = hexToLab(hex1);
+  const lab2 = hexToLab(hex2);
+  const C1 = Math.hypot(lab1.a, lab1.b);
+  const C2 = Math.hypot(lab2.a, lab2.b);
+  const Cbar = (C1 + C2) / 2;
+  const G = 0.5 * (1 - Math.sqrt(Math.pow(Cbar, 7) / (Math.pow(Cbar, 7) + Math.pow(25, 7))));
+  const a1p = (1 + G) * lab1.a;
+  const a2p = (1 + G) * lab2.a;
+  const C1p = Math.hypot(a1p, lab1.b);
+  const C2p = Math.hypot(a2p, lab2.b);
+  function hue(ap: number, bp: number) {
+    const h = (Math.atan2(bp, ap) * 180) / Math.PI;
+    return h < 0 ? h + 360 : h;
+  }
+  const h1p = hue(a1p, lab1.b);
+  const h2p = hue(a2p, lab2.b);
+  const dLp = lab2.L - lab1.L;
+  const dCp = C2p - C1p;
+  let dhp = 0;
+  if (C1p * C2p !== 0) {
+    const dh = h2p - h1p;
+    dhp = Math.abs(dh) <= 180 ? dh : dh > 180 ? dh - 360 : dh + 360;
+  }
+  const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin(((dhp / 2) * Math.PI) / 180);
+  const Lbarp = (lab1.L + lab2.L) / 2;
+  const Cbarp = (C1p + C2p) / 2;
+  let Hbarp = 0;
+  if (C1p * C2p === 0) Hbarp = h1p + h2p;
+  else if (Math.abs(h1p - h2p) <= 180) Hbarp = (h1p + h2p) / 2;
+  else Hbarp = h1p + h2p < 360 ? (h1p + h2p + 360) / 2 : (h1p + h2p - 360) / 2;
+  const T =
+    1 -
+    0.17 * Math.cos(((Hbarp - 30) * Math.PI) / 180) +
+    0.24 * Math.cos((2 * Hbarp * Math.PI) / 180) +
+    0.32 * Math.cos(((3 * Hbarp + 6) * Math.PI) / 180) -
+    0.2 * Math.cos(((4 * Hbarp - 63) * Math.PI) / 180);
+  const dTheta = 30 * Math.exp(-Math.pow((Hbarp - 275) / 25, 2));
+  const Rc = 2 * Math.sqrt(Math.pow(Cbarp, 7) / (Math.pow(Cbarp, 7) + Math.pow(25, 7)));
+  const Sl = 1 + (0.015 * Math.pow(Lbarp - 50, 2)) / Math.sqrt(20 + Math.pow(Lbarp - 50, 2));
+  const Sc = 1 + 0.045 * Cbarp;
+  const Sh = 1 + 0.015 * Cbarp * T;
+  const Rt = -Math.sin((2 * dTheta * Math.PI) / 180) * Rc;
+  return Math.sqrt(
+    Math.pow(dLp / Sl, 2) + Math.pow(dCp / Sc, 2) + Math.pow(dHp / Sh, 2) + Rt * (dCp / Sc) * (dHp / Sh)
+  );
 }
 
 test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay put", function () {
-  assert.equal(Number(contrastRatio("#93c5fd", "#ffffff").toFixed(2)), 1.8);
-  assert.ok(contrastRatio("#93c5fd", "#ffffff") < 3, "raw #93c5fd fails graphical 3:1");
-  assert.equal(Number(contrastRatio("#3b82f6", "#ffffff").toFixed(2)), 3.68);
-  assert.ok(contrastRatio("#3b82f6", "#ffffff") < 4.5, "raw #3b82f6 fails AA text");
-  assert.ok(contrastRatio("#3b82f6", "#ffffff") >= 3, "raw #3b82f6 already meets graphics 3:1");
+  const card = "#ffffff";
+  const page = "#f3f6fa";
+  assert.equal(LIGHT_THEME_TOKENS.card, card);
+  assert.equal(LIGHT_THEME_TOKENS.dark, page);
+  assert.equal(Number(contrastRatio("#93c5fd", card).toFixed(2)), 1.8);
+  assert.ok(contrastRatio("#93c5fd", card) < 3, "raw #93c5fd fails graphical 3:1");
+  assert.equal(Number(contrastRatio("#3b82f6", card).toFixed(2)), 3.68);
+  assert.ok(contrastRatio("#3b82f6", card) < 4.5, "raw #3b82f6 fails AA text");
+  assert.ok(contrastRatio("#3b82f6", card) >= 3, "raw #3b82f6 already meets graphics 3:1");
+  assert.equal(Number(contrastRatio("#7dd3fc", card).toFixed(2)), 1.67);
+  assert.equal(Number(contrastRatio("#7dd3fc", page).toFixed(2)), 1.54);
+  assert.ok(contrastRatio("#7dd3fc", card) < 3, "raw #7dd3fc fails graphical 3:1 on card");
+  assert.ok(contrastRatio("#7dd3fc", page) < 3, "raw #7dd3fc fails graphical 3:1 on page");
+  assert.equal(Number(contrastRatio("#f97316", card).toFixed(2)), 2.8);
+  assert.equal(Number(contrastRatio("#f97316", page).toFixed(2)), 2.59);
+  assert.ok(contrastRatio("#f97316", card) < 3, "raw #f97316 fails graphical 3:1 on card");
+  assert.equal(Number(contrastRatio("#14b8a6", card).toFixed(2)), 2.49);
+  assert.equal(Number(contrastRatio("#14b8a6", page).toFixed(2)), 2.3);
+  assert.ok(contrastRatio("#14b8a6", card) < 3, "raw #14b8a6 fails graphical 3:1 on card");
+  assert.equal(Number(contrastRatio("#f59e0b", card).toFixed(2)), 2.15);
+  assert.equal(Number(contrastRatio("#f59e0b", page).toFixed(2)), 1.98);
+  assert.ok(contrastRatio("#f59e0b", card) < 3, "raw #f59e0b fails graphical 3:1 on card");
 
   const byFrom: Record<string, (typeof LIGHT_CHART_SERIES_REMAP)[number]> = {};
   for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
@@ -254,16 +347,33 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.equal(byFrom["#c4a574"].to, "#b45309");
   assert.equal(byFrom["#a78bfa"].to, "#6d28d9");
   assert.equal(byFrom["#22c55e"].to, "#15803d");
+  assert.equal(byFrom["#7dd3fc"].to, "#0369a1");
+  assert.equal(byFrom["#7dd3fc"].cssVar, "--chart-4");
+  assert.equal(byFrom["#f97316"].to, "#b45309");
+  assert.equal(byFrom["#f97316"].cssVar, "--chart-3");
+  assert.equal(byFrom["#14b8a6"].to, "#0f766e");
+  assert.equal(byFrom["#14b8a6"].cssVar, "--m-accent-2-hex");
+  assert.equal(byFrom["#f59e0b"].to, "#b45309");
+  assert.equal(byFrom["#f59e0b"].cssVar, "--chart-3");
 
   const lightTargets: Record<string, string> = {};
+  const alpha8From: Record<string, boolean> = {
+    "#7dd3fc": true,
+    "#f97316": true,
+    "#14b8a6": true,
+    "#f59e0b": true,
+  };
   for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
     const row = LIGHT_CHART_SERIES_REMAP[i];
-    const onWhite = contrastRatio(row.to, "#ffffff");
+    const onWhite = contrastRatio(row.to, card);
     const onCard = contrastRatio(row.to, LIGHT_THEME_TOKENS.card);
+    const onPage = contrastRatio(row.to, page);
     assert.ok(onWhite >= row.minGraphics, row.label + " graphics " + onWhite.toFixed(2));
     assert.ok(onWhite >= row.minText, row.label + " text " + onWhite.toFixed(2));
     assert.ok(onCard >= row.minGraphics, row.label + " graphics on card");
     assert.ok(onCard >= row.minText, row.label + " text on card");
+    assert.ok(onPage >= row.minGraphics, row.label + " graphics on page " + onPage.toFixed(2));
+    assert.ok(onPage >= row.minText, row.label + " text on page " + onPage.toFixed(2));
     lightTargets[row.label] = row.to.toLowerCase();
   }
   assert.notEqual(lightTargets["Invoices / Backorder rate"], LIGHT_THEME_TOKENS.accent.toLowerCase());
@@ -273,17 +383,48 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.notEqual(lightTargets["Warehouse Committed"], LIGHT_HIERARCHY.forecast.hex.toLowerCase());
   assert.notEqual(lightTargets["Gross Margin % / Late"], LIGHT_HIERARCHY.forecast.hex.toLowerCase());
   assert.notEqual(lightTargets["Gross Margin % / Late"], lightTargets["Working Capital MoM / operating / On Time / GMROI"]);
+  assert.notEqual(lightTargets["Writers / backorder bars / Received / Prior-year Return-Voided"], LIGHT_THEME_TOKENS.accent.toLowerCase());
+  assert.notEqual(lightTargets["Ending cash"], lightTargets["Investing"]);
+  assert.notEqual(lightTargets["Ending cash"], lightTargets["Working Capital MoM / operating / On Time / GMROI"]);
+  assert.equal(lightTargets["Quick Ratio / GMROI Variable / Budget Actual"], lightTargets["Investing"]);
+
+  const neighbors: { chart: string; a: string; b: string }[] = [
+    { chart: "Received vs Ordered / Return-Voided YoY", a: "#0369a1", b: "#0b57d0" },
+    { chart: "Quick Ratio", a: "#b45309", b: "#0369a1" },
+    { chart: "Quick Ratio", a: "#b45309", b: "#3a4f66" },
+    { chart: "Ratio trend", a: "#b45309", b: "#0b57d0" },
+    { chart: "Ratio trend", a: "#b45309", b: "#15803d" },
+    { chart: "Budget Actual vs Budget", a: "#b45309", b: "#0c657c" },
+    { chart: "GMROI Variable vs Uniform", a: "#b45309", b: "#15803d" },
+    { chart: "Monthly cash ending vs operations", a: "#0f766e", b: "#0369a1" },
+    { chart: "Monthly cash ending vs investing", a: "#0f766e", b: "#b45309" },
+    { chart: "Monthly cash ending vs financing", a: "#0f766e", b: "#a855f7" },
+    { chart: "Monthly cash investing vs operations", a: "#b45309", b: "#0369a1" },
+    { chart: "Monthly cash investing vs financing", a: "#b45309", b: "#a855f7" },
+    { chart: "Monthly cash ending vs net change", a: "#0f766e", b: "#15803d" },
+    { chart: "Margin leak Freight vs Discount", a: "#b45309", b: "#fbbf24" },
+    { chart: "Margin leak Freight vs Cost", a: "#b45309", b: "#fb7185" },
+    { chart: "AR Paid Non-Discounted vs Discounted", a: "#0b57d0", b: "#0369a1" },
+  ];
+  assert.ok(deltaE2000("#ffffff", "#000000") > 90, "ΔE00 sanity");
+  for (let i = 0; i < neighbors.length; i++) {
+    const pair = neighbors[i];
+    const dE = deltaE2000(pair.a, pair.b);
+    assert.ok(dE >= 10, pair.chart + " ΔE00 " + dE.toFixed(2));
+  }
 
   for (let i = 0; i < LIGHT_CHART_LEGEND_REMAP.length; i++) {
     const row = LIGHT_CHART_LEGEND_REMAP[i];
-    const onWhite = contrastRatio(row.to, "#ffffff");
+    const onWhite = contrastRatio(row.to, card);
+    const onPage = contrastRatio(row.to, page);
     assert.ok(onWhite >= row.minText, row.label + " legend " + onWhite.toFixed(2));
+    assert.ok(onPage >= row.minText, row.label + " legend on page " + onPage.toFixed(2));
   }
 
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
   for (let i = 0; i < LIGHT_CHART_SERIES_REMAP.length; i++) {
     const row = LIGHT_CHART_SERIES_REMAP[i];
-    cssHasLightRemap(css, row.from, row.cssVar || row.to);
+    cssHasLightRemap(css, row.from, row.cssVar || row.to, { alpha8: Boolean(alpha8From[row.from]) });
   }
   assert.match(css, /recharts-legend-item-text\[style\*="c2185b"\]/);
   assert.match(css, /recharts-legend-item-text\[style\*="C2185B"\]/);
@@ -292,6 +433,15 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.match(css, /recharts-legend-item-text\[style\*="60A5FA"\]/);
   assert.match(css, /html\[data-theme="light"\] \[stroke="#60A5FA"\]/);
   assert.match(css, /html\[data-theme="light"\] \[fill="rgba\(59,130,246,0\.35\)"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="rgba\(194,24,91,0\.28\)"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="rgba\(194, 24, 91, 0\.28\)"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#c2185b47"\]/);
+  assert.match(css, /html\[data-theme="light"\] \[fill="#C2185B47"\]/);
+  const arFillIdx = css.indexOf('html[data-theme="light"] [fill="rgba(194,24,91,0.28)"]');
+  assert.ok(arFillIdx >= 0, "missing AR Paid Non-Discounted area fill remap");
+  const arFillBlock = css.slice(arFillIdx, css.indexOf("}", arFillIdx) + 1);
+  assert.match(arFillBlock, /--m-accent/);
+  assert.match(arFillBlock, /0\.28/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
   const fillIcon = css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-icon[stroke="#60a5fa"]');
@@ -308,19 +458,43 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   );
   assert.match(boLabel.slice(0, boLabel.indexOf("}") + 1), /--m-accent-hex/);
 
-  assert.equal(DARK_THEME_TOKENS.accent, "#1E90FF");
-  assert.equal(DARK_THEME_TOKENS.card, "#121a28");
+  assert.deepEqual(DARK_THEME_TOKENS, {
+    dark: "#0a1018",
+    sidebar: "#070c12",
+    card: "#121a28",
+    border: "#1e3348",
+    text: "#ffffff",
+    muted: "#8aa8c4",
+    accent: "#1E90FF",
+    onAccent: "#ffffff",
+    accent2: "#00D4C8",
+  });
+  const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf('html[data-theme="dark"]'));
+  assert.match(rootBlock, /--m-accent-hex: #1E90FF;/);
+  assert.match(rootBlock, /--chart-3: #5ea8ba;/);
+  assert.match(rootBlock, /--chart-4: #3b82f6;/);
+  assert.match(rootBlock, /--chart-5: #22c55e;/);
+  assert.doesNotMatch(rootBlock, /#7dd3fc|#f97316|#14b8a6|#f59e0b/i);
   assert.equal(HIERARCHY_DEFAULTS.forecast.hex, "#5ea8ba");
   assert.equal(HIERARCHY_DEFAULTS["alert-critical"].hex, "#f87171");
   assert.ok(contrastRatio("#60a5fa", DARK_THEME_TOKENS.card) >= 4.5);
   assert.ok(contrastRatio("#93c5fd", DARK_THEME_TOKENS.card) >= 3);
   assert.ok(contrastRatio("#3b82f6", DARK_THEME_TOKENS.card) >= 3);
+  assert.ok(contrastRatio("#7dd3fc", DARK_THEME_TOKENS.card) >= 3);
+  assert.ok(contrastRatio("#f97316", DARK_THEME_TOKENS.card) >= 3);
+  assert.ok(contrastRatio("#14b8a6", DARK_THEME_TOKENS.card) >= 3);
+  assert.ok(contrastRatio("#f59e0b", DARK_THEME_TOKENS.card) >= 3);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#93c5fd/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#3b82f6/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#c4a574/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#a78bfa/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#22c55e/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#6d28d9/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#7dd3fc/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#f97316/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#14b8a6/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#f59e0b/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*194,24,91,0\.28/);
   assert.match(css, /html\[data-theme="dark"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
   const darkFill = css.slice(
     css.indexOf('html[data-theme="dark"] .ops-fill-rates-chart .recharts-legend-item-text [data-series="fillPct"]')
@@ -332,16 +506,43 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   const warehouse = readFileSync(join(process.cwd(), "app/operations-dash/warehouse/page.tsx"), "utf8");
   const glOverview = readFileSync(join(process.cwd(), "app/gl-dash/overview/page.tsx"), "utf8");
   const glRatios = readFileSync(join(process.cwd(), "app/gl-dash/ratios/page.tsx"), "utf8");
+  const cashFlow = readFileSync(join(process.cwd(), "app/gl-dash/cash-flow/page.tsx"), "utf8");
+  const paid = readFileSync(join(process.cwd(), "app/ar-ap-dash/paid/page.tsx"), "utf8");
+  const gmroi = readFileSync(join(process.cwd(), "app/components/GmroiCharts.tsx"), "utf8");
+  const budgets = readFileSync(join(process.cwd(), "app/gl-dash/budgets/dashboard/page.tsx"), "utf8");
+  const purchasing = readFileSync(join(process.cwd(), "app/purchasing-dash/overview/page.tsx"), "utf8");
+  const returnsOverview = readFileSync(join(process.cwd(), "app/returns-dash/overview/page.tsx"), "utf8");
+  const voided = readFileSync(join(process.cwd(), "app/invoice-dash/voided/page.tsx"), "utf8");
   assert.match(charts, /stroke="#93c5fd"/);
   assert.match(charts, /fill="#93c5fd55"/);
   assert.match(writers, /stroke="#93c5fd"/);
   assert.match(writers, /name="Lines" stroke="#c2185b"/);
+  assert.match(writers, /fill="#7dd3fc"/);
   assert.match(warehouse, /fill="#a78bfa"/);
   assert.match(warehouse, /fill="#22c55e"/);
   assert.match(warehouse, /fill="#c2185b"/);
   assert.match(glOverview, /stroke="#3b82f6"/);
   assert.match(glOverview, /name="Budget \/ Future" stroke="#9e8fb8"/);
+  assert.match(glOverview, /stroke="#f97316"/);
   assert.match(glRatios, /name="Gross Margin %" stroke="#c4a574"/);
+  assert.match(glRatios, /stroke="#f97316"/);
+  assert.match(gmroi, /VAR_FILL = "#f97316"/);
+  assert.match(gmroi, /HIGH_FILL = "#22c55e"/);
+  assert.match(budgets, /fill="#f97316"/);
+  assert.match(purchasing, /fill="#7dd3fc"/);
+  assert.match(returnsOverview, /fill="#7dd3fc"/);
+  assert.match(voided, /fill="#7dd3fc"/);
+  assert.match(paid, /fill="rgba\(194,24,91,0\.28\)"/);
+  assert.match(paid, /stroke="#c2185b"/);
+  assert.match(cashFlow, /cash: "#14b8a6"/);
+  assert.match(cashFlow, /investing: "#f59e0b"/);
+  assert.match(cashFlow, /operating: "#3b82f6"/);
+  assert.match(cashFlow, /in: "#22c55e"/);
+  assert.match(cashFlow, /out: "#ef4444"/);
+  assert.match(cashFlow, /dataKey="net" name="Net change" fill=\{COLORS\.in\}/);
+  assert.match(cashFlow, /fill=\{row\.net >= 0 \? COLORS\.in : COLORS\.out\}/);
+  assert.doesNotMatch(cashFlow, /dataKey="fill"/);
+  assert.doesNotMatch(gmroi, /dataKey="fill"/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
