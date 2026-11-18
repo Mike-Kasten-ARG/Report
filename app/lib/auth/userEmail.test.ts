@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   adminUserEmailFieldError,
+  currentPasswordFromBody,
+  decideSelfUserEmailWrite,
   decideUserEmailWrite,
   INVALID_EMAIL_FIELD_ERROR,
   isUserEmailError,
   maskUserEmail,
   normalizeUserEmail,
+  SELF_EMAIL_PASSWORD_REQUIRED,
+  SELF_EMAIL_RECIPIENT_ERROR,
   storedUserEmail,
   USER_EMAIL_MAX,
   userEmailAuditPayload,
@@ -95,6 +99,55 @@ test("invalid-email API errors map to the inline field copy", function () {
   assert.equal(adminUserEmailFieldError("invalid email"), INVALID_EMAIL_FIELD_ERROR);
   assert.equal(adminUserEmailFieldError("Forbidden"), null);
   assert.equal(adminUserEmailFieldError("Username already exists"), null);
+});
+
+test("self-serve writes allow the session user and reject a target override", function () {
+  const sessionUserId = "11111111-1111-1111-1111-111111111111";
+  assert.equal(
+    decideSelfUserEmailWrite({
+      sessionUserId: sessionUserId,
+      email: "  Pat@Example.com ",
+      body: { email: "  Pat@Example.com ", password: "secret" },
+    }),
+    "pat@example.com"
+  );
+  assert.equal(
+    decideSelfUserEmailWrite({
+      sessionUserId: sessionUserId,
+      email: "  ",
+      body: { email: "", password: "secret" },
+    }),
+    null
+  );
+  assert.throws(
+    function () {
+      decideSelfUserEmailWrite({
+        sessionUserId: sessionUserId,
+        email: "pat@example.com",
+        body: { email: "pat@example.com", to: "other@example.com" },
+      });
+    },
+    function (err: unknown) {
+      return isUserEmailError(err) && err.status === 400 && err.message === SELF_EMAIL_RECIPIENT_ERROR;
+    }
+  );
+  assert.throws(
+    function () {
+      decideSelfUserEmailWrite({
+        sessionUserId: sessionUserId,
+        forceDemo: true,
+        username: "Demo",
+        email: "pat@example.com",
+        body: { email: "pat@example.com" },
+      });
+    },
+    function (err: unknown) {
+      return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
+    }
+  );
+  assert.equal(currentPasswordFromBody({ email: "a@b.co", password: "ab c" }), "ab c");
+  assert.equal(currentPasswordFromBody({ email: "a@b.co" }), "");
+  assert.equal(SELF_EMAIL_PASSWORD_REQUIRED, "Current password is required");
 });
 
 test("email writes are Master-only", function () {

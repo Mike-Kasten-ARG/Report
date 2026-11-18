@@ -1,12 +1,43 @@
 /**
  * users.email helpers. The column already exists on public.users — no DDL.
  * Normalize: trim + lowercase, blank → null. Simple format check only.
- * Writes are Master-only (Ask Mike Admin gate).
+ * Editing OTHER users stays Master-only (decideUserEmailWrite).
+ * A signed-in user may set or clear THEIR OWN email (decideSelfUserEmailWrite).
  */
+
+import { isForcedDemoUser } from "../demo/forceFlag";
 
 export const USER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const USER_EMAIL_MAX = 254;
 export const INVALID_EMAIL_FIELD_ERROR = "Couldn't save: invalid email";
+export const SELF_EMAIL_RECIPIENT_ERROR = "Recipient cannot be supplied";
+export const SELF_EMAIL_PASSWORD_REQUIRED = "Current password is required";
+export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
+export const SELF_EMAIL_RATE_LIMITED = "Too many attempts. Try again later.";
+
+export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
+
+/** Body keys that would retarget the write or override the recipient. `email` is the value, not a target. */
+export const SELF_EMAIL_FORBIDDEN_BODY_KEYS = [
+  "userid",
+  "user_id",
+  "id",
+  "target",
+  "targetuserid",
+  "target_userid",
+  "target_user_id",
+  "targetid",
+  "target_id",
+  "to",
+  "cc",
+  "bcc",
+  "recipients",
+] as const;
+
+const SELF_EMAIL_FORBIDDEN_KEY_SET: Record<string, true> = {};
+for (let i = 0; i < SELF_EMAIL_FORBIDDEN_BODY_KEYS.length; i++) {
+  SELF_EMAIL_FORBIDDEN_KEY_SET[SELF_EMAIL_FORBIDDEN_BODY_KEYS[i]] = true;
+}
 
 export class UserEmailError extends Error {
   status: number;
@@ -82,11 +113,68 @@ export function userEmailAuditPayload(beforeEmail: unknown, afterEmail: unknown)
   };
 }
 
-/** Master-only. Non-master writes are 403. */
+/** Master-only. Non-master writes of OTHER users are 403. */
 export function decideUserEmailWrite(opts: { actorIsMaster: boolean; email: unknown }): string | null {
   const email = normalizeUserEmail(opts.email);
   if (!opts.actorIsMaster) {
     throw new UserEmailError(403, "Forbidden");
   }
   return email;
+}
+
+export function selfEmailBodyHasForbiddenKey(body: unknown): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const keys = Object.keys(body as Record<string, unknown>);
+  for (let i = 0; i < keys.length; i++) {
+    if (SELF_EMAIL_FORBIDDEN_KEY_SET[keys[i].toLowerCase()]) return true;
+  }
+  return false;
+}
+
+/** Current password from PATCH /api/me/email. Do not trim; do not log. */
+export function currentPasswordFromBody(body: unknown): string {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return "";
+  const value = (body as { password?: unknown }).password;
+  if (typeof value !== "string") return "";
+  return value;
+}
+
+/**
+ * Session-self email write. Acts only on the session user id.
+ * Demo / force_demo is 403. Any user id, target, to, cc, or other recipient field is 400.
+ * Empty / blank email clears. Never accepts a target user other than the session.
+ */
+export function decideSelfUserEmailWrite(opts: {
+  sessionUserId: string;
+  forceDemo?: boolean;
+  force_demo?: boolean;
+  username?: string | null;
+  email: unknown;
+  body?: unknown;
+}): string | null {
+  if (
+    isForcedDemoUser({
+      forceDemo: opts.forceDemo,
+      force_demo: opts.force_demo,
+      username: opts.username,
+    })
+  ) {
+    throw new UserEmailError(403, "Forbidden");
+  }
+  const sessionUserId = String(opts.sessionUserId == null ? "" : opts.sessionUserId).trim();
+  if (!sessionUserId) {
+    throw new UserEmailError(403, "Forbidden");
+  }
+  if (selfEmailBodyHasForbiddenKey(opts.body)) {
+    throw new UserEmailError(400, SELF_EMAIL_RECIPIENT_ERROR);
+  }
+  if (
+    !opts.body ||
+    typeof opts.body !== "object" ||
+    Array.isArray(opts.body) ||
+    !Object.prototype.hasOwnProperty.call(opts.body, "email")
+  ) {
+    throw new UserEmailError(400, "Invalid request");
+  }
+  return normalizeUserEmail(opts.email);
 }

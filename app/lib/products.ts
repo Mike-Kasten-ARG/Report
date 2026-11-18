@@ -220,6 +220,8 @@ const SHARED_AUTH_PREFIXES = [
   "/forbidden",
   "/master-settings",
   "/admin",
+  "/profile",
+  "/api/me",
   "/api/auth",
   "/api/cron",
   "/api/master-settings",
