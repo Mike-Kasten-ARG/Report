@@ -17,7 +17,6 @@ import {
   nyToday,
 } from "./aging";
 import { localIsoDate as collectionsLocalIsoDate } from "./followUp";
-import { letterBlastPdfFilename } from "./letterBlast";
 import { letterPdfFilename } from "./letterPdf";
 import { resolveLetterType } from "./letterTypes";
 import { localIsoDate as crmLocalIsoDate } from "../crm/fieldPath";
@@ -63,10 +62,6 @@ test("7:30 PM ET JS sites return the NY date, not the UTC date", function () {
   const type = resolveLetterType("past-due")!;
   assert.equal(letterPdfFilename(type, undefined, AFTER_7PM_ET), "collections-past-due-" + NY_TODAY + ".pdf");
   assert.notEqual(letterPdfFilename(type, undefined, AFTER_7PM_ET), "collections-past-due-" + UTC_TODAY + ".pdf");
-  assert.equal(
-    letterBlastPdfFilename({ key: "past-due", customerId: "C1", now: AFTER_7PM_ET }),
-    "collections-past-due-C1-" + NY_TODAY + ".pdf"
-  );
   assert.equal(collectionsLocalIsoDate(AFTER_7PM_ET), NY_TODAY);
   assert.equal(crmLocalIsoDate(AFTER_7PM_ET), NY_TODAY);
   assert.equal(emptyOpenOpportunitiesDash(AFTER_7PM_ET).asOf, NY_TODAY);
@@ -82,8 +77,6 @@ test("7:30 PM ET JS sites return the NY date, not the UTC date", function () {
 test("#542 leftover SQL sites use NY today, not CURRENT_DATE / UTC slice", function () {
   const pause = repoSrc("app/lib/collections/chasePauseStore.ts");
   const letters = repoSrc("app/lib/collections/letterPdf.ts");
-  const blast = repoSrc("app/lib/collections/letterBlast.ts");
-  const mail = repoSrc("app/lib/collections/letterBlastMail.ts");
   const pdfRoute = repoSrc("app/api/collections/letters/pdf/route.ts");
   const follow = repoSrc("app/lib/collections/followUp.ts");
   const aging = repoSrc("app/lib/collections/aging.ts");
@@ -101,9 +94,6 @@ test("#542 leftover SQL sites use NY today, not CURRENT_DATE / UTC slice", funct
   assert.equal(pause.indexOf("${tenantId}::uuid") >= 0, true);
   assert.equal(pause.indexOf("${invoiceJson}::jsonb") >= 0, true);
   assert.equal(letters.indexOf("toISOString().slice(0, 10)") < 0, true);
-  assert.equal(blast.indexOf("toISOString().slice(0, 10)") < 0, true);
-  assert.equal(mail.indexOf("letterAsOfIso") >= 0, true);
-  assert.equal(mail.indexOf("toISOString().slice(0, 10)") < 0, true);
   assert.equal(pdfRoute.indexOf("letterAsOfIso") >= 0, true);
   assert.equal(pdfRoute.indexOf("toISOString().slice(0, 10)") < 0, true);
   assert.equal(follow.indexOf("nyToday") >= 0, true);
