@@ -8,6 +8,7 @@ import {
   PROFILE_EMAIL_DEMO_ERROR,
   PROFILE_EMAIL_SELECT_TENANT_ERROR,
   profileEmailPatchSaveMessage,
+  sessionCanEditProfileEmail,
 } from "./profileEmailErrors";
 import { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
 import {
@@ -20,13 +21,17 @@ function read(rel: string) {
   return readFileSync(join(process.cwd(), rel), "utf8");
 }
 
-test("profile and /api/me are shared-auth, not a masterNoTenant write exemption", function () {
+test("profile and /api/me/email are shared-auth, not a masterNoTenant write exemption", function () {
   assert.equal(PROFILE_HREF, "/profile");
   assert.equal(PROFILE_EMAIL_API, "/api/me/email");
   assert.equal(gatedProductIdForPath("/profile"), null);
   assert.equal(gatedProductIdForPath("/api/me/email"), null);
+  assert.equal(gatedProductIdForPath("/api/me"), "bi");
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/profile"), true);
   assert.equal(sessionCanAccessProductPath({ isMaster: false, allowedProducts: ["crm"] }, "/api/me/email"), true);
+  const products = read("app/lib/products.ts");
+  assert.match(products, /"\/api\/me\/email"/);
+  assert.doesNotMatch(products, /"\/api\/me"(?!\/)/);
   assert.equal(allowsMasterNoTenantApi({ isMaster: true, method: "GET", path: "/api/me/email" }), true);
   assert.equal(allowsMasterNoTenantApi({ isMaster: true, method: "PATCH", path: "/api/me/email" }), false);
   const helper = read("app/lib/auth/masterNoTenantApi.ts");
@@ -57,6 +62,12 @@ test("profile page, form, and menus exist with a password field", function () {
   assert.match(form, /method:\s*"PATCH"/);
   assert.match(auth, /PROFILE_HREF/);
   assert.match(auth, />\s*Profile\s*</);
+  assert.match(auth, /sessionCanEditProfileEmail/);
   assert.match(crm, /PROFILE_HREF/);
   assert.match(crm, />\s*Profile\s*</);
+  assert.match(crm, /sessionCanEditProfileEmail/);
+  assert.match(page, /sessionCanEditProfileEmail/);
+  assert.match(page, /PROFILE_EMAIL_DEMO_ERROR/);
+  assert.equal(sessionCanEditProfileEmail({ forceDemo: true, username: "Demo" }), false);
+  assert.equal(sessionCanEditProfileEmail({ username: "pat" }), true);
 });

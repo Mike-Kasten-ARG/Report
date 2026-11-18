@@ -75,12 +75,26 @@ test("notifyOldAddressOfEmailChange sends to the old address when mailer is conf
 test("notifyOldAddressOfEmailChange is a no-op when mailer is not configured", async function () {
   mailCalls.length = 0;
   mailerOn = false;
-  const result = await notifyOldAddressOfEmailChange({
-    oldEmail: OLD_EMAIL,
-    newEmail: NEW_EMAIL,
-  });
-  assert.deepEqual(result, { sent: false, skipped: "mailer_unconfigured" });
-  assert.equal(mailCalls.length, 0);
+  const logged: string[] = [];
+  const original = console.warn;
+  console.warn = function () {
+    logged.push(Array.prototype.slice.call(arguments).join(" "));
+  };
+  try {
+    const result = await notifyOldAddressOfEmailChange({
+      oldEmail: OLD_EMAIL,
+      newEmail: NEW_EMAIL,
+    });
+    assert.deepEqual(result, { sent: false, skipped: "mailer_unconfigured" });
+    assert.equal(mailCalls.length, 0);
+    const joined = logged.join(" ");
+    assert.match(joined, /mailer unconfigured/);
+    assert.match(joined, /p\*\*\*@example\.com/);
+    assert.equal(joined.indexOf(OLD_EMAIL), -1);
+    assert.equal(joined.indexOf(NEW_EMAIL), -1);
+  } finally {
+    console.warn = original;
+  }
 });
 
 test("notifyOldAddressOfEmailChange send failure does not throw and redacts the log", async function () {

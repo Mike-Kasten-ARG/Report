@@ -85,6 +85,11 @@ export async function notifyOldAddressOfEmailChange(opts: {
     return { sent: false, skipped: storedUserEmail(opts.oldEmail) ? "unchanged" : "no_old_email" };
   }
   if (!mailerConfigured()) {
+    console.warn(
+      "[profile-email] old-address notice skipped; mailer unconfigured",
+      maskUserEmail(opts.oldEmail),
+      maskUserEmail(opts.newEmail)
+    );
     return { sent: false, skipped: "mailer_unconfigured" };
   }
   try {

@@ -10,11 +10,15 @@
  * the password was right. Fail closed on counter errors (throw; the route
  * maps that through internalErrorResponse).
  *
- * Password check uses the shared login helper verifyPassword. Lockout is
- * pre-checked so crypt/compare do not run when already capped. The write is
- * one transaction: pg_advisory_xact_lock then re-check, then either insert
- * the failure row or UPDATE + audit. Flags go in as 0/1 integers with
- * explicit casts so Neon HTTP TEXT binds do not become `text = boolean`.
+ * Password check uses verifyPassword. $2a/$2b/$2y hashes are bcrypt.compare
+ * in Node (Postgres crypt() cannot verify $2b$). A completed compare that
+ * returns false is a counted 401; AUTH_CRYPT / other throws are outages
+ * (500, not counted). Lockout is pre-checked so crypt/compare do not run
+ * when already capped. The write is one transaction: pg_advisory_xact_lock
+ * then SELECT ... FOR UPDATE (email + active), then re-check lockout and
+ * either insert the failure row or UPDATE + audit. Flags go in as 0/1
+ * integers with explicit casts so Neon HTTP TEXT binds do not become
+ * `text = boolean`. Inactive users are 403 and are not counted.
  *
  * IP is x-vercel-forwarded-for when present, else first hop of
  * x-forwarded-for, else empty. Stored as sha256 in after_json.ipHash, never
@@ -28,7 +32,8 @@ import { verifyPassword } from "./passwords";
 import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_RATE_LIMITED,
-  userEmailAuditPayload,
+  maskUserEmail,
+  storedUserEmail,
 } from "./userEmail";
 
 export { SELF_EMAIL_RATE_LIMITED };
@@ -69,9 +74,13 @@ export function hashClientIp(ip: string): string {
 
 export type SelfEmailGuardFail = {
   ok: false;
-  status: 401 | 429;
+  status: 401 | 403 | 429;
   error: string;
 };
+
+function forbidden(): SelfEmailGuardFail {
+  return { ok: false, status: 403, error: "Forbidden" };
+}
 
 function limited(): SelfEmailGuardFail {
   return { ok: false, status: 429, error: SELF_EMAIL_RATE_LIMITED };
@@ -145,14 +154,21 @@ async function precheckAttemptLockout(opts: {
   return { limited: selfEmailAttemptLimited(userN, ipN) };
 }
 
-export type SaveSelfEmailChangeResult = { ok: true } | SelfEmailGuardFail;
+export type SaveSelfEmailChangeOk = {
+  ok: true;
+  beforeEmail: string | null;
+  changed: boolean;
+};
+
+export type SaveSelfEmailChangeResult = SaveSelfEmailChangeOk | SelfEmailGuardFail;
 
 /**
  * (i) pre-check lockout without crypt/compare
- * (ii) verifyPassword — login's crypt then bcrypt.compare
- * (iii) one locked transaction that re-checks lockout and the 3/24h cap,
- * then inserts a failure row or UPDATE + audits. Password is never passed
- * into the write transaction; only a 0/1 integer is.
+ * (ii) verifyPassword — $2a/$2b/$2y via bcrypt.compare; other hashes via crypt()
+ * (iii) one locked transaction that SELECTs the row FOR UPDATE, re-checks
+ * lockout and the 3/24h cap, then inserts a failure row or UPDATE + audits.
+ * Password is never passed into the write transaction; only a 0/1 integer is.
+ * AUTH_CRYPT and other verify throws propagate (500, not counted).
  */
 export async function saveSelfEmailChange(opts: {
   userId: string;
@@ -160,7 +176,7 @@ export async function saveSelfEmailChange(opts: {
   tenantId?: string | null;
   password: string;
   passwordHash: string;
-  beforeEmail: unknown;
+  active?: boolean;
   nextEmail: string | null;
   ipHash: string;
   now?: Date;
@@ -172,6 +188,7 @@ export async function saveSelfEmailChange(opts: {
   if (!password || !passwordHash) {
     return { ok: false, status: 401, error: SELF_EMAIL_PASSWORD_INCORRECT };
   }
+  if (opts.active === false) return forbidden();
 
   const pre = await precheckAttemptLockout({
     userId: id,
@@ -186,7 +203,6 @@ export async function saveSelfEmailChange(opts: {
     userId: id,
     username: opts.username,
     tenantId: opts.tenantId,
-    beforeEmail: opts.beforeEmail,
     nextEmail: opts.nextEmail,
     ipHash: opts.ipHash,
     passwordOk: passwordOk,
@@ -198,7 +214,6 @@ export async function commitSelfEmailChange(opts: {
   userId: string;
   username: string;
   tenantId?: string | null;
-  beforeEmail: unknown;
   nextEmail: string | null;
   ipHash: string;
   passwordOk: boolean;
@@ -206,19 +221,19 @@ export async function commitSelfEmailChange(opts: {
 }): Promise<SaveSelfEmailChangeResult> {
   const id = requireUuid(opts.userId);
   if (!id) throw new Error("self-email commit: user id required");
-  const snap = userEmailAuditPayload(opts.beforeEmail, opts.nextEmail);
   const at = opts.now && !isNaN(opts.now.getTime()) ? opts.now : new Date();
   const attemptSince = new Date(at.getTime() - SELF_EMAIL_ATTEMPT_WINDOW_MS).toISOString();
   const changeSince = new Date(at.getTime() - SELF_EMAIL_CHANGE_RATE_WINDOW_MS).toISOString();
   const username = String(opts.username || "").trim();
   const who = username || id;
-  const summary = snap.cleared ? "Cleared email for " + who : "Updated email for " + who;
+  const clearedSummary = "Cleared email for " + who;
+  const updatedSummary = "Updated email for " + who;
   const ipHash = String(opts.ipHash || "").trim();
-  const beforeJson = JSON.stringify(snap.before);
-  const afterJson = JSON.stringify(Object.assign({}, snap.after, { ipHash: ipHash || null }));
+  const nextEmail = storedUserEmail(opts.nextEmail);
+  const afterHasInt = nextEmail ? 1 : 0;
+  const afterMasked = maskUserEmail(nextEmail);
   const failAfterJson = JSON.stringify({ ipHash: ipHash || null });
   const tenantId = opts.tenantId && UUID_RE.test(String(opts.tenantId).trim()) ? String(opts.tenantId).trim() : null;
-  const changedInt = snap.changed ? 1 : 0;
   const passwordOkInt = opts.passwordOk ? 1 : 0;
   const sql = getSql();
   requireTxn(sql);
@@ -226,7 +241,16 @@ export async function commitSelfEmailChange(opts: {
     sql`SELECT pg_advisory_xact_lock(${SELF_EMAIL_LOCK_NS}::int, hashtext(${id}::text))`,
     sql`
       /* self_email_change_commit */
-      WITH counts AS (
+      WITH locked AS MATERIALIZED (
+        SELECT
+          id,
+          NULLIF(LOWER(BTRIM(COALESCE(email, ''))), '') AS before_email,
+          CASE WHEN COALESCE(active, TRUE) THEN 1 ELSE 0 END AS active_ok
+        FROM public.users
+        WHERE id = ${id}::uuid
+        FOR UPDATE
+      ),
+      counts AS (
         SELECT
           (
             SELECT COUNT(*)::int
@@ -260,7 +284,15 @@ export async function commitSelfEmailChange(opts: {
       flags AS (
         SELECT
           CASE WHEN user_n >= ${SELF_EMAIL_ATTEMPT_USER_MAX}::int OR ip_n >= ${SELF_EMAIL_ATTEMPT_IP_MAX}::int THEN 1 ELSE 0 END AS attempt_hit,
-          CASE WHEN ${changedInt}::int = 1 AND change_n >= ${SELF_EMAIL_CHANGE_RATE_MAX}::int THEN 1 ELSE 0 END AS change_hit
+          CASE
+            WHEN (SELECT before_email FROM locked) IS DISTINCT FROM ${nextEmail}::text
+             AND change_n >= ${SELF_EMAIL_CHANGE_RATE_MAX}::int THEN 1
+            ELSE 0
+          END AS change_hit,
+          CASE WHEN (SELECT before_email FROM locked) IS DISTINCT FROM ${nextEmail}::text THEN 1 ELSE 0 END AS changed_int,
+          (SELECT COUNT(*)::int FROM locked) AS locked_n,
+          (SELECT before_email FROM locked) AS before_email,
+          (SELECT active_ok FROM locked) AS active_ok
         FROM counts
       ),
       fail_ins AS (
@@ -290,18 +322,22 @@ export async function commitSelfEmailChange(opts: {
           NULL,
           NULL
         FROM flags
-        WHERE ${passwordOkInt}::int = 0
+        WHERE ${passwordOkInt}::int = 0 /* pw_ok */
           AND attempt_hit = 0
+          AND locked_n = 1
+          AND active_ok = 1
         RETURNING id
       ),
       upd AS (
         UPDATE public.users
-        SET email = ${opts.nextEmail}::text
+        SET email = ${nextEmail}::text
         FROM flags
         WHERE public.users.id = ${id}::uuid
-          AND ${passwordOkInt}::int = 1
+          AND ${passwordOkInt}::int = 1 /* pw_ok */
           AND flags.attempt_hit = 0
           AND flags.change_hit = 0
+          AND flags.locked_n = 1
+          AND flags.active_ok = 1
         RETURNING public.users.id
       ),
       change_ins AS (
@@ -325,13 +361,27 @@ export async function commitSelfEmailChange(opts: {
           ${ATTEMPT_ACTIONS[0]}::text,
           'user',
           ${id}::text,
-          ${summary}::text,
-          ${beforeJson}::jsonb,
-          ${afterJson}::jsonb,
+          CASE WHEN flags.changed_int = 1 AND ${afterHasInt}::int = 0 THEN ${clearedSummary}::text ELSE ${updatedSummary}::text END,
+          jsonb_build_object(
+            'hasEmail', flags.before_email IS NOT NULL,
+            'maskedEmail', CASE
+              WHEN flags.before_email IS NULL THEN NULL
+              WHEN STRPOS(flags.before_email, '@') <= 1 THEN NULL
+              ELSE LEFT(SPLIT_PART(flags.before_email, '@', 1), 1) || '***@' || SPLIT_PART(flags.before_email, '@', 2)
+            END
+          ),
+          jsonb_build_object(
+            'hasEmail', ${afterHasInt}::int = 1,
+            'maskedEmail', ${afterMasked}::text,
+            'cleared', flags.changed_int = 1 AND ${afterHasInt}::int = 0,
+            'changed', flags.changed_int = 1,
+            'ipHash', NULLIF(${ipHash}::text, '')
+          ),
           NULL,
           NULL
         FROM upd
-        WHERE ${changedInt}::int = 1
+        INNER JOIN flags ON TRUE
+        WHERE flags.changed_int = 1
         RETURNING id
       )
       SELECT
@@ -340,6 +390,10 @@ export async function commitSelfEmailChange(opts: {
         (SELECT change_n FROM counts) AS change_n,
         (SELECT attempt_hit FROM flags) AS attempt_hit,
         (SELECT change_hit FROM flags) AS change_hit,
+        (SELECT changed_int FROM flags) AS changed_int,
+        (SELECT locked_n FROM flags) AS locked_n,
+        (SELECT before_email FROM flags) AS before_email,
+        (SELECT active_ok FROM flags) AS active_ok,
         (SELECT id FROM upd) AS updated_id,
         (SELECT id FROM fail_ins) AS fail_id
       FROM (SELECT 1) AS _
@@ -349,10 +403,19 @@ export async function commitSelfEmailChange(opts: {
   const rows = Array.isArray(results) ? results[1] : results;
   const row = firstRow(rows);
   if (!row) throw new Error("self-email commit: invalid result");
+  if (!flagHit(row.locked_n)) throw new Error("self-email commit: user not found");
+  if (!flagHit(row.active_ok)) return forbidden();
   if (flagHit(row.attempt_hit) || flagHit(row.change_hit)) return limited();
   if (row.fail_id) {
     return { ok: false, status: 401, error: SELF_EMAIL_PASSWORD_INCORRECT };
   }
-  if (row.updated_id) return { ok: true };
+  if (row.updated_id) {
+    const beforeEmail = storedUserEmail(row.before_email);
+    return {
+      ok: true,
+      beforeEmail: beforeEmail,
+      changed: beforeEmail !== nextEmail,
+    };
+  }
   throw new Error("self-email commit: no update");
 }

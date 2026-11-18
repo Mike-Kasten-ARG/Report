@@ -12,9 +12,18 @@ let attemptIpN = 0;
 let changeN = 0;
 let usersUpdated = 0;
 
-function queryText(strings: TemplateStringsArray | string, _values: unknown[]) {
+function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
   if (typeof strings === "string") return strings;
-  return Array.from(strings).join(" ");
+  const parts = Array.from(strings);
+  let text = parts[0] || "";
+  for (let i = 0; i < values.length; i++) {
+    text += "[[" + String(values[i]) + "]]" + (parts[i + 1] || "");
+  }
+  return text;
+}
+
+function passwordOkFromCommit(text: string) {
+  return text.indexOf("[[1]]::int = 0 /* pw_ok */") >= 0;
 }
 
 function createSql() {
@@ -63,6 +72,12 @@ function execute(text: string): Record<string, unknown>[] {
     return [{ user_n: attemptUserN, ip_n: attemptIpN }];
   }
   if (text.indexOf("self_email_change_commit") >= 0) {
+    const passwordOk = passwordOkFromCommit(text);
+    const locked = {
+      locked_n: 1,
+      active_ok: 1,
+      before_email: "pat@example.com",
+    };
     if (selfEmailAttemptLimited(attemptUserN, attemptIpN) || selfEmailChangeLimited(changeN, true)) {
       return [
         {
@@ -70,14 +85,15 @@ function execute(text: string): Record<string, unknown>[] {
           change_hit: selfEmailChangeLimited(changeN, true) ? 1 : 0,
           updated_id: null,
           fail_id: null,
+          ...locked,
         },
       ];
     }
-    if (!passwordMatches) {
-      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1" }];
+    if (!passwordOk) {
+      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     usersUpdated += 1;
-    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null }];
+    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null, ...locked }];
   }
   return [];
 }
@@ -134,6 +150,20 @@ test("trusted client IP prefers Vercel, then first XFF hop, and hashes", functio
   assert.equal(hashClientIp(""), "");
 });
 
+test("saveSelfEmailChange inactive user is 403 and does not UPDATE", async function () {
+  const result = await saveSelfEmailChange({
+    userId: USER_ID,
+    username: "pat",
+    password: "ok",
+    passwordHash: "x",
+    active: false,
+    nextEmail: "new@example.com",
+    ipHash: hashClientIp("203.0.113.9"),
+  });
+  assert.deepEqual(result, { ok: false, status: 403, error: "Forbidden" });
+  assert.equal(usersUpdated, 0);
+});
+
 test("saveSelfEmailChange wrong password is 401 and does not UPDATE", async function () {
   passwordMatches = false;
   const result = await saveSelfEmailChange({
@@ -141,7 +171,6 @@ test("saveSelfEmailChange wrong password is 401 and does not UPDATE", async func
     username: "pat",
     password: "nope",
     passwordHash: "x",
-    beforeEmail: "pat@example.com",
     nextEmail: "new@example.com",
     ipHash: hashClientIp("203.0.113.9"),
   });
@@ -156,7 +185,6 @@ test("saveSelfEmailChange trips 429 at the attempt threshold without writing", a
     username: "pat",
     password: "ok",
     passwordHash: "x",
-    beforeEmail: "pat@example.com",
     nextEmail: "new@example.com",
     ipHash: hashClientIp("203.0.113.9"),
   });
@@ -170,17 +198,20 @@ test("saveSelfEmailChange success UPDATEs when under the cap", async function ()
     username: "pat",
     password: "ok",
     passwordHash: "x",
-    beforeEmail: "pat@example.com",
     nextEmail: "new@example.com",
     ipHash: hashClientIp("203.0.113.9"),
   });
-  assert.deepEqual(result, { ok: true });
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.changed, true);
+    assert.equal(result.beforeEmail, "pat@example.com");
+  }
   assert.equal(usersUpdated, 1);
 });
 
 test("commit SQL binds flags as 0/1 integers, never uncast booleans", function () {
   assert.match(src, /\$\{passwordOkInt\}::int/);
-  assert.match(src, /\$\{changedInt\}::int/);
+  assert.match(src, /FOR UPDATE/);
   assert.match(src, /\$\{id\}::uuid/);
   assert.match(src, /\$\{attemptSince\}::timestamptz/);
   assert.doesNotMatch(src, /\$\{passwordOk\}::boolean/);

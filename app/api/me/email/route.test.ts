@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, before, mock, test } from "node:test";
+import bcrypt from "bcryptjs";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 import {
@@ -19,7 +20,9 @@ const FULL_EMAIL = "pat@example.com";
 const NEW_EMAIL = "new@example.com";
 const PASSWORD = "correct-horse";
 const WRONG_PASSWORD = "wrong-password";
+const B2B_PASSWORD = "correct-horse-2b";
 const SECRET_DB = "secret db detail";
+let b2bHash = "";
 
 let userRow: Record<string, unknown> | null = {
   id: USER_ID,
@@ -37,6 +40,8 @@ let attemptIpN = 0;
 let usersUpdated = 0;
 let failInserts = 0;
 let mailerOn = true;
+let cryptThrows = false;
+let cryptCalls = 0;
 const mailCalls: { to: string[]; subject: string; html: string; text: string }[] = [];
 
 function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
@@ -44,9 +49,21 @@ function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
   const parts = Array.from(strings);
   let text = parts[0] || "";
   for (let i = 0; i < values.length; i++) {
-    text += " " + parts[i + 1];
+    text += "[[" + String(values[i]) + "]]" + (parts[i + 1] || "");
   }
   return text;
+}
+
+function passwordOkFromCommit(text: string) {
+  return text.indexOf("[[1]]::int = 0 /* pw_ok */") >= 0;
+}
+
+function lockedRow() {
+  return {
+    locked_n: 1,
+    active_ok: userRow && userRow.active === false ? 0 : 1,
+    before_email: userRow ? userRow.email : null,
+  };
 }
 
 function execute(text: string): Record<string, unknown>[] {
@@ -55,22 +72,31 @@ function execute(text: string): Record<string, unknown>[] {
     return userRow ? [userRow] : [];
   }
   if (/crypt\(/i.test(text) && /\bAS ok\b/i.test(text)) {
+    cryptCalls += 1;
+    if (cryptThrows || /\$2[aby]\$/.test(text)) {
+      throw new Error("gen_salt: invalid salt specification");
+    }
     return [{ ok: passwordMatches }];
   }
   if (text.indexOf("self_email_attempt_precheck") >= 0) {
     return [{ user_n: attemptUserN, ip_n: attemptIpN }];
   }
   if (text.indexOf("self_email_change_commit") >= 0) {
+    const locked = lockedRow();
     const attemptHit = attemptUserN >= ATTEMPT_USER_MAX || attemptIpN >= 20;
     if (attemptHit) {
-      return [{ attempt_hit: 1, change_hit: 0, updated_id: null, fail_id: null }];
+      return [{ attempt_hit: 1, change_hit: 0, updated_id: null, fail_id: null, ...locked }];
     }
-    if (!passwordMatches) {
+    if (!locked.active_ok) {
+      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: null, ...locked }];
+    }
+    if (!passwordOkFromCommit(text)) {
       failInserts += 1;
-      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1" }];
+      attemptUserN += 1;
+      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     usersUpdated += 1;
-    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null }];
+    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null, ...locked }];
   }
   return [];
 }
@@ -123,6 +149,7 @@ let GET: typeof import("./route").GET;
 let PATCH: typeof import("./route").PATCH;
 
 before(async function () {
+  b2bHash = await bcrypt.hash(B2B_PASSWORD, 4);
   ({ GET, PATCH } = await import("./route"));
 });
 
@@ -135,6 +162,8 @@ afterEach(function () {
   usersUpdated = 0;
   failInserts = 0;
   mailerOn = true;
+  cryptThrows = false;
+  cryptCalls = 0;
   mailCalls.length = 0;
   userRow = {
     id: USER_ID,
@@ -354,4 +383,85 @@ test("PATCH /api/me/email catch uses internalErrorResponse", function () {
   const src = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
   assert.match(src, /internalErrorResponse\(e,\s*"me\/email"\)/);
   assert.doesNotMatch(src, /allowsMasterNoTenantApi/);
+});
+
+test("PATCH /api/me/email $2b$ hash: wrong password 401 counted, 6th 429, right password 200", async function () {
+  asUser();
+  userRow = {
+    id: USER_ID,
+    username: "pat",
+    password_hash: b2bHash,
+    is_master: false,
+    force_demo: false,
+    active: true,
+    email: FULL_EMAIL,
+  };
+  assert.equal(b2bHash.indexOf("$2b$"), 0);
+
+  const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: B2B_PASSWORD }));
+  assert.equal(ok.status, 200);
+  assert.equal(usersUpdated, 1);
+  assert.equal(failInserts, 0);
+  assert.equal((await ok.json()).maskedEmail, "n***@example.com");
+
+  usersUpdated = 0;
+  failInserts = 0;
+  attemptUserN = 0;
+  userRow.email = FULL_EMAIL;
+
+  for (let i = 0; i < ATTEMPT_USER_MAX; i++) {
+    const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: WRONG_PASSWORD }));
+    assert.equal(res.status, 401, "wrong password try " + (i + 1));
+    assert.deepEqual(await res.json(), { error: SELF_EMAIL_PASSWORD_INCORRECT });
+    assert.equal(failInserts, i + 1);
+    assert.equal(usersUpdated, 0);
+    assert.equal(userRow.email, FULL_EMAIL);
+  }
+  const sixth = await PATCH(patchRequest({ email: NEW_EMAIL, password: WRONG_PASSWORD }));
+  assert.equal(sixth.status, 429);
+  assert.deepEqual(await sixth.json(), { error: SELF_EMAIL_RATE_LIMITED });
+  assert.equal(failInserts, ATTEMPT_USER_MAX);
+  assert.equal(usersUpdated, 0);
+  assert.equal(cryptCalls, 0);
+});
+
+test("PATCH /api/me/email inactive user is 403 and does not write", async function () {
+  asUser();
+  userRow = {
+    id: USER_ID,
+    username: "pat",
+    password_hash: "x",
+    is_master: false,
+    force_demo: false,
+    active: false,
+    email: FULL_EMAIL,
+  };
+  const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD }));
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: "Forbidden" });
+  assert.equal(usersUpdated, 0);
+  assert.equal(failInserts, 0);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email crypt() outage on a non-bcrypt hash is 500 and is not counted", async function () {
+  asUser();
+  cryptThrows = true;
+  userRow = {
+    id: USER_ID,
+    username: "pat",
+    password_hash: "md5notbcrypt",
+    is_master: false,
+    force_demo: false,
+    active: true,
+    email: FULL_EMAIL,
+  };
+  const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD }));
+  assert.equal(res.status, 500);
+  const data = await res.json();
+  assert.deepEqual(data, { error: INTERNAL_ERROR_MESSAGE, code: INTERNAL_ERROR_CODE });
+  assert.equal(JSON.stringify(data).indexOf("AUTH_CRYPT"), -1);
+  assert.equal(usersUpdated, 0);
+  assert.equal(failInserts, 0);
+  assert.ok(cryptCalls >= 1);
 });

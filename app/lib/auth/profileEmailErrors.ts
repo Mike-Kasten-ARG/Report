@@ -1,3 +1,4 @@
+import { isForcedDemoUser, type DemoForceUser } from "../demo/forceFlag";
 import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
@@ -6,6 +7,11 @@ import {
 
 /** Demo-login PATCH /api/me/email is 403 {error:'Forbidden'}. */
 export const PROFILE_EMAIL_DEMO_ERROR = "Ask Mike cannot change email for this login.";
+
+/** Demo login has no Profile nav and a read-only /profile notice. */
+export function sessionCanEditProfileEmail(user: DemoForceUser): boolean {
+  return !isForcedDemoUser(user);
+}
 
 /** Middleware no-tenant 403 is {error:'Select a tenant'}; other non-demo 403s use this too. */
 export const PROFILE_EMAIL_SELECT_TENANT_ERROR = "Couldn't save: select a tenant first.";

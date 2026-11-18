@@ -221,7 +221,7 @@ const SHARED_AUTH_PREFIXES = [
   "/master-settings",
   "/admin",
   "/profile",
-  "/api/me",
+  "/api/me/email",
   "/api/auth",
   "/api/cron",
   "/api/master-settings",

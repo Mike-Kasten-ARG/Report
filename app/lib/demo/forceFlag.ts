@@ -51,7 +51,7 @@ export function demoUsernameSet(env: NodeJS.Dict<string> | undefined = typeof pr
 }
 
 export function isForcedDemoUsername(
-  username: string,
+  username: unknown,
   env: NodeJS.Dict<string> | undefined = typeof process !== "undefined" ? process.env : undefined
 ): boolean {
   const name = str(username).toLowerCase();
@@ -60,10 +60,10 @@ export function isForcedDemoUsername(
 }
 
 export type DemoForceUser = {
-  forceDemo?: boolean;
-  force_demo?: boolean;
-  username?: string | null;
-  name?: string | null;
+  forceDemo?: unknown;
+  force_demo?: unknown;
+  username?: unknown;
+  name?: unknown;
 } | null | undefined;
 
 export function isForcedDemoUser(

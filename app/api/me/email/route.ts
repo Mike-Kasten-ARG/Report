@@ -8,7 +8,6 @@ import {
   isUserEmailError,
   maskUserEmail,
   SELF_EMAIL_PASSWORD_REQUIRED,
-  storedUserEmail,
 } from "../../../lib/auth/userEmail";
 import { notifyOldAddressOfEmailChange } from "../../../lib/auth/userEmailChangeNotice";
 import { findUserById } from "../../../lib/auth/users";
@@ -75,24 +74,25 @@ export async function PATCH(request: Request) {
     if (!password) {
       return NextResponse.json({ error: SELF_EMAIL_PASSWORD_REQUIRED }, { status: 401 });
     }
+    if (!dbUser.active) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
     const saved = await saveSelfEmailChange({
       userId: userId,
       username: actorUsername,
       tenantId: sessionUser && sessionUser.tenantId ? String(sessionUser.tenantId) : null,
       password: password,
       passwordHash: dbUser.password_hash,
-      beforeEmail: dbUser.email,
+      active: dbUser.active,
       nextEmail: nextEmail,
       ipHash: hashClientIp(trustedClientIp(request)),
     });
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });
     }
-    const beforeEmail = storedUserEmail(dbUser.email);
-    const changed = beforeEmail !== storedUserEmail(nextEmail);
-    if (changed) {
+    if (saved.changed) {
       await notifyOldAddressOfEmailChange({
-        oldEmail: dbUser.email,
+        oldEmail: saved.beforeEmail,
         newEmail: nextEmail,
       });
     }
