@@ -15,7 +15,7 @@ import {
   pruneMembershipAllowedTabs,
   setMembershipAllowedTabs,
 } from "./tabPermissions";
-import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail } from "./userEmail";
+import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail, UserEmailError, USER_EMAIL_IN_USE } from "./userEmail";
 
 export type AuthUserRow = {
   id: string;
@@ -455,11 +455,30 @@ export async function createEndUser(opts: {
   });
 }
 
+/** True when another row already holds this normalized address. No DDL. */
+export async function otherUserOwnsEmail(userId: string, email: string | null) {
+  const id = str(userId);
+  const normalized = storedUserEmail(email);
+  if (!id || !normalized) return false;
+  const sql = getSql();
+  const rows = await sql`
+    SELECT 1
+    FROM public.users
+    WHERE id <> ${id}::uuid
+      AND LOWER(BTRIM(email)) = ${normalized}::text
+    LIMIT 1
+  `;
+  return !!(rows && rows[0]);
+}
+
 /** Ask Mike Admin / user master — write users.email (already on prod; no DDL). */
 export async function setUserEmail(userId: string, email: unknown) {
   const user = await findUserById(userId);
   if (!user) throw new Error("User not found");
   const normalized = normalizeUserEmail(email);
+  if (await otherUserOwnsEmail(user.id, normalized)) {
+    throw new UserEmailError(409, USER_EMAIL_IN_USE);
+  }
   const sql = getSql();
   await sql`
     UPDATE public.users

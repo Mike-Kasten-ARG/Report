@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, before, mock, test } from "node:test";
-import { SELF_EMAIL_PASSWORD_INCORRECT, SELF_EMAIL_RATE_LIMITED } from "./userEmail";
+import { SELF_EMAIL_PASSWORD_INCORRECT, SELF_EMAIL_RATE_LIMITED, USER_EMAIL_IN_USE } from "./userEmail";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
 const src = readFileSync(new URL("./selfEmailRateLimit.ts", import.meta.url), "utf8");
@@ -11,6 +11,7 @@ let attemptUserN = 0;
 let attemptIpN = 0;
 let changeN = 0;
 let usersUpdated = 0;
+let otherOwnsEmail = false;
 
 function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
   if (typeof strings === "string") return strings;
@@ -90,10 +91,13 @@ function execute(text: string): Record<string, unknown>[] {
       ];
     }
     if (!passwordOk) {
-      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1", ...locked }];
+      return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: null, fail_id: "fail-1", ...locked }];
+    }
+    if (otherOwnsEmail) {
+      return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     usersUpdated += 1;
-    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null, ...locked }];
+    return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: USER_ID, fail_id: null, ...locked }];
   }
   return [];
 }
@@ -116,6 +120,7 @@ afterEach(function () {
   attemptIpN = 0;
   changeN = 0;
   usersUpdated = 0;
+  otherOwnsEmail = false;
 });
 
 test("attempt cap trips at the per-user and per-IP thresholds", function () {
@@ -209,6 +214,20 @@ test("saveSelfEmailChange success UPDATEs when under the cap", async function ()
   assert.equal(usersUpdated, 1);
 });
 
+test("saveSelfEmailChange collision with another user is 409 and does not UPDATE", async function () {
+  otherOwnsEmail = true;
+  const result = await saveSelfEmailChange({
+    userId: USER_ID,
+    username: "pat",
+    password: "ok",
+    passwordHash: "x",
+    nextEmail: "TAKEN@example.com",
+    ipHash: hashClientIp("203.0.113.9"),
+  });
+  assert.deepEqual(result, { ok: false, status: 409, error: USER_EMAIL_IN_USE });
+  assert.equal(usersUpdated, 0);
+});
+
 test("commit SQL binds flags as 0/1 integers, never uncast booleans", function () {
   assert.match(src, /\$\{passwordOkInt\}::int/);
   assert.match(src, /FOR UPDATE/);
@@ -218,4 +237,7 @@ test("commit SQL binds flags as 0/1 integers, never uncast booleans", function (
   assert.doesNotMatch(src, /\$\{changed\}::boolean/);
   assert.doesNotMatch(src, /CREATE TABLE|ALTER TABLE/);
   assert.match(src, /public\.audit_events/);
+  assert.match(src, /LOWER\(BTRIM\(other\.email\)\) = \$\{nextEmail\}::text/);
+  assert.match(src, /other\.id <> \$\{id\}::uuid/);
+  assert.match(src, /flags\.collision_int = 0/);
 });

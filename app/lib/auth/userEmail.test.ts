@@ -12,6 +12,7 @@ import {
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RECIPIENT_ERROR,
   storedUserEmail,
+  USER_EMAIL_IN_USE,
   USER_EMAIL_MAX,
   userEmailAuditPayload,
   UserEmailError,
@@ -164,4 +165,11 @@ test("email writes are Master-only", function () {
       return err instanceof UserEmailError && err.status === 403 && err.message === "Forbidden";
     }
   );
+});
+
+test("UserEmailError 409 collision copy does not confirm the other account", function () {
+  const err = new UserEmailError(409, USER_EMAIL_IN_USE);
+  assert.equal(isUserEmailError(err), true);
+  assert.equal(err.status, 409);
+  assert.equal(err.message, "That email can't be used. Choose a different email.");
 });

@@ -9,6 +9,7 @@ import {
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RATE_LIMITED,
   SELF_EMAIL_RECIPIENT_ERROR,
+  USER_EMAIL_IN_USE,
   USER_EMAIL_MAX,
 } from "../../../lib/auth/userEmail";
 
@@ -44,6 +45,7 @@ let failInserts = 0;
 let mailerOn = true;
 let cryptThrows = false;
 let cryptCalls = 0;
+let otherOwnsEmail = false;
 const mailCalls: { to: string[]; subject: string; html: string; text: string }[] = [];
 
 function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
@@ -95,10 +97,15 @@ function execute(text: string): Record<string, unknown>[] {
     if (!passwordOkFromCommit(text)) {
       failInserts += 1;
       attemptUserN += 1;
-      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: "fail-1", ...locked }];
+      return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: null, fail_id: "fail-1", ...locked }];
+    }
+    if (otherOwnsEmail) {
+      failInserts += 1;
+      attemptUserN += 1;
+      return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
     }
     usersUpdated += 1;
-    return [{ attempt_hit: 0, change_hit: 0, updated_id: USER_ID, fail_id: null, ...locked }];
+    return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: USER_ID, fail_id: null, ...locked }];
   }
   return [];
 }
@@ -166,6 +173,7 @@ afterEach(function () {
   mailerOn = true;
   cryptThrows = false;
   cryptCalls = 0;
+  otherOwnsEmail = false;
   mailCalls.length = 0;
   userRow = {
     id: USER_ID,
@@ -361,6 +369,46 @@ test("PATCH /api/me/email keeps curated 400s", async function () {
   const forbidden = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD, to: "other@example.com" }));
   assert.equal(forbidden.status, 400);
   assert.deepEqual(await forbidden.json(), { error: SELF_EMAIL_RECIPIENT_ERROR });
+  assert.equal(usersUpdated, 0);
+});
+
+test("PATCH /api/me/email collision with different case is 409, counted, and does not UPDATE", async function () {
+  asUser();
+  otherOwnsEmail = true;
+  const res = await PATCH(patchRequest({ email: "TAKEN@example.com", password: PASSWORD }));
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: USER_EMAIL_IN_USE });
+  assert.equal(usersUpdated, 0);
+  assert.equal(failInserts, 1);
+  assert.equal(userRow && userRow.email, FULL_EMAIL);
+  assert.equal(mailCalls.length, 0);
+});
+
+test("PATCH /api/me/email own address in different case is not a collision", async function () {
+  asUser();
+  const res = await PATCH(patchRequest({ email: "PAT@example.com", password: PASSWORD }));
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.hasEmail, true);
+  assert.equal(data.maskedEmail, "p***@example.com");
+  assert.equal(usersUpdated, 1);
+  assert.equal(failInserts, 0);
+});
+
+test("PATCH /api/me/email collision 409 counts toward the attempt cap", async function () {
+  asUser();
+  otherOwnsEmail = true;
+  for (let i = 0; i < ATTEMPT_USER_MAX; i++) {
+    const res = await PATCH(patchRequest({ email: "TAKEN@example.com", password: PASSWORD }));
+    assert.equal(res.status, 409, "collision try " + (i + 1));
+    assert.deepEqual(await res.json(), { error: USER_EMAIL_IN_USE });
+    assert.equal(failInserts, i + 1);
+    assert.equal(usersUpdated, 0);
+  }
+  const sixth = await PATCH(patchRequest({ email: "TAKEN@example.com", password: PASSWORD }));
+  assert.equal(sixth.status, 429);
+  assert.deepEqual(await sixth.json(), { error: SELF_EMAIL_RATE_LIMITED });
+  assert.equal(failInserts, ATTEMPT_USER_MAX);
   assert.equal(usersUpdated, 0);
 });
 

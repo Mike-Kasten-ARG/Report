@@ -22,9 +22,11 @@ const sqlCalls: { text: string; values: unknown[] }[] = [];
 let memberships: MembershipRow[] = [];
 let tabGrants: TabGrantRow[] = [];
 let salesmanScopes: ScopeRow[] = [];
+let otherUserEmails: string[] = [];
 
 function resetStore() {
   sqlCalls.length = 0;
+  otherUserEmails = [];
   tenants[CPG_ID] = { id: CPG_ID, name: "CPG Co", company_tag: "cpg", slug: "cpg", active: true, deleted_at: null };
   tenants[SS_ID] = { id: SS_ID, name: "Supply Solutions", company_tag: "ss", slug: "ss", active: false, deleted_at: null };
   tenants[NEW_ID] = { id: NEW_ID, name: "New Tenant", company_tag: "new", slug: "new", active: true, deleted_at: null };
@@ -62,6 +64,14 @@ function createSql() {
     const parts = typeof strings === "string" ? [strings] : Array.from(strings);
     const text = parts.join(" ");
     sqlCalls.push({ text: text, values: values });
+
+    if (/FROM\s+public\.users/i.test(text) && /LOWER\s*\(\s*BTRIM\s*\(\s*email/i.test(text) && /id <>/i.test(text)) {
+      const wanted = String(values[1] == null ? "" : values[1]).trim().toLowerCase();
+      const hit = otherUserEmails.some(function (email) {
+        return email.trim().toLowerCase() === wanted;
+      });
+      return Promise.resolve(hit ? [{ "?column?": 1 }] : []);
+    }
 
     if (/FROM\s+public\.users/i.test(text) && /CAST\(id AS text\)/i.test(text)) {
       return Promise.resolve([
@@ -258,6 +268,7 @@ let listMembershipTenants: typeof import("./users").listMembershipTenants;
 let listActiveTenants: typeof import("./users").listActiveTenants;
 let pickableTenantsForUser: typeof import("./users").pickableTenantsForUser;
 let resolveAdminUserEmailWrite: typeof import("./users").resolveAdminUserEmailWrite;
+let setUserEmail: typeof import("./users").setUserEmail;
 let saveMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").saveMembershipSalesmanScopes;
 let validateMembershipSalesmanScopes: typeof import("../admin/userMasterLoad").validateMembershipSalesmanScopes;
 let resetUserSalesmanScopeEnsureForTests: typeof import("./userSalesmanScope").resetUserSalesmanScopeEnsureForTests;
@@ -271,6 +282,7 @@ before(async function () {
     listActiveTenants,
     pickableTenantsForUser,
     resolveAdminUserEmailWrite,
+    setUserEmail,
   } = await import("./users"));
   ({ saveMembershipSalesmanScopes, validateMembershipSalesmanScopes } = await import("../admin/userMasterLoad"));
   ({ resetUserSalesmanScopeEnsureForTests } = await import("./userSalesmanScope"));
@@ -538,6 +550,38 @@ test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", as
     }).length,
     0
   );
+});
+
+test("setUserEmail collision with different case is 409 and does not UPDATE", async function () {
+  resetStore();
+  otherUserEmails = ["taken@example.com"];
+  await assert.rejects(
+    function () {
+      return setUserEmail(USER_ID, "TAKEN@example.com");
+    },
+    function (err: unknown) {
+      return !!(
+        err &&
+        (err as { name?: string; status?: number; message?: string }).name === "UserEmailError" &&
+        (err as { status?: number }).status === 409 &&
+        (err as { message?: string }).message === "That email can't be used. Choose a different email."
+      );
+    }
+  );
+  const updated = sqlCalls.some(function (call) {
+    return /UPDATE\s+public\.users/i.test(call.text) && /SET\s+email/i.test(call.text);
+  });
+  assert.equal(updated, false);
+});
+
+test("setUserEmail own address in different case is not a collision", async function () {
+  resetStore();
+  const user = await setUserEmail(USER_ID, "CPG@example.com");
+  assert.ok(user);
+  const updated = sqlCalls.some(function (call) {
+    return /UPDATE\s+public\.users/i.test(call.text) && /SET\s+email/i.test(call.text);
+  });
+  assert.equal(updated, true);
 });
 
 test("resolveAdminUserEmailWrite is Master-only", async function () {

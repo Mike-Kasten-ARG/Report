@@ -14,6 +14,8 @@ export const SELF_EMAIL_RECIPIENT_ERROR = "Recipient cannot be supplied";
 export const SELF_EMAIL_PASSWORD_REQUIRED = "Current password is required";
 export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
 export const SELF_EMAIL_RATE_LIMITED = "Too many attempts. Try again later.";
+/** Collision with another user. Does not confirm that account exists. */
+export const USER_EMAIL_IN_USE = "That email can't be used. Choose a different email.";
 
 export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
 
@@ -51,7 +53,7 @@ export class UserEmailError extends Error {
 export function isUserEmailError(value: unknown): value is UserEmailError {
   if (!value || typeof value !== "object") return false;
   const row = value as { name?: unknown; status?: unknown };
-  return row.name === "UserEmailError" && (row.status === 400 || row.status === 403);
+  return row.name === "UserEmailError" && (row.status === 400 || row.status === 403 || row.status === 409);
 }
 
 export function storedUserEmail(value: unknown): string | null {
