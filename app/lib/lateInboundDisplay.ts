@@ -2,6 +2,8 @@
 import { numOrNull, text } from "./purchasingQuery";
 import { qi, sqlMoneyNull } from "./purchasingSchema";
 
+// Fail-safe: LATE_LINE_ROW_MAX=5000 (LIMIT 5001). Later unfetched POs and any
+// straddling PO never enter the overlay map, so Qty shows as —.
 export const LATE_LINE_ROW_MAX = 5000;
 
 /** Late Inbound overlay only. Does not change loadPoSchema DETAIL_ALIASES. */
@@ -72,16 +74,14 @@ export type LateLineAgg = {
 };
 
 /**
- * Qty Open from attached lines; Open $ is always the header.
+ * Qty Open from attached lines. Open $ stays on the header row (openValue).
  * Unmapped / NULL / 0 line qty paints as null so the table shows "—".
  */
-export function overlayLateLineDisplay(headerOpen, lineAgg: LateLineAgg | null | undefined) {
-  const header = numOrNull(headerOpen);
+export function overlayLateLineDisplay(lineAgg: LateLineAgg | null | undefined) {
   const qty = lineAgg ? numOrNull(lineAgg.qtyOpen) : null;
   const prods = lineAgg && Array.isArray(lineAgg.prods) ? lineAgg.prods : [];
   return {
     qtyOpen: qty != null && qty > 0 ? qty : null,
-    openLineValue: header,
     products: prods.join(", "),
   };
 }
@@ -94,13 +94,25 @@ export function aggregateLateLinesByKey(lineRows): Record<string, LateLineAgg> {
     if (!key) continue;
     if (!linesByKey[key]) linesByKey[key] = { qtyOpen: 0, prods: [] };
     const q = numOrNull(rows[i].qty_open);
-    if (q != null) linesByKey[key].qtyOpen += q;
-    const prod = text(rows[i].prod);
-    if (q != null && q > 0 && prod && linesByKey[key].prods.indexOf(prod) < 0 && linesByKey[key].prods.length < 4) {
-      linesByKey[key].prods.push(prod);
+    if (q != null && q > 0) {
+      linesByKey[key].qtyOpen += q;
+      const prod = text(rows[i].prod);
+      if (prod && linesByKey[key].prods.indexOf(prod) < 0 && linesByKey[key].prods.length < 4) {
+        linesByKey[key].prods.push(prod);
+      }
     }
   }
   return linesByKey;
+}
+
+/** TRIM $3 tenant bind elements. SQL stays fail-closed tenant_id = ANY($3). */
+export function trimLateLineTenantBind(tags) {
+  const out = [];
+  const list = Array.isArray(tags) ? tags : [];
+  for (let i = 0; i < list.length; i++) {
+    out.push(String(list[i] == null ? "" : list[i]).trim());
+  }
+  return out;
 }
 
 /**
