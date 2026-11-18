@@ -48,8 +48,6 @@ export const PREFIX_ALLOWLIST = [];
 const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422|503)\b/;
 const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422|503)\s*:\s*(?:400|401|403|404|409|422|503)\b/;
 const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error)\.status\b/;
-const HELPER_STATUS =
-  /\bstatus:\s*(?:collectionsSetupHttpStatus|crmRouteStatus|crmFollowUpHttpStatus|crmFollowUpCompleteHttpStatus)\(/;
 const GATED_VAR_STATUS = /\b(?:__status|status)\s*===\s*503\s*\|\|\s*(?:__status|status)\s*<\s*500\b/;
 
 const JSON_LEAK_VALUE =
@@ -128,7 +126,6 @@ function jsonCallSafe(callSrc, preamble) {
   if (SAFE_STATUS.test(callSrc)) return true;
   if (SAFE_TERNARY.test(callSrc)) return true;
   if (TENANT_AUTH_STATUS.test(callSrc)) return true;
-  if (HELPER_STATUS.test(callSrc)) return true;
   if (/\bstatus:\s*(?:__status|status)\b/.test(callSrc) && GATED_VAR_STATUS.test(String(preamble || "") + callSrc)) {
     return true;
   }

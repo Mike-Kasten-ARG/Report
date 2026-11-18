@@ -10,6 +10,7 @@ import {
   adminUiErrorText,
   apiUiErrorText,
   INTERNAL_ERROR_MESSAGE,
+  loggedGenericError,
   PUBLIC_UI_ERROR_MESSAGE,
   publicUiErrorText,
 } from "./publicErrorMessage";
@@ -41,6 +42,25 @@ test("apiUiErrorText keeps 4xx and 503 API copy and hides 5xx/network/parse SQL"
   assert.equal(apiUiErrorText(PARSE_LEAK), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(apiUiErrorText(INTERNAL_ERROR_MESSAGE, 500), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(apiUiErrorText(PICK_ONE_TENANT, 403), PICK_ONE_TENANT);
+});
+
+test("loggedGenericError logs detail and returns the fallback", function () {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = function () {
+    logged.push(Array.prototype.slice.call(arguments));
+  };
+  try {
+    const out = loggedGenericError(new Error(SQL_LEAK), "Send failed", "cron/ask-schedules");
+    assert.equal(out, "Send failed");
+    assert.equal(out.indexOf(SQL_LEAK) < 0, true);
+    assert.ok(logged.length >= 1);
+    const args = logged[0] as unknown[];
+    const detail = args && args[1];
+    assert.equal(detail instanceof Error ? detail.message : String(detail), SQL_LEAK);
+  } finally {
+    console.error = original;
+  }
 });
 
 test("adminUiErrorText keeps Pick-one, TenantAuthError, and curated form copy", function () {

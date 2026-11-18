@@ -5,6 +5,7 @@
  */
 
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../audit";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import { newId } from "../askSaved/ids";
 import { tenantUiLabel } from "../auth/tenantFilter";
 import { formatDate } from "../format/display";
@@ -358,7 +359,7 @@ export async function previewOrSendLetterBlast(opts: {
             resolution: resolution,
             status: persistStatus,
             skipReason: decision.skipReason,
-            error: e && e.message ? String(e.message) : "Could not record skip",
+            error: loggedGenericError(e, "Could not record skip", "collections/letters/blast-email"),
             subject: composed.subject,
             filename: filename,
             messageText: composed.text,
@@ -486,7 +487,7 @@ export async function previewOrSendLetterBlast(opts: {
           pack: isolatedPack,
           resolution: resolution,
           status: "error",
-          error: e && e.message ? String(e.message) : "Send failed",
+          error: loggedGenericError(e, "Send failed", "collections/letters/blast-email"),
           subject: composed.subject,
           filename: filename,
           messageText: composed.text,

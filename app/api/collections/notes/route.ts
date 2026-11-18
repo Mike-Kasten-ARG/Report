@@ -35,9 +35,6 @@ export async function GET(request: Request) {
     if (collectionsSetupHttpStatus(msg) === 503) {
       return NextResponse.json({ error: msg }, { status: 503 });
     }
-    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
-      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
-    }
     return internalErrorResponse(e, 'collections/notes');
   }
 }
@@ -88,9 +85,6 @@ export async function POST(request: Request) {
     }
     if (collectionsSetupHttpStatus(msg) === 503) {
       return NextResponse.json({ error: msg }, { status: 503 });
-    }
-    if (collectionsSetupHttpStatus(msg) === 400 || collectionsSetupHttpStatus(msg) === 404) {
-      return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
     }
     return internalErrorResponse(e, 'collections/notes');
   }

@@ -259,6 +259,8 @@ test("blast-email route is master-gated and stays on the letter send path", func
   assert.doesNotMatch(mail, /sendBriefEmail/);
   assert.match(mail, /dispatchMockLetterSend/);
   assert.match(mail, /saveLetterSend/);
+  assert.match(mail, /loggedGenericError/);
+  assert.doesNotMatch(mail, /error: e && e\.message/);
   assert.match(client, /Blast email/);
   assert.match(panel, /Xref not loaded|xref not loaded/);
   assert.match(panel, /this send only/);

@@ -33,9 +33,6 @@ export async function GET(request: Request) {
     if (collectionsSetupHttpStatus(message) === 503) {
       return NextResponse.json({ error: message }, { status: 503 });
     }
-    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
-      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
-    }
     return internalErrorResponse(e, 'collections/letters/history');
   }
 }

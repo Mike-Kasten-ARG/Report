@@ -67,6 +67,22 @@ return internalErrorResponse(e, "crm/accounts");`
   assert.equal(hits.length, 0);
 });
 
+test("setup-status helper as JSON status is a leak unless 4xx/503 is literal", function () {
+  const leak = scanSource(
+    "app/api/collections/letter-types/route.ts",
+    `return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });`
+  );
+  assert.ok(leak.length >= 1);
+  assert.equal(leak[0].kind, "route-json-msg");
+  const ok = scanSource(
+    "app/api/collections/letter-types/route.ts",
+    `if (collectionsSetupHttpStatus(message) === 503) {
+  return NextResponse.json({ error: message }, { status: 503 });
+}`
+  );
+  assert.equal(ok.length, 0);
+});
+
 test("fail.error without a literal safe status is a leak", function () {
   const leak = scanSource(
     "app/api/ar/paid/route.ts",

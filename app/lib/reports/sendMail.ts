@@ -1,4 +1,5 @@
 import { AUDIT_ACTIONS, writeAuditEvent } from "../audit";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import {
   FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   internalBriefActorForOwner,
@@ -228,7 +229,7 @@ export async function sendSavedReportMail(opts: {
       tenantId: opts.tenantId,
     };
   } catch (e: any) {
-    const err = e && e.message ? String(e.message) : "Send failed";
+    const err = loggedGenericError(e, "Send failed", "cron/report-mail");
     await recordReportSend({
       reportId: opts.reportId,
       tenantId: opts.tenantId,
@@ -304,7 +305,7 @@ export async function runScheduledReportMail(opts: { request: Request }) {
     } catch (e: any) {
       results.push({
         sent: false,
-        error: e && e.message ? String(e.message) : "Cron report mail failed",
+        error: loggedGenericError(e, "Report mail failed", "cron/report-mail"),
         reportId: job.reportId,
         tenantId: job.tenantId,
       });

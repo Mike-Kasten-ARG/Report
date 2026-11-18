@@ -1,4 +1,5 @@
 import { listActiveTenants } from "../auth/users";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import { currentMonthKey, shouldAutoCapture } from "./clock";
 import { captureSectionSnapshot } from "./capture";
 import { insertMomSnapshot } from "./store";
@@ -45,7 +46,7 @@ export async function captureTenantSection(opts: {
     return {
       ...base,
       status: "error",
-      error: e && e.message ? String(e.message) : "Capture failed",
+      error: loggedGenericError(e, "Capture failed", "cron/mom-snapshots"),
     };
   }
 }

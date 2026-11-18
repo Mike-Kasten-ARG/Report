@@ -126,18 +126,16 @@ export async function PATCH(request: Request) {
     if (/required|Customer is required/i.test(raw)) {
       return NextResponse.json({ error: raw }, { status: 400 });
     }
-    if (/collection_assignments|collector assignment/i.test(raw) || raw.indexOf("TODO(backend)") === 0) {
-      return NextResponse.json(
-        { error: humanCollectorError(raw) },
-        { status: collectionsSetupHttpStatus(raw) }
-      );
+    if (
+      collectionsSetupHttpStatus(raw) === 503 ||
+      raw.indexOf("TODO(backend)") === 0 ||
+      /collection_assignments|collector assignment/i.test(raw)
+    ) {
+      return NextResponse.json({ error: humanCollectorError(raw) }, { status: 503 });
     }
     const message = followUpDbSetupError(e);
     if (collectionsSetupHttpStatus(message) === 503) {
       return NextResponse.json({ error: message }, { status: 503 });
-    }
-    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
-      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
     }
     return internalErrorResponse(e, 'collections/tasks');
   }
@@ -242,9 +240,6 @@ export async function POST(request: Request) {
     const message = followUpDbSetupError(e);
     if (collectionsSetupHttpStatus(message) === 503) {
       return NextResponse.json({ error: message }, { status: 503 });
-    }
-    if (collectionsSetupHttpStatus(message) === 400 || collectionsSetupHttpStatus(message) === 404) {
-      return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
     }
     return internalErrorResponse(e, 'collections/tasks');
   }

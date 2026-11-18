@@ -21,7 +21,6 @@ import {
 } from "../../../../lib/auth/productAccessStore";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
 import { managedTenantErrorResponse } from "../../../../lib/auth/managedTenantHttp";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,7 +55,7 @@ export async function GET(
         productPriv.canInsert && productPriv.canUpdate ? null : PRODUCT_ACCESS_SETUP_ERROR,
     });
   } catch (e: any) {
-    return internalErrorResponse(e, "admin/tenants/id");
+    return managedTenantErrorResponse(e, "admin/tenants/id");
   }
 }
 

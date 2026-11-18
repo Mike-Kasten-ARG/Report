@@ -21,6 +21,12 @@ export const INTERNAL_ERROR_MESSAGE = "Something went wrong";
 /** Visible copy in shared error boxes. Never interpolate the raw fetch/parse string. */
 export const PUBLIC_UI_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
+/** Log the real failure; return a generic string for 200 row/result payloads. */
+export function loggedGenericError(err: unknown, fallback: string, logLabel: string): string {
+  console.error("[" + logLabel + "]", err);
+  return fallback;
+}
+
 const CURATED_ADMIN_COPY = [
   "Username is required.",
   "Password is required.",
