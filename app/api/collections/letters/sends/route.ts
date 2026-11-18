@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { listLetterSends, parseLetterSendQuery } from "../../../../lib/collections/letterSendLedger";
-import { LIVE_COLLECTIONS_BULK_SEND_ENABLED, resolveLetterSendMode } from "../../../../lib/collections/letterSendSafeguards";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +23,6 @@ export async function GET(request: Request) {
       {
         events: events,
         filters: filters,
-        sendMode: resolveLetterSendMode(),
-        liveSendEnabled: LIVE_COLLECTIONS_BULK_SEND_ENABLED,
       },
       { headers: { "Cache-Control": "no-store" } }
     );
