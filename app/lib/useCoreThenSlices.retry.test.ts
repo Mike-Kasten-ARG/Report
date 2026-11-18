@@ -3,6 +3,8 @@ import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 import { test } from "node:test";
 import { UiError } from "../components/UiStates";
+import { DASH_SLICES_ERROR } from "./dashSliceLoad";
+import { inventoryOverviewRatioKpiCards } from "./inventoryOverviewRatioCards";
 import { RETURNS_OVERVIEW_ERROR } from "./returnsOverviewMode";
 import { useCoreThenSlices } from "./useCoreThenSlices";
 
@@ -331,6 +333,181 @@ test("Retry click refetches Returns Overview core with the same filter suffix", 
       assert.equal(seen[i].indexOf(suffix) >= 0, true, seen[i]);
     }
   }
+
+  await act(async function () {
+    root.unmount();
+  });
+});
+
+function collectText(node: any): string {
+  if (!node) return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (node.nodeType === 3) return String(node.textContent || node.data || node.nodeValue || "");
+  const kids = node.childNodes || [];
+  let out = "";
+  for (let i = 0; i < kids.length; i++) out += collectText(kids[i]);
+  if (out) return out;
+  return String(node.textContent || node.innerHTML || "");
+}
+
+test("a rejected slice leaves GMROI/turns in error and keeps core KPI values", async function (t) {
+  const restoreDom = installMiniDom();
+  const origFetch = globalThis.fetch;
+  const origError = console.error;
+  const logged: unknown[] = [];
+  console.error = function (arg: unknown) {
+    logged.push(arg);
+  };
+  t.after(function () {
+    globalThis.fetch = origFetch;
+    console.error = origError;
+    restoreDom();
+  });
+
+  const coreUrl = "/api/inventory/overview/core";
+  const slicesUrl = "/api/inventory/overview";
+  let coreCalls = 0;
+  let sliceCalls = 0;
+  let sliceShouldFail = true;
+  globalThis.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
+    if (init && init.signal && init.signal.aborted) {
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      throw err;
+    }
+    const url = String(input);
+    if (url.indexOf("/core") >= 0) {
+      coreCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async function () {
+          return { partial: "core", kpis: { totalValue: 4120000, productCount: 88, gmroi: null, turns: null } };
+        },
+      } as Response;
+    }
+    sliceCalls += 1;
+    if (sliceShouldFail) {
+      throw new Error("canceling statement due to statement timeout");
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async function () {
+        return { partial: "slices", kpis: { gmroi: 1.63, turns: 8.56, totalValue: 4120000 } };
+      },
+    } as Response;
+  } as typeof fetch;
+
+  const coreSeen: Array<number | null | undefined> = [];
+  let latest: any = null;
+  function Probe() {
+    const load = useCoreThenSlices(coreUrl, slicesUrl);
+    latest = load;
+    const total = load.data && load.data.kpis ? load.data.kpis.totalValue : null;
+    coreSeen.push(total);
+    const cards = inventoryOverviewRatioKpiCards(load.data, { slicesFailed: load.slicesFailed });
+    const ratio = cards.map(function (card) {
+      if (card.failed) {
+        return createElement(
+          "div",
+          { key: card.key },
+          createElement("span", null, card.title + " "),
+          createElement("span", { className: "text-alert-critical" }, DASH_SLICES_ERROR),
+          createElement("button", { type: "button", onClick: load.retry }, "Retry")
+        );
+      }
+      return createElement("div", { key: card.key }, card.title + " " + (card.valuePending ? "pending" : card.value));
+    });
+    return createElement(
+      "div",
+      null,
+      createElement("div", { "data-testid": "core" }, total == null ? "loading" : String(total)),
+      ratio
+    );
+  }
+
+  const rootEl = (globalThis.document as any).createElement("div");
+  (globalThis.document as any).body.appendChild(rootEl);
+  let root: any;
+  await act(async function () {
+    root = createRoot(rootEl);
+    root.render(createElement(Probe));
+  });
+
+  async function waitUntil(pred: () => boolean) {
+    for (let i = 0; i < 80; i++) {
+      if (pred()) return;
+      await act(async function () {
+        await new Promise(function (resolve) {
+          setTimeout(resolve, 20);
+        });
+      });
+    }
+    throw new Error(
+      "timed out: " +
+        JSON.stringify({
+          error: latest && latest.error,
+          slicesFailed: latest && latest.slicesFailed,
+          filling: latest && latest.filling,
+          coreCalls: coreCalls,
+          sliceCalls: sliceCalls,
+          hasData: !!(latest && latest.data),
+        })
+    );
+  }
+
+  await waitUntil(function () {
+    return !!(latest && latest.slicesFailed && latest.data && latest.data.kpis && latest.data.kpis.totalValue === 4120000);
+  });
+  const failedCards = inventoryOverviewRatioKpiCards(latest.data, { slicesFailed: latest.slicesFailed });
+  assert.equal(failedCards[0].valuePending, false);
+  assert.equal(failedCards[1].valuePending, false);
+  assert.equal(failedCards[0].failed, true);
+  assert.equal(failedCards[1].failed, true);
+  assert.equal(latest.data.kpis.totalValue, 4120000);
+  assert.equal(latest.filling, false);
+  assert.equal(coreCalls, 1);
+  const painted = collectText(rootEl);
+  assert.match(painted, /Couldn(?:'|’)t load/);
+  assert.match(painted, /Retry/);
+  assert.match(painted, /4120000/);
+  assert.equal(painted.indexOf("1.63"), -1);
+  assert.ok(logged.length > 0, "slice failure is logged");
+
+  sliceShouldFail = false;
+  const button = findButton(rootEl);
+  assert.ok(button, "Retry button should be on the failed ratio card");
+  await act(async function () {
+    button.click();
+  });
+
+  await waitUntil(function () {
+    return !!(
+      latest &&
+      latest.data &&
+      latest.data.kpis &&
+      latest.data.kpis.gmroi === 1.63 &&
+      latest.data.kpis.turns === 8.56 &&
+      !latest.slicesFailed &&
+      !latest.error
+    );
+  });
+  assert.equal(coreCalls, 1, "retry must not refetch core");
+  assert.ok(sliceCalls >= 2, "retry refetches slices");
+  let corePainted = false;
+  for (let i = 0; i < coreSeen.length; i++) {
+    if (coreSeen[i] === 4120000) corePainted = true;
+    if (corePainted) assert.equal(coreSeen[i], 4120000, "core values must never blank after first paint");
+  }
+  assert.equal(corePainted, true);
+  const recovered = inventoryOverviewRatioKpiCards(latest.data, { slicesFailed: latest.slicesFailed });
+  assert.equal(recovered[0].failed, false);
+  assert.equal(recovered[0].valuePending, false);
+  assert.equal(recovered[0].value, "1.63");
+  assert.equal(recovered[1].value, "8.56");
+  assert.equal(latest.data.kpis.totalValue, 4120000);
+  assert.equal(DASH_SLICES_ERROR, "Couldn't load");
 
   await act(async function () {
     root.unmount();

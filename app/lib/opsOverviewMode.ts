@@ -1,5 +1,7 @@
+import { dashSliceSectionState, type DashSliceSectionState } from "./dashSliceLoad";
+
 export type OpsOverviewLoadMode = "core" | "slices" | "full";
-export type OpsOverviewChartState = "loading" | "ready" | "empty" | "error";
+export type OpsOverviewChartState = DashSliceSectionState;
 
 export const OPS_SLICES_START_DELAY_MS = 250;
 export const OPS_FILTERS_DEFER_MS = 800;
@@ -75,11 +77,7 @@ export function opsOverviewChartState(opts: {
   failed?: boolean;
   rows?: unknown[] | null;
 }): OpsOverviewChartState {
-  const rows = opts.rows || [];
-  if (rows.length) return "ready";
-  if (opts.filling) return "loading";
-  if (opts.failed) return "error";
-  return "empty";
+  return dashSliceSectionState(opts);
 }
 
 function keepCoreSeries(coreArr: any, sliceArr: any) {

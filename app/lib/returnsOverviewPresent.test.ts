@@ -125,7 +125,10 @@ test("Returns presenter is idempotent including href names and salesman fields",
 test("Returns overview loading uses filling, not the empty customer copy", function () {
   const page = readFileSync(join(process.cwd(), "app/returns-dash/overview/page.tsx"), "utf8");
   assert.match(page, /filling/);
-  assert.match(page, /loading=\{filling && !topCustomers\.length\}/);
+  assert.match(page, /dashSliceSectionState/);
+  assert.match(page, /loading=\{customerState === "loading"\}/);
+  assert.match(page, /loading=\{monthlyState === "loading"\}/);
+  assert.match(page, /slicesFailed/);
   const drill = readFileSync(join(process.cwd(), "app/lib/loadReturnsDrilldown.ts"), "utf8");
   assert.match(drill, /resolveDemoReturnsQuery/);
 });

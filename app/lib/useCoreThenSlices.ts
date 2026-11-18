@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  DASH_SLICES_ERROR,
+  dashRetryScope,
+  dashSliceErrorMessage,
+  logDashSliceError,
+} from "./dashSliceLoad";
 import { dashCacheKey, demoCacheFlag, readDashCache, writeDashCache } from "./format/dashCache";
 
 export const DASH_SLICES_START_DELAY_MS = 250;
+export { DASH_SLICES_ERROR };
 
 export function progressiveDashUrls(corePath: string, slicesPath: string, suffix: string) {
   return {
@@ -36,13 +43,20 @@ export function useCoreThenSlices(
   const [fromCache, setFromCache] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [slicesFailed, setSlicesFailed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const customerError = opts && opts.errorMessage ? opts.errorMessage : "";
   const loadKey = coreUrl + "|" + slicesUrl;
   const [seenKey, setSeenKey] = useState(loadKey);
   const skipCacheRef = useRef(false);
+  const slicesOnlyRef = useRef(false);
+  const dataRef = useRef(data);
+  const slicesFailedRef = useRef(slicesFailed);
+  dataRef.current = data;
+  slicesFailedRef.current = slicesFailed;
   if (seenKey !== loadKey) {
     skipCacheRef.current = true;
+    slicesOnlyRef.current = false;
     setSeenKey(loadKey);
     setData(null);
     setLoading(true);
@@ -51,6 +65,7 @@ export function useCoreThenSlices(
     setFromCache(false);
     setCachedAt(null);
     setFetchedAt(null);
+    setSlicesFailed(false);
   }
 
   useEffect(
@@ -60,9 +75,21 @@ export function useCoreThenSlices(
       const cacheKey = dashCacheKey("core-slices:" + coreUrl, slicesUrl, demoOn);
       const cached = readDashCache(cacheKey);
       const skipCache = skipCacheRef.current;
+      const slicesOnly = slicesOnlyRef.current;
       skipCacheRef.current = false;
+      slicesOnlyRef.current = false;
       setError(null);
-      if (cached && cached.data && !skipCache) {
+      setSlicesFailed(false);
+
+      let coreApplied = false;
+      let coreFailed = false;
+      let pendingSlices: any = null;
+      let sliceError: string | null = null;
+
+      if (slicesOnly) {
+        coreApplied = true;
+        setFilling(true);
+      } else if (cached && cached.data && !skipCache) {
         setData(cached.data);
         setFromCache(true);
         setCachedAt(cached.cachedAt);
@@ -76,10 +103,6 @@ export function useCoreThenSlices(
         setFilling(true);
       }
 
-      let coreApplied = false;
-      let coreFailed = false;
-      let pendingSlices: any = null;
-
       function faceError(raw: unknown) {
         const msg = raw == null ? "" : String(raw);
         if (customerError) {
@@ -92,7 +115,7 @@ export function useCoreThenSlices(
       function apply(d: any) {
         if (d && d.error) setError(faceError(d.error));
         else {
-          setError(null);
+          if (!sliceError) setError(null);
           setFetchedAt(new Date().toISOString());
           setData(function (prev: any) {
             const next = mergeCoreSlices(prev, d);
@@ -112,53 +135,78 @@ export function useCoreThenSlices(
         setFilling(false);
       }
 
-      fetch(coreUrl, { signal: ac.signal })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (d) {
-          if (ac.signal.aborted) return;
-          if (d && d.error) {
-            coreFailed = true;
-            setError(faceError(d.error));
-            setLoading(false);
-            setFilling(false);
-            return;
-          }
-          apply(d);
-          coreApplied = true;
-          setLoading(false);
-          if (pendingSlices) {
-            apply(pendingSlices);
-            pendingSlices = null;
-            setFilling(false);
-          }
-        })
-        .catch(fail);
+      function failSlices(msg: string, raw?: unknown) {
+        sliceError = msg;
+        logDashSliceError(raw == null ? msg : raw, msg);
+        setSlicesFailed(true);
+        setError(msg);
+        setFilling(false);
+      }
 
-      const timer = setTimeout(function () {
-        fetch(slicesUrl, { signal: ac.signal })
+      function applySlices(d: any, status?: number) {
+        if (ac.signal.aborted || coreFailed) return;
+        const msg = dashSliceErrorMessage(d, null, status, customerError || DASH_SLICES_ERROR);
+        if (msg) {
+          failSlices(msg, d && d.error);
+          return;
+        }
+        if (!coreApplied) {
+          pendingSlices = d;
+          return;
+        }
+        apply(d);
+        setSlicesFailed(false);
+        setFilling(false);
+      }
+
+      if (!slicesOnly) {
+        fetch(coreUrl, { signal: ac.signal })
           .then(function (r) {
             return r.json();
           })
           .then(function (d) {
-            if (ac.signal.aborted || coreFailed) return;
+            if (ac.signal.aborted) return;
             if (d && d.error) {
+              coreFailed = true;
+              setError(faceError(d.error));
+              setLoading(false);
               setFilling(false);
               return;
             }
-            if (!coreApplied) {
-              pendingSlices = d;
-              return;
-            }
             apply(d);
-            setFilling(false);
+            coreApplied = true;
+            setLoading(false);
+            if (pendingSlices) {
+              applySlices(pendingSlices);
+              pendingSlices = null;
+              setFilling(false);
+            }
+          })
+          .catch(fail);
+      }
+
+      const delay = slicesOnly ? 0 : DASH_SLICES_START_DELAY_MS;
+      const timer = setTimeout(function () {
+        fetch(slicesUrl, { signal: ac.signal })
+          .then(function (r) {
+            return r.json().then(
+              function (d) {
+                return { status: r.status, body: d };
+              },
+              function () {
+                return { status: r.status, body: { error: customerError || DASH_SLICES_ERROR } };
+              }
+            );
+          })
+          .then(function (got) {
+            applySlices(got.body, got.status);
           })
           .catch(function (err) {
-            if (err && err.name === "AbortError") return;
-            setFilling(false);
+            const msg = dashSliceErrorMessage(null, err, undefined, customerError || DASH_SLICES_ERROR);
+            if (!msg) return;
+            failSlices(msg, err);
           });
-      }, DASH_SLICES_START_DELAY_MS);
+      }, delay);
 
       return function () {
         clearTimeout(timer);
@@ -170,12 +218,23 @@ export function useCoreThenSlices(
 
   function retry() {
     skipCacheRef.current = true;
+    const scope = dashRetryScope({
+      hasData: !!dataRef.current,
+      slicesFailed: slicesFailedRef.current,
+    });
     setError(null);
-    setData(null);
-    setLoading(true);
-    setFilling(true);
-    setFromCache(false);
-    setCachedAt(null);
+    setSlicesFailed(false);
+    if (scope === "slices") {
+      slicesOnlyRef.current = true;
+      setFilling(true);
+    } else {
+      slicesOnlyRef.current = false;
+      setData(null);
+      setLoading(true);
+      setFilling(true);
+      setFromCache(false);
+      setCachedAt(null);
+    }
     setRetryNonce(function (n) {
       return n + 1;
     });
@@ -189,6 +248,7 @@ export function useCoreThenSlices(
     fromCache: fromCache,
     cachedAt: cachedAt,
     fetchedAt: fetchedAt,
+    slicesFailed: slicesFailed,
     retry: retry,
   };
 }
