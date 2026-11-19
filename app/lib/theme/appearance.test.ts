@@ -463,8 +463,6 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.ok(arFillIdx >= 0, "missing AR Paid Non-Discounted area fill remap");
   const arFillBlock = css.slice(arFillIdx, css.indexOf("}", arFillIdx) + 1);
   assert.match(arFillBlock, /--m-accent/);
-  assert.match(arFillBlock, /fill:\s*rgb\(var\(--m-accent\)\s*\/\s*0\.65\)/);
-  assert.doesNotMatch(arFillBlock, /\/\s*0\.28\)/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
   const fillIcon = css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-icon[stroke="#60a5fa"]');
@@ -592,9 +590,9 @@ function cssHasLightHtmlChromeRemap(css: string, from: string, toToken: string) 
   const lower = from.toLowerCase();
   const upper = from.toUpperCase();
   const props = [
-    { attr: 'style*="background: ' + lower + (from.toLowerCase() === "#f59e0b" ? ";" : "") + '"', decl: "background" },
+    { attr: 'style*="background: ' + lower + '"', decl: "background" },
     { attr: 'style*="border-top-color: ' + lower + '"', decl: "border-top-color" },
-    { attr: 'style^="color: ' + lower + '"', decl: "color" },
+    { attr: 'style*="color: ' + lower + '"', decl: "color" },
   ];
   for (let i = 0; i < props.length; i++) {
     const sel = 'html[data-theme="light"] [' + props[i].attr + "]";
@@ -610,7 +608,7 @@ function cssHasLightHtmlChromeRemap(css: string, from: string, toToken: string) 
   assert.doesNotMatch(css, new RegExp('html\\[data-theme="dark"\\][^{]*' + lower.replace("#", ""), "i"));
 }
 
-test("light cash-flow HTML chrome uses #595 tokens; AR wash meets 3:1; dark chrome stays put", function () {
+test("light cash-flow HTML chrome uses #595 tokens; AR stroke identifies the series; dark chrome stays put", function () {
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
   const cashFlow = readFileSync(join(process.cwd(), "app/gl-dash/cash-flow/page.tsx"), "utf8");
   const paid = readFileSync(join(process.cwd(), "app/ar-ap-dash/paid/page.tsx"), "utf8");
@@ -651,23 +649,26 @@ test("light cash-flow HTML chrome uses #595 tokens; AR wash meets 3:1; dark chro
   assert.doesNotMatch(chromeBlock, /border-top-color:\s*#f59e0b\s*!important/i);
   assert.doesNotMatch(chromeBlock, /color:\s*#f59e0b\s*!important/i);
 
-  const wash0 = blendHexOver(accent, card, 0.28);
-  const washPage0 = blendHexOver(accent, page, 0.28);
-  assert.equal(wash0, "#bbd0f2");
-  assert.ok(contrastRatio(wash0, card) < 3, "0.28 wash under 3:1 on card " + contrastRatio(wash0, card).toFixed(2));
-  assert.ok(contrastRatio(washPage0, page) < 3, "0.28 wash under 3:1 on page");
-  const wash = blendHexOver(accent, card, 0.65);
-  const washPage = blendHexOver(accent, page, 0.65);
-  assert.equal(wash, "#6092e0");
-  assert.equal(washPage, "#5c8fdf");
-  assert.ok(contrastRatio(wash, card) >= 3, "0.65 wash on card " + wash + " " + contrastRatio(wash, card).toFixed(4));
-  assert.ok(contrastRatio(washPage, page) >= 3, "0.65 wash on page " + washPage + " " + contrastRatio(washPage, page).toFixed(4));
-  const washPrev = blendHexOver(accent, page, 0.64);
-  assert.ok(contrastRatio(washPrev, page) < 3, "0.64 is below 3:1 on page so 0.65 is smallest two-decimal");
-
+  // Fill is decorative: the remapped Light stroke (#0b57d0) carries series identity
+  // (WCAG 1.4.11 adjacent-colour). Do not require fill-vs-surface 3:1.
+  assert.ok(contrastRatio(accent, card) >= 3, "stroke vs card " + contrastRatio(accent, card).toFixed(2));
+  assert.ok(contrastRatio(accent, page) >= 3, "stroke vs page " + contrastRatio(accent, page).toFixed(2));
   const arFillIdx = css.indexOf('html[data-theme="light"] [fill="rgba(194,24,91,0.28)"]');
   const arFillBlock = css.slice(arFillIdx, css.indexOf("}", arFillIdx) + 1);
-  assert.match(arFillBlock, /fill:\s*rgb\(var\(--m-accent\)\s*\/\s*0\.65\)/);
+  const washAlphaMatch = arFillBlock.match(/fill:\s*rgb\(var\(--m-accent\)\s*\/\s*(0\.\d+)\)/);
+  assert.ok(washAlphaMatch, "missing Light AR wash alpha");
+  const washAlpha = Number(washAlphaMatch && washAlphaMatch[1]);
+  const wash = blendHexOver(accent, card, washAlpha);
+  const washPage = blendHexOver(accent, page, washAlpha);
+  assert.ok(
+    contrastRatio(accent, wash) >= 3,
+    "stroke vs wash on card " + wash + " " + contrastRatio(accent, wash).toFixed(4)
+  );
+  assert.ok(
+    contrastRatio(accent, washPage) >= 3,
+    "stroke vs wash on page " + washPage + " " + contrastRatio(accent, washPage).toFixed(4)
+  );
+  assert.equal(washAlpha, 0.4);
 
   assert.match(cashFlow, /cash: "#14b8a6"/);
   assert.match(cashFlow, /investing: "#f59e0b"/);
@@ -695,6 +696,7 @@ test("light cash-flow HTML chrome uses #595 tokens; AR wash meets 3:1; dark chro
   assert.doesNotMatch(rootBlock, /#14b8a6|#f59e0b/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#14b8a6/i);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#f59e0b/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*0\.40/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*0\.65/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*194,24,91,0\.28/);
 });
