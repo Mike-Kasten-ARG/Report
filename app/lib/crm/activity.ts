@@ -174,11 +174,33 @@ function selectList(cols: ActivityColumns): string {
 
 export type ListCrmActivityOpts = {
   tenantId: string;
+  companyTag?: string | null;
+  scope?: CrmBookScope | null;
   entityType?: string | null;
   entityId?: string | null;
   nteCustomerId?: string | null;
   limit?: number;
 };
+
+function accountKeyForActivityList(opts: ListCrmActivityOpts): string {
+  const entityType = parseCrmActivityEntityType(opts.entityType);
+  const entityId = String(opts.entityId || "").trim();
+  const nteCustomerId = String(opts.nteCustomerId || "").trim();
+  if (entityType === "account") return entityId || nteCustomerId;
+  if (!entityType && nteCustomerId) return nteCustomerId;
+  return "";
+}
+
+async function assertCrmActivityAccountAccess(opts: ListCrmActivityOpts): Promise<void> {
+  const accountKey = accountKeyForActivityList(opts);
+  if (!accountKey) return;
+  await requireActivityAccount({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    accountKey: accountKey,
+    scope: requireCrmActivityScope(opts.scope),
+  });
+}
 
 function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unknown[]): string {
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
@@ -224,6 +246,7 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
 }
 
 export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmActivityNote[]> {
+  await assertCrmActivityAccountAccess(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
@@ -250,6 +273,7 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
 }
 
 export async function crmActivityLastTouch(opts: ListCrmActivityOpts): Promise<string> {
+  await assertCrmActivityAccountAccess(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
