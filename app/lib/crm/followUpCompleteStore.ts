@@ -340,7 +340,7 @@ function valuesInsertToSelect(insertSql: string): string {
 export async function resolveCrmFollowUpCompleteTarget(opts: {
   tenantId: string;
   write: CrmFollowUpCompleteWrite;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<CrmFollowUpCompleteTarget> {
   const write = opts.write;
   if (write.accountId && !followUpCompleteAllowed({ scope: opts.scope, accountCustNum: write.accountId })) {
@@ -349,7 +349,11 @@ export async function resolveCrmFollowUpCompleteTarget(opts: {
 
   let activity = null;
   if (write.activityId) {
-    const row = await getCrmFollowUp({ tenantId: opts.tenantId, activityId: write.activityId });
+    const row = await getCrmFollowUp({
+      tenantId: opts.tenantId,
+      activityId: write.activityId,
+      scope: opts.scope,
+    });
     activity = row
       ? { id: row.id, accountCustNum: text(row.accountCustNum), opportunityId: text(row.opportunityId) }
       : null;
@@ -497,7 +501,7 @@ export async function applyCrmFollowUpWrite(opts: {
   tenantId: string;
   actorId?: string | null;
   actorLabel?: string | null;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
   write: CrmFollowUpCompleteWrite;
   asOf?: string | null;
 }): Promise<{
