@@ -5,6 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { logMaskedSetupError } from "../auth/setupHttpCopy";
+import { isClientError } from "../http/clientError";
 import { INTERNAL_ERROR_MESSAGE, internalErrorResponse } from "../http/internalError";
 import { CRM_FOLLOW_UP_CLIENT_400, CRM_FOLLOW_UP_CLIENT_404 } from "./activitiesMvpModel";
 import {
@@ -31,9 +32,14 @@ export const CRM_ACTIVITY_CLIENT_400 = new Set([
   "Select a tenant",
   "entityType must be account or contact",
   "entityId is required",
+  "entityId is invalid",
   "Note text is required",
   "Note text is too long",
+  "scope is required",
+  "Account does not match contact",
 ]);
+
+export const CRM_ACTIVITY_CLIENT_404 = new Set(["Account not found", "Contact not found"]);
 
 export const CRM_CAPTURE_CLIENT_400 = new Set(["provider must be microsoft or google"]);
 
@@ -69,6 +75,19 @@ export function crmHttpResponse(
     client409?: ReadonlySet<string>;
   }
 ): NextResponse {
+  if (isClientError(err) && err.status >= 400 && err.status < 500) {
+    const allowed =
+      err.status === 400
+        ? opts && opts.client400
+        : err.status === 404
+          ? opts && opts.client404
+          : err.status === 409
+            ? opts && opts.client409
+            : undefined;
+    if (allowed && allowed.has(err.message)) {
+      return NextResponse.json(jsonBody(err.message, opts), { status: err.status });
+    }
+  }
   const fallback = (opts && opts.fallback) || "Failed";
   const orig = origMessage(err, fallback);
   if (opts && opts.client409 && opts.client409.has(orig)) {
@@ -96,6 +115,7 @@ export function crmActivityHttpResponse(
     fallback: opts && opts.fallback,
     extra: opts && opts.extra,
     client400: CRM_ACTIVITY_CLIENT_400,
+    client404: CRM_ACTIVITY_CLIENT_404,
   });
 }
 

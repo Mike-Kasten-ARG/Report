@@ -204,6 +204,40 @@ function scanJsonPattern(rel, text, pattern, kind, hits, opts) {
   }
 }
 
+function clientErrorSecondArgOk(arg) {
+  const trimmed = String(arg || "").trim();
+  if (!trimmed) return false;
+  if (/^["'`]/.test(trimmed)) return true;
+  const ident = trimmed.split(/[\s,]/)[0];
+  return /^[A-Z][A-Z0-9_.]*$/.test(ident);
+}
+
+function scanCrmClientErrorLiterals(rel, text, hits) {
+  const re = /\bclientError\s*\(/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const call = extractParenCall(text, m.index);
+    const open = call.indexOf("(");
+    if (open < 0) continue;
+    const inner = call.slice(open + 1, call.length - 1);
+    let depth = 0;
+    let comma = -1;
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i];
+      if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") depth -= 1;
+      else if (ch === "," && depth === 0) {
+        comma = i;
+        break;
+      }
+    }
+    if (comma < 0) continue;
+    const second = inner.slice(comma + 1).trim();
+    if (clientErrorSecondArgOk(second)) continue;
+    hits.push({ rel: rel, kind: "crm-client-error-dynamic", snippet: call.slice(0, 80) });
+  }
+}
+
 export function scanSource(rel, src) {
   const hits = [];
   if (allowed(rel)) return hits;
@@ -223,6 +257,14 @@ export function scanSource(rel, src) {
     while ((fieldMatch = fieldRe.exec(text))) {
       hits.push({ rel: rel, kind: "field-error", snippet: fieldMatch[0] });
     }
+  }
+
+  if (
+    (rel.indexOf("app/lib/crm/") === 0 || rel.indexOf("app/api/crm/") === 0) &&
+    /\.(ts|tsx)$/.test(rel) &&
+    !/\.test\.(ts|tsx)$/.test(rel)
+  ) {
+    scanCrmClientErrorLiterals(rel, text, hits);
   }
 
   if (rel.indexOf("app/lib/") === 0 && /\.ts$/.test(rel) && !/\.test\.ts$/.test(rel)) {

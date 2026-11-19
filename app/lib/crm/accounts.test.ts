@@ -191,6 +191,9 @@ test("account book scope uses Inform cust_num, not nte_customer slsman", functio
   assert.match(src, /public\.crm_activities/);
   assert.match(src, /MAX\(/);
   assert.match(src, /account_cust_num/);
+  assert.match(src, /getCrmAccountByIdOrCustNum/);
+  assert.match(src, /matchCustNum/);
+  assert.doesNotMatch(src, /::uuid/);
   assert.match(src, /probeCrmTable/);
   assert.doesNotMatch(src, /CREATE TABLE/i);
   assert.doesNotMatch(src, /ALTER TABLE public\.nte_/i);

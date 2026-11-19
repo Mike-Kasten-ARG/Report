@@ -431,6 +431,35 @@ test("error: message, brace-less typed if, || guards, dbError: errText, and raw 
   assert.ok(notes.some(function (hit) { return hit.kind === "notes-from-error"; }));
 });
 
+test("CRM clientError second arg must be a string literal or curated constant", function () {
+  const leak = scanSource(
+    "app/lib/crm/activity.ts",
+    `throw clientError(400, err.message);\nthrow clientError(404, orig);`
+  );
+  assert.ok(
+    leak.some(function (hit) {
+      return hit.kind === "crm-client-error-dynamic";
+    })
+  );
+  const ok = scanSource(
+    "app/lib/crm/activity.ts",
+    `throw clientError(400, "entityId is invalid");\nthrow clientError(404, "Account not found");`
+  );
+  assert.equal(
+    ok.some(function (hit) {
+      return hit.kind === "crm-client-error-dynamic";
+    }),
+    false
+  );
+  const outside = scanSource("app/lib/auth/users.ts", `throw clientError(400, err.message);`);
+  assert.equal(
+    outside.some(function (hit) {
+      return hit.kind === "crm-client-error-dynamic";
+    }),
+    false
+  );
+});
+
 test("repo scan has no raw error leaks", function () {
   const hits = checkRawErrorLeaks();
   assert.deepEqual(
