@@ -744,7 +744,7 @@ function pickAccountContact(contacts: Array<{ name?: string; phone?: string; isP
   return withPhone.phone ? withPhone : named;
 }
 
-async function stampTodaySalespersonLabels(opts: {
+export async function stampTodaySalespersonLabels(opts: {
   tenantId: string;
   companyTag?: string | null;
   items: CrmTodayItem[];

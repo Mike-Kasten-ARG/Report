@@ -302,7 +302,10 @@ test("opportunity editor and account page wire contact picker plus account oppor
   const scopeAt = patchApi.indexOf("Account not in your book");
   const guardAt = patchApi.indexOf("const contactErr = await assertOpportunityContactOnAccount");
   assert.ok(scopeAt >= 0 && guardAt > scopeAt);
-  assert.match(guard, /tenant-scoped, not book-scoped/);
+  assert.match(guard, /tenant-scoped[\s\S]*not book-scoped/);
+  assert.match(guard, /companyTag: opts\.companyTag/);
+  assert.match(createApi, /assertOpportunityContactOnAccount\(\{[\s\S]*companyTag: gated\.companyTag/);
+  assert.match(patchApi, /assertOpportunityContactOnAccount\(\{[\s\S]*companyTag: gated\.companyTag/);
   assert.match(picker, /No contact/);
   assert.doesNotMatch(editor + picker + section, /ALTER TABLE/i);
   assert.doesNotMatch(account, /ALTER TABLE public\.nte_/i);
