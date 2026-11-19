@@ -250,7 +250,8 @@ function contactJoinTenantColumn(
 
 /**
  * Bound TRIM([alias.]tenant_col::text) = ANY($n::text[]).
- * Null when the contacts source has no tenant_id / tenant / company_tag column.
+ * FALSE (fail closed) when the contacts source has no tenant_id / tenant /
+ * company_tag column — a scoped caller must not see unscoped rows.
  * Callers must pass paramIndex for the matchers slot they are about to push.
  */
 export function contactTenantAnySql(
@@ -261,7 +262,7 @@ export function contactTenantAnySql(
   alias?: string | null
 ): string | null {
   const col = contactJoinTenantColumn(map);
-  if (!col) return null;
+  if (!col) return "FALSE";
   if (!matchers.length) {
     throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
   }
@@ -300,9 +301,9 @@ export function wrapWithAccountName(
   if (!join || !map.nteCustomerId) return innerSql;
   if (!tenant) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
   const matchers = requireNteTenantMatchers(tenant.tenantId, tenant.companyTag);
-  // Contact-side tenant ANY is skipped when the contacts source has no
-  // tenant_id / tenant / company_tag column. The nte_customer join is still
-  // bound via nteJoinAny so account names stay on the session matchers.
+  // Fail closed: scoped caller + no contact tenant column means no rows
+  // (WHERE FALSE), never an unscoped contact query. The nte_customer join
+  // is still bound via nteJoinAny so account names stay on the session matchers.
   const contactTenant = contactJoinTenantColumn(map);
   let extraSql = "";
   if (extras && extras.length) {
@@ -317,7 +318,7 @@ export function wrapWithAccountName(
     quoteRelation(join.schema, join.table) +
     " c ON " +
     nteJoinAny("c", join.tenantId, matchers, tenant.params);
-  let tenantWhere = "";
+  let tenantWhere = " WHERE FALSE";
   if (contactTenant) {
     // Reuse the JOIN matchers slot ($n after nteJoinAny push) in WHERE so a
     // LEFT JOIN cannot return an out-of-tenant contact with a null account name.

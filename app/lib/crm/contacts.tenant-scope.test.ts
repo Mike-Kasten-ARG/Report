@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NextResponse } from "next/server";
 import { OPPORTUNITY_CONTACT_MISSING_ERROR } from "./accountOpportunities";
+import { encodeCompositeContactId } from "./contactsSource";
+import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -12,6 +14,7 @@ const MG_TENANT_ID = "22222222-2222-2222-2222-222222222222";
 const MG_TAG = "mg";
 const YB_CONTACT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const MG_CONTACT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const YB_UUID_CONTACT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const MISSING_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 
 const CONTACT_COL_NAMES = [
@@ -87,6 +90,26 @@ function mgSeed(): Record<string, unknown> {
   };
 }
 
+function ybUuidSeed(): Record<string, unknown> {
+  return {
+    id: YB_UUID_CONTACT_ID,
+    party_type: "customer",
+    contact_type: "AP",
+    is_primary_email: true,
+    dont_send_mass_mail: false,
+    name: "YB UUID Person",
+    first_name: "YB",
+    last_name: "UUID",
+    email: "yb-uuid@example.test",
+    phone: "555-0300",
+    title: "Buyer",
+    nte_customer_id: "yb-acct-uuid",
+    tenant_id: CRM_YB_TENANT_ID,
+    address: "2 YB Street",
+    mobile: "555-0399",
+  };
+}
+
 type SqlCall = { text: string; values: unknown[] };
 type UpdateAttempt = { id: string; applied: boolean; text: string; values: unknown[] };
 
@@ -108,6 +131,7 @@ function seedStore() {
   contactsStore = {
     [YB_CONTACT_ID]: ybSeed(),
     [MG_CONTACT_ID]: mgSeed(),
+    [YB_UUID_CONTACT_ID]: ybUuidSeed(),
   };
 }
 
@@ -142,12 +166,46 @@ function idFromSql(sql: string, params: unknown[]): string {
   return String(params[Number(match[1]) - 1] || "");
 }
 
+function isYbTenant(tenantId: unknown): boolean {
+  const value = String(tenantId || "");
+  return value === "yb" || value === CRM_YB_TENANT_ID;
+}
+
 function withAccountName(row: Record<string, unknown>, sql: string): Record<string, unknown> {
   const out = { ...row };
   if (/LEFT JOIN/i.test(sql)) {
-    out.account_name = String(row.tenant_id) === "yb" ? "YB Co" : "MG Co";
+    out.account_name = isYbTenant(row.tenant_id) ? "YB Co" : "MG Co";
   }
   return out;
+}
+
+function matchComposite(sql: string, params: unknown[]): Record<string, unknown> | null {
+  const re = /COALESCE\(TRIM\("([^"]+)"::text\), ''\) = \$(\d+)/g;
+  const clauses: { col: string; value: string }[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    clauses.push({ col: match[1], value: String(params[Number(match[2]) - 1] || "") });
+  }
+  if (!clauses.length) return null;
+  const ids = Object.keys(contactsStore);
+  for (let i = 0; i < ids.length; i++) {
+    const contact = contactsStore[ids[i]];
+    let ok = true;
+    for (let c = 0; c < clauses.length; c++) {
+      if (String(contact[clauses[c].col] || "").trim() !== clauses[c].value) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return contact;
+  }
+  return null;
+}
+
+function findContact(sql: string, params: unknown[]): Record<string, unknown> | null {
+  const id = idFromSql(sql, params);
+  if (id && contactsStore[id]) return contactsStore[id];
+  return matchComposite(sql, params);
 }
 
 function applySets(
@@ -166,9 +224,17 @@ function applySets(
   return next;
 }
 
+function sqlFailClosed(sql: string): boolean {
+  return /\bWHERE FALSE\b/i.test(sql) || /\bAND FALSE\b/i.test(sql);
+}
+
 function handleUpdate(sql: string, params: unknown[]): Record<string, unknown>[] {
-  const id = idFromSql(sql, params);
-  const contact = contactsStore[id];
+  if (sqlFailClosed(sql)) {
+    updateAttempts.push({ id: idFromSql(sql, params), applied: false, text: sql, values: params });
+    return [];
+  }
+  const contact = findContact(sql, params);
+  const id = contact ? String(contact.id) : idFromSql(sql, params);
   if (!contact) {
     updateAttempts.push({ id: id, applied: false, text: sql, values: params });
     return [];
@@ -185,8 +251,8 @@ function handleUpdate(sql: string, params: unknown[]): Record<string, unknown>[]
 }
 
 function handleSelect(sql: string, params: unknown[]): Record<string, unknown>[] {
-  const id = idFromSql(sql, params);
-  const contact = contactsStore[id];
+  if (sqlFailClosed(sql)) return [];
+  const contact = findContact(sql, params);
   if (!contact) return [];
   const matchers = tenantAnyInWhere(sql, params);
   if (!contactMatchesTenant(contact, matchers)) return [];
@@ -291,6 +357,7 @@ let updateCrmContactHygiene: typeof import("./contacts").updateCrmContactHygiene
 let ContactHygieneWriteError: typeof import("./contacts").ContactHygieneWriteError;
 let resetContactOverridesForTests: typeof import("./contactOverrides").resetContactOverridesForTests;
 let assertOpportunityContactOnAccount: typeof import("./opportunityContactGuard").assertOpportunityContactOnAccount;
+let stampTodaySalespersonLabels: typeof import("./activitiesMvp").stampTodaySalespersonLabels;
 let GET_ID: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 let PATCH_ID: (request: Request, ctx: { params: { id: string } }) => Promise<Response>;
 
@@ -304,6 +371,8 @@ before(async function () {
   resetContactOverridesForTests = overrides.resetContactOverridesForTests;
   const guard = await import("./opportunityContactGuard.ts");
   assertOpportunityContactOnAccount = guard.assertOpportunityContactOnAccount;
+  const today = await import("./activitiesMvp.ts");
+  stampTodaySalespersonLabels = today.stampTodaySalespersonLabels;
   const route = await import("../../api/crm/contacts/[id]/route.ts");
   GET_ID = route.GET;
   PATCH_ID = route.PATCH;
@@ -351,13 +420,32 @@ async function patchRoute(id: string, body: unknown) {
 
 function ybUnchanged() {
   assert.deepEqual(contactsStore[YB_CONTACT_ID], ybSeed());
+  assert.deepEqual(contactsStore[YB_UUID_CONTACT_ID], ybUuidSeed());
 }
 
-function appliedYbUpdate() {
-  for (let i = 0; i < updateAttempts.length; i++) {
-    if (updateAttempts[i].id === YB_CONTACT_ID && updateAttempts[i].applied) return updateAttempts[i];
+function ybCompositeId() {
+  return encodeCompositeContactId(["yb-acct-1", "yb@example.test", "YB Person", "YB", "Person", "555-0100"]);
+}
+
+function mgCompositeId() {
+  return encodeCompositeContactId(["mg-acct-1", "mg@example.test", "MG Person", "MG", "Person", "555-0200"]);
+}
+
+function missingCompositeId() {
+  return encodeCompositeContactId(["no-acct", "gone@example.test", "Gone", "Gone", "Person", "000"]);
+}
+
+function issuedContactUpdate() {
+  for (let i = 0; i < crmCalls.length; i++) {
+    if (/UPDATE\s+"public"\."nte_contacts"/i.test(crmCalls[i].text)) return crmCalls[i];
   }
   return null;
+}
+
+function noContactWrites() {
+  assert.equal(overrideInserts.length, 0);
+  assert.equal(updateAttempts.length, 0);
+  assert.equal(issuedContactUpdate(), null);
 }
 
 function contactSqlHasTenantWhere() {
@@ -374,16 +462,9 @@ test("wrapWithAccountName generated SQL puts tenant matchers in WHERE, not only 
   const src = readFileSync(join(here, "contactsSource.ts"), "utf8");
   const wrap = src.slice(src.indexOf("export function wrapWithAccountName"));
   assert.match(wrap, /tenantWhere = " WHERE " \+ anySql/);
+  assert.match(wrap, /tenantWhere = " WHERE FALSE"/);
   assert.match(wrap, /joinSql \+ tenantWhere/);
   assert.doesNotMatch(wrap, /masterNoTenant/);
-});
-
-test("activitiesMvp contact enrich inherits loadCrmContact tenant + companyTag", function () {
-  const src = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
-  assert.match(
-    src,
-    /loadCrmContact\(contactId, \{ tenantId: opts\.tenantId, companyTag: opts\.companyTag \}\)/
-  );
 });
 
 test("non-master GET of another tenant's contact is 404, identical to a missing id", async function () {
@@ -402,6 +483,7 @@ test("non-master GET of another tenant's contact is 404, identical to a missing 
 test("non-master PATCH {title} of another tenant's contact is 404 and writes no override", async function () {
   const missing = await patchRoute(MISSING_ID, { title: "Hacked" });
   overrideInserts.length = 0;
+  updateAttempts.length = 0;
   crmCalls.length = 0;
   const other = await patchRoute(YB_CONTACT_ID, { title: "Hacked" });
   const missingBody = await missing.json();
@@ -411,13 +493,15 @@ test("non-master PATCH {title} of another tenant's contact is 404 and writes no 
   assert.deepEqual(otherBody, missingBody);
   assert.equal(otherBody.error, "Contact not found");
   assert.deepEqual(otherBody.source, { env: "CRM_DATABASE_URL", contactTables: [] });
-  assert.equal(overrideInserts.length, 0);
+  noContactWrites();
   ybUnchanged();
 });
 
 test("non-master hygiene PATCH of another tenant's contact is 404 and does not UPDATE that row", async function () {
   const missing = await patchRoute(MISSING_ID, { contactType: "Other", isPrimaryEmail: false, dontSendMassMail: true });
   updateAttempts.length = 0;
+  crmCalls.length = 0;
+  overrideInserts.length = 0;
   const other = await patchRoute(YB_CONTACT_ID, {
     contactType: "Other",
     isPrimaryEmail: false,
@@ -430,7 +514,7 @@ test("non-master hygiene PATCH of another tenant's contact is 404 and does not U
   assert.deepEqual(otherBody, missingBody);
   assert.equal(otherBody.error, "Contact not found");
   assert.deepEqual(otherBody.source, { env: "CRM_DATABASE_URL", contactTables: [] });
-  assert.equal(appliedYbUpdate(), null);
+  noContactWrites();
   ybUnchanged();
 });
 
@@ -440,6 +524,7 @@ test("master with mg selected GET of a yb contact is 404, identical to a missing
   const other = await getRoute(YB_CONTACT_ID);
   const missingBody = await missing.json();
   const otherBody = await other.json();
+  assert.equal(missing.status, 404);
   assert.equal(other.status, 404);
   assert.deepEqual(otherBody, missingBody);
   assert.deepEqual(otherBody, { error: "Contact not found" });
@@ -449,17 +534,21 @@ test("master with mg selected PATCH of a yb contact is 404 and does not write", 
   masterMgGate();
   const missingTitle = await patchRoute(MISSING_ID, { title: "Hacked" });
   overrideInserts.length = 0;
+  updateAttempts.length = 0;
+  crmCalls.length = 0;
   const otherTitle = await patchRoute(YB_CONTACT_ID, { title: "Hacked" });
   assert.equal(otherTitle.status, 404);
   assert.deepEqual(await otherTitle.json(), await missingTitle.json());
-  assert.equal(overrideInserts.length, 0);
+  noContactWrites();
 
   const missingHygiene = await patchRoute(MISSING_ID, { contactType: "Other" });
   updateAttempts.length = 0;
+  crmCalls.length = 0;
+  overrideInserts.length = 0;
   const otherHygiene = await patchRoute(YB_CONTACT_ID, { contactType: "Other" });
   assert.equal(otherHygiene.status, 404);
   assert.deepEqual(await otherHygiene.json(), await missingHygiene.json());
-  assert.equal(appliedYbUpdate(), null);
+  noContactWrites();
   ybUnchanged();
 });
 
@@ -506,7 +595,7 @@ test("updateCrmContact 404s before override for out-of-tenant ids", async functi
   assert.ok(caught instanceof ContactHygieneWriteError);
   assert.equal((caught as ContactHygieneWriteError).message, "Contact not found");
   assert.equal((caught as ContactHygieneWriteError).status, 404);
-  assert.equal(overrideInserts.length, 0);
+  noContactWrites();
   ybUnchanged();
 });
 
@@ -524,7 +613,7 @@ test("updateCrmContactHygiene 404s and does not UPDATE another tenant's row", as
   assert.ok(caught instanceof ContactHygieneWriteError);
   assert.equal((caught as ContactHygieneWriteError).message, "Contact not found");
   assert.equal((caught as ContactHygieneWriteError).status, 404);
-  assert.equal(appliedYbUpdate(), null);
+  noContactWrites();
   ybUnchanged();
 });
 
@@ -550,4 +639,100 @@ test("opportunityContactGuard inherits scoped loadCrmContact (out-of-tenant look
   assert.deepEqual(other, missing);
   assert.deepEqual(other, { error: OPPORTUNITY_CONTACT_MISSING_ERROR, status: 400 });
   assert.equal(same, null);
+});
+
+test("uuid-style tenant_id fixture is 404 out of tenant and 200 in tenant", async function () {
+  const missing = await getRoute(MISSING_ID);
+  const other = await getRoute(YB_UUID_CONTACT_ID);
+  const missingBody = await missing.json();
+  const otherBody = await other.json();
+  assert.equal(missing.status, 404);
+  assert.equal(other.status, 404);
+  assert.deepEqual(otherBody, missingBody);
+  assert.deepEqual(otherBody, { error: "Contact not found" });
+
+  gate.tenantId = CRM_YB_TENANT_ID;
+  gate.companyTag = CRM_YB_COMPANY_TAG;
+  const ok = await getRoute(YB_UUID_CONTACT_ID);
+  const okBody = await ok.json();
+  assert.equal(ok.status, 200);
+  assert.equal(okBody.contact.id, YB_UUID_CONTACT_ID);
+  assert.equal(okBody.contact.name, "YB UUID Person");
+});
+
+test("composite-id GET/PATCH of another tenant's contact is 404, identical to a missing composite id", async function () {
+  const ybId = ybCompositeId();
+  const missingId = missingCompositeId();
+  const missing = await getRoute(missingId);
+  const other = await getRoute(ybId);
+  const missingBody = await missing.json();
+  const otherBody = await other.json();
+  assert.equal(missing.status, 404);
+  assert.equal(other.status, 404);
+  assert.deepEqual(otherBody, missingBody);
+  assert.deepEqual(otherBody, { error: "Contact not found" });
+
+  overrideInserts.length = 0;
+  updateAttempts.length = 0;
+  crmCalls.length = 0;
+  const missingTitle = await patchRoute(missingId, { title: "Hacked" });
+  overrideInserts.length = 0;
+  updateAttempts.length = 0;
+  crmCalls.length = 0;
+  const otherTitle = await patchRoute(ybId, { title: "Hacked" });
+  assert.equal(otherTitle.status, 404);
+  assert.deepEqual(await otherTitle.json(), await missingTitle.json());
+  noContactWrites();
+
+  const missingHygiene = await patchRoute(missingId, { contactType: "Other" });
+  updateAttempts.length = 0;
+  crmCalls.length = 0;
+  overrideInserts.length = 0;
+  const otherHygiene = await patchRoute(ybId, { contactType: "Other" });
+  assert.equal(otherHygiene.status, 404);
+  assert.deepEqual(await otherHygiene.json(), await missingHygiene.json());
+  noContactWrites();
+  ybUnchanged();
+
+  const loaded = await loadCrmContact(ybId, mgOpts());
+  assert.equal(loaded, null);
+  const same = await getRoute(mgCompositeId());
+  assert.equal(same.status, 200);
+  assert.equal((await same.json()).contact.id, MG_CONTACT_ID);
+});
+
+test("stampTodaySalespersonLabels does not enrich an out-of-tenant contact", async function () {
+  function item(contactId: string, contactName: string) {
+    return {
+      id: "act-" + contactId,
+      tenantId: MG_TENANT_ID,
+      accountCustNum: "",
+      accountId: "",
+      nteCustomerId: "",
+      account_id: "",
+      opportunityId: "",
+      type: "call" as const,
+      body: "follow up",
+      followUpAt: "2026-11-19T12:00:00.000Z",
+      follow_up_at: "2026-11-19T12:00:00.000Z",
+      date: "2026-11-19",
+      createdBy: "user-mg",
+      createdAt: "2026-11-19T12:00:00.000Z",
+      href: "/crm/today",
+      kind: "call" as const,
+      label: "Call",
+      due: "today" as const,
+      contactId: contactId,
+      contactName: contactName,
+    };
+  }
+  const labeled = await stampTodaySalespersonLabels({
+    tenantId: MG_TENANT_ID,
+    companyTag: MG_TAG,
+    items: [item(YB_CONTACT_ID, ""), item(MG_CONTACT_ID, "")],
+  });
+  assert.equal(labeled.length, 2);
+  assert.notEqual(labeled[0].contactName, "YB Person");
+  assert.equal(labeled[0].contactName || "", "");
+  assert.equal(labeled[1].contactName, "MG Person");
 });

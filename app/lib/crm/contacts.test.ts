@@ -247,10 +247,12 @@ test("bindContactTenantAnySql binds matchers and does not concatenate tenant ids
   assert.equal(sql, 'TRIM("tenant_id"::text) = ANY($2::text[])');
   assert.deepEqual(params, ["contact-1", [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
   assert.doesNotMatch(String(sql || ""), new RegExp(CRM_YB_TENANT_ID));
+  const closedParams: unknown[] = [];
   assert.equal(
-    bindContactTenantAnySql({ nteCustomerId: "nte_customer_id" }, CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG, [], 1),
-    null
+    bindContactTenantAnySql({ nteCustomerId: "nte_customer_id" }, CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG, closedParams, 1),
+    "FALSE"
   );
+  assert.deepEqual(closedParams, []);
 });
 
 test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
@@ -332,6 +334,7 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
     { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: noContactTenant }
   );
   assert.match(skipped, /TRIM\(c\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.match(skipped, / WHERE FALSE/);
   assert.doesNotMatch(skipped, /TRIM\(t\."(?:tenant_id|tenant|company_tag)"/);
   assert.deepEqual(noContactTenant, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
 });
