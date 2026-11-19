@@ -3,10 +3,32 @@ import assert from "node:assert/strict";
 import { ArHttpError } from "./errors";
 import { countEmailLogForInvoice, createManualInvoice, listInvoices, mapInvoice, voidInvoice } from "./invoices";
 import { AR_HELD_AUTOSEND_OFF, AR_HELD_NOT_OPEN, AR_HELD_OFF_LIST, arHeldTitle } from "./emailCopy";
-import { setMcubedArSqlForTests } from "./sql";
+import { setMcubedArSqlForTests, type ArSql } from "./sql";
 import { createMemoryArSql, createMemoryArStore } from "./testHarness";
 
 const actor = { userId: "user-master", username: "master" };
+const MISSING_ID = "22222222-2222-2222-2222-222222222222";
+
+type SqlCall = { text: string; values: unknown[] };
+
+function capturingSql(inner: ArSql, calls: SqlCall[]): ArSql {
+  function sql(stringsOrText: TemplateStringsArray | string, ...values: unknown[]) {
+    const text =
+      typeof stringsOrText === "string" ? stringsOrText : String.raw({ raw: stringsOrText });
+    calls.push({ text: text, values: values });
+    return inner(stringsOrText as TemplateStringsArray, ...values);
+  }
+  (sql as ArSql).transaction = inner.transaction;
+  return sql as ArSql;
+}
+
+function invoiceUpdates(calls: SqlCall[]): SqlCall[] {
+  const out: SqlCall[] = [];
+  for (let i = 0; i < calls.length; i++) {
+    if (/UPDATE\s+public\.mcubed_ar_invoices/i.test(calls[i].text)) out.push(calls[i]);
+  }
+  return out;
+}
 
 afterEach(function () {
   setMcubedArSqlForTests(null);
@@ -89,8 +111,118 @@ test("manual invoice never writes an email_log row", async function () {
   const listed = await listInvoices({ source: "manual" });
   assert.equal(listed.length, 1);
   assert.equal(listed[0].email, null);
-  const voided = await voidInvoice(invoice.id, { reason: "test" });
+  const voided = await voidInvoice(invoice.id, { reason: "test" }, actor);
   assert.equal(voided.status, "void");
+  assert.equal(voided.voidReason, "test");
+  assert.equal(voided.voidedBy, actor.userId);
+  assert.ok(voided.voidedAt);
+});
+
+test("voidInvoice writes trimmed reason, voided_by, and voided_at with bound params", async function () {
+  const calls: SqlCall[] = [];
+  const store = createMemoryArStore();
+  setMcubedArSqlForTests(capturingSql(createMemoryArSql(store), calls));
+  const invoice = await createManualInvoice(
+    { customerName: "Acme", externalInvNo: "V-1", amountCents: 1000, invoiceDate: "2026-10-01" },
+    actor
+  );
+  calls.length = 0;
+  const voided = await voidInvoice(invoice.id, { reason: "  duplicate entry  " }, actor);
+  assert.equal(voided.status, "void");
+  assert.equal(voided.voidReason, "duplicate entry");
+  assert.equal(voided.voidedBy, actor.userId);
+  assert.ok(voided.voidedAt);
+  const listed = await listInvoices({ status: "void" });
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].voidReason, "duplicate entry");
+  assert.equal(listed[0].voidedBy, actor.userId);
+
+  const updates = invoiceUpdates(calls);
+  assert.equal(updates.length, 1);
+  const upd = updates[0];
+  assert.match(upd.text, /void_reason\s*=/);
+  assert.match(upd.text, /voided_by\s*=/);
+  assert.match(upd.text, /voided_at\s*=\s*now\(\)/);
+  assert.match(upd.text, /WHERE id =/);
+  assert.match(upd.text, /status = 'open'/);
+  assert.equal(upd.values.indexOf("duplicate entry") >= 0, true);
+  assert.equal(upd.values.indexOf(actor.userId) >= 0, true);
+  assert.equal(upd.values.indexOf(invoice.id) >= 0, true);
+});
+
+test("empty or whitespace void reason is 400 and issues no UPDATE", async function () {
+  const calls: SqlCall[] = [];
+  setMcubedArSqlForTests(capturingSql(createMemoryArSql(createMemoryArStore()), calls));
+  const invoice = await createManualInvoice(
+    { customerName: "Acme", externalInvNo: "V-2", amountCents: 1000, invoiceDate: "2026-10-01" },
+    actor
+  );
+  calls.length = 0;
+  await assert.rejects(
+    function () {
+      return voidInvoice(invoice.id, { reason: "" }, actor);
+    },
+    function (err: unknown) {
+      assert.ok(err instanceof ArHttpError);
+      assert.equal(err.status, 400);
+      assert.equal(err.message, "reason is required");
+      return true;
+    }
+  );
+  await assert.rejects(
+    function () {
+      return voidInvoice(invoice.id, { reason: "   " }, actor);
+    },
+    function (err: unknown) {
+      assert.ok(err instanceof ArHttpError);
+      assert.equal(err.status, 400);
+      assert.equal(err.message, "reason is required");
+      return true;
+    }
+  );
+  assert.equal(invoiceUpdates(calls).length, 0);
+  const listed = await listInvoices();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].status, "open");
+  assert.equal(listed[0].voidReason, null);
+});
+
+test("missing invoice is 404 and does not UPDATE another invoice", async function () {
+  const calls: SqlCall[] = [];
+  const store = createMemoryArStore();
+  setMcubedArSqlForTests(capturingSql(createMemoryArSql(store), calls));
+  const invoice = await createManualInvoice(
+    {
+      tenantId: "11111111-1111-1111-1111-111111111111",
+      customerName: "Y&B",
+      externalInvNo: "V-3",
+      amountCents: 1000,
+      invoiceDate: "2026-10-01",
+    },
+    actor
+  );
+  calls.length = 0;
+  await assert.rejects(
+    function () {
+      return voidInvoice(MISSING_ID, { reason: "should not write" }, actor);
+    },
+    function (err: unknown) {
+      assert.ok(err instanceof ArHttpError);
+      assert.equal(err.status, 404);
+      return true;
+    }
+  );
+  const updates = invoiceUpdates(calls);
+  for (let i = 0; i < updates.length; i++) {
+    assert.equal(updates[i].values.indexOf(invoice.id), -1);
+    assert.equal(updates[i].values.indexOf(MISSING_ID) >= 0, true);
+  }
+  assert.equal(store.invoices.length, 1);
+  assert.equal(store.invoices[0].status, "open");
+  assert.equal(store.invoices[0].void_reason, null);
+  const listed = await listInvoices();
+  assert.equal(listed[0].status, "open");
+  assert.equal(listed[0].voidReason, null);
 });
 
 test("invoice email maps hold error and sendGate from the API row", function () {
@@ -106,6 +238,24 @@ test("invoice email maps hold error and sendGate from the API row", function () 
     to_email: "qa-offlist@qa.invalid",
     email_error: "Held: needs CPO approval",
   });
+  assert.equal(offList.voidReason, null);
+  assert.equal(offList.voidedBy, null);
+  assert.equal(offList.voidedAt, null);
+  const withVoid = mapInvoice({
+    id: "11111111-1111-1111-1111-111111111114",
+    source: "manual",
+    customer_name: "Acme",
+    customer_key: "acme",
+    amount_cents: 1000,
+    invoice_date: "2026-11-10",
+    status: "void",
+    void_reason: "duplicate",
+    voided_by: "user-master",
+    voided_at: "2026-11-10T15:00:00.000Z",
+  });
+  assert.equal(withVoid.voidReason, "duplicate");
+  assert.equal(withVoid.voidedBy, "user-master");
+  assert.equal(withVoid.voidedAt, "2026-11-10T15:00:00.000Z");
   assert.equal(offList.email && offList.email.error, "Held: needs CPO approval");
   assert.equal(offList.email && offList.email.sendGate, "held");
   assert.equal(

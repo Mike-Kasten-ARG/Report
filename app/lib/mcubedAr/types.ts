@@ -86,6 +86,9 @@ export type InvoiceRow = {
   status: InvoiceStatus;
   paidDate: string | null;
   paidLedgerId: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  voidedBy: string | null;
   email: InvoiceEmail | null;
 };
 

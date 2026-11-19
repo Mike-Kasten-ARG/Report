@@ -67,6 +67,9 @@ export function mapInvoice(row: Record<string, unknown>, email?: InvoiceEmail | 
     status: asText(row.status) as InvoiceStatus,
     paidDate: row.paid_date == null ? null : asIsoDay(row.paid_date),
     paidLedgerId: asNullableText(row.paid_ledger_id),
+    voidedAt: row.voided_at == null ? null : asIsoStamp(row.voided_at),
+    voidReason: asNullableText(row.void_reason),
+    voidedBy: asNullableText(row.voided_by),
     email: joinedEmail,
   };
 }
@@ -84,7 +87,8 @@ export async function listInvoices(filters?: {
     SELECT
       i.id, i.source, i.tenant_id, i.customer_name, i.customer_key, i.mcbi_number,
       i.external_inv_no, i.amount_cents, i.invoice_date, i.period_start, i.period_end,
-      i.template_id, i.status, i.paid_date, i.paid_ledger_id, i.created_by, i.created_at,
+      i.template_id, i.status, i.paid_date, i.paid_ledger_id,
+      i.void_reason, i.voided_by, i.voided_at, i.created_by, i.created_at,
       e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at,
       e.error AS email_error
     FROM public.mcubed_ar_invoices i
@@ -112,7 +116,8 @@ export async function getInvoice(id: string): Promise<InvoiceRow | null> {
     SELECT
       i.id, i.source, i.tenant_id, i.customer_name, i.customer_key, i.mcbi_number,
       i.external_inv_no, i.amount_cents, i.invoice_date, i.period_start, i.period_end,
-      i.template_id, i.status, i.paid_date, i.paid_ledger_id, i.created_by, i.created_at,
+      i.template_id, i.status, i.paid_date, i.paid_ledger_id,
+      i.void_reason, i.voided_by, i.voided_at, i.created_by, i.created_at,
       e.status AS email_status, e.delivery_status, e.resend_id, e.to_email, e.sent_at,
       e.error AS email_error
     FROM public.mcubed_ar_invoices i
@@ -276,14 +281,21 @@ export async function undoInvoicePaid(
   return { invoice, balanceCents: await currentBalance() };
 }
 
-export async function voidInvoice(id: string, input: { reason?: unknown }): Promise<InvoiceRow> {
+export async function voidInvoice(
+  id: string,
+  input: { reason?: unknown },
+  actor: ArActor
+): Promise<InvoiceRow> {
   const invoiceId = requireUuid(id);
   const reason = asText(input.reason);
   if (!reason) throw new ArHttpError(400, "reason is required");
   const sql = getArSql();
   const rows = await sql`
     UPDATE public.mcubed_ar_invoices
-    SET status = 'void'
+    SET status = 'void',
+        void_reason = ${reason},
+        voided_by = ${actor.userId},
+        voided_at = now()
     WHERE id = ${invoiceId}::uuid AND status = 'open'
     RETURNING id
   `;

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = readFileSync(join(here, "schema.sql"), "utf8");
 const readme = readFileSync(join(here, "README.md"), "utf8");
+const voidColumns = readFileSync(join(here, "invoice-void-columns.sql"), "utf8");
 
 test("schema.sql is additive mcubed_ar_* only", function () {
   assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_ledger/);
@@ -64,6 +65,7 @@ test("schema.sql has CHECK constraints, unique indexes, counter seed, and GRANTs
   assert.match(schema, /mcubed_ar_invoices_manual_ck/);
   assert.match(schema, /mcubed_ar_invoices_template_ck/);
   assert.match(schema, /mcubed_ar_invoices_paid_ck/);
+  assert.match(schema, /CREATE TABLE IF NOT EXISTS public\.mcubed_ar_invoices \([\s\S]*voided_at timestamptz[\s\S]*voided_by text[\s\S]*void_reason text/);
   assert.match(schema, /CREATE UNIQUE INDEX IF NOT EXISTS mcubed_ar_email_log_invoice_uidx/);
   assert.match(schema, /DEFERRABLE INITIALLY DEFERRED/);
   assert.match(schema, /resumed_at date/);
@@ -80,6 +82,16 @@ test("README documents applying schema.sql as the owner role", function () {
   assert.match(readme, /neondb_owner/);
   assert.match(readme, /schema\.sql/);
   assert.match(readme, /authenticator/);
+  assert.match(readme, /invoice-void-columns\.sql/);
+});
+
+test("invoice-void-columns.sql is additive IF NOT EXISTS for the owner", function () {
+  assert.match(voidColumns, /ALTER TABLE public\.mcubed_ar_invoices\s+ADD COLUMN IF NOT EXISTS void_reason text/);
+  assert.match(voidColumns, /ALTER TABLE public\.mcubed_ar_invoices\s+ADD COLUMN IF NOT EXISTS voided_by text/);
+  assert.match(voidColumns, /ALTER TABLE public\.mcubed_ar_invoices\s+ADD COLUMN IF NOT EXISTS voided_at timestamptz/);
+  assert.match(voidColumns, /neondb_owner/);
+  assert.doesNotMatch(voidColumns, /\bnte_/i);
+  assert.doesNotMatch(voidColumns, /DROP COLUMN/i);
 });
 
 test("README documents send gating at generate time", function () {

@@ -159,6 +159,9 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
         status: "open",
         paid_date: null,
         paid_ledger_id: null,
+        voided_at: null,
+        voided_by: null,
+        void_reason: null,
         created_by: createdBy,
         created_at: nowIso(),
       };
@@ -324,10 +327,15 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
     }
 
     if (q.indexOf("SET status = 'void'") >= 0) {
-      const invoiceId = text(values[0]);
+      const reason = text(values[0]);
+      const userId = text(values[1]);
+      const invoiceId = text(values[2]);
       const current = findInvoice(invoiceId);
       if (!current || current.status !== "open") return [];
       current.status = "void";
+      current.void_reason = reason;
+      current.voided_by = userId;
+      current.voided_at = nowIso();
       return [{ id: invoiceId }];
     }
 
@@ -366,6 +374,9 @@ export function createMemoryArSql(store: MemoryArStore = createMemoryArStore()):
         status: "open",
         paid_date: null,
         paid_ledger_id: null,
+        voided_at: null,
+        voided_by: null,
+        void_reason: null,
         created_by: createdBy,
         created_at: nowIso(),
       };

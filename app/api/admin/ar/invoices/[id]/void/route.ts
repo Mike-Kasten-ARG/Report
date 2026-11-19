@@ -12,7 +12,11 @@ export async function POST(request: Request, context: { params: { id: string } }
   try {
     const body = await readJsonBody(request);
     return NextResponse.json({
-      invoice: await voidInvoice(idFromParams(context.params), { reason: body.reason }),
+      invoice: await voidInvoice(
+        idFromParams(context.params),
+        { reason: body.reason },
+        { userId: gated.userId, username: gated.username }
+      ),
     });
   } catch (err) {
     return arErrorResponse(err);
