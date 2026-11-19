@@ -4,7 +4,12 @@
  * Do not CREATE. Do not rebuild Hermes. Do not own /crm/opportunities pages.
  */
 
-import { crmTenantMatchers } from "./accountsModel";
+import type { CrmBookScope } from "../auth/crmRoles";
+import { clientError } from "../http/clientError";
+import { getCrmAccountByIdOrCustNum } from "./accounts";
+import type { CrmAccount } from "./accountsModel";
+import { loadCrmContact } from "./contacts";
+import { crmTenantMatchers, nteTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITY_TABLE,
   crmActivitySubjectFromBody,
@@ -19,6 +24,7 @@ import {
   type CrmActivityNoteType,
 } from "./activityModel";
 import { getCrmSql } from "./db";
+import { isCrmAccountLookupId } from "./followUpComplete";
 import { requireCrmTable, wrapCrmDb } from "./schemaErrors";
 
 export {
@@ -35,6 +41,7 @@ export type { CrmActivityNote, CrmLastTouch } from "./activityModel";
 type ActivityColumns = {
   id: string;
   tenant: string;
+  accountCustNum: string | null;
   customer: string | null;
   contact: string | null;
   opportunity: string | null;
@@ -48,6 +55,7 @@ type ActivityColumns = {
 
 const ID_CANDIDATES = ["id"];
 const TENANT_CANDIDATES = ["tenant_id", "tenant"];
+const ACCOUNT_CANDIDATES = ["account_cust_num"];
 const CUSTOMER_CANDIDATES = ["customer_id", "nte_customer_id", "account_id"];
 const CONTACT_CANDIDATES = ["contact_id", "nte_contact_id"];
 const OPPORTUNITY_CANDIDATES = ["opportunity_id", "opp_id"];
@@ -122,6 +130,7 @@ async function loadActivityColumns(sql: any): Promise<ActivityColumns> {
   cachedColumns = {
     id: requireColumn(available, ID_CANDIDATES, "id"),
     tenant: requireColumn(available, TENANT_CANDIDATES, "tenant"),
+    accountCustNum: pickColumn(available, ACCOUNT_CANDIDATES),
     customer: pickColumn(available, CUSTOMER_CANDIDATES),
     contact: pickColumn(available, CONTACT_CANDIDATES),
     opportunity: pickColumn(available, OPPORTUNITY_CANDIDATES),
@@ -154,6 +163,7 @@ function selectList(cols: ActivityColumns): string {
     ident(cols.createdAt) + " AS created_at",
   ];
   parts.push((cols.subject ? ident(cols.subject) + "::text" : "NULL") + " AS subject");
+  parts.push((cols.accountCustNum ? ident(cols.accountCustNum) + "::text" : "NULL") + " AS account_cust_num");
   parts.push((cols.customer ? ident(cols.customer) + "::text" : "NULL") + " AS customer_id");
   parts.push((cols.contact ? ident(cols.contact) + "::text" : "NULL") + " AS contact_id");
   parts.push((cols.opportunity ? ident(cols.opportunity) + "::text" : "NULL") + " AS opportunity_id");
@@ -182,8 +192,13 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
       parts.push(ident(cols.contact) + "::text = " + idP);
     } else if (entityType === "opportunity" && cols.opportunity) {
       parts.push(ident(cols.opportunity) + "::text = " + idP);
-    } else if (entityType === "account" && cols.customer) {
-      parts.push(ident(cols.customer) + "::text = " + idP);
+    } else if (entityType === "account") {
+      const accountParts: string[] = [];
+      if (cols.accountCustNum) accountParts.push(ident(cols.accountCustNum) + "::text = " + idP);
+      if (cols.customer && cols.customer !== cols.accountCustNum) {
+        accountParts.push(ident(cols.customer) + "::text = " + idP);
+      }
+      parts.push(accountParts.length ? "(" + accountParts.join(" OR ") + ")" : "FALSE");
     } else {
       parts.push("FALSE");
     }
@@ -194,9 +209,16 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   } else if (entityType === "opportunity" && cols.opportunity) {
     parts.push(ident(cols.opportunity) + " IS NOT NULL");
   }
-  if (nteCustomerId && cols.customer && !(entityType === "account" && entityId === nteCustomerId)) {
-    params.push(nteCustomerId);
-    parts.push(ident(cols.customer) + "::text = $" + params.length);
+  if (nteCustomerId && !(entityType === "account" && entityId === nteCustomerId)) {
+    const nteParts: string[] = [];
+    if (cols.accountCustNum) nteParts.push(ident(cols.accountCustNum) + "::text = $" + (params.length + 1));
+    if (cols.customer && cols.customer !== cols.accountCustNum) {
+      nteParts.push(ident(cols.customer) + "::text = $" + (params.length + 1));
+    }
+    if (nteParts.length) {
+      params.push(nteCustomerId);
+      parts.push("(" + nteParts.join(" OR ") + ")");
+    }
   }
   return parts.join(" AND ");
 }
@@ -247,8 +269,75 @@ export async function crmActivityLastTouch(opts: ListCrmActivityOpts): Promise<s
   });
 }
 
+function accountCustNumFromRow(account: CrmAccount, fallback: string): string {
+  return account.informCustomerId || account.accountNumber || fallback;
+}
+
+function requireCrmActivityScope(scope: CrmBookScope | null | undefined): CrmBookScope {
+  if (!scope) throw clientError(400, "scope is required");
+  return scope;
+}
+
+function contactTenantKey(fields: Record<string, string> | null | undefined): string {
+  if (!fields) return "";
+  const keys = Object.keys(fields);
+  let tag = "";
+  for (let i = 0; i < keys.length; i++) {
+    const norm = keys[i].toLowerCase().replace(/[^a-z0-9]/g, "");
+    const value = String(fields[keys[i]] || "").trim();
+    if (!value) continue;
+    if (norm === "tenantid" || norm === "tenant") return value;
+    if (norm === "companytag" && !tag) tag = value;
+  }
+  return tag;
+}
+
+function contactTenantInCallerScope(
+  contact: { fields?: Record<string, string> | null },
+  tenantId: string,
+  companyTag?: string | null
+): boolean {
+  const matchers = nteTenantMatchers(tenantId, companyTag);
+  if (!matchers.length) return false;
+  const value = contactTenantKey(contact.fields).toLowerCase();
+  // A contact row with neither tenant_id nor company_tag fails closed on purpose.
+  if (!value) return false;
+  for (let i = 0; i < matchers.length; i++) {
+    if (String(matchers[i]).trim().toLowerCase() === value) return true;
+  }
+  return false;
+}
+
+async function requireActivityAccount(opts: {
+  tenantId: string;
+  companyTag?: string | null;
+  accountKey: string;
+  scope: CrmBookScope;
+}): Promise<{ nteCustomerId: string; accountCustNum: string }> {
+  const account = await getCrmAccountByIdOrCustNum({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    accountKey: opts.accountKey,
+    scope: opts.scope,
+  });
+  if (!account) throw clientError(404, "Account not found");
+  const nteCustomerId = account.nteCustomerId || opts.accountKey;
+  return {
+    nteCustomerId: nteCustomerId,
+    accountCustNum: accountCustNumFromRow(account, isCrmAccountLookupId(opts.accountKey) ? nteCustomerId : opts.accountKey),
+  };
+}
+
+function pushUuidColumn(names: string[], values: unknown[], column: string | null, value: string | null): void {
+  if (!column) return;
+  names.push(ident(column));
+  values.push(value && isCrmAccountLookupId(value) ? value : null);
+}
+
 export async function createCrmActivity(input: {
   tenantId: string;
+  companyTag?: string | null;
+  scope: CrmBookScope;
   createdBy?: string | null;
   entityType: unknown;
   entityId: unknown;
@@ -262,14 +351,61 @@ export async function createCrmActivity(input: {
   const entityType = requireCrmActivityWriteEntityType(input.entityType);
   const entityId = requireCrmActivityEntityId(input.entityId);
   const body = requireCrmActivityBody(input.body);
+  const scope = requireCrmActivityScope(input.scope);
   const noteType: CrmActivityNoteType = parseCrmActivityNoteType(input.noteType);
   const subject =
     String(input.subject == null ? "" : input.subject).trim() ||
     crmActivitySubjectFromBody(body, noteType);
-  const nteCustomerId =
+  const createdBy = String(input.createdBy == null ? "" : input.createdBy).trim() || null;
+  let accountCustNum =
     String(input.nteCustomerId == null ? "" : input.nteCustomerId).trim() ||
     (entityType === "account" ? entityId : "");
-  const createdBy = String(input.createdBy == null ? "" : input.createdBy).trim() || null;
+  let customerLookupId = "";
+  let contactId = "";
+  if (entityType === "contact") {
+    const loaded = await loadCrmContact(entityId, {
+      tenantId: input.tenantId,
+      companyTag: input.companyTag,
+    });
+    if (!loaded) throw clientError(404, "Contact not found");
+    if (!contactTenantInCallerScope(loaded.contact, input.tenantId, input.companyTag)) {
+      throw clientError(404, "Contact not found");
+    }
+    contactId = loaded.contact.id || entityId;
+    const parentKeys: string[] = [];
+    if (accountCustNum) parentKeys.push(accountCustNum);
+    const contactParent = loaded.contact.nteCustomerId || loaded.contact.informCustomerId || "";
+    if (contactParent && parentKeys.indexOf(contactParent) < 0) parentKeys.push(contactParent);
+    if (!parentKeys.length) throw clientError(404, "Account not found");
+    const accounts: Array<{ nteCustomerId: string; accountCustNum: string }> = [];
+    for (let i = 0; i < parentKeys.length; i++) {
+      accounts.push(
+        await requireActivityAccount({
+          tenantId: input.tenantId,
+          companyTag: input.companyTag,
+          accountKey: parentKeys[i],
+          scope: scope,
+        })
+      );
+    }
+    const account = accounts[0];
+    for (let i = 1; i < accounts.length; i++) {
+      if (accounts[i].nteCustomerId !== account.nteCustomerId) {
+        throw clientError(400, "Account does not match contact");
+      }
+    }
+    customerLookupId = isCrmAccountLookupId(account.nteCustomerId) ? account.nteCustomerId : "";
+    accountCustNum = account.accountCustNum || accountCustNum;
+  } else {
+    const account = await requireActivityAccount({
+      tenantId: input.tenantId,
+      companyTag: input.companyTag,
+      accountKey: entityId,
+      scope: scope,
+    });
+    customerLookupId = isCrmAccountLookupId(account.nteCustomerId) ? account.nteCustomerId : "";
+    accountCustNum = account.accountCustNum || accountCustNum;
+  }
   const id = newId();
   return wrapDb(async function () {
     const sql = getCrmSql();
@@ -280,13 +416,16 @@ export async function createCrmActivity(input: {
       names.push(ident(cols.subject));
       values.push(subject);
     }
-    if (cols.customer) {
-      names.push(ident(cols.customer));
-      values.push(entityType === "account" ? entityId : nteCustomerId || null);
+    if (cols.accountCustNum) {
+      names.push(ident(cols.accountCustNum));
+      values.push(accountCustNum || null);
+    }
+    if (cols.customer && cols.customer !== cols.accountCustNum) {
+      pushUuidColumn(names, values, cols.customer, customerLookupId || null);
     }
     if (cols.contact) {
       names.push(ident(cols.contact));
-      values.push(entityType === "contact" ? entityId : null);
+      values.push(entityType === "contact" ? contactId : null);
     }
     if (cols.opportunity) {
       names.push(ident(cols.opportunity));
@@ -313,6 +452,10 @@ export async function createCrmActivity(input: {
     if (!note) throw new Error("Failed to save CRM activity");
     return note;
   });
+}
+
+export function resetCrmActivityColumnsForTests(): void {
+  cachedColumns = null;
 }
 
 export type { CrmActivityNoteType };

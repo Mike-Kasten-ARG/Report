@@ -1,3 +1,4 @@
+import { clientError } from "../http/clientError";
 import { polishCompanyName, polishPersonName, polishStoredText } from "../format/quality";
 import { CRM_ACCOUNTS_HREF, CRM_CONTACTS_HREF, CRM_OPPORTUNITIES_HREF } from "./nav";
 import { crmTableSetupError } from "./schemaErrors";
@@ -61,7 +62,7 @@ export function parseCrmActivityEntityType(value: unknown): CrmActivityEntityTyp
 export function requireCrmActivityWriteEntityType(value: unknown): CrmActivityWriteEntityType {
   const parsed = parseCrmActivityEntityType(value);
   if (parsed === "account" || parsed === "contact") return parsed;
-  throw new Error("entityType must be account or contact");
+  throw clientError(400, "entityType must be account or contact");
 }
 
 const NOTE_TYPE_ALIASES: Record<string, CrmActivityNoteType> = {
@@ -97,14 +98,19 @@ export function crmActivityNoteTypeLabel(value: unknown): string {
 
 export function requireCrmActivityBody(value: unknown): string {
   const body = String(value == null ? "" : value).trim();
-  if (!body) throw new Error("Note text is required");
-  if (body.length > 8000) throw new Error("Note text is too long");
+  if (!body) throw clientError(400, "Note text is required");
+  if (body.length > 8000) throw clientError(400, "Note text is too long");
   return body;
 }
 
 export function requireCrmActivityEntityId(value: unknown): string {
+  if (value != null && typeof value !== "string" && typeof value !== "number") {
+    throw clientError(400, "entityId is invalid");
+  }
   const id = text(value).slice(0, 160);
-  if (!id) throw new Error("entityId is required");
+  if (!id) throw clientError(400, "entityId is required");
+  const lower = id.toLowerCase();
+  if (lower === "undefined" || lower === "null") throw clientError(400, "entityId is invalid");
   return id;
 }
 
@@ -174,7 +180,15 @@ export function inferCrmActivityEntity(row: Record<string, unknown>): {
 } | null {
   const explicit = parseCrmActivityEntityType(row.entity_type != null ? row.entity_type : row.entityType);
   const contactId = firstText(row, ["contact_id", "contactId", "nte_contact_id"]);
-  const customerId = firstText(row, ["customer_id", "customerId", "nte_customer_id", "nteCustomerId", "account_id"]);
+  const customerId = firstText(row, [
+    "customer_id",
+    "customerId",
+    "nte_customer_id",
+    "nteCustomerId",
+    "account_id",
+    "account_cust_num",
+    "accountCustNum",
+  ]);
   const opportunityId = firstText(row, ["opportunity_id", "opportunityId", "opp_id"]);
   const entityId = firstText(row, ["entity_id", "entityId"]);
   if (explicit === "contact" && (contactId || entityId)) return { entityType: "contact", entityId: contactId || entityId };
@@ -196,7 +210,16 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
   const updatedAt = isoStamp(row.updated_at != null ? row.updated_at : row.updatedAt) || createdAt;
   const subject = polishCompanyName(firstText(row, ["subject", "title", "entity_name", "entityName"]));
   const body = polishStoredText(row.body == null ? row.note == null ? "" : row.note : row.body);
-  const nteCustomerId = firstText(row, ["customer_id", "customerId", "nte_customer_id", "nteCustomerId"]);
+  // Inform cust_num for field-path / warehouse matching. Account links use
+  // entityId/href, which prefer uuid customer_id via inferCrmActivityEntity.
+  const nteCustomerId = firstText(row, [
+    "account_cust_num",
+    "accountCustNum",
+    "customer_id",
+    "customerId",
+    "nte_customer_id",
+    "nteCustomerId",
+  ]);
   const contactId = firstText(row, ["contact_id", "contactId"]);
   const opportunityId = firstText(row, ["opportunity_id", "opportunityId"]);
   return {

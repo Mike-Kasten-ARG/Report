@@ -49,6 +49,8 @@ export async function POST(request: Request) {
     });
     const saved = await createCrmActivity({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
+      scope: gated.scope,
       createdBy: gated.username,
       entityType: body && (body.entityType || body.entity_type),
       entityId: body && (body.entityId || body.entity_id || body.id),

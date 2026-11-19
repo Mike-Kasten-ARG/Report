@@ -24,6 +24,7 @@ import {
   type GeoPoint,
 } from "./geo";
 import { attachDistances } from "./geoLocate";
+import { clientError } from "../http/clientError";
 import { probeCrmTable, requireCrmTable, wrapCrmDb } from "./schemaErrors";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 
@@ -47,6 +48,7 @@ export {
  */
 export function getCrmAccountsSql() {
   registerPgDateParser();
+  if (sqlForTests) return sqlForTests;
   return neon(crmDatabaseUrlFromEnv()) as any;
 }
 
@@ -84,6 +86,7 @@ const SALESMAN_CANDIDATES = [
 ];
 
 let cachedColumns: AccountColumns | null = null;
+let sqlForTests: any = null;
 
 function ident(name: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
@@ -487,31 +490,94 @@ export async function listCrmAccounts(opts: {
   return (await listCrmAccountsPage(opts)).accounts;
 }
 
+function accountKeyWhere(cols: AccountColumns, params: unknown[], accountKey: string, matchCustNum: boolean): string {
+  params.push(accountKey);
+  const idEq = ident(cols.id) + "::text = $1";
+  if (!matchCustNum) return idEq;
+  const parts = [idEq];
+  if (cols.accountNumber) parts.push(ident(cols.accountNumber) + "::text = $1");
+  if (cols.informCustomerId && cols.informCustomerId !== cols.accountNumber) {
+    parts.push(ident(cols.informCustomerId) + "::text = $1");
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
+async function loadCrmAccountRow(opts: {
+  tenantId: string;
+  companyTag?: string | null;
+  accountKey: string;
+  scope?: CrmBookScope | null;
+  matchCustNum: boolean;
+}): Promise<CrmAccount | null> {
+  const accountKey = textField(opts.accountKey);
+  if (!accountKey) return null;
+  return wrapCrmDb("public.nte_customer", "SELECT", async function () {
+    const sql = getCrmAccountsSql();
+    const cols = await loadAccountColumns(sql);
+    const params: unknown[] = [];
+    const keySql = accountKeyWhere(cols, params, accountKey, opts.matchCustNum);
+    const where = [
+      keySql,
+      tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params),
+      customerBookWhere(cols, opts.scope, params),
+    ];
+    // Prefer an exact id match. If several in-scope rows share a customer
+    // number, pick the lowest uuid so the choice is deterministic.
+    const orderSql = opts.matchCustNum
+      ? " ORDER BY CASE WHEN " + ident(cols.id) + "::text = $1 THEN 0 ELSE 1 END, " + ident(cols.id) + " ASC"
+      : "";
+    const rows = await queryRows(
+      sql,
+      `SELECT ${selectList(cols, false)}
+       FROM public.nte_customer
+       WHERE ${where.join(" AND ")}
+       ${orderSql}
+       LIMIT 1`,
+      params
+    );
+    return rows.length ? mapCrmAccountRow(rows[0]) : null;
+  }, { inform: true });
+}
+
 export async function getCrmAccount(opts: {
   tenantId: string;
   companyTag?: string | null;
   nteCustomerId: string;
   scope?: CrmBookScope | null;
 }): Promise<CrmAccount | null> {
-  const nteCustomerId = textField(opts.nteCustomerId);
-  if (!nteCustomerId) return null;
-  return wrapCrmDb("public.nte_customer", "SELECT", async function () {
-  const sql = getCrmAccountsSql();
-  const cols = await loadAccountColumns(sql);
-  const params: unknown[] = [nteCustomerId];
-  const where = [
-    ident(cols.id) + "::text = $1",
-    tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params),
-    customerBookWhere(cols, opts.scope, params),
-  ];
-  const rows = await queryRows(
-    sql,
-    `SELECT ${selectList(cols, false)}
-     FROM public.nte_customer
-     WHERE ${where.join(" AND ")}
-     LIMIT 1`,
-    params
-  );
-  return rows.length ? mapCrmAccountRow(rows[0]) : null;
-  }, { inform: true });
+  return loadCrmAccountRow({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    accountKey: opts.nteCustomerId,
+    scope: opts.scope,
+    matchCustNum: false,
+  });
+}
+
+/**
+ * Tenant + book scoped account lookup by nte_customer.id or Inform cust_num.
+ * Compare as text only. Scope is required so a missing book cannot see-all.
+ */
+export async function getCrmAccountByIdOrCustNum(opts: {
+  tenantId: string;
+  companyTag?: string | null;
+  accountKey: string;
+  scope: CrmBookScope;
+}): Promise<CrmAccount | null> {
+  if (!opts.scope) throw clientError(400, "scope is required");
+  return loadCrmAccountRow({
+    tenantId: opts.tenantId,
+    companyTag: opts.companyTag,
+    accountKey: opts.accountKey,
+    scope: opts.scope,
+    matchCustNum: true,
+  });
+}
+
+export function resetCrmAccountColumnsForTests(): void {
+  cachedColumns = null;
+}
+
+export function setCrmAccountsSqlForTests(sql: any | null): void {
+  sqlForTests = sql;
 }
