@@ -145,17 +145,17 @@ export async function predictCollections(
           ELSE 0
         END), 0) as overdue,
         COALESCE(SUM(CASE
-          WHEN inv_date IS NOT NULL AND GREATEST(0, CURRENT_DATE - inv_date) <= 30
+          WHEN inv_date IS NOT NULL AND GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) <= 30
           THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)
           ELSE 0
         END), 0) as current_age,
         COALESCE(SUM(CASE
-          WHEN inv_date IS NOT NULL AND GREATEST(0, CURRENT_DATE - inv_date) > 60
+          WHEN inv_date IS NOT NULL AND GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) > 60
           THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)
           ELSE 0
         END), 0) as aged_61,
         COALESCE(SUM(CASE
-          WHEN inv_date IS NOT NULL AND GREATEST(0, CURRENT_DATE - inv_date) > 90
+          WHEN inv_date IS NOT NULL AND GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - inv_date) > 90
           THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)
           ELSE 0
         END), 0) as aged_91

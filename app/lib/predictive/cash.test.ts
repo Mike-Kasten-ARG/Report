@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import {
+  COLLECTIONS_AGING_TODAY_SQL,
+  collectionsAgingTodaySql,
+  nyToday,
+} from "../collections/aging";
 import { applyDemoOverlay, overlayCustomerName } from "../demo/overlay";
 import { applyPredictionsToBrief } from "./brief";
 import { makePrediction } from "./format";
@@ -127,4 +132,43 @@ test("unavailable is only for a missing shared overdue position", function () {
     ),
     null
   );
+});
+
+test("predictive cash invoice age uses NY today, not UTC CURRENT_DATE", function () {
+  const cash = readFileSync(join(process.cwd(), "app/lib/predictive/cash.ts"), "utf8");
+  const nyAge = "GREATEST(0, " + COLLECTIONS_AGING_TODAY_SQL + " - inv_date)";
+  assert.equal(cash.indexOf(nyAge) >= 0, true);
+  assert.equal(cash.split(nyAge).length - 1, 3);
+  assert.equal(cash.indexOf("CURRENT_DATE - inv_date") < 0, true);
+  assert.equal(cash.indexOf("due_date < " + COLLECTIONS_AGING_TODAY_SQL) >= 0, true);
+});
+
+test("PGlite 01:30 UTC: invoice age is the previous NY day, not UTC today", async function () {
+  const asOf = new Date("2026-11-11T01:30:00.000Z");
+  const nowExpr = "'2026-11-11 01:30:00+00'::timestamptz";
+  const invDate = "2026-11-10";
+  assert.equal(asOf.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(nyToday(asOf), "2026-11-10");
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = new PGlite();
+  try {
+    const ny = collectionsAgingTodaySql(nowExpr);
+    const utc = "(" + nowExpr + " AT TIME ZONE 'UTC')::date";
+    const result = await db.query<{ ny_age: number; utc_age: number }>(
+      "SELECT GREATEST(0, " +
+        ny +
+        " - $1::date) as ny_age, GREATEST(0, " +
+        utc +
+        " - $1::date) as utc_age",
+      [invDate]
+    );
+    const row = result.rows[0];
+    assert.equal(Number(row.ny_age), 0);
+    assert.equal(Number(row.utc_age), 1);
+    const cash = readFileSync(join(process.cwd(), "app/lib/predictive/cash.ts"), "utf8");
+    assert.equal(cash.indexOf("GREATEST(0, " + COLLECTIONS_AGING_TODAY_SQL + " - inv_date)") >= 0, true);
+    assert.equal(cash.indexOf("GREATEST(0, CURRENT_DATE - inv_date)") < 0, true);
+  } finally {
+    await db.close();
+  }
 });

@@ -304,7 +304,6 @@ export function statusSql(todaySql?: string): string {
   return (
     "CASE" +
     " WHEN conv.quote_num IS NOT NULL THEN 'converted'" +
-    " WHEN position('E' in COALESCE(h.all_status, '')) > 0 THEN 'expired'" +
     " WHEN " +
     exp +
     " IS NOT NULL AND " +
@@ -417,25 +416,63 @@ function quoteAmountSql(): string {
   return "NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric";
 }
 
-/** Inform quote / conversion dates are text, usually MM/DD/YYYY. */
+/** Last calendar day of year/month. Call only after month is known 1–12. */
+function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
+  return (
+    "EXTRACT(DAY FROM (date_trunc('month', make_date((" +
+    yearSql +
+    ")::int, (" +
+    monthSql +
+    ")::int, 1)) + interval '1 month - 1 day'))"
+  );
+}
+
+/**
+ * Inform quote / conversion dates are text, usually MM/DD/YYYY.
+ * Guard regex + day-of-month before to_date / ::date so invalid MDY/ISO
+ * (Feb 31, month 13) is NULL instead of throwing. Same fail-open as JS
+ * parseInformDate and BI Quotes (missing date → not expired).
+ */
 function informDateSql(expr: string): string {
+  const trimmed = "NULLIF(TRIM(" + expr + "::text), '')";
+  const iso = "SUBSTRING(" + trimmed + " FROM 1 FOR 10)";
   return (
     "(CASE" +
-    " WHEN NULLIF(TRIM(" +
+    " WHEN " +
+    trimmed +
+    " IS NULL THEN NULL" +
+    " WHEN " +
+    trimmed +
+    " ~ '^\\d{4}-\\d{2}-\\d{2}' AND " +
+    iso +
+    " ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$' THEN CASE" +
+    " WHEN SUBSTRING(" +
+    iso +
+    " FROM 9 FOR 2)::int <= " +
+    lastDayOfMonthSql("SUBSTRING(" + iso + " FROM 1 FOR 4)", "SUBSTRING(" + iso + " FROM 6 FOR 2)") +
+    " THEN " +
+    iso +
+    "::date ELSE NULL END" +
+    " WHEN " +
+    trimmed +
+    " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{4}$' THEN CASE" +
+    " WHEN split_part(" +
+    trimmed +
+    ", '/', 2)::int <= " +
+    lastDayOfMonthSql("split_part(" + trimmed + ", '/', 3)", "split_part(" + trimmed + ", '/', 1)") +
+    " THEN to_date(NULLIF(TRIM(" +
     expr +
-    "::text), '') ~ '^\\d{4}-\\d{2}-\\d{2}' THEN SUBSTRING(NULLIF(TRIM(" +
+    "::text), ''), 'MM/DD/YYYY') ELSE NULL END" +
+    " WHEN " +
+    trimmed +
+    " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{2}$' THEN CASE" +
+    " WHEN split_part(" +
+    trimmed +
+    ", '/', 2)::int <= " +
+    lastDayOfMonthSql("'20' || split_part(" + trimmed + ", '/', 3)", "split_part(" + trimmed + ", '/', 1)") +
+    " THEN to_date(NULLIF(TRIM(" +
     expr +
-    "::text), '') FROM 1 FOR 10)::date" +
-    " WHEN NULLIF(TRIM(" +
-    expr +
-    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{4}$' THEN to_date(NULLIF(TRIM(" +
-    expr +
-    "::text), ''), 'MM/DD/YYYY')" +
-    " WHEN NULLIF(TRIM(" +
-    expr +
-    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{2}$' THEN to_date(NULLIF(TRIM(" +
-    expr +
-    "::text), ''), 'MM/DD/YY')" +
+    "::text), ''), 'MM/DD/YY') ELSE NULL END" +
     " ELSE NULL END)"
   );
 }
