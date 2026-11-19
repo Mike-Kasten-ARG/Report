@@ -74,6 +74,7 @@ export default async function CrmOpportunitiesDashPage({
       : listed.opportunities;
     const opportunities = await attachStalePipeline(listedRows, {
       tenantId: ctx.tenantId,
+      scope: ctx.scope,
       days: staleDays,
     });
     dash = buildOpenOpportunitiesDash(opportunities);

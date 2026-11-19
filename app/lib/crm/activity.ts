@@ -12,8 +12,9 @@ import { loadCrmContact } from "./contacts";
 import { crmTenantMatchers, nteTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITY_TABLE,
+  compareCrmActivityNotes,
   crmActivitySubjectFromBody,
-  isoStamp,
+  laterStamp,
   mapCrmActivityRow,
   parseCrmActivityEntityType,
   parseCrmActivityNoteType,
@@ -228,13 +229,13 @@ function resolvedAccountKeys(accounts: ResolvedActivityAccount[]): string[] {
 async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookScope): Promise<string[]> {
   const nums = scope.customerNums || [];
   const keys = uniqueAccountKeys(nums);
-  if (crmScopeSeesAll(scope) || typeof listCrmAccounts !== "function") return keys;
+  if (crmScopeSeesAll(scope)) return keys;
   try {
     const accounts = await listCrmAccounts({
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
       scope: scope,
-      // SF-4 uuid expansion is capped at 500 in-book accounts; notes keyed
+      // Uuid expansion is capped at 500 in-book accounts; notes keyed
       // only by a uuid past that cap stay hidden on unscoped lists (fail closed).
       limit: 500,
       lite: true,
@@ -252,6 +253,13 @@ async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookSco
 
 async function prepareCrmActivityList(opts: ListCrmActivityOpts): Promise<ListCrmActivityOpts> {
   const scope = requireCrmActivityScope(opts.scope);
+  const entityId = String(opts.entityId || "").trim();
+  const rawEntityType = opts.entityType;
+  if (entityId && rawEntityType != null && String(rawEntityType).length > 0) {
+    if (!parseCrmActivityEntityType(rawEntityType)) {
+      throw clientError(400, "entityType must be account, contact, or opportunity");
+    }
+  }
   const lookupKeys = activityListAccountLookupKeys(opts);
   if (!lookupKeys.length) {
     const bookKeys = crmScopeSeesAll(scope) ? [] : await loadBookActivityKeys(opts, scope);
@@ -270,6 +278,8 @@ async function prepareCrmActivityList(opts: ListCrmActivityOpts): Promise<ListCr
   }
   for (let i = 1; i < accounts.length; i++) {
     if (!sameResolvedAccount(accounts[0], accounts[i])) {
+      // Same 404 body as missing / out-of-book. A theoretical timing
+      // difference remains (extra lookups) and is left as-is.
       throw clientError(404, "Account not found");
     }
   }
@@ -369,7 +379,7 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
       `SELECT ${selectList(cols)}
        FROM ${CRM_ACTIVITY_TABLE}
        WHERE ${where}
-       ORDER BY ${ident(cols.createdAt)} DESC
+       ORDER BY ${ident(cols.createdAt)} DESC, ${ident(cols.id)} DESC
        LIMIT $${params.length}`,
       params
     );
@@ -385,6 +395,7 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
       const note = mapCrmActivityRow(rows[i]);
       if (note && activityNoteInCallerBook(note, scope, extraKeys)) notes.push(note);
     }
+    notes.sort(compareCrmActivityNotes);
     return notes;
   });
 }
@@ -396,17 +407,28 @@ export async function crmActivityLastTouch(opts: ListCrmActivityOpts): Promise<s
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
     const where = listWhere(cols, prepared, params);
-    const stamp = cols.updatedAt
-      ? "GREATEST(" + ident(cols.createdAt) + ", " + ident(cols.updatedAt) + ")"
-      : ident(cols.createdAt);
     const rows = await queryRows(
       sql,
-      `SELECT MAX(${stamp}) AS last_touch_at
+      `SELECT ${selectList(cols)}
        FROM ${CRM_ACTIVITY_TABLE}
        WHERE ${where}`,
       params
     );
-    return isoStamp(rows[0] && (rows[0].last_touch_at != null ? rows[0].last_touch_at : rows[0].lastTouchAt));
+    const scope = prepared.scope as CrmBookScope;
+    const accountKeys = Array.isArray(prepared.accountKeys) ? prepared.accountKeys : [];
+    const extraKeys = accountKeys.length
+      ? accountKeys
+      : Array.isArray(prepared.bookKeys)
+        ? prepared.bookKeys
+        : [];
+    let max = "";
+    for (let i = 0; i < rows.length; i++) {
+      const note = mapCrmActivityRow(rows[i]);
+      if (!note || !activityNoteInCallerBook(note, scope, extraKeys)) continue;
+      const stamp = laterStamp(note.createdAt, note.updatedAt);
+      if (stamp && stamp > max) max = stamp;
+    }
+    return max;
   });
 }
 
@@ -461,6 +483,8 @@ async function requireActivityAccount(opts: {
     accountKey: opts.accountKey,
     scope: opts.scope,
   });
+  // Missing and out-of-book share this 404 body. A theoretical timing
+  // difference remains (lookup vs no row) and is left as-is.
   if (!account) throw clientError(404, "Account not found");
   const nteCustomerId = account.nteCustomerId || opts.accountKey;
   return {

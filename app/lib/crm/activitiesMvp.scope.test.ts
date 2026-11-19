@@ -108,7 +108,14 @@ test("withExpandedAccountKeys skips getCrmAccount when scope is missing", async 
     scope: missingScope(),
   });
   assert.equal(Array.isArray(rows), true);
+  assert.equal(rows.length, 0);
   assert.equal(accountLookups.length, 0);
+  assert.equal(
+    sqlCalls.some(function (call) {
+      return /FROM public\.crm_activities/i.test(call.text);
+    }),
+    false
+  );
 });
 
 test("requireCrmFollowUpAccount denies a missing scope as Account not found", async function () {
@@ -136,7 +143,7 @@ test("stampTodaySalespersonLabels skips getCrmAccount when scope is missing", as
     limit: 10,
     scope: missingScope(),
   });
-  assert.ok(listed.followUps.length >= 1);
+  assert.equal(listed.followUps.length, 0);
   assert.equal(accountLookups.length, 0);
 });
 

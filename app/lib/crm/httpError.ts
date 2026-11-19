@@ -31,6 +31,7 @@ export const CRM_CONTACTS_CLIENT_409 = new Set(["Contact id matched multiple row
 export const CRM_ACTIVITY_CLIENT_400 = new Set([
   "Select a tenant",
   "entityType must be account or contact",
+  "entityType must be account, contact, or opportunity",
   "entityId is required",
   "entityId is invalid",
   "Note text is required",

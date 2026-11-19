@@ -4,6 +4,8 @@
  * Hard rule: no commission fields or copy.
  */
 
+import type { CrmBookScope } from "../auth/crmRoles";
+import { clientError, isClientError } from "../http/clientError";
 import { lastActivityAtByOpportunityIds } from "./activitiesMvp";
 import { isOpenOpportunityStage } from "./opportunityModel";
 import type { CrmOpportunity } from "./opportunityModel";
@@ -11,8 +13,9 @@ import { markStaleOpportunities, parseStaleDays, type CrmStaleOpportunity } from
 
 export async function attachStalePipeline(
   opportunities: CrmOpportunity[],
-  opts: { tenantId: string; days?: unknown; asOf?: string | null }
+  opts: { tenantId: string; scope: CrmBookScope; days?: unknown; asOf?: string | null }
 ): Promise<CrmStaleOpportunity[]> {
+  if (!opts.scope) throw clientError(400, "scope is required");
   const ids: string[] = [];
   for (let i = 0; i < opportunities.length; i++) {
     if (opportunities[i].id && isOpenOpportunityStage(opportunities[i].stage)) {
@@ -24,8 +27,10 @@ export async function attachStalePipeline(
     lastActivityById = await lastActivityAtByOpportunityIds({
       tenantId: opts.tenantId,
       opportunityIds: ids,
+      scope: opts.scope,
     });
-  } catch {
+  } catch (err) {
+    if (isClientError(err) && err.status === 400) throw err;
     lastActivityById = {};
   }
   return markStaleOpportunities(opportunities, {

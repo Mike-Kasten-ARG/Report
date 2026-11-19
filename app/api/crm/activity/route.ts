@@ -8,7 +8,7 @@ import { crmActivityHttpResponse } from "../../../lib/crm/httpError";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Master-only CRM notes + last-touch. CRM_DATABASE_URL / public.crm_activities. */
+/** CRM notes + last-touch, gated by tenant plus book. CRM_DATABASE_URL / public.crm_activities. */
 export async function GET(request: Request) {
   try {
     const gated = await requireCrmActivityApi(request);

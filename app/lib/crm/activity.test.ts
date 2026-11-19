@@ -14,6 +14,7 @@ import {
   crmActivitySetupError,
   crmActivitySubjectFromBody,
   inferCrmActivityEntity,
+  compareCrmActivityNotes,
   lastTouchFromNotes,
   lastTouchesFromNotes,
   mapCrmActivityRow,
@@ -109,6 +110,9 @@ test("activity helpers parse entity/note types and last-touch", function () {
   assert.equal(touches[0].lastTouchAt, "2026-09-16T12:00:00.000Z");
   assert.equal(touches[1].entityId, "a1");
   assert.equal(touches[1].lastTouchAt, "2026-09-10T08:00:00.000Z");
+  const tie = "2026-09-16T12:00:00.000Z";
+  assert.equal(compareCrmActivityNotes({ createdAt: tie, id: "a" }, { createdAt: tie, id: "b" }) > 0, true);
+  assert.equal(compareCrmActivityNotes({ createdAt: tie, id: "b" }, { createdAt: tie, id: "a" }) < 0, true);
 });
 
 test("activity maps customer/contact/opportunity FKs from crm_activities", function () {
