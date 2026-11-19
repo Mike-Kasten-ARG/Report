@@ -136,3 +136,16 @@ test("Open PO detail load and render use the shared line normalizer", function (
   assert.doesNotMatch(detailFn, /dIdent\(schema, "prod"\)/);
   assert.match(page, /mapPoDetailLines/);
 });
+
+test("PO-detail header LIMIT 1 is ordered by newest PO date then tenant and PO#", function () {
+  const lib = readFileSync("app/lib/purchasingLib.ts", "utf8");
+  const detailFn = lib.slice(lib.indexOf("async function loadPoDetail"), lib.indexOf("async function loadReceiptRows"));
+  const headerSql = detailFn.slice(detailFn.indexOf("const headerOrder"), detailFn.indexOf("const tenantId"));
+  assert.match(headerSql, /ORDER BY /);
+  assert.match(headerSql, /sqlDate\(bits\.dateCol\) \+ " DESC NULLS LAST, "/);
+  assert.match(headerSql, /TRIM\(h\.tenant_id::text\), TRIM\(\(" \+\s*poCol\s*\+\s*"\)::text\)/);
+  assert.match(headerSql, /ORDER BY " \+\s*headerOrder\s*\+\s*" LIMIT 1"/);
+  const orderAt = headerSql.indexOf("ORDER BY");
+  const limitAt = headerSql.indexOf("LIMIT 1");
+  assert.ok(orderAt >= 0 && limitAt > orderAt, "ORDER BY must precede LIMIT 1");
+});

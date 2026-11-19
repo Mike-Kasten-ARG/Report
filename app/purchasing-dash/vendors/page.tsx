@@ -136,7 +136,12 @@ export default function PurchasingVendorsPage() {
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open POs</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Open $</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD ordered</th>
-                <th className="px-4 py-3 text-left text-m-text-muted font-medium">YTD received</th>
+                <th
+                  className="px-4 py-3 text-left text-m-text-muted font-medium"
+                  title="Received YTD, by receipt date"
+                >
+                  Received YTD
+                </th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Avg lead</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">% complete</th>
                 <th className="px-4 py-3 text-left text-m-text-muted font-medium">Overdue opens</th>
