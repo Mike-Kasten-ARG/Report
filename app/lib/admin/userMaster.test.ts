@@ -173,6 +173,9 @@ test("User master pages and APIs reuse Master-only gates and existing stores", f
   assert.match(emailHelpers, /INVALID_EMAIL_FIELD_ERROR/);
   assert.match(listApi, /auditUserEmailChange/);
   assert.match(detailApi, /auditUserEmailChange/);
+  const hooks = read("app/lib/audit/hooks.ts");
+  assert.match(hooks, /keepSid:\s*null/);
+  assert.match(hooks, /revokedAtSec/);
   assert.match(detailApi, /auditUserMasterChange/);
   assert.match(detailApi, /auditUserActiveChange/);
   assert.match(detailApi, /auditUserMembershipChange/);

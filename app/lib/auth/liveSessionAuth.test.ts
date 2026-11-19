@@ -440,6 +440,9 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   assert.match(auth, /jwtTokenIfLiveUser/);
   assert.match(auth, /sessionIfLiveUser/);
   assert.match(auth, /if \(!liveToken\) return null/);
+  assert.match(auth, /token\.sid = randomUUID\(\)/);
+  assert.match(live, /lookupEmailSessionKeep/);
+  assert.match(live, /emailSessionStillValid/);
   assert.match(auth, /async session\(/);
   assert.doesNotMatch(authConfig, /liveSessionUser|lookupLiveSessionUser|sessionIfLiveUser|jwtTokenIfLiveUser/);
   assert.doesNotMatch(middleware, /liveSessionUser|lookupLiveSessionUser|assertLiveSessionUser|getSql/);

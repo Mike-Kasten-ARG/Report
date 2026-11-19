@@ -9,6 +9,7 @@
 
 import { getSql } from "../db";
 import { TenantAuthError } from "./tenantAuthError";
+import { emailSessionStillValid, lookupEmailSessionKeep } from "./sessionEpoch";
 import {
   boundTtlCache,
   findLiveSessionUserOverrideFn,
@@ -187,6 +188,17 @@ export async function jwtTokenIfLiveUser<T extends object>(token: T): Promise<T 
   try {
     const live = await lookupLiveSessionUser(userId);
     if (!live || !live.active) return null;
+    const rec = token as { sid?: unknown; iat?: unknown };
+    const sid = rec.sid != null ? str(rec.sid) : "";
+    const iatRaw = typeof rec.iat === "number" ? rec.iat : Number(rec.iat);
+    const iatSec = Number.isFinite(iatRaw) ? iatRaw : 0;
+    let keep = null;
+    try {
+      keep = await lookupEmailSessionKeep(userId);
+    } catch {
+      keep = null;
+    }
+    if (!emailSessionStillValid({ sid: sid, iatSec: iatSec, keep: keep })) return null;
     return token;
   } catch {
     return token;

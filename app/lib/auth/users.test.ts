@@ -71,15 +71,12 @@ function storedEmail(value: unknown) {
 function executeAdminTxn(text: string, values: unknown[]) {
   if (/pg_advisory_xact_lock/i.test(text)) return [];
   if (text.indexOf("user_email_admin_commit") >= 0) {
-    const normalized = storedEmail(values[1]);
+    // Compare the bound value as-is. Re-folding here would hide a production
+    // drop of toLowerCase()/trim() before the SQL bind (issue #588 f/e).
+    const bound = values[1] == null ? null : String(values[1]);
     const before = storedEmail(currentUserEmail);
-    const changed = before !== normalized;
-    const taken =
-      changed &&
-      !!normalized &&
-      otherUserEmails.some(function (email) {
-        return storedEmail(email) === normalized;
-      });
+    const changed = before !== bound;
+    const taken = changed && !!bound && otherUserEmails.indexOf(bound) >= 0;
     if (taken) return [{ locked_n: 1, collision_int: 1, updated_id: null }];
     return [{ locked_n: 1, collision_int: 0, updated_id: USER_ID }];
   }
@@ -591,6 +588,24 @@ test("listMembershipTenants and pickable tenants hide a soft-deleted tenant", as
       return row.tenant_id === SS_ID;
     }).length,
     0
+  );
+});
+
+test("setUserEmail collision with whitespace is 409 and does not UPDATE", async function () {
+  resetStore();
+  otherUserEmails = ["taken@example.com"];
+  await assert.rejects(
+    function () {
+      return setUserEmail(USER_ID, "  taken@example.com  ");
+    },
+    function (err: unknown) {
+      return !!(
+        err &&
+        (err as { name?: string; status?: number; message?: string }).name === "UserEmailError" &&
+        (err as { status?: number }).status === 409 &&
+        (err as { message?: string }).message === "That email can't be used. Choose a different email."
+      );
+    }
   );
 });
 

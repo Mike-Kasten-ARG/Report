@@ -5,6 +5,8 @@ import bcrypt from "bcryptjs";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 import {
+  SELF_EMAIL_CONFIRM_SENT,
+  SELF_EMAIL_CONFIRM_UNAVAILABLE,
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RATE_LIMITED,
@@ -62,6 +64,11 @@ function passwordOkFromCommit(text: string) {
   return text.indexOf("[[1]]::int = 0 /* pw_ok */") >= 0;
 }
 
+function boundOtherEmail(text: string) {
+  const m = text.match(/LOWER\(BTRIM\(other\.email\)\) = \[\[([^\]]*)\]\]/);
+  return m ? m[1] : "";
+}
+
 function lockedRow() {
   return {
     locked_n: 1,
@@ -87,29 +94,96 @@ function execute(text: string): Record<string, unknown>[] {
   }
   if (text.indexOf("self_email_change_commit") >= 0) {
     const locked = lockedRow();
+    const bound = boundOtherEmail(text);
+    const pendingInt = bound && bound !== "null" && bound !== "" && bound !== String(locked.before_email || "") ? 1 : 0;
     const attemptHit = attemptUserN >= ATTEMPT_USER_MAX || attemptIpN >= 20;
     if (attemptHit) {
-      return [{ attempt_hit: 1, change_hit: 0, updated_id: null, fail_id: null, ...locked }];
+      return [
+        {
+          attempt_hit: 1,
+          change_hit: 0,
+          pending_int: pendingInt,
+          updated_id: null,
+          fail_id: null,
+          pending_id: null,
+          ...locked,
+        },
+      ];
     }
     if (!locked.active_ok) {
-      return [{ attempt_hit: 0, change_hit: 0, updated_id: null, fail_id: null, ...locked }];
+      return [
+        {
+          attempt_hit: 0,
+          change_hit: 0,
+          pending_int: pendingInt,
+          updated_id: null,
+          fail_id: null,
+          pending_id: null,
+          ...locked,
+        },
+      ];
     }
     if (!passwordOkFromCommit(text)) {
       failInserts += 1;
       attemptUserN += 1;
-      return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: null, fail_id: "fail-1", ...locked }];
+      return [
+        {
+          attempt_hit: 0,
+          change_hit: 0,
+          collision_int: 0,
+          pending_int: pendingInt,
+          updated_id: null,
+          fail_id: "fail-1",
+          pending_id: null,
+          ...locked,
+        },
+      ];
     }
-    if (otherOwnsEmail) {
-      const before = locked.before_email ? String(locked.before_email).toLowerCase() : "";
-      const same = before && text.indexOf("[[" + before + "]]") >= 0;
-      if (!same) {
+    if (otherOwnsEmail && bound !== String(locked.before_email || "")) {
+      if (bound === "taken@example.com") {
         failInserts += 1;
         attemptUserN += 1;
-        return [{ attempt_hit: 0, change_hit: 0, collision_int: 1, updated_id: null, fail_id: "fail-1", ...locked }];
+        return [
+          {
+            attempt_hit: 0,
+            change_hit: 0,
+            collision_int: 1,
+            pending_int: pendingInt,
+            updated_id: null,
+            fail_id: "fail-1",
+            pending_id: null,
+            ...locked,
+          },
+        ];
       }
     }
+    if (pendingInt) {
+      return [
+        {
+          attempt_hit: 0,
+          change_hit: 0,
+          collision_int: 0,
+          pending_int: 1,
+          updated_id: null,
+          fail_id: null,
+          pending_id: "pend-1",
+          ...locked,
+        },
+      ];
+    }
     usersUpdated += 1;
-    return [{ attempt_hit: 0, change_hit: 0, collision_int: 0, updated_id: USER_ID, fail_id: null, ...locked }];
+    return [
+      {
+        attempt_hit: 0,
+        change_hit: 0,
+        collision_int: 0,
+        pending_int: 0,
+        updated_id: USER_ID,
+        fail_id: null,
+        pending_id: null,
+        ...locked,
+      },
+    ];
   }
   return [];
 }
@@ -161,8 +235,11 @@ mock.module(new URL("../../../lib/briefing/mailer.ts", import.meta.url).href, {
 let GET: typeof import("./route").GET;
 let PATCH: typeof import("./route").PATCH;
 
+const CONFIRM_SECRET = "unit-test-email-confirm-secret";
+
 before(async function () {
   b2bHash = await bcrypt.hash(B2B_PASSWORD, 4);
+  process.env.AUTH_SECRET = process.env.AUTH_SECRET || CONFIRM_SECRET;
   ({ GET, PATCH } = await import("./route"));
 });
 
@@ -315,25 +392,52 @@ test("PATCH /api/me/email missing password is 401 and does not write", async fun
   assert.equal(mailCalls.length, 0);
 });
 
-test("PATCH /api/me/email success sends the old-address notice and returns a mask", async function () {
+test("PATCH /api/me/email success mails the NEW address a confirm link and does not UPDATE", async function () {
   asUser();
-  const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD }));
-  assert.equal(res.status, 200);
-  const data = await res.json();
-  assert.equal(data.hasEmail, true);
-  assert.equal(data.maskedEmail, "n***@example.com");
-  assert.equal(JSON.stringify(data).indexOf(NEW_EMAIL), -1);
-  assert.equal(JSON.stringify(data).indexOf(FULL_EMAIL), -1);
-  assert.equal(usersUpdated, 1);
-  assert.equal(mailCalls.length, 1);
-  assert.deepEqual(mailCalls[0].to, [FULL_EMAIL]);
-  assert.match(mailCalls[0].subject, /changed/i);
-  assert.match(mailCalls[0].text, /Not you\?/);
-  assert.match(mailCalls[0].text, /n\*\*\*@example\.com/);
-  assert.equal(mailCalls[0].text.indexOf(NEW_EMAIL), -1);
-  assert.equal(mailCalls[0].html.indexOf(NEW_EMAIL), -1);
-  assert.doesNotMatch(mailCalls[0].text, /token|secret|password/i);
-  assert.doesNotMatch(mailCalls[0].html, /token|secret|password/i);
+  const prev = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = CONFIRM_SECRET;
+  try {
+    const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD }));
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.hasEmail, true);
+    assert.equal(data.maskedEmail, "p***@example.com");
+    assert.equal(data.pending, true);
+    assert.equal(data.pendingMaskedEmail, "n***@example.com");
+    assert.equal(data.notice, SELF_EMAIL_CONFIRM_SENT);
+    assert.equal(JSON.stringify(data).indexOf(NEW_EMAIL), -1);
+    assert.equal(JSON.stringify(data).indexOf(FULL_EMAIL), -1);
+    assert.equal(usersUpdated, 0);
+    assert.equal(userRow && userRow.email, FULL_EMAIL);
+    assert.equal(mailCalls.length, 1);
+    assert.deepEqual(mailCalls[0].to, [NEW_EMAIL]);
+    assert.match(mailCalls[0].subject, /confirm/i);
+    assert.match(mailCalls[0].text, /\/profile\/confirm-email\?token=/);
+    assert.equal(mailCalls[0].text.indexOf(CONFIRM_SECRET), -1);
+    assert.equal(mailCalls[0].html.indexOf(CONFIRM_SECRET), -1);
+    assert.doesNotMatch(mailCalls[0].text, /AUTH_SECRET|NEXTAUTH_SECRET|password/i);
+    assert.doesNotMatch(mailCalls[0].html, /AUTH_SECRET|NEXTAUTH_SECRET|password/i);
+  } finally {
+    if (prev == null) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prev;
+  }
+});
+
+test("PATCH /api/me/email is 503 when the confirm mailer is off and does not UPDATE", async function () {
+  asUser();
+  mailerOn = false;
+  const prev = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = CONFIRM_SECRET;
+  try {
+    const res = await PATCH(patchRequest({ email: NEW_EMAIL, password: PASSWORD }));
+    assert.equal(res.status, 503);
+    assert.deepEqual(await res.json(), { error: SELF_EMAIL_CONFIRM_UNAVAILABLE });
+    assert.equal(usersUpdated, 0);
+    assert.equal(userRow && userRow.email, FULL_EMAIL);
+  } finally {
+    if (prev == null) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prev;
+  }
 });
 
 test("PATCH /api/me/email rate limit trips at the per-user threshold", async function () {
@@ -374,6 +478,18 @@ test("PATCH /api/me/email keeps curated 400s", async function () {
   assert.equal(forbidden.status, 400);
   assert.deepEqual(await forbidden.json(), { error: SELF_EMAIL_RECIPIENT_ERROR });
   assert.equal(usersUpdated, 0);
+});
+
+test("PATCH /api/me/email collision with whitespace is 409, counted, and does not UPDATE", async function () {
+  asUser();
+  otherOwnsEmail = true;
+  const res = await PATCH(patchRequest({ email: "  taken@example.com  ", password: PASSWORD }));
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: USER_EMAIL_IN_USE });
+  assert.equal(usersUpdated, 0);
+  assert.equal(failInserts, 1);
+  assert.equal(userRow && userRow.email, FULL_EMAIL);
+  assert.equal(mailCalls.length, 0);
 });
 
 test("PATCH /api/me/email collision with different case is 409, counted, and does not UPDATE", async function () {
@@ -462,11 +578,21 @@ test("PATCH /api/me/email $2b$ hash: wrong password 401 counted, 6th 429, right 
   };
   assert.equal(b2bHash.indexOf("$2b$"), 0);
 
-  const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: B2B_PASSWORD }));
-  assert.equal(ok.status, 200);
-  assert.equal(usersUpdated, 1);
-  assert.equal(failInserts, 0);
-  assert.equal((await ok.json()).maskedEmail, "n***@example.com");
+  const prev = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = CONFIRM_SECRET;
+  try {
+    const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: B2B_PASSWORD }));
+    assert.equal(ok.status, 200);
+    assert.equal(usersUpdated, 0);
+    assert.equal(failInserts, 0);
+    const data = await ok.json();
+    assert.equal(data.pending, true);
+    assert.equal(data.maskedEmail, "p***@example.com");
+    assert.equal(data.pendingMaskedEmail, "n***@example.com");
+  } finally {
+    if (prev == null) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prev;
+  }
 
   usersUpdated = 0;
   failInserts = 0;
@@ -503,11 +629,20 @@ test("PATCH /api/me/email $2a$ hash goes through crypt(): wrong 401 counted, 6th
   assert.equal(A2_HASH.indexOf("$2a$"), 0);
   passwordMatches = true;
 
-  const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: A2_PASSWORD }));
-  assert.equal(ok.status, 200);
-  assert.equal(usersUpdated, 1);
-  assert.equal(failInserts, 0);
-  assert.ok(cryptCalls >= 1);
+  const prev = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = CONFIRM_SECRET;
+  try {
+    const ok = await PATCH(patchRequest({ email: NEW_EMAIL, password: A2_PASSWORD }));
+    assert.equal(ok.status, 200);
+    assert.equal(usersUpdated, 0);
+    assert.equal(failInserts, 0);
+    assert.ok(cryptCalls >= 1);
+    const data = await ok.json();
+    assert.equal(data.pending, true);
+  } finally {
+    if (prev == null) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prev;
+  }
 
   usersUpdated = 0;
   failInserts = 0;
