@@ -26,6 +26,7 @@ test("inventory detail columns keep readable min widths and sticky product + war
   assert.deepEqual(inventoryStickyKeys(keys), ["prod", "warehouse"]);
   assert.deepEqual(inventoryStickyKeys(["prod", "warehouses", "oh"]), ["prod", "warehouses"]);
   assert.deepEqual(inventoryStickyKeys(["tenant", "prod", "warehouse"]), ["tenant", "prod", "warehouse"]);
+  assert.deepEqual(inventoryStickyKeys(["tenantLabel", "prod", "warehouse"]), ["tenantLabel", "prod", "warehouse"]);
   assert.ok(tableColumnMinWidthPx("prod", "Product") >= 120);
   assert.ok(tableColumnMinWidthPx("warehouse", "Warehouse") >= 100);
   assert.ok(tableColumnMinWidthPx("unitCost", "Unit cost") >= 140);

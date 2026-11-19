@@ -33,7 +33,7 @@ const PRODUCT_COLS = [
 
 test("inventory drilldown All prepends a tenant column and labels each shared SKU row", function () {
   const columns = withTenantColumn(COMBINED, PRODUCT_COLS);
-  assert.equal(columns[0].key, "tenant");
+  assert.equal(columns[0].key, "tenantLabel");
   assert.equal(columns[0].label, "Tenant");
   assert.equal(columns.length, PRODUCT_COLS.length + 1);
 
@@ -47,10 +47,24 @@ test("inventory drilldown All prepends a tenant column and labels each shared SK
     { prod: "SKU-SHARE", rank: "D", unitCost: 80000, value: 240000 },
     "cpg"
   );
+  const unknown = attachDrillTenant(
+    COMBINED,
+    { prod: "SKU-SHARE", rank: "C", unitCost: 1, value: 1 },
+    "yb"
+  );
+  const unnamed = attachDrillTenant(
+    { mode: "combined" as const, tenants: [{ id: "t-x", tag: "x", name: "" }] },
+    { prod: "SKU-SHARE", rank: "C", unitCost: 1, value: 1 },
+    "x"
+  );
   assert.equal(bf.tenant, "bf");
   assert.equal(bf.tenantLabel, "Brown & Foltz");
   assert.equal(cpg.tenant, "cpg");
   assert.equal(cpg.tenantLabel, "CPG");
+  assert.equal(unknown.tenant, "yb");
+  assert.equal(unknown.tenantLabel, "yb");
+  assert.equal(unnamed.tenant, "x");
+  assert.equal(unnamed.tenantLabel, "x");
   assert.equal(bf.prod, cpg.prod);
   assert.notEqual(bf.rank, cpg.rank);
   assert.notEqual(bf.unitCost, cpg.unitCost);
@@ -67,8 +81,11 @@ test("single-tenant inventory drilldown does not add a tenant column or overwrit
 test("inventory drilldown All uses tenant-scoped bundle grain and combined tenant helpers", function () {
   const drill = read("app/lib/loadInventoryDrilldown.ts");
   const lib = read("app/lib/inventoryLib.ts");
+  const scope = read("app/lib/tenantScopeQuery.ts");
   assert.match(drill, /withTenantColumn/);
   assert.match(drill, /attachDrillTenant/);
+  assert.match(scope, /export const DRILL_TENANT_COLUMN = \{ key: "tenantLabel", label: "Tenant" \}/);
+  assert.match(scope, /tenantLabel: labels\[tenant\] \|\| tenant/);
   assert.match(drill, /requireScopeForRequest/);
   assert.match(drill, /inventorySkuKey/);
   assert.equal(drill.indexOf("app/lib/tenant-scope"), -1);
