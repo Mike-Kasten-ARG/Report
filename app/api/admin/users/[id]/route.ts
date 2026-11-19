@@ -232,6 +232,17 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         return { tenantId: tenantId, role: body.role ? String(body.role) : undefined };
       });
       await replaceMembershipsDetailed(userId, items);
+      const afterStored = await listMembershipTenants(userId);
+      await auditUserMembershipChange({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeMemberships: beforeMemberships,
+        afterMemberships: afterStored,
+      });
     }
 
     if (Array.isArray(body.allowedTabs)) {
