@@ -43,6 +43,9 @@ export const CRM_ACTIVITY_CLIENT_404 = new Set(["Account not found", "Contact no
 
 export const CRM_CAPTURE_CLIENT_400 = new Set(["provider must be microsoft or google"]);
 
+/** Always-on 400s for routes that call crmHttpResponse without a client400 set. */
+export const CRM_HTTP_CLIENT_400 = new Set(["scope is required"]);
+
 function jsonBody(
   error: string,
   opts?: { okFalse?: boolean; extra?: Record<string, unknown> }
@@ -78,12 +81,15 @@ export function crmHttpResponse(
   if (isClientError(err) && err.status >= 400 && err.status < 500) {
     const allowed =
       err.status === 400
-        ? opts && opts.client400
+        ? (opts && opts.client400) || CRM_HTTP_CLIENT_400
         : err.status === 404
           ? opts && opts.client404
           : err.status === 409
             ? opts && opts.client409
             : undefined;
+    if (err.status === 400 && CRM_HTTP_CLIENT_400.has(err.message)) {
+      return NextResponse.json(jsonBody(err.message, opts), { status: 400 });
+    }
     if (allowed && allowed.has(err.message)) {
       return NextResponse.json(jsonBody(err.message, opts), { status: err.status });
     }

@@ -148,6 +148,7 @@ export const CRM_FOLLOW_UP_CLIENT_400 = new Set([
   "opportunity has no account",
   "opportunity does not belong to this account",
   "followUpAt is required to reschedule",
+  "scope is required",
 ]);
 
 export const CRM_FOLLOW_UP_CLIENT_404 = new Set([
