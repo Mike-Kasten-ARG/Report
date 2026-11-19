@@ -64,29 +64,34 @@ type ContactLoad = {
     id: string;
     nteCustomerId: string;
     informCustomerId: string;
-    fields?: Record<string, string>;
+    fields?: Record<string, string | null> | null;
   };
 };
 
 function mockContact(opts: {
   parent?: string;
   informCustomerId?: string;
-  tenantId?: string;
+  tenantId?: string | null;
+  omitTenant?: boolean;
 }): ContactLoad {
   const parent = opts.parent == null ? ACCOUNT_UUID : opts.parent;
-  return {
-    contact: {
-      id: CONTACT_UUID,
-      nteCustomerId: parent,
-      informCustomerId:
-        opts.informCustomerId == null
-          ? parent === ACCOUNT_UUID
-            ? CUST_NUM
-            : ""
-          : opts.informCustomerId,
-      fields: { tenant_id: opts.tenantId == null ? TENANT_A : opts.tenantId },
-    },
+  const contact: ContactLoad["contact"] = {
+    id: CONTACT_UUID,
+    nteCustomerId: parent,
+    informCustomerId:
+      opts.informCustomerId == null
+        ? parent === ACCOUNT_UUID
+          ? CUST_NUM
+          : ""
+        : opts.informCustomerId,
   };
+  if (opts.omitTenant) return { contact: contact };
+  if (Object.prototype.hasOwnProperty.call(opts, "tenantId")) {
+    contact.fields = { tenant_id: opts.tenantId == null ? null : opts.tenantId };
+    return { contact: contact };
+  }
+  contact.fields = { tenant_id: TENANT_A };
+  return { contact: contact };
 }
 
 const contactBox: {
@@ -250,6 +255,33 @@ function noInsert(): boolean {
   return !sqlCalls.some(function (call) {
     return /INSERT INTO public\.crm_activities/i.test(call.text);
   });
+}
+
+function postContactNote() {
+  activity.resetCrmActivityColumnsForTests();
+  sqlCalls.length = 0;
+  lookupCalls.length = 0;
+  return activity.createCrmActivity({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: BOOK_SCOPE,
+    entityType: "contact",
+    entityId: CONTACT_UUID,
+    nteCustomerId: ACCOUNT_UUID,
+    body: "called",
+  });
+}
+
+async function expectContactNotFound(run: () => Promise<unknown>) {
+  await assert.rejects(run, function (err: unknown) {
+    assert.equal(isClientError(err), true);
+    if (isClientError(err)) {
+      assert.equal(err.status, 404);
+      assert.equal(err.message, "Contact not found");
+    }
+    return true;
+  });
+  assert.equal(noInsert(), true);
 }
 
 test("POST account note targeted by customer number saves without uuid-casting customer_id", async function () {
@@ -597,4 +629,59 @@ test("contact note whose nteCustomerId uuid and parent are both in book but diff
     }),
     true
   );
+});
+
+test("contact note with empty tenant_id is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function (id) {
+    if (id !== CONTACT_UUID) return null;
+    return mockContact({ parent: ACCOUNT_UUID, tenantId: "" });
+  };
+  try {
+    await expectContactNotFound(postContactNote);
+    assert.equal(lookupCalls.length, 0);
+  } finally {
+    contactBox.impl = orig;
+  }
+});
+
+test("contact note with null tenant_id is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function (id) {
+    if (id !== CONTACT_UUID) return null;
+    return mockContact({ parent: ACCOUNT_UUID, tenantId: null });
+  };
+  try {
+    await expectContactNotFound(postContactNote);
+    assert.equal(lookupCalls.length, 0);
+  } finally {
+    contactBox.impl = orig;
+  }
+});
+
+test("contact note with no tenant key is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function (id) {
+    if (id !== CONTACT_UUID) return null;
+    return mockContact({ parent: ACCOUNT_UUID, omitTenant: true });
+  };
+  try {
+    await expectContactNotFound(postContactNote);
+    assert.equal(lookupCalls.length, 0);
+  } finally {
+    contactBox.impl = orig;
+  }
+});
+
+test("contact note whose lookup returns null is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function () {
+    return null;
+  };
+  try {
+    await expectContactNotFound(postContactNote);
+    assert.equal(lookupCalls.length, 0);
+  } finally {
+    contactBox.impl = orig;
+  }
 });

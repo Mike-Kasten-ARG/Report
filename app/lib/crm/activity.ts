@@ -300,6 +300,7 @@ function contactTenantInCallerScope(
   const matchers = nteTenantMatchers(tenantId, companyTag);
   if (!matchers.length) return false;
   const value = contactTenantKey(contact.fields).toLowerCase();
+  // A contact row with neither tenant_id nor company_tag fails closed on purpose.
   if (!value) return false;
   for (let i = 0; i < matchers.length; i++) {
     if (String(matchers[i]).trim().toLowerCase() === value) return true;

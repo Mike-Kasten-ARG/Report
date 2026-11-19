@@ -225,6 +225,23 @@ test("CRM activity POST cross-tenant customer number is 404", async function () 
   assert.equal(dumped.indexOf("invalid input syntax") < 0, true);
 });
 
+test("CRM activity POST missing contact is curated 404", async function () {
+  createBox.impl = async function () {
+    throw clientError(404, "Contact not found");
+  };
+  const res = await POST(
+    postBody({
+      entityType: "contact",
+      entityId: CONTACT_UUID,
+      nteCustomerId: ACCOUNT_UUID,
+      body: "called",
+    })
+  );
+  const body = await res.json();
+  assert.equal(res.status, 404);
+  assert.equal(body.error, "Contact not found");
+});
+
 test("CRM activity POST contact account mismatch is curated 400", async function () {
   createBox.impl = async function () {
     throw clientError(400, "Account does not match contact");
