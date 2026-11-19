@@ -93,6 +93,10 @@ test("Inform money and MM/DD/YYYY dates parse for quote dollars", function () {
   assert.equal(parseInformDate("01/01/0000"), "");
   assert.equal(parseInformDate("12/31/99"), "2099-12-31");
   assert.equal(parseInformDate("2/30/2024"), "");
+  assert.equal(parseInformDate("02/29/01"), "");
+  assert.equal(parseInformDate("04/31/00"), "");
+  assert.equal(parseInformDate("02/29/25"), "");
+  assert.equal(parseInformDate("02/29/24"), "2024-02-29");
 });
 
 test("warehouse quote maps cust_num onto existing customer and SO deep-link", function () {

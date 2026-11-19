@@ -67,6 +67,8 @@ test("statusSql does not import BI quoteDashboardStatus and uses NY today", func
   assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
   assert.match(statusSql(), /::int >= 1/);
   assert.match(statusSql(), /'20' \|\| split_part/);
+  assert.match(statusSql(), /THEN to_date\(\(split_part/);
+  assert.doesNotMatch(statusSql(), /THEN make_date/);
   assert.doesNotMatch(statusSql(), /'MM\/DD\/YY'/);
 });
 
@@ -146,6 +148,10 @@ const DATE_CASES: Array<{
   { name: "year 0000 MDY is open, not a throw", expDate: "01/01/0000", parseIso: "", expected: "open" },
   { name: "YY 12/31/99 is 2099 open", expDate: "12/31/99", parseIso: "2099-12-31", expected: "open" },
   { name: "Feb 30 2024 leap year still invalid", expDate: "2/30/2024", parseIso: "", expected: "open" },
+  { name: "YY Feb 29 2001 is open, not a throw", expDate: "02/29/01", parseIso: "", expected: "open" },
+  { name: "YY Apr 31 2000 is open, not a throw", expDate: "04/31/00", parseIso: "", expected: "open" },
+  { name: "YY Feb 29 2025 is open, not a throw", expDate: "02/29/25", parseIso: "", expected: "open" },
+  { name: "YY Feb 29 2024 is a real leap day", expDate: "02/29/24", parseIso: "2024-02-29", expected: "expired" },
 ];
 
 test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not throw", async function () {
@@ -184,10 +190,27 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
     await assert.doesNotReject(function () {
       return db.query(sql, ["Q,V", "2/30/2024", false]);
     });
+    const untypedSql =
+      "SELECT " +
+      statusSql(todaySql) +
+      " AS status FROM (SELECT $1 AS all_status, $2 AS exp_date) AS h" +
+      " CROSS JOIN (SELECT CASE WHEN $3 THEN 'Q1' ELSE NULL END AS quote_num) AS conv";
+    const yyDays = ["02/29/01", "04/31/00", "02/29/25", "02/29/24"];
+    for (let i = 0; i < yyDays.length; i++) {
+      const expDate = yyDays[i];
+      await assert.doesNotReject(function () {
+        return db.query(sql, ["Q,V", expDate, false]);
+      }, "typed " + expDate);
+      await assert.doesNotReject(function () {
+        return db.query(untypedSql, ["Q,V", expDate, false]);
+      }, "untyped " + expDate);
+    }
     assert.match(statusSql(), /make_date/);
     assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
+    assert.match(statusSql(), /THEN to_date\(\(split_part/);
     assert.match(statusSql(), /::int >= 1/);
     assert.match(statusSql(), /'20' \|\| split_part/);
+    assert.doesNotMatch(statusSql(), /THEN make_date/);
     assert.doesNotMatch(statusSql(), /'MM\/DD\/YY'/);
     assert.doesNotMatch(statusSql(), /position\('E'/);
   } finally {

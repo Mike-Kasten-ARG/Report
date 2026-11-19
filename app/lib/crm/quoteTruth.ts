@@ -431,7 +431,9 @@ function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
  * Inform quote / conversion dates are text, usually MM/DD/YYYY.
  * Guard regex + year >= 1 + day-of-month before to_date / ::date / make_date
  * so invalid MDY/ISO (year 0000, Feb 31, month 13) is NULL instead of throwing.
- * Two-digit years are 2000+YY (same as JS), not Postgres MM/DD/YY pivot.
+ * Two-digit years rewrite to 2000+YY and reuse the 4-digit to_date path
+ * (same last-day guard). Do not make_date(y,m,d) on the YY arm — PGlite
+ * evaluates that THEN even when the day is invalid (02/29/01 throws).
  * Same fail-open as JS parseInformDate and BI Quotes (missing date → not expired).
  */
 function informDateSql(expr: string): string {
@@ -481,16 +483,19 @@ function informDateSql(expr: string): string {
     trimmed +
     " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{2}$' THEN CASE" +
     " WHEN (" +
+    mdyYear2 +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
     mdyDay +
     ")::int <= " +
     lastDayOfMonthSql(mdyYear2, mdyMonth) +
-    " THEN make_date((" +
-    mdyYear2 +
-    ")::int, (" +
+    " THEN to_date((" +
     mdyMonth +
-    ")::int, (" +
+    ")::text || '/' || (" +
     mdyDay +
-    ")::int) ELSE NULL END" +
+    ")::text || '/' || (" +
+    mdyYear2 +
+    "), 'MM/DD/YYYY') ELSE NULL END ELSE NULL END" +
     " ELSE NULL END)"
   );
 }
