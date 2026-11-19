@@ -69,6 +69,10 @@ export const LIGHT_CHART_SERIES_REMAP: LightChartRemap[] = [
   { from: "#c4a574", to: "#b45309", cssVar: "--chart-3", minGraphics: 3, minText: 4.5, label: "Gross Margin % / Late" },
   { from: "#a78bfa", to: "#6d28d9", cssVar: null, minGraphics: 3, minText: 4.5, label: "Warehouse Committed" },
   { from: "#22c55e", to: "#15803d", cssVar: "--chart-5", minGraphics: 3, minText: 4.5, label: "Warehouse Fill %" },
+  { from: "#7dd3fc", to: "#0369a1", cssVar: "--chart-4", minGraphics: 3, minText: 4.5, label: "Writers / backorder bars / Received / Prior-year Return-Voided" },
+  { from: "#f97316", to: "#b45309", cssVar: "--chart-3", minGraphics: 3, minText: 4.5, label: "Quick Ratio / GMROI Variable / Budget Actual" },
+  { from: "#14b8a6", to: "#0f766e", cssVar: "--m-accent-2-hex", minGraphics: 3, minText: 4.5, label: "Ending cash" },
+  { from: "#f59e0b", to: "#b45309", cssVar: "--chart-3", minGraphics: 3, minText: 4.5, label: "Investing" },
 ];
 
 /** Stroke/fill already follow tokens; legend text/icons still inherit the raw hex. */
