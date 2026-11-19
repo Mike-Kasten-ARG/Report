@@ -463,7 +463,8 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.ok(arFillIdx >= 0, "missing AR Paid Non-Discounted area fill remap");
   const arFillBlock = css.slice(arFillIdx, css.indexOf("}", arFillIdx) + 1);
   assert.match(arFillBlock, /--m-accent/);
-  assert.match(arFillBlock, /0\.28/);
+  assert.match(arFillBlock, /fill:\s*rgb\(var\(--m-accent\)\s*\/\s*0\.65\)/);
+  assert.doesNotMatch(arFillBlock, /\/\s*0\.28\)/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="fillPct"\]/);
   assert.match(css, /html\[data-theme="light"\] \.ops-fill-rates-chart \.recharts-legend-item-text \[data-series="bo"\]/);
   const fillIcon = css.indexOf('html[data-theme="light"] .ops-fill-rates-chart .recharts-legend-icon[stroke="#60a5fa"]');
@@ -565,6 +566,137 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.match(cashFlow, /fill=\{row\.net >= 0 \? COLORS\.in : COLORS\.out\}/);
   assert.doesNotMatch(cashFlow, /dataKey="fill"/);
   assert.doesNotMatch(gmroi, /dataKey="fill"/);
+});
+
+function hexToRgb(hex: string) {
+  const n = parseInt(String(hex).replace("#", ""), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function blendHexOver(fgHex: string, bgHex: string, alpha: number) {
+  const fg = hexToRgb(fgHex);
+  const bg = hexToRgb(bgHex);
+  function byte(n: number) {
+    const h = Math.max(0, Math.min(255, Math.round(n))).toString(16);
+    return h.length === 1 ? "0" + h : h;
+  }
+  return (
+    "#" +
+    byte(alpha * fg.r + (1 - alpha) * bg.r) +
+    byte(alpha * fg.g + (1 - alpha) * bg.g) +
+    byte(alpha * fg.b + (1 - alpha) * bg.b)
+  );
+}
+
+function cssHasLightHtmlChromeRemap(css: string, from: string, toToken: string) {
+  const lower = from.toLowerCase();
+  const upper = from.toUpperCase();
+  const props = [
+    { attr: 'style*="background: ' + lower + (from.toLowerCase() === "#f59e0b" ? ";" : "") + '"', decl: "background" },
+    { attr: 'style*="border-top-color: ' + lower + '"', decl: "border-top-color" },
+    { attr: 'style^="color: ' + lower + '"', decl: "color" },
+  ];
+  for (let i = 0; i < props.length; i++) {
+    const sel = 'html[data-theme="light"] [' + props[i].attr + "]";
+    const idx = css.indexOf(sel);
+    assert.ok(idx >= 0, "missing Light cash-flow chrome " + sel);
+    const brace = css.indexOf("{", idx);
+    const block = css.slice(brace, css.indexOf("}", brace) + 1);
+    assert.match(block, new RegExp(toToken.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(block, new RegExp(props[i].decl + ":\\s*var\\("));
+    assert.doesNotMatch(block, new RegExp(props[i].decl + ":\\s*" + lower.replace("#", "\\#"), "i"));
+    assert.match(css, new RegExp("html\\[data-theme=\"light\"\\] \\[" + props[i].attr.replace(lower, upper).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]"));
+  }
+  assert.doesNotMatch(css, new RegExp('html\\[data-theme="dark"\\][^{]*' + lower.replace("#", ""), "i"));
+}
+
+test("light cash-flow HTML chrome uses #595 tokens; AR wash meets 3:1; dark chrome stays put", function () {
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  const cashFlow = readFileSync(join(process.cwd(), "app/gl-dash/cash-flow/page.tsx"), "utf8");
+  const paid = readFileSync(join(process.cwd(), "app/ar-ap-dash/paid/page.tsx"), "utf8");
+  const card = LIGHT_THEME_TOKENS.card;
+  const page = LIGHT_THEME_TOKENS.dark;
+  const accent = LIGHT_THEME_TOKENS.accent;
+  const cashRemap = LIGHT_CHART_SERIES_REMAP.find(function (row) {
+    return row.from === "#14b8a6";
+  });
+  const investRemap = LIGHT_CHART_SERIES_REMAP.find(function (row) {
+    return row.from === "#f59e0b";
+  });
+  assert.ok(cashRemap, "Ending cash remap from #595");
+  assert.ok(investRemap, "Investing remap from #595");
+  assert.equal(cashRemap && cashRemap.to, "#0f766e");
+  assert.equal(cashRemap && cashRemap.cssVar, "--m-accent-2-hex");
+  assert.equal(investRemap && investRemap.to, "#b45309");
+  assert.equal(investRemap && investRemap.cssVar, "--chart-3");
+  assert.equal(LIGHT_THEME_TOKENS.accent2, "#0f766e");
+
+  cssHasLightHtmlChromeRemap(css, "#14b8a6", "--m-accent-2-hex");
+  cssHasLightHtmlChromeRemap(css, "#f59e0b", "--chart-3");
+
+  const lightCss = css.slice(css.indexOf('html[data-theme="light"] {'));
+  const chromeStart = lightCss.indexOf("Light cash-flow HTML chrome");
+  assert.ok(chromeStart >= 0, "missing Light cash-flow HTML chrome remap block");
+  const chromeBlock = lightCss.slice(chromeStart, lightCss.indexOf("html[data-theme=\"light\"] .recharts-legend-item-text[style*=\"c2185b\"]"));
+  assert.match(chromeBlock, /background:\s*var\(--m-accent-2-hex\)\s*!important/);
+  assert.match(chromeBlock, /border-top-color:\s*var\(--m-accent-2-hex\)\s*!important/);
+  assert.match(chromeBlock, /color:\s*var\(--m-accent-2-hex\)\s*!important/);
+  assert.match(chromeBlock, /background:\s*var\(--chart-3\)\s*!important/);
+  assert.match(chromeBlock, /border-top-color:\s*var\(--chart-3\)\s*!important/);
+  assert.match(chromeBlock, /color:\s*var\(--chart-3\)\s*!important/);
+  assert.doesNotMatch(chromeBlock, /background:\s*#14b8a6\s*!important/i);
+  assert.doesNotMatch(chromeBlock, /border-top-color:\s*#14b8a6\s*!important/i);
+  assert.doesNotMatch(chromeBlock, /color:\s*#14b8a6\s*!important/i);
+  assert.doesNotMatch(chromeBlock, /background:\s*#f59e0b\s*!important/i);
+  assert.doesNotMatch(chromeBlock, /border-top-color:\s*#f59e0b\s*!important/i);
+  assert.doesNotMatch(chromeBlock, /color:\s*#f59e0b\s*!important/i);
+
+  const wash0 = blendHexOver(accent, card, 0.28);
+  const washPage0 = blendHexOver(accent, page, 0.28);
+  assert.equal(wash0, "#bbd0f2");
+  assert.ok(contrastRatio(wash0, card) < 3, "0.28 wash under 3:1 on card " + contrastRatio(wash0, card).toFixed(2));
+  assert.ok(contrastRatio(washPage0, page) < 3, "0.28 wash under 3:1 on page");
+  const wash = blendHexOver(accent, card, 0.65);
+  const washPage = blendHexOver(accent, page, 0.65);
+  assert.equal(wash, "#6092e0");
+  assert.equal(washPage, "#5c8fdf");
+  assert.ok(contrastRatio(wash, card) >= 3, "0.65 wash on card " + wash + " " + contrastRatio(wash, card).toFixed(4));
+  assert.ok(contrastRatio(washPage, page) >= 3, "0.65 wash on page " + washPage + " " + contrastRatio(washPage, page).toFixed(4));
+  const washPrev = blendHexOver(accent, page, 0.64);
+  assert.ok(contrastRatio(washPrev, page) < 3, "0.64 is below 3:1 on page so 0.65 is smallest two-decimal");
+
+  const arFillIdx = css.indexOf('html[data-theme="light"] [fill="rgba(194,24,91,0.28)"]');
+  const arFillBlock = css.slice(arFillIdx, css.indexOf("}", arFillIdx) + 1);
+  assert.match(arFillBlock, /fill:\s*rgb\(var\(--m-accent\)\s*\/\s*0\.65\)/);
+
+  assert.match(cashFlow, /cash: "#14b8a6"/);
+  assert.match(cashFlow, /investing: "#f59e0b"/);
+  assert.match(cashFlow, /background: fill/);
+  assert.match(cashFlow, /borderTopColor: color/);
+  assert.match(cashFlow, /style=\{\{ color: valueColor \}\}/);
+  assert.match(paid, /fill="rgba\(194,24,91,0\.28\)"/);
+  assert.match(paid, /stroke="#c2185b"/);
+
+  assert.deepEqual(DARK_THEME_TOKENS, {
+    dark: "#0a1018",
+    sidebar: "#070c12",
+    card: "#121a28",
+    border: "#1e3348",
+    text: "#ffffff",
+    muted: "#8aa8c4",
+    accent: "#1E90FF",
+    onAccent: "#ffffff",
+    accent2: "#00D4C8",
+  });
+  const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf('html[data-theme="dark"]'));
+  assert.match(rootBlock, /--m-accent-2-hex: #00D4C8;/);
+  assert.match(rootBlock, /--chart-3: #5ea8ba;/);
+  assert.match(rootBlock, /--m-accent-hex: #1E90FF;/);
+  assert.doesNotMatch(rootBlock, /#14b8a6|#f59e0b/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#14b8a6/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*#f59e0b/i);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*0\.65/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\][^{]*194,24,91,0\.28/);
 });
 
 test("appearance stays client-only — no schema, NTE, or env writes", function () {
