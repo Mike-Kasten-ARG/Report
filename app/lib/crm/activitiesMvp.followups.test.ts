@@ -59,6 +59,7 @@ type LookupOpts = {
 };
 const lookupCalls: LookupOpts[] = [];
 let lookupIgnoreSessionTenant = false;
+let lookupThrow = false;
 
 function accountFor(opts: LookupOpts): CrmAccount | null {
   const key = String(opts.accountKey || opts.nteCustomerId || "").trim();
@@ -223,6 +224,7 @@ mock.module(new URL("./accounts.ts", import.meta.url).href, {
     },
     getCrmAccountByIdOrCustNum: async function (opts: LookupOpts) {
       lookupCalls.push(opts);
+      if (lookupThrow) throw new Error("account lookup failed");
       return accountFor(opts);
     },
   },
@@ -305,6 +307,7 @@ function resetState() {
   lookupCalls.length = 0;
   activityStore.length = 0;
   lookupIgnoreSessionTenant = false;
+  lookupThrow = false;
   ACCOUNT.tenantId = TENANT_A;
   gate.tenantId = TENANT_A;
   gate.scope = BOOK_SCOPE;
@@ -330,6 +333,34 @@ function insertedActivities(): boolean {
   return sqlCalls.some(function (call) {
     return /INSERT INTO public\.crm_activities/i.test(call.text);
   });
+}
+
+function missingScope(): CrmBookScope {
+  return null as unknown as CrmBookScope;
+}
+
+function todayCard(opts: { id: string; accountCustNum: string; body: string }) {
+  const accountCustNum = opts.accountCustNum;
+  return {
+    id: opts.id,
+    tenantId: TENANT_A,
+    accountCustNum: accountCustNum,
+    accountId: accountCustNum,
+    nteCustomerId: accountCustNum,
+    account_id: accountCustNum,
+    opportunityId: "",
+    type: "call" as const,
+    body: opts.body,
+    followUpAt: "2026-11-19T12:00:00.000Z",
+    follow_up_at: "2026-11-19T12:00:00.000Z",
+    date: "2026-11-19",
+    createdBy: "mike",
+    createdAt: "2026-11-19T11:00:00.000Z",
+    href: "/crm/today",
+    kind: "call" as const,
+    label: "Call",
+    due: "today" as const,
+  };
 }
 
 function seedLegacyUuidFollowUp(opts?: { tenantId?: string; accountKey?: string; createdBy?: string }) {
@@ -674,6 +705,61 @@ test("listCrmFollowUps fails closed on empty and whitespace-only account keys", 
   assert.equal(queriedActivities(), false);
 });
 
+test("listCrmFollowUps fails closed and does not bind raw input when account lookup throws", async function () {
+  resetState();
+  lookupThrow = true;
+  const raw = "throw-unresolved-key";
+  activityStore.push({
+    id: "act-throw",
+    tenant_id: TENANT_A,
+    account_cust_num: raw,
+    customer_id: null,
+    opportunity_id: null,
+    type: "call",
+    body: "should not leak on throw",
+    follow_up_at: "2026-11-19T12:00:00.000Z",
+    created_by: "mike",
+    created_at: "2026-11-19T11:00:00.000Z",
+  });
+  const rows = await mvp.listCrmFollowUps({
+    tenantId: TENANT_A,
+    accountCustNum: raw,
+    limit: 10,
+    scope: BOOK_SCOPE,
+  });
+  assert.equal(rows.length, 0);
+  assert.equal(sqlBoundRawKey(raw), false);
+  assert.equal(queriedActivities(), false);
+  assert.equal(lookupCalls.length >= 1, true);
+});
+
+test("listCrmFollowUps fails closed and does not bind raw input when scope is missing", async function () {
+  resetState();
+  seedLegacyUuidFollowUp();
+  activityStore.push({
+    id: "custnum-row",
+    tenant_id: TENANT_A,
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    opportunity_id: null,
+    type: "call",
+    body: "should not leak without scope",
+    follow_up_at: "2026-11-19T12:00:00.000Z",
+    created_by: "mike",
+    created_at: "2026-11-19T11:00:00.000Z",
+  });
+  const rows = await mvp.listCrmFollowUps({
+    tenantId: TENANT_A,
+    accountCustNum: CUST_NUM,
+    limit: 10,
+    scope: missingScope(),
+  });
+  assert.equal(rows.length, 0);
+  assert.equal(sqlBoundRawKey(CUST_NUM), false);
+  assert.equal(queriedActivities(), false);
+  assert.equal(lookupCalls.length, 0);
+});
+
 test("Today book filter before the 24-account cap keeps in-book legacy uuid rows", async function () {
   resetState();
   for (let i = 0; i < 24; i++) {
@@ -710,6 +796,51 @@ test("Today book filter before the 24-account cap keeps in-book legacy uuid rows
       return String(row.body || "").indexOf("out-of-book") >= 0;
     }),
     false
+  );
+  assert.equal(
+    lookupCalls.filter(function (call) {
+      const key = String(call.accountKey || "");
+      return /^90\d{2}$/.test(key);
+    }).length,
+    0
+  );
+});
+
+test("listCrmTodayFollowUps book-filters liveItems before stampTodaySalespersonLabels", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "activitiesMvp.ts"), "utf8");
+  const today = src.slice(src.indexOf("export async function listCrmTodayFollowUps"));
+  const stamp = today.indexOf("stampTodaySalespersonLabels");
+  const prefilter = today.indexOf("applyLiveOpportunityStages(items, stages).filter");
+  assert.equal(prefilter >= 0, true);
+  assert.equal(stamp >= 0, true);
+  assert.equal(prefilter < stamp, true);
+  const window = today.slice(prefilter, stamp);
+  assert.match(window, /todayFollowUpKnownOutOfBook\(opts\.scope, row\)/);
+});
+
+test("stampTodaySalespersonLabels 24-account cap skips out-of-book warehouse keys", async function () {
+  resetState();
+  const items = [];
+  for (let i = 0; i < 24; i++) {
+    const cust = "90" + String(i + 1).padStart(2, "0");
+    items.push(todayCard({ id: "out-" + i, accountCustNum: cust, body: "out-of-book " + cust }));
+  }
+  items.push(todayCard({ id: "legacy-uuid", accountCustNum: ACCOUNT_UUID, body: "legacy uuid follow-up" }));
+  const labeled = await mvp.stampTodaySalespersonLabels({
+    tenantId: TENANT_A,
+    items: items,
+    scope: BOOK_SCOPE,
+  });
+  const legacy = labeled.find(function (row) {
+    return row.body === "legacy uuid follow-up";
+  });
+  assert.ok(legacy);
+  assert.equal(legacy && legacy.accountName, "Acme");
+  assert.equal(
+    lookupCalls.some(function (call) {
+      return String(call.accountKey || "") === ACCOUNT_UUID;
+    }),
+    true
   );
   assert.equal(
     lookupCalls.filter(function (call) {
