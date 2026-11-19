@@ -45,7 +45,7 @@ export default function CollectionsShell() {
         className="lg:hidden fixed top-0 inset-x-0 z-40 overflow-visible border-b border-m-border bg-m-sidebar/95 backdrop-blur-md"
         style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
       >
-        <div className="flex h-14 min-w-0 items-center gap-1.5 px-2">
+        <div className="flex h-14 min-w-0 items-center gap-1 px-2">
           <button
             type="button"
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-m-text hover:bg-m-card/70"
@@ -58,7 +58,11 @@ export default function CollectionsShell() {
             <span className="sr-only">Open navigation</span>
             <Icon name="menu" size={20} />
           </button>
-          <ProductSwitcher variant="inline" compactMark className="min-w-0 flex-1 max-w-[9rem] sm:max-w-[11rem]" />
+          <ProductSwitcher
+            variant="inline"
+            compactMark
+            className="flex min-w-0 flex-1 max-w-[9rem] sm:max-w-[11rem]"
+          />
           <AskMikeAdminEntry variant="chip" className="shrink-0" />
           <DemoChromeCluster compact />
           <CollectionsAskMikeMobileButton />
