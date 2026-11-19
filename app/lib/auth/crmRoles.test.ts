@@ -146,7 +146,8 @@ test("manager role wins over slsman=* — Master only when is_master / role=mast
     rows: [{ slsman: "*", role: "manager" }],
   });
   assert.equal(masterLogin.role, "master");
-  assert.equal(crmBookModeBadge(masterLogin).label, "Master · all");
+  assert.equal(crmBookModeBadge(masterLogin, { isMaster: true }).label, "Master · all");
+  assert.equal(crmBookModeBadge(masterLogin).label, "Admin · all");
 });
 
 test("salesperson keeps Inform codes; username is not a slsman", function () {
@@ -263,10 +264,15 @@ test("CRM list APIs pass book scope", function () {
 });
 
 test("CRM chrome book-mode badge uses live crm_user_salesman scope", function () {
-  assert.deepEqual(crmBookModeBadge({ role: "master", salesmanKeys: null }), {
+  assert.deepEqual(crmBookModeBadge({ role: "master", salesmanKeys: null }, { isMaster: true }), {
     role: "master",
     label: "Master · all",
     title: "Master book — all accounts in this tenant",
+  });
+  assert.deepEqual(crmBookModeBadge({ role: "master", salesmanKeys: null }), {
+    role: "master",
+    label: "Admin · all",
+    title: "Admin book — all accounts in this tenant",
   });
   assert.deepEqual(crmBookModeBadge({ role: "manager", salesmanKeys: ["CT"] }), {
     role: "manager",
@@ -284,6 +290,12 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
   );
   assert.equal(
     crmBookModeBadge(resolveCrmBookScope({ rows: [{ slsman: "*", role: "master" }] })).label,
+    "Admin · all"
+  );
+  assert.equal(
+    crmBookModeBadge(resolveCrmBookScope({ isMaster: true, rows: [{ slsman: "*", role: "master" }] }), {
+      isMaster: true,
+    }).label,
     "Master · all"
   );
   assert.equal(
@@ -304,9 +316,14 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
   assert.match(layout, /bookModeBadge/);
   assert.match(badge, /resolveCrmPageContext/);
   assert.match(badge, /crmBookModeBadge/);
+  assert.match(badge, /isMaster: !!\(user && user\.isMaster\)/);
   assert.match(badge, /data-testid="crm-book-mode"/);
   assert.match(badge, /CRM book mode/);
-  assert.match(badge, /text-sky-700 dark:text-sky-100/);
+  const tone = readFileSync(join(root, "app/components/crm/crmBookModeBadgeTone.ts"), "utf8");
+  assert.match(tone, /text-sky-700 dark:text-sky-100/);
+  assert.match(tone, /text-m-text dark:text-white/);
+  assert.doesNotMatch(tone, /bg-m-accent\/20 text-white/);
+  assert.doesNotMatch(tone, /bg-m-accent-2\/30 text-white/);
   assert.doesNotMatch(collections, /CrmBookModeBadge|bookModeBadge|crmBookModeBadge/);
   assert.doesNotMatch(chrome + layout + badge, /commission/i);
   assert.doesNotMatch(badge, /ALTER TABLE/i);

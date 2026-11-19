@@ -4,6 +4,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contrastRatio, DARK_THEME_TOKENS, LIGHT_THEME_TOKENS } from "../../lib/theme/appearance";
+import {
+  CRM_MASTER_BADGE_TONE,
+  CRM_MANAGER_BADGE_TONE,
+  CRM_SALESPERSON_BADGE_TONE,
+  crmBookModeBadgeTone,
+} from "./crmBookModeBadgeTone";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -28,41 +34,160 @@ function mixHex(fg: string, bg: string, alpha: number) {
   );
 }
 
-const SKY_100 = "#e0f2fe";
-const SKY_700 = "#0369a1";
-const SKY_500 = "#0ea5e9";
-const FILL_ALPHA = 0.15;
-const SALESPERSON_TONE = "border-sky-400/45 bg-sky-500/15 text-sky-700 dark:text-sky-100";
+/** Tailwind defaults plus theme tokens so reverting an ink class resolves and fails AA. */
+const TAILWIND_HEX: Record<string, string> = {
+  white: "#ffffff",
+  black: "#000000",
+  "sky-100": "#e0f2fe",
+  "sky-200": "#bae6fd",
+  "sky-400": "#38bdf8",
+  "sky-500": "#0ea5e9",
+  "sky-700": "#0369a1",
+  "sky-800": "#075985",
+  "sky-900": "#0c4a6e",
+  "blue-800": "#1e40af",
+  "blue-900": "#1e3a8a",
+  "teal-800": "#115e59",
+  "teal-900": "#134e4a",
+};
 
-test("salesperson badge uses Light sky-700 ink and keeps Dark sky-100", function () {
+function themeTokenHex(token: string, theme: "light" | "dark"): string | null {
+  const tokens = theme === "light" ? LIGHT_THEME_TOKENS : DARK_THEME_TOKENS;
+  if (token === "m-text") return tokens.text;
+  if (token === "m-text-muted") return tokens.muted;
+  if (token === "m-accent") return tokens.accent;
+  if (token === "m-accent-2") return tokens.accent2;
+  if (token === "m-card") return tokens.card;
+  if (token === "m-dark") return tokens.dark;
+  if (token === "m-sidebar") return tokens.sidebar;
+  if (token === "m-border") return tokens.border;
+  if (token === "m-on-accent") return tokens.onAccent;
+  return null;
+}
+
+function tokenHex(token: string, theme: "light" | "dark"): string {
+  const fromTheme = themeTokenHex(token, theme);
+  if (fromTheme) return fromTheme;
+  const fromTw = TAILWIND_HEX[token];
+  assert.ok(fromTw, "unknown badge color token " + token);
+  return fromTw;
+}
+
+type ParsedTone = {
+  fillToken: string;
+  fillAlpha: number;
+  lightInk: string;
+  darkInk: string;
+};
+
+function parseTone(classes: string): ParsedTone {
+  const parts = String(classes || "").split(/\s+/);
+  let fillToken = "";
+  let fillAlpha = 1;
+  let lightInk = "";
+  let darkInk = "";
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const bg = /^bg-([a-z0-9-]+)\/(\d+)$/.exec(part);
+    if (bg) {
+      fillToken = bg[1];
+      fillAlpha = Number(bg[2]) / 100;
+      continue;
+    }
+    const darkText = /^dark:text-([a-z0-9-]+)$/.exec(part);
+    if (darkText) {
+      darkInk = darkText[1];
+      continue;
+    }
+    const text = /^text-([a-z0-9-]+)$/.exec(part);
+    if (text) lightInk = text[1];
+  }
+  assert.ok(fillToken, "tone missing bg- token: " + classes);
+  assert.ok(lightInk, "tone missing text- token: " + classes);
+  return { fillToken: fillToken, fillAlpha: fillAlpha, lightInk: lightInk, darkInk: darkInk || lightInk };
+}
+
+function lightFill(tone: ParsedTone, surface: string) {
+  return mixHex(tokenHex(tone.fillToken, "light"), surface, tone.fillAlpha);
+}
+
+function darkFill(tone: ParsedTone, surface: string) {
+  return mixHex(tokenHex(tone.fillToken, "dark"), surface, tone.fillAlpha);
+}
+
+test("badge tones are the classes crmBookModeBadgeTone returns", function () {
+  assert.equal(crmBookModeBadgeTone("salesperson"), CRM_SALESPERSON_BADGE_TONE);
+  assert.equal(crmBookModeBadgeTone("master"), CRM_MASTER_BADGE_TONE);
+  assert.equal(crmBookModeBadgeTone("manager"), CRM_MANAGER_BADGE_TONE);
   const src = readFileSync(join(here, "CrmBookModeBadge.tsx"), "utf8");
-  assert.match(src, /CRM_SALESPERSON_BADGE_TONE = "/);
-  assert.equal(src.indexOf(SALESPERSON_TONE) >= 0, true);
-  assert.match(src, /text-sky-700 dark:text-sky-100/);
-  assert.doesNotMatch(src, /return "border-sky-400\/45 bg-sky-500\/15 text-sky-100"/);
+  assert.match(src, /crmBookModeBadgeTone\(role, pending\)/);
+  assert.match(src, /from "\.\/crmBookModeBadgeTone"/);
   const tw = readFileSync(join(process.cwd(), "tailwind.config.ts"), "utf8");
   assert.match(tw, /darkMode:\s*\[\s*"selector",\s*'\[data-theme="dark"\]'\s*\]/);
 });
 
-test("salesperson badge Light text meets 4.5:1; Dark sky-100 is unchanged and still AA", function () {
-  const lightFillOnWhite = mixHex(SKY_500, "#ffffff", FILL_ALPHA);
-  const lightFillOnPage = mixHex(SKY_500, LIGHT_THEME_TOKENS.dark, FILL_ALPHA);
-  const lightFillOnSidebar = mixHex(SKY_500, LIGHT_THEME_TOKENS.sidebar, FILL_ALPHA);
-  const oldOnWhite = contrastRatio(SKY_100, lightFillOnWhite);
-  const oldOnPage = contrastRatio(SKY_100, lightFillOnPage);
-  const newOnWhite = contrastRatio(SKY_700, lightFillOnWhite);
-  const newOnPage = contrastRatio(SKY_700, lightFillOnPage);
-  const newOnSidebar = contrastRatio(SKY_700, lightFillOnSidebar);
-  assert.ok(oldOnWhite < 4.5, "old sky-100 on light fill was " + oldOnWhite.toFixed(3) + ":1");
-  assert.ok(oldOnPage < 4.5, "old sky-100 on light page fill was " + oldOnPage.toFixed(3) + ":1");
-  assert.ok(newOnWhite >= 4.5, "sky-700 on white fill is " + newOnWhite.toFixed(3) + ":1");
-  assert.ok(newOnPage >= 4.5, "sky-700 on page fill is " + newOnPage.toFixed(3) + ":1");
-  assert.ok(newOnSidebar >= 4.5, "sky-700 on sidebar fill is " + newOnSidebar.toFixed(3) + ":1");
+function minLightRatio(classes: string) {
+  const tone = parseTone(classes);
+  const ink = tokenHex(tone.lightInk, "light");
+  const surfaces = ["#ffffff", LIGHT_THEME_TOKENS.dark, LIGHT_THEME_TOKENS.sidebar];
+  let min = Infinity;
+  for (let i = 0; i < surfaces.length; i++) {
+    const ratio = contrastRatio(ink, lightFill(tone, surfaces[i]));
+    if (ratio < min) min = ratio;
+  }
+  return min;
+}
 
-  const darkFillOnCard = mixHex(SKY_500, DARK_THEME_TOKENS.card, FILL_ALPHA);
-  const darkFillOnSidebar = mixHex(SKY_500, DARK_THEME_TOKENS.sidebar, FILL_ALPHA);
-  const darkOnCard = contrastRatio(SKY_100, darkFillOnCard);
-  const darkOnSidebar = contrastRatio(SKY_100, darkFillOnSidebar);
-  assert.ok(darkOnCard >= 4.5, "dark sky-100 on card fill is " + darkOnCard.toFixed(3) + ":1");
-  assert.ok(darkOnSidebar >= 4.5, "dark sky-100 on sidebar fill is " + darkOnSidebar.toFixed(3) + ":1");
+test("salesperson / master / manager Light ink meets 4.5:1 from the live tone classes; Dark stays AA", function () {
+  const sales = parseTone(crmBookModeBadgeTone("salesperson"));
+  const master = parseTone(crmBookModeBadgeTone("master"));
+  const manager = parseTone(crmBookModeBadgeTone("manager"));
+
+  const lightSurfaces = {
+    white: "#ffffff",
+    page: LIGHT_THEME_TOKENS.dark,
+    sidebar: LIGHT_THEME_TOKENS.sidebar,
+  };
+  const darkSurfaces = {
+    card: DARK_THEME_TOKENS.card,
+    sidebar: DARK_THEME_TOKENS.sidebar,
+  };
+  const pills = [
+    { name: "salesperson", tone: sales },
+    { name: "master", tone: master },
+    { name: "manager", tone: manager },
+  ];
+  const lightNames = Object.keys(lightSurfaces) as Array<keyof typeof lightSurfaces>;
+  for (let i = 0; i < pills.length; i++) {
+    const pill = pills[i];
+    const ink = tokenHex(pill.tone.lightInk, "light");
+    for (let j = 0; j < lightNames.length; j++) {
+      const surfaceName = lightNames[j];
+      const fill = lightFill(pill.tone, lightSurfaces[surfaceName]);
+      const ratio = contrastRatio(ink, fill);
+      assert.ok(
+        ratio >= 4.5,
+        pill.name + " Light " + pill.tone.lightInk + " on " + surfaceName + " " + fill + " is " + ratio.toFixed(3) + ":1"
+      );
+    }
+    const darkInk = tokenHex(pill.tone.darkInk, "dark");
+    const darkNames = Object.keys(darkSurfaces) as Array<keyof typeof darkSurfaces>;
+    for (let k = 0; k < darkNames.length; k++) {
+      const surfaceName = darkNames[k];
+      const fill = darkFill(pill.tone, darkSurfaces[surfaceName]);
+      const ratio = contrastRatio(darkInk, fill);
+      assert.ok(
+        ratio >= 4.5,
+        pill.name + " Dark " + pill.tone.darkInk + " on " + surfaceName + " " + fill + " is " + ratio.toFixed(3) + ":1"
+      );
+    }
+  }
+  assert.ok(
+    contrastRatio(LIGHT_THEME_TOKENS.accent, lightFill(master, LIGHT_THEME_TOKENS.dark)) < 4.5,
+    "m-accent on Master page fill must stay below 4.5:1 so Light ink is darker than accent"
+  );
+  assert.ok(minLightRatio(CRM_SALESPERSON_BADGE_TONE.replace("text-sky-700", "text-sky-100")) < 4.5);
+  assert.ok(minLightRatio(CRM_MASTER_BADGE_TONE.replace("text-m-text", "text-white")) < 4.5);
+  assert.ok(minLightRatio(CRM_MANAGER_BADGE_TONE.replace("text-m-text", "text-white")) < 4.5);
+  assert.ok(minLightRatio(CRM_MASTER_BADGE_TONE.replace("text-m-text", "text-m-accent")) < 4.5);
 });
