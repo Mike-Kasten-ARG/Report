@@ -109,6 +109,19 @@ test("nav chrome uses theme text, not hard-coded text-white", function () {
   }
 });
 
+test("Collections mobile top bar truncates the product name so Admin does not overlap at 390", function () {
+  const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
+  const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
+  const header = collections.slice(collections.indexOf("lg:hidden"), collections.indexOf("{mobileOpen ?"));
+  assert.match(header, /h-14/);
+  assert.match(header, /min-w-0/);
+  assert.match(header, /max-w-\[9rem\]/);
+  assert.match(header, /sm:max-w-\[11rem\]/);
+  assert.doesNotMatch(header, /flex-wrap/);
+  assert.match(switcher, /min-w-0 truncate/);
+  assert.doesNotMatch(header, /text-white/);
+});
+
 test("sidebar product mark is Light-visible as black (brightness(0)) and unchanged in Dark", function () {
   const css = readFileSync(join(root, "app/globals.css"), "utf8");
   const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");

@@ -80,3 +80,29 @@ export function wrapCollectionsDb<T>(fn: () => Promise<T>, setupError: (e: unkno
     throw e;
   });
 }
+
+/** Missing table, missing GRANT, or wrapped TODO(backend) setup copy. */
+export function isCollectionsReadDegrade(e: unknown): boolean {
+  if (isCollectionsMissingRelation(e) || isCollectionsPermissionError(e)) return true;
+  const msg = String((e && (e as { message?: string }).message) || e || "");
+  return msg.indexOf("TODO(backend)") === 0;
+}
+
+/**
+ * Probe-then-CREATE. Returns false when the app role cannot CREATE
+ * (fresh Neon branch). Callers degrade list reads to empty.
+ */
+export async function collectionsEnsureCreated(
+  probe: () => Promise<unknown>,
+  create: () => Promise<unknown>,
+  setupError: (e: unknown) => string
+): Promise<boolean> {
+  if (await collectionsTablesReadable(probe, setupError)) return true;
+  try {
+    await create();
+    return true;
+  } catch (e: unknown) {
+    if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) return false;
+    throw new Error(setupError(e));
+  }
+}

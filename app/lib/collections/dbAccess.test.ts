@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  collectionsEnsureCreated,
   collectionsSetupErrorMessage,
   collectionsSetupHttpStatus,
   collectionsTablesReadable,
   isCollectionsMissingColumn,
   isCollectionsMissingRelation,
   isCollectionsPermissionError,
+  isCollectionsReadDegrade,
   parseMissingColumnName,
   wrapCollectionsDb,
 } from "./dbAccess";
@@ -154,4 +156,43 @@ test("wrapCollectionsDb maps missing column onto collectionsDbSetupError ALTER c
       );
     }
   );
+});
+
+test("read degrade covers missing table, GRANT, and wrapped TODO copy", function () {
+  assert.equal(isCollectionsReadDegrade(new Error('relation "collection_assignments" does not exist')), true);
+  assert.equal(isCollectionsReadDegrade(new Error("permission denied for schema public")), true);
+  assert.equal(isCollectionsReadDegrade(new Error("TODO(backend): create public.collection_letter_sends")), true);
+  assert.equal(isCollectionsReadDegrade(new Error("null value in column customer_id")), false);
+});
+
+test("collectionsEnsureCreated degrades when CREATE is denied on a missing table", async function () {
+  const present = await collectionsEnsureCreated(
+    async function () {
+      throw new Error('relation "collection_assignments" does not exist');
+    },
+    async function () {
+      throw new Error("permission denied for schema public");
+    },
+    function () {
+      return "TODO(backend): create public.collection_assignments";
+    }
+  );
+  assert.equal(present, false);
+});
+
+test("collectionsEnsureCreated is true when the probe SELECT works", async function () {
+  let created = false;
+  const present = await collectionsEnsureCreated(
+    async function () {
+      return 1;
+    },
+    async function () {
+      created = true;
+    },
+    function () {
+      return "TODO(backend): unused";
+    }
+  );
+  assert.equal(present, true);
+  assert.equal(created, false);
 });

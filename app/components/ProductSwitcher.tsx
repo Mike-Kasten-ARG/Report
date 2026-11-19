@@ -121,8 +121,8 @@ export default function ProductSwitcher({
             <span
               className={
                 variant === "inline"
-                  ? "truncate font-semibold tracking-tight text-m-text"
-                  : "truncate text-[16px] font-semibold leading-none tracking-tight text-m-text"
+                  ? "min-w-0 truncate font-semibold tracking-tight text-m-text"
+                  : "min-w-0 truncate text-[16px] font-semibold leading-none tracking-tight text-m-text"
               }
             >
               {current.label}

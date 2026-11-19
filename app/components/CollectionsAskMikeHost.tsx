@@ -88,7 +88,7 @@ export function CollectionsAskMikeMobileButton() {
       onClick={function () {
         openAskMike("");
       }}
-      className="ml-auto h-11 px-3 rounded-lg bg-m-accent text-m-on-accent text-sm font-semibold"
+      className="ml-auto h-11 shrink-0 px-2 sm:px-3 rounded-lg bg-m-accent text-m-on-accent text-sm font-semibold"
     >
       Ask Mike
     </button>

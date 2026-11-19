@@ -16,8 +16,9 @@ import {
   type CollectorChoice,
 } from "./assignment";
 import {
+  collectionsEnsureCreated,
   collectionsSetupErrorMessage,
-  collectionsTablesReadable,
+  isCollectionsReadDegrade,
   wrapCollectionsDb,
 } from "./dbAccess";
 import { newId } from "./ids";
@@ -33,56 +34,53 @@ export function assignmentDbSetupError(e: unknown) {
   );
 }
 
-export async function ensureAssignmentSchema() {
+export async function ensureAssignmentSchema(): Promise<boolean> {
   const sql = getSql();
-  if (
-    await collectionsTablesReadable(async function () {
+  return collectionsEnsureCreated(
+    async function () {
       await sql`SELECT 1 FROM public.collection_assignments LIMIT 0`;
       await sql`SELECT 1 FROM public.collection_assignment_history LIMIT 0`;
-    }, assignmentDbSetupError)
-  ) {
-    return;
-  }
-  try {
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.collection_assignments (
-        tenant_id uuid NOT NULL,
-        customer_id text NOT NULL,
-        customer_name text NOT NULL DEFAULT '',
-        collector_label text NOT NULL,
-        collector_user_id text,
-        assigned_by_label text,
-        assigned_by_user_id text,
-        assigned_at timestamptz NOT NULL DEFAULT now(),
-        reason text,
-        PRIMARY KEY (tenant_id, customer_id)
-      )
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_assignments_tenant_collector_idx
-      ON public.collection_assignments (tenant_id, collector_label)
-    `;
-    await sql`
-      CREATE TABLE IF NOT EXISTS public.collection_assignment_history (
-        id uuid PRIMARY KEY,
-        tenant_id uuid NOT NULL,
-        customer_id text NOT NULL,
-        customer_name text NOT NULL DEFAULT '',
-        from_owner text,
-        to_owner text,
-        actor_label text,
-        actor_user_id text,
-        assigned_at timestamptz NOT NULL DEFAULT now(),
-        reason text
-      )
-    `;
-    await sql`
-      CREATE INDEX IF NOT EXISTS collection_assignment_history_tenant_customer_idx
-      ON public.collection_assignment_history (tenant_id, customer_id, assigned_at DESC)
-    `;
-  } catch (e) {
-    throw new Error(assignmentDbSetupError(e));
-  }
+    },
+    async function () {
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.collection_assignments (
+          tenant_id uuid NOT NULL,
+          customer_id text NOT NULL,
+          customer_name text NOT NULL DEFAULT '',
+          collector_label text NOT NULL,
+          collector_user_id text,
+          assigned_by_label text,
+          assigned_by_user_id text,
+          assigned_at timestamptz NOT NULL DEFAULT now(),
+          reason text,
+          PRIMARY KEY (tenant_id, customer_id)
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_assignments_tenant_collector_idx
+        ON public.collection_assignments (tenant_id, collector_label)
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS public.collection_assignment_history (
+          id uuid PRIMARY KEY,
+          tenant_id uuid NOT NULL,
+          customer_id text NOT NULL,
+          customer_name text NOT NULL DEFAULT '',
+          from_owner text,
+          to_owner text,
+          actor_label text,
+          actor_user_id text,
+          assigned_at timestamptz NOT NULL DEFAULT now(),
+          reason text
+        )
+      `;
+      await sql`
+        CREATE INDEX IF NOT EXISTS collection_assignment_history_tenant_customer_idx
+        ON public.collection_assignment_history (tenant_id, customer_id, assigned_at DESC)
+      `;
+    },
+    assignmentDbSetupError
+  );
 }
 
 function text(value: unknown): string {
@@ -172,22 +170,28 @@ export async function resolveCollectorUserId(tenantId: string, owner: string): P
 export async function listAssignments(tenantId: string): Promise<CollectorAssignment[]> {
   const id = text(tenantId);
   if (!id) return [];
-  await ensureAssignmentSchema();
-  const sql = getSql();
-  return wrapCollectionsDb(async function () {
-    const rows = await sql`
-      SELECT customer_id, customer_name, collector_label, assigned_by_label, assigned_at, reason
-      FROM public.collection_assignments
-      WHERE tenant_id = ${id}::uuid
-      ORDER BY collector_label ASC, customer_name ASC
-    `;
-    const out: CollectorAssignment[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const mapped = mapAssignment(rows[i] as Record<string, unknown>);
-      if (mapped) out.push(mapped);
-    }
-    return out;
-  }, assignmentDbSetupError);
+  try {
+    const present = await ensureAssignmentSchema();
+    if (!present) return [];
+    const sql = getSql();
+    return await wrapCollectionsDb(async function () {
+      const rows = await sql`
+        SELECT customer_id, customer_name, collector_label, assigned_by_label, assigned_at, reason
+        FROM public.collection_assignments
+        WHERE tenant_id = ${id}::uuid
+        ORDER BY collector_label ASC, customer_name ASC
+      `;
+      const out: CollectorAssignment[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const mapped = mapAssignment(rows[i] as Record<string, unknown>);
+        if (mapped) out.push(mapped);
+      }
+      return out;
+    }, assignmentDbSetupError);
+  } catch (e: unknown) {
+    if (isCollectionsReadDegrade(e)) return [];
+    throw e;
+  }
 }
 
 export async function loadAssignmentMap(tenantId: string): Promise<Record<string, string>> {
@@ -204,33 +208,39 @@ export async function listAssignmentHistory(
 ): Promise<CollectorAssignmentHistoryEntry[]> {
   const id = text(tenantId);
   if (!id) return [];
-  await ensureAssignmentSchema();
-  const sql = getSql();
-  const customerKey = text(filters.customerKey) || null;
-  const owner = text(filters.owner);
-  const ownerFilter = owner && !isUnassignedOwner(owner) ? owner : null;
-  const limit = Math.min(200, Math.max(1, Number(filters.limit) || 80));
-  return wrapCollectionsDb(async function () {
-    const rows = await sql`
-      SELECT customer_id, customer_name, from_owner, to_owner, actor_label, assigned_at, reason
-      FROM public.collection_assignment_history
-      WHERE tenant_id = ${id}::uuid
-        AND (${customerKey}::text IS NULL OR customer_id = ${customerKey})
-        AND (
-          ${ownerFilter}::text IS NULL
-          OR LOWER(TRIM(from_owner)) = LOWER(${ownerFilter})
-          OR LOWER(TRIM(to_owner)) = LOWER(${ownerFilter})
-        )
-      ORDER BY assigned_at DESC
-      LIMIT ${limit}
-    `;
-    const out: CollectorAssignmentHistoryEntry[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const mapped = mapHistory(rows[i] as Record<string, unknown>);
-      if (mapped) out.push(mapped);
-    }
-    return out;
-  }, assignmentDbSetupError);
+  try {
+    const present = await ensureAssignmentSchema();
+    if (!present) return [];
+    const sql = getSql();
+    const customerKey = text(filters.customerKey) || null;
+    const owner = text(filters.owner);
+    const ownerFilter = owner && !isUnassignedOwner(owner) ? owner : null;
+    const limit = Math.min(200, Math.max(1, Number(filters.limit) || 80));
+    return await wrapCollectionsDb(async function () {
+      const rows = await sql`
+        SELECT customer_id, customer_name, from_owner, to_owner, actor_label, assigned_at, reason
+        FROM public.collection_assignment_history
+        WHERE tenant_id = ${id}::uuid
+          AND (${customerKey}::text IS NULL OR customer_id = ${customerKey})
+          AND (
+            ${ownerFilter}::text IS NULL
+            OR LOWER(TRIM(from_owner)) = LOWER(${ownerFilter})
+            OR LOWER(TRIM(to_owner)) = LOWER(${ownerFilter})
+          )
+        ORDER BY assigned_at DESC
+        LIMIT ${limit}
+      `;
+      const out: CollectorAssignmentHistoryEntry[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const mapped = mapHistory(rows[i] as Record<string, unknown>);
+        if (mapped) out.push(mapped);
+      }
+      return out;
+    }, assignmentDbSetupError);
+  } catch (e: unknown) {
+    if (isCollectionsReadDegrade(e)) return [];
+    throw e;
+  }
 }
 
 async function appendHistory(opts: {
@@ -283,7 +293,10 @@ export async function assignCollector(opts: {
   const reason = text(opts.reason).slice(0, 240) || null;
   const unassign = opts.unassign === true || !text(opts.owner) || isUnassignedOwner(opts.owner);
   const owner = unassign ? "" : text(opts.owner).slice(0, 80);
-  await ensureAssignmentSchema();
+  const present = await ensureAssignmentSchema();
+  if (!present) {
+    throw new Error(assignmentDbSetupError(new Error('relation "collection_assignments" does not exist')));
+  }
   const sql = getSql();
   return wrapCollectionsDb(async function () {
     const existingRows = await sql`
