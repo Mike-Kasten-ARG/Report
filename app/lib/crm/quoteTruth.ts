@@ -11,6 +11,7 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
+import { COLLECTIONS_AGING_TODAY_SQL } from "../collections/aging";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
@@ -28,7 +29,6 @@ import {
   CRM_WAREHOUSE_QUOTES_H,
   CRM_WAREHOUSE_SO_D,
   CRM_WAREHOUSE_SO_H,
-  deriveQuoteStatus,
   emptyQuoteDollars,
   mapQuoteDollars,
   mapQuoteLine,
@@ -295,11 +295,23 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
   );
 }
 
-function statusSql(): string {
+/** Product "today" for CRM quote expiry. Shared NY calendar helper — not session UTC date. */
+export const CRM_QUOTE_TODAY_SQL = COLLECTIONS_AGING_TODAY_SQL;
+
+export function statusSql(todaySql?: string): string {
+  const today = todaySql || CRM_QUOTE_TODAY_SQL;
+  const exp = informDateSql("h.exp_date");
   return (
     "CASE" +
     " WHEN conv.quote_num IS NOT NULL THEN 'converted'" +
     " WHEN position('E' in COALESCE(h.all_status, '')) > 0 THEN 'expired'" +
+    " WHEN " +
+    exp +
+    " IS NOT NULL AND " +
+    exp +
+    " < " +
+    today +
+    " THEN 'expired'" +
     " ELSE 'open'" +
     " END"
   );

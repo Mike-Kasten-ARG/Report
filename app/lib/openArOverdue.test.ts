@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { COLLECTIONS_AGING_TODAY_SQL } from "./collections/aging";
 import {
   OPEN_AR_DATE_SQL_MARKERS,
   OPEN_AR_OVERDUE_RULE,
@@ -113,6 +114,11 @@ test("salesman-scoped invoices only roll that book's overdue", function () {
   assert.notEqual(scoped.arOverdue, all.arOverdue);
 });
 
+test("OPEN_AR_OVERDUE_RULE uses shared NY today, not CURRENT_DATE", function () {
+  assert.equal(OPEN_AR_OVERDUE_RULE, "due_date IS NOT NULL AND due_date < " + COLLECTIONS_AGING_TODAY_SQL);
+  assert.equal(OPEN_AR_OVERDUE_RULE.indexOf("CURRENT_DATE") < 0, true);
+});
+
 test("loadOpenArPosition / AR Open / collections SQL all parse YYYYMMDD and MM-DD-YYYY", function () {
   const sql = warehouseDateSql("ar.due_date");
   for (let i = 0; i < OPEN_AR_DATE_SQL_MARKERS.length; i++) {
@@ -124,7 +130,8 @@ test("loadOpenArPosition / AR Open / collections SQL all parse YYYYMMDD and MM-D
     const src = readFileSync(join(process.cwd(), files[i]), "utf8");
     assert.equal(src.indexOf("'YYYYMMDD'") >= 0, true, files[i] + " missing YYYYMMDD");
     assert.equal(src.indexOf("'MM-DD-YYYY'") >= 0, true, files[i] + " missing MM-DD-YYYY");
-    assert.equal(src.indexOf("due_date < CURRENT_DATE") >= 0, true, files[i] + " missing overdue rule");
+    assert.equal(src.indexOf("due_date < " + COLLECTIONS_AGING_TODAY_SQL) >= 0, true, files[i] + " missing overdue rule");
+    assert.equal(src.indexOf("due_date < CURRENT_DATE") < 0, true, files[i] + " leftover UTC overdue rule");
   }
   const core = readFileSync(join(process.cwd(), "app/lib/executiveOverviewCore.ts"), "utf8");
   assert.equal(core.indexOf("loadOpenArPosition") >= 0, true);

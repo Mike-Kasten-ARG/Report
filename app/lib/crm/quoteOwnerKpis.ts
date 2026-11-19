@@ -12,6 +12,8 @@ export type QuoteOwnerKpiRow = {
   status?: string | null;
   converted?: boolean | null;
   allStatus?: string | null;
+  expDate?: string | null;
+  validUntil?: string | null;
   amount?: number | null;
   dollars?: { ordVal?: number | null } | null;
   salesman?: unknown;
@@ -41,7 +43,11 @@ function quoteKpiStatus(row: QuoteOwnerKpiRow): "open" | "expired" | "converted"
   if (row.converted === true) return "converted";
   const status = String(row.status == null ? "" : row.status).trim().toLowerCase();
   if (status === "converted" || status === "expired" || status === "open") return status;
-  return deriveQuoteStatus({ converted: row.converted, allStatus: row.allStatus });
+  return deriveQuoteStatus({
+    converted: row.converted,
+    allStatus: row.allStatus,
+    expDate: row.expDate || row.validUntil,
+  });
 }
 
 function quoteKpiAmount(row: QuoteOwnerKpiRow): number {

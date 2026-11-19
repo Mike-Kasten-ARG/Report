@@ -1,3 +1,4 @@
+import { nyCalendarIso, nyToday } from "../collections/aging";
 import { crmAccountHref } from "./accountsRoutes";
 import { parseAmount, parseDateField, textField } from "./opportunityModel";
 import { crmOrderHref, crmQuoteHref } from "./opportunityRoutes";
@@ -125,11 +126,28 @@ export function parseQuoteStatusFilter(value?: string | null): CrmQuoteStatus | 
   return isCrmQuoteStatus(raw) ? raw : "";
 }
 
-/** Converted table wins over status letters. Expired is position('E' in all_status). */
-export function deriveQuoteStatus(opts: { converted?: boolean | null; allStatus?: string | null }): CrmQuoteStatus {
+/**
+ * Converted table wins. Else expired if warehouse all_status contains E
+ * or exp_date is before America/New_York today. Else open.
+ */
+export function deriveQuoteStatus(opts: {
+  converted?: boolean | null;
+  allStatus?: string | null;
+  expDate?: string | Date | null;
+  now?: Date | null;
+}): CrmQuoteStatus {
   if (opts.converted) return "converted";
   if (positionStatusLetter(opts.allStatus, "E")) return "expired";
+  const expIso = quoteExpCalendarIso(opts.expDate);
+  if (expIso && expIso < nyToday(opts.now || new Date())) return "expired";
   return "open";
+}
+
+function quoteExpCalendarIso(value: unknown): string {
+  if (value instanceof Date && Number.isFinite(value.getTime())) {
+    return nyCalendarIso(value);
+  }
+  return parseInformDate(value);
 }
 
 /** Postgres position(letter in all_status) — case-sensitive, 1-based. */
@@ -201,12 +219,10 @@ export function mapWarehouseQuote(row: Record<string, unknown>): CrmWarehouseQuo
   const nteCustomerId = textField(first(row, ["nte_customer_id", "nteCustomerId"]));
   const converted = Boolean(row.converted);
   const allStatus = textField(first(row, ["all_status", "allStatus"]));
-  const status = isCrmQuoteStatus(row.status)
-    ? row.status
-    : deriveQuoteStatus({ converted: converted, allStatus: allStatus });
+  const expDate = textField(first(row, ["exp_date", "expDate", "valid_until", "validUntil"]));
+  const status = deriveQuoteStatus({ converted: converted, allStatus: allStatus, expDate: expDate });
   const soOrderNum = textField(first(row, ["so_order_num", "soOrderNum"]));
   const dollars = mapQuoteDollars(row);
-  const expDate = textField(first(row, ["exp_date", "expDate", "valid_until", "validUntil"]));
   return {
     id: quoteNumber,
     quoteNumber: quoteNumber,
