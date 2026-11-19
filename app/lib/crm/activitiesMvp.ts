@@ -803,8 +803,9 @@ export async function stampTodaySalespersonLabels(opts: {
 
   const accounts: Record<string, { name: string; phone: string; informCustomerId: string; accountNumber: string }> = {};
   const scope = opts.scope;
-  if (!scope) return opts.items;
-  const accountJobs = accountIds.slice(0, 24).map(function (accountId) {
+  const accountJobs = !scope
+    ? []
+    : accountIds.slice(0, 24).map(function (accountId) {
     return getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountId, scope: scope })
       .then(function (account) {
         if (!account) return;
