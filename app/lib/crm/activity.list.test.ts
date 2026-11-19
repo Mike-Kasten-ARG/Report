@@ -13,7 +13,13 @@ const CUST_NUM = "1001";
 const OTHER_CUST_NUM = "1002";
 const MISSING_CUST_NUM = "9999";
 const MISSING_UUID = "dddddddd-eeee-4fff-8000-111111111111";
+const CONTACT_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
+const OPP_UUID = "f1e2d3c4-b5a6-4987-8654-3210fedcba98";
 const NOTE_BODY = "alpha account note";
+const CONTACT_BODY = "alpha contact note";
+const OPP_BODY = "alpha opportunity note";
+const BETA_BODY = "beta account note";
+const LEGACY_BODY = "legacy uuid account note";
 
 const BOOK_SCOPE: CrmBookScope = {
   role: "salesperson",
@@ -121,9 +127,28 @@ function eqParams(sql: string, column: string, params: unknown[]): string[] {
   return out;
 }
 
+function inParams(sql: string, column: string, params: unknown[]): string[] {
+  const re = new RegExp(column + "::text IN \\(([^)]+)\\)", "gi");
+  const out: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(sql))) {
+    const placeholders = match[1].match(/\$(\d+)/g) || [];
+    for (let i = 0; i < placeholders.length; i++) {
+      out.push(String(params[Number(placeholders[i].slice(1)) - 1] || "").trim());
+    }
+  }
+  return out;
+}
+
 function selectActivities(sql: string, params: unknown[]): StoredRow[] {
+  if (/\bFALSE\b/.test(sql)) return [];
   const tenants = tenantParams(sql, params);
-  const accountKeys = eqParams(sql, "account_cust_num", params).concat(eqParams(sql, "customer_id", params));
+  const accountKeys = eqParams(sql, "account_cust_num", params)
+    .concat(eqParams(sql, "customer_id", params))
+    .concat(inParams(sql, "account_cust_num", params))
+    .concat(inParams(sql, "customer_id", params));
+  const contactIds = eqParams(sql, "contact_id", params);
+  const oppIds = eqParams(sql, "opportunity_id", params);
   const out: StoredRow[] = [];
   for (let i = 0; i < activityStore.length; i++) {
     const row = activityStore[i];
@@ -136,6 +161,8 @@ function selectActivities(sql: string, params: unknown[]): StoredRow[] {
       }
       if (!hit) continue;
     }
+    if (contactIds.length && contactIds.indexOf(String(row.contact_id || "")) < 0) continue;
+    if (oppIds.length && oppIds.indexOf(String(row.opportunity_id || "")) < 0) continue;
     out.push(row);
   }
   return out;
@@ -148,7 +175,12 @@ function createMockSql() {
     if (/FROM public\.crm_activities/i.test(text)) {
       const rows = selectActivities(text, params);
       if (/MAX\(/i.test(text)) {
-        return [{ last_touch_at: rows[0] ? rows[0].created_at : null }];
+        let max: string | null = null;
+        for (let i = 0; i < rows.length; i++) {
+          const stamp = String(rows[i].created_at || "");
+          if (stamp && (!max || stamp > max)) max = stamp;
+        }
+        return [{ last_touch_at: max }];
       }
       return rows;
     }
@@ -220,20 +252,65 @@ before(async function () {
   GET = route.GET;
 });
 
-function seedAlphaNote() {
+function seedNote(partial: StoredRow) {
   activityStore.push({
+    id: partial.id,
+    tenant_id: partial.tenant_id || TENANT_A,
+    account_cust_num: partial.account_cust_num,
+    customer_id: partial.customer_id,
+    contact_id: partial.contact_id == null ? null : partial.contact_id,
+    opportunity_id: partial.opportunity_id == null ? null : partial.opportunity_id,
+    type: partial.type || "note",
+    subject: partial.subject || "",
+    body: partial.body,
+    created_by: "mike",
+    created_at: partial.created_at || "2026-09-16T05:00:00.000Z",
+    updated_at: partial.updated_at || partial.created_at || "2026-09-16T05:00:00.000Z",
+  });
+}
+
+function seedAlphaNote() {
+  seedNote({
     id: "note-alpha",
-    tenant_id: TENANT_A,
     account_cust_num: CUST_NUM,
     customer_id: ACCOUNT_UUID,
-    contact_id: null,
-    opportunity_id: null,
-    type: "note",
-    subject: "alpha",
     body: NOTE_BODY,
-    created_by: "mike",
+    subject: "alpha",
     created_at: "2026-09-16T05:00:00.000Z",
-    updated_at: "2026-09-16T05:00:00.000Z",
+  });
+  seedNote({
+    id: "note-contact",
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    contact_id: CONTACT_UUID,
+    body: CONTACT_BODY,
+    subject: "contact",
+    created_at: "2026-09-15T05:00:00.000Z",
+  });
+  seedNote({
+    id: "note-opp",
+    account_cust_num: CUST_NUM,
+    customer_id: ACCOUNT_UUID,
+    opportunity_id: OPP_UUID,
+    body: OPP_BODY,
+    subject: "opp",
+    created_at: "2026-09-14T05:00:00.000Z",
+  });
+  seedNote({
+    id: "note-legacy",
+    account_cust_num: ACCOUNT_UUID,
+    customer_id: ACCOUNT_UUID,
+    body: LEGACY_BODY,
+    subject: "legacy",
+    created_at: "2026-09-12T05:00:00.000Z",
+  });
+  seedNote({
+    id: "note-beta",
+    account_cust_num: OTHER_CUST_NUM,
+    customer_id: OTHER_ACCOUNT_UUID,
+    body: BETA_BODY,
+    subject: "beta",
+    created_at: "2026-09-10T05:00:00.000Z",
   });
 }
 
@@ -270,10 +347,23 @@ function lookedUp(key: string, scope: CrmBookScope): boolean {
   });
 }
 
-function hasAlphaNote(body: { notes?: Array<{ body?: string }> }): boolean {
+function hasNoteBody(body: { notes?: Array<{ body?: string }> }, text: string): boolean {
   return Array.isArray(body.notes) && body.notes.some(function (row) {
-    return row.body === NOTE_BODY;
+    return row.body === text;
   });
+}
+
+function hasAlphaNote(body: { notes?: Array<{ body?: string }> }): boolean {
+  return hasNoteBody(body, NOTE_BODY);
+}
+
+function dumpedHasANotes(dumped: string): boolean {
+  return (
+    dumped.indexOf(NOTE_BODY) >= 0 ||
+    dumped.indexOf(CONTACT_BODY) >= 0 ||
+    dumped.indexOf(OPP_BODY) >= 0 ||
+    dumped.indexOf(LEGACY_BODY) >= 0
+  );
 }
 
 test("salesperson A GET account notes by uuid is 200; salesperson B is 404 same as missing", async function () {
@@ -413,3 +503,238 @@ test("listCrmActivity without scope is a typed 400 and does not query crm_activi
   assert.equal(lookupCalls.length, 0);
   assert.equal(queriedActivities(), false);
 });
+
+test("listCrmActivity without an account key still 400s when scope is missing", async function () {
+  resetState(BOOK_SCOPE);
+  sqlCalls.length = 0;
+  lookupCalls.length = 0;
+  await assert.rejects(
+    function () {
+      return activity.listCrmActivity({ tenantId: TENANT_A, companyTag: "yb", scope: null, limit: 8 });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "scope is required");
+      }
+      return true;
+    }
+  );
+  assert.equal(lookupCalls.length, 0);
+  assert.equal(queriedActivities(), false);
+});
+
+test("salesperson A GET account notes by nteCustomerId without entityId is 200; B is 404 same as missing", async function () {
+  resetState(BOOK_SCOPE);
+  const allowed = await getActivity({ entityType: "account", nteCustomerId: CUST_NUM });
+  const allowedBody = await allowed.json();
+  assert.equal(allowed.status, 200);
+  assert.equal(hasAlphaNote(allowedBody), true);
+  assert.equal(lookedUp(CUST_NUM, BOOK_SCOPE), true);
+
+  resetState(OTHER_SALESPERSON);
+  const missing = await getActivity({ entityType: "account", nteCustomerId: MISSING_CUST_NUM });
+  const denied = await getActivity({ entityType: "account", nteCustomerId: CUST_NUM });
+  const missingBody = await missing.json();
+  const deniedBody = await denied.json();
+  assert.equal(missing.status, 404);
+  assert.equal(denied.status, 404);
+  assert.deepEqual(deniedBody, missingBody);
+  assert.equal(deniedBody.error, "Account not found");
+  assert.equal(lookedUp(CUST_NUM, OTHER_SALESPERSON), true);
+  assert.equal(queriedActivities(), false);
+});
+
+test("salesperson B GET all / accounts chip / invalid entityType omits A's notes; A still sees them", async function () {
+  resetState(BOOK_SCOPE);
+  const allA = await getActivity({});
+  const accountsA = await getActivity({ entityType: "account" });
+  const bogusA = await getActivity({ entityType: "not-an-entity" });
+  const allABody = await allA.json();
+  const accountsABody = await accountsA.json();
+  const bogusABody = await bogusA.json();
+  assert.equal(allA.status, 200);
+  assert.equal(accountsA.status, 200);
+  assert.equal(bogusA.status, 200);
+  assert.equal(hasAlphaNote(allABody), true);
+  assert.equal(hasNoteBody(allABody, CONTACT_BODY), true);
+  assert.equal(hasNoteBody(allABody, OPP_BODY), true);
+  assert.equal(hasAlphaNote(accountsABody), true);
+  assert.equal(hasAlphaNote(bogusABody), true);
+
+  resetState(OTHER_SALESPERSON);
+  const allB = await getActivity({});
+  const accountsB = await getActivity({ entityType: "account" });
+  const bogusB = await getActivity({ entityType: "not-an-entity" });
+  const allBBody = await allB.json();
+  const accountsBBody = await accountsB.json();
+  const bogusBBody = await bogusB.json();
+  assert.equal(allB.status, 200);
+  assert.equal(accountsB.status, 200);
+  assert.equal(bogusB.status, 200);
+  assert.equal(hasNoteBody(allBBody, BETA_BODY), true);
+  assert.equal(dumpedHasANotes(JSON.stringify(allBBody)), false);
+  assert.equal(dumpedHasANotes(JSON.stringify(accountsBBody)), false);
+  assert.equal(dumpedHasANotes(JSON.stringify(bogusBBody)), false);
+});
+
+test("salesperson B GET contact and opportunity notes omits A's parent-account notes", async function () {
+  resetState(BOOK_SCOPE);
+  const contactA = await getActivity({ entityType: "contact", entityId: CONTACT_UUID });
+  const oppA = await getActivity({ entityType: "opportunity", entityId: OPP_UUID });
+  const contactABody = await contactA.json();
+  const oppABody = await oppA.json();
+  assert.equal(contactA.status, 200);
+  assert.equal(oppA.status, 200);
+  assert.equal(hasNoteBody(contactABody, CONTACT_BODY), true);
+  assert.equal(hasNoteBody(oppABody, OPP_BODY), true);
+
+  resetState(OTHER_SALESPERSON);
+  const contactB = await getActivity({ entityType: "contact", entityId: CONTACT_UUID });
+  const oppB = await getActivity({ entityType: "opportunity", entityId: OPP_UUID });
+  const contactBBody = await contactB.json();
+  const oppBBody = await oppB.json();
+  assert.equal(contactB.status, 200);
+  assert.equal(oppB.status, 200);
+  assert.equal(hasNoteBody(contactBBody, CONTACT_BODY), false);
+  assert.equal(hasNoteBody(oppBBody, OPP_BODY), false);
+  assert.equal(dumpedHasANotes(JSON.stringify(contactBBody)), false);
+  assert.equal(dumpedHasANotes(JSON.stringify(oppBBody)), false);
+});
+
+test("salesperson B GET contact or opportunity notes by A's nteCustomerId is 404 same as missing", async function () {
+  resetState(BOOK_SCOPE);
+  const contactA = await getActivity({ entityType: "contact", nteCustomerId: CUST_NUM });
+  const oppA = await getActivity({ entityType: "opportunity", nteCustomerId: CUST_NUM });
+  const contactABody = await contactA.json();
+  const oppABody = await oppA.json();
+  assert.equal(contactA.status, 200);
+  assert.equal(oppA.status, 200);
+  assert.equal(hasNoteBody(contactABody, CONTACT_BODY), true);
+  assert.equal(hasNoteBody(oppABody, OPP_BODY), true);
+
+  resetState(OTHER_SALESPERSON);
+  const missing = await getActivity({ nteCustomerId: MISSING_CUST_NUM });
+  const contactDenied = await getActivity({ entityType: "contact", nteCustomerId: CUST_NUM });
+  const oppDenied = await getActivity({ entityType: "opportunity", nteCustomerId: CUST_NUM });
+  const missingBody = await missing.json();
+  const contactBody = await contactDenied.json();
+  const oppBody = await oppDenied.json();
+  assert.equal(missing.status, 404);
+  assert.equal(contactDenied.status, 404);
+  assert.equal(oppDenied.status, 404);
+  assert.deepEqual(contactBody, missingBody);
+  assert.deepEqual(oppBody, missingBody);
+  assert.equal(contactBody.error, "Account not found");
+  assert.equal(lookedUp(CUST_NUM, OTHER_SALESPERSON), true);
+  assert.equal(queriedActivities(), false);
+});
+
+test("master GET all notes still sees A's account notes", async function () {
+  resetState(MASTER_SCOPE);
+  gate.isMaster = true;
+  const res = await getActivity({});
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(hasAlphaNote(body), true);
+  assert.equal(hasNoteBody(body, CONTACT_BODY), true);
+  assert.equal(hasNoteBody(body, OPP_BODY), true);
+});
+
+test("crmActivityLastTouch is book-gated without going through GET", async function () {
+  resetState(BOOK_SCOPE);
+  const aTouch = await activity.crmActivityLastTouch({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: BOOK_SCOPE,
+  });
+  const bTouch = await activity.crmActivityLastTouch({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: OTHER_SALESPERSON,
+  });
+  assert.equal(aTouch, "2026-09-16T05:00:00.000Z");
+  assert.equal(bTouch, "2026-09-10T05:00:00.000Z");
+  assert.notEqual(bTouch, aTouch);
+
+  await assert.rejects(
+    function () {
+      return activity.crmActivityLastTouch({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: OTHER_SALESPERSON,
+        entityType: "account",
+        entityId: ACCOUNT_UUID,
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 404);
+        assert.equal(err.message, "Account not found");
+      }
+      return true;
+    }
+  );
+});
+
+test("caller-supplied accountKeys cannot bypass the book filter", async function () {
+  resetState(OTHER_SALESPERSON);
+  const notes = await activity.listCrmActivity({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: OTHER_SALESPERSON,
+    accountKeys: [ACCOUNT_UUID, CUST_NUM],
+    limit: 8,
+  });
+  assert.equal(
+    notes.some(function (row) {
+      return row.body === NOTE_BODY || row.body === CONTACT_BODY || row.body === OPP_BODY || row.body === LEGACY_BODY;
+    }),
+    false
+  );
+  assert.equal(
+    notes.some(function (row) {
+      return row.body === BETA_BODY;
+    }),
+    true
+  );
+});
+
+test("homepage-style listCrmActivity call omits A's notes for salesperson B", async function () {
+  resetState(OTHER_SALESPERSON);
+  const notes = await activity.listCrmActivity({
+    tenantId: TENANT_A,
+    companyTag: "yb",
+    scope: OTHER_SALESPERSON,
+    limit: 8,
+  });
+  assert.equal(
+    notes.some(function (row) {
+      return row.body === BETA_BODY;
+    }),
+    true
+  );
+  assert.equal(
+    notes.some(function (row) {
+      return row.body === NOTE_BODY || row.body === CONTACT_BODY || row.body === OPP_BODY || row.body === LEGACY_BODY;
+    }),
+    false
+  );
+});
+
+test("salesperson GET by customer number also finds legacy uuid-keyed notes", async function () {
+  resetState(BOOK_SCOPE);
+  const byId = await getActivity({ entityType: "account", entityId: CUST_NUM });
+  const byNte = await getActivity({ entityType: "account", nteCustomerId: CUST_NUM });
+  const byIdBody = await byId.json();
+  const byNteBody = await byNte.json();
+  assert.equal(byId.status, 200);
+  assert.equal(byNte.status, 200);
+  assert.equal(hasAlphaNote(byIdBody), true);
+  assert.equal(hasNoteBody(byIdBody, LEGACY_BODY), true);
+  assert.equal(hasAlphaNote(byNteBody), true);
+  assert.equal(hasNoteBody(byNteBody, LEGACY_BODY), true);
+});
+

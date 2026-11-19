@@ -4,7 +4,7 @@
  * Do not CREATE. Do not rebuild Hermes. Do not own /crm/opportunities pages.
  */
 
-import type { CrmBookScope } from "../auth/crmRoles";
+import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { clientError } from "../http/clientError";
 import { getCrmAccountByIdOrCustNum } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
@@ -180,26 +180,94 @@ export type ListCrmActivityOpts = {
   entityId?: string | null;
   nteCustomerId?: string | null;
   limit?: number;
+  accountKeys?: string[];
 };
+
+function uniqueAccountKeys(values: unknown[]): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < values.length; i++) {
+    const key = String(values[i] == null ? "" : values[i]).trim();
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    out.push(key);
+  }
+  return out;
+}
 
 function accountKeyForActivityList(opts: ListCrmActivityOpts): string {
   const entityType = parseCrmActivityEntityType(opts.entityType);
   const entityId = String(opts.entityId || "").trim();
   const nteCustomerId = String(opts.nteCustomerId || "").trim();
-  if (entityType === "account") return entityId || nteCustomerId;
-  if (!entityType && nteCustomerId) return nteCustomerId;
+  if (nteCustomerId) return nteCustomerId;
+  if (entityType === "account") return entityId;
   return "";
 }
 
-async function assertCrmActivityAccountAccess(opts: ListCrmActivityOpts): Promise<void> {
-  const accountKey = accountKeyForActivityList(opts);
-  if (!accountKey) return;
-  await requireActivityAccount({
+async function prepareCrmActivityList(opts: ListCrmActivityOpts): Promise<ListCrmActivityOpts> {
+  const scope = requireCrmActivityScope(opts.scope);
+  const lookupKey = accountKeyForActivityList(opts);
+  if (!lookupKey) return { ...opts, scope: scope, accountKeys: [] };
+  const account = await requireActivityAccount({
     tenantId: opts.tenantId,
     companyTag: opts.companyTag,
-    accountKey: accountKey,
-    scope: requireCrmActivityScope(opts.scope),
+    accountKey: lookupKey,
+    scope: scope,
   });
+  return {
+    ...opts,
+    scope: scope,
+    accountKeys: uniqueAccountKeys([
+      account.nteCustomerId,
+      account.accountCustNum,
+      lookupKey,
+      opts.entityType && parseCrmActivityEntityType(opts.entityType) === "account" ? opts.entityId : "",
+      opts.nteCustomerId,
+    ]),
+  };
+}
+
+function accountMatchSql(cols: ActivityColumns, keys: string[], params: unknown[]): string {
+  if (!keys.length) return "FALSE";
+  const fields: string[] = [];
+  if (cols.accountCustNum) fields.push(ident(cols.accountCustNum) + "::text");
+  if (cols.customer && cols.customer !== cols.accountCustNum) fields.push(ident(cols.customer) + "::text");
+  if (!fields.length) return "FALSE";
+  const placeholders: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    params.push(keys[i]);
+    placeholders.push("$" + params.length);
+  }
+  const inList = placeholders.join(", ");
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push(fields[i] + " IN (" + inList + ")");
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
+function bookMatchSql(cols: ActivityColumns, scope: CrmBookScope, params: unknown[]): string {
+  if (crmScopeSeesAll(scope)) return "";
+  return accountMatchSql(cols, scope.customerNums || [], params);
+}
+
+function noteMatchesAccountKeys(note: CrmActivityNote, keys: string[]): boolean {
+  if (!keys.length) return false;
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = String(keys[i] || "").trim();
+    if (key) seen[key] = true;
+  }
+  if (note.nteCustomerId && seen[note.nteCustomerId]) return true;
+  if (note.entityType === "account" && note.entityId && seen[note.entityId]) return true;
+  return false;
+}
+
+function activityNoteInCallerBook(note: CrmActivityNote, scope: CrmBookScope, accountKeys?: string[]): boolean {
+  if (crmScopeSeesAll(scope)) return true;
+  if (crmScopeAllowsCustomer(scope, note.nteCustomerId)) return true;
+  if (note.entityType === "account" && crmScopeAllowsCustomer(scope, note.entityId)) return true;
+  return noteMatchesAccountKeys(note, accountKeys || []);
 }
 
 function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unknown[]): string {
@@ -207,20 +275,16 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   const entityType = parseCrmActivityEntityType(opts.entityType);
   const entityId = String(opts.entityId || "").trim();
   const nteCustomerId = String(opts.nteCustomerId || "").trim();
+  const accountKeys = Array.isArray(opts.accountKeys) ? opts.accountKeys : [];
   if (entityType && entityId) {
-    params.push(entityId);
-    const idP = "$" + params.length;
     if (entityType === "contact" && cols.contact) {
-      parts.push(ident(cols.contact) + "::text = " + idP);
+      params.push(entityId);
+      parts.push(ident(cols.contact) + "::text = $" + params.length);
     } else if (entityType === "opportunity" && cols.opportunity) {
-      parts.push(ident(cols.opportunity) + "::text = " + idP);
+      params.push(entityId);
+      parts.push(ident(cols.opportunity) + "::text = $" + params.length);
     } else if (entityType === "account") {
-      const accountParts: string[] = [];
-      if (cols.accountCustNum) accountParts.push(ident(cols.accountCustNum) + "::text = " + idP);
-      if (cols.customer && cols.customer !== cols.accountCustNum) {
-        accountParts.push(ident(cols.customer) + "::text = " + idP);
-      }
-      parts.push(accountParts.length ? "(" + accountParts.join(" OR ") + ")" : "FALSE");
+      parts.push(accountMatchSql(cols, accountKeys.length ? accountKeys : [entityId], params));
     } else {
       parts.push("FALSE");
     }
@@ -231,27 +295,25 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   } else if (entityType === "opportunity" && cols.opportunity) {
     parts.push(ident(cols.opportunity) + " IS NOT NULL");
   }
-  if (nteCustomerId && !(entityType === "account" && entityId === nteCustomerId)) {
-    const nteParts: string[] = [];
-    if (cols.accountCustNum) nteParts.push(ident(cols.accountCustNum) + "::text = $" + (params.length + 1));
-    if (cols.customer && cols.customer !== cols.accountCustNum) {
-      nteParts.push(ident(cols.customer) + "::text = $" + (params.length + 1));
-    }
-    if (nteParts.length) {
-      params.push(nteCustomerId);
-      parts.push("(" + nteParts.join(" OR ") + ")");
-    }
+  if (accountKeys.length && !(entityType === "account" && entityId)) {
+    parts.push(accountMatchSql(cols, accountKeys, params));
+  } else if (nteCustomerId && !accountKeys.length && !(entityType === "account" && entityId === nteCustomerId)) {
+    parts.push(accountMatchSql(cols, [nteCustomerId], params));
+  }
+  if (!accountKeys.length && opts.scope) {
+    const bookSql = bookMatchSql(cols, opts.scope, params);
+    if (bookSql) parts.push(bookSql);
   }
   return parts.join(" AND ");
 }
 
 export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmActivityNote[]> {
-  await assertCrmActivityAccountAccess(opts);
+  const prepared = await prepareCrmActivityList(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, opts, params);
+    const where = listWhere(cols, prepared, params);
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
     params.push(limit);
     const rows = await queryRows(
@@ -264,21 +326,23 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
       params
     );
     const notes: CrmActivityNote[] = [];
+    const scope = prepared.scope as CrmBookScope;
+    const accountKeys = Array.isArray(prepared.accountKeys) ? prepared.accountKeys : [];
     for (let i = 0; i < rows.length; i++) {
       const note = mapCrmActivityRow(rows[i]);
-      if (note) notes.push(note);
+      if (note && activityNoteInCallerBook(note, scope, accountKeys)) notes.push(note);
     }
     return notes;
   });
 }
 
 export async function crmActivityLastTouch(opts: ListCrmActivityOpts): Promise<string> {
-  await assertCrmActivityAccountAccess(opts);
+  const prepared = await prepareCrmActivityList(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, opts, params);
+    const where = listWhere(cols, prepared, params);
     const stamp = cols.updatedAt
       ? "GREATEST(" + ident(cols.createdAt) + ", " + ident(cols.updatedAt) + ")"
       : ident(cols.createdAt);

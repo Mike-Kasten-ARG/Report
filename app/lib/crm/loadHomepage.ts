@@ -53,7 +53,7 @@ export async function loadCrmHomepage(opts?: {
       scope: scope,
       conversion: false,
     }),
-    listCrmActivity({ tenantId: tenantId, limit: 8 }),
+    listCrmActivity({ tenantId: tenantId, companyTag: companyTag, scope: scope, limit: 8 }),
   ]);
 
   let dash = null;
