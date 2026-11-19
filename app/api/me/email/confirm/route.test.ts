@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../../../lib/auth/sessionTenant";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../../lib/http/internalError";
-import { SELF_EMAIL_CONFIRM_INVALID } from "../../../../lib/auth/userEmail";
+import { SELF_EMAIL_CONFIRM_INVALID, USER_EMAIL_IN_USE } from "../../../../lib/auth/userEmail";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ID = "22222222-2222-2222-2222-222222222222";
@@ -24,6 +24,7 @@ let userRow: Record<string, unknown> | null = {
 };
 let findFails = false;
 let pendingOk = true;
+let otherOwnsEmail = false;
 let usersUpdated = 0;
 let mailerOn = true;
 const mailCalls: { to: string[]; subject: string; html: string; text: string }[] = [];
@@ -36,6 +37,22 @@ function queryText(strings: TemplateStringsArray | string, values: unknown[]) {
     text += "[[" + String(values[i]) + "]]" + (parts[i + 1] || "");
   }
   return text;
+}
+
+function boundOtherEmail(text: string) {
+  const m = text.match(/LOWER\(BTRIM\(other\.email\)\) = \[\[([^\]]*)\]\]/);
+  return m ? m[1] : "";
+}
+
+function updateWhereChunk(text: string) {
+  const start = text.search(/upd AS\s*\(\s*UPDATE public\.users/i);
+  if (start < 0) return "";
+  const end = text.indexOf("RETURNING", start);
+  return end >= 0 ? text.slice(start, end) : text.slice(start);
+}
+
+function confirmGuardsCollision(text: string) {
+  return /LOWER\(BTRIM\(other\.email\)\) = /.test(text) && updateWhereChunk(text).indexOf("collision_int = 0") >= 0;
 }
 
 function execute(text: string): Record<string, unknown>[] {
@@ -55,8 +72,21 @@ function execute(text: string): Record<string, unknown>[] {
     if (!pendingOk) {
       return [{ pending_ok: 0, updated_id: null, collision_int: 0, change_hit: 0, ...locked }];
     }
+    const bound = boundOtherEmail(text);
+    if (otherOwnsEmail && confirmGuardsCollision(text) && bound !== String(locked.before_email || "")) {
+      return [
+        {
+          pending_ok: 1,
+          change_hit: 0,
+          changed_int: 1,
+          collision_int: 1,
+          updated_id: null,
+          ...locked,
+        },
+      ];
+    }
     usersUpdated += 1;
-    if (userRow) userRow.email = NEW_EMAIL;
+    if (userRow) userRow.email = bound || NEW_EMAIL;
     return [
       {
         pending_ok: 1,
@@ -128,6 +158,7 @@ afterEach(function () {
   setSessionAuthForTests(null);
   findFails = false;
   pendingOk = true;
+  otherOwnsEmail = false;
   usersUpdated = 0;
   mailerOn = true;
   mailCalls.length = 0;
@@ -240,6 +271,23 @@ test("POST /api/me/email/confirm applies the new address, notifies the old inbox
     assert.match(mailCalls[0].subject, /changed/i);
     assert.match(mailCalls[0].text, /n\*\*\*@example\.com/);
     assert.equal(mailCalls[0].text.indexOf(NEW_EMAIL), -1);
+  } finally {
+    if (prev == null) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prev;
+  }
+});
+
+test("POST /api/me/email/confirm is 409 when another user took the address between PATCH and confirm", async function () {
+  asUser();
+  otherOwnsEmail = true;
+  const prev = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = CONFIRM_SECRET;
+  try {
+    const res = await POST(confirmRequest({ token: issueToken() }));
+    assert.equal(res.status, 409);
+    assert.deepEqual(await res.json(), { error: USER_EMAIL_IN_USE });
+    assert.equal(usersUpdated, 0);
+    assert.equal(userRow && userRow.email, FULL_EMAIL);
   } finally {
     if (prev == null) delete process.env.AUTH_SECRET;
     else process.env.AUTH_SECRET = prev;

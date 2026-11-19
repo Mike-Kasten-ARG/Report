@@ -1,8 +1,10 @@
 /**
  * JWT session keep/revoke after an applied email change. No DDL — the
- * latest public.audit_events user.email_change row carries keepSid and
- * revokedAtSec. Other devices (different sid, older iat) drop; the
- * current sid and later logins stay. Fail open on lookup errors.
+ * latest public.audit_events user.email_change row for this entity
+ * carries keepSid and revokedAtSec. Lookup is entity_id only so an
+ * admin change (actor ≠ target, keepSid null) still revokes the
+ * target. Other devices (different sid, older iat) drop; the current
+ * sid and later logins stay. Fail open on lookup errors.
  */
 
 import { getSql } from "../db";
@@ -65,8 +67,7 @@ async function queryEmailSessionKeep(userId: string): Promise<EmailSessionKeep |
       after_json->>'keepSid' AS keep_sid,
       after_json->>'revokedAtSec' AS revoked_at_sec
     FROM public.audit_events
-    WHERE actor_user_id = ${userId}::uuid
-      AND entity_id = ${userId}::text
+    WHERE entity_id = ${userId}::text
       AND action = ${AUDIT_ACTIONS.USER_EMAIL_CHANGE}::text
       AND after_json ? 'revokedAtSec'
     ORDER BY created_at DESC

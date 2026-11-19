@@ -69,6 +69,17 @@ function boundOtherEmail(text: string) {
   return m ? m[1] : "";
 }
 
+function updateWhereChunk(text: string) {
+  const start = text.search(/upd AS\s*\(\s*UPDATE public\.users/i);
+  if (start < 0) return "";
+  const end = text.indexOf("RETURNING", start);
+  return end >= 0 ? text.slice(start, end) : text.slice(start);
+}
+
+function updateGuardsPending(text: string) {
+  return updateWhereChunk(text).indexOf("pending_int = 0") >= 0;
+}
+
 function lockedRow() {
   return {
     locked_n: 1,
@@ -95,14 +106,14 @@ function execute(text: string): Record<string, unknown>[] {
   if (text.indexOf("self_email_change_commit") >= 0) {
     const locked = lockedRow();
     const bound = boundOtherEmail(text);
-    const pendingInt = bound && bound !== "null" && bound !== "" && bound !== String(locked.before_email || "") ? 1 : 0;
+    const wantsNewAddress = !!(bound && bound !== "null" && bound !== "" && bound !== String(locked.before_email || ""));
     const attemptHit = attemptUserN >= ATTEMPT_USER_MAX || attemptIpN >= 20;
     if (attemptHit) {
       return [
         {
           attempt_hit: 1,
           change_hit: 0,
-          pending_int: pendingInt,
+          pending_int: 0,
           updated_id: null,
           fail_id: null,
           pending_id: null,
@@ -115,7 +126,7 @@ function execute(text: string): Record<string, unknown>[] {
         {
           attempt_hit: 0,
           change_hit: 0,
-          pending_int: pendingInt,
+          pending_int: 0,
           updated_id: null,
           fail_id: null,
           pending_id: null,
@@ -131,7 +142,7 @@ function execute(text: string): Record<string, unknown>[] {
           attempt_hit: 0,
           change_hit: 0,
           collision_int: 0,
-          pending_int: pendingInt,
+          pending_int: 0,
           updated_id: null,
           fail_id: "fail-1",
           pending_id: null,
@@ -148,7 +159,7 @@ function execute(text: string): Record<string, unknown>[] {
             attempt_hit: 0,
             change_hit: 0,
             collision_int: 1,
-            pending_int: pendingInt,
+            pending_int: 0,
             updated_id: null,
             fail_id: "fail-1",
             pending_id: null,
@@ -157,7 +168,7 @@ function execute(text: string): Record<string, unknown>[] {
         ];
       }
     }
-    if (pendingInt) {
+    if (wantsNewAddress && updateGuardsPending(text)) {
       return [
         {
           attempt_hit: 0,
@@ -172,6 +183,7 @@ function execute(text: string): Record<string, unknown>[] {
       ];
     }
     usersUpdated += 1;
+    if (userRow) userRow.email = bound === "null" || bound === "" ? null : bound;
     return [
       {
         attempt_hit: 0,

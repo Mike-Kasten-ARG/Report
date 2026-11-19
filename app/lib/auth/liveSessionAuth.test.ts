@@ -68,6 +68,8 @@ let sessionIfLiveUser: typeof import("./liveSessionUser").sessionIfLiveUser;
 let jwtTokenIfLiveUser: typeof import("./liveSessionUser").jwtTokenIfLiveUser;
 let emptyAuthSession: typeof import("./liveSessionUser").emptyAuthSession;
 let runWithFindLiveSessionUserForTests: typeof import("./liveSessionUser").runWithFindLiveSessionUserForTests;
+let setEmailSessionKeepQueryForTests: typeof import("./sessionEpoch").setEmailSessionKeepQueryForTests;
+let clearEmailSessionKeepCache: typeof import("./sessionEpoch").clearEmailSessionKeepCache;
 let setSessionAuthForTests: typeof import("./sessionTenant").setSessionAuthForTests;
 let setTenantScopeReadersForTests: typeof import("../tenant-scope").setTenantScopeReadersForTests;
 let clearLiveMembershipCacheForTests: typeof import("../tenant-scope").clearLiveMembershipCacheForTests;
@@ -80,6 +82,9 @@ before(async function () {
   jwtTokenIfLiveUser = live.jwtTokenIfLiveUser;
   emptyAuthSession = live.emptyAuthSession;
   runWithFindLiveSessionUserForTests = live.runWithFindLiveSessionUserForTests;
+  const epoch = await import("./sessionEpoch");
+  setEmailSessionKeepQueryForTests = epoch.setEmailSessionKeepQueryForTests;
+  clearEmailSessionKeepCache = epoch.clearEmailSessionKeepCache;
   const sessionMod = await import("./sessionTenant");
   setSessionAuthForTests = sessionMod.setSessionAuthForTests;
   const scopeMod = await import("../tenant-scope");
@@ -159,6 +164,8 @@ afterEach(function () {
   clearLiveMembershipCacheForTests();
   resetRequestSalesmanScopeForTests();
   resetRequestTenantScopeForTests();
+  if (setEmailSessionKeepQueryForTests) setEmailSessionKeepQueryForTests(null);
+  if (clearEmailSessionKeepCache) clearEmailSessionKeepCache();
 });
 
 test("inactive user gets an empty /api/auth/session; active user is unchanged", async function () {
@@ -198,6 +205,32 @@ test("inactive user gets an empty /api/auth/session; active user is unchanged", 
       assert.equal(await jwtTokenIfLiveUser(token), token);
     }
   );
+});
+
+test("admin email change (actor ≠ entity) rejects the target JWT; self-serve keeps the current sid", async function () {
+  const KEEP_SID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const OTHER_SID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+  const liveUser = async function () {
+    return { id: USER_ID, active: true };
+  };
+  await runWithFindLiveSessionUserForTests(liveUser, async function () {
+    setEmailSessionKeepQueryForTests(async function () {
+      return { keepSid: "", revokedAtSec: 2000 };
+    });
+    const old = { userId: USER_ID, sid: KEEP_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(old), null);
+    const later = { userId: USER_ID, sid: KEEP_SID, iat: 2000 };
+    assert.equal(await jwtTokenIfLiveUser(later), later);
+
+    clearEmailSessionKeepCache(USER_ID);
+    setEmailSessionKeepQueryForTests(async function () {
+      return { keepSid: KEEP_SID, revokedAtSec: 2000 };
+    });
+    const current = { userId: USER_ID, sid: KEEP_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(current), current);
+    const other = { userId: USER_ID, sid: OTHER_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(other), null);
+  });
 });
 
 test("app/page redirects an inactive user to /login/expired and a revoked tenant to select-tenant", async function () {
