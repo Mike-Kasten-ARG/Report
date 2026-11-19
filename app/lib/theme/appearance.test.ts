@@ -559,6 +559,9 @@ test("light chart colour map meets 3:1 graphics and 4.5:1 text; dark series stay
   assert.match(paid, /stroke="#c2185b"/);
   assert.match(cashFlow, /cash: "var\(--cf-cash, #14b8a6\)"/);
   assert.match(cashFlow, /investing: "var\(--cf-investing, #f59e0b\)"/);
+  assert.match(cashFlow, /stroke="#14b8a6" style=\{\{ stroke: COLORS\.cash \}\}/);
+  assert.match(cashFlow, /stroke="#f59e0b" style=\{\{ stroke: COLORS\.investing \}\}/);
+  assert.doesNotMatch(cashFlow, /\bstroke=\{COLORS\.(cash|investing)\}/);
   assert.match(cashFlow, /operating: "#3b82f6"/);
   assert.match(cashFlow, /in: "#22c55e"/);
   assert.match(cashFlow, /out: "#ef4444"/);
@@ -636,6 +639,24 @@ test("light cash-flow HTML chrome uses #595 tokens; AR stroke identifies the ser
   assert.match(investHtml, /var\(--cf-investing, #f59e0b\)/);
   assert.doesNotMatch(cashHtml, /rgb\(20,\s*184,\s*166\)/);
   assert.doesNotMatch(investHtml, /rgb\(245,\s*158,\s*11\)/);
+
+  assert.doesNotMatch(cashFlow, /\b(?:stroke|fill)=\{COLORS\.(cash|investing)\}/);
+  assert.doesNotMatch(cashFlow, /\b(?:stroke|fill)=\{CASH_FLOW_CHROME\./);
+  assert.doesNotMatch(cashFlow, /\b(?:stroke|fill)=\{[^}]*var\(/);
+  assert.match(cashFlow, /stroke="#14b8a6" style=\{\{ stroke: COLORS\.cash \}\}/);
+  assert.match(cashFlow, /stroke="#f59e0b" style=\{\{ stroke: COLORS\.investing \}\}/);
+  const cashSvg = renderToStaticMarkup(
+    createElement("svg", null, createElement("path", { stroke: "#14b8a6", style: { stroke: cashVar } }))
+  );
+  const investSvg = renderToStaticMarkup(
+    createElement("svg", null, createElement("path", { stroke: "#f59e0b", style: { stroke: investVar } }))
+  );
+  assert.match(cashSvg, /stroke="#14b8a6"/);
+  assert.match(investSvg, /stroke="#f59e0b"/);
+  assert.doesNotMatch(cashSvg, /\bstroke="var\(/);
+  assert.doesNotMatch(investSvg, /\bstroke="var\(/);
+  assert.match(cashSvg, /style="[^"]*stroke:\s*var\(--cf-cash, #14b8a6\)/);
+  assert.match(investSvg, /style="[^"]*stroke:\s*var\(--cf-investing, #f59e0b\)/);
 
   // Fill is decorative: the live Light stroke (--m-accent-hex) carries series identity.
   // Do not require fill-vs-surface 3:1. Alpha is the largest two-decimal that keeps

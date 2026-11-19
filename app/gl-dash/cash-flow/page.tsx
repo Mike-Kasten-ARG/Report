@@ -460,9 +460,9 @@ export default function GlCashFlowPage() {
                   <Cell key={i} fill={row.net >= 0 ? COLORS.in : COLORS.out} />
                 ))}
               </Bar>
-              <Line yAxisId="right" type="monotone" dataKey="endCash" name="Ending cash" stroke={COLORS.cash} strokeWidth={2} dot={false} />
+              <Line yAxisId="right" type="monotone" dataKey="endCash" name="Ending cash" stroke="#14b8a6" style={{ stroke: COLORS.cash }} strokeWidth={2} dot={false} />
               <Line yAxisId="left" type="monotone" dataKey="operating" name="Operations" stroke={COLORS.operating} dot={false} />
-              <Line yAxisId="left" type="monotone" dataKey="investing" name="Investing" stroke={COLORS.investing} dot={false} />
+              <Line yAxisId="left" type="monotone" dataKey="investing" name="Investing" stroke="#f59e0b" style={{ stroke: COLORS.investing }} dot={false} />
               <Line yAxisId="left" type="monotone" dataKey="financing" name="Financing" stroke={COLORS.financing} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
