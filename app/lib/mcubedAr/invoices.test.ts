@@ -187,7 +187,7 @@ test("empty or whitespace void reason is 400 and issues no UPDATE", async functi
   assert.equal(listed[0].voidReason, null);
 });
 
-test("missing invoice is 404 and does not UPDATE another invoice", async function () {
+test("missing invoice is 404 and issues no UPDATE", async function () {
   const calls: SqlCall[] = [];
   const store = createMemoryArStore();
   setMcubedArSqlForTests(capturingSql(createMemoryArSql(store), calls));
@@ -212,12 +212,9 @@ test("missing invoice is 404 and does not UPDATE another invoice", async functio
       return true;
     }
   );
-  const updates = invoiceUpdates(calls);
-  for (let i = 0; i < updates.length; i++) {
-    assert.equal(updates[i].values.indexOf(invoice.id), -1);
-    assert.equal(updates[i].values.indexOf(MISSING_ID) >= 0, true);
-  }
+  assert.equal(invoiceUpdates(calls).length, 0);
   assert.equal(store.invoices.length, 1);
+  assert.equal(store.invoices[0].id, invoice.id);
   assert.equal(store.invoices[0].status, "open");
   assert.equal(store.invoices[0].void_reason, null);
   const listed = await listInvoices();

@@ -289,6 +289,10 @@ export async function voidInvoice(
   const invoiceId = requireUuid(id);
   const reason = asText(input.reason);
   if (!reason) throw new ArHttpError(400, "reason is required");
+  const existing = await getInvoice(invoiceId);
+  if (!existing) throw new ArHttpError(404, "Invoice not found");
+  if (existing.status === "paid") throw new ArHttpError(409, "Unpay the invoice before voiding");
+  if (existing.status !== "open") throw new ArHttpError(409, "Invoice is not open");
   const sql = getArSql();
   const rows = await sql`
     UPDATE public.mcubed_ar_invoices
@@ -300,9 +304,9 @@ export async function voidInvoice(
     RETURNING id
   `;
   if (!rows || !rows[0]) {
-    const existing = await getInvoice(invoiceId);
-    if (!existing) throw new ArHttpError(404, "Invoice not found");
-    if (existing.status === "paid") throw new ArHttpError(409, "Unpay the invoice before voiding");
+    const again = await getInvoice(invoiceId);
+    if (!again) throw new ArHttpError(404, "Invoice not found");
+    if (again.status === "paid") throw new ArHttpError(409, "Unpay the invoice before voiding");
     throw new ArHttpError(409, "Invoice is not open");
   }
   const invoice = await getInvoice(invoiceId);
