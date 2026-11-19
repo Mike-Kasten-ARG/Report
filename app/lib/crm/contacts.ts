@@ -57,6 +57,7 @@ import {
   pickCustomerAccountTable,
   quoteIdent,
   quoteRelation,
+  bindContactTenantAnySql,
   wrapWithAccountName,
   type ContactColumnMap,
   type ContactTableHit,
@@ -819,9 +820,18 @@ export async function loadCrmContact(
   );
 
   const join = await resolveCustomerAccountJoin(sql);
+  const tenantId = String((opts && opts.tenantId) || "");
+  const companyTag = opts && opts.companyTag;
 
   if (map.id) {
     const byIdParams: unknown[] = [wanted];
+    const tenantSql = bindContactTenantAnySql(
+      map,
+      tenantId,
+      companyTag,
+      byIdParams,
+      byIdParams.length + 1
+    );
     const rows = await execSql(
       sql,
       wrapWithAccountName(
@@ -830,14 +840,15 @@ export async function loadCrmContact(
           quoteIdent(map.id) +
           "::text) = $1 AND " +
           contactCustomerOnlySql(map) +
+          (tenantSql ? " AND " + tenantSql : "") +
           " LIMIT 2",
         map,
         join,
         "subquery",
         undefined,
         {
-          tenantId: String((opts && opts.tenantId) || ""),
-          companyTag: opts && opts.companyTag,
+          tenantId: tenantId,
+          companyTag: companyTag,
           params: byIdParams,
         }
       ),
@@ -864,20 +875,30 @@ export async function loadCrmContact(
       clauses.push("COALESCE(TRIM(" + quoteIdent(col) + "::text), '') = $" + params.length);
     }
     if (clauses.length) {
+      const tenantSql = bindContactTenantAnySql(
+        map,
+        tenantId,
+        companyTag,
+        params,
+        params.length + 1
+      );
       const rows = await execSql(
         sql,
         wrapWithAccountName(
           contactSelectSql(rel, resolved.columns) +
             " WHERE " +
-            andContactCustomerOnlySql(map, clauses.join(" AND ")) +
+            andContactCustomerOnlySql(
+              map,
+              tenantSql ? clauses.join(" AND ") + " AND " + tenantSql : clauses.join(" AND ")
+            ) +
             " LIMIT 2",
           map,
           join,
           "subquery",
           undefined,
           {
-            tenantId: String((opts && opts.tenantId) || ""),
-            companyTag: opts && opts.companyTag,
+            tenantId: tenantId,
+            companyTag: companyTag,
             params: params,
           }
         ),
@@ -899,15 +920,25 @@ export async function loadCrmContact(
 function contactWhereSql(
   map: ContactColumnMap,
   wanted: string,
-  startIndex: number
+  startIndex: number,
+  tenant?: { tenantId?: string | null; companyTag?: string | null }
 ): { sql: string; params: unknown[] } | null {
+  const tenantId = String((tenant && tenant.tenantId) || "");
+  const companyTag = tenant && tenant.companyTag;
   if (map.id) {
+    const params: unknown[] = [wanted];
+    let sql = "TRIM(" + quoteIdent(map.id) + "::text) = $" + startIndex;
+    const tenantSql = bindContactTenantAnySql(
+      map,
+      tenantId,
+      companyTag,
+      params,
+      startIndex + params.length
+    );
+    if (tenantSql) sql += " AND " + tenantSql;
     return {
-      sql: andContactCustomerOnlySql(
-        map,
-        "TRIM(" + quoteIdent(map.id) + "::text) = $" + startIndex
-      ),
-      params: [wanted],
+      sql: andContactCustomerOnlySql(map, sql),
+      params: params,
     };
   }
   const composite = decodeCompositeContactId(wanted);
@@ -924,6 +955,14 @@ function contactWhereSql(
     );
   }
   if (!clauses.length) return null;
+  const tenantSql = bindContactTenantAnySql(
+    map,
+    tenantId,
+    companyTag,
+    params,
+    startIndex + params.length
+  );
+  if (tenantSql) clauses.push(tenantSql);
   return { sql: andContactCustomerOnlySql(map, clauses.join(" AND ")), params: params };
 }
 
@@ -986,7 +1025,11 @@ export async function updateCrmContactHygiene(
     );
   }
 
-  const where = contactWhereSql(map, wanted, params.length + 1);
+  const tenantOpts = {
+    tenantId: String((opts && opts.tenantId) || ""),
+    companyTag: opts && opts.companyTag,
+  };
+  const where = contactWhereSql(map, wanted, params.length + 1, tenantOpts);
   if (!where) {
     throw new ContactHygieneWriteError("Contact id is required", 400);
   }
@@ -995,7 +1038,7 @@ export async function updateCrmContactHygiene(
     sql,
     contactSelectSql(rel, resolved.columns) +
       " WHERE " +
-      contactWhereSql(map, wanted, 1)!.sql +
+      contactWhereSql(map, wanted, 1, tenantOpts)!.sql +
       " LIMIT 2",
     where.params
   );

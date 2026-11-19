@@ -37,6 +37,7 @@ import {
   quoteRelation,
   selectableContactColumns,
   wrapWithAccountName,
+  bindContactTenantAnySql,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
@@ -234,6 +235,24 @@ test("pickCustomerAccountColumns matches Accounts name/id candidates", function 
   assert.equal(inform && inform.name, "CUST_NM");
 });
 
+test("bindContactTenantAnySql binds matchers and does not concatenate tenant ids", function () {
+  const params: unknown[] = ["contact-1"];
+  const sql = bindContactTenantAnySql(
+    { tenantId: "tenant_id", nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    params,
+    2
+  );
+  assert.equal(sql, 'TRIM("tenant_id"::text) = ANY($2::text[])');
+  assert.deepEqual(params, ["contact-1", [CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  assert.doesNotMatch(String(sql || ""), new RegExp(CRM_YB_TENANT_ID));
+  assert.equal(
+    bindContactTenantAnySql({ nteCustomerId: "nte_customer_id" }, CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG, [], 1),
+    null
+  );
+});
+
 test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
   const inner = 'SELECT * FROM "public"."nte_contacts" WHERE TRUE LIMIT $1';
   const join = { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: "tenant_id" };
@@ -245,6 +264,9 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   assert.match(wrapped, /nte_customer_id/);
   assert.match(wrapped, /TRIM\(c\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
   assert.match(wrapped, /TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.match(wrapped, /LEFT JOIN[\s\S]* WHERE TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.doesNotMatch(wrapped, new RegExp(CRM_YB_TENANT_ID));
+  assert.doesNotMatch(wrapped, /'yb'/i);
   assert.deepEqual(tenant.params, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
   assert.equal(wrapWithAccountName(inner, map, null), inner);
   const cteParams: unknown[] = [];
@@ -254,6 +276,7 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
     params: cteParams,
   });
   assert.match(cte, /^WITH t AS \(/);
+  assert.match(cte, /LEFT JOIN[\s\S]* WHERE TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
   const geoParams: unknown[] = [];
   const geo = wrapWithAccountName(
     inner,
@@ -298,6 +321,7 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
     { tenantId: CRM_YB_TENANT_ID, companyTag: CRM_YB_COMPANY_TAG, params: aliasParams }
   );
   assert.match(aliased, /TRIM\(t\."company_tag"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.match(aliased, /LEFT JOIN[\s\S]* WHERE TRIM\(t\."company_tag"::text\) = ANY\(\$1::text\[\]\)/);
   const noContactTenant: unknown[] = [];
   const skipped = wrapWithAccountName(
     inner,
@@ -318,7 +342,9 @@ test("loadCrmContact and hygiene updates forward companyTag into the account joi
   const load = src.slice(src.indexOf("export async function loadCrmContact"));
   const hygiene = src.slice(src.indexOf("export async function updateCrmContactHygiene"));
   const update = src.slice(src.indexOf("export async function updateCrmContact"));
-  assert.match(load, /companyTag: opts && opts\.companyTag/);
+  assert.match(load, /bindContactTenantAnySql/);
+  assert.match(load, /companyTag: companyTag/);
+  assert.match(hygiene, /bindContactTenantAnySql|contactWhereSql/);
   assert.match(hygiene, /companyTag: opts && opts\.companyTag/);
   assert.match(update, /updateCrmContactHygiene\([\s\S]*companyTag: opts\.companyTag/);
   assert.match(update, /loadCrmContact\([\s\S]*companyTag: opts\.companyTag/);

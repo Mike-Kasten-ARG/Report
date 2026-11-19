@@ -124,6 +124,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     if (contactCheck) {
       const contactErr = await assertOpportunityContactOnAccount({
         tenantId: gated.tenantId,
+        companyTag: gated.companyTag,
         contactId: contactCheck.contactId,
         nteCustomerId: contactCheck.nteCustomerId,
       });
