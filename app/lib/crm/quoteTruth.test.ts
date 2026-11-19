@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nyToday } from "../collections/aging";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
 import { asCrmQuote, customerJoinSql, quoteHeaderSelect, resetQuoteTruthCustomerJoinForTests } from "./quoteTruth";
@@ -18,16 +19,60 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-test("converted table wins over all_status E and other letters", function () {
-  assert.equal(deriveQuoteStatus({ converted: true, allStatus: "Q,E,V" }), "converted");
-  assert.equal(deriveQuoteStatus({ converted: true, allStatus: "" }), "converted");
-  assert.equal(deriveQuoteStatus({ converted: false, allStatus: "Q,E,V" }), "expired");
-  assert.equal(deriveQuoteStatus({ converted: false, allStatus: "Q,V" }), "open");
-  assert.equal(deriveQuoteStatus({ converted: false, allStatus: "" }), "open");
+test("deriveQuoteStatus: converted wins, then E flag or exp_date before NY today, else open", function () {
+  const now = new Date("2026-11-10T17:00:00.000Z");
+  assert.equal(
+    deriveQuoteStatus({ converted: true, allStatus: "Q,F,V", expDate: "01/07/2025", now: now }),
+    "converted"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: true, allStatus: "Q,E,V", expDate: "01/07/2025", now: now }),
+    "converted"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,E,V", expDate: "12/31/2099", now: now }),
+    "expired"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,F,V", expDate: "01/07/2025", now: now }),
+    "expired"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "12/31/2099", now: now }),
+    "open"
+  );
+  assert.equal(deriveQuoteStatus({ converted: false, allStatus: "Q,V", now: now }), "open");
+  assert.equal(deriveQuoteStatus({ converted: false, allStatus: "", now: now }), "open");
+  const q057464 = mapWarehouseQuote({
+    quote_number: "Q057464",
+    all_status: "Q,F,V",
+    exp_date: "01/07/2025",
+    converted: false,
+  });
+  assert.ok(q057464);
+  assert.equal(q057464 && q057464.status, "expired");
   assert.equal(positionStatusLetter("Q,E,V", "E"), true);
   assert.equal(positionStatusLetter("Q,e,V", "E"), false);
   assert.equal(parseQuoteStatusFilter("Converted"), "converted");
   assert.equal(parseQuoteStatusFilter("nope"), "");
+});
+
+test("a quote expiring today is still open at 7:30 PM ET", function () {
+  const after7pmEt = new Date("2026-11-11T00:30:00.000Z");
+  assert.equal(after7pmEt.toISOString().slice(0, 10), "2026-11-11");
+  assert.equal(nyToday(after7pmEt), "2026-11-10");
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "11/10/2026", now: after7pmEt }),
+    "open"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "2026-11-10", now: after7pmEt }),
+    "open"
+  );
+  assert.equal(
+    deriveQuoteStatus({ converted: false, allStatus: "Q,V", expDate: "11/09/2026", now: after7pmEt }),
+    "expired"
+  );
 });
 
 test("Inform money and MM/DD/YYYY dates parse for quote dollars", function () {
@@ -89,6 +134,14 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(src, /public\.nte_so_d/);
   assert.match(src, /TRIM\(h\.cust_num\)/);
   assert.match(src, /position\('E' in COALESCE\(h\.all_status/);
+  assert.match(src, /COLLECTIONS_AGING_TODAY_SQL/);
+  assert.match(src, /collections\/aging/);
+  assert.doesNotMatch(src, /CURRENT_DATE/);
+  assert.doesNotMatch(src, /quoteDashboardStatus/);
+  const modelSrc = readFileSync(join(here, "quoteTruthModel.ts"), "utf8");
+  assert.match(modelSrc, /nyToday/);
+  assert.match(modelSrc, /collections\/aging/);
+  assert.doesNotMatch(modelSrc, /toISOString\(\)\.slice\(0,\s*10\)/);
   assert.match(src, /quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_converted/);
@@ -245,6 +298,8 @@ test("CRM quotes UI is status+$ only — no commission or GP %", function () {
   const crmUi = quotesTable + quoteDetail + orderDetail;
   assert.match(quotesTable, />Status</);
   assert.match(quotesTable, />\$</);
+  assert.match(quoteDetail, /deriveQuoteStatus/);
+  assert.match(quoteDetail, /statusLabel/);
   assert.doesNotMatch(quotesTable, />GP</);
   assert.doesNotMatch(crmUi, /commission/i);
   assert.doesNotMatch(crmUi, /GP %/);

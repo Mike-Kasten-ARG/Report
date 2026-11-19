@@ -9,6 +9,7 @@ import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsA
 import { getCrmQuote } from "../../../lib/crm/opportunities";
 import { formatCrmMoney } from "../../../lib/crm/opportunityModel";
 import { daysBetweenInformDates, formatDaysToConvert } from "../../../lib/crm/quoteConversion";
+import { deriveQuoteStatus } from "../../../lib/crm/quoteTruthModel";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
 import CrmOpportunitiesFrame from "../../opportunities/CrmOpportunitiesFrame";
 import { demoPayload } from "../../../lib/demo/session";
@@ -27,6 +28,20 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <dd className="mt-1 break-words text-sm text-white">{children}</dd>
     </div>
   );
+}
+
+function quotePageStatus(quote: {
+  status?: string | null;
+  converted?: boolean | null;
+  allStatus?: string | null;
+  validUntil?: string | null;
+}, detail?: { allStatus?: string | null; expDate?: string | null; validUntil?: string | null } | null) {
+  const allStatus = quote.allStatus || (detail && detail.allStatus) || "";
+  const expDate = quote.validUntil || (detail && (detail.expDate || detail.validUntil)) || "";
+  if (quote.converted || allStatus || expDate) {
+    return deriveQuoteStatus({ converted: quote.converted, allStatus: allStatus, expDate: expDate });
+  }
+  return quote.status || "—";
 }
 
 export default async function CrmQuoteDetailPage({ params }: { params: { id: string } }) {
@@ -59,6 +74,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
   const dollars = (quote && quote.dollars) || (detail && detail.dollars);
   const lines = detail && detail.lines ? detail.lines : [];
   const bookedSo = detail && detail.bookedSo;
+  const statusLabel = quote ? quotePageStatus(quote, detail) : "—";
 
   return (
     <CrmOpportunitiesFrame>
@@ -76,12 +92,12 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
             {crmDisplayLabel(quote.quoteNumber || quote.name, "", "Quote")}
           </h1>
           <p className="mt-1 text-sm capitalize text-m-text-muted">
-            {quote.status || "—"}
+            {statusLabel}
             {quote.converted && quote.soOrderNum ? " · booked SO " + quote.soOrderNum : ""}
           </p>
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Status">
-              <span className="capitalize">{quote.status || "—"}</span>
+              <span className="capitalize">{statusLabel}</span>
             </Field>
             <Field label="Account">
               {quote.accountHref ? (

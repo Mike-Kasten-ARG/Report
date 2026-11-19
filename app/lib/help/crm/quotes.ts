@@ -16,7 +16,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
         },
         {
           type: "p",
-          text: "Status comes from the warehouse, not a CRM editor. Converted means a booked sales order is linked for that tenant and quote #. Expired is a warehouse expired flag, but only when the quote is not converted. Converted always wins.",
+          text: "Status comes from the warehouse, not a CRM editor. Converted means a booked sales order is linked for that tenant and quote # — converted always wins. Otherwise a quote is expired if the warehouse marked it expired or its valid-until date is before today (US Eastern). Everything else is open.",
         },
         {
           type: "callout",
@@ -79,7 +79,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
             "Status — open, expired, or converted.",
             "Conversion rate — converted ÷ all warehouse quotes. Closed win is converted ÷ (converted + expired).",
             "Time to convert — median days from quote date to conversion date. Missing dates stay blank.",
-            "Lost / expired — warehouse expired flag. There is no separate lost letter.",
+            "Lost / expired — warehouse expired flag, or valid-until before today (US Eastern). Converted still wins. There is no separate lost letter.",
             "Order $ vs quote $ — booked sales-order dollars when the SO is still on the extract. Missing extract is not $0.",
             "Account — the matching customer on this book.",
             "Booked SO — the converted sales-order number. Entry date is month/day/year.",
@@ -145,6 +145,7 @@ export const CRM_QUOTES_ARTICLE: HelpArticle = {
           items: [
             "Filter Open first. Expired and converted bury the live book.",
             "Converted wins even when the warehouse status still looks open.",
+            "A quote can be expired even when the warehouse status still looks open, if valid-until is in the past.",
             "If the booked SO is gone from the open extract, the conversion still stands — the SO number stays on the quote.",
             "Home Quotes count is warehouse headers, not pipeline notes.",
           ],
