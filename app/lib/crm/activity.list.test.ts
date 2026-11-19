@@ -15,10 +15,14 @@ const MISSING_CUST_NUM = "9999";
 const MISSING_UUID = "dddddddd-eeee-4fff-8000-111111111111";
 const CONTACT_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const OPP_UUID = "f1e2d3c4-b5a6-4987-8654-3210fedcba98";
+const BETA_CONTACT_UUID = "b1b2c3d4-e5f6-7890-abcd-ef1234567891";
+const BETA_OPP_UUID = "c1e2d3c4-b5a6-4987-8654-3210fedcba99";
 const NOTE_BODY = "alpha account note";
 const CONTACT_BODY = "alpha contact note";
 const OPP_BODY = "alpha opportunity note";
 const BETA_BODY = "beta account note";
+const BETA_CONTACT_BODY = "beta contact note";
+const BETA_OPP_BODY = "beta opportunity note";
 const LEGACY_BODY = "legacy uuid account note";
 
 const BOOK_SCOPE: CrmBookScope = {
@@ -30,6 +34,11 @@ const OTHER_SALESPERSON: CrmBookScope = {
   role: "salesperson",
   salesmanKeys: ["CT"],
   customerNums: [OTHER_CUST_NUM],
+};
+const BOTH_BOOK: CrmBookScope = {
+  role: "salesperson",
+  salesmanKeys: ["H", "CT"],
+  customerNums: [CUST_NUM, OTHER_CUST_NUM],
 };
 const MASTER_SCOPE: CrmBookScope = {
   role: "master",
@@ -86,6 +95,7 @@ type SqlCall = { text: string; params: unknown[] };
 const sqlCalls: SqlCall[] = [];
 type StoredRow = Record<string, unknown>;
 const activityStore: StoredRow[] = [];
+let bypassAccountSqlFilter = false;
 
 function activityColumns(): Record<string, unknown>[] {
   return [
@@ -170,7 +180,7 @@ function selectActivities(sql: string, params: unknown[]): StoredRow[] {
   for (let i = 0; i < activityStore.length; i++) {
     const row = activityStore[i];
     if (tenants.length && tenants.indexOf(String(row.tenant_id || "")) < 0) continue;
-    if (accountKeys.length) {
+    if (!bypassAccountSqlFilter && accountKeys.length) {
       const keys = [String(row.account_cust_num || ""), String(row.customer_id || "")];
       let hit = false;
       for (let k = 0; k < accountKeys.length; k++) {
@@ -337,6 +347,24 @@ function seedAlphaNote() {
     subject: "beta",
     created_at: "2026-09-10T05:00:00.000Z",
   });
+  seedNote({
+    id: "note-beta-contact",
+    account_cust_num: OTHER_CUST_NUM,
+    customer_id: OTHER_ACCOUNT_UUID,
+    contact_id: BETA_CONTACT_UUID,
+    body: BETA_CONTACT_BODY,
+    subject: "beta-contact",
+    created_at: "2026-09-09T05:00:00.000Z",
+  });
+  seedNote({
+    id: "note-beta-opp",
+    account_cust_num: OTHER_CUST_NUM,
+    customer_id: OTHER_ACCOUNT_UUID,
+    opportunity_id: BETA_OPP_UUID,
+    body: BETA_OPP_BODY,
+    subject: "beta-opp",
+    created_at: "2026-09-08T05:00:00.000Z",
+  });
 }
 
 function resetState(scope?: CrmBookScope) {
@@ -344,6 +372,7 @@ function resetState(scope?: CrmBookScope) {
   sqlCalls.length = 0;
   lookupCalls.length = 0;
   activityStore.length = 0;
+  bypassAccountSqlFilter = false;
   gate.tenantId = TENANT_A;
   gate.companyTag = "yb";
   gate.isMaster = false;
@@ -917,5 +946,156 @@ test("unscoped activity list binds book keys with ANY not one placeholder per cu
     });
     assert.equal(Array.isArray(bookParam), true);
   }
+});
+
+test("two in-book accounts named by mixed keys are 404 same as missing for list and lastTouch", async function () {
+  resetState(BOTH_BOOK);
+  const missing = await getActivity({ entityType: "account", entityId: MISSING_UUID });
+  const missingBody = await missing.json();
+  lookupCalls.length = 0;
+  sqlCalls.length = 0;
+
+  const denied = await getActivity({
+    entityType: "account",
+    entityId: ACCOUNT_UUID,
+    nteCustomerId: OTHER_CUST_NUM,
+  });
+  const deniedBody = await denied.json();
+  assert.equal(missing.status, 404);
+  assert.equal(denied.status, 404);
+  assert.deepEqual(deniedBody, missingBody);
+  assert.equal(deniedBody.error, "Account not found");
+  assert.equal(JSON.stringify(deniedBody).indexOf(NOTE_BODY) < 0, true);
+  assert.equal(JSON.stringify(deniedBody).indexOf(BETA_BODY) < 0, true);
+  assert.equal(JSON.stringify(deniedBody).indexOf(ACCOUNT_UUID) < 0, true);
+  assert.equal(JSON.stringify(deniedBody).indexOf(OTHER_CUST_NUM) < 0, true);
+  assert.equal(lookedUp(ACCOUNT_UUID, BOTH_BOOK), true);
+  assert.equal(lookedUp(OTHER_CUST_NUM, BOTH_BOOK), true);
+  assert.equal(queriedActivities(), false);
+
+  await assert.rejects(
+    function () {
+      return activity.listCrmActivity({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: BOTH_BOOK,
+        entityType: "account",
+        entityId: ACCOUNT_UUID,
+        nteCustomerId: OTHER_CUST_NUM,
+      });
+    },
+    isAccountNotFound
+  );
+  await assert.rejects(
+    function () {
+      return activity.crmActivityLastTouch({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: BOTH_BOOK,
+        entityType: "account",
+        entityId: ACCOUNT_UUID,
+        nteCustomerId: OTHER_CUST_NUM,
+      });
+    },
+    isAccountNotFound
+  );
+});
+
+test("master mixed keys that name two different accounts are 404 same as missing for list and lastTouch", async function () {
+  resetState(MASTER_SCOPE);
+  gate.isMaster = true;
+  const missing = await getActivity({ entityType: "account", entityId: MISSING_UUID });
+  const missingBody = await missing.json();
+  lookupCalls.length = 0;
+  sqlCalls.length = 0;
+
+  const denied = await getActivity({
+    entityType: "account",
+    entityId: ACCOUNT_UUID,
+    nteCustomerId: OTHER_CUST_NUM,
+  });
+  const deniedBody = await denied.json();
+  assert.equal(missing.status, 404);
+  assert.equal(denied.status, 404);
+  assert.deepEqual(deniedBody, missingBody);
+  assert.equal(deniedBody.error, "Account not found");
+  assert.equal(JSON.stringify(deniedBody).indexOf(NOTE_BODY) < 0, true);
+  assert.equal(JSON.stringify(deniedBody).indexOf(BETA_BODY) < 0, true);
+  assert.equal(lookedUp(ACCOUNT_UUID, MASTER_SCOPE), true);
+  assert.equal(lookedUp(OTHER_CUST_NUM, MASTER_SCOPE), true);
+  assert.equal(queriedActivities(), false);
+
+  await assert.rejects(
+    function () {
+      return activity.listCrmActivity({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: MASTER_SCOPE,
+        entityType: "account",
+        entityId: ACCOUNT_UUID,
+        nteCustomerId: OTHER_CUST_NUM,
+      });
+    },
+    isAccountNotFound
+  );
+  await assert.rejects(
+    function () {
+      return activity.crmActivityLastTouch({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: MASTER_SCOPE,
+        entityType: "account",
+        entityId: ACCOUNT_UUID,
+        nteCustomerId: OTHER_CUST_NUM,
+      });
+    },
+    isAccountNotFound
+  );
+});
+
+test("in-memory book filter drops out-of-book contact and opportunity notes SQL returned", async function () {
+  resetState(BOOK_SCOPE);
+  bypassAccountSqlFilter = true;
+  let notes: Array<{ body: string }> = [];
+  try {
+    notes = await activity.listCrmActivity({
+      tenantId: TENANT_A,
+      companyTag: "yb",
+      scope: BOOK_SCOPE,
+    });
+  } finally {
+    bypassAccountSqlFilter = false;
+  }
+  const bodies = notes.map(function (row) {
+    return row.body;
+  });
+  assert.equal(bodies.indexOf(NOTE_BODY) >= 0, true);
+  assert.equal(bodies.indexOf(CONTACT_BODY) >= 0, true);
+  assert.equal(bodies.indexOf(OPP_BODY) >= 0, true);
+  assert.equal(bodies.indexOf(BETA_CONTACT_BODY) >= 0, false);
+  assert.equal(bodies.indexOf(BETA_OPP_BODY) >= 0, false);
+  assert.equal(queriedActivities(), true);
+});
+
+test("in-memory book filter drops out-of-book account notes SQL returned", async function () {
+  resetState(BOOK_SCOPE);
+  bypassAccountSqlFilter = true;
+  let notes: Array<{ body: string }> = [];
+  try {
+    notes = await activity.listCrmActivity({
+      tenantId: TENANT_A,
+      companyTag: "yb",
+      scope: BOOK_SCOPE,
+    });
+  } finally {
+    bypassAccountSqlFilter = false;
+  }
+  const bodies = notes.map(function (row) {
+    return row.body;
+  });
+  assert.equal(bodies.indexOf(NOTE_BODY) >= 0, true);
+  assert.equal(bodies.indexOf(LEGACY_BODY) >= 0, true);
+  assert.equal(bodies.indexOf(BETA_BODY) >= 0, false);
+  assert.equal(queriedActivities(), true);
 });
 

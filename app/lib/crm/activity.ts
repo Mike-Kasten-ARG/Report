@@ -234,6 +234,8 @@ async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookSco
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
       scope: scope,
+      // SF-4 uuid expansion is capped at 500 in-book accounts; notes keyed
+      // only by a uuid past that cap stay hidden on unscoped lists (fail closed).
       limit: 500,
       lite: true,
     });
