@@ -36,7 +36,13 @@ export {
   readStoredAppearance,
   type Appearance,
 } from "./appearance";
-export { ensureThemeSchema, loadUserThemeId, saveUserThemeId, themeDbSetupError } from "./store";
+export {
+  ensureThemeSchema,
+  loadUserThemeId,
+  saveUserThemeId,
+  themeDbSetupError,
+  THEME_SETUP_PUBLIC,
+} from "./store";
 export {
   HIERARCHY_DEFAULTS,
   HIERARCHY_TOKEN_KEYS,

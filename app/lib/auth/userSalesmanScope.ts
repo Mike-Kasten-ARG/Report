@@ -3,6 +3,7 @@
  * Never ALTER nte_*. Codes are validated against nte_invoice_h.slsman ∪ nte_so_h.slsman.
  */
 
+import { logMaskedSetupError, todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import { MASTER_SLSMAN_WILDCARD, textKey } from "./crmRoles";
 import {
@@ -10,7 +11,8 @@ import {
   parseTenantUserType,
   type TenantUserType,
 } from "./userTypes";
-import { uniqueSlsmanCodes, validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { SALESMAN_NEED_CODES, uniqueSlsmanCodes, validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { clientError } from "../http/clientError";
 
 export const USER_SALESMAN_SCOPE_SETUP_ERROR =
   "TODO(backend): create public.user_salesman_scope as the database owner (see app/lib/auth/userSalesmanScope.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
@@ -122,8 +124,7 @@ function codesFromRow(value: unknown): string[] {
 
 export function userSalesmanScopeSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return USER_SALESMAN_SCOPE_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(msg, USER_SALESMAN_SCOPE_SETUP_ERROR);
 }
 
 export async function ensureUserSalesmanScopeSchema(): Promise<boolean> {
@@ -331,15 +332,14 @@ export async function saveUserSalesmanScope(opts: {
 }): Promise<UserSalesmanScopeRow> {
   const uid = str(opts.userId);
   const tid = str(opts.tenantId);
-  if (!uid || !tid) throw new Error("userId and tenantId are required");
+  if (!uid || !tid) throw clientError(400, "userId and tenantId are required");
   const userType = parseTenantUserType(opts.userType);
   let codes: string[] = [];
   if (userType === "salesman") {
     const available = opts.availableCodes || [];
     const checked = validateAssignedSalesmanCodes(opts.slsmanCodes, available);
-    if (!checked.ok) throw new Error(checked.error);
     if (!checked.codes.length) {
-      throw new Error("Salesman users need at least one salesperson code from this company's books.");
+      throw clientError(400, SALESMAN_NEED_CODES);
     }
     codes = checked.codes;
   }
@@ -489,8 +489,8 @@ export async function loadCrmHints(userId: string, tenantId: string): Promise<Cr
     }
     return { ok: true, crmRole: role, crmSlsmanCodes: uniqueSlsmanCodes(codes) };
   } catch (e: unknown) {
-    const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : String(e || "");
-    return { ok: false, error: msg || "crm_user_salesman unread" };
+    logMaskedSetupError("auth/crm-user-salesman", e);
+    return { ok: false, error: "crm_user_salesman unread" };
   }
 }
 

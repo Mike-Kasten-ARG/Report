@@ -12,7 +12,7 @@ import {
   parseFollowUpAt,
   type CrmTodayItem,
 } from "./activitiesMvpModel";
-import { crmErrorText, crmRouteStatus } from "./schemaErrors";
+import { crmRouteStatus } from "./schemaErrors";
 
 export const CRM_FOLLOW_UPS_COMPLETE_API = "/api/crm/follow-ups/complete";
 export const CRM_FOLLOW_UP_COMPLETE_NOTE = "Completed — no further follow-up";
@@ -83,7 +83,11 @@ export function isCrmFollowUpClientError(value: unknown): value is CrmFollowUpCl
 /** Typed 4xx only. Setup messages stay 503. Everything else is 500 — never regex the text. */
 export function crmFollowUpCompleteHttpStatus(error: unknown): number {
   if (isCrmFollowUpClientError(error)) return error.status;
-  return crmRouteStatus(crmErrorText(error, ""));
+  const orig =
+    error && typeof error === "object" && "message" in error
+      ? String((error as { message?: unknown }).message || "")
+      : "";
+  return crmRouteStatus(orig);
 }
 
 function text(value: unknown, fallback = ""): string {

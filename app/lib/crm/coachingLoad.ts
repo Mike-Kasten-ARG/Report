@@ -26,7 +26,7 @@ import { listCrmOpportunities } from "./opportunities";
 import { parseStaleDays } from "./stalePipeline";
 import { attachStalePipeline } from "./stalePipelineLoad";
 import { coachingIdentityTenantTag } from "./salespersonIdentity";
-import { crmErrorText } from "./schemaErrors";
+import { crmPageError } from "./schemaErrors";
 
 export {
   CRM_COACHING_API,
@@ -153,7 +153,7 @@ export async function loadCrmCoachingSafe(opts: {
   try {
     return { data: await loadCrmCoaching(opts), error: "" };
   } catch (e: unknown) {
-    return { data: null, error: crmErrorText(e, "Failed to load coaching workspace") };
+    return { data: null, error: crmPageError(e, "Failed to load coaching workspace") };
   }
 }
 

@@ -7,7 +7,15 @@ import {
   requireDashboardId,
 } from "../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+import { PUBLIC_SETUP_MESSAGE } from "../../../lib/auth/setupHttpCopy";
+
+const LAST_OPENED_CLIENT_400 = new Set([
+  "Select a tenant",
+  "dashboardId must be a dashboard id",
+  "kind must be dashboard or report",
+  "itemId must be a dashboard or report id",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,11 +27,11 @@ export async function GET() {
     const opens = await listOpenedAt(scoped.tenant.tenantId, scoped.tenant.userId, "dashboard");
     return NextResponse.json(lastOpenedResponse(opens));
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to list last opened";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboard-builder/last-opened");
+    return curatedRouteErrorResponse(e, "dashboard-builder/last-opened", {
+      client400: LAST_OPENED_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: PUBLIC_SETUP_MESSAGE,
+    });
   }
 }
 
@@ -49,10 +57,10 @@ export async function POST(request: Request) {
       open: saved,
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to mark last opened";
-    if (msg === "Select a tenant" || /dashboardId must|kind must|itemId must/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboard-builder/last-opened");
+    return curatedRouteErrorResponse(e, "dashboard-builder/last-opened", {
+      client400: LAST_OPENED_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: PUBLIC_SETUP_MESSAGE,
+    });
   }
 }

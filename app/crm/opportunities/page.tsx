@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DataTimestamp } from "../../components/DashLoadStates";
 import CrmUiError from "../../components/crm/CrmUiError";
-import { crmUserFacingError } from "../../lib/crm/userFacing";
+import { crmPageError } from "../../lib/crm/schemaErrors";
 import { listCrmAccounts } from "../../lib/crm/accounts";
 import { listCrmOpportunities } from "../../lib/crm/opportunities";
 import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
@@ -110,7 +110,7 @@ export default async function CrmOpportunitiesPage({
     });
     accounts = await demoPayload(accounts);
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load CRM opportunities");
+    error = crmPageError(e, "Failed to load CRM opportunities");
   }
 
   return (

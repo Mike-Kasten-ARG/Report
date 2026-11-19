@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
-import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
+import { crmDisplayLabel } from "../../../lib/crm/userFacing";
+import { crmPageError } from "../../../lib/crm/schemaErrors";
 import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { getCrmQuote } from "../../../lib/crm/opportunities";
@@ -64,7 +65,7 @@ export default async function CrmQuoteDetailPage({ params }: { params: { id: str
       await getCrmQuote({ tenantId: ctx.tenantId, companyTag: ctx.companyTag, quoteId: quoteId, scope: ctx.scope })
     );
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load CRM quote");
+    error = crmPageError(e, "Failed to load CRM quote");
   }
 
   if (!error && !data) notFound();

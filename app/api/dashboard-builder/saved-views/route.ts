@@ -2,8 +2,17 @@ import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { parseSavedViewWrite, savedViewToContract } from "../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
-import { listSavedViewsForOwner, upsertSavedView } from "../../../lib/savedViews";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { listSavedViewsForOwner, TABLE_VIEW_LIST_MAX, upsertSavedView } from "../../../lib/savedViews";
+import { SAVED_VIEWS_SETUP_PUBLIC } from "../../../lib/savedViews/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+
+const SAVED_VIEW_CLIENT_400 = new Set([
+  "Select a tenant",
+  "viewId is required",
+  "View name is required",
+  "Sign in is required to save table views",
+  "Saved views are full (" + TABLE_VIEW_LIST_MAX + "). Delete one before saving another.",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,11 +28,11 @@ export async function GET(request: Request) {
       views: views.map(savedViewToContract),
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to list saved views";
-    if (msg === "Select a tenant" || /viewId/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboard-builder/saved-views");
+    return curatedRouteErrorResponse(e, "dashboard-builder/saved-views", {
+      client400: SAVED_VIEW_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -43,10 +52,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ view: savedViewToContract(saved) });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to save view";
-    if (msg === "Select a tenant" || /required|full/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "dashboard-builder/saved-views");
+    return curatedRouteErrorResponse(e, "dashboard-builder/saved-views", {
+      client400: SAVED_VIEW_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }

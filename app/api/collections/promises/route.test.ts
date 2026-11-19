@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
+import { COLLECTIONS_GENERIC_SETUP } from "../../../lib/collections/httpError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
 
 const listBox: { impl: () => Promise<unknown> } = {
@@ -91,7 +92,7 @@ test("collections promises GET 503 setup SQL stays curated copy", async function
     const res = await GET(new Request("http://local.test/api/collections/promises"));
     const body = await res.json();
     assert.equal(res.status, 503);
-    assert.equal(body.error, "TODO(backend): GRANT SELECT/INSERT on collection_promises.");
+    assert.equal(body.error, COLLECTIONS_GENERIC_SETUP);
     assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
     assert.equal(JSON.stringify(body).indexOf("SELECT amount") < 0, true);
     assert.equal(JSON.stringify(body).indexOf("relation") < 0, true);

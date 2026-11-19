@@ -61,8 +61,9 @@ test("API set/replace/clear and login landing use the same home-screen path", fu
   assert.match(api, /export async function GET/);
   assert.match(api, /export async function PUT/);
   assert.match(api, /export async function DELETE/);
-  assert.match(api, /status: 503/);
-  assert.match(api, /TODO\(backend\)/);
+  assert.match(api, /curatedRouteErrorResponse/);
+  assert.match(api, /HOME_DASHBOARD_SETUP_PUBLIC/);
+  assert.match(read("app/lib/homeDashboard/store.ts"), /TODO\(backend\)/);
   assert.match(api, /setHomeDashboard/);
   assert.match(api, /clearHomeDashboard/);
   assert.match(read("app/lib/homeDashboard/store.ts"), /if \(!present\) throw new Error\(homeDashboardDbSetupError\(\)\)/);

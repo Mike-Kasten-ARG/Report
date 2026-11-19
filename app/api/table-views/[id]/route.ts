@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { deleteSavedView, getSavedView, updateSavedView } from "../../../lib/savedViews";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { SAVED_VIEWS_SETUP_PUBLIC } from "../../../lib/savedViews/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+
+const TABLE_VIEW_CLIENT_400 = new Set(["Select a tenant", "viewId is required", "View name is required"]);
+const TABLE_VIEW_CLIENT_404 = new Set(["Saved view not found"]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,7 +18,12 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ view: saved });
   } catch (e: any) {
-    return internalErrorResponse(e, "table-views/id");
+    return curatedRouteErrorResponse(e, "table-views/id", {
+      client400: TABLE_VIEW_CLIENT_400,
+      client404: TABLE_VIEW_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -39,11 +48,12 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ view: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update saved view";
-    if (/required/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "table-views/id");
+    return curatedRouteErrorResponse(e, "table-views/id", {
+      client400: TABLE_VIEW_CLIENT_400,
+      client404: TABLE_VIEW_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -55,6 +65,11 @@ export async function DELETE(_request: Request, ctx: { params: { id: string } })
     if (!ok) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return internalErrorResponse(e, "table-views/id");
+    return curatedRouteErrorResponse(e, "table-views/id", {
+      client400: TABLE_VIEW_CLIENT_400,
+      client404: TABLE_VIEW_CLIENT_404,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: SAVED_VIEWS_SETUP_PUBLIC,
+    });
   }
 }

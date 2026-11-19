@@ -6,26 +6,26 @@ import {
   HOME_SCREEN_API_PATH,
   OVERVIEW_HREF,
   clearHomeDashboard,
-  homeDashboardDbSetupError,
+  HOME_DASHBOARD_SETUP_PUBLIC,
   homeDashboardHref,
   resolvePostLoginHref,
   setHomeDashboard,
 } from "../../../lib/homeDashboard";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function setupStatus(e: any) {
-  const msg = e && e.message ? String(e.message) : "Failed to load home screen";
-  if (msg === "Select a tenant" || /dashboardId must/i.test(msg)) {
-    return NextResponse.json({ error: msg }, { status: 400 });
-  }
-  if (msg.indexOf("TODO(backend)") === 0) {
-    return NextResponse.json({ error: homeDashboardDbSetupError(e), href: OVERVIEW_HREF, dashboardId: null }, { status: 503 });
-  }
-  return internalErrorResponse(e, "dashboard-builder/home-screen");
+const HOME_SCREEN_CLIENT_400 = new Set(["Select a tenant", "dashboardId must be a dashboard id"]);
+
+function setupStatus(e: unknown) {
+  return curatedRouteErrorResponse(e, "dashboard-builder/home-screen", {
+    client400: HOME_SCREEN_CLIENT_400,
+    isSetup: isTodoOrPermissionSetup,
+    setupCopy: HOME_DASHBOARD_SETUP_PUBLIC,
+    setupExtra: { href: OVERVIEW_HREF, dashboardId: null },
+  });
 }
 
 export async function GET() {

@@ -25,6 +25,7 @@ import {
   auditUserMembershipChange,
   writeAuditEvent,
 } from "../../../lib/audit";
+import { clientError } from "../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ function serializeUser(user: {
 
 function parseAllowedTabsBody(value: unknown) {
   if (value == null) return undefined as undefined;
-  if (!Array.isArray(value)) throw new Error("allowedTabs must be an array");
+  if (!Array.isArray(value)) throw clientError(400, "allowedTabs must be an array");
   return sanitizeGrantableTabIds(value);
 }
 

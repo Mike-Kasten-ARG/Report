@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import {
+  GROUP_DEFAULT_SETUP_PUBLIC,
   resetGroupDefaultReportProbeForTests,
   setGroupDefaultReportSqlForTests,
 } from "../../../lib/groupDefaultReport/store";
@@ -10,13 +11,18 @@ const TENANT = "11111111-1111-1111-1111-111111111111";
 
 type Row = { group_key: string; report_key: string; updated_at: string };
 
-function memorySql(opts?: { missing?: boolean }) {
+const SENTINEL = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+
+function memorySql(opts?: { missing?: boolean; sentinel?: boolean }) {
   const rows = new Map<string, Row>();
   function key(userId: string, tenantId: string, groupKey: string) {
     return userId + "|" + tenantId + "|" + groupKey;
   }
   const sql = function (strings: TemplateStringsArray, ...values: unknown[]) {
     const query = String.raw({ raw: strings });
+    if (opts && opts.sentinel) {
+      throw new Error(SENTINEL);
+    }
     if (opts && opts.missing) {
       throw new Error('relation "user_group_default_report" does not exist');
     }
@@ -152,7 +158,9 @@ test("GET degrades to no choice when the table is missing; PUT is 503", async fu
     })
   );
   assert.equal(saved.status, 503);
-  assert.match((await readJson(saved)).error, /TODO\(backend\)/);
+  const savedBody = await readJson(saved);
+  assert.equal(savedBody.error, GROUP_DEFAULT_SETUP_PUBLIC);
+  assert.equal(JSON.stringify(savedBody).indexOf("TODO(backend)") < 0, true);
 });
 
 test("unknown report_key and unknown group are rejected", async function () {
@@ -293,4 +301,30 @@ test("forceDemo session does not crash when the table is missing", async functio
     })
   );
   assert.ok(saved.status === 503 || saved.status === 200);
+});
+
+test("PUT SQL sentinel never appears in the 503 body", async function () {
+  setGroupDefaultReportSqlForTests(memorySql({ sentinel: true }));
+  authAs();
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const { PUT } = await import("./route.ts");
+    const saved = await PUT(
+      new Request("http://local.test/api/nav/group-default-report", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupKey: "invoice-dash", reportKey: "margin" }),
+      })
+    );
+    const body = await readJson(saved);
+    const dumped = JSON.stringify(body);
+    assert.equal(saved.status, 503);
+    assert.equal(body.error, GROUP_DEFAULT_SETUP_PUBLIC);
+    assert.equal(dumped.indexOf("zz_sentinel_c") < 0, true);
+    assert.equal(dumped.indexOf("SELECT") < 0, true);
+    assert.equal(dumped.indexOf("TODO(backend)") < 0, true);
+  } finally {
+    console.error = original;
+  }
 });

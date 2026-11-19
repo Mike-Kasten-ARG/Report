@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid } from "../dashboards/ids";
 import { normalizeOpenKind, normalizeOpenedAt, requireItemId, requireOpenKind } from "./normalize";
@@ -13,12 +14,11 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function builderOpensDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.mike_builder_opens as the database owner (see app/lib/builderOpens/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
+export function builderOpensDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(
+    msg,
+    "TODO(backend): create public.mike_builder_opens as the database owner (see app/lib/builderOpens/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role."
   );
 }
 

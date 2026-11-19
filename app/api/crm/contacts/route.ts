@@ -1,28 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
 import { isContactCreateParseError, parseContactCreate } from "../../../lib/crm/contactCreate";
-import {
-  ContactHygieneWriteError,
-  ContactsSourceError,
-  createCrmContact,
-  loadCrmContacts,
-} from "../../../lib/crm/contacts";
+import { ContactsSourceError, createCrmContact, loadCrmContacts } from "../../../lib/crm/contacts";
 import { parseContactFilters } from "../../../lib/crm/contactsSource";
 import { demoJson } from "../../../lib/demo/session";
-import { crmHttpResponse } from "../../../lib/crm/httpError";
+import { crmContactsHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function sourceErrorResponse(e: unknown, fallback: string) {
   const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
-  if (e instanceof ContactHygieneWriteError) {
-    return NextResponse.json(
-      { error: e.message, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
-      { status: e.status }
-    );
-  }
-  return crmHttpResponse(e, "crm/contacts", {
+  return crmContactsHttpResponse(e, "crm/contacts", {
     fallback: fallback,
     extra: { source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
   });

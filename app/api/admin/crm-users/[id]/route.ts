@@ -23,10 +23,6 @@ export async function GET(request: Request, context: { params: { id: string } })
     const detail = await loadCrmUserMasterDetail(userId, tenantId);
     return NextResponse.json(detail);
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "";
-    if (msg === "User is not on this tenant") {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
     return crmMasterClientErrorResponse(e, "admin/crm-users/id");
   }
 }

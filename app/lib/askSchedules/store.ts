@@ -1,3 +1,4 @@
+import { publicStoredLastError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { ensureAskSavedSchema, getSavedPrompt } from "../askSaved/store";
 import { isUuid, newId } from "../askSaved/ids";
@@ -29,13 +30,22 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function askScheduleDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.ask_mike_schedules and ask_mike_schedule_send_log as the database owner (see app/lib/askSchedules/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+export const ASK_SCHEDULE_SETUP_TODO =
+  "TODO(backend): create public.ask_mike_schedules and ask_mike_schedule_send_log as the database owner (see app/lib/askSchedules/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
+export const ASK_SCHEDULE_SETUP_PUBLIC =
+  "Ask Mike schedules aren't available yet. An administrator needs to finish setup.";
+
+export const ASK_SCHEDULE_LAST_ERROR_PUBLIC =
+  "The last scheduled Ask Mike send failed. Try again or check the recipient list.";
+
+export function askScheduleLastErrorFromRow(row: { last_error?: unknown } | null | undefined): string | null {
+  return publicStoredLastError(row && row.last_error, ASK_SCHEDULE_LAST_ERROR_PUBLIC);
+}
+
+export function askScheduleDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, ASK_SCHEDULE_SETUP_TODO);
 }
 
 function requireOwnerId(value: unknown): string {
@@ -64,7 +74,7 @@ function isoOrNull(value: unknown): string | null {
   return text || null;
 }
 
-function rowToSchedule(row: any): AskSchedule {
+export function rowToSchedule(row: any): AskSchedule {
   const ownerEmail = normalizeOwnerEmail(row && row.owner_email);
   const extraRecipients = normalizeExtraRecipients(row && row.extra_recipients);
   return {
@@ -83,7 +93,7 @@ function rowToSchedule(row: any): AskSchedule {
     extraRecipients: extraRecipients,
     recipients: mergeRecipients(ownerEmail, extraRecipients),
     lastSentAt: isoOrNull(row && row.last_sent_at),
-    lastError: row && row.last_error ? String(row.last_error) : null,
+    lastError: askScheduleLastErrorFromRow(row),
     lastSentLocalDate: row && row.last_sent_local_date ? String(row.last_sent_local_date) : null,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),

@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "./setupHttpCopy";
 import { getSql } from "../db";
 import { normalizeCompanyTag } from "./tenantMaster";
 import {
@@ -52,8 +53,7 @@ function mapFlags(row: Record<string, unknown> | null | undefined): TenantProduc
 
 export function productAccessSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return PRODUCT_ACCESS_SETUP_ERROR + (msg ? " " + msg : "");
+  return todoSetupMessage(msg, PRODUCT_ACCESS_SETUP_ERROR);
 }
 
 export async function ensureProductAccessSchema(): Promise<boolean> {

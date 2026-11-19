@@ -14,7 +14,7 @@ import {
   textKey,
   type CrmUserRole,
 } from "./crmRoles";
-import { crmRolesSetupError, probeCrmUserSalesman } from "./crmRolesStore";
+import { CRM_ROLES_SETUP_PUBLIC, crmRolesSetupError, probeCrmUserSalesman } from "./crmRolesStore";
 import {
   CRM_SALESMAN_WRITE_ERROR,
   collectDistinctSlsman,
@@ -295,7 +295,7 @@ export async function loadCrmSalesmanAdmin(tenantId?: string | null): Promise<Cr
     availableSlsman: available,
     empty: mappings.length === 0,
     roles: CRM_USER_ROLES,
-    setupError: ok ? null : crmRolesSetupError(),
+    setupError: ok ? null : CRM_ROLES_SETUP_PUBLIC,
   };
 }
 

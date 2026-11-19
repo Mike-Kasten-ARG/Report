@@ -4,9 +4,9 @@
 
 import { NextResponse } from "next/server";
 import { internalErrorResponse } from "../http/internalError";
-import { CRM_ROLES_SETUP_ERROR } from "./crmRolesStore";
+import { CRM_ROLES_SETUP_ERROR, CRM_ROLES_SETUP_PUBLIC } from "./crmRolesStore";
 import { CRM_SALESMAN_WRITE_ERROR } from "./crmSalesmanAdmin";
-import { curatedSetupCopy } from "./setupHttpCopy";
+import { curatedSetupCopy, logMaskedSetupError } from "./setupHttpCopy";
 
 const CLIENT_400 = new Set([
   "userId is required",
@@ -20,7 +20,17 @@ const CLIENT_400 = new Set([
 
 const CLIENT_404 = new Set(["User not found", "Tenant not found"]);
 
+export { CRM_ROLES_SETUP_PUBLIC };
+export const CRM_SALESMAN_SETUP_PUBLIC =
+  "CRM salesman setup is incomplete. Ask the database owner to grant the app role.";
+
 const SETUP_PREFIXES = [CRM_ROLES_SETUP_ERROR, CRM_SALESMAN_WRITE_ERROR];
+
+function publicSetupBody(setupPrefix: string): string {
+  if (setupPrefix === CRM_ROLES_SETUP_ERROR) return CRM_ROLES_SETUP_PUBLIC;
+  if (setupPrefix === CRM_SALESMAN_WRITE_ERROR) return CRM_SALESMAN_SETUP_PUBLIC;
+  return CRM_ROLES_SETUP_PUBLIC;
+}
 
 function errorMessage(err: unknown): string {
   if (err && typeof err === "object" && "message" in err) {
@@ -33,8 +43,8 @@ export function crmMasterClientErrorResponse(err: unknown, logLabel: string): Ne
   const msg = errorMessage(err);
   const setup = curatedSetupCopy(msg, SETUP_PREFIXES);
   if (setup) {
-    console.error("[" + logLabel + "]", err);
-    return NextResponse.json({ error: setup }, { status: 503 });
+    logMaskedSetupError(logLabel, err);
+    return NextResponse.json({ error: publicSetupBody(setup) }, { status: 503 });
   }
   if (msg === "User is not on this tenant") {
     return NextResponse.json({ error: msg }, { status: 403 });

@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { emptyMapping, type StatementMapping } from "../glStatement";
 import {
@@ -25,20 +26,17 @@ function isKindConstraintError(e: any) {
   return msg.indexOf("gl_statement_layout_kind_ck") >= 0 || (msg.indexOf("kind") >= 0 && msg.indexOf("check") >= 0);
 }
 
+const GL_STATEMENT_SETUP_TODO =
+  "TODO(backend): create public.gl_statement_layout as the database owner (see app/lib/glStatement/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
+const GL_STATEMENT_KIND_TODO =
+  "TODO(backend): expand public.gl_statement_layout kind check to include 'cf' " +
+  "(see app/lib/glStatement/owner-setup.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
+
 export function glStatementLayoutSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  if (isKindConstraintError(e)) {
-    return (
-      "TODO(backend): expand public.gl_statement_layout kind check to include 'cf' " +
-      "(see app/lib/glStatement/owner-setup.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-      msg
-    );
-  }
-  return (
-    "TODO(backend): create public.gl_statement_layout as the database owner (see app/lib/glStatement/schema.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role. " +
-    msg
-  );
+  const msg = e && e.message ? String(e.message) : "";
+  if (isKindConstraintError(e)) return todoSetupMessage(msg, GL_STATEMENT_KIND_TODO);
+  return todoSetupMessage(msg, GL_STATEMENT_SETUP_TODO);
 }
 
 export async function ensureGlStatementLayoutSchema() {

@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { isUuid, newId } from "../askSaved/ids";
 import {
@@ -21,13 +22,12 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+export const ASK_SEND_LOG_SETUP_TODO =
+  "TODO(backend): create public.ask_mike_send_log as the database owner (see app/lib/askSendToMe/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role.";
+
 export function askSendLogDbSetupError(e?: any) {
   const msg = e && e.message ? String(e.message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.ask_mike_send_log as the database owner (see app/lib/askSendToMe/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    (msg || "table is missing")
-  );
+  return todoSetupMessage(msg, ASK_SEND_LOG_SETUP_TODO);
 }
 
 let probeState: "unknown" | "ok" | "missing" = "unknown";

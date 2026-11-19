@@ -2,27 +2,16 @@ import { NextResponse } from "next/server";
 import { canEditCrmContactDetails } from "../../../../lib/auth/crmRoles";
 import { requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { isContactWriteParseError, parseContactWritePatch } from "../../../../lib/crm/contactOverrides";
-import {
-  ContactHygieneWriteError,
-  ContactsSourceError,
-  loadCrmContact,
-  updateCrmContact,
-} from "../../../../lib/crm/contacts";
+import { ContactsSourceError, loadCrmContact, updateCrmContact } from "../../../../lib/crm/contacts";
 import { demoJson } from "../../../../lib/demo/session";
-import { crmHttpResponse } from "../../../../lib/crm/httpError";
+import { crmContactsHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function hygieneErrorResponse(e: unknown) {
   const contactTables = e instanceof ContactsSourceError ? e.contactTables : [];
-  if (e instanceof ContactHygieneWriteError) {
-    return NextResponse.json(
-      { error: e.message, source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
-      { status: e.status }
-    );
-  }
-  return crmHttpResponse(e, "crm/contacts/id", {
+  return crmContactsHttpResponse(e, "crm/contacts/id", {
     fallback: "Failed to load CRM contact",
     extra: { source: { env: "CRM_DATABASE_URL", contactTables: contactTables } },
   });

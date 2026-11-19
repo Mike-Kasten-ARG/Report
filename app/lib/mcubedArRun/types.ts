@@ -18,6 +18,36 @@ export const DELIVERY_REFRESH_BATCH = 25;
 export const MAX_SEND_ATTEMPTS = 3;
 export const STUCK_SEND_AGE_MINUTES = 10;
 
+export const AR_EMAIL_PUBLIC_ERROR =
+  "Email send failed. Ask an administrator to check the logs.";
+
+const AR_EMAIL_CLIENT_COPY = new Set([
+  HELD_CPO_LABEL,
+  INVOICE_NOT_OPEN_EMAIL,
+  RESEND_CONFIRM_ERROR,
+  STUCK_SEND_ERROR,
+  AR_EMAIL_PUBLIC_ERROR,
+  "Invoice not found",
+  "Invoice already sent",
+  "Send already in progress",
+  "Invoice id is required",
+  "Recipient email is required",
+  "Request failed",
+  "Delivery follow-up failed",
+  "Send failed",
+  "Resend did not return an id",
+  "RESEND_API_KEY is not set",
+  "No recipients",
+]);
+
+/** Stored provider/DB text must never reach the admin email log UI. */
+export function publicArEmailError(raw: unknown): string | null {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return null;
+  if (AR_EMAIL_CLIENT_COPY.has(text)) return text;
+  return AR_EMAIL_PUBLIC_ERROR;
+}
+
 export type { EmailDeliveryStatus, InvoiceEmail, InvoiceRow } from "../mcubedAr";
 export { formatInvoiceNumber as formatMcbiNumber };
 
@@ -79,7 +109,7 @@ export function serializeArEmail(row: ArEmailLog | null | undefined) {
     resendId: row.resend_id,
     toEmail: row.to_email,
     sentAt: row.sent_at,
-    error: row.error || null,
+    error: publicArEmailError(row.error),
     sendGate: sendGateForEmail(row.to_email),
   };
 }

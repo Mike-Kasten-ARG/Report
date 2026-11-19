@@ -8,8 +8,10 @@ import {
   buildBudgetDashboard,
   pickBudgetDashboard,
 } from "../../../../lib/glBudget/dashboard";
-import { glBudgetDbSetupError, isGlBudgetSetupError } from "../../../../lib/glBudget/schema";
+import { BUDGET_SETUP_USER } from "../../../../lib/glBudget/httpError";
+import { isGlBudgetSetupError } from "../../../../lib/glBudget/schema";
 import { attachActuals, listGlBudgetLines, listGlBudgets, loadGlCatalog } from "../../../../lib/glBudget/store";
+import { publicDbSetupMessage } from "../../../../lib/http/curatedRouteError";
 import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
@@ -82,7 +84,12 @@ export async function GET(request: Request) {
     });
   } catch (e: any) {
     if (isGlBudgetSetupError(e)) {
-      return NextResponse.json({ choices: [], selected: null, dashboard: null, dbError: glBudgetDbSetupError(e) });
+      return NextResponse.json({
+        choices: [],
+        selected: null,
+        dashboard: null,
+        dbError: publicDbSetupMessage(e, "gl/budgets/dashboard", BUDGET_SETUP_USER),
+      });
     }
     return internalErrorResponse(e, "gl/budgets/dashboard");
   }

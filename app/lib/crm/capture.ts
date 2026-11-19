@@ -12,6 +12,7 @@ import { crmTenantMatchers, isCrmTenantUuid, requireCrmTenantMatchers, requireNt
 import {
   CRM_CAPTURE_TABLE,
   CRM_MAILBOX_TABLE,
+  publicMailboxLastError,
   captureItemKey,
   formatCapturedActivityBody,
   matchCaptureTargets,
@@ -247,7 +248,7 @@ function mapConnection(row: Record<string, unknown> | null | undefined): Connect
     tokenExpiresAt: text(row.token_expires_at != null ? row.token_expires_at : row.tokenExpiresAt),
     status: status,
     lastSyncAt: text(row.last_sync_at != null ? row.last_sync_at : row.lastSyncAt),
-    lastError: text(row.last_error != null ? row.last_error : row.lastError),
+    lastError: publicMailboxLastError(row.last_error != null ? row.last_error : row.lastError),
   };
 }
 

@@ -3,19 +3,22 @@
  * nte_* tenant_id is company_tag text and is not a login tenant until a row exists here.
  */
 
+import { todoSetupMessage } from "./setupHttpCopy";
+
 const TAG_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 export const TENANTS_WRITE_GRANT_SQL =
   "GRANT SELECT, INSERT, UPDATE ON public.tenants TO authenticator;";
 
+export const TENANTS_WRITE_SETUP_TODO =
+  "TODO(backend): the app role can only SELECT public.tenants. As neondb_owner run: " + TENANTS_WRITE_GRANT_SQL;
+
+export const TENANTS_WRITE_SETUP_PUBLIC =
+  "Tenant setup is incomplete. Ask the database owner to grant the app role.";
+
 export function tenantsWriteSetupError(e?: unknown) {
   const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): the app role can only SELECT public.tenants. As neondb_owner run: " +
-    TENANTS_WRITE_GRANT_SQL +
-    (msg ? " " + msg : "")
-  );
+  return todoSetupMessage(msg, TENANTS_WRITE_SETUP_TODO);
 }
 
 export function normalizeCompanyTag(value: unknown): string {

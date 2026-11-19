@@ -1,4 +1,5 @@
 import { getSql } from "../db";
+import { clientError } from "../http/clientError";
 import { isForcedDemoUsername } from "../demo/forceFlag";
 import { dummyPasswordCheck, hashPassword, verifyPassword } from "./passwords";
 import { DEFAULT_MEMBERSHIP_ROLE, isMembershipRole, parseMembershipRole, type MembershipRole } from "./roles";
@@ -296,7 +297,7 @@ async function requireActiveTenantIds(tenantIds: string[]) {
   const resolved: string[] = [];
   for (let i = 0; i < ids.length; i++) {
     const tenant = await findActiveTenantById(ids[i]);
-    if (!tenant) throw new Error("Tenant not found or inactive");
+    if (!tenant) throw clientError(404, "Tenant not found or inactive");
     resolved.push(tenant.id);
   }
   return resolved;
@@ -399,11 +400,11 @@ export async function createUser(opts: {
   email?: unknown;
 }) {
   const username = str(opts.username);
-  if (!username) throw new Error("Username is required");
-  if (!str(opts.password)) throw new Error("Password is required");
+  if (!username) throw clientError(400, "Username is required");
+  if (!str(opts.password)) throw clientError(400, "Password is required");
   const email = opts.email === undefined ? null : normalizeUserEmail(opts.email);
   const existing = await findUserByUsername(username);
-  if (existing) throw new Error("Username already exists");
+  if (existing) throw clientError(400, "Username already exists");
   const passwordHash = await hashPassword(opts.password);
   const sql = getSql();
   let rows: Record<string, unknown>[];
@@ -416,7 +417,7 @@ export async function createUser(opts: {
   } catch (e: any) {
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
     if (msg.indexOf("duplicate") >= 0 || msg.indexOf("unique") >= 0) {
-      throw new Error("Username already exists");
+      throw clientError(400, "Username already exists");
     }
     throw e;
   }
@@ -439,10 +440,10 @@ export async function createEndUser(opts: {
   const tenantIds = await requireActiveTenantIds(
     collectTenantIds({ tenantId: opts.tenantId, tenantIds: opts.tenantIds })
   );
-  if (tenantIds.length === 0) throw new Error("At least one tenant is required");
+  if (tenantIds.length === 0) throw clientError(400, "At least one tenant is required");
   const rawRole = str(opts.role).toLowerCase();
   if (rawRole && !isMembershipRole(rawRole)) {
-    throw new Error("Invalid permission role");
+    throw clientError(400, "Invalid permission role");
   }
   const role = rawRole ? rawRole : DEFAULT_MEMBERSHIP_ROLE;
   return createUser({
@@ -486,7 +487,7 @@ export async function otherUserOwnsEmail(userId: string, email: string | null) {
 /** Ask Mike Admin / user master — write users.email (already on prod; no DDL). */
 export async function setUserEmail(userId: string, email: unknown) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   const normalized = normalizeUserEmail(email);
   const sql = getSql();
   if (!sql || typeof sql.transaction !== "function") {
@@ -537,7 +538,7 @@ export async function setUserEmail(userId: string, email: unknown) {
   const results = await sql.transaction(queries);
   const rows = Array.isArray(results) ? results[results.length - 1] : results;
   const row = firstRow(rows);
-  if (!row || !flagHit(row.locked_n)) throw new Error("User not found");
+  if (!row || !flagHit(row.locked_n)) throw clientError(404, "User not found");
   if (flagHit(row.collision_int)) throw new UserEmailError(409, USER_EMAIL_IN_USE);
   if (!row.updated_id) throw new Error("Failed to save email");
   return findUserById(user.id);
@@ -553,13 +554,13 @@ export async function resolveAdminUserEmailWrite(opts: { actorIsMaster: boolean;
 
 export async function setUserActive(userId: string, active: boolean) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   if (!active && user.username.toLowerCase() === "master") {
-    throw new Error("The seeded master user cannot be deactivated");
+    throw clientError(400, "The seeded master user cannot be deactivated");
   }
   if (!active && user.is_master) {
     const n = await countActiveMasters();
-    if (n <= 1) throw new Error("Cannot deactivate the last master user");
+    if (n <= 1) throw clientError(400, "Cannot deactivate the last master user");
   }
   const sql = getSql();
   await sql`
@@ -607,32 +608,32 @@ export async function setEndUserMemberships(
   allowedTabs?: string[] | null
 ) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   assertManageableEndUser(user);
   const resolved = await requireActiveTenantIds(tenantIds);
-  if (resolved.length === 0) throw new Error("At least one tenant is required");
+  if (resolved.length === 0) throw clientError(400, "At least one tenant is required");
   await replaceMemberships(user.id, resolved, role, allowedTabs);
   return listMembershipTenants(user.id);
 }
 
 function assertManageableEndUser(user: AuthUserRow) {
   if (user.is_master || user.username.toLowerCase() === "master") {
-    throw new Error("Master users cannot be changed here");
+    throw clientError(400, "Master users cannot be changed here");
   }
 }
 
 export async function setEndUserActive(userId: string, active: boolean) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   assertManageableEndUser(user);
   return setUserActive(user.id, active);
 }
 
 export async function setEndUserPassword(userId: string, password: string) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   assertManageableEndUser(user);
-  if (!str(password)) throw new Error("Password is required");
+  if (!str(password)) throw clientError(400, "Password is required");
   const passwordHash = await hashPassword(password);
   const sql = getSql();
   await sql`
@@ -645,7 +646,7 @@ export async function setEndUserPassword(userId: string, password: string) {
 
 export async function setEndUserAllowedTabs(userId: string, tenantId: string, allowedTabs: string[] | null) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   assertManageableEndUser(user);
   return setUserAllowedTabs(user.id, tenantId, allowedTabs);
 }
@@ -653,8 +654,8 @@ export async function setEndUserAllowedTabs(userId: string, tenantId: string, al
 /** Ask Mike Admin User master — password reset for any user, including masters. */
 export async function setUserPassword(userId: string, password: string) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
-  if (!str(password)) throw new Error("Password is required");
+  if (!user) throw clientError(404, "User not found");
+  if (!str(password)) throw clientError(400, "Password is required");
   const passwordHash = await hashPassword(password);
   const sql = getSql();
   await sql`
@@ -667,13 +668,13 @@ export async function setUserPassword(userId: string, password: string) {
 
 export async function setUserMasterFlag(userId: string, isMaster: boolean) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   if (!isMaster && user.username.toLowerCase() === "master") {
-    throw new Error("The seeded master user cannot lose master");
+    throw clientError(400, "The seeded master user cannot lose master");
   }
   if (!isMaster && user.is_master) {
     const n = await countActiveMasters();
-    if (n <= 1 && user.active) throw new Error("Cannot remove the last master user");
+    if (n <= 1 && user.active) throw clientError(400, "Cannot remove the last master user");
   }
   const sql = getSql();
   await sql`
@@ -686,9 +687,9 @@ export async function setUserMasterFlag(userId: string, isMaster: boolean) {
 
 export async function setUserAllowedTabs(userId: string, tenantId: string, allowedTabs: string[] | null) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   const memberships = await listMembershipTenants(user.id);
-  if (memberships.length === 0) throw new Error("User has no tenant membership");
+  if (memberships.length === 0) throw clientError(400, "User has no tenant membership");
   const wanted = str(tenantId);
   let matched: MembershipTenant | null = null;
   if (wanted) {
@@ -698,11 +699,11 @@ export async function setUserAllowedTabs(userId: string, tenantId: string, allow
         break;
       }
     }
-    if (!matched) throw new Error("User is not a member of that tenant");
+    if (!matched) throw clientError(400, "User is not a member of that tenant");
   } else if (memberships.length === 1) {
     matched = memberships[0];
   } else {
-    throw new Error("tenantId is required when the user has multiple memberships");
+    throw clientError(400, "tenantId is required when the user has multiple memberships");
   }
   await setMembershipAllowedTabs(user.id, matched.tenantId, allowedTabs);
   return matched.tenantId;
@@ -745,7 +746,7 @@ export async function listInactiveMembershipTenantIds(userId: string): Promise<s
  */
 export async function replaceMembershipsDetailed(userId: string, items: MembershipWriteItem[]) {
   const user = await findUserById(userId);
-  if (!user) throw new Error("User not found");
+  if (!user) throw clientError(404, "User not found");
   const sql = getSql();
   const existing = await listMembershipTenants(user.id);
   const existingById: Record<string, MembershipTenant> = {};
@@ -760,10 +761,10 @@ export async function replaceMembershipsDetailed(userId: string, items: Membersh
   for (let i = 0; i < items.length; i++) {
     if (keptInactive[str(items[i].tenantId)]) continue;
     const tenant = await findActiveTenantById(items[i].tenantId);
-    if (!tenant) throw new Error("Tenant not found or inactive");
+    if (!tenant) throw clientError(404, "Tenant not found or inactive");
     const prev = existingById[tenant.id];
     const rawRole = str(items[i].role).toLowerCase();
-    if (rawRole && !isMembershipRole(rawRole)) throw new Error("Invalid permission role");
+    if (rawRole && !isMembershipRole(rawRole)) throw clientError(400, "Invalid permission role");
     const role = rawRole
       ? parseMembershipRole(rawRole)
       : prev

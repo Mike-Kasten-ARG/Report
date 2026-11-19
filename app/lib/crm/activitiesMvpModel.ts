@@ -147,9 +147,14 @@ export const CRM_FOLLOW_UP_CLIENT_400 = new Set([
   "due must be overdue, today, or upcoming",
   "opportunity has no account",
   "opportunity does not belong to this account",
+  "followUpAt is required to reschedule",
 ]);
 
-export const CRM_FOLLOW_UP_CLIENT_404 = new Set(["Account not found", "Opportunity not found"]);
+export const CRM_FOLLOW_UP_CLIENT_404 = new Set([
+  "Account not found",
+  "Opportunity not found",
+  "Follow-up not found",
+]);
 
 export function crmFollowUpClientError(msg: string): boolean {
   return CRM_FOLLOW_UP_CLIENT_400.has(String(msg || ""));

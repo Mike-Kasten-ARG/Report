@@ -7,7 +7,7 @@
  * Owner DDL + GRANT: app/lib/crm/schema.sql (Coder 5 / Big Dog pack).
  */
 
-import { stripAppendedDriverText } from "../auth/setupHttpCopy";
+import { isPickOneTenantError, PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 
 export const CRM_SCHEMA_SQL = "app/lib/crm/schema.sql";
 export const CRM_APP_ROLE = "authenticator";
@@ -63,7 +63,7 @@ export function isCrmSetupMessage(msg: string): boolean {
   if (lower.indexOf("permission denied") >= 0) return true;
   if (/was not found on CRM_DATABASE_URL/i.test(text)) return true;
   if (
-    /is missing a name column|is missing contact_type|is missing is_primary_email|is missing dont_send_mass_mail/i.test(
+    /is missing a name column|is missing contact_type|is missing is_primary_email|is missing dont_send_mass_mail|No nte_contacts columns available/i.test(
       text
     )
   ) {
@@ -77,33 +77,16 @@ export function crmRouteStatus(msg: string): number {
 }
 
 export const CRM_GENERIC_SETUP =
-  "TODO(backend): GRANT the CRM_DATABASE_URL role on this table (see " +
-  CRM_SCHEMA_SQL +
-  "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
+  "CRM database setup is incomplete. Ask the database owner to grant the app role and create missing tables.";
 
 export function crmPublicSetupCopy(msg: string): string {
   const text = String(msg || "").trim();
-  if (text.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(text);
   if (text === "CRM_DATABASE_URL is not set") return text;
   if (
     text.indexOf("must use CRM_DATABASE_URL") >= 0 &&
+    text.indexOf("TODO(backend)") !== 0 &&
     text.indexOf("permission denied") < 0 &&
     text.indexOf("does not exist") < 0
-  ) {
-    return text;
-  }
-  if (text.indexOf(" was not found on CRM_DATABASE_URL") >= 0 && text.indexOf("permission denied") < 0) {
-    return text;
-  }
-  if (
-    (text.indexOf(" is missing a name column") >= 0 ||
-      text.indexOf(" is missing contact_type") >= 0 ||
-      text.indexOf(" is missing is_primary_email") >= 0 ||
-      text.indexOf(" is missing dont_send_mass_mail") >= 0 ||
-      (text.indexOf(" is missing ") >= 0 && text.indexOf(" (tried ") >= 0)) &&
-    text.indexOf("permission denied") < 0 &&
-    text.indexOf("does not exist") < 0 &&
-    text.indexOf("null value") < 0
   ) {
     return text;
   }
@@ -117,31 +100,33 @@ export function crmErrorText(e: unknown, fallback: string): string {
   return text;
 }
 
+/** Server-rendered CRM pages: pick-one, setup copy, or a generic fallback. Never raw driver text. */
+export function crmPageError(e: unknown, fallback: string): string {
+  if (isPickOneTenantError(e)) return PICK_ONE_COMPANY;
+  const msg = errorText(e).trim();
+  if (msg === PICK_ONE_TENANT || msg === PICK_ONE_COMPANY) return PICK_ONE_COMPANY;
+  if (isCrmSetupMessage(msg)) return crmPublicSetupCopy(msg);
+  return fallback;
+}
+
 export function crmTableSetupError(opts: CrmSetupTableOpts): string {
-  const orig = errorText(opts.error) || "database access failed";
-  if (orig.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(orig);
   const table = opts.table.indexOf(".") >= 0 ? opts.table : "public." + crmTableIdent(opts.table);
   const privs = opts.privileges || "SELECT";
-  if (opts.inform) {
-    return (
-      "TODO(backend): GRANT " +
+  return opts.inform
+    ? "TODO(backend): GRANT " +
       privs +
       " ON " +
       table +
       " to the CRM_DATABASE_URL role (see " +
       CRM_SCHEMA_SQL +
       "). Do not CREATE this Inform table from the app."
-    );
-  }
-  return (
-    "TODO(backend): GRANT " +
-    privs +
-    " ON " +
-    table +
-    " to the CRM_DATABASE_URL role (see " +
-    CRM_SCHEMA_SQL +
-    "). If the table is missing, CREATE it as the database owner — do not CREATE from the app."
-  );
+    : "TODO(backend): GRANT " +
+      privs +
+      " ON " +
+      table +
+      " to the CRM_DATABASE_URL role (see " +
+      CRM_SCHEMA_SQL +
+      "). If the table is missing, CREATE it as the database owner — do not CREATE from the app.";
 }
 
 export async function probeCrmTable(sql: any, table: string): Promise<void> {

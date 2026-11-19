@@ -14,6 +14,7 @@ const SKIP_DIRS = new Set(["node_modules", ".next", "e2e"]);
 /** Whole files the scanner must not fail. Keep this list short and named. */
 export const FILE_ALLOWLIST = new Set([
   "app/lib/auth/masterNoTenantApi.ts",
+  "app/lib/http/internalError.ts",
   "app/components/admin/AskMikeAdminErrorState.tsx",
   "scripts/check-raw-error-leaks.mjs",
   "scripts/check-raw-error-leaks.test.ts",
@@ -24,19 +25,41 @@ export const SYMBOL_ALLOWLIST = new Set([
   "arErrorResponse",
   "filtersFailedResponse",
   "tenantScopeFailedResponse",
+  "tenantAuthErrorResponse",
+  "crmMasterClientErrorResponse",
+  "managedTenantErrorResponse",
 ]);
 
 export const PREFIX_ALLOWLIST = [];
 
-const SAFE_STATUS = /\bstatus:\s*(?:400|401|403|404|409|422)\b/;
 const SAFE_TERNARY = /\?\s*(?:400|401|403|404|409|422)\s*:\s*(?:400|401|403|404|409|422)\b/;
-const TENANT_AUTH_STATUS = /\bstatus:\s*(?:e|err|error|overlayErr)\.status\b/;
 
 const JSON_LEAK_VALUE =
-  /error:\s*(?:(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
+  /error:\s*(?:(?:e|err|error|overlayErr)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\)|(?:e|err|error)\s*&&\s*(?:e|err|error)\.message)/;
 
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
+const JSON_DBERROR_VALUE =
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|errText\b|errMsg\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
+const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
+const FIELD_LEAK_VALUE =
+  /(?:[A-Za-z_]*Error|skipReason|detail|warnings):\s*(?:msg\b|message\b|errText\b|errMsg\b|(?:raw|stored|text)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
+const TODO_RAW_CONCAT =
+  /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$|\+\s*orig\s*[;)]|\+\s*String\(\s*(?:e|err|error)(?:\.message)?\s*\)|TODO\(backend\)[^;\n`]{0,200}\$\{\s*(?:msg|orig|message|e\.message|String\(\s*e)|TODO\(backend\)[^;\n]{0,80}\+\s*(?:msg|orig|message|e\.message|String\(\s*(?:e|err|error))/m;
+
+const TODO_JOIN =
+  /\[\s*[^\]]*(?:TODO|todoSetup)[^\]]*,\s*(?:msg|orig|message|(?:e|err|error)\.message)[^\]]*\]\.join/;
+const LIB_ERROR_LEAK =
+  /error:\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
+
+const WARNINGS_CONCAT =
+  /warnings:\s*\[[^\]]*(?:\+|concat\()[^\]]*(?:e|err|error)\.message/;
+
+const DETAIL_HINT_CAUSE =
+  /(?:error|detail|hint|notes|summary):\s*(?:e|err|error)\.(?:detail|hint|cause)\b/;
+
+const NOTES_FROM_ERR =
+  /(?:notes|summary):\s*(?:[^\n;]{0,80}(?:e|err|error)\.message|[^\n;]{0,80}String\(\s*(?:e|err|error))/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -105,19 +128,80 @@ function extractParenCall(text, keywordIndex) {
 
 function enclosingFunctionName(text, index) {
   const before = String(text || "").slice(0, index);
-  const re = /(?:export\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  const re =
+    /(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(|(?:export\s+)?(?:const|let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?(?:function\b|\()/g;
   let last = null;
   let m;
-  while ((m = re.exec(before))) last = m[1];
+  while ((m = re.exec(before))) last = m[1] || m[2];
   return last;
 }
 
-function jsonCallSafe(callSrc, preamble) {
+function nearbyTypedAuth(text, index) {
+  const before = String(text || "").slice(0, index);
+  const re =
+    /if\s*\(\s*(?:(?:e|err|error|overlayErr)\s+instanceof\s+TenantAuthError|isUserEmailError\s*\()/g;
+  let last = null;
+  let m;
+  while ((m = re.exec(before))) last = m;
+  if (!last) return false;
+  const openParen = before.indexOf("(", last.index);
+  let depth = 0;
+  let condEnd = -1;
+  for (let i = openParen; i < before.length; i++) {
+    if (before[i] === "(") depth += 1;
+    else if (before[i] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        condEnd = i;
+        break;
+      }
+    }
+  }
+  if (condEnd < 0) return false;
+  const cond = before.slice(openParen, condEnd + 1);
+  if (cond.indexOf("||") >= 0) return false;
+  let i = condEnd + 1;
+  while (i < before.length && /\s/.test(before[i])) i += 1;
+  if (i >= before.length) return false;
+  if (before[i] !== "{") {
+    if (/\n/.test(before.slice(condEnd))) return false;
+    return true;
+  }
+  let braces = 0;
+  let parens = 0;
+  for (let j = i; j < before.length; j++) {
+    const ch = before[j];
+    if (ch === "(") parens += 1;
+    else if (ch === ")") parens -= 1;
+    else if (parens === 0) {
+      if (ch === "{") braces += 1;
+      else if (ch === "}") braces -= 1;
+    }
+  }
+  return braces > 0;
+}
+
+function jsonCallSafe(callSrc, text, index) {
   if (!callSrc) return false;
-  if (SAFE_STATUS.test(callSrc)) return true;
   if (SAFE_TERNARY.test(callSrc)) return true;
-  if (TENANT_AUTH_STATUS.test(callSrc)) return true;
+  if (nearbyTypedAuth(text, index)) return true;
   return false;
+}
+
+function scanJsonPattern(rel, text, pattern, kind, hits, opts) {
+  const re = new RegExp(pattern.source, "g");
+  let m;
+  while ((m = re.exec(text))) {
+    const callStart = lastCallStart(text, m.index);
+    if (callStart < 0) continue;
+    const callSrc = extractParenCall(text, callStart);
+    if (m.index < callStart || m.index > callStart + callSrc.length) continue;
+    if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
+    if (!opts || !opts.ignoreSafeStatus) {
+      if (jsonCallSafe(callSrc, text, m.index)) continue;
+    }
+    hits.push({ rel: rel, kind: kind, snippet: m[0] });
+  }
 }
 
 export function scanSource(rel, src) {
@@ -126,39 +210,48 @@ export function scanSource(rel, src) {
   const text = stripComments(src);
 
   if (rel.indexOf("app/api/") === 0 && /\/route\.ts$/.test(rel)) {
-    const re = new RegExp(JSON_LEAK_VALUE.source, "g");
-    let m;
-    while ((m = re.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json", snippet: m[0] });
+    scanJsonPattern(rel, text, JSON_LEAK_VALUE, "route-json", hits);
+    scanJsonPattern(rel, text, JSON_MSG_VALUE, "route-json-msg", hits);
+    scanJsonPattern(rel, text, JSON_LOADER_VALUE, "route-json-loaded", hits);
+    scanJsonPattern(rel, text, JSON_DBERROR_VALUE, "route-json-dberror", hits, { ignoreSafeStatus: true });
+    scanJsonPattern(rel, text, JSON_SETUP_FN_VALUE, "route-json-setupfn", hits, { ignoreSafeStatus: true });
+  }
+
+  if (/\.(ts|tsx)$/.test(rel) && !/\.test\.(ts|tsx)$/.test(rel)) {
+    const fieldRe = new RegExp(FIELD_LEAK_VALUE.source, "g");
+    let fieldMatch;
+    while ((fieldMatch = fieldRe.exec(text))) {
+      hits.push({ rel: rel, kind: "field-error", snippet: fieldMatch[0] });
     }
-    const msgRe = new RegExp(JSON_MSG_VALUE.source, "g");
-    while ((m = msgRe.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json-msg", snippet: m[0] });
+  }
+
+  if (rel.indexOf("app/lib/") === 0 && /\.ts$/.test(rel) && !/\.test\.ts$/.test(rel)) {
+    const concatRe = new RegExp(TODO_RAW_CONCAT.source, "g");
+    let concatMatch;
+    while ((concatMatch = concatRe.exec(text))) {
+      hits.push({ rel: rel, kind: "todo-concat", snippet: concatMatch[0].slice(0, 80) });
     }
-    const loadedRe = new RegExp(JSON_LOADER_VALUE.source, "g");
-    while ((m = loadedRe.exec(text))) {
-      const callStart = lastCallStart(text, m.index);
-      if (callStart < 0) continue;
-      const callSrc = extractParenCall(text, callStart);
-      if (m.index < callStart || m.index > callStart + callSrc.length) continue;
-      const preamble = text.slice(Math.max(0, callStart - 220), callStart);
-      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, m.index))) continue;
-      if (jsonCallSafe(callSrc, preamble)) continue;
-      hits.push({ rel: rel, kind: "route-json-loaded", snippet: m[0] });
+    const libErrRe = new RegExp(LIB_ERROR_LEAK.source, "g");
+    let libErrMatch;
+    while ((libErrMatch = libErrRe.exec(text))) {
+      if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, libErrMatch.index))) continue;
+      if (nearbyTypedAuth(text, libErrMatch.index)) continue;
+      hits.push({ rel: rel, kind: "lib-error-message", snippet: libErrMatch[0] });
+    }
+    const extra = [
+      { re: TODO_JOIN, kind: "todo-concat" },
+      { re: WARNINGS_CONCAT, kind: "warnings-concat" },
+      { re: DETAIL_HINT_CAUSE, kind: "detail-hint-cause" },
+      { re: NOTES_FROM_ERR, kind: "notes-from-error" },
+    ];
+    for (let p = 0; p < extra.length; p++) {
+      const extraRe = new RegExp(extra[p].re.source, "g");
+      let extraMatch;
+      while ((extraMatch = extraRe.exec(text))) {
+        if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, extraMatch.index))) continue;
+        if (nearbyTypedAuth(text, extraMatch.index)) continue;
+        hits.push({ rel: rel, kind: extra[p].kind, snippet: extraMatch[0].slice(0, 80) });
+      }
     }
   }
 

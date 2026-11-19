@@ -396,6 +396,9 @@ test("coaching route, API, and UI reuse book-scoped crm_* — no NTE ALTER, no h
   assert.match(api, /requireCrmCoachingApi/);
   assert.match(api, /Manager or master only|canViewCrmCoaching|requireCrmCoachingApi/);
   assert.match(load, /listCrmOpportunities/);
+  assert.match(load, /crmPageError/);
+  assert.match(load, /Failed to load coaching workspace/);
+  assert.doesNotMatch(load, /crmErrorText/);
   assert.match(load, /listCrmTodayFollowUps/);
   assert.match(load, /attachStalePipeline/);
   assert.match(load, /crm_user_salesman/);

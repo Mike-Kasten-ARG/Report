@@ -148,6 +148,9 @@ test("API and UI stay additive crm_* reads — no NTE ALTER, no commissions, sal
   assert.match(api, /requireCrmManagerExceptionsApi/);
   assert.match(api, /Manager or master only|canViewCrmManagerExceptions|requireCrmManagerExceptionsApi/);
   assert.match(store, /crm_user_salesman/);
+  assert.match(store, /crmPageError/);
+  assert.match(store, /Failed to load inactivity exceptions/);
+  assert.doesNotMatch(store, /crmErrorText/);
   assert.match(store, /crm_activities/);
   assert.match(store, /America\/New_York|CRM_TODAY_TZ/);
   assert.match(store, /AT TIME ZONE/);

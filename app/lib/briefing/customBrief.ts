@@ -6,7 +6,7 @@ import { getSavedPrompt, listSavedPrompts } from "../askSaved/store";
 import type { SavedPrompt } from "../askSaved/types";
 import type { BriefSection } from "./types";
 import {
-  CUSTOM_BRIEF_PATH,
+  customBriefEmailFailureSection,
   customBriefSectionsToEmail,
   normalizeCustomBriefPromptIds,
   normalizeCustomBriefUserId,
@@ -25,16 +25,21 @@ export {
   customBriefAsOf,
   customBriefAvailableRows,
   customBriefDbSetupError,
+  CUSTOM_BRIEF_SETUP_PUBLIC,
   customBriefEmptyReason,
   customBriefNeedsColumns,
+  customBriefEmailFailureSection,
   customBriefSectionsToEmail,
   customBriefSelectedRows,
+  CUSTOM_BRIEF_ASK_PUBLIC,
+  CUSTOM_BRIEF_EMAIL_PUBLIC,
   defaultCustomBriefConfig,
   isMissingColumn,
   moveCustomBriefPromptId,
   normalizeCustomBriefPromptIds,
   normalizeCustomBriefUserId,
   pickCustomBriefFromRow,
+  publicCustomBriefAskError,
   removeCustomBriefPromptId,
   sectionFromAskError,
   sectionFromMissingPrompt,
@@ -186,14 +191,6 @@ export async function loadCustomBriefEmailSections(opts: {
     });
     return customBriefSectionsToEmail(sections) as BriefSection[];
   } catch (e: unknown) {
-    const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "unknown error";
-    return [
-      {
-        title: "Custom Brief",
-        summary: "Could not load Custom Brief this morning: " + msg,
-        href: CUSTOM_BRIEF_PATH,
-        bullets: [],
-      },
-    ];
+    return [customBriefEmailFailureSection(e)];
   }
 }

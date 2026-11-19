@@ -23,7 +23,9 @@ import {
   updateGlBudget,
 } from "../../../../lib/glBudget/store";
 import { fiscalYearNum } from "../../../../lib/glLib";
-import { internalErrorResponse } from "../../../../lib/http/internalError";
+import { BUDGET_SETUP_USER, GL_BUDGET_CLIENT_400, GL_BUDGET_CLIENT_404 } from "../../../../lib/glBudget/httpError";
+import { isGlBudgetSetupError } from "../../../../lib/glBudget/schema";
+import { curatedRouteErrorResponse } from "../../../../lib/http/curatedRouteError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -148,8 +150,19 @@ export async function GET(request: Request, context: RouteContext) {
       )
     );
   } catch (e: any) {
-    return internalErrorResponse(e, "gl/budgets/id");
+    return budgetIdError(e);
   }
+}
+
+function budgetIdError(e: unknown) {
+  return curatedRouteErrorResponse(e, "gl/budgets/id", {
+    client400: GL_BUDGET_CLIENT_400,
+    client404: GL_BUDGET_CLIENT_404,
+    isSetup: function (err) {
+      return isGlBudgetSetupError(err);
+    },
+    setupCopy: BUDGET_SETUP_USER,
+  });
 }
 
 export async function POST(request: Request, context: RouteContext) {
@@ -193,14 +206,7 @@ export async function POST(request: Request, context: RouteContext) {
       packageRef: budgetPackageRef(budget, displayOf(identity.companyTag, identity.tenantName)),
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to create budget version";
-    if (msg.indexOf("not found") >= 0) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg.indexOf("already") >= 0 || msg.indexOf("TODO(backend)") === 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "gl/budgets/id");
+    return budgetIdError(e);
   }
 }
 
@@ -265,14 +271,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       packageRef: budgetPackageRef(budget, displayOf(identity.companyTag, identity.tenantName)),
     });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update budget";
-    if (msg.indexOf("not found") >= 0) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    if (msg.indexOf("required") >= 0 || msg.indexOf("already exists") >= 0 || msg.indexOf("TODO(backend)") === 0) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "gl/budgets/id");
+    return budgetIdError(e);
   }
 }
 
@@ -286,10 +285,6 @@ export async function DELETE(_request: Request, context: RouteContext) {
     await deleteGlBudget(identity.tenantId, id);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to delete budget";
-    if (msg.indexOf("not found") >= 0) {
-      return NextResponse.json({ error: msg }, { status: 404 });
-    }
-    return internalErrorResponse(e, "gl/budgets/id");
+    return budgetIdError(e);
   }
 }

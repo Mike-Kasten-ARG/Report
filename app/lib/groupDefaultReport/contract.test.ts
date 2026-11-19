@@ -65,8 +65,9 @@ test("API set/clear and UI copy follow the home-screen pattern", function () {
   assert.match(api, /export async function GET/);
   assert.match(api, /export async function PUT/);
   assert.match(api, /export async function DELETE/);
-  assert.match(api, /status: 503/);
-  assert.match(api, /TODO\(backend\)/);
+  assert.match(api, /curatedRouteErrorResponse/);
+  assert.match(api, /GROUP_DEFAULT_SETUP_PUBLIC/);
+  assert.match(read("app/lib/groupDefaultReport/store.ts"), /TODO\(backend\)/);
   assert.match(api, /setGroupDefaultReport/);
   assert.match(api, /clearGroupDefaultReport/);
   assert.match(api, /requireApiSessionUser/);

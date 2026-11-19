@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { normalizeThemeId, type ThemeId } from "./schemes";
 
@@ -11,13 +12,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function themeDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.user_theme_preferences as the database owner (see app/lib/theme/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
-  );
+export const THEME_SETUP_TODO =
+  "TODO(backend): create public.user_theme_preferences as the database owner (see app/lib/theme/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role.";
+
+export const THEME_SETUP_PUBLIC =
+  "Color scheme preferences aren't available yet. An administrator needs to finish setup.";
+
+export function themeDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, THEME_SETUP_TODO);
 }
 
 export async function ensureThemeSchema() {

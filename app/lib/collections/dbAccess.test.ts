@@ -34,15 +34,21 @@ test("column does not exist is not a missing table", function () {
   assert.equal(parseMissingColumnName(invoiceIds), "invoice_ids");
 });
 
-test("setup error keeps an existing TODO(backend) prefix", function () {
-  const todo = "TODO(backend): create public.collection_promises as the database owner.";
-  assert.equal(collectionsSetupErrorMessage(new Error(todo), "ignored"), todo);
+test("setup error never returns the raw driver message", function () {
+  const todo = "TODO(backend): GRANT SELECT on collection_notes.";
+  assert.equal(collectionsSetupErrorMessage(new Error(todo), todo), todo);
   const wrapped = collectionsSetupErrorMessage(
     new Error("permission denied for table collection_notes"),
-    "TODO(backend): GRANT SELECT on collection_notes."
+    todo
   );
-  assert.equal(wrapped, "TODO(backend): GRANT SELECT on collection_notes.");
+  assert.equal(wrapped, todo);
   assert.equal(wrapped.indexOf("permission denied") < 0, true);
+  const raw = collectionsSetupErrorMessage(
+    new Error('relation "zz_sentinel_c" does not exist SELECT customerId amount required'),
+    todo
+  );
+  assert.equal(raw, todo);
+  assert.equal(raw.indexOf("zz_sentinel_c") < 0, true);
 });
 
 test("setup HTTP status is 503 for GRANT/DDL, 500 otherwise", function () {

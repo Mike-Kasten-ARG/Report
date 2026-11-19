@@ -19,10 +19,13 @@ import type { CrmOpportunity } from "./opportunityModel";
 import { listCrmProspects } from "./prospects";
 import type { CrmProspect } from "./prospectModel";
 import { summarizeWarehouseQuotes } from "./quoteTruth";
+import { CRM_GENERIC_SETUP, crmPageError, isCrmSetupMessage } from "./schemaErrors";
 
-function warningText(reason: unknown, label: string): string {
+export function homepageWarningText(reason: unknown, label: string): string {
+  const fallback = "Could not load " + label + ".";
   const message = reason && (reason as Error).message ? String((reason as Error).message) : "";
-  return message ? label + ": " + message : "Could not load " + label + ".";
+  if (isCrmSetupMessage(message)) return label + ": " + CRM_GENERIC_SETUP;
+  return crmPageError(reason, fallback);
 }
 
 export async function loadCrmHomepage(opts?: {
@@ -64,20 +67,20 @@ export async function loadCrmHomepage(opts?: {
     opportunities = settled[0].value.opportunities;
     dash = buildOpenOpportunitiesDash(opportunities);
   } else {
-    warnings.push(warningText(settled[0].reason, "Open opportunities"));
+    warnings.push(homepageWarningText(settled[0].reason, "Open opportunities"));
   }
 
   if (settled[1].status === "fulfilled") {
     prospects = settled[1].value.prospects;
   } else {
-    warnings.push(warningText(settled[1].reason, "Prospects"));
+    warnings.push(homepageWarningText(settled[1].reason, "Prospects"));
   }
 
   if (settled[2].status === "fulfilled") {
     quotesCount = settled[2].value.total;
     quotesConverted = settled[2].value.converted;
   } else {
-    warnings.push(warningText(settled[2].reason, "Quotes"));
+    warnings.push(homepageWarningText(settled[2].reason, "Quotes"));
   }
 
   if (settled[3].status === "fulfilled") {

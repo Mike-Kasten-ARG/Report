@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  COLLECTIONS_GENERIC_SETUP,
   collectionsClientError,
   collectionsHttpResponse,
   isCollectionsClientError,
@@ -98,7 +99,7 @@ test("collectionsHttpResponse 503 setup copy never includes appended SQL", async
     const res = collectionsHttpResponse(new Error(sql), "collections/promises");
     const body = await readJson(res);
     assert.equal(res.status, 503);
-    assert.equal(body.error, "TODO(backend): GRANT SELECT/INSERT on collection_promises.");
+    assert.equal(body.error, COLLECTIONS_GENERIC_SETUP);
     assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
     assert.equal(JSON.stringify(body).indexOf("SELECT amount") < 0, true);
     assert.ok(logged.length >= 1);

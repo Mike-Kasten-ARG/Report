@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crmContactsHref } from "./accountsRoutes";
+import { CRM_GENERIC_SETUP } from "./schemaErrors";
 import {
   classifyContactsSourceError,
   contactsEmptyView,
@@ -45,14 +46,30 @@ test("Contacts empty copy is honest about source vs filters vs account slot with
   });
   assert.equal(denied.kind, "permission");
   assert.equal(denied.tone, "error");
-  assert.match(denied.body, /permission/i);
-  assert.doesNotMatch(denied.title + denied.body, /TODO\(backend\)|GRANT |public\.nte_|CRM_DATABASE_URL/);
+  assert.equal(denied.body, CRM_GENERIC_SETUP);
+  assert.doesNotMatch(denied.title + denied.body, /TODO\(backend\)|GRANT SELECT|public\.nte_|CRM_DATABASE_URL/);
   assert.doesNotMatch(denied.title + denied.body, /Hermes/i);
 
   const boom = contactsEmptyView({ error: "relation does not exist" });
   assert.equal(boom.kind, "error");
   assert.equal(boom.tone, "error");
+  assert.equal(boom.body, "Could not load contacts.");
   assert.doesNotMatch(boom.body, /relation does not exist/);
+
+  const timeout = contactsEmptyView({ error: "canceling statement due to statement timeout" });
+  assert.equal(timeout.body, "Could not load contacts.");
+  assert.equal(timeout.body.indexOf("timeout") < 0, true);
+  const connection = contactsEmptyView({ error: "could not connect to server" });
+  assert.equal(connection.body, "Could not load contacts.");
+  assert.equal(connection.body.indexOf("connect") < 0, true);
+  const uuid = contactsEmptyView({ error: 'invalid input syntax for type uuid: "zz_sentinel_c"' });
+  assert.equal(uuid.body, "Could not load contacts.");
+  assert.equal(uuid.body.indexOf("uuid") < 0, true);
+  const dup = contactsEmptyView({
+    error: 'duplicate key value violates unique constraint "crm_contacts_pkey"',
+  });
+  assert.equal(dup.body, "Could not load contacts.");
+  assert.equal(dup.body.indexOf("duplicate") < 0, true);
 
   const account = contactsEmptyView({ nteCustomerId: "YB-1001" });
   assert.equal(account.kind, "account_empty");

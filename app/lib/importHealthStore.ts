@@ -3,6 +3,7 @@
  * Probe then CREATE IF NOT EXISTS. Never ALTER nte_*.
  */
 
+import { todoSetupMessage } from "./auth/setupHttpCopy";
 import { getSql } from "./db";
 
 export const IMPORT_HEALTH_SNAPSHOT_TABLE = "import_health_snapshots";
@@ -28,13 +29,12 @@ function isMissingRelation(e: unknown) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
+export const IMPORT_HEALTH_SETUP_TODO =
+  "TODO(backend): create public.import_health_snapshots as the database owner (see app/lib/importHealth/schema.sql), then GRANT SELECT/INSERT to the app role.";
+
 export function importHealthDbSetupError(e: unknown) {
-  const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.import_health_snapshots as the database owner (see app/lib/importHealth/schema.sql), then GRANT SELECT/INSERT to the app role. " +
-    msg
-  );
+  const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "";
+  return todoSetupMessage(msg, IMPORT_HEALTH_SETUP_TODO);
 }
 
 export async function ensureImportHealthSchema(): Promise<boolean> {

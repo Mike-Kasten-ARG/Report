@@ -101,6 +101,7 @@ export {
   ensureGlBudgetImportMapSchema,
   ensureGlBudgetSchema,
   glBudgetDbSetupError,
+  BUDGET_SETUP_USER,
   glBudgetImportMapSetupError,
   glBudgetPrefsColumnsReady,
   glBudgetPrefsSetupError,

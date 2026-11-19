@@ -63,7 +63,7 @@ test("CRM User Master pages and APIs are tenant-scoped and stay off BI user PATC
   assert.match(listApi, /requireAskMikeAdminApi/);
   assert.match(detailApi, /requireAskMikeAdminApi/);
   assert.match(detailApi, /tenantId is required/);
-  assert.match(detailApi, /User is not on this tenant/);
+  assert.match(detailApi, /crmMasterClientErrorResponse/);
   assert.match(load, /userVisibleOnCrmTenant/);
   assert.match(load, /upsertCrmUserAccess/);
   assert.match(load, /backfillCrmUserAccess/);

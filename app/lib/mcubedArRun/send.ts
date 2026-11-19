@@ -7,6 +7,7 @@ import {
   HELD_CPO_LABEL,
   INVOICE_NOT_OPEN_EMAIL,
   RESEND_CONFIRM_ERROR,
+  publicArEmailError,
   resendIdempotencyKey,
   serializeArEmail,
   type ArEmailLog,
@@ -18,7 +19,8 @@ export type SendResult =
   | { ok: false; status: number; error: string; email?: ArEmailLog };
 
 function errorMessage(err: unknown, fallback: string) {
-  return err && (err as Error).message ? (err as Error).message : fallback;
+  const raw = err && (err as Error).message ? (err as Error).message : fallback;
+  return publicArEmailError(raw) || fallback;
 }
 
 async function keepSent(opts: {
@@ -102,21 +104,21 @@ export async function sendClaimedEmail(opts: {
     }
     return { email: { ...row, status: "sent" as const, resend_id: acceptedId } };
   } catch (err) {
-    const message = errorMessage(err, "Send failed");
+    const copy = errorMessage(err, "Send failed");
     if (acceptedId) {
       const kept = await keepSent({
         store: opts.store,
         email: opts.email,
         resendId: acceptedId,
         sentAt: sentAt,
-        error: message,
+        error: copy,
       });
       return { email: { ...kept, status: "sent" as const, resend_id: acceptedId } };
     }
     const failed = await opts.store.saveEmailLog({
       ...opts.email,
       status: "failed",
-      error: message,
+      error: copy,
     });
     return { email: failed };
   }

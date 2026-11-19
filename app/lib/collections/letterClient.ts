@@ -116,11 +116,11 @@ export async function fetchLetterTypes(fetcher: typeof fetch = fetch): Promise<L
     });
     if (!res.ok) {
       const err = asRecord(payload);
-      const message = text(err && err.error) || "Letter types unavailable (" + res.status + ")";
+      const copy = text(err && err.error) || "Letter types unavailable (" + res.status + ")";
       if (res.status === 403) {
-        return { types: [], stub: false, error: message, status: 403 };
+        return { types: [], stub: false, error: copy, status: 403 };
       }
-      return { types: STUB_LETTER_TYPES, stub: true, error: message, status: res.status };
+      return { types: STUB_LETTER_TYPES, stub: true, error: copy, status: res.status };
     }
     const types = parseLetterTypesPayload(payload);
     if (!types.length) {

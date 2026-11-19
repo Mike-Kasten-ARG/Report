@@ -57,10 +57,16 @@ const storedFollowUp: FollowUpRow = {
   source: "task",
 };
 
+const eligibleBox: { impl: () => Promise<EligibleInvoiceLoadResult> } = {
+  impl: async function () {
+    return agingBook;
+  },
+};
+
 mock.module(new URL("./loadEligibleInvoices.ts", import.meta.url).href, {
   namedExports: {
-    loadEligibleOpenArInvoices: async function () {
-      return agingBook;
+    loadEligibleOpenArInvoices: function () {
+      return eligibleBox.impl();
     },
   },
 });
@@ -106,4 +112,36 @@ test("single-tenant loader stamps an old-format follow-up onto a tagged aging ro
   assert.equal(loaded.tasks[0].followUpAt, FOLLOW_UP_AT);
   assert.equal(loaded.tasks[0].owner, OWNER);
   assert.equal(loaded.tasks[0].source, "ar-aging");
+});
+
+test("loadCollectionTasks SQL sentinel never appears in the 200 error field", async function () {
+  const SENTINEL = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  eligibleBox.impl = async function () {
+    throw new Error(SENTINEL);
+  };
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const scope = buildTenantScope({
+      tenants: [AA],
+      salesmanByTenant: { aa: null },
+      mode: "single",
+    });
+    const loaded = await loadCollectionTasks({
+      companyTag: "aa",
+      tenantTags: scope.tenantTags,
+      scope: scope,
+      tenantId: scope.tenantIds,
+    });
+    const dumped = JSON.stringify(loaded);
+    assert.equal(loaded.agingUnavailable, true);
+    assert.equal(loaded.error, "Failed to load eligible open AR invoices.");
+    assert.equal(dumped.indexOf("zz_sentinel_c") < 0, true);
+    assert.equal(dumped.indexOf("SELECT") < 0, true);
+  } finally {
+    console.error = original;
+    eligibleBox.impl = async function () {
+      return agingBook;
+    };
+  }
 });

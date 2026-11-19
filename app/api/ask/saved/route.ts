@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { askSavedTenantIds, askSavedWriteTenantId, requireAskSavedSession } from "../../../lib/askSaved/session";
-import { createSavedPrompt, listSavedPrompts } from "../../../lib/askSaved";
-import { internalErrorResponse } from "../../../lib/http/internalError";
+import { ASK_SAVED_LIST_MAX, createSavedPrompt, listSavedPrompts } from "../../../lib/askSaved";
+import { ASK_SAVED_SETUP_PUBLIC } from "../../../lib/askSaved/store";
+import { curatedRouteErrorResponse, isTodoOrPermissionSetup } from "../../../lib/http/curatedRouteError";
+
+const ASK_SAVED_CLIENT_400 = new Set([
+  "Select a tenant",
+  "Prompt text is required",
+  "Sign in is required to save Ask Mike prompts",
+  "Saved list is full (" + ASK_SAVED_LIST_MAX + "). Delete one before saving another.",
+]);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,11 +25,11 @@ export async function GET(request: Request) {
     );
     return NextResponse.json({ prompts: items });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to list saved prompts";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/saved");
+    return curatedRouteErrorResponse(e, "ask/saved", {
+      client400: ASK_SAVED_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SAVED_SETUP_PUBLIC,
+    });
   }
 }
 
@@ -54,10 +62,10 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ prompt: saved });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to save prompt";
-    if (msg === "Select a tenant" || /required/i.test(msg) || /full/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return internalErrorResponse(e, "ask/saved");
+    return curatedRouteErrorResponse(e, "ask/saved", {
+      client400: ASK_SAVED_CLIENT_400,
+      isSetup: isTodoOrPermissionSetup,
+      setupCopy: ASK_SAVED_SETUP_PUBLIC,
+    });
   }
 }

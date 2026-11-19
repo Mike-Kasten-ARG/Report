@@ -1,11 +1,57 @@
+import { logMaskedSetupError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { isPredictMode } from "../askSaved/normalize";
 import type { SavedPromptMode } from "../askSaved/types";
 import { isUuid } from "../askSaved/ids";
+import { GL_ROLE_DENIED } from "../glAccess";
+import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 
 export const CUSTOM_BRIEF_PROMPT_MAX = 5;
 export const CUSTOM_BRIEF_PATH = "/executive-overview/custom";
 export const MORNING_BRIEF_PATH = "/executive-overview";
 export const CUSTOM_BRIEF_TIMEZONE = "America/New_York";
+export const CUSTOM_BRIEF_ASK_PUBLIC = "Ask Mike could not answer this prompt.";
+export const CUSTOM_BRIEF_EMAIL_PUBLIC = "Could not load Custom Brief this morning.";
+
+const CUSTOM_BRIEF_ASK_ALLOWLIST = new Set([
+  CUSTOM_BRIEF_ASK_PUBLIC,
+  "Ask Mike failed",
+  "Ask a question first.",
+  "This Ask Mike saved prompt is no longer available.",
+  "No response from Mike",
+  "Forbidden",
+  "Unauthorized",
+  "CRM is not available for this login.",
+  PICK_ONE_TENANT,
+  PICK_ONE_COMPANY,
+  GL_ROLE_DENIED,
+  INTERNAL_ERROR_MESSAGE,
+  "Ask Mike has no OpenAI credentials.",
+]);
+
+/** Section/email copy: known Ask strings pass through; SQL/unknown become generic. */
+export function publicCustomBriefAskError(raw: unknown): string {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return CUSTOM_BRIEF_ASK_PUBLIC;
+  if (CUSTOM_BRIEF_ASK_ALLOWLIST.has(text)) return text;
+  if (text.indexOf("Ask Mike has no OpenAI credentials.") === 0) return "Ask Mike has no OpenAI credentials.";
+  return CUSTOM_BRIEF_ASK_PUBLIC;
+}
+
+export function customBriefEmailFailureSection(e?: unknown): {
+  title: string;
+  summary: string;
+  href: string;
+  bullets: string[];
+} {
+  logMaskedSetupError("briefing/custom-brief-email", e);
+  return {
+    title: "Custom Brief",
+    summary: CUSTOM_BRIEF_EMAIL_PUBLIC,
+    href: CUSTOM_BRIEF_PATH,
+    bullets: [],
+  };
+}
 
 export type CustomBriefConfig = {
   customBriefEnabled: boolean;
@@ -215,14 +261,16 @@ export function isMissingColumn(e: unknown) {
   );
 }
 
+export const CUSTOM_BRIEF_SETUP_TODO =
+  "TODO(backend): add Custom Brief columns on public.morning_brief_settings as the database owner " +
+  "(see app/lib/briefing/custom-brief.sql). Request paths probe and do not ALTER.";
+
+export const CUSTOM_BRIEF_SETUP_PUBLIC =
+  "Custom Brief isn't available yet. An administrator needs to finish setup.";
+
 export function customBriefDbSetupError(e?: unknown) {
   const msg = e && (e as { message?: string }).message ? String((e as { message: string }).message) : "";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): add Custom Brief columns on public.morning_brief_settings as the database owner " +
-    "(see app/lib/briefing/custom-brief.sql). Request paths probe and do not ALTER. " +
-    msg
-  );
+  return todoSetupMessage(msg, CUSTOM_BRIEF_SETUP_TODO);
 }
 
 export type CustomBriefPromptMeta = {
@@ -271,7 +319,7 @@ export function sectionFromAskError(meta: CustomBriefPromptMeta, error: string):
     answer: null,
     sources: [],
     nextSteps: [],
-    error: error || "Ask Mike could not answer this prompt.",
+    error: publicCustomBriefAskError(error),
   };
 }
 
@@ -291,7 +339,9 @@ export function customBriefSectionsToEmail(sections: CustomBriefSection[]): {
     }
     out.push({
       title: "Custom Brief · " + row.name + (row.predict ? " · Predict" : ""),
-      summary: row.error ? "Could not load this prompt: " + row.error : row.answer || "Mike did not return an answer.",
+      summary: row.error
+        ? "Could not load this prompt: " + publicCustomBriefAskError(row.error)
+        : row.answer || "Mike did not return an answer.",
       href: CUSTOM_BRIEF_PATH,
       bullets: bullets,
     });

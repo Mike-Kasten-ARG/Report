@@ -1,12 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
-import {
-  isCrmFollowUpClientError,
-  parseCrmFollowUpCompleteWrite,
-} from "../../../../lib/crm/followUpComplete";
+import { parseCrmFollowUpCompleteWrite } from "../../../../lib/crm/followUpComplete";
 import { applyCrmFollowUpWrite } from "../../../../lib/crm/followUpCompleteStore";
 import { demoJson } from "../../../../lib/demo/session";
-import { crmHttpResponse } from "../../../../lib/crm/httpError";
+import { crmFollowUpHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,9 +40,8 @@ export async function POST(request: Request) {
       tenantId: gated.tenantId,
     });
   } catch (e: unknown) {
-    if (isCrmFollowUpClientError(e)) {
-      return NextResponse.json({ error: e.message }, { status: e.status });
-    }
-    return crmHttpResponse(e, "crm/follow-ups/complete", { fallback: "Failed to complete CRM follow-up" });
+    return crmFollowUpHttpResponse(e, "crm/follow-ups/complete", {
+      fallback: "Failed to complete CRM follow-up",
+    });
   }
 }

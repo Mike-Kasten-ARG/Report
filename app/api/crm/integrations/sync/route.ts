@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { ingestCapturedItems, listMailboxConnections, liveAccessToken, loadMailboxConnection, markMailboxSync } from "../../../../lib/crm/capture";
-import { parseCrmCaptureProvider } from "../../../../lib/crm/captureModel";
+import { CRM_SYNC_PUBLIC_ERROR, parseCrmCaptureProvider } from "../../../../lib/crm/captureModel";
 import { fetchCaptureItems } from "../../../../lib/crm/captureProviders";
-import { crmErrorText } from "../../../../lib/crm/schemaErrors";
+import { logMaskedSetupError } from "../../../../lib/auth/setupHttpCopy";
 import { demoJson } from "../../../../lib/demo/session";
 import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
@@ -58,12 +58,12 @@ export async function POST(request: Request) {
         skipped += result.skipped;
         await markMailboxSync({ tenantId: gated.tenantId, userId: gated.userId, provider: connection.provider });
       } catch (e: unknown) {
-        const msg = crmErrorText(e, "Sync failed");
+        logMaskedSetupError("crm/integrations/sync", e);
         await markMailboxSync({
           tenantId: gated.tenantId,
           userId: gated.userId,
           provider: connection.provider,
-          error: msg,
+          error: CRM_SYNC_PUBLIC_ERROR,
         });
         throw e;
       }

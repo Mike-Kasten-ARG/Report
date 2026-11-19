@@ -1,3 +1,4 @@
+import { logMaskedSetupError } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 
 function isPermissionError(e: any) {
@@ -22,10 +23,10 @@ function isMissingColumn(e: any) {
 // Owner setup stays in app/lib/glBudget/owner-setup.sql. Users see BUDGET_SETUP_USER.
 // TODO(backend): create public.gl_budget and public.gl_budget_line as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.
 // TODO(backend): create public.gl_budget_import_map as the database owner, then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.
-const BUDGET_SETUP_USER = "Budgets aren't available yet. An administrator needs to finish setup.";
+export const BUDGET_SETUP_USER = "Budgets aren't available yet. An administrator needs to finish setup.";
 
 function userBudgetSetup(detail: string) {
-  if (detail && detail !== BUDGET_SETUP_USER) console.error("gl budget setup", detail);
+  if (detail && detail !== BUDGET_SETUP_USER) logMaskedSetupError("gl/budget-setup", detail);
   return BUDGET_SETUP_USER;
 }
 

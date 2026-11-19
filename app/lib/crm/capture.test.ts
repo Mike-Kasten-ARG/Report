@@ -11,6 +11,8 @@ import {
   CRM_CAPTURE_HREF,
   CRM_CAPTURE_TABLE,
   CRM_MAILBOX_TABLE,
+  CRM_SYNC_PUBLIC_ERROR,
+  publicMailboxLastError,
   captureItemKey,
   captureStatusCopy,
   captureTimelineEmptyCopy,
@@ -76,6 +78,19 @@ test("matchCaptureTargets links contact email to account and newest open opp", f
   assert.equal(byAccountEmail && byAccountEmail.accountCustNum, "A-1");
 
   assert.equal(matchCaptureTargets({ emails: ["nobody@x.test"], subject: "" }, contacts, accounts, opportunities), null);
+});
+
+test("mailbox lastError is curated copy, never driver SQL", function () {
+  const SENTINEL = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  assert.equal(publicMailboxLastError(SENTINEL), CRM_SYNC_PUBLIC_ERROR);
+  assert.equal(publicMailboxLastError("permission denied for table crm_mailbox_connections"), CRM_SYNC_PUBLIC_ERROR);
+  assert.equal(publicMailboxLastError(""), "");
+  assert.equal(publicMailboxLastError(null), "");
+  const sync = read("../../api/crm/integrations/sync/route.ts");
+  assert.match(sync, /CRM_SYNC_PUBLIC_ERROR/);
+  assert.doesNotMatch(sync, /crmErrorText/);
+  const capture = read("./capture.ts");
+  assert.match(capture, /publicMailboxLastError/);
 });
 
 test("captured body and empty-state copy", function () {

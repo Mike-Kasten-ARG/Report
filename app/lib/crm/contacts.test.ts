@@ -4,7 +4,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { isContactCreateParseError, parseContactCreate, splitContactName } from "./contactCreate";
-import { CRM_CONTACT_CREATED_EVENT_TYPE, shapeContact } from "./contacts";
+import {
+  CONTACT_PROFILE_WRITE_PUBLIC,
+  CRM_CONTACT_CREATED_EVENT_TYPE,
+  rethrowContactProfileWrite,
+  shapeContact,
+} from "./contacts";
+import { CONTACT_OVERRIDE_SETUP_ERROR } from "./contactOverrides";
 import { normalizeCrmContact } from "./contactsClient";
 import {
   andContactCustomerOnlySql,
@@ -317,8 +323,35 @@ test("loadCrmContact and hygiene updates forward companyTag into the account joi
   assert.match(update, /updateCrmContactHygiene\([\s\S]*companyTag: opts\.companyTag/);
   assert.match(update, /loadCrmContact\([\s\S]*companyTag: opts\.companyTag/);
   const api = readFileSync(join(here, "../../api/crm/contacts/[id]/route.ts"), "utf8");
+  const listApi = readFileSync(join(here, "../../api/crm/contacts/route.ts"), "utf8");
   assert.match(api, /loadCrmContact\([\s\S]*companyTag: gated\.companyTag/);
   assert.match(api, /updateCrmContact\([\s\S]*companyTag: gated\.companyTag/);
+  const wrap = update.slice(update.indexOf("upsertContactOverride"), update.indexOf("const reloaded"));
+  assert.match(wrap, /rethrowContactProfileWrite/);
+  assert.doesNotMatch(wrap, /throw new ContactHygieneWriteError/);
+  assert.doesNotMatch(listApi, /error: e\.message/);
+  assert.doesNotMatch(api, /error: e\.message/);
+  assert.match(listApi, /crmContactsHttpResponse/);
+  assert.match(api, /crmContactsHttpResponse/);
+});
+
+test("contact profile write wrap uses generic copy and strips SQL from setup throws", function () {
+  const sentinel = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
+  try {
+    rethrowContactProfileWrite(new Error("unique_violation deadlock"));
+    assert.fail("expected generic throw");
+  } catch (e) {
+    assert.equal((e as Error).message, CONTACT_PROFILE_WRITE_PUBLIC);
+    assert.equal(String((e as Error).message).indexOf("unique_violation") < 0, true);
+  }
+  try {
+    rethrowContactProfileWrite(new Error(sentinel));
+    assert.fail("expected setup throw");
+  } catch (e) {
+    assert.equal((e as Error).message, CONTACT_OVERRIDE_SETUP_ERROR);
+    assert.equal(String((e as Error).message).indexOf("zz_sentinel_c") < 0, true);
+    assert.equal(String((e as Error).message).indexOf("does not exist") < 0, true);
+  }
 });
 
 test("contact primary line puts account name beside contact name", function () {

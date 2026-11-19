@@ -1,3 +1,4 @@
+import { publicStoredLastError, thrownSetupError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 import { customBriefColumnsReady } from "./customBriefProbe";
 import {
@@ -124,7 +125,7 @@ function isoOrNull(value: unknown): string | null {
   return text;
 }
 
-function rowToSettings(row: any): BriefingSettings {
+export function rowToSettings(row: any): BriefingSettings {
   const custom = pickCustomBriefFromRow(row);
   return {
     recipients: normalizeRecipients(row && row.recipients),
@@ -137,7 +138,7 @@ function rowToSettings(row: any): BriefingSettings {
     customBriefPromptIds: custom.customBriefPromptIds,
     customBriefUserId: custom.customBriefUserId,
     lastSentAt: isoOrNull(row && row.last_sent_at),
-    lastError: row && row.last_error ? String(row.last_error) : null,
+    lastError: briefingLastErrorFromRow(row),
     lastSentLocalDate: row && row.last_sent_local_date ? String(row.last_sent_local_date) : null,
   };
 }
@@ -198,13 +199,22 @@ function rowCompanyTag(row: any): string {
   return String((row && (row.company_tag || row.companyTag)) || "").trim();
 }
 
-export function briefingDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.morning_brief_settings and morning_brief_send_log as the database owner, then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
-  );
+export const BRIEFING_SETUP_TODO =
+  "TODO(backend): create public.morning_brief_settings and morning_brief_send_log as the database owner, then GRANT SELECT/INSERT/UPDATE to the app role.";
+
+export const BRIEFING_SETUP_PUBLIC =
+  "Morning Brief settings aren't available yet. An administrator needs to finish setup.";
+
+export const BRIEFING_LAST_ERROR_PUBLIC =
+  "The last morning brief failed to send. Try again or check the recipient list.";
+
+export function briefingLastErrorFromRow(row: { last_error?: unknown } | null | undefined): string | null {
+  return publicStoredLastError(row && row.last_error, BRIEFING_LAST_ERROR_PUBLIC);
+}
+
+export function briefingDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, BRIEFING_SETUP_TODO);
 }
 
 export async function ensureBriefingSchema() {
@@ -217,7 +227,7 @@ export async function ensureBriefingSchema() {
     return;
   } catch (probeErr: any) {
     if (isPermissionError(probeErr) && !isMissingRelation(probeErr)) {
-      throw new Error(briefingDbSetupError(probeErr));
+      throw thrownSetupError(BRIEFING_SETUP_TODO, probeErr);
     }
     if (!isMissingRelation(probeErr) && !isPermissionError(probeErr)) {
       throw probeErr;
@@ -262,7 +272,7 @@ export async function ensureBriefingSchema() {
     `;
   } catch (e: any) {
     if (isPermissionError(e)) {
-      throw new Error(briefingDbSetupError(e));
+      throw thrownSetupError(BRIEFING_SETUP_TODO, e);
     }
     throw e;
   }
@@ -280,7 +290,7 @@ async function loadRow(tenantId: string) {
     return rows && rows[0] ? rows[0] : null;
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(briefingDbSetupError(e));
+      throw thrownSetupError(BRIEFING_SETUP_TODO, e);
     }
     throw e;
   }
@@ -368,7 +378,7 @@ export async function saveBriefingSettings(
     writeCustom = await customBriefColumnsReady();
   } catch (e: any) {
     if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(briefingDbSetupError(e));
+      throw thrownSetupError(BRIEFING_SETUP_TODO, e);
     }
     throw e;
   }
@@ -478,7 +488,7 @@ export async function saveBriefingSettings(
       throw new Error(customBriefDbSetupError(e));
     }
     if (isMissingRelation(e) || isPermissionError(e)) {
-      throw new Error(briefingDbSetupError(e));
+      throw thrownSetupError(BRIEFING_SETUP_TODO, e);
     }
     throw e;
   }

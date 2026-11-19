@@ -1,11 +1,11 @@
 /**
  * Route helper for Collections client errors and setup 503s.
  * 400s are typed errors or exact allowlisted strings — never a regex on
- * driver/SQL text. 503 bodies are curated TODO copy only.
+ * driver/SQL text. 503 bodies are curated admin setup copy only.
  */
 
 import { NextResponse } from "next/server";
-import { logMaskedSetupError, stripAppendedDriverText } from "../auth/setupHttpCopy";
+import { logMaskedSetupError } from "../auth/setupHttpCopy";
 import { collectionsSetupHttpStatus } from "./dbAccess";
 import { isCollectionsClientError } from "./clientError";
 import { internalErrorResponse } from "../http/internalError";
@@ -13,7 +13,7 @@ import { internalErrorResponse } from "../http/internalError";
 export { CollectionsClientError, collectionsClientError, isCollectionsClientError } from "./clientError";
 
 export const COLLECTIONS_GENERIC_SETUP =
-  "TODO(backend): Collections database setup is incomplete. Ask the database owner to GRANT the app role and CREATE missing tables — do not CREATE from the app.";
+  "Collections database setup is incomplete. Ask the database owner to grant the app role and create missing tables.";
 
 /** Exact store/parse throws. Do not match substrings of driver text. */
 export const COLLECTIONS_CLIENT_400 = new Set([
@@ -43,9 +43,7 @@ export const COLLECTIONS_CLIENT_400 = new Set([
 
 export const COLLECTIONS_CLIENT_404 = new Set(["Promise not found", "Exception not found"]);
 
-export function collectionsPublicSetupCopy(message: string): string {
-  const msg = String(message || "");
-  if (msg.indexOf("TODO(backend)") === 0) return stripAppendedDriverText(msg);
+export function collectionsPublicSetupCopy(_message?: string): string {
   return COLLECTIONS_GENERIC_SETUP;
 }
 

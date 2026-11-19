@@ -1,3 +1,4 @@
+import { todoSetupMessage } from "../auth/setupHttpCopy";
 import { getSql } from "../db";
 
 function isPermissionError(e: any) {
@@ -10,13 +11,15 @@ function isMissingRelation(e: any) {
   return msg.indexOf("does not exist") >= 0 || msg.indexOf("undefined table") >= 0;
 }
 
-export function momDbSetupError(e: any) {
-  const msg = e && e.message ? String(e.message) : "database write failed";
-  if (msg.indexOf("TODO(backend)") === 0) return msg;
-  return (
-    "TODO(backend): create public.mom_snapshots as the database owner (see app/lib/mom/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role. " +
-    msg
-  );
+export const MOM_SETUP_TODO =
+  "TODO(backend): create public.mom_snapshots as the database owner (see app/lib/mom/schema.sql), then GRANT SELECT/INSERT/UPDATE to the app role.";
+
+export const MOM_SETUP_PUBLIC =
+  "Month-over-month snapshots aren't available yet. An administrator needs to finish setup.";
+
+export function momDbSetupError(e?: any) {
+  const msg = e && e.message ? String(e.message) : "";
+  return todoSetupMessage(msg, MOM_SETUP_TODO);
 }
 
 export function isMomSetupError(e: any) {
