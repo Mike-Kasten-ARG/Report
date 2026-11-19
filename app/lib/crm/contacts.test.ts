@@ -38,6 +38,8 @@ import {
   selectableContactColumns,
   wrapWithAccountName,
   bindContactTenantAnySql,
+  contactListCountSql,
+  contactListPartyTypesSql,
 } from "./contactsSource";
 import { crmContactsDatabaseUrlFromEnv } from "./contactsDb";
 import { CRM_YB_COMPANY_TAG, CRM_YB_TENANT_ID } from "./accountsRoutes";
@@ -255,6 +257,62 @@ test("bindContactTenantAnySql binds matchers and does not concatenate tenant ids
   assert.deepEqual(closedParams, []);
 });
 
+test("contact list COUNT and partyTypes SQL bind tenant ANY and fail closed without a tenant column", function () {
+  const countParams: unknown[] = [];
+  const countSql = contactListCountSql(
+    '"public"."nte_contacts"',
+    "TRUE",
+    { tenantId: "tenant_id", nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    countParams
+  );
+  assert.match(
+    countSql,
+    /SELECT COUNT\(\*\)::int AS n FROM "public"\."nte_contacts" WHERE TRUE AND TRIM\("tenant_id"::text\) = ANY\(\$1::text\[\]\)/
+  );
+  assert.deepEqual(countParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  assert.doesNotMatch(countSql, new RegExp(CRM_YB_TENANT_ID));
+  assert.doesNotMatch(countSql, /'yb'/i);
+
+  const typeParams: unknown[] = [];
+  const typeSql = contactListPartyTypesSql(
+    '"public"."nte_contacts"',
+    { partyType: "party_type", tenantId: "tenant_id", nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    typeParams
+  );
+  assert.match(typeSql, /TRIM\("party_type"::text\) AS party_type/);
+  assert.match(typeSql, /AND TRIM\("tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.deepEqual(typeParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  assert.doesNotMatch(typeSql, new RegExp(CRM_YB_TENANT_ID));
+  assert.doesNotMatch(typeSql, /'yb'/i);
+
+  const closedCountParams: unknown[] = [];
+  const closedCount = contactListCountSql(
+    '"public"."nte_contacts"',
+    "TRUE",
+    { nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    closedCountParams
+  );
+  assert.match(closedCount, /WHERE TRUE AND FALSE/);
+  assert.deepEqual(closedCountParams, []);
+
+  const closedTypeParams: unknown[] = [];
+  const closedTypes = contactListPartyTypesSql(
+    '"public"."nte_contacts"',
+    { partyType: "party_type", nteCustomerId: "nte_customer_id" },
+    CRM_YB_TENANT_ID,
+    CRM_YB_COMPANY_TAG,
+    closedTypeParams
+  );
+  assert.match(closedTypes, /AND FALSE AND NULLIF/);
+  assert.deepEqual(closedTypeParams, []);
+});
+
 test("wrapWithAccountName left-joins customer name without rewriting filters", function () {
   const inner = 'SELECT * FROM "public"."nte_contacts" WHERE TRUE LIMIT $1';
   const join = { schema: "public", table: "nte_customer", id: "id", name: "name", tenantId: "tenant_id" };
@@ -270,7 +328,41 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   assert.doesNotMatch(wrapped, new RegExp(CRM_YB_TENANT_ID));
   assert.doesNotMatch(wrapped, /'yb'/i);
   assert.deepEqual(tenant.params, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
-  assert.equal(wrapWithAccountName(inner, map, null), inner);
+  const missingJoinParams: unknown[] = [];
+  const missingJoin = wrapWithAccountName(inner, map, null, "subquery", undefined, {
+    tenantId: CRM_YB_TENANT_ID,
+    companyTag: CRM_YB_COMPANY_TAG,
+    params: missingJoinParams,
+  });
+  assert.notEqual(missingJoin, inner);
+  assert.match(missingJoin, /SELECT t\.\* FROM \(/);
+  assert.match(missingJoin, / WHERE TRIM\(t\."tenant_id"::text\) = ANY\(\$1::text\[\]\)/);
+  assert.doesNotMatch(missingJoin, new RegExp(CRM_YB_TENANT_ID));
+  assert.deepEqual(missingJoinParams, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+  const missingJoinClosedParams: unknown[] = [];
+  const missingJoinClosed = wrapWithAccountName(
+    inner,
+    { nteCustomerId: "nte_customer_id" },
+    null,
+    "subquery",
+    undefined,
+    {
+      tenantId: CRM_YB_TENANT_ID,
+      companyTag: CRM_YB_COMPANY_TAG,
+      params: missingJoinClosedParams,
+    }
+  );
+  assert.notEqual(missingJoinClosed, inner);
+  assert.match(missingJoinClosed, / WHERE FALSE/);
+  assert.deepEqual(missingJoinClosedParams, []);
+  assert.throws(
+    function () {
+      wrapWithAccountName(inner, map, null);
+    },
+    function (e: unknown) {
+      return e instanceof TenantAuthError && e.message === PICK_ONE_TENANT;
+    }
+  );
   const cteParams: unknown[] = [];
   const cte = wrapWithAccountName("UPDATE t SET x = 1 RETURNING *", map, join, "cte", undefined, {
     tenantId: CRM_YB_TENANT_ID,
@@ -337,6 +429,21 @@ test("wrapWithAccountName left-joins customer name without rewriting filters", f
   assert.match(skipped, / WHERE FALSE/);
   assert.doesNotMatch(skipped, /TRIM\(t\."(?:tenant_id|tenant|company_tag)"/);
   assert.deepEqual(noContactTenant, [[CRM_YB_TENANT_ID, CRM_YB_COMPANY_TAG]]);
+});
+
+test("loadCrmContacts COUNT and partyTypes queries use tenant-scoped helpers", function () {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const src = readFileSync(join(here, "contacts.ts"), "utf8");
+  const load = src.slice(
+    src.indexOf("export async function loadCrmContacts("),
+    src.indexOf("export async function loadCrmContact(")
+  );
+  assert.equal(load.split("contactListCountSql").length - 1, 2);
+  assert.equal(load.split("contactListPartyTypesSql").length - 1, 2);
+  assert.doesNotMatch(
+    load,
+    /SELECT COUNT\(\*\)::int AS n FROM " \+ rel \+ " WHERE " \+ where\.sql/
+  );
 });
 
 test("loadCrmContact and hygiene updates forward companyTag into the account join", function () {
