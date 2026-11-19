@@ -178,6 +178,34 @@ test("getCrmAccountByIdOrCustNum denies a missing scope before querying nte_cust
   );
 });
 
+test("listCrmAccounts denies a missing scope before querying nte_customer", async function () {
+  accounts.resetCrmAccountColumnsForTests();
+  sqlCalls.length = 0;
+  await assert.rejects(
+    function () {
+      return accounts.listCrmAccounts({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: null as unknown as CrmBookScope,
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "scope is required");
+      }
+      return true;
+    }
+  );
+  assert.equal(
+    sqlCalls.some(function (call) {
+      return /FROM public\.nte_customer/i.test(call.text) && /WHERE/i.test(call.text);
+    }),
+    false
+  );
+});
+
 test("getCrmAccount denies a missing scope before querying nte_customer", async function () {
   accounts.resetCrmAccountColumnsForTests();
   sqlCalls.length = 0;
