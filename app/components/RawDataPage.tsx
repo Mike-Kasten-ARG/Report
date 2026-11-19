@@ -6,7 +6,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import DataTable from "./DataTable";
 import { CardError } from "./chrome";
-import { EXPORT_ROW_MAX, formatDrilldownTotal, formatMoney, type DrilldownQuery } from "../lib/drilldown";
+import {
+  EXPORT_ROW_MAX,
+  formatDrilldownTotal,
+  formatMoney,
+  formatPurchasingDrilldownCount,
+  type DrilldownQuery,
+} from "../lib/drilldown";
 import { rowDrilldownQuery } from "../lib/rowDrilldown";
 import { querySuffix } from "../lib/auth/tenantFilter";
 import { useSelectedTenantId } from "../lib/useTenantScope";
@@ -227,13 +233,11 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
           <p className="text-xs text-m-text-muted">{data?.dash === "purchasing" ? "Line count" : "Rows"}</p>
           <p className="text-xl font-bold text-white">
-            {Number(
-              data?.dash === "purchasing"
-                ? data?.totals?.lineCount ?? totalRows
-                : data?.dash === "returns"
-                  ? data?.totals?.rows ?? totalRows
-                  : totalRows
-            ).toLocaleString("en-US")}
+            {data?.dash === "purchasing"
+              ? formatPurchasingDrilldownCount(data?.totals?.lineCount, totalRows, data?.feed_loaded)
+              : Number(
+                  data?.dash === "returns" ? data?.totals?.rows ?? totalRows : totalRows
+                ).toLocaleString("en-US")}
           </p>
         </div>
         <div className="bg-m-card rounded-lg p-4 border border-m-border">
@@ -252,7 +256,7 @@ export default function RawDataPage({ defaultBack }: { defaultBack: string }) {
           <div className="bg-m-card rounded-lg p-4 border border-m-border">
             <p className="text-xs text-m-text-muted">POs</p>
             <p className="text-xl font-bold text-white">
-              {Number(data?.totals?.poCount || 0).toLocaleString("en-US")}
+              {formatPurchasingDrilldownCount(data?.totals?.poCount, 0, data?.feed_loaded)}
             </p>
           </div>
         ) : data?.hideGp ? null : data?.grain !== "lines" ||

@@ -110,6 +110,60 @@ export function receiptFeedFlagLoaded(value: unknown) {
   return value === true;
 }
 
+/**
+ * Combined / multi-tenant: gate a vendor row or PO on the owning tenant's
+ * feed, not the page-level flag. A yb-only row must not show $0 just because
+ * a sibling tenant has receipts. Unknown / blank owner is not loaded — never
+ * fall back to the page-level flag.
+ */
+export function owningTenantReceiptLoaded(
+  scope:
+    | {
+        receiptFeedLoaded?: boolean;
+        loadedTags?: string[] | null;
+        missingTags?: string[] | null;
+      }
+    | null
+    | undefined,
+  owningTags: string[] | string | null | undefined
+) {
+  const loadedTags = uniqueTags(scope && scope.loadedTags ? scope.loadedTags : []);
+  if (!loadedTags.length) return false;
+  const tags = uniqueTags(
+    Array.isArray(owningTags) ? owningTags : owningTags != null && String(owningTags).trim() ? [String(owningTags)] : []
+  );
+  if (!tags.length) return false;
+  const loadedSet: Record<string, boolean> = {};
+  for (let i = 0; i < loadedTags.length; i++) loadedSet[loadedTags[i].toLowerCase()] = true;
+  for (let i = 0; i < tags.length; i++) {
+    if (loadedSet[tags[i].toLowerCase()]) return true;
+  }
+  return false;
+}
+
+/**
+ * Header tags plus TRIM(r.tenant_id) from scoped receipt rows. Blank / null
+ * tenant ids are ignored. A receipt-only vendor is owned by its receipt tenant.
+ */
+export function collectVendorOwningTags(
+  headerRows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined,
+  receiptRows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined
+) {
+  const map: Record<string, string[]> = {};
+  function add(rows: Array<{ vendor?: unknown; tenant_id?: unknown }> | null | undefined) {
+    const list = rows || [];
+    for (let i = 0; i < list.length; i++) {
+      const v = trimTag(list[i].vendor) || "Unknown";
+      const tag = trimTag(list[i].tenant_id);
+      if (!map[v]) map[v] = [];
+      if (tag && map[v].indexOf(tag) < 0) map[v].push(tag);
+    }
+  }
+  add(headerRows);
+  add(receiptRows);
+  return map;
+}
+
 export function receiptsMissingTitle(tags: string[]) {
   return RECEIPTS_MISSING_FOR_PREFIX + uniqueTags(tags).join(", ");
 }
@@ -158,20 +212,58 @@ export function classifyReceiptFeedScope(opts: {
 export function askPurchasingReceiptPayload(data: {
   receiptFeedLoaded?: boolean;
   receiptFeedMissingTags?: string[] | null;
-  kpis?: { receivedValueYtd?: number | null } | null;
+  kpis?: { receivedValueYtd?: number | null; receiptsYtd?: number | null } | null;
 } | null | undefined) {
   const loaded = receiptFeedFlagLoaded(data && data.receiptFeedLoaded);
   const missing = uniqueTags(data && data.receiptFeedMissingTags ? data.receiptFeedMissingTags : []);
   let receiptNote = "";
   if (!loaded) receiptNote = ASK_RECEIPT_FEED_UNLOADED;
   else if (missing.length) receiptNote = receiptsMissingNote(missing) + " Do not treat missing tenants as $0.";
-  const received = loaded && data && data.kpis ? data.kpis.receivedValueYtd : null;
+  const kpis = data && data.kpis;
+  const rawReceived =
+    kpis && kpis.receivedValueYtd != null
+      ? kpis.receivedValueYtd
+      : kpis && kpis.receiptsYtd != null
+        ? kpis.receiptsYtd
+        : null;
+  const received = loaded ? rawReceived : null;
   return {
     receiptFeedLoaded: loaded,
     feed_loaded: loaded,
     receiptFeedMissingTags: missing,
     receiptNote: receiptNote || undefined,
     receivedValueYtd: received == null ? null : received,
+    receiptsYtd: received == null ? null : received,
+  };
+}
+
+export function askVendor360ReceiptPayload(
+  purchasing:
+    | {
+        receiptFeedLoaded?: boolean;
+        receiptFeedMissingTags?: string[] | null;
+        kpis?: {
+          receivedValueYtd?: number | null;
+          receiptsYtd?: number | null;
+          receiptsYtdCount?: number | null;
+        } | null;
+      }
+    | null
+    | undefined
+) {
+  const payload = askPurchasingReceiptPayload(purchasing);
+  return {
+    receiptFeedLoaded: payload.receiptFeedLoaded,
+    feed_loaded: payload.feed_loaded,
+    receiptFeedMissingTags: payload.receiptFeedMissingTags,
+    receiptNote: payload.receiptNote,
+    receivedValueYtd: payload.receivedValueYtd,
+    receiptsYtd: payload.receiptsYtd,
+    receiptsYtdCount: payload.feed_loaded
+      ? purchasing && purchasing.kpis
+        ? purchasing.kpis.receiptsYtdCount
+        : null
+      : null,
   };
 }
 
@@ -182,11 +274,14 @@ export function sqlTouchesReceipts(sql: string) {
 export function unloadedAskReceiptSqlResult(tags: string[]) {
   const list = uniqueTags(tags);
   const who = list.length ? list.join(", ") : "this tenant";
+  const receiptNote = NO_RECEIPT_DATA_LOADED + " for " + who + ". Do not answer 0 receipts or $0 received.";
   return {
     ok: true as const,
     rows: [] as unknown[],
     feed_loaded: false as const,
-    note: NO_RECEIPT_DATA_LOADED + " for " + who + ". Do not answer 0 receipts or $0 received.",
+    receiptFeedLoaded: false as const,
+    receiptNote: receiptNote,
+    note: receiptNote,
   };
 }
 

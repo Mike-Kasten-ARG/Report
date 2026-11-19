@@ -41,6 +41,16 @@ export const LIGHT_HIERARCHY = {
 } as const;
 
 /**
+ * Supplier Reliability "Not enough history to flag this" badge.
+ * Tailwind yellow-200 (#fef08a) is 1.16:1 on white — fails WCAG AA.
+ * Light uses amber-800 (#92400e); dark keeps yellow-200 on the navy card.
+ */
+export const INSUFFICIENT_HISTORY_FLAG = {
+  darkFg: "#fef08a",
+  lightFg: "#92400e",
+} as const;
+
+/**
  * Light-only chart ink remaps. Dark keeps the `from` hex in JSX.
  * Graphics need ≥3:1; legend/label text needs ≥4.5:1 on white.
  */

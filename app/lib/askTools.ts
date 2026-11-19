@@ -24,7 +24,7 @@ import {
 } from "./askToolShape";
 import { dashHref } from "./dashHref";
 import { loadLateInbound, loadPurchasingOverview } from "./purchasingLib";
-import { askPurchasingReceiptPayload } from "./receiptFeed";
+import { askPurchasingReceiptPayload, askVendor360ReceiptPayload } from "./receiptFeed";
 import { parsePurchasingQuery } from "./purchasingQuery";
 import { loadReturnsOverview } from "./returnsLib";
 import { parseReturnsQuery } from "./returnsQuery";
@@ -1064,12 +1064,36 @@ const ASK_TOOLS: AskToolDef[] = [
         const selectedHref = data.identity
           ? href(scoped, "/mikes-360/vendor", { vendor: data.identity.vendor })
           : href(scoped, "/mikes-360/vendor");
+        const receipt = askVendor360ReceiptPayload(data.purchasing && data.purchasing.data);
+        const purchasingKpis =
+          data.purchasing && data.purchasing.data && data.purchasing.data.kpis
+            ? Object.assign({}, data.purchasing.data.kpis, {
+                receiptsYtd: receipt.receiptsYtd,
+                receiptsYtdCount: receipt.receiptsYtdCount,
+              })
+            : { receiptsYtd: null, receiptsYtdCount: null };
         return {
           ok: true,
           data: {
             identity: data.identity,
             sellThrough: data.sellThrough,
-            purchasing: data.purchasing && data.purchasing.data ? { kpis: data.purchasing.data.kpis } : { error: data.purchasing && data.purchasing.error },
+            purchasing:
+              data.purchasing && data.purchasing.data
+                ? {
+                    kpis: purchasingKpis,
+                    receiptFeedLoaded: receipt.receiptFeedLoaded,
+                    feed_loaded: receipt.feed_loaded,
+                    receiptFeedMissingTags: receipt.receiptFeedMissingTags,
+                    receiptNote: receipt.receiptNote,
+                  }
+                : {
+                    error: data.purchasing && data.purchasing.error,
+                    kpis: purchasingKpis,
+                    receiptFeedLoaded: receipt.receiptFeedLoaded,
+                    feed_loaded: receipt.feed_loaded,
+                    receiptFeedMissingTags: receipt.receiptFeedMissingTags,
+                    receiptNote: receipt.receiptNote,
+                  },
             ap: data.ap && data.ap.data ? { kpis: data.ap.data.kpis, aging: data.ap.data.aging } : { error: data.ap && data.ap.error },
             scorecard: data.scorecard && data.scorecard.selected
               ? pick(data.scorecard.selected, ["vendor", "name", "score", "rank", "ytd", "lytd", "growthPct", "gp", "lines"])

@@ -191,6 +191,16 @@ export function formatDrilldownTotal(format: string | undefined, value: unknown)
   return formatMoneyExact(value, "signed", UNAVAILABLE_LABEL);
 }
 
+/** Purchasing Line count / POs tiles: unloaded feed stays Not available, never 0. */
+export function formatPurchasingDrilldownCount(
+  value: unknown,
+  fallback: number,
+  feedLoaded: boolean | undefined
+) {
+  if (feedLoaded !== true) return formatDrilldownTotal("number", value);
+  return formatDrilldownTotal("number", value == null || value === "" ? fallback : value);
+}
+
 export function formatDate(value: unknown) {
   if (value == null || value === "") return "";
   return formatDisplayDate(value, "");

@@ -78,11 +78,11 @@ export default function PurchasingVendorsPage() {
 
   const catalogs = data?.catalogs || {};
   const rows = data?.rows || [];
-  const receiptFeedLoaded = data?.receiptFeedLoaded === true;
   const rowItems = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    const lead = !receiptFeedLoaded
+    const rowFeedLoaded = row.receiptFeedLoaded === true;
+    const lead = !rowFeedLoaded
       ? NO_RECEIPT_DATA_LOADED
       : row.avgLeadDays == null
         ? "—"
@@ -98,7 +98,7 @@ export default function PurchasingVendorsPage() {
         <td className="px-4 py-3">{kpiCount(row.openCount)}</td>
         <td className="px-4 py-3">{kpiMoney(row.openValue)}</td>
         <td className="px-4 py-3">{kpiMoney(row.orderedYtd)}</td>
-        <td className="px-4 py-3">{receiptFeedLoaded ? kpiMoney(row.receivedYtd) : NO_RECEIPT_DATA_LOADED}</td>
+        <td className="px-4 py-3">{rowFeedLoaded ? kpiMoney(row.receivedYtd) : NO_RECEIPT_DATA_LOADED}</td>
         <td className="px-4 py-3">{lead}</td>
         <td className="px-4 py-3">{pctLabel(row.pctComplete)}</td>
         <td className="px-4 py-3">{kpiCount(row.overdueOpens)}</td>

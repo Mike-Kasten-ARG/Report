@@ -319,21 +319,31 @@ export default function Vendor360Page() {
               <KPICard
                 title={bookPeriod.currentKind + " receipts"}
                 value={
-                  purchasing && purchasing.receiptFeedLoaded === false
-                    ? NO_RECEIPT_DATA_LOADED
-                    : shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)
+                  purchasing && purchasing.receiptFeedLoaded === true
+                    ? shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)
+                    : purchasingPending || filling
+                      ? shownMoney(purchasingPending, filling, purchasing && purchasing.kpis && purchasing.kpis.receiptsYtd)
+                      : NO_RECEIPT_DATA_LOADED
                 }
-                status={!!(purchasing && purchasing.receiptFeedLoaded === false)}
+                status={!(purchasingPending || filling) && !(purchasing && purchasing.receiptFeedLoaded === true)}
                 subtitle={
-                  purchasing && purchasing.receiptFeedLoaded === false
-                    ? NO_RECEIPT_DATA_LOADED
-                    : shownCount(
+                  purchasing && purchasing.receiptFeedLoaded === true
+                    ? shownCount(
                         purchasingPending,
                         filling,
                         purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount,
                         "receipts",
                         bookPeriod.currentLabel
                       )
+                    : purchasingPending || filling
+                      ? shownCount(
+                          purchasingPending,
+                          filling,
+                          purchasing && purchasing.kpis && purchasing.kpis.receiptsYtdCount,
+                          "receipts",
+                          bookPeriod.currentLabel
+                        )
+                      : NO_RECEIPT_DATA_LOADED
                 }
               />
             </KpiLink>
@@ -519,9 +529,9 @@ export default function Vendor360Page() {
               </div>
               <MiniTable
                 empty={
-                  purchasing && purchasing.receiptFeedLoaded === false
-                    ? NO_RECEIPT_DATA_LOADED
-                    : "No receipts for this vendor in this filter."
+                  purchasing && purchasing.receiptFeedLoaded === true
+                    ? "No receipts for this vendor in this filter."
+                    : NO_RECEIPT_DATA_LOADED
                 }
                 columns={[
                   { key: "recDate", label: "Date", format: "date" },

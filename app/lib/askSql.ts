@@ -159,5 +159,5 @@ export async function runAskSelect(
       return unloadedAskReceiptSqlResult(tag ? [tag] : []);
     }
   }
-  return { ok: true, rows: await exec(wrapped), feed_loaded: true };
+  return { ok: true, rows: await exec(wrapped), feed_loaded: true, receiptFeedLoaded: true };
 }
