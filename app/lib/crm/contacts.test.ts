@@ -358,6 +358,12 @@ test("loadCrmContact and hygiene updates forward companyTag into the account joi
   const wrap = update.slice(update.indexOf("upsertContactOverride"), update.indexOf("const reloaded"));
   assert.match(wrap, /rethrowContactProfileWrite/);
   assert.doesNotMatch(wrap, /throw new ContactHygieneWriteError/);
+  assert.match(hygiene, /return wrapCrmDb\("public\.nte_contacts"/);
+  assert.match(hygiene, /inform: true/);
+  const hygieneOpen = hygiene.indexOf("return wrapCrmDb");
+  const hygieneUpdate = hygiene.indexOf("UPDATE ");
+  const hygieneClose = hygiene.indexOf("}, { inform: true }");
+  assert.ok(hygieneOpen >= 0 && hygieneUpdate > hygieneOpen && hygieneClose > hygieneUpdate);
   assert.doesNotMatch(listApi, /error: e\.message/);
   assert.doesNotMatch(api, /error: e\.message/);
   assert.match(listApi, /crmContactsHttpResponse/);

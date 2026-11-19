@@ -44,6 +44,7 @@ export const ASK_MIKE_ADMIN_KICKER = "Ask Mike Admin";
 export const ASK_MIKE_ADMIN_EMPTY_TITLE = "Nothing to show yet";
 export const ASK_MIKE_ADMIN_EMPTY_BODY = "This Ask Mike Admin page has no rows to list.";
 export const ASK_MIKE_ADMIN_ERROR_TITLE = "This page could not load";
+export const ASK_MIKE_ADMIN_SAVE_ERROR_TITLE = "Couldn't save";
 
 export type AskMikeAdminOwner = "coder-1" | "coder-2" | "coder-3" | "coder-4";
 

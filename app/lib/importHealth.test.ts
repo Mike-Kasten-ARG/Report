@@ -883,6 +883,11 @@ test("count and CRM Inform probe failures keep SQL out of errors[].detail and th
     assert.equal(String(counted.error).indexOf("does not exist") < 0, true);
     assert.equal(String(counted.error).indexOf("SELECT") < 0, true);
     assert.equal(publicImportHealthDetail(new Error(sentinel)).indexOf("SELECT") < 0, true);
+    assert.equal(publicImportHealthDetail(new Error(sentinel)), "missing_relation");
+    assert.equal(publicImportHealthDetail("missing_relation:nte_invoice_h"), "missing_relation");
+    assert.equal(publicImportHealthDetail("permission_denied:morning_brief_settings"), "permission_denied");
+    assert.equal(String(publicImportHealthDetail("missing_relation:nte_invoice_h")).indexOf("nte_invoice_h") < 0, true);
+    assert.equal(String(publicImportHealthDetail("permission_denied:crm_activities")).indexOf("crm_activities") < 0, true);
 
     const query: ImportHealthQueryFn = async function (text) {
       if (text.indexOf("information_schema.tables") >= 0) {
