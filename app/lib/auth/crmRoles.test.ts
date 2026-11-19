@@ -306,6 +306,7 @@ test("CRM chrome book-mode badge uses live crm_user_salesman scope", function ()
   assert.match(badge, /crmBookModeBadge/);
   assert.match(badge, /data-testid="crm-book-mode"/);
   assert.match(badge, /CRM book mode/);
+  assert.match(badge, /text-sky-700 dark:text-sky-100/);
   assert.doesNotMatch(collections, /CrmBookModeBadge|bookModeBadge|crmBookModeBadge/);
   assert.doesNotMatch(chrome + layout + badge, /commission/i);
   assert.doesNotMatch(badge, /ALTER TABLE/i);

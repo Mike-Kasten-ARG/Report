@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
 import type { SavedPrompt } from "../lib/askSaved/types";
 import { askUiFromMode } from "../lib/askSaved/normalize";
 import { openAskMike } from "../lib/askMikeOpen";
@@ -13,11 +14,17 @@ import {
 import { fetchCrmAccountPrepContext } from "../lib/crm/accountPrepClient";
 import { CRM_PREP_MEETING_CHIP_LABEL, isPrepMeetingQuestion } from "../lib/crm/meetingBrief";
 import { openCrmMeetingPrep } from "../lib/crm/meetingPrepOpen";
-import { crmAccountIdFromPath, crmAskContextNote, crmAskStarters, crmAskSurface } from "../lib/crm/askMike";
+import {
+  crmAccountIdFromPath,
+  crmAskContextNote,
+  crmAskDeskAudienceCopy,
+  crmAskStarters,
+  crmAskSurface,
+} from "../lib/crm/askMike";
 import AskMikeSaved from "./AskMikeSaved";
 
 /**
- * Pipeline desk on every master-only CRM route.
+ * Pipeline desk on every CRM route.
  * Saved list + Run reuse AskMikeSaved. Does not replace page cores.
  */
 export function CrmAskMikeButton() {
@@ -37,9 +44,16 @@ export function CrmAskMikeButton() {
 
 export default function CrmAskMikeDesk() {
   const pathname = usePathname() || "";
+  const { data, status } = useSession();
+  const user = data && data.user;
   const surface = crmAskSurface(pathname);
   const accountId = crmAccountIdFromPath(pathname);
   const starters = crmAskStarters(surface, { accountId: accountId });
+  const audienceCopy = crmAskDeskAudienceCopy({
+    isMaster: !!(user && user.isMaster),
+    userType: user && user.userType,
+    pending: status === "loading",
+  });
   const [savedOpen, setSavedOpen] = useState(false);
   const [composing, setComposing] = useState(false);
   const [prepping, setPrepping] = useState(false);
@@ -83,10 +97,7 @@ export default function CrmAskMikeDesk() {
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-m-accent">Pipeline desk</p>
           <p className="text-sm font-semibold text-white">{crmAskContextNote(surface)}</p>
-          <p className="text-[11px] text-m-text-muted">
-            Master-only. Accounts, contacts, prospects, opps/quotes, open-opps dash, and audit — not BI sales, not
-            Collections.
-          </p>
+          <p className="text-[11px] text-m-text-muted">{audienceCopy}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <button

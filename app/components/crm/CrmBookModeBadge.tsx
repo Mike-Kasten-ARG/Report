@@ -8,11 +8,14 @@ import {
 } from "../../lib/crm/accountsAuth";
 import { demoEnabledFromUser, overlayBookModeLabel } from "../../lib/demo/overlay";
 
+/** Salesperson pill: Light ink is AA; `dark:` keeps the existing sky-100. */
+export const CRM_SALESPERSON_BADGE_TONE = "border-sky-400/45 bg-sky-500/15 text-sky-700 dark:text-sky-100";
+
 function toneClass(role: CrmBookModeBadgeModel["role"] | null, pending?: boolean) {
   if (pending || !role) return "border-m-border bg-m-card/70 text-m-text-muted";
   if (role === "master") return "border-m-accent/70 bg-m-accent/20 text-white";
   if (role === "manager") return "border-m-accent-2/70 bg-m-accent-2/30 text-white";
-  return "border-sky-400/45 bg-sky-500/15 text-sky-100";
+  return CRM_SALESPERSON_BADGE_TONE;
 }
 
 export function CrmBookModeBadgeView({
