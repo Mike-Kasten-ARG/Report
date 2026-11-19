@@ -397,6 +397,100 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(hermes, /Follow-ups only/);
 });
 
+function actionBody(src: string, name: string): string {
+  const needle = "export async function " + name;
+  const start = src.indexOf(needle);
+  assert.equal(start >= 0, true, "missing " + name);
+  const next = src.indexOf("\nexport async function ", start + needle.length);
+  return src.slice(start, next < 0 ? src.length : next);
+}
+
+function objectArg(src: string, fnName: string, occurrence: number): string {
+  const needle = fnName + "({";
+  let from = 0;
+  let found = -1;
+  for (let n = 0; n <= occurrence; n++) {
+    found = src.indexOf(needle, from);
+    assert.equal(found >= 0, true, fnName + " #" + n + " missing");
+    from = found + needle.length;
+  }
+  const brace = src.indexOf("{", found);
+  let depth = 0;
+  for (let i = brace; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return src.slice(brace, i + 1);
+    }
+  }
+  throw new Error("unclosed " + fnName + " #" + occurrence);
+}
+
+function assertCallPassesGatedScope(body: string, fnName: string, occurrence: number, label: string) {
+  const arg = objectArg(body, fnName, occurrence);
+  assert.match(arg, /(^|[{\s,])scope:\s*gated\.scope([,\s}]|$)/, label);
+}
+
+test("each activitiesActions CRM helper call passes gated.scope", function () {
+  const actions = readFileSync(join(here, "activitiesActions.ts"), "utf8");
+  const listAccount = actionBody(actions, "listAccountFollowUpsAction");
+  assertCallPassesGatedScope(listAccount, "requireCrmFollowUpAccount", 0, "listAccountFollowUpsAction requireCrmFollowUpAccount");
+  assertCallPassesGatedScope(listAccount, "listCrmFollowUps", 0, "listAccountFollowUpsAction listCrmFollowUps");
+
+  const createAccount = actionBody(actions, "createAccountFollowUpAction");
+  assertCallPassesGatedScope(createAccount, "createCrmFollowUp", 0, "createAccountFollowUpAction createCrmFollowUp");
+
+  const listOpp = actionBody(actions, "listOpportunityFollowUpsAction");
+  assertCallPassesGatedScope(listOpp, "loadCrmFollowUpOpportunity", 0, "listOpportunityFollowUpsAction loadCrmFollowUpOpportunity");
+  assertCallPassesGatedScope(listOpp, "listCrmFollowUps", 0, "listOpportunityFollowUpsAction listCrmFollowUps");
+
+  const createOpp = actionBody(actions, "createOpportunityFollowUpAction");
+  assertCallPassesGatedScope(createOpp, "loadCrmFollowUpOpportunity", 0, "createOpportunityFollowUpAction loadCrmFollowUpOpportunity");
+  assertCallPassesGatedScope(createOpp, "createCrmFollowUp", 0, "createOpportunityFollowUpAction createCrmFollowUp");
+
+  const complete = actionBody(actions, "completeCrmFollowUpAction");
+  assertCallPassesGatedScope(complete, "applyCrmFollowUpWrite", 0, "completeCrmFollowUpAction applyCrmFollowUpWrite");
+
+  const listToday = actionBody(actions, "listCrmTodayFollowUpsAction");
+  assertCallPassesGatedScope(listToday, "listCrmTodayFollowUps", 0, "listCrmTodayFollowUpsAction listCrmTodayFollowUps");
+});
+
+test("follow-up and prep helpers require scope at the type level", function () {
+  const mvp = readFileSync(join(here, "activitiesMvp.ts"), "utf8");
+  const prep = readFileSync(join(here, "accountPrepLoad.ts"), "utf8");
+  const meeting = readFileSync(join(here, "meetingPrepLoad.ts"), "utf8");
+  const store = readFileSync(join(here, "followUpCompleteStore.ts"), "utf8");
+  const markers = [
+    { src: mvp, needle: "export type ListCrmFollowUpsOpts" },
+    { src: mvp, needle: "export async function getCrmFollowUp" },
+    { src: mvp, needle: "export async function requireCrmFollowUpAccount" },
+    { src: mvp, needle: "export async function loadCrmFollowUpOpportunity" },
+    { src: mvp, needle: "export async function requireCrmFollowUpOpportunity" },
+    { src: mvp, needle: "export async function requireCrmFollowUpParents" },
+    { src: mvp, needle: "export async function createCrmFollowUp" },
+    { src: mvp, needle: "async function stampTodaySalespersonLabels" },
+    { src: mvp, needle: "export async function listCrmTodayFollowUps" },
+    { src: prep, needle: "export type LoadCrmAccountPrepOpts" },
+    { src: prep, needle: "export async function resolveCrmPrepAccount" },
+    { src: meeting, needle: "export type LoadCrmMeetingPrepOpts" },
+    { src: store, needle: "export async function resolveCrmFollowUpCompleteTarget" },
+    { src: store, needle: "export async function applyCrmFollowUpWrite" },
+  ];
+  for (let i = 0; i < markers.length; i++) {
+    const row = markers[i];
+    const start = row.src.indexOf(row.needle);
+    assert.equal(start >= 0, true, row.needle);
+    const window = row.src.slice(start, start + 520);
+    assert.match(window, /\bscope: CrmBookScope;/, row.needle);
+    assert.doesNotMatch(window, /\bscope\?:/, row.needle);
+  }
+  const followUpList = objectArg(prep, "listCrmFollowUps", 0);
+  assert.match(followUpList, /(^|[{\s,])scope:\s*opts\.scope([,\s}]|$)/);
+  const completeLookup = objectArg(store, "getCrmFollowUp", 0);
+  assert.match(completeLookup, /(^|[{\s,])scope:\s*opts\.scope([,\s}]|$)/);
+});
+
 function stripCommissionBans(src: string): string {
   return src
     .replace(/do not answer commissions?\.?[^\n]*/gi, "")

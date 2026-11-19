@@ -52,11 +52,16 @@ export async function listAccountFollowUpsAction(accountCustNum: string, opts?: 
   const gated = await gate();
   if (!gated.ok) return gated;
   try {
-    const id = await requireCrmFollowUpAccount({ tenantId: gated.tenantId, accountCustNum: accountCustNum });
+    const id = await requireCrmFollowUpAccount({
+      tenantId: gated.tenantId,
+      accountCustNum: accountCustNum,
+      scope: gated.scope,
+    });
     const activities = await listCrmFollowUps({
       tenantId: gated.tenantId,
       accountCustNum: id,
       limit: opts && opts.limit,
+      scope: gated.scope,
     });
     return demoPayload({ ok: true as const, activities: activities, accountCustNum: id, tenantId: gated.tenantId });
   } catch (error) {
@@ -79,6 +84,7 @@ export async function createAccountFollowUpAction(
       type: input && input.type,
       body: input && input.body,
       followUpAt: input && input.followUpAt,
+      scope: gated.scope,
     });
     return demoPayload({ ok: true as const, activity: activity, tenantId: gated.tenantId });
   } catch (error) {
@@ -90,12 +96,17 @@ export async function listOpportunityFollowUpsAction(opportunityId: string, opts
   const gated = await gate();
   if (!gated.ok) return gated;
   try {
-    const parent = await loadCrmFollowUpOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
+    const parent = await loadCrmFollowUpOpportunity({
+      tenantId: gated.tenantId,
+      opportunityId: opportunityId,
+      scope: gated.scope,
+    });
     const activities = await listCrmFollowUps({
       tenantId: gated.tenantId,
       opportunityId: parent.opportunityId,
       accountCustNum: parent.accountCustNum || undefined,
       limit: opts && opts.limit,
+      scope: gated.scope,
     });
     return demoPayload({
       ok: true as const,
@@ -116,7 +127,11 @@ export async function createOpportunityFollowUpAction(
   const gated = await gate();
   if (!gated.ok) return gated;
   try {
-    const parent = await loadCrmFollowUpOpportunity({ tenantId: gated.tenantId, opportunityId: opportunityId });
+    const parent = await loadCrmFollowUpOpportunity({
+      tenantId: gated.tenantId,
+      opportunityId: opportunityId,
+      scope: gated.scope,
+    });
     const bodyAccount = String((input && input.accountCustNum) || "").trim();
     if (bodyAccount && parent.accountCustNum && bodyAccount !== parent.accountCustNum) {
       return { ok: false as const, error: "opportunity does not belong to this account", status: 400 };
@@ -132,6 +147,7 @@ export async function createOpportunityFollowUpAction(
       type: input && input.type,
       body: input && input.body,
       followUpAt: input && input.followUpAt,
+      scope: gated.scope,
     });
     return demoPayload({ ok: true as const, activity: activity, tenantId: gated.tenantId });
   } catch (error) {
@@ -168,6 +184,7 @@ export async function listCrmTodayFollowUpsAction(opts?: { asOf?: string | null;
       asOf: opts && opts.asOf,
       due: opts && opts.due,
       limit: opts && opts.limit,
+      scope: gated.scope,
     });
     return demoPayload({ ok: true as const, ...data, tenantId: gated.tenantId });
   } catch (error) {

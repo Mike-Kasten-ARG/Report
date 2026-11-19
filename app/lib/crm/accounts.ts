@@ -1,10 +1,7 @@
-import { neon } from "@neondatabase/serverless";
-import { registerPgDateParser } from "../pgDate";
 import {
   accountMatchesQuery,
   accountTouchKeys,
   applyAccountLastTouches,
-  crmDatabaseUrlFromEnv,
   crmTenantMatchers,
   nteTenantMatchers,
   lastTouchesByAccountKey,
@@ -13,6 +10,7 @@ import {
   textField,
   type CrmAccount,
 } from "./accountsModel";
+import { getCrmAccountsSql } from "./accountsSql";
 import { CRM_ACCOUNTS_FULL_LIMIT, CRM_ACCOUNTS_LITE_LIMIT, sliceLiteList } from "./chromeLoad";
 import {
   CRM_GEO_ACCOUNT_SCAN,
@@ -40,17 +38,7 @@ export {
   mapCrmAccountRows,
   resolveCrmTenantId,
 } from "./accountsModel";
-
-/**
- * Accounts reads CRM tables through CRM_DATABASE_URL only.
- * Coder 5 owns the shared CRM_DATABASE_URL helper — this stays accounts-scoped
- * so we do not take ownership of app/lib/crm/db.ts.
- */
-export function getCrmAccountsSql() {
-  registerPgDateParser();
-  if (sqlForTests) return sqlForTests;
-  return neon(crmDatabaseUrlFromEnv()) as any;
-}
+export { getCrmAccountsSql } from "./accountsSql";
 
 type AccountColumns = {
   id: string;
@@ -86,7 +74,6 @@ const SALESMAN_CANDIDATES = [
 ];
 
 let cachedColumns: AccountColumns | null = null;
-let sqlForTests: any = null;
 
 function ident(name: string): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
@@ -186,7 +173,7 @@ function selectList(cols: AccountColumns, withAddress: boolean): string {
 
 function tenantWhere(cols: AccountColumns, matchers: string[], params: unknown[]): string {
   if (!matchers.length) throw new Error("Select a tenant");
-  if (!cols.tenantId) return "TRUE";
+  if (!cols.tenantId) return "FALSE";
   const placeholders: string[] = [];
   for (let i = 0; i < matchers.length; i++) {
     params.push(matchers[i]);
@@ -492,12 +479,13 @@ export async function listCrmAccounts(opts: {
 
 function accountKeyWhere(cols: AccountColumns, params: unknown[], accountKey: string, matchCustNum: boolean): string {
   params.push(accountKey);
-  const idEq = ident(cols.id) + "::text = $1";
+  const p = "$" + params.length;
+  const idEq = ident(cols.id) + "::text = " + p;
   if (!matchCustNum) return idEq;
   const parts = [idEq];
-  if (cols.accountNumber) parts.push(ident(cols.accountNumber) + "::text = $1");
+  if (cols.accountNumber) parts.push(ident(cols.accountNumber) + "::text = " + p);
   if (cols.informCustomerId && cols.informCustomerId !== cols.accountNumber) {
-    parts.push(ident(cols.informCustomerId) + "::text = $1");
+    parts.push(ident(cols.informCustomerId) + "::text = " + p);
   }
   return "(" + parts.join(" OR ") + ")";
 }
@@ -506,25 +494,29 @@ async function loadCrmAccountRow(opts: {
   tenantId: string;
   companyTag?: string | null;
   accountKey: string;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
   matchCustNum: boolean;
 }): Promise<CrmAccount | null> {
   const accountKey = textField(opts.accountKey);
   if (!accountKey) return null;
+  if (!opts.scope) throw clientError(400, "scope is required");
   return wrapCrmDb("public.nte_customer", "SELECT", async function () {
     const sql = getCrmAccountsSql();
     const cols = await loadAccountColumns(sql);
     const params: unknown[] = [];
+    // Tenant matchers bind first so the account key is never assumed to be $1.
+    const tenantSql = tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params);
     const keySql = accountKeyWhere(cols, params, accountKey, opts.matchCustNum);
+    const keyParam = "$" + params.length;
     const where = [
       keySql,
-      tenantWhere(cols, nteTenantMatchers(opts.tenantId, opts.companyTag), params),
+      tenantSql,
       customerBookWhere(cols, opts.scope, params),
     ];
     // Prefer an exact id match. If several in-scope rows share a customer
     // number, pick the lowest uuid so the choice is deterministic.
     const orderSql = opts.matchCustNum
-      ? " ORDER BY CASE WHEN " + ident(cols.id) + "::text = $1 THEN 0 ELSE 1 END, " + ident(cols.id) + " ASC"
+      ? " ORDER BY CASE WHEN " + ident(cols.id) + "::text = " + keyParam + " THEN 0 ELSE 1 END, " + ident(cols.id) + " ASC"
       : "";
     const rows = await queryRows(
       sql,
@@ -543,8 +535,9 @@ export async function getCrmAccount(opts: {
   tenantId: string;
   companyTag?: string | null;
   nteCustomerId: string;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<CrmAccount | null> {
+  if (!opts.scope) throw clientError(400, "scope is required");
   return loadCrmAccountRow({
     tenantId: opts.tenantId,
     companyTag: opts.companyTag,
@@ -576,8 +569,4 @@ export async function getCrmAccountByIdOrCustNum(opts: {
 
 export function resetCrmAccountColumnsForTests(): void {
   cachedColumns = null;
-}
-
-export function setCrmAccountsSqlForTests(sql: any | null): void {
-  sqlForTests = sql;
 }

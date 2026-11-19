@@ -25,7 +25,7 @@ export type LoadCrmMeetingPrepOpts = {
   opportunityName?: string | null;
   followUpAt?: string | null;
   salesman?: string | null;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 };
 
 function sourceStatus(ok: boolean, empty: boolean): CrmMeetingPrepSourceStatus {
