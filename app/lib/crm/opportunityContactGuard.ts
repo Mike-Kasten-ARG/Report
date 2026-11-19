@@ -11,7 +11,7 @@ export type OpportunityContactGuardResult = { error: string; status: 400 | 500 }
 
 export type OpportunityContactLoader = (
   id: string,
-  opts?: { tenantId?: string | null }
+  opts?: { tenantId?: string | null; companyTag?: string | null }
 ) => Promise<{ contact: { nteCustomerId?: string | null } } | null>;
 
 /** Next contact + account after a PATCH that touches either field. */
@@ -34,13 +34,15 @@ export function nextOpportunityContactCheck(opts: {
 /**
  * Load the contact and reject ids that are missing or on another account.
  *
- * loadCrmContact is tenant-scoped, not book-scoped. That is fine: create already
- * requires the account in the caller's book, and PATCH checks the opportunity
- * plus any new account against the book before this guard runs. The lookup only
- * answers whether this tenant contact belongs to this account.
+ * loadCrmContact is tenant-scoped (non-master tenant, or master with a selected
+ * tenant), not book-scoped. Out-of-tenant ids look like a missing contact. Create
+ * already requires the account in the caller's book, and PATCH checks the
+ * opportunity plus any new account against the book before this guard runs. The
+ * lookup only answers whether this tenant contact belongs to this account.
  */
 export async function assertOpportunityContactOnAccount(opts: {
   tenantId: string;
+  companyTag?: string | null;
   contactId?: string | null;
   nteCustomerId?: string | null;
   loadContact?: OpportunityContactLoader;
@@ -52,7 +54,7 @@ export async function assertOpportunityContactOnAccount(opts: {
   let loaded = null;
   try {
     const load = opts.loadContact || loadCrmContact;
-    loaded = await load(contactId, { tenantId: opts.tenantId });
+    loaded = await load(contactId, { tenantId: opts.tenantId, companyTag: opts.companyTag });
   } catch (e) {
     console.error("assertOpportunityContactOnAccount: contact load failed", e);
     return { error: OPPORTUNITY_CONTACT_LOAD_ERROR, status: 500 };

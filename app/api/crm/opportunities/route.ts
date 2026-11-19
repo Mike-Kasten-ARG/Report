@@ -119,6 +119,7 @@ export async function POST(request: Request) {
     }
     const contactErr = await assertOpportunityContactOnAccount({
       tenantId: gated.tenantId,
+      companyTag: gated.companyTag,
       contactId: parsed.contactId,
       nteCustomerId: parsed.nteCustomerId,
     });
