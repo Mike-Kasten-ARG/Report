@@ -65,6 +65,9 @@ test("statusSql does not import BI quoteDashboardStatus and uses NY today", func
   assert.match(statusSql(), /make_date/);
   assert.match(statusSql(), /interval '1 month - 1 day'/);
   assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
+  assert.match(statusSql(), /::int >= 1/);
+  assert.match(statusSql(), /'20' \|\| split_part/);
+  assert.doesNotMatch(statusSql(), /'MM\/DD\/YY'/);
 });
 
 test("statusSql: quote expiring today is still open at 7:30 PM ET", async function () {
@@ -139,6 +142,10 @@ const DATE_CASES: Array<{
   { name: "valid future MDY", expDate: "12/31/2099", parseIso: "2099-12-31", expected: "open" },
   { name: "valid past ISO", expDate: "2025-01-07", parseIso: "2025-01-07", expected: "expired" },
   { name: "valid future ISO", expDate: "2099-12-31", parseIso: "2099-12-31", expected: "open" },
+  { name: "year 0000 ISO is open, not a throw", expDate: "0000-01-01", parseIso: "", expected: "open" },
+  { name: "year 0000 MDY is open, not a throw", expDate: "01/01/0000", parseIso: "", expected: "open" },
+  { name: "YY 12/31/99 is 2099 open", expDate: "12/31/99", parseIso: "2099-12-31", expected: "open" },
+  { name: "Feb 30 2024 leap year still invalid", expDate: "2/30/2024", parseIso: "", expected: "open" },
 ];
 
 test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not throw", async function () {
@@ -151,9 +158,6 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
       statusSql(todaySql) +
       " AS status FROM (SELECT $1::text AS all_status, $2::text AS exp_date) AS h" +
       " CROSS JOIN (SELECT CASE WHEN $3::boolean THEN 'Q1'::text ELSE NULL::text END AS quote_num) AS conv";
-    assert.match(statusSql(), /make_date/);
-    assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
-    assert.doesNotMatch(statusSql(), /position\('E'/);
     for (let i = 0; i < DATE_CASES.length; i++) {
       const row = DATE_CASES[i];
       assert.equal(parseInformDate(row.expDate), row.parseIso, row.name + " parseInformDate");
@@ -171,6 +175,21 @@ test("invalid, empty, and valid quote dates agree on JS and SQL and SQL does not
     await assert.doesNotReject(function () {
       return db.query(sql, ["Q,V", "02/31/2026", false]);
     });
+    await assert.doesNotReject(function () {
+      return db.query(sql, ["Q,V", "0000-01-01", false]);
+    });
+    await assert.doesNotReject(function () {
+      return db.query(sql, ["Q,V", "12/31/99", false]);
+    });
+    await assert.doesNotReject(function () {
+      return db.query(sql, ["Q,V", "2/30/2024", false]);
+    });
+    assert.match(statusSql(), /make_date/);
+    assert.match(statusSql(), /to_date\(NULLIF\(TRIM\(/);
+    assert.match(statusSql(), /::int >= 1/);
+    assert.match(statusSql(), /'20' \|\| split_part/);
+    assert.doesNotMatch(statusSql(), /'MM\/DD\/YY'/);
+    assert.doesNotMatch(statusSql(), /position\('E'/);
   } finally {
     await db.close();
   }

@@ -416,7 +416,7 @@ function quoteAmountSql(): string {
   return "NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric";
 }
 
-/** Last calendar day of year/month. Call only after month is known 1–12. */
+/** Last calendar day of year/month. Call only after year >= 1 and month is 1–12. */
 function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
   return (
     "EXTRACT(DAY FROM (date_trunc('month', make_date((" +
@@ -429,13 +429,21 @@ function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
 
 /**
  * Inform quote / conversion dates are text, usually MM/DD/YYYY.
- * Guard regex + day-of-month before to_date / ::date so invalid MDY/ISO
- * (Feb 31, month 13) is NULL instead of throwing. Same fail-open as JS
- * parseInformDate and BI Quotes (missing date → not expired).
+ * Guard regex + year >= 1 + day-of-month before to_date / ::date / make_date
+ * so invalid MDY/ISO (year 0000, Feb 31, month 13) is NULL instead of throwing.
+ * Two-digit years are 2000+YY (same as JS), not Postgres MM/DD/YY pivot.
+ * Same fail-open as JS parseInformDate and BI Quotes (missing date → not expired).
  */
 function informDateSql(expr: string): string {
   const trimmed = "NULLIF(TRIM(" + expr + "::text), '')";
   const iso = "SUBSTRING(" + trimmed + " FROM 1 FOR 10)";
+  const isoYear = "SUBSTRING(" + iso + " FROM 1 FOR 4)";
+  const isoMonth = "SUBSTRING(" + iso + " FROM 6 FOR 2)";
+  const isoDay = "SUBSTRING(" + iso + " FROM 9 FOR 2)";
+  const mdyMonth = "split_part(" + trimmed + ", '/', 1)";
+  const mdyDay = "split_part(" + trimmed + ", '/', 2)";
+  const mdyYear4 = "split_part(" + trimmed + ", '/', 3)";
+  const mdyYear2 = "'20' || split_part(" + trimmed + ", '/', 3)";
   return (
     "(CASE" +
     " WHEN " +
@@ -446,33 +454,43 @@ function informDateSql(expr: string): string {
     " ~ '^\\d{4}-\\d{2}-\\d{2}' AND " +
     iso +
     " ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$' THEN CASE" +
-    " WHEN SUBSTRING(" +
-    iso +
-    " FROM 9 FOR 2)::int <= " +
-    lastDayOfMonthSql("SUBSTRING(" + iso + " FROM 1 FOR 4)", "SUBSTRING(" + iso + " FROM 6 FOR 2)") +
+    " WHEN (" +
+    isoYear +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
+    isoDay +
+    ")::int <= " +
+    lastDayOfMonthSql(isoYear, isoMonth) +
     " THEN " +
     iso +
-    "::date ELSE NULL END" +
+    "::date ELSE NULL END ELSE NULL END" +
     " WHEN " +
     trimmed +
     " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{4}$' THEN CASE" +
-    " WHEN split_part(" +
-    trimmed +
-    ", '/', 2)::int <= " +
-    lastDayOfMonthSql("split_part(" + trimmed + ", '/', 3)", "split_part(" + trimmed + ", '/', 1)") +
+    " WHEN (" +
+    mdyYear4 +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
+    mdyDay +
+    ")::int <= " +
+    lastDayOfMonthSql(mdyYear4, mdyMonth) +
     " THEN to_date(NULLIF(TRIM(" +
     expr +
-    "::text), ''), 'MM/DD/YYYY') ELSE NULL END" +
+    "::text), ''), 'MM/DD/YYYY') ELSE NULL END ELSE NULL END" +
     " WHEN " +
     trimmed +
     " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{2}$' THEN CASE" +
-    " WHEN split_part(" +
-    trimmed +
-    ", '/', 2)::int <= " +
-    lastDayOfMonthSql("'20' || split_part(" + trimmed + ", '/', 3)", "split_part(" + trimmed + ", '/', 1)") +
-    " THEN to_date(NULLIF(TRIM(" +
-    expr +
-    "::text), ''), 'MM/DD/YY') ELSE NULL END" +
+    " WHEN (" +
+    mdyDay +
+    ")::int <= " +
+    lastDayOfMonthSql(mdyYear2, mdyMonth) +
+    " THEN make_date((" +
+    mdyYear2 +
+    ")::int, (" +
+    mdyMonth +
+    ")::int, (" +
+    mdyDay +
+    ")::int) ELSE NULL END" +
     " ELSE NULL END)"
   );
 }
