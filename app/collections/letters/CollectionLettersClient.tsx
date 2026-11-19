@@ -523,8 +523,8 @@ export default function CollectionLettersClient({
             const picked = selectedOnCustomer(customer);
             const allOn = picked === customer.invoices.length && customer.invoices.length > 0;
             return (
-              <li key={customer.id} className="ui-card overflow-hidden">
-                <div className="flex flex-col gap-2 px-3 py-3 sm:flex-row sm:items-stretch sm:px-4">
+              <li key={customer.id} className="ui-card">
+                <div className="flex flex-col gap-2 px-3 py-3 pb-4 sm:flex-row sm:items-stretch sm:px-4 sm:pb-3">
                   <div className="flex min-w-0 flex-1 items-stretch gap-2">
                     <label className="flex items-center px-1">
                       <span className="sr-only">Select all invoices for {customer.name}</span>
@@ -612,7 +612,7 @@ export default function CollectionLettersClient({
                   </div>
                 </div>
                 {expanded ? (
-                  <div className="border-t border-m-border/70">
+                  <div className="overflow-hidden border-t border-m-border/70">
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
