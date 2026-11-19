@@ -829,6 +829,13 @@ html[data-theme="light"] .text-green-300,
 html[data-theme="light"] .text-green-400 {
   color: rgb(var(--alert-ok));
 }
+.ui-insufficient-flag {
+  color: #fef08a;
+}
+html[data-theme="light"] .text-yellow-200,
+html[data-theme="light"] .ui-insufficient-flag {
+  color: #92400e;
+}
 html[data-theme="light"] .bg-green-500\/10,
 html[data-theme="light"] .bg-green-500\/15,
 html[data-theme="light"] .bg-green-500\/20 {

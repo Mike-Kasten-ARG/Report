@@ -27,7 +27,9 @@ export function PredictionCredibility({ item }: { item: PredictionCredibilityIte
   return (
     <div className="ui-forecast mt-2 space-y-1">
       {item.insufficientData ? (
-        <p className="text-[11px] font-semibold text-yellow-200">Not enough history to flag this</p>
+        <p className="ui-insufficient-flag text-[11px] font-semibold text-yellow-200">
+          Not enough history to flag this
+        </p>
       ) : null}
       <details className="mt-1">
         <summary className="cursor-pointer text-[11px] text-m-text-muted">Why this was flagged</summary>

@@ -20,6 +20,8 @@ test("Ask SELECT on nte_po_receipts does not return COUNT 0 when this tenant has
   assert.match(String(result.note), new RegExp(NO_RECEIPT_DATA_LOADED));
   assert.match(String(result.note), /yb/);
   assert.match(String(result.note), /Do not answer 0/);
+  assert.equal(result.receiptNote, result.note);
+  assert.equal(result.receiptFeedLoaded, false);
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /TRIM\(r\.tenant_id::text\) = ANY\(\$1::text\[\]\) LIMIT 1/);
   assert.deepEqual(calls[0].params, [["yb"]]);
@@ -36,6 +38,8 @@ test("Ask SELECT on nte_po_receipts runs when this tenant has rows", async funct
     exec
   );
   assert.equal(result.feed_loaded, true);
+  assert.equal(result.receiptFeedLoaded, true);
   assert.deepEqual(result.rows, [{ n: 12, amt: 4400 }]);
   assert.equal(result.note, undefined);
+  assert.equal(result.receiptNote, undefined);
 });

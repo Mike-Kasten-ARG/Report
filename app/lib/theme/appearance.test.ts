@@ -11,6 +11,7 @@ import {
   LIGHT_HIERARCHY,
   LIGHT_THEME_TOKENS,
   DARK_THEME_TOKENS,
+  INSUFFICIENT_HISTORY_FLAG,
   appearanceTokens,
   contrastRatio,
   isAppearance,
@@ -69,6 +70,25 @@ test("light and dark token sets meet WCAG AA for text and controls", function ()
   assert.notEqual("#f87171".toLowerCase(), "#60a5fa".toLowerCase());
 });
 
+test("Supplier Reliability insufficient-history badge meets WCAG AA in light and dark", function () {
+  assert.ok(contrastRatio("#fef08a", "#ffffff") < 4.5, "pale yellow-200 on white is the CPO nit");
+  assert.equal(INSUFFICIENT_HISTORY_FLAG.darkFg.toLowerCase(), "#fef08a");
+  assert.equal(INSUFFICIENT_HISTORY_FLAG.lightFg.toLowerCase(), "#92400e");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.darkFg, DARK_THEME_TOKENS.card) >= 4.5, "dark card text");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.darkFg, DARK_THEME_TOKENS.dark) >= 4.5, "dark page text");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.lightFg, LIGHT_THEME_TOKENS.card) >= 4.5, "light card text");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.lightFg, LIGHT_THEME_TOKENS.dark) >= 4.5, "light page text");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.lightFg, "#ffffff") >= 4.5, "light white");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.darkFg, DARK_THEME_TOKENS.card) >= 3, "dark graphic");
+  assert.ok(contrastRatio(INSUFFICIENT_HISTORY_FLAG.lightFg, LIGHT_THEME_TOKENS.card) >= 3, "light graphic");
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  assert.match(css, /\.ui-insufficient-flag\s*\{[\s\S]*?#fef08a/);
+  assert.match(css, /html\[data-theme="light"\] \.ui-insufficient-flag[\s\S]*?#92400e/);
+  const badge = readFileSync(join(process.cwd(), "app/components/PredictionCredibility.tsx"), "utf8");
+  assert.match(badge, /ui-insufficient-flag/);
+  assert.match(badge, /Not enough history to flag this/);
+});
+
 test("lightTokensForScheme keeps light chrome and contrast-safe accents", function () {
   const light = lightTokensForScheme(LOGIN_GATE_TOKENS);
   assert.equal(light.dark, LIGHT_THEME_TOKENS.dark);
@@ -114,6 +134,8 @@ test("root layout applies appearance before first paint", function () {
   assert.match(css, /html\[data-theme="light"\] \.app-main table tbody tr:nth-child\(even\):hover td\.dt-sticky-fill/);
   assert.match(css, /html\[data-theme="light"\] \.app-main table\.table-wide tbody tr:hover/);
   assert.match(css, /html\[data-theme="light"\] \.text-green-200/);
+  assert.match(css, /html\[data-theme="light"\] \.text-yellow-200/);
+  assert.match(css, /html\[data-theme="light"\] \.ui-insufficient-flag/);
   assert.match(css, /html\[data-theme="light"\] \.bg-green-500\\\/10/);
   assert.match(css, /html\[data-theme="light"\] \.bg-red-500\\\/10/);
   assert.match(css, /html\[data-theme="light"\] \.brand-mark-full-on-dark/);
