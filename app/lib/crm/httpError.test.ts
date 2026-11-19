@@ -58,3 +58,10 @@ test("crmHttpResponse does not pass through ClientError unless the message is al
     console.error = original;
   }
 });
+
+test("crmHttpResponse allowlists ClientError 400 scope is required without a route client400 set", async function () {
+  const res = crmHttpResponse(clientError(400, "scope is required"), "crm/accounts/id");
+  const body = await res.json();
+  assert.equal(res.status, 400);
+  assert.equal(body.error, "scope is required");
+});

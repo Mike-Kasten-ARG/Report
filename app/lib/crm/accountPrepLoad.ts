@@ -34,7 +34,7 @@ export type LoadCrmAccountPrepOpts = {
   companyTag: string | null;
   tenantScope?: { tenantTags?: string[] | null } | null;
   accountId: string;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 };
 
 function asAccount(row: CrmAccount | null): CrmAccountPrepAccount | null {
@@ -52,7 +52,7 @@ export async function resolveCrmPrepAccount(opts: {
   companyTag?: string | null;
   accountId: string;
   demoMode?: boolean;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
@@ -167,6 +167,7 @@ export async function loadCrmAccountPrep(opts: LoadCrmAccountPrepOpts): Promise<
       accountCustNums: keys,
       accountCustNum: keys[0] || accountId,
       limit: 40,
+      scope: opts.scope,
     });
     lastActivities = activitiesToTalkInput(sortFollowUpsNewestFirst(rows).slice(0, 5));
     actStatus = sourceStatus(true, !lastActivities.length);
