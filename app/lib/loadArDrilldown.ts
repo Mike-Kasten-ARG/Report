@@ -140,14 +140,14 @@ export async function loadArDrilldown(
           END as age_bucket,
           CASE
             WHEN due_date IS NULL THEN 'Unknown'
-            WHEN due_date >= CURRENT_DATE THEN 'Current'
-            WHEN (CURRENT_DATE - due_date) <= 30 THEN '1-30'
-            WHEN (CURRENT_DATE - due_date) <= 60 THEN '31-60'
-            WHEN (CURRENT_DATE - due_date) <= 90 THEN '61-90'
-            WHEN (CURRENT_DATE - due_date) <= 150 THEN '91-150'
+            WHEN due_date >= (now() AT TIME ZONE 'America/New_York')::date THEN 'Current'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 30 THEN '1-30'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 60 THEN '31-60'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 90 THEN '61-90'
+            WHEN ((now() AT TIME ZONE 'America/New_York')::date - due_date) <= 150 THEN '91-150'
             ELSE '150+'
           END as due_bucket,
-          CASE WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE THEN 1 ELSE 0 END as is_overdue
+          CASE WHEN due_date IS NOT NULL AND due_date < (now() AT TIME ZONE 'America/New_York')::date THEN 1 ELSE 0 END as is_overdue
         FROM parsed
         WHERE (${startDate}::date IS NULL OR inv_date BETWEEN ${startDate}::date AND ${endDate}::date)
       ),

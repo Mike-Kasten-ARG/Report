@@ -140,7 +140,7 @@ export async function predictCollections(
         MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(ar.shipto), ''), NULLIF(TRIM(ar.cust_num), ''), 'Unknown')) as name,
         COALESCE(SUM(COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)), 0) as open_ar,
         COALESCE(SUM(CASE
-          WHEN due_date IS NOT NULL AND due_date < CURRENT_DATE
+          WHEN due_date IS NOT NULL AND due_date < (now() AT TIME ZONE 'America/New_York')::date
           THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ar.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)
           ELSE 0
         END), 0) as overdue,
