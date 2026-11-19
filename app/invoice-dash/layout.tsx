@@ -1,6 +1,10 @@
 import { WhatIfBanner } from "../components/WhatIfBanner";
+import { requireProductPage } from "../lib/auth/requireProductPage";
 
-export default function InvoiceDashLayout({ children }: { children: React.ReactNode }) {
+export const dynamic = "force-dynamic";
+
+export default async function InvoiceDashLayout({ children }: { children: React.ReactNode }) {
+  await requireProductPage("bi");
   return (
     <>
       <WhatIfBanner />
