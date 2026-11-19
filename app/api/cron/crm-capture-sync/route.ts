@@ -7,6 +7,7 @@ import {
   resolveCaptureSyncScope,
 } from "../../../lib/crm/capture";
 import { fetchCaptureItems } from "../../../lib/crm/captureProviders";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -101,10 +102,7 @@ async function handle(request: Request) {
       errors: errors,
     });
   } catch (e: any) {
-    return NextResponse.json(
-      { ok: false, error: e && e.message ? e.message : "CRM capture cron failed" },
-      { status: 500 }
-    );
+    return internalErrorResponse(e, "cron/crm-capture-sync");
   }
 }
 

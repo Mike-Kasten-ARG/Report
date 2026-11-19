@@ -12,6 +12,7 @@ import {
   tenantTokensFromUnknown,
 } from "../../lib/tenant-scope";
 import { demoJson } from "../../lib/demo/session";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -108,6 +109,6 @@ export async function POST(request: Request) {
       chart: result.chart,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "ask");
   }
 }

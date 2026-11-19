@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../../lib/collections/promiseModel";
 import { PROMISED_AT_FIELD } from "../../../../lib/collections/ptpWorkflow";
 import { loadPromiseSummaries } from "../../../../lib/collections/store";
 import { demoJson } from "../../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -44,11 +44,7 @@ export async function GET(request: Request) {
       customers: data.customers,
       byCustomerId: data.byCustomerId,
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load promise summary";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/promises/summary');
   }
 }

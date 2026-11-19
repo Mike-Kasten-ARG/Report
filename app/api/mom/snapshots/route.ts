@@ -17,6 +17,7 @@ import { isMomSection, sectionTitle, tabIdForMomSection, type MomSection } from 
 import { mergeMomSnapshotsForDashboard, presentMomDashboard } from "../../../lib/momMerge";
 import { PICK_ONE_TENANT_STATUS, pickOneTenantResponseBody } from "../../../lib/tenantScopeConstants";
 import { requireApiTenantScope, requireSingleTenantScope } from "../../../lib/tenant-scope";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -132,7 +133,7 @@ export async function GET(request: Request) {
         dbError: momDbSetupError(e),
       });
     }
-    return NextResponse.json({ error: e && e.message ? e.message : "MoM snapshots failed" }, { status: 500 });
+    return internalErrorResponse(e, "mom/snapshots");
   }
 }
 
@@ -175,7 +176,7 @@ export async function POST(request: Request) {
       mode: "session",
     });
     if (result.status === "error") {
-      return NextResponse.json({ ok: false, error: result.error || "Capture failed" }, { status: 500 });
+      return internalErrorResponse(result.error || "Capture failed", "mom/snapshots");
     }
     const actor = auditActorFromTenant(tenant);
     await writeAuditEvent({
@@ -209,6 +210,6 @@ export async function POST(request: Request) {
       }),
     });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e && e.message ? e.message : "Backfill failed" }, { status: 500 });
+    return internalErrorResponse(e, "mom/snapshots");
   }
 }

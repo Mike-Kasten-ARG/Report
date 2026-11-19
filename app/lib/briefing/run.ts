@@ -1,4 +1,5 @@
 import { COMPANY_LEVEL_INTERNAL_BRIEF_ACTOR } from "../auth/sessionTenant";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import { composeMorningBrief } from "./compose";
 import { mailerConfigured, sendBriefEmail } from "./mailer";
 import {
@@ -126,7 +127,7 @@ export async function runMorningBrief(opts: RunBriefOptions) {
       companyTag: companyTag,
     };
   } catch (e: any) {
-    const err = e && e.message ? String(e.message) : "Send failed";
+    const err = loggedGenericError(e, "Send failed", "cron/morning-brief");
     await recordBriefSend({
       tenantId: tenantId,
       localDate: due.clock.localDate,
@@ -166,7 +167,7 @@ export async function runScheduledMorningBriefs(opts: { request: Request }) {
     } catch (e: any) {
       results.push({
         sent: false,
-        error: e && e.message ? String(e.message) : "Cron brief failed",
+        error: loggedGenericError(e, "Morning brief failed", "cron/morning-brief"),
         tenantId: row.tenantId,
         companyTag: row.companyTag,
       });

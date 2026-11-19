@@ -21,6 +21,12 @@ export const INTERNAL_ERROR_MESSAGE = "Something went wrong";
 /** Visible copy in shared error boxes. Never interpolate the raw fetch/parse string. */
 export const PUBLIC_UI_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
+/** Log the real failure; return a generic string for 200 row/result payloads. */
+export function loggedGenericError(err: unknown, fallback: string, logLabel: string): string {
+  console.error("[" + logLabel + "]", err);
+  return fallback;
+}
+
 const CURATED_ADMIN_COPY = [
   "Username is required.",
   "Password is required.",
@@ -70,6 +76,20 @@ function pickOneUiConstant(error: unknown): string {
 /** Non-Pick-one dashboard/CRM boxes always use this. */
 export function publicUiErrorText(error: unknown): string {
   if (isPickOneTenantError(error)) return pickOneUiConstant(error);
+  return PUBLIC_UI_ERROR_MESSAGE;
+}
+
+/**
+ * Form/editor helper: curated API 4xx and 503 copy stays visible.
+ * 5xx, network (status 0 / missing), and parse failures stay generic.
+ */
+export function apiUiErrorText(error: unknown, status?: number): string {
+  if (isPickOneTenantError(error)) return pickOneUiConstant(error);
+  const code = Number(status);
+  if (code === 503 || (code >= 400 && code < 500)) {
+    const text = publicErrorText(error);
+    return text || PUBLIC_UI_ERROR_MESSAGE;
+  }
   return PUBLIC_UI_ERROR_MESSAGE;
 }
 

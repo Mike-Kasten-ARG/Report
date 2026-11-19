@@ -15,8 +15,8 @@ import {
   requireStageChangeNextAction,
 } from "../../../../lib/crm/opportunityModel";
 import { crmOpportunityHref } from "../../../../lib/crm/opportunityRoutes";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -46,8 +46,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM opportunity");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/opportunities/id", { fallback: "Failed to load CRM opportunity", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }
 
@@ -169,7 +168,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       source: data.source,
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to update CRM opportunity");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/opportunities/id", { fallback: "Failed to update CRM opportunity", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }

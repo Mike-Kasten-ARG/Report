@@ -3,6 +3,7 @@ import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { parseSavedViewWrite, savedViewToContract } from "../../../lib/dashboardBuilder/contract";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
 import { listSavedViewsForOwner, upsertSavedView } from "../../../lib/savedViews";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant" || /viewId/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/saved-views");
   }
 }
 
@@ -46,6 +47,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant" || /required|full/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "dashboard-builder/saved-views");
   }
 }

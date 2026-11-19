@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { before, mock, test } from "node:test";
 import { NextResponse } from "next/server";
 import { crmFollowUpNotFound } from "../../../../lib/crm/followUpComplete";
+import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../../lib/http/internalError";
 
 const applyBox: { impl: (opts: unknown) => Promise<unknown> } = {
   impl: async function () {
@@ -78,23 +79,28 @@ test("complete route returns 404 for a typed not-found error", async function ()
 });
 
 test("complete route returns 500 for a database error — including old 400/404 phrases", async function () {
+  async function assertGeneric500(res: Response, leak: string) {
+    const body = await res.json();
+    assert.equal(res.status, 500);
+    assert.equal(body.error, INTERNAL_ERROR_MESSAGE);
+    assert.equal(body.code, INTERNAL_ERROR_CODE);
+    assert.equal(JSON.stringify(body).indexOf(leak) < 0, true);
+  }
   applyBox.impl = async function () {
     throw new Error("Activity not found");
   };
-  const missing = await POST(completeRequest({ activityId: "act-1" }));
-  assert.equal(missing.status, 500);
-  assert.equal((await missing.json()).error, "Activity not found");
+  await assertGeneric500(await POST(completeRequest({ activityId: "act-1" })), "Activity not found");
 
   applyBox.impl = async function () {
     throw new Error("column opportunityId does not exist");
   };
-  const db = await POST(completeRequest({ activityId: "act-1" }));
-  assert.equal(db.status, 500);
-  assert.equal((await db.json()).error, "column opportunityId does not exist");
+  await assertGeneric500(await POST(completeRequest({ activityId: "act-1" })), "opportunityId");
 
   applyBox.impl = async function () {
     throw new Error("Activity does not belong to this opportunity");
   };
-  const belong = await POST(completeRequest({ activityId: "act-1" }));
-  assert.equal(belong.status, 500);
+  await assertGeneric500(
+    await POST(completeRequest({ activityId: "act-1" })),
+    "does not belong"
+  );
 });

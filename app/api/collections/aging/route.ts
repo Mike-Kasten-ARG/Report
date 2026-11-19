@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import { requireApiTenantScope, withProductExclusions } from "../../../lib/tenant-scope";
 import { COLLECTIONS_AGING_BUCKETS } from "../../../lib/collections/aging";
 import { loadCollectionsAgingSummary } from "../../../lib/collections/loadAging";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,13 +22,13 @@ export async function GET(request: Request) {
       },
     });
     if (data.error) {
-      return NextResponse.json({ error: data.error }, { status: 500 });
+      return internalErrorResponse(data.error, "collections/aging");
     }
     return demoJson(withProductExclusions({
       ...data,
       definitions: COLLECTIONS_AGING_BUCKETS,
     }, scoped.productExclusions));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Failed to load aging summary" }, { status: 500 });
+    return internalErrorResponse(e, 'collections/aging');
   }
 }

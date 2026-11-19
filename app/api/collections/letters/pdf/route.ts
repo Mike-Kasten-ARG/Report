@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { saveLetterAssignment } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { loadLetterPdfLogos } from "../../../../lib/collections/customerLogos";
@@ -19,6 +18,7 @@ import { tenantUiLabel } from "../../../../lib/auth/tenantFilter";
 import { applyDemoOverlay, DEMO_COMPANY_NAME } from "../../../../lib/demo/overlay";
 import { sessionDemoEnabled } from "../../../../lib/demo/session";
 import { listLetterTypeMasters } from "../../../../lib/collections/letterTypeStore";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,8 +131,7 @@ export async function POST(request: Request) {
         "Cache-Control": "no-store",
       },
     });
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "PDF failed";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letters/pdf');
   }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { deleteSavedView, getSavedView, updateSavedView } from "../../../lib/savedViews";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ view: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load saved view" }, { status: 500 });
+    return internalErrorResponse(e, "table-views/id");
   }
 }
 
@@ -42,7 +43,7 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (/required/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "table-views/id");
   }
 }
 
@@ -54,6 +55,6 @@ export async function DELETE(_request: Request, ctx: { params: { id: string } })
     if (!ok) return NextResponse.json({ error: "Saved view not found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete saved view" }, { status: 500 });
+    return internalErrorResponse(e, "table-views/id");
   }
 }

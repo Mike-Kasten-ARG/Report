@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../../lib/crm/activityAuth";
 import {
   createCrmFollowUp,
-  crmFollowUpHttpStatus,
   listCrmFollowUps,
   loadCrmFollowUpOpportunity,
   requireCrmFollowUpOpportunity,
 } from "../../../../../lib/crm/activitiesMvp";
-import { crmErrorText } from "../../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../../lib/demo/session";
+import { crmFollowUpHttpResponse } from "../../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,8 +41,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load opportunity activities");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } }, { status: crmFollowUpHttpStatus(msg) });
+    return crmFollowUpHttpResponse(e, "crm/opportunities/id/activities", { fallback: "Failed to load opportunity activities", extra: { source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } } });
   }
 }
 
@@ -77,7 +75,6 @@ export async function POST(request: Request, context: { params: { id: string } }
     });
     return demoJson({ activity: saved, tenantId: gated.tenantId }, { status: 201 });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to create opportunity activity");
-    return NextResponse.json({ error: msg }, { status: crmFollowUpHttpStatus(msg) });
+    return crmFollowUpHttpResponse(e, "crm/opportunities/id/activities", { fallback: "Failed to create opportunity activity" });
   }
 }

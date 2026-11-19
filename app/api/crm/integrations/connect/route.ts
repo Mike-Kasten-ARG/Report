@@ -3,7 +3,7 @@ import { randomBytes } from "crypto";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { CRM_CAPTURE_HREF, requireCrmCaptureProvider } from "../../../../lib/crm/captureModel";
 import { buildCaptureAuthorizeUrl, captureProviderConfigured, signCaptureState } from "../../../../lib/crm/captureOAuth";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { CRM_CAPTURE_CLIENT_400, crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,10 +34,9 @@ export async function GET(request: Request) {
     });
     return NextResponse.redirect(buildCaptureAuthorizeUrl({ provider: provider, state: state }));
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to start mailbox connect");
-    if (/provider must be/i.test(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) === 503 ? 503 : 500 });
+    return crmHttpResponse(e, "crm/integrations/connect", {
+      fallback: "Failed to start mailbox connect",
+      client400: CRM_CAPTURE_CLIENT_400,
+    });
   }
 }

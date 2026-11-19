@@ -4,8 +4,9 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import LetterDocumentPreview from "../../components/collections/LetterDocumentPreview";
 import LetterheadSettingsForm from "../../components/collections/LetterheadSettingsForm";
-import { UiEmpty, UiError, UiLoading } from "../../components/UiStates";
+import { UiEmpty, UiLoading } from "../../components/UiStates";
 import { COLLECTIONS_LETTERHEAD_HREF } from "../../lib/collections/routes";
+import { PUBLIC_UI_ERROR_MESSAGE, apiUiErrorText } from "../../lib/http/publicErrorMessage";
 
 type LetterTypeMaster = {
   id: string;
@@ -126,7 +127,9 @@ export default function LetterTypeMasterClient() {
       });
       if (!res.ok) {
         const rec = asRecord(payload);
-        throw new Error(text(rec && rec.error) || "Letter types unavailable (" + res.status + ")");
+        setError(apiUiErrorText(text(rec && rec.error) || "Letter types unavailable (" + res.status + ")", res.status));
+        setLoading(false);
+        return;
       }
       const list = Array.isArray(payload) ? payload : [];
       const mapped: LetterTypeMaster[] = [];
@@ -147,7 +150,7 @@ export default function LetterTypeMasterClient() {
       setSelectedId(next ? next.id : null);
       setDraft(next ? fromMaster(next) : emptyDraft());
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Failed to load letter types");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setLoading(false);
   }
@@ -203,13 +206,15 @@ export default function LetterTypeMasterClient() {
       });
       const rec = asRecord(json);
       if (!res.ok) {
-        throw new Error(text(rec && rec.error) || "Save failed (" + res.status + ")");
+        setError(apiUiErrorText(text(rec && rec.error) || "Save failed (" + res.status + ")", res.status));
+        setBusy(false);
+        return;
       }
       const saved = mapMaster(rec && rec.type);
       setFlash(creating ? "Created " + (saved ? saved.name : draft.name) + "." : "Saved " + (saved ? saved.name : draft.name) + ".");
       await load(saved ? saved.id : selectedId, true);
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Save failed");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setBusy(false);
   }
@@ -230,13 +235,15 @@ export default function LetterTypeMasterClient() {
       });
       const rec = asRecord(json);
       if (!res.ok) {
-        throw new Error(text(rec && rec.error) || "Update failed (" + res.status + ")");
+        setError(apiUiErrorText(text(rec && rec.error) || "Update failed (" + res.status + ")", res.status));
+        setBusy(false);
+        return;
       }
       const saved = mapMaster(rec && rec.type);
       setFlash((next ? "Reactivated " : "Deactivated ") + (saved ? saved.name : "letter type") + ".");
       await load(saved ? saved.id : selectedId, true);
     } catch (e: any) {
-      setError(e && e.message ? String(e.message) : "Update failed");
+      setError(PUBLIC_UI_ERROR_MESSAGE);
     }
     setBusy(false);
   }
@@ -268,9 +275,9 @@ export default function LetterTypeMasterClient() {
         </p>
       ) : null}
       {error ? (
-        <div className="mb-4">
-          <UiError error={error} />
-        </div>
+        <p className="mb-4 text-sm text-rose-300" role="alert">
+          {error}
+        </p>
       ) : null}
 
       {loading ? <UiLoading label="Loading letter types" /> : null}

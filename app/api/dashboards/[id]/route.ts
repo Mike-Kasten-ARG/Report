@@ -10,6 +10,7 @@ import {
   normalizeScope,
   updateDashboard,
 } from "../../../lib/dashboards";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
       dashboard: Object.assign({}, dashboard, { lastOpenedAt: openedAt || dashboard.lastOpenedAt }),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load dashboard" }, { status: 500 });
+    return internalErrorResponse(e, "dashboards/id");
   }
 }
 
@@ -79,7 +80,7 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
     });
     return NextResponse.json({ dashboard: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to save dashboard" }, { status: 500 });
+    return internalErrorResponse(e, "dashboards/id");
   }
 }
 
@@ -132,6 +133,6 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true, deleted: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete dashboard" }, { status: 500 });
+    return internalErrorResponse(e, "dashboards/id");
   }
 }

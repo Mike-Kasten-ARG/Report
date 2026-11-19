@@ -1,6 +1,5 @@
 // @ts-nocheck
 import { unstable_cache } from "next/cache";
-import { NextResponse } from "next/server";
 import {
   CUSTOMER_SCORE_METRIC_IDS,
   buildCustomerScore,
@@ -25,6 +24,7 @@ import {
   customerScorecardPeerCacheKey,
   runtimeCacheGetOrLoad,
 } from "../../lib/runtimeCache";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -605,6 +605,6 @@ export async function GET(request: Request) {
       trendSubtitle: trendSubtitle,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "customer-scorecard");
   }
 }

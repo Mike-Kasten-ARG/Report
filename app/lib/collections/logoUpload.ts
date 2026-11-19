@@ -1,4 +1,5 @@
 import { CUSTOMER_LOGO_MAX_BYTES, parseStoredLogoUrl } from "./customerLogos";
+import { collectionsClientError } from "./clientError";
 import { decodeImageForPdf, imageKindFromBytes } from "./pdfImage";
 
 export type PreparedLogo = {
@@ -55,13 +56,18 @@ export async function prepareUploadedLogo(opts: {
   contentType?: string | null;
 }): Promise<PreparedLogo> {
   const bytes = opts.bytes;
-  if (!bytes || !bytes.length) throw new Error("Choose a PNG or JPEG logo.");
+  if (!bytes || !bytes.length) throw collectionsClientError(400, "Choose a PNG or JPEG logo.");
   if (bytes.length > CUSTOMER_LOGO_MAX_BYTES) {
-    throw new Error("Logo must be " + Math.round(CUSTOMER_LOGO_MAX_BYTES / 1024) + " KB or smaller.");
+    throw collectionsClientError(
+      400,
+      "Logo must be " + Math.round(CUSTOMER_LOGO_MAX_BYTES / 1024) + " KB or smaller."
+    );
   }
   const kind = imageKindFromBytes(bytes);
-  if (!kind) throw new Error("Logo must be a PNG or JPEG image.");
-  if (!decodeImageForPdf(bytes)) throw new Error("Logo image could not be read. Try a simpler PNG or JPEG.");
+  if (!kind) throw collectionsClientError(400, "Logo must be a PNG or JPEG image.");
+  if (!decodeImageForPdf(bytes)) {
+    throw collectionsClientError(400, "Logo image could not be read. Try a simpler PNG or JPEG.");
+  }
   const contentType = kind === "png" ? "image/png" : "image/jpeg";
   const ext = kind === "png" ? "png" : "jpg";
   const blobKey = String(opts.blobKey || opts.customerId || "logo");
@@ -85,7 +91,7 @@ export async function prepareUploadedLogo(opts: {
 export function prepareHttpsLogoUrl(raw: unknown): PreparedLogo {
   const logoUrl = parseStoredLogoUrl(raw);
   if (!logoUrl || logoUrl.indexOf("data:") === 0) {
-    throw new Error("Paste an https:// image URL.");
+    throw collectionsClientError(400, "Paste an https:// image URL.");
   }
   return {
     logoUrl: logoUrl,

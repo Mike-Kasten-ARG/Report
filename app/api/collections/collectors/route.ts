@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { humanCollectorError } from "../../../lib/collections/assignment";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { loadCollectorsDesk } from "../../../lib/collections/loadCollectors";
 import { demoJson } from "../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,10 +23,6 @@ export async function GET(request: Request) {
     });
     return demoJson(data);
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Failed to load collectors";
-    return NextResponse.json(
-      { error: humanCollectorError(msg) },
-      { status: collectionsSetupHttpStatus(msg) }
-    );
+    return collectionsHttpResponse(e, 'collections/collectors', { setupCopy: humanCollectorError });
   }
 }

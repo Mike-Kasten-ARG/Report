@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { parseYearMonthForApi } from "../../../lib/demo/resolveIdentityFilter";
 import { demoJson } from "../../../lib/demo/session";
@@ -8,6 +7,7 @@ import { attachTenantFields, nteScopeFrag, nteTenantFrag, scopedSql } from "../.
 import { scaleGp, scaleMoney } from "../../../lib/whatIf/apply";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import type { WhatIfScales } from "../../../lib/whatIf/loadScales";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -882,6 +882,6 @@ export async function GET(request: Request) {
       needsAttention: attention,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "invoice/margin");
   }
 }

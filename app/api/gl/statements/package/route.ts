@@ -9,6 +9,7 @@ import { parseBudgetPrefsQuery } from "../../../../lib/glBudget/prefs";
 import { parseStatementPackageBudgetRefQuery } from "../../../../lib/glStatementPackageRefs";
 import { buildStatementPackageXlsx } from "../../../../lib/glStatementPackageXlsx";
 import { buildStatementPackagePdf } from "../../../../lib/glStatementPdf";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -124,9 +125,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err && err.message ? err.message : "Failed to build statements package" },
-      { status: 500 }
-    );
+    return internalErrorResponse(err, "gl/statements/package");
   }
 }

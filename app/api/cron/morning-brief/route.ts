@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runScheduledMorningBriefs } from "../../../lib/briefing/run";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +21,7 @@ async function handle(request: Request) {
     const result = await runScheduledMorningBriefs({ request: request });
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e && e.message ? e.message : "Cron brief failed" }, { status: 500 });
+    return internalErrorResponse(e, "cron/morning-brief");
   }
 }
 

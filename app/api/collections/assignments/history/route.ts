@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { humanCollectorError, parseOwnerFilter } from "../../../../lib/collections/assignment";
 import { listAssignmentHistory } from "../../../../lib/collections/assignmentStore";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { demoJson } from "../../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,10 +20,6 @@ export async function GET(request: Request) {
     });
     return demoJson({ field: "owner", history: history });
   } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "Failed to load assignment history";
-    return NextResponse.json(
-      { error: humanCollectorError(msg) },
-      { status: collectionsSetupHttpStatus(msg) }
-    );
+    return collectionsHttpResponse(e, 'collections/assignments/history', { setupCopy: humanCollectorError });
   }
 }

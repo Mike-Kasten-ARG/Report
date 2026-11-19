@@ -17,6 +17,7 @@ import {
   type GroupDefaultSession,
 } from "../../../lib/groupDefaultReport";
 import { canAccessTab, type TabAccess } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,7 +50,7 @@ function setupStatus(e: any) {
   if (msg.indexOf("TODO(backend)") === 0) {
     return NextResponse.json({ error: groupDefaultReportDbSetupError(e), defaults: [] }, { status: 503 });
   }
-  return NextResponse.json({ error: msg }, { status: 500 });
+  return internalErrorResponse(e, "nav/group-default-report");
 }
 
 function readGroupKey(source: { groupKey?: unknown; group_key?: unknown }): string {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiSessionTenant } from "../../../lib/auth/sessionTenant";
 import { importSavedViews } from "../../../lib/savedViews";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,6 +25,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant" || /required|viewId/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "table-views/import");
   }
 }

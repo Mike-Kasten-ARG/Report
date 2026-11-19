@@ -17,17 +17,19 @@ import {
 } from "./activitiesMvp";
 import { crmFollowUpCompleteHttpStatus, parseCrmFollowUpCompleteWrite } from "./followUpComplete";
 import { applyCrmFollowUpWrite } from "./followUpCompleteStore";
-import { crmErrorText } from "./schemaErrors";
+import { crmFollowUpActionError } from "./httpError";
 import { demoPayload } from "../demo/session";
 
 function fail(error: unknown, fallback: string) {
-  const msg = crmErrorText(error, fallback);
-  return { ok: false as const, error: msg, status: crmFollowUpHttpStatus(msg) };
+  const failed = crmFollowUpActionError(error, fallback, crmFollowUpHttpStatus);
+  return { ok: false as const, error: failed.error, status: failed.status };
 }
 
 function failComplete(error: unknown, fallback: string) {
-  const msg = crmErrorText(error, fallback);
-  return { ok: false as const, error: msg, status: crmFollowUpCompleteHttpStatus(error) };
+  const failed = crmFollowUpActionError(error, fallback, function () {
+    return crmFollowUpCompleteHttpStatus(error);
+  });
+  return { ok: false as const, error: failed.error, status: failed.status };
 }
 
 async function gate() {

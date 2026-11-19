@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../../lib/collections/letterAuth";
 import { isLetterTypeWriteError, parseLetterTypeWrite } from "../../../../lib/collections/letterTypes";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 import {
   getLetterTypeMaster,
   letterTypeMasterJson,
@@ -11,12 +11,6 @@ import {
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function clientErrorStatus(message: string): number {
-  if (/not found/i.test(message)) return 404;
-  if (collectionsSetupHttpStatus(message) === 503) return 503;
-  return 400;
-}
 
 type RouteCtx = { params: { id: string } };
 
@@ -58,7 +52,6 @@ export async function PATCH(request: Request, ctx: RouteCtx) {
     });
     return NextResponse.json({ ok: true, type: letterTypeMasterJson(saved) });
   } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Update failed";
-    return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    return collectionsHttpResponse(e, "collections/letter-types/id", { okFalse: true });
   }
 }

@@ -8,6 +8,7 @@ import {
   MIKES_REPORT_BUILDER_TAB_ID,
   resolveReportDoc,
 } from "../../../../lib/reports";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -29,6 +30,6 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
       filters: filters,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to resolve report" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id/resolve");
   }
 }

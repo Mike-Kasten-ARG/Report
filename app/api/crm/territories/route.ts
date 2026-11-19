@@ -9,7 +9,7 @@ import {
 } from "../../../lib/crm/assignment";
 import { createCrmTerritory, listCrmTerritories } from "../../../lib/crm/assignmentStore";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../lib/crm/accountsAuth";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,8 +34,7 @@ export async function GET(request: Request) {
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to load CRM territories");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/territories", { fallback: "Failed to load CRM territories" });
   }
 }
 
@@ -71,7 +70,6 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to create CRM territory");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/territories", { fallback: "Failed to create CRM territory" });
   }
 }

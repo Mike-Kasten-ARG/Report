@@ -12,6 +12,7 @@ import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { GL_COMBINED_ALIGNMENT_BANNER, resolveStatementPeriodForScope } from "../../../lib/glTenantScope";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import { restateGlCashFlow } from "../../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -127,6 +128,6 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(scales ? restateGlCashFlow(payload, scales.scenario) : payload);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "gl/cash-flow");
   }
 }

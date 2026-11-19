@@ -6,6 +6,7 @@ import { requireGlRead, withGlAlign } from "../../../lib/glScope";
 import { loadGlPeriodsForScope } from "../../../lib/glTenantScope";
 import { loadWhatIfScales } from "../../../lib/whatIf/loadScales";
 import { restateGlRatios } from "../../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,6 +27,6 @@ export async function GET(request: Request) {
     );
     return NextResponse.json(scales ? restateGlRatios(payload, scales.scenario) : payload);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "gl/ratios");
   }
 }

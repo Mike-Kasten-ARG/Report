@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../lib/auth/askMikeAdminGate";
 import { loadUsageReport } from "../../../lib/admin/usage/load";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,9 +23,6 @@ export async function GET(request: Request) {
     });
     return NextResponse.json(report);
   } catch (e: any) {
-    return NextResponse.json(
-      { error: e && e.message ? e.message : "Failed to load usage report" },
-      { status: 500 }
-    );
+    return internalErrorResponse(e, "admin/usage");
   }
 }

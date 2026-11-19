@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
-import { crmFollowUpHttpStatus, listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
+import { listCrmTodayFollowUps } from "../../../lib/crm/activitiesMvp";
 import { todayItemTitle, type CrmTodayItem } from "../../../lib/crm/activitiesMvpModel";
-import { crmErrorText } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
 import { todayFollowUpReason, todaySalespersonLabels } from "../../../lib/crm/todayPresentation";
+import { crmFollowUpHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -84,10 +84,6 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM today follow-ups");
-    return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } },
-      { status: crmFollowUpHttpStatus(msg) }
-    );
+    return crmFollowUpHttpResponse(e, "crm/today", { fallback: "Failed to load CRM today follow-ups", extra: { source: { env: "CRM_DATABASE_URL", table: "public.crm_activities" } } });
   }
 }

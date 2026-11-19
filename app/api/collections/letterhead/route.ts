@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { CUSTOMER_LOGO_MAX_BYTES } from "../../../lib/collections/customerLogos";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import {
   clearLetterheadLogo,
   getLetterheadSettings,
@@ -11,17 +10,11 @@ import {
 } from "../../../lib/collections/letterhead";
 import { requireCollectionsTenant } from "../../../lib/collections/letterAuth";
 import { demoJson } from "../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 import { deleteStoredLogoBlob, prepareHttpsLogoUrl, prepareUploadedLogo } from "../../../lib/collections/logoUpload";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function clientErrorStatus(message: string): number {
-  if (collectionsSetupHttpStatus(message) === 503) return 503;
-  if (/not found/i.test(message)) return 404;
-  if (/required|must be|Choose|Paste|Select a tenant/i.test(message)) return 400;
-  return 400;
-}
 
 async function fileFromForm(form: FormData): Promise<{ bytes: Buffer; filename: string; contentType: string } | null> {
   const file = form.get("file") || form.get("logo") || form.get("image");
@@ -50,9 +43,8 @@ export async function GET(request: Request) {
       { settings: letterheadPublicJson(settings) },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Failed to load letterhead";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letterhead');
   }
 }
 
@@ -158,8 +150,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, settings: letterheadPublicJson(saved) });
   } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Failed to save letterhead";
-    return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    return collectionsHttpResponse(e, "collections/letterhead");
   }
 }
 
@@ -191,7 +182,6 @@ export async function DELETE(request: Request) {
     }
     return NextResponse.json({ ok: true, removed: !!previous.logoUrl, settings: letterheadPublicJson(saved) });
   } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Failed to remove letterhead logo";
-    return NextResponse.json({ error: message }, { status: clientErrorStatus(message) });
+    return collectionsHttpResponse(e, "collections/letterhead");
   }
 }

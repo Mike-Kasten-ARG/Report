@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { hashPassword } from "../../../lib/auth/passwords";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,6 +57,6 @@ export async function POST(request: Request) {
       isMaster: row.is_master,
     });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e && e.message ? e.message : "update failed" }, { status: 500 });
+    return internalErrorResponse(e, "cron/set-master-password");
   }
 }

@@ -6,6 +6,7 @@ import {
   type InternalBriefActor,
 } from "../auth/sessionTenant";
 import { formatDate, formatMoneyCompact } from "../format/display";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import { absoluteAppHref } from "./appUrl";
 import { loadCustomBriefEmailSections } from "./customBrief";
 import { resolveSelectedScorecardIds } from "./scorecards";
@@ -81,7 +82,7 @@ async function loadExecSnapshot(ctx: BriefContext) {
     }
     return { ok: true as const, data: data };
   } catch (e: any) {
-    return { ok: false as const, error: e && e.message ? String(e.message) : "Executive overview failed" };
+    return { ok: false as const, error: loggedGenericError(e, "Executive overview failed", "briefing/compose") };
   }
 }
 
@@ -96,7 +97,7 @@ async function loadSelectedSections(ctx: BriefContext, selectedScorecardIds: str
     } catch (e: any) {
       sections.push({
         title: entry.label,
-        summary: "Could not load this scorecard: " + (e && e.message ? e.message : "unknown error"),
+        summary: loggedGenericError(e, "Could not load this scorecard.", "briefing/compose"),
         href: entry.href,
         bullets: [],
       });

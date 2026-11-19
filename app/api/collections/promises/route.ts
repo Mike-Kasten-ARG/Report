@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant, requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { FOLLOW_UP_AT_FIELD } from "../../../lib/collections/promiseModel";
 import { capabilitiesNote, PROMISED_AT_FIELD } from "../../../lib/collections/ptpWorkflow";
 import { brokenPtpRows } from "../../../lib/collections/ptpContract";
 import { createPromise, getPromiseWorkflowCaps, listNotes, listPromises } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,10 +14,6 @@ export const runtime = "nodejs";
 function boolParam(value: string | null): boolean {
   const raw = String(value || "").trim().toLowerCase();
   return raw === "1" || raw === "true" || raw === "yes";
-}
-
-function clientError(msg: string) {
-  return /required|followUpAt|promisedAt|amount|payment|paidAmount|customerId|Select a tenant/i.test(msg);
 }
 
 export async function GET(request: Request) {
@@ -52,12 +48,8 @@ export async function GET(request: Request) {
       brokenPromises: brokenPtpRows(promises),
       history: history,
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load promises";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/promises');
   }
 }
 
@@ -107,11 +99,7 @@ export async function POST(request: Request) {
       capabilities: capabilities,
       setupNote: capabilitiesNote(capabilities),
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to log promise";
-    if (clientError(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/promises');
   }
 }

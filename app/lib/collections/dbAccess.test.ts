@@ -41,8 +41,8 @@ test("setup error keeps an existing TODO(backend) prefix", function () {
     new Error("permission denied for table collection_notes"),
     "TODO(backend): GRANT SELECT on collection_notes."
   );
-  assert.equal(wrapped.indexOf("TODO(backend)") === 0, true);
-  assert.equal(wrapped.indexOf("permission denied") >= 0, true);
+  assert.equal(wrapped, "TODO(backend): GRANT SELECT on collection_notes.");
+  assert.equal(wrapped.indexOf("permission denied") < 0, true);
 });
 
 test("setup HTTP status is 503 for GRANT/DDL, 500 otherwise", function () {
@@ -86,7 +86,7 @@ test("readable probe throws an honest GRANT error when SELECT is denied", async 
     },
     function (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      return msg.indexOf("TODO(backend)") === 0 && msg.indexOf("permission denied") >= 0;
+      return msg.indexOf("TODO(backend)") === 0 && msg.indexOf("permission denied") < 0;
     }
   );
 });
@@ -126,7 +126,10 @@ test("wrapCollectionsDb maps permission denied onto the setup message", async fu
         }
       );
     },
-    /TODO\(backend\).*permission denied/
+    function (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return msg === "TODO(backend): GRANT SELECT/INSERT on collection_letter_assignments." && msg.indexOf("permission denied") < 0;
+    }
   );
 });
 

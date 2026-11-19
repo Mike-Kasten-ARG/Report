@@ -1,5 +1,6 @@
 import { runtimeCacheGetOrLoad, runtimeCacheKey } from "./runtimeCache";
 import type { ArPaidSlice } from "./arPaidMerge";
+import { INTERNAL_ERROR_MESSAGE } from "./http/publicErrorMessage";
 import type { TenantScope } from "./tenant-scope";
 
 /** 10 minutes: first cold load still pays; repeats and other same-scope users do not. */
@@ -172,6 +173,5 @@ export function arPaidHttpError(err: unknown) {
   if (isStatementTimeoutError(err)) {
     return { error: AR_PAID_TIMEOUT_MESSAGE, status: 503, retryAfter: String(AR_PAID_RETRY_AFTER_SECONDS) };
   }
-  const message = err && typeof err === "object" && "message" in err ? String((err as { message?: unknown }).message || "") : "";
-  return { error: message || "AR Paid failed to load.", status: 500 };
+  return { error: INTERNAL_ERROR_MESSAGE, status: 500 };
 }

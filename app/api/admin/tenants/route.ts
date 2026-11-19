@@ -19,6 +19,8 @@ import {
   PRODUCT_ACCESS_SETUP_ERROR,
 } from "../../../lib/auth/productAccessStore";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
+import { managedTenantErrorResponse } from "../../../lib/auth/managedTenantHttp";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,7 +49,7 @@ export async function GET() {
         productPriv.canInsert && productPriv.canUpdate ? null : PRODUCT_ACCESS_SETUP_ERROR,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list tenants" }, { status: 500 });
+    return internalErrorResponse(e, "admin/tenants");
   }
 }
 
@@ -84,8 +86,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, tenant: serializeAdminTenant(tenant, products) });
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to create tenant";
-    const status = msg.indexOf("TODO(backend)") >= 0 ? 500 : 400;
-    return NextResponse.json({ error: msg }, { status: status });
+    return managedTenantErrorResponse(e, "admin/tenants");
   }
 }

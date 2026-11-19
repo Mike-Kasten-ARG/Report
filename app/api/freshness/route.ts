@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiSessionUser } from "../../lib/auth/sessionTenant";
 import { loadDataFreshness } from "../../lib/dataFreshness";
 import { badgeFromFreshness } from "../../lib/freshnessBadge";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -20,6 +21,6 @@ export async function GET() {
   } catch (e: unknown) {
     const message =
       e && (e as { message?: string }).message ? String((e as { message: string }).message) : "Failed to load freshness";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return internalErrorResponse(e, "freshness");
   }
 }

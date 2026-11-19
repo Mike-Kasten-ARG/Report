@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runScheduledAskMail } from "../../../lib/askSchedules";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -20,10 +21,7 @@ async function handle(request: Request) {
     const result = await runScheduledAskMail({ request: request });
     return NextResponse.json({ ok: true, result: result });
   } catch (e: any) {
-    return NextResponse.json(
-      { ok: false, error: e && e.message ? e.message : "Cron Ask Mike mail failed" },
-      { status: 500 }
-    );
+    return internalErrorResponse(e, "cron/ask-schedules");
   }
 }
 

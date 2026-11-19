@@ -17,6 +17,7 @@ import {
   resolveVarianceCustomerTenant,
   shapeVarianceRows,
 } from "../../../../lib/invoiceDashVariance";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -172,6 +173,6 @@ export async function GET(request: Request) {
       productLines: shapeVarianceRows(Array.isArray(productLines) ? productLines : []),
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error && error.message ? error.message : "Variance breakdown failed" }, { status: 500 });
+    return internalErrorResponse(error, "invoice/variance/breakdown");
   }
 }

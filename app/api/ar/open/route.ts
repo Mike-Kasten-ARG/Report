@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../../lib/db";
 import { collapseArOpenCatalog, num, parseArQuery } from "../../../lib/arQuery";
 import { loadOpenArPosition, openArKpisFromPosition } from "../../../lib/openArOverdue";
@@ -11,6 +10,7 @@ import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { shouldJoinInvoiceHForAr } from "../../../lib/executiveOverviewMode";
 import { restateArOpen } from "../../../lib/whatIf/ar";
 import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -341,6 +341,6 @@ export async function GET(request: Request) {
     const scenario = scenarioFromRequest(request);
     return demoJson(scenario ? restateArOpen(payload, scenario) : payload);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "ar/open");
   }
 }

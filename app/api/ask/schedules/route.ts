@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../lib/askSaved/session";
 import { createAskSchedule, lastOwnerEmail, listAskSchedules } from "../../../lib/askSchedules";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules");
   }
 }
 
@@ -74,6 +75,6 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules");
   }
 }

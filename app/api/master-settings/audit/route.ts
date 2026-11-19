@@ -11,6 +11,7 @@ import {
   listAuditEvents,
   auditDbSetupError,
 } from "../../../lib/audit";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -64,6 +65,6 @@ export async function GET(request: Request) {
         dbError: auditDbSetupError(e),
       });
     }
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load audit trail" }, { status: 500 });
+    return internalErrorResponse(e, "master-settings/audit");
   }
 }

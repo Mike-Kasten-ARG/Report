@@ -26,6 +26,7 @@ test("CRM setup errors map permission denied to TODO(backend) GRANT copy", funct
   assert.match(denied, /GRANT SELECT, INSERT, UPDATE ON public\.crm_opportunities/);
   assert.match(denied, /CRM_DATABASE_URL role/);
   assert.match(denied, /app\/lib\/crm\/schema\.sql/);
+  assert.doesNotMatch(denied, /permission denied/);
   assert.doesNotMatch(denied, /Hermes/i);
   assert.equal(crmTableSetupError({ table: "public.crm_quotes", privileges: "SELECT", error: denied }), denied);
 
@@ -37,6 +38,7 @@ test("CRM setup errors map permission denied to TODO(backend) GRANT copy", funct
   });
   assert.match(inform, /GRANT SELECT, INSERT, UPDATE ON public\.nte_contacts/);
   assert.match(inform, /Do not CREATE this Inform table from the app/);
+  assert.doesNotMatch(inform, /permission denied/);
   assert.doesNotMatch(inform, /If the table is missing, CREATE/);
 });
 

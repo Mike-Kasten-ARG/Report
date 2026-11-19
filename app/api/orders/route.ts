@@ -3,6 +3,7 @@ import { getSql } from "../../lib/db";
 import { parseYearMonthForApi } from "../../lib/demo/resolveIdentityFilter";
 import { requireApiTenant } from "../../lib/auth/sessionTenant";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,6 @@ export async function GET(request: Request) {
       }))
     );
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "orders");
   }
 }

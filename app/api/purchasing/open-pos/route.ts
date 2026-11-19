@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { NextResponse } from "next/server";
 import { loadOpenPos } from "../../../lib/purchasingLib";
 import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -7,6 +6,7 @@ import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { exportIfRequested } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoPurchasingQuery } from "../../../lib/purchasingDemoQuery";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -47,6 +47,6 @@ export async function GET(request: Request) {
     if (exported) return exported;
     return demoJson(data);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "purchasing/open-pos");
   }
 }

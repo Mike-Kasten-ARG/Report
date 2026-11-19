@@ -11,6 +11,7 @@ import {
   runCustomBriefSections,
 } from "../../../lib/briefing/customBrief";
 import { getBriefingSettings, isBriefingSetupError } from "../../../lib/briefing/settings";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -127,14 +128,6 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({
-      enabled: false,
-      ready: false,
-      asOf: customBriefAsOf(),
-      timezone: "America/New_York",
-      sections: [],
-      emptyReason: "disabled",
-      error: msg,
-    });
+    return internalErrorResponse(e, "executive-overview/custom");
   }
 }

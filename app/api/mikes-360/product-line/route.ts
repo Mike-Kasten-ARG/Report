@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { parseDimensionFilters } from "../../../lib/dimensionFilters";
 import { resolveDemoProductLineFilter } from "../../../lib/demo/resolveIdentityFilter";
@@ -6,6 +5,7 @@ import { demoJson } from "../../../lib/demo/session";
 import { mikes360LoadMode, scoped360SalesmanFromParams } from "../../../lib/mikes360/assemble";
 import { loadProductLine360 } from "../../../lib/mikes360/productLine360";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -39,6 +39,6 @@ export async function GET(request: Request) {
     });
     return demoJson(data);
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? String(e.message) : "Product Line 360 failed" }, { status: 500 });
+    return internalErrorResponse(e, "mikes-360/product-line");
   }
 }

@@ -12,6 +12,7 @@ import { loadReturnsOverview } from "../returnsLib";
 import { parseReturnsQuery } from "../returnsQuery";
 import { ytdLytdWindow } from "../years";
 import {
+  mikes360PublicError,
   callGet,
   num,
   polish360Headline,
@@ -290,7 +291,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
     try {
       productLines = await listProductLinesLite(opts.request, opts.companyTag, opts.salesmanScope, opts.tenantScope);
     } catch (e: any) {
-      listError = e && e.message ? String(e.message) : "Product line list failed";
+      listError = mikes360PublicError(e, "productLine360");
     }
     return {
       productLines: productLines,
@@ -352,7 +353,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
         .catch(function (e: any) {
           return {
             ok: false as const,
-            error: e && e.message ? String(e.message) : "YTD customers failed",
+            error: mikes360PublicError(e, "productLine360"),
             data: null,
           };
         }),
@@ -361,7 +362,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
       callGet(getInventoryGmroi, opts.request, "/api/inventory/gmroi", filters, extra),
       callGet(getInventoryLacking, opts.request, "/api/inventory/lacking", filters, extra),
       loadInvoiceDrilldown(invoiceReq, { salesmanScope: resolve360SalesmanScope(opts.salesmanScope) }).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+        return { error: mikes360PublicError(e, "productLine360") };
       }),
       (async function () {
         try {
@@ -372,7 +373,7 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
           );
           return { ok: true, data: await loadReturnsOverview(q) };
         } catch (e: any) {
-          return { ok: false, error: e && e.message ? String(e.message) : "Returns failed", data: null };
+          return { ok: false, error: mikes360PublicError(e, "productLine360"), data: null };
         }
       })(),
     ]);
@@ -393,14 +394,14 @@ export async function loadProductLine360(opts: ProductLine360LoadOpts) {
       core = await coreCall();
     } catch (e: any) {
       core = emptyCore;
-      coreError = e && e.message ? String(e.message) : "Product line core failed";
+      coreError = mikes360PublicError(e, "productLine360");
     }
   } else if (mode === "slices") {
     [topProducts, topCustomers, margin, inventory, gmroi, shorts, invoices, returns] = await sliceCalls();
   } else {
     const loaded = await Promise.all([
       coreCall().catch(function (e: any) {
-        coreError = e && e.message ? String(e.message) : "Product line core failed";
+        coreError = mikes360PublicError(e, "productLine360");
         return emptyCore;
       }),
       sliceCalls(),

@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { buildGmroi, gmroiExportRows, loadInventoryBundle } from "../../../lib/inventoryLib";
 import { GMROI_RULE, parseInventoryQuery } from "../../../lib/inventoryQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
@@ -6,6 +5,7 @@ import { resolveDemoInventoryQuery } from "../../../lib/demo/resolveIdentityFilt
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../../lib/export";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -59,6 +59,6 @@ export async function GET(request: Request) {
       note: GMROI_RULE,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "inventory/gmroi");
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAskMikeAdminApi } from "../../../../lib/auth/askMikeAdminGate";
 import { loadCrmUserMasterDetail, saveCrmUserMaster } from "../../../../lib/admin/crmUserMasterLoad";
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../../lib/audit";
+import { crmMasterClientErrorResponse } from "../../../../lib/auth/crmMasterHttp";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,9 +23,11 @@ export async function GET(request: Request, context: { params: { id: string } })
     const detail = await loadCrmUserMasterDetail(userId, tenantId);
     return NextResponse.json(detail);
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load CRM user";
-    const status = msg === "User not found" || msg === "Tenant not found" || msg === "User is not on this tenant" ? 404 : 400;
-    return NextResponse.json({ error: msg }, { status: status });
+    const msg = e && e.message ? String(e.message) : "";
+    if (msg === "User is not on this tenant") {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    return crmMasterClientErrorResponse(e, "admin/crm-users/id");
   }
 }
 
@@ -64,8 +67,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     });
     return NextResponse.json(result);
   } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update CRM user";
-    const status = msg === "User is not on this tenant" ? 403 : 400;
-    return NextResponse.json({ error: msg }, { status: status });
+    return crmMasterClientErrorResponse(e, "admin/crm-users/id");
   }
 }

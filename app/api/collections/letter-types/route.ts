@@ -1,27 +1,20 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromMaster, writeAuditEvent } from "../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsMaster } from "../../../lib/collections/letterAuth";
 import {
   isLetterTypeWriteError,
   parseLetterTypeWrite,
   wantsAllLetterTypes,
 } from "../../../lib/collections/letterTypes";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 import {
   createLetterTypeMaster,
-  letterTypeDbSetupError,
   letterTypeMasterJson,
   listLetterTypeMasters,
 } from "../../../lib/collections/letterTypeStore";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function clientErrorStatus(message: string): number {
-  if (/not found/i.test(message)) return 404;
-  if (collectionsSetupHttpStatus(message) === 503) return 503;
-  return 400;
-}
 
 /** Coder 2/4: GET /api/collections/letter-types → active [{ id, name, key, body, ... }]. ?all=1 includes inactive. */
 export async function GET(request: Request) {
@@ -37,9 +30,8 @@ export async function GET(request: Request) {
       }),
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = letterTypeDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letter-types');
   }
 }
 
@@ -70,7 +62,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ ok: true, type: letterTypeMasterJson(saved) });
   } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "Create failed";
-    return NextResponse.json({ ok: false, error: message }, { status: clientErrorStatus(message) });
+    return collectionsHttpResponse(e, "collections/letter-types", { okFalse: true });
   }
 }

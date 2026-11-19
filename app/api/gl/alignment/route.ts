@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loadCoaAlignment } from "../../../lib/glCoaAlign";
 import { parseGlQuery } from "../../../lib/glLib";
 import { requireGlRead, withGlAlign } from "../../../lib/glScope";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,6 @@ export async function GET(request: Request) {
       )
     );
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "gl/alignment");
   }
 }

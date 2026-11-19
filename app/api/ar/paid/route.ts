@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   AR_PAID_TENANT_CONCURRENCY,
+  AR_PAID_TIMEOUT_MESSAGE,
   applyArPaidServerTiming,
   arPaidHttpError,
   loadPaidSliceCached,
@@ -20,6 +21,7 @@ import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoArQuery } from "../../../lib/demo/resolveIdentityFilter";
 import { restateArPaid } from "../../../lib/whatIf/ar";
 import { scenarioFromRequest } from "../../../lib/whatIf/scenario";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -52,13 +54,16 @@ export async function GET(request: Request) {
     );
   } catch (e: any) {
     const fail = arPaidHttpError(e);
-    const headers = new Headers();
-    if (fail.retryAfter) headers.set("Retry-After", fail.retryAfter);
-    return applyArPaidServerTiming(
-      NextResponse.json({ error: fail.error }, { status: fail.status, headers: headers }),
-      startedAt,
-      retriedTenants
-    );
+    if (fail.status === 503) {
+      const headers = new Headers();
+      if (fail.retryAfter) headers.set("Retry-After", fail.retryAfter);
+      return applyArPaidServerTiming(
+        NextResponse.json({ error: AR_PAID_TIMEOUT_MESSAGE }, { status: 503, headers: headers }),
+        startedAt,
+        retriedTenants
+      );
+    }
+    return applyArPaidServerTiming(internalErrorResponse(e, "ar/paid"), startedAt, retriedTenants);
   }
 }
 

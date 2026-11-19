@@ -9,7 +9,7 @@ import {
 } from "../../../../lib/crm/assignment";
 import { getCrmTerritory, updateCrmTerritory } from "../../../../lib/crm/assignmentStore";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,8 +30,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to load CRM territory");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/territories/id", { fallback: "Failed to load CRM territory" });
   }
 }
 
@@ -67,7 +66,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to update CRM territory");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/territories/id", { fallback: "Failed to update CRM territory" });
   }
 }

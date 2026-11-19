@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { listLetterHistory } from "../../../../lib/collections/letterAssign";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
 import { parseLetterHistoryQuery } from "../../../../lib/collections/letterHistory";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +27,7 @@ export async function GET(request: Request) {
       },
       { headers: { "Cache-Control": "no-store" } }
     );
-  } catch (e: any) {
-    const message = e && e.message ? String(e.message) : "History failed";
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/letters/history');
   }
 }

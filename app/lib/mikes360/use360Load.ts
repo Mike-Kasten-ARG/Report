@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { demoCacheFlag } from "../format/dashCache";
+import { PUBLIC_UI_ERROR_MESSAGE } from "../http/publicErrorMessage";
 import { MIKES_360_CACHE_KIND, readListCache, writeListCache } from "../format/listCache";
 
 export function entitySelectedOn360Url(url: string) {
@@ -209,7 +210,7 @@ export function fail360Fetch(trust: Live360Trust, err: any): Live360Trust {
     fromCache: trust.fromCache,
     cachedAt: trust.cachedAt,
     fetchedAt: trust.fetchedAt,
-    error: err && err.message ? String(err.message) : "Failed to fetch data",
+    error: PUBLIC_UI_ERROR_MESSAGE,
   };
 }
 

@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../../lib/collections/dbAccess";
 import { exceptionCapabilitiesNote } from "../../../../lib/collections/exceptionWorkflow";
 import { getExceptionWorkflowCaps, updateException } from "../../../../lib/collections/exceptionStore";
 import { requireCollectionsTenant } from "../../../../lib/collections/letterAuth";
+import { collectionsHttpResponse } from "../../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-function clientError(msg: string) {
-  return /required|too long|amount|customerId|exceptionType|Select a tenant/i.test(msg);
-}
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -53,11 +50,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       capabilities: capabilities,
       setupNote: exceptionCapabilitiesNote(capabilities),
     });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to update exception";
-    if (clientError(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/exceptions/id');
   }
 }

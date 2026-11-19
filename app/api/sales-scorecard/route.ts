@@ -1,5 +1,4 @@
 // @ts-nocheck
-import { NextResponse } from "next/server";
 import { getSql, parseYearMonth } from "../../lib/db";
 import {
   SALES_SCORE_METRIC_IDS,
@@ -15,6 +14,7 @@ import { AUDIT_ACTIONS } from "../../lib/audit";
 import { parseExportFormat, respondTableExport } from "../../lib/export";
 import { demoJson } from "../../lib/demo/session";
 import { resolveScopedTenantTags } from "../../lib/tenantScopeQuery";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -334,6 +334,6 @@ export async function GET(request: Request) {
       trendSubtitle: trendSubtitle,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "sales-scorecard");
   }
 }

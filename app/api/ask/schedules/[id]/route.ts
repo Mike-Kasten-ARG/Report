@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { askSavedTenantIds, requireAskSavedSession } from "../../../../lib/askSaved/session";
 import { deleteAskSchedule, getAskSchedule, updateAskSchedule } from "../../../../lib/askSchedules";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function GET(request: Request, ctx: { params: { id: string } }) {
     if (!saved) return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load schedule" }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules/id");
   }
 }
 
@@ -80,7 +81,7 @@ export async function PATCH(request: Request, ctx: { params: { id: string } }) {
     if (/required/i.test(msg) || /not found/i.test(msg) || /pick a saved/i.test(msg) || /recipient/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules/id");
   }
 }
 
@@ -108,6 +109,6 @@ export async function DELETE(request: Request, ctx: { params: { id: string } }) 
     });
     return NextResponse.json({ ok: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to delete schedule" }, { status: 500 });
+    return internalErrorResponse(e, "ask/schedules/id");
   }
 }

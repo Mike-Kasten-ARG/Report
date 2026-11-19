@@ -3,6 +3,7 @@ import { auth } from "../../../../auth";
 import { listTenantsForUser } from "../../../lib/auth/listTenantsForUser";
 import { authTenantsPayload, selectedTenantId } from "../../../lib/auth/tenantFilter";
 import { demoJson } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,6 +43,6 @@ export async function GET() {
       })
     );
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to list tenants" }, { status: 500 });
+    return internalErrorResponse(e, "auth/tenants");
   }
 }

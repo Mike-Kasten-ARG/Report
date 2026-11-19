@@ -1,15 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../lib/crm/activityAuth";
 import { CRM_AUDIT_EVENT_OPTIONS, listCrmAuditEvents, toCrmAuditApiEvent } from "../../../lib/crm/audit";
-import { crmErrorText, crmRouteStatus } from "../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../lib/demo/session";
+import { crmHttpResponse } from "../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function setupStatus(msg: string) {
-  return crmRouteStatus(msg);
-}
 
 /** Master-only tenant-scoped CRM create log. Newest first. */
 export async function GET(request: Request) {
@@ -39,10 +35,6 @@ export async function GET(request: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM audit");
-    return NextResponse.json(
-      { error: msg, source: { env: "CRM_DATABASE_URL", table: "public.crm_audit_events" } },
-      { status: setupStatus(msg) }
-    );
+    return crmHttpResponse(e, "crm/audit", { fallback: "Failed to load CRM audit", extra: { source: { env: "CRM_DATABASE_URL", table: "public.crm_audit_events" } } });
   }
 }

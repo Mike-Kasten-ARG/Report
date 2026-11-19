@@ -29,12 +29,15 @@ function groupOf(type: PredictorId, items: Prediction[], skipReason: string | nu
   return base;
 }
 
+function unavailableSkip(label: string): string {
+  return label + " unavailable";
+}
+
 async function safeItems(label: string, run: () => Promise<Prediction[]>): Promise<{ items: Prediction[]; skipReason: string | null }> {
   try {
     return { items: await run(), skipReason: null };
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "failed";
-    return { items: [], skipReason: label + ": " + msg };
+  } catch {
+    return { items: [], skipReason: unavailableSkip(label) };
   }
 }
 
@@ -63,17 +66,17 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
   }
 
   const [oppsLoaded, quotesLoaded, accountsLoaded, prospectsLoaded, contactsLoaded] = await Promise.all([
-    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "opportunities failed", opportunities: [] as any[] };
+    listCrmOpportunities({ tenantId: tenantId, limit: 400, scope: ctx.scope }).catch(function () {
+      return { error: true, opportunities: [] as any[] };
     }),
-    listCrmQuotes({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, scope: ctx.scope }).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "quotes failed", quotes: [] as any[] };
+    listCrmQuotes({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, scope: ctx.scope }).catch(function () {
+      return { error: true, quotes: [] as any[] };
     }),
-    listCrmAccounts({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, lite: true, scope: ctx.scope }).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "accounts failed", accounts: [] as any[] };
+    listCrmAccounts({ tenantId: tenantId, companyTag: ctx.companyTag, limit: 200, lite: true, scope: ctx.scope }).catch(function () {
+      return { error: true, accounts: [] as any[] };
     }),
-    listCrmProspects({ tenantId: tenantId, limit: 80 }).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "prospects failed", prospects: [] as any[] };
+    listCrmProspects({ tenantId: tenantId, limit: 80 }).catch(function () {
+      return { error: true, prospects: [] as any[] };
     }),
     loadCrmContacts({
       partyType: "",
@@ -87,8 +90,8 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
       lite: true,
       tenantId: tenantId,
       scope: ctx.scope,
-    }).catch(function (e: any) {
-      return { error: e && e.message ? String(e.message) : "contacts failed", contacts: [] as any[] };
+    }).catch(function () {
+      return { error: true, contacts: [] as any[] };
     }),
   ]);
 
@@ -103,28 +106,28 @@ export async function runCrmPredictions(ctx: PredictContext): Promise<PredictRes
   const contacts = Array.isArray((contactsLoaded as any).contacts) ? (contactsLoaded as any).contacts : [];
 
   const slip = (oppsLoaded as any).error
-    ? { items: [] as Prediction[], skipReason: String((oppsLoaded as any).error) }
+    ? { items: [] as Prediction[], skipReason: unavailableSkip("pipeline") }
     : await safeItems("pipeline", async function () {
         return predictCrmPipelineSlip(opportunities, asOf);
       });
   const expiry = (quotesLoaded as any).error
-    ? { items: [] as Prediction[], skipReason: String((quotesLoaded as any).error) }
+    ? { items: [] as Prediction[], skipReason: unavailableSkip("quotes") }
     : await safeItems("quotes", async function () {
         return predictCrmQuoteExpiry(quotes, asOf);
       });
   const hold = (accountsLoaded as any).error
-    ? { items: [] as Prediction[], skipReason: String((accountsLoaded as any).error) }
+    ? { items: [] as Prediction[], skipReason: unavailableSkip("accounts") }
     : await safeItems("accounts", async function () {
         return predictCrmAccountHold(accounts, opportunities);
       });
   const stall = (prospectsLoaded as any).error
-    ? { items: [] as Prediction[], skipReason: String((prospectsLoaded as any).error) }
+    ? { items: [] as Prediction[], skipReason: unavailableSkip("prospects") }
     : await safeItems("prospects", async function () {
         return predictCrmProspectStall(prospects, asOf);
       });
   const gap =
     (contactsLoaded as any).error && (oppsLoaded as any).error
-      ? { items: [] as Prediction[], skipReason: String((contactsLoaded as any).error || (oppsLoaded as any).error) }
+      ? { items: [] as Prediction[], skipReason: unavailableSkip("contacts") }
       : await safeItems("contacts", async function () {
           return predictCrmContactGap(opportunities, contacts);
         });

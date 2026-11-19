@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/glBudget/dashboard";
 import { glBudgetDbSetupError, isGlBudgetSetupError } from "../../../../lib/glBudget/schema";
 import { attachActuals, listGlBudgetLines, listGlBudgets, loadGlCatalog } from "../../../../lib/glBudget/store";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -83,6 +84,6 @@ export async function GET(request: Request) {
     if (isGlBudgetSetupError(e)) {
       return NextResponse.json({ choices: [], selected: null, dashboard: null, dbError: glBudgetDbSetupError(e) });
     }
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load budget dashboard" }, { status: 500 });
+    return internalErrorResponse(e, "gl/budgets/dashboard");
   }
 }

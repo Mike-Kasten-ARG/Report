@@ -3,7 +3,10 @@ import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { saveMailboxConnection } from "../../../../lib/crm/capture";
 import { CRM_CAPTURE_HREF } from "../../../../lib/crm/captureModel";
 import { exchangeCaptureCode, readCaptureState } from "../../../../lib/crm/captureOAuth";
-import { crmErrorText } from "../../../../lib/crm/schemaErrors";
+import { logMaskedSetupError } from "../../../../lib/auth/setupHttpCopy";
+import { CRM_CAPTURE_CLIENT_400 } from "../../../../lib/crm/httpError";
+import { crmErrorText, isCrmSetupMessage } from "../../../../lib/crm/schemaErrors";
+import { INTERNAL_ERROR_MESSAGE } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,6 +42,14 @@ export async function GET(request: Request) {
     return redirectTo(request, CRM_CAPTURE_HREF, "?connected=1&provider=" + encodeURIComponent(state.provider));
   } catch (e: unknown) {
     const msg = crmErrorText(e, "Mailbox connect failed");
-    return redirectTo(request, CRM_CAPTURE_HREF, "?error=" + encodeURIComponent(msg.slice(0, 160)));
+    let copy = INTERNAL_ERROR_MESSAGE;
+    if (CRM_CAPTURE_CLIENT_400.has(msg)) copy = msg;
+    else if (isCrmSetupMessage(msg)) {
+      logMaskedSetupError("crm/integrations/callback", e);
+      copy = msg;
+    } else {
+      console.error("[crm/integrations/callback]", e);
+    }
+    return redirectTo(request, CRM_CAPTURE_HREF, "?error=" + encodeURIComponent(copy.slice(0, 160)));
   }
 }

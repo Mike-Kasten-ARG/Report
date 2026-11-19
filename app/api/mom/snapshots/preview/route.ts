@@ -8,6 +8,7 @@ import { getMomPreviewSvg, listMomSnapshots } from "../../../../lib/mom/store";
 import { isMomSection, tabIdForMomSection } from "../../../../lib/mom/types";
 import { mergeMomSnapshotsForDashboard } from "../../../../lib/momMerge";
 import { requireApiTenantScope, requireSingleTenantScope } from "../../../../lib/tenant-scope";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -103,6 +104,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Preview failed" }, { status: 500 });
+    return internalErrorResponse(e, "mom/snapshots/preview");
   }
 }

@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../lib/audit";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { requireCollectionsTenant, requireCollectionsTenantScope } from "../../../lib/collections/letterAuth";
 import { noteTypeAuditLabel } from "../../../lib/collections/noteModel";
 import { createNote, listNotes } from "../../../lib/collections/store";
 import { demoJson } from "../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function clientError(msg: string) {
-  return /required|customerId|too long|Select a tenant|promiseId/i.test(msg);
-}
 
 export async function GET(request: Request) {
   try {
@@ -26,12 +22,8 @@ export async function GET(request: Request) {
       limit: searchParams.get("limit") ? Number(searchParams.get("limit")) : 200,
     });
     return demoJson({ notes: notes });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to load notes";
-    if (msg === "Select a tenant") {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/notes');
   }
 }
 
@@ -74,11 +66,7 @@ export async function POST(request: Request) {
       },
     });
     return demoJson({ note: saved });
-  } catch (e: any) {
-    const msg = e && e.message ? String(e.message) : "Failed to add note";
-    if (clientError(msg)) {
-      return NextResponse.json({ error: msg }, { status: 400 });
-    }
-    return NextResponse.json({ error: msg }, { status: collectionsSetupHttpStatus(msg) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/notes');
   }
 }

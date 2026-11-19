@@ -16,6 +16,7 @@ import { loadInvoiceDrilldown } from "../loadInvoiceDrilldown";
 import { loadOpenOrderDrilldown } from "../loadOpenOrderDrilldown";
 import { buildSalesDigIn } from "../scorecardDigIn";
 import {
+  mikes360PublicError,
   callGet,
   firstText,
   num,
@@ -256,7 +257,7 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
         .catch(function (e: any) {
           return {
             ok: false as const,
-            error: e && e.message ? String(e.message) : "YTD customers failed",
+            error: mikes360PublicError(e, "salesman360"),
             data: null,
           };
         }),
@@ -265,13 +266,13 @@ export async function loadSalesman360(opts: Salesman360LoadOpts) {
       callGet(getQuotes, opts.request, "/api/quotes", filters),
       callGet(getArOpen, opts.request, "/api/ar/open", filters),
       loadInvoiceDrilldown(invoiceReq).catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Invoice drilldown failed" };
+        return { error: mikes360PublicError(e, "salesman360") };
       }),
       loadOpenOrderDrilldown(orderRowsReq, "orders").catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Open order drilldown failed" };
+        return { error: mikes360PublicError(e, "salesman360") };
       }),
       loadOpenOrderDrilldown(quoteRowsReq, "quotes").catch(function (e: any) {
-        return { error: e && e.message ? String(e.message) : "Quote drilldown failed" };
+        return { error: mikes360PublicError(e, "salesman360") };
       }),
     ]);
   };

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiSessionTab } from "../../../lib/auth/sessionTenant";
 import { listOpenedAt, markOpened, normalizeOpenKind } from "../../../lib/builderOpens";
 import { MIKES_BUILDER_TAB_ID } from "../../../lib/nav/tabs";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "builder/opens");
   }
 }
 
@@ -43,6 +44,6 @@ export async function POST(request: Request) {
     if (msg === "Select a tenant" || /kind must|itemId must/i.test(msg)) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "builder/opens");
   }
 }

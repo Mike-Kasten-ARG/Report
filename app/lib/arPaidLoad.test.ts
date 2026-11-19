@@ -126,6 +126,8 @@ test("AR paid retries a statement timeout once, then returns a clear error", asy
   const otherHttp = arPaidHttpError(new Error("relation missing"));
   assert.equal(otherHttp.status, 500);
   assert.equal(otherHttp.retryAfter, undefined);
+  assert.doesNotMatch(otherHttp.error, /relation missing/);
+  assert.equal(otherHttp.error, "Something went wrong");
 });
 
 test("AR paid Server-Timing header covers retry and no-retry without tenant names", async function () {
@@ -208,6 +210,8 @@ test("AR paid Server-Timing header covers retry and no-retry without tenant name
     assert.match(src, /applyArPaidServerTiming/);
     assert.match(src, /Retry-After/);
     assert.match(src, /Server-Timing|arPaidServerTiming|applyArPaidServerTiming/);
+    assert.match(src, /internalErrorResponse/);
+    assert.match(src, /fail\.status === 503/);
     assert.equal(src.indexOf("options=statement_timeout"), -1);
   } finally {
     console.info = orig;

@@ -18,6 +18,7 @@ import {
 import { AUDIT_ACTIONS, writeAuditEvent } from "../../../lib/audit";
 import { tenantUiLabel } from "../../../lib/auth/tenantFilter";
 import type { BriefingSettings } from "../../../lib/briefing/types";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 function briefingAuditPayload(settings: BriefingSettings) {
   return {
@@ -79,7 +80,7 @@ export async function GET() {
     if (msg === "Select a tenant") {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "briefing/settings");
   }
 }
 
@@ -140,6 +141,6 @@ export async function PUT(request: Request) {
     if (isBriefingSetupError(e)) {
       return NextResponse.json({ error: briefingDbSetupError(e) }, { status: 503 });
     }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return internalErrorResponse(e, "briefing/settings");
   }
 }

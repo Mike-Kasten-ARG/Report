@@ -8,6 +8,7 @@ import {
   normalizeDoc,
   resolveReportDoc,
 } from "../../../lib/reports";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,6 +27,6 @@ export async function POST(request: Request) {
     const pages = layoutReport(doc, resolved, filters);
     return NextResponse.json({ resolved: resolved, pages: pages, filters: filters });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Preview failed" }, { status: 500 });
+    return internalErrorResponse(e, "reports/preview");
   }
 }

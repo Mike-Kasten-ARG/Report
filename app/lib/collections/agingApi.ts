@@ -4,6 +4,7 @@ import { demoJson } from "../demo/session";
 import { COLLECTIONS_AGING_BUCKETS, agingLiteFromSearch, parseAgingBucketParam } from "./aging";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 import { loadCollectionsAgingBucket, loadCollectionsAgingSummary } from "./loadAging";
+import { internalErrorResponse } from "../http/internalError";
 
 function agingFilters(searchParams: URLSearchParams) {
   return {
@@ -24,7 +25,7 @@ export async function respondAgingBuckets(request: Request) {
     filters: agingFilters(searchParams),
   });
   if (summary.error) {
-    return NextResponse.json({ error: summary.error }, { status: 500 });
+    return internalErrorResponse(summary.error, "collections/aging/buckets");
   }
   const cards = toHomepageAgingBuckets(summary);
   return demoJson(withProductExclusions({
@@ -62,5 +63,8 @@ export async function respondAgingCustomers(request: Request, bucketFromPath?: s
     lite: agingLiteFromSearch(searchParams) && (searchParams.has("lite") || searchParams.has("core")),
     filters: agingFilters(searchParams),
   });
+  if (data.error) {
+    return internalErrorResponse(data.error, "collections/aging/customers");
+  }
   return demoJson(withProductExclusions(data, scoped.productExclusions));
 }

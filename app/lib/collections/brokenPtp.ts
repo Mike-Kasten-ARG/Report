@@ -21,6 +21,8 @@
  * Do not mount PromiseNotesPanel. Aging homepage and letter PDF stay out.
  */
 
+import { PUBLIC_UI_ERROR_MESSAGE } from "../http/publicErrorMessage";
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
@@ -201,7 +203,7 @@ export async function fetchBrokenPtpLookup(
   } catch (e: any) {
     return emptyBrokenPtpLookup({
       source: "interim",
-      error: e && e.message ? String(e.message) : "Broken PTP count request failed",
+      error: PUBLIC_UI_ERROR_MESSAGE,
       status: 0,
       path: path,
     });

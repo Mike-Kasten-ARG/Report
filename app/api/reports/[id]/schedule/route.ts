@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AUDIT_ACTIONS, auditActorFromTenant, writeAuditEvent } from "../../../../lib/audit";
 import { requireApiSessionTab } from "../../../../lib/auth/sessionTenant";
 import { getReport, getReportSchedule, MIKES_REPORT_BUILDER_TAB_ID, saveReportSchedule } from "../../../../lib/reports";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function GET(_request: Request, ctx: { params: { id: string } }) {
     const schedule = await getReportSchedule(scoped.tenant.tenantId, ctx.params.id, scoped.tenant.userId);
     return NextResponse.json({ schedule: schedule, mine: true });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load schedule" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id/schedule");
   }
 }
 
@@ -71,6 +72,6 @@ export async function PUT(request: Request, ctx: { params: { id: string } }) {
     });
     return NextResponse.json({ schedule: saved });
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to save schedule" }, { status: 500 });
+    return internalErrorResponse(e, "reports/id/schedule");
   }
 }

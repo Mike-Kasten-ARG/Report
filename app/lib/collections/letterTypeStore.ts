@@ -6,6 +6,10 @@ import {
   isCollectionsPermissionError,
 } from "./dbAccess";
 import {
+  collectionsClientError,
+  isCollectionsClientError,
+} from "./clientError";
+import {
   bodyFromParagraphs,
   isSeededLetterKey,
   paragraphsFromBody,
@@ -241,7 +245,7 @@ export async function createLetterTypeMaster(write: LetterTypeWrite): Promise<Co
     await seedLetterTypesIfMissing();
     const existing = await getLetterTypeMaster(write.key);
     if (existing) {
-      throw new Error("A letter type with that key already exists.");
+      throw collectionsClientError(400, "A letter type with that key already exists.");
     }
     const sql = getSql();
     const sortOrder = write.sortOrder != null ? write.sortOrder : await nextSortOrder();
@@ -269,13 +273,14 @@ export async function createLetterTypeMaster(write: LetterTypeWrite): Promise<Co
     if (!saved) throw new Error("Letter type was not saved.");
     return saved;
   } catch (e: any) {
+    if (isCollectionsClientError(e)) throw e;
     const known = String((e && e.message) || "");
-    if (known === "A letter type with that key already exists." || known === "Letter type was not saved.") throw e;
+    if (known === "Letter type was not saved.") throw e;
     if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) {
       throw new Error(letterTypeDbSetupError(e));
     }
     if (/duplicate|unique/i.test(known)) {
-      throw new Error("A letter type with that key already exists.");
+      throw collectionsClientError(400, "A letter type with that key already exists.");
     }
     throw e;
   }
@@ -289,7 +294,7 @@ export async function updateLetterTypeMaster(
     await ensureLetterTypeSchema();
     await seedLetterTypesIfMissing();
     const existing = await getLetterTypeMaster(idOrKey);
-    if (!existing) throw new Error("Letter type not found.");
+    if (!existing) throw collectionsClientError(404, "Letter type not found.");
     const sql = getSql();
     const sortOrder = write.sortOrder != null ? write.sortOrder : existing.sortOrder;
     const paragraphsJson = JSON.stringify(write.paragraphs);
@@ -311,6 +316,7 @@ export async function updateLetterTypeMaster(
     if (!mapped) throw new Error("Letter type was not updated.");
     return mapped;
   } catch (e: any) {
+    if (isCollectionsClientError(e)) throw e;
     if (isCollectionsPermissionError(e) || isCollectionsMissingRelation(e)) {
       throw new Error(letterTypeDbSetupError(e));
     }

@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { getCrmAccount } from "../../../../../lib/crm/accounts";
 import { requireCrmAccountsApi } from "../../../../../lib/crm/accountsAuth";
 import { crmCollectionsCustomerId } from "../../../../../lib/crm/collectionsBridge";
-import { crmErrorText, crmRouteStatus } from "../../../../../lib/crm/schemaErrors";
 import { loadCustomerVariance } from "../../../../../lib/mikes360/loadCustomerVariance";
 import { demoJson } from "../../../../../lib/demo/session";
+import { crmHttpResponse } from "../../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -58,7 +58,6 @@ export async function GET(request: Request, context: { params: { id: string } })
     }
     return demoJson(data);
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load account variance");
-    return NextResponse.json({ error: msg }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/accounts/id/variance", { fallback: "Failed to load account variance" });
   }
 }

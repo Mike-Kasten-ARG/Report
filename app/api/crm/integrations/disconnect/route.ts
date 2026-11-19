@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { disconnectMailbox } from "../../../../lib/crm/capture";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { CRM_CAPTURE_CLIENT_400, crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +21,10 @@ export async function POST(request: Request) {
     });
     return demoJson({ ok: true, disconnected: count });
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Failed to disconnect mailbox");
-    return NextResponse.json({ ok: false, error: msg }, { status: crmRouteStatus(msg) === 503 ? 503 : /provider must be/i.test(msg) ? 400 : 500 });
+    return crmHttpResponse(e, "crm/integrations/disconnect", {
+      fallback: "Failed to disconnect mailbox",
+      okFalse: true,
+      client400: CRM_CAPTURE_CLIENT_400,
+    });
   }
 }

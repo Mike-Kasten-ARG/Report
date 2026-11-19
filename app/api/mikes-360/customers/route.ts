@@ -1,8 +1,8 @@
-import { NextResponse } from "next/server";
 import { requireApiTenantTab } from "../../../lib/auth/sessionTenant";
 import { listTopCustomersLite, searchCustomersLite } from "../../../lib/mikes360/lists";
 import { MIKES_360_TAB_ID } from "../../../lib/nav/tabs";
 import { demoJson, sessionDemoEnabled } from "../../../lib/demo/session";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -35,9 +35,6 @@ export async function GET(request: Request) {
     );
     return demoJson({ customers: customers, mode: "search", q: q });
   } catch (e: any) {
-    return NextResponse.json(
-      { error: e && e.message ? String(e.message) : "Customer search failed" },
-      { status: 500 }
-    );
+    return internalErrorResponse(e, "mikes-360/customers");
   }
 }

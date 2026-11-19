@@ -12,6 +12,7 @@ import {
   saveActiveStatementLayout,
   saveStatementLayout,
 } from "../../../../lib/glStatement/store";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
       layouts: layouts,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to load layout" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements/layout");
   }
 }
 
@@ -91,7 +92,7 @@ export async function PUT(request: Request) {
     });
     return NextResponse.json(saved);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to save layout" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements/layout");
   }
 }
 
@@ -120,7 +121,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(saved);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to activate layout" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements/layout");
   }
 }
 
@@ -146,6 +147,6 @@ export async function DELETE(request: Request) {
     });
     return NextResponse.json(result);
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to delete layout" }, { status: 500 });
+    return internalErrorResponse(err, "gl/statements/layout");
   }
 }

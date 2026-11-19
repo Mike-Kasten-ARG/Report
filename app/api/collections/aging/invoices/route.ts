@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import { demoJson } from "../../../../lib/demo/session";
 import { requireApiTenantScope } from "../../../../lib/tenant-scope";
 import { buildAgingSummary, filterAgingInvoices, parseAgingBucketParam } from "../../../../lib/collections/aging";
 import { letterCustomersFromEligible } from "../../../../lib/collections/eligibleInvoices";
 import { loadOpenArAgingInvoices } from "../../../../lib/collections/loadAging";
 import { type LetterInvoicesPayload } from "../../../../lib/collections/invoiceShape";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       scope: scoped.scope,
     });
     if (loaded.error) {
-      return NextResponse.json({ error: loaded.error }, { status: 500 });
+      return internalErrorResponse(loaded.error, "collections/aging/invoices");
     }
     const invoices = filterAgingInvoices(loaded.invoices, {
       q: searchParams.get("q") || "",
@@ -48,6 +48,6 @@ export async function GET(request: Request) {
       population: rolled.totals,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Failed to load aging invoices" }, { status: 500 });
+    return internalErrorResponse(e, 'collections/aging/invoices');
   }
 }

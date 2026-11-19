@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { crmScopePayload, requireCrmAccountsApi } from "../../../../lib/crm/accountsAuth";
 import { getCrmQuote, updateCrmQuote } from "../../../../lib/crm/opportunities";
 import { isWriteParseError, parseQuoteWrite } from "../../../../lib/crm/opportunityModel";
-import { crmErrorText, crmRouteStatus } from "../../../../lib/crm/schemaErrors";
 import { demoJson } from "../../../../lib/demo/session";
+import { crmHttpResponse } from "../../../../lib/crm/httpError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -58,8 +58,7 @@ export async function GET(request: Request, context: { params: { id: string } })
       crmScope: crmScopePayload(gated.scope),
     });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to load CRM quote");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/quotes/id", { fallback: "Failed to load CRM quote", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }
 
@@ -107,7 +106,6 @@ export async function PATCH(request: Request, context: { params: { id: string } 
     }
     return demoJson({ quote: quote, tenantId: gated.tenantId });
   } catch (e: any) {
-    const msg = crmErrorText(e, "Failed to update CRM quote");
-    return NextResponse.json({ error: msg, source: { env: "CRM_DATABASE_URL" } }, { status: crmRouteStatus(msg) });
+    return crmHttpResponse(e, "crm/quotes/id", { fallback: "Failed to update CRM quote", extra: { source: { env: "CRM_DATABASE_URL" } } });
   }
 }

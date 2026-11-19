@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { parseOpsQuery } from "../../../lib/opsQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
@@ -8,6 +7,7 @@ import { loadWarehouseCore } from "../../../lib/opsWarehouseCore";
 import { loadWarehouseSlices, warehouseExportRows } from "../../../lib/opsWarehouseSlices";
 import { demoJson } from "../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../lib/demo/resolveIdentityFilter";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -57,6 +57,6 @@ export async function GET(request: Request) {
     if (mode === "slices") return demoJson(await loadWarehouseSlices(q));
     return demoJson(await loadWarehouse(q));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "ops/warehouse");
   }
 }

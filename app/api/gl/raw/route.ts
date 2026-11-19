@@ -15,6 +15,7 @@ import {
   pctChange,
   uniqueSorted,
 } from "../../../lib/glLib";
+import { internalErrorResponse } from "../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -135,6 +136,6 @@ export async function GET(request: Request) {
       rows: excelRows,
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "gl/raw");
   }
 }

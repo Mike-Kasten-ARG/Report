@@ -4,13 +4,13 @@ import { requireApiTenantScope, requireExplicitTenantForWrite, requireSingleTena
 import { parseCreateTaskBody, taskFromFollowUp } from "../../../lib/collections/createTask";
 import { collectionTaskCustomerKey } from "../../../lib/collections/tasks";
 import { promiseTaskId } from "../../../lib/collections/promiseModel";
-import { collectionsSetupHttpStatus } from "../../../lib/collections/dbAccess";
 import { FOLLOW_UP_AT_FIELD, normalizeFollowUpAt } from "../../../lib/collections/followUp";
-import { followUpDbSetupError, upsertFollowUp } from "../../../lib/collections/followUpStore";
+import { upsertFollowUp } from "../../../lib/collections/followUpStore";
 import { humanCollectorError, parseAssignBody } from "../../../lib/collections/assignment";
 import { assignCollector } from "../../../lib/collections/assignmentStore";
 import { loadCollectionTasks } from "../../../lib/collections/loadTasks";
 import { demoJson } from "../../../lib/demo/session";
+import { collectionsHttpResponse } from "../../../lib/collections/httpError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -120,19 +120,8 @@ export async function PATCH(request: Request) {
       owner: hasOwner ? owner : undefined,
       field: hasFollowUp ? FOLLOW_UP_AT_FIELD : "owner",
     });
-  } catch (e) {
-    const raw = e instanceof Error ? e.message : "Failed to update task";
-    if (/required|Customer is required/i.test(raw)) {
-      return NextResponse.json({ error: raw }, { status: 400 });
-    }
-    if (/collection_assignments|collector assignment/i.test(raw) || raw.indexOf("TODO(backend)") === 0) {
-      return NextResponse.json(
-        { error: humanCollectorError(raw) },
-        { status: collectionsSetupHttpStatus(raw) }
-      );
-    }
-    const message = followUpDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/tasks', { setupCopy: humanCollectorError });
   }
 }
 
@@ -168,8 +157,7 @@ export async function POST(request: Request) {
   try {
     parsed = parseCreateTaskBody(body);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "customerId and followUpAt are required";
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return collectionsHttpResponse(e, "collections/tasks");
   }
   try {
     const saved = await upsertFollowUp({
@@ -231,8 +219,7 @@ export async function POST(request: Request) {
       followUpAt: task.followUpAt,
       field: FOLLOW_UP_AT_FIELD,
     });
-  } catch (e) {
-    const message = followUpDbSetupError(e);
-    return NextResponse.json({ error: message }, { status: collectionsSetupHttpStatus(message) });
+  } catch (e: unknown) {
+    return collectionsHttpResponse(e, 'collections/tasks');
   }
 }

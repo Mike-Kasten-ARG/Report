@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { getSql } from "../../lib/db";
 import { parseYearMonthForApi, resolveDemoVendorFilter } from "../../lib/demo/resolveIdentityFilter";
 import { querySalesmanScope, requireApiTenantScope } from "../../lib/tenant-scope";
@@ -7,6 +6,7 @@ import { demoJson } from "../../lib/demo/session";
 import { scaleGp, scaleMoney } from "../../lib/whatIf/apply";
 import { loadWhatIfScales } from "../../lib/whatIf/loadScales";
 import { restateUnits } from "../../lib/whatIf/restate";
+import { internalErrorResponse } from "../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -205,6 +205,6 @@ export async function GET(request: Request) {
       vendors: labels(vendorRows, "label"),
     });
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "top-products");
   }
 }

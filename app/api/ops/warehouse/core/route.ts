@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { requireApiTenant } from "../../../../lib/auth/sessionTenant";
 import { loadWarehouseCore } from "../../../../lib/opsWarehouseCore";
 import { parseOpsQuery } from "../../../../lib/opsQuery";
 import { demoJson } from "../../../../lib/demo/session";
 import { resolveDemoOpsQuery } from "../../../../lib/demo/resolveIdentityFilter";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -23,6 +23,6 @@ export async function GET(request: Request) {
     );
     return demoJson(await loadWarehouseCore(q));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return internalErrorResponse(e, "ops/warehouse/core");
   }
 }

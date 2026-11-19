@@ -23,6 +23,7 @@ import {
   updateGlBudget,
 } from "../../../../lib/glBudget/store";
 import { fiscalYearNum } from "../../../../lib/glLib";
+import { internalErrorResponse } from "../../../../lib/http/internalError";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -147,7 +148,7 @@ export async function GET(request: Request, context: RouteContext) {
       )
     );
   } catch (e: any) {
-    return NextResponse.json({ error: e && e.message ? e.message : "Failed to load budget" }, { status: 500 });
+    return internalErrorResponse(e, "gl/budgets/id");
   }
 }
 
@@ -193,9 +194,13 @@ export async function POST(request: Request, context: RouteContext) {
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to create budget version";
-    const status =
-      msg.indexOf("not found") >= 0 ? 404 : msg.indexOf("already") >= 0 || msg.indexOf("TODO(backend)") === 0 ? 400 : 500;
-    return NextResponse.json({ error: msg }, { status: status });
+    if (msg.indexOf("not found") >= 0) {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    if (msg.indexOf("already") >= 0 || msg.indexOf("TODO(backend)") === 0) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return internalErrorResponse(e, "gl/budgets/id");
   }
 }
 
@@ -261,13 +266,13 @@ export async function PATCH(request: Request, context: RouteContext) {
     });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to update budget";
-    const status =
-      msg.indexOf("not found") >= 0
-        ? 404
-        : msg.indexOf("required") >= 0 || msg.indexOf("already exists") >= 0 || msg.indexOf("TODO(backend)") === 0
-          ? 400
-          : 500;
-    return NextResponse.json({ error: msg }, { status: status });
+    if (msg.indexOf("not found") >= 0) {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    if (msg.indexOf("required") >= 0 || msg.indexOf("already exists") >= 0 || msg.indexOf("TODO(backend)") === 0) {
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+    return internalErrorResponse(e, "gl/budgets/id");
   }
 }
 
@@ -282,7 +287,9 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     const msg = e && e.message ? String(e.message) : "Failed to delete budget";
-    const status = msg.indexOf("not found") >= 0 ? 404 : 500;
-    return NextResponse.json({ error: msg }, { status: status });
+    if (msg.indexOf("not found") >= 0) {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    return internalErrorResponse(e, "gl/budgets/id");
   }
 }

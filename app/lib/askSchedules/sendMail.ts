@@ -9,6 +9,7 @@ import {
   type InternalBriefActor,
   type InternalBriefOwnerActor,
 } from "../auth/sessionTenant";
+import { loggedGenericError } from "../http/publicErrorMessage";
 import { absoluteAppHref } from "../briefing/appUrl";
 import { mailerConfigured, sendBriefEmail } from "../briefing/mailer";
 import { isAskScheduleDue, mergeRecipients } from "./normalize";
@@ -314,7 +315,7 @@ export async function sendAskScheduleMail(opts: {
       tenantId: job.tenantId,
     };
   } catch (e: any) {
-    const err = e && e.message ? String(e.message) : "Send failed";
+    const err = loggedGenericError(e, "Send failed", "cron/ask-schedules");
     await recordAskScheduleSend({
       scheduleId: job.id,
       tenantId: job.tenantId,
@@ -378,7 +379,7 @@ export async function runScheduledAskMail(opts: { request: Request }) {
     } catch (e: any) {
       results.push({
         sent: false,
-        error: e && e.message ? String(e.message) : "Cron Ask Mike mail failed",
+        error: loggedGenericError(e, "Ask Mike mail failed", "cron/ask-schedules"),
         scheduleId: job.id,
         tenantId: job.tenantId,
       });
