@@ -49,11 +49,12 @@ test("getSql and CRM neon helpers register the DATE string parser", function () 
   const db = readFileSync("app/lib/db.ts", "utf8");
   const crm = readFileSync("app/lib/crm/db.ts", "utf8");
   const contacts = readFileSync("app/lib/crm/contactsDb.ts", "utf8");
-  const accounts = readFileSync("app/lib/crm/accounts.ts", "utf8");
+  const accounts = readFileSync("app/lib/crm/accountsSql.ts", "utf8");
   assert.match(db, /registerPgDateParser/);
   assert.match(crm, /registerPgDateParser/);
   assert.match(contacts, /registerPgDateParser/);
   assert.match(accounts, /registerPgDateParser/);
   assert.match(db, /getSql[\s\S]*registerPgDateParser/);
   assert.match(crm, /getCrmSql[\s\S]*registerPgDateParser/);
+  assert.match(accounts, /getCrmAccountsSql[\s\S]*registerPgDateParser/);
 });
