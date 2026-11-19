@@ -315,7 +315,7 @@ test("saveSelfEmailChange trips 429 at the attempt threshold without writing", a
   assert.equal(usersUpdated, 0);
 });
 
-test("saveSelfEmailChange success UPDATEs when under the cap", async function () {
+test("saveSelfEmailChange under the cap stores a pending change without UPDATE", async function () {
   const prev = process.env.AUTH_SECRET;
   process.env.AUTH_SECRET = "unit-test-email-confirm-secret";
   try {
