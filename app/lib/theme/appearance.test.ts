@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import React, { createElement } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   APPEARANCE_BOOTSTRAP_SCRIPT,
@@ -23,9 +23,6 @@ import {
 import { HIERARCHY_DEFAULTS } from "./hierarchy";
 import { COLOR_SCHEMES, LOGIN_GATE_TOKENS } from "./schemes";
 import { THEME_BOOTSTRAP_SCRIPT, THEME_STORAGE_KEY } from "./apply";
-import { CASH_FLOW_CHROME } from "../../gl-dash/cash-flow/page";
-
-(globalThis as { React?: typeof React }).React = React;
 
 test("appearance storage key is askmike.theme and dark is the default", function () {
   assert.equal(APPEARANCE_STORAGE_KEY, "askmike.theme");
@@ -611,23 +608,27 @@ test("light cash-flow HTML chrome uses #595 tokens; AR stroke identifies the ser
   const lightBlock = css.slice(css.indexOf('html[data-theme="light"] {'), css.indexOf("\nhtml {", css.indexOf('html[data-theme="light"] {')));
   assert.match(lightBlock, /--cf-cash:\s*var\(--m-accent-2-hex\)/);
   assert.match(lightBlock, /--cf-investing:\s*var\(--chart-3\)/);
-  assert.equal(CASH_FLOW_CHROME.cash, "var(--cf-cash, #14b8a6)");
-  assert.equal(CASH_FLOW_CHROME.investing, "var(--cf-investing, #f59e0b)");
+  const cashVar = "var(--cf-cash, #14b8a6)";
+  const investVar = "var(--cf-investing, #f59e0b)";
+  assert.match(cashFlow, /const CASH_FLOW_CHROME = \{/);
+  assert.doesNotMatch(cashFlow, /export const CASH_FLOW_CHROME/);
+  assert.match(cashFlow, new RegExp(cashVar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(cashFlow, new RegExp(investVar.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   const cashHtml = renderToStaticMarkup(
     createElement("div", {
       style: {
-        background: CASH_FLOW_CHROME.cash,
-        borderTopColor: CASH_FLOW_CHROME.cash,
-        color: CASH_FLOW_CHROME.cash,
+        background: cashVar,
+        borderTopColor: cashVar,
+        color: cashVar,
       },
     })
   );
   const investHtml = renderToStaticMarkup(
     createElement("div", {
       style: {
-        background: CASH_FLOW_CHROME.investing,
-        borderTopColor: CASH_FLOW_CHROME.investing,
-        color: CASH_FLOW_CHROME.investing,
+        background: investVar,
+        borderTopColor: investVar,
+        color: investVar,
       },
     })
   );

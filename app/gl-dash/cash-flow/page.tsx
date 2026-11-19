@@ -32,7 +32,7 @@ import { UiError } from "../../components/UiStates";
 
 const TICK = { fill: "#9e8fb8", fontSize: 11 };
 /** Light overrides --cf-* under html[data-theme="light"]. Dark uses the hex fallbacks. */
-export const CASH_FLOW_CHROME = {
+const CASH_FLOW_CHROME = {
   cash: "var(--cf-cash, #14b8a6)",
   investing: "var(--cf-investing, #f59e0b)",
 };
