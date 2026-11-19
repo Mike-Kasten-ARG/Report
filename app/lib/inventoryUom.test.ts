@@ -57,6 +57,20 @@ test("later SO rows fill missing pricing UOM without wiping a quote M", function
   assert.deepEqual(uomForProduct(map, "BX122", BX122), { stockUom: "EA", pricingUom: "M" });
 });
 
+test("All inventory UOM map keeps per-tenant pricing for a shared SKU", function () {
+  const map = {};
+  applyUomRows(map, [
+    { tenant: "bf", prod: "SKU-SHARE", stockUom: "EA", pricingUom: "M" },
+    { tenant: "cpg", prod: "SKU-SHARE", stockUom: "EA", pricingUom: "C" },
+  ]);
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, "bf"), { stockUom: "EA", pricingUom: "M" });
+  assert.deepEqual(uomForProduct(map, "SKU-SHARE", undefined, "cpg"), { stockUom: "EA", pricingUom: "C" });
+  assert.notEqual(
+    uomForProduct(map, "SKU-SHARE", undefined, "bf").pricingUom,
+    uomForProduct(map, "SKU-SHARE", undefined, "cpg").pricingUom
+  );
+});
+
 test("stock-value CSV stays numeric and does not append a pricing unit", function () {
   const csv = buildCsvText({
     columns: [
@@ -83,6 +97,8 @@ test("inventory UOM SQL is read-only NTE with tenant equality and no product-mas
   assert.match(src, /d\.uom/);
   assert.match(src, /d\."UOM"/);
   assert.match(src, /TRIM\(d\.tenant_id::text\) = ANY\(\$\{tenantTags\}::text\[\]\)/);
+  assert.match(src, /SELECT DISTINCT ON \(TRIM\(d\.tenant_id::text\), TRIM\(d\.prod\)\)/);
+  assert.match(src, /SELECT DISTINCT ON \(TRIM\(d\.tenant_id::text\), TRIM\(d\."PROD"\)\)/);
   assert.equal(src.indexOf("ALTER"), -1);
   assert.equal(src.indexOf("UPDATE "), -1);
   assert.equal(src.indexOf("INSERT "), -1);

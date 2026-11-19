@@ -99,6 +99,7 @@ export function tableStickyFillClass(wide: boolean, isSticky: boolean, header?: 
 export function inventoryStickyKeys(columnKeys: string[]): string[] {
   const keys = columnKeys || [];
   const sticky: string[] = [];
+  if (keys.indexOf("tenant") >= 0) sticky.push("tenant");
   if (keys.indexOf("prod") >= 0) sticky.push("prod");
   if (keys.indexOf("warehouse") >= 0) sticky.push("warehouse");
   else if (keys.indexOf("warehouses") >= 0) sticky.push("warehouses");
