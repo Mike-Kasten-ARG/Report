@@ -315,6 +315,9 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.match(actions, /^"use server";/);
   assert.match(actions, /createCrmFollowUp/);
   assert.match(actions, /listCrmTodayFollowUps/);
+  assert.match(actions, /requireCrmFollowUpAccount\(\{[\s\S]*scope: gated\.scope/);
+  assert.match(actions, /createCrmFollowUp\(\{[\s\S]*scope: gated\.scope/);
+  assert.match(actions, /listCrmTodayFollowUps\(\{[\s\S]*scope: gated\.scope/);
   assert.match(actions, /completeCrmFollowUpAction/);
   assert.doesNotMatch(actions, /CREATE TABLE|ALTER TABLE/i);
   const client = readFileSync(join(here, "../../crm/today/CrmTodayClient.tsx"), "utf8");

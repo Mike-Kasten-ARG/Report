@@ -56,6 +56,7 @@ export async function resolveCrmPrepAccount(opts: {
 }): Promise<CrmAccount | null> {
   const key = String(opts.accountId || "").trim();
   if (!key) return null;
+  if (!opts.scope) return null;
   const direct = await getCrmAccount({
     tenantId: opts.tenantId,
     companyTag: opts.companyTag,

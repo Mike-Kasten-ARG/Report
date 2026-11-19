@@ -349,6 +349,7 @@ async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<List
   }
   add(opts.accountCustNum);
   if (!keys.length) return opts;
+  if (!opts.scope) return { ...opts, accountCustNum: keys[0] || opts.accountCustNum, accountCustNums: keys };
   for (let i = 0; i < keys.length; i++) {
     try {
       const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: keys[i], scope: opts.scope });
@@ -466,6 +467,7 @@ export async function requireCrmFollowUpAccount(opts: {
   scope?: CrmBookScope | null;
 }): Promise<string> {
   const accountCustNum = requireAccountCustNum(opts.accountCustNum);
+  if (!opts.scope) throw new Error("Account not found");
   const account = await getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountCustNum, scope: opts.scope });
   if (!account) throw new Error("Account not found");
   return account.nteCustomerId || accountCustNum;
@@ -795,8 +797,10 @@ async function stampTodaySalespersonLabels(opts: {
   }
 
   const accounts: Record<string, { name: string; phone: string; informCustomerId: string; accountNumber: string }> = {};
+  const scope = opts.scope;
+  if (!scope) return opts.items;
   const accountJobs = accountIds.slice(0, 24).map(function (accountId) {
-    return getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountId, scope: opts.scope })
+    return getCrmAccount({ tenantId: opts.tenantId, nteCustomerId: accountId, scope: scope })
       .then(function (account) {
         if (!account) return;
         const name = humanCustomerName(account.name);
