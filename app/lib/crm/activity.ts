@@ -6,7 +6,7 @@
 
 import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { clientError } from "../http/clientError";
-import { getCrmAccountByIdOrCustNum } from "./accounts";
+import { getCrmAccountByIdOrCustNum, listCrmAccounts } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
 import { loadCrmContact } from "./contacts";
 import { crmTenantMatchers, nteTenantMatchers } from "./accountsModel";
@@ -181,6 +181,7 @@ export type ListCrmActivityOpts = {
   nteCustomerId?: string | null;
   limit?: number;
   accountKeys?: string[];
+  bookKeys?: string[];
 };
 
 function uniqueAccountKeys(values: unknown[]): string[] {
@@ -195,35 +196,86 @@ function uniqueAccountKeys(values: unknown[]): string[] {
   return out;
 }
 
-function accountKeyForActivityList(opts: ListCrmActivityOpts): string {
+type ResolvedActivityAccount = { nteCustomerId: string; accountCustNum: string };
+
+function activityListAccountLookupKeys(opts: ListCrmActivityOpts): string[] {
   const entityType = parseCrmActivityEntityType(opts.entityType);
   const entityId = String(opts.entityId || "").trim();
   const nteCustomerId = String(opts.nteCustomerId || "").trim();
-  if (nteCustomerId) return nteCustomerId;
-  if (entityType === "account") return entityId;
-  return "";
+  const keys: unknown[] = [];
+  if (nteCustomerId) keys.push(nteCustomerId);
+  if (entityType === "account" && entityId) keys.push(entityId);
+  return uniqueAccountKeys(keys);
+}
+
+function sameResolvedAccount(a: ResolvedActivityAccount, b: ResolvedActivityAccount): boolean {
+  const aKeys = uniqueAccountKeys([a.nteCustomerId, a.accountCustNum]);
+  const bKeys = uniqueAccountKeys([b.nteCustomerId, b.accountCustNum]);
+  for (let i = 0; i < aKeys.length; i++) {
+    if (bKeys.indexOf(aKeys[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function resolvedAccountKeys(accounts: ResolvedActivityAccount[]): string[] {
+  const raw: unknown[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    raw.push(accounts[i].nteCustomerId, accounts[i].accountCustNum);
+  }
+  return uniqueAccountKeys(raw);
+}
+
+async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookScope): Promise<string[]> {
+  const nums = scope.customerNums || [];
+  const keys = uniqueAccountKeys(nums);
+  if (crmScopeSeesAll(scope) || typeof listCrmAccounts !== "function") return keys;
+  try {
+    const accounts = await listCrmAccounts({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      scope: scope,
+      limit: 500,
+      lite: true,
+    });
+    if (!Array.isArray(accounts)) return keys;
+    const extra: unknown[] = keys.slice();
+    for (let i = 0; i < accounts.length; i++) {
+      extra.push(accounts[i].nteCustomerId, accounts[i].accountNumber, accounts[i].informCustomerId);
+    }
+    return uniqueAccountKeys(extra);
+  } catch {
+    return keys;
+  }
 }
 
 async function prepareCrmActivityList(opts: ListCrmActivityOpts): Promise<ListCrmActivityOpts> {
   const scope = requireCrmActivityScope(opts.scope);
-  const lookupKey = accountKeyForActivityList(opts);
-  if (!lookupKey) return { ...opts, scope: scope, accountKeys: [] };
-  const account = await requireActivityAccount({
-    tenantId: opts.tenantId,
-    companyTag: opts.companyTag,
-    accountKey: lookupKey,
-    scope: scope,
-  });
+  const lookupKeys = activityListAccountLookupKeys(opts);
+  if (!lookupKeys.length) {
+    const bookKeys = crmScopeSeesAll(scope) ? [] : await loadBookActivityKeys(opts, scope);
+    return { ...opts, scope: scope, accountKeys: [], bookKeys: bookKeys };
+  }
+  const accounts: ResolvedActivityAccount[] = [];
+  for (let i = 0; i < lookupKeys.length; i++) {
+    accounts.push(
+      await requireActivityAccount({
+        tenantId: opts.tenantId,
+        companyTag: opts.companyTag,
+        accountKey: lookupKeys[i],
+        scope: scope,
+      })
+    );
+  }
+  for (let i = 1; i < accounts.length; i++) {
+    if (!sameResolvedAccount(accounts[0], accounts[i])) {
+      throw clientError(404, "Account not found");
+    }
+  }
   return {
     ...opts,
     scope: scope,
-    accountKeys: uniqueAccountKeys([
-      account.nteCustomerId,
-      account.accountCustNum,
-      lookupKey,
-      opts.entityType && parseCrmActivityEntityType(opts.entityType) === "account" ? opts.entityId : "",
-      opts.nteCustomerId,
-    ]),
+    accountKeys: resolvedAccountKeys(accounts),
+    bookKeys: [],
   };
 }
 
@@ -233,22 +285,19 @@ function accountMatchSql(cols: ActivityColumns, keys: string[], params: unknown[
   if (cols.accountCustNum) fields.push(ident(cols.accountCustNum) + "::text");
   if (cols.customer && cols.customer !== cols.accountCustNum) fields.push(ident(cols.customer) + "::text");
   if (!fields.length) return "FALSE";
-  const placeholders: string[] = [];
-  for (let i = 0; i < keys.length; i++) {
-    params.push(keys[i]);
-    placeholders.push("$" + params.length);
-  }
-  const inList = placeholders.join(", ");
+  params.push(keys);
+  const anyList = "ANY($" + params.length + "::text[])";
   const parts: string[] = [];
   for (let i = 0; i < fields.length; i++) {
-    parts.push(fields[i] + " IN (" + inList + ")");
+    parts.push(fields[i] + " = " + anyList);
   }
   return "(" + parts.join(" OR ") + ")";
 }
 
-function bookMatchSql(cols: ActivityColumns, scope: CrmBookScope, params: unknown[]): string {
+function bookMatchSql(cols: ActivityColumns, scope: CrmBookScope, params: unknown[], bookKeys?: string[]): string {
   if (crmScopeSeesAll(scope)) return "";
-  return accountMatchSql(cols, scope.customerNums || [], params);
+  const keys = bookKeys && bookKeys.length ? bookKeys : scope.customerNums || [];
+  return accountMatchSql(cols, keys, params);
 }
 
 function noteMatchesAccountKeys(note: CrmActivityNote, keys: string[]): boolean {
@@ -274,7 +323,6 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
   const entityType = parseCrmActivityEntityType(opts.entityType);
   const entityId = String(opts.entityId || "").trim();
-  const nteCustomerId = String(opts.nteCustomerId || "").trim();
   const accountKeys = Array.isArray(opts.accountKeys) ? opts.accountKeys : [];
   if (entityType && entityId) {
     if (entityType === "contact" && cols.contact) {
@@ -284,7 +332,7 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
       params.push(entityId);
       parts.push(ident(cols.opportunity) + "::text = $" + params.length);
     } else if (entityType === "account") {
-      parts.push(accountMatchSql(cols, accountKeys.length ? accountKeys : [entityId], params));
+      parts.push(accountMatchSql(cols, accountKeys, params));
     } else {
       parts.push("FALSE");
     }
@@ -297,11 +345,9 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   }
   if (accountKeys.length && !(entityType === "account" && entityId)) {
     parts.push(accountMatchSql(cols, accountKeys, params));
-  } else if (nteCustomerId && !accountKeys.length && !(entityType === "account" && entityId === nteCustomerId)) {
-    parts.push(accountMatchSql(cols, [nteCustomerId], params));
   }
   if (!accountKeys.length && opts.scope) {
-    const bookSql = bookMatchSql(cols, opts.scope, params);
+    const bookSql = bookMatchSql(cols, opts.scope, params, opts.bookKeys);
     if (bookSql) parts.push(bookSql);
   }
   return parts.join(" AND ");
@@ -328,9 +374,14 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
     const notes: CrmActivityNote[] = [];
     const scope = prepared.scope as CrmBookScope;
     const accountKeys = Array.isArray(prepared.accountKeys) ? prepared.accountKeys : [];
+    const extraKeys = accountKeys.length
+      ? accountKeys
+      : Array.isArray(prepared.bookKeys)
+        ? prepared.bookKeys
+        : [];
     for (let i = 0; i < rows.length; i++) {
       const note = mapCrmActivityRow(rows[i]);
-      if (note && activityNoteInCallerBook(note, scope, accountKeys)) notes.push(note);
+      if (note && activityNoteInCallerBook(note, scope, extraKeys)) notes.push(note);
     }
     return notes;
   });
