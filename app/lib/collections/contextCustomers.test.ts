@@ -8,6 +8,7 @@ import {
 } from "./aging";
 import { collectionsBucketSqlCase } from "./buckets";
 import { parseContextBucket } from "./contextCustomers";
+import { warehouseDateSql } from "../openArOverdue";
 
 test("context customer list honors Letters bucket aliases without owning buckets.ts", function () {
   assert.equal(parseContextBucket("0-30"), "1-30");
@@ -44,7 +45,11 @@ test("PGlite contextCustomers unknown due stays Current even with an old inv_dat
         "((" +
         nowExpr +
         " AT TIME ZONE 'America/New_York')::date - inv_date) as inv_date_days" +
-        " FROM (SELECT NULL::date as due_date, '2020-01-01'::date as inv_date) x"
+        " FROM (SELECT " +
+        warehouseDateSql("due_raw") +
+        " as due_date, " +
+        warehouseDateSql("inv_raw") +
+        " as inv_date FROM (SELECT NULL::text as due_raw, '20200101'::text as inv_raw) raw) x"
     );
     assert.equal(result.rows.length, 1);
     assert.equal(result.rows[0].days_past_due, null);

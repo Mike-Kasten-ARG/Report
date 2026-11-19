@@ -56,7 +56,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
       x.cust,
       x.name,
       x.last_invoice,
-      GREATEST(0, CURRENT_DATE - x.last_invoice) as days_since,
+      GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - x.last_invoice) as days_since,
       x.last90,
       x.prior90,
       x.ytd,
@@ -68,8 +68,8 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
         COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
         MAX(COALESCE(NULLIF(TRIM(h.cust_nm), ''), NULLIF(TRIM(h.cust_num), ''), 'Unknown')) as name,
         MAX(h.inv_date::date) as last_invoice,
-        COALESCE(SUM(CASE WHEN h.inv_date::date >= (CURRENT_DATE - 90) THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as last90,
-        COALESCE(SUM(CASE WHEN h.inv_date::date >= (CURRENT_DATE - 180) AND h.inv_date::date < (CURRENT_DATE - 90) THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as prior90,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - 90) THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as last90,
+        COALESCE(SUM(CASE WHEN h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - 180) AND h.inv_date::date < ((now() AT TIME ZONE 'America/New_York')::date - 90) THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as prior90,
         COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.ytdStart}::date AND ${w.ytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as ytd,
         COALESCE(SUM(CASE WHEN h.inv_date::date BETWEEN ${w.lytdStart}::date AND ${w.lytdEnd}::date THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(h.mdse_amt), '[,[:space:]]', '', 'g'), '')::numeric, 0) ELSE 0 END), 0) as lytd
       FROM public.nte_invoice_h h
@@ -90,7 +90,7 @@ export async function predictChurn(ctx: PredictContext): Promise<Prediction[]> {
       GROUP BY 1
     ) x
     WHERE x.prior90 > 0 OR x.lytd > 0 OR x.last90 > 0
-    ORDER BY GREATEST(x.prior90, x.lytd) DESC, GREATEST(0, CURRENT_DATE - x.last_invoice) DESC
+    ORDER BY GREATEST(x.prior90, x.lytd) DESC, GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - x.last_invoice) DESC
     LIMIT ${CHURN_CANDIDATE_LIMIT}
   `;
 
@@ -172,8 +172,8 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
       l.last_buy,
       l.invoices,
       l.line_sales,
-      GREATEST(0, CURRENT_DATE - l.last_buy) as days_since_line,
-      GREATEST(0, CURRENT_DATE - r.last_any) as days_since_any
+      GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - l.last_buy) as days_since_line,
+      GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - r.last_any) as days_since_any
     FROM (
       SELECT
         COALESCE(NULLIF(TRIM(h.cust_num), ''), 'Unknown') as cust,
@@ -190,7 +190,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
       AND TRIM(d."PROD") IS DISTINCT FROM 'SP'
         AND TRIM(d.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= (CURRENT_DATE - 365)
+        AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - 365)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND (${productLine}::text IS NULL OR LOWER(COALESCE(NULLIF(TRIM(d."PROD.LINE"), ''), 'Unknown')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${productLine}::text, ',')) AS x))
@@ -205,7 +205,7 @@ export async function predictBuyGaps(ctx: PredictContext): Promise<Prediction[]>
       WHERE 1=1
         AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
         AND h.inv_date IS NOT NULL
-        AND h.inv_date::date >= (CURRENT_DATE - 45)
+        AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - 45)
         AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
         AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
         AND ((${productLine}::text IS NULL AND ${priceGroup}::text IS NULL) OR EXISTS (

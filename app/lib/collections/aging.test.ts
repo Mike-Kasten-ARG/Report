@@ -27,6 +27,7 @@ import {
 } from "./aging";
 import { collectionsBucketSqlCase } from "./buckets";
 import { nyCalendarIso } from "../years";
+import { warehouseDateSql } from "../openArOverdue";
 import { parseLetterTemplateCode } from "./letters";
 import { toHomepageAgingBuckets } from "./agingHomepage";
 
@@ -309,13 +310,17 @@ test("PGlite NY clock after 7 PM ET keeps due-today in Current (UTC date is alre
         " " +
         collectionsBucketSqlCase("((" + nowExpr + " AT TIME ZONE 'America/New_York')::date - inv_date)") +
         " as inv_date_bucket" +
-        " FROM (VALUES" +
-        " ('due-today'::text, '2026-11-10'::date, '2026-10-01'::date)," +
-        " ('due-1'::text, '2026-11-09'::date, '2026-10-01'::date)," +
-        " ('due-29'::text, '2026-10-12'::date, '2026-09-01'::date)," +
-        " ('due-30'::text, '2026-10-11'::date, '2026-09-01'::date)," +
-        " ('unknown-due'::text, NULL::date, '2020-01-01'::date)" +
-        " ) AS t(invoice_num, due_date, inv_date)"
+        " FROM (SELECT invoice_num, " +
+        warehouseDateSql("due_raw") +
+        " as due_date, " +
+        warehouseDateSql("inv_raw") +
+        " as inv_date FROM (VALUES" +
+        " ('due-today'::text, '11/10/2026'::text, '10/01/2026'::text)," +
+        " ('due-1'::text, '11-09-2026'::text, '2026-10-01'::text)," +
+        " ('due-29'::text, '20261012'::text, '09/01/2026'::text)," +
+        " ('due-30'::text, '2026-10-11'::text, '20260901'::text)," +
+        " ('unknown-due'::text, NULL::text, '20200101'::text)" +
+        " ) AS raw(invoice_num, due_raw, inv_raw)) t"
     );
     const byNum: Record<string, (typeof result.rows)[number]> = {};
     for (let i = 0; i < result.rows.length; i++) byNum[result.rows[i].invoice_num] = result.rows[i];
