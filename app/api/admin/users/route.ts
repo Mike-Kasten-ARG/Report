@@ -15,6 +15,7 @@ import {
   auditTabPermissionsSave,
   auditUserActiveChange,
   auditUserEmailChange,
+  auditUserMasterChange,
   auditUserMembershipChange,
   writeAuditEvent,
 } from "../../../lib/audit";
@@ -153,6 +154,17 @@ export async function POST(request: Request) {
         passwordSet: true,
         allowedTabs: allowedTabs == null ? null : allowedTabs,
       },
+    });
+    const storedMaster = await findUserById(user.id);
+    await auditUserMasterChange({
+      request: request,
+      tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
+      actorUserId: scoped.userId,
+      actorUsername: scoped.username,
+      targetUserId: user.id,
+      targetUsername: user.username,
+      beforeIsMaster: false,
+      afterIsMaster: storedMaster ? storedMaster.is_master : false,
     });
     if (email !== undefined) {
       await auditUserEmailChange({

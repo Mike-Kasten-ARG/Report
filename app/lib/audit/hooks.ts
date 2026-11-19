@@ -181,7 +181,7 @@ export async function auditUserMasterChange(input: {
     tenantId: input.tenantId,
     actorUserId: input.actorUserId,
     actorUsername: input.actorUsername,
-    action: AUDIT_ACTIONS.USER_MEMBERSHIP_CHANGE,
+    action: AUDIT_ACTIONS.USER_MASTER_CHANGE,
     entityType: "user",
     entityId: input.targetUserId,
     summary: who + (granted ? " granted master" : " removed master"),
