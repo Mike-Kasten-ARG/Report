@@ -1,14 +1,23 @@
 import assert from "node:assert/strict";
 import { before, mock, test } from "node:test";
+import { COLLECTIONS_GENERIC_SETUP } from "../../../../lib/collections/httpError";
 
 const TENANT = "57baba9b-11f3-4fb2-af43-a0354a48421b";
 const OTHER = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
+function dbError(message: string, code?: string) {
+  const err = new Error(message) as Error & { code?: string };
+  if (code) err.code = code;
+  return err;
+}
+
+type SqlMode = "ok" | "missing" | "list-undefined-table" | "undefined-column" | "select-denied" | "connection";
+
 const sqlState: {
-  missing: boolean;
+  mode: SqlMode;
   calls: { query: string; values: unknown[] }[];
 } = {
-  missing: true,
+  mode: "missing",
   calls: [],
 };
 
@@ -36,11 +45,24 @@ mock.module(new URL("../../../../lib/db.ts", import.meta.url).href, {
       return function (strings: TemplateStringsArray, ...values: unknown[]) {
         const query = String.raw({ raw: strings });
         sqlState.calls.push({ query: query, values: values });
-        if (sqlState.missing) {
+        if (sqlState.mode === "missing") {
           if (/CREATE TABLE|CREATE INDEX/i.test(query)) {
-            throw new Error("permission denied for schema public");
+            throw dbError("permission denied for schema public", "42501");
           }
-          throw new Error('relation "collection_letter_sends" does not exist');
+          throw dbError('relation "collection_letter_sends" does not exist', "42P01");
+        }
+        if (sqlState.mode === "list-undefined-table") {
+          if (/LIMIT 0/.test(query)) return Promise.resolve([]);
+          throw dbError('relation "collection_letter_sends" does not exist', "42P01");
+        }
+        if (sqlState.mode === "undefined-column") {
+          throw dbError('column "recipient_email" does not exist', "42703");
+        }
+        if (sqlState.mode === "select-denied") {
+          throw dbError("permission denied for table collection_letter_sends", "42501");
+        }
+        if (sqlState.mode === "connection") {
+          throw dbError("Connection terminated unexpectedly");
         }
         if (/LIMIT 0/.test(query)) return Promise.resolve([]);
         if (/FROM public\.collection_letter_sends/.test(query) && /SELECT id/.test(query)) {
@@ -87,30 +109,44 @@ before(async function () {
   GET = route.GET;
 });
 
-test("GET /api/collections/letters/sends is 200 empty when the table is missing", async function () {
-  sqlState.missing = true;
-  sqlState.calls = [];
+async function getJson() {
   const original = console.error;
   console.error = function () {};
   try {
     const res = await GET(new Request("http://local.test/api/collections/letters/sends"));
-    const body = (await res.json()) as { events?: unknown[]; error?: string };
-    assert.equal(res.status, 200);
-    assert.ok(Array.isArray(body.events));
-    assert.equal(body.events.length, 0);
-    assert.equal(body.error, undefined);
-    assert.equal(JSON.stringify(body).indexOf("Something went wrong") < 0, true);
-    assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
+    const body = (await res.json()) as { events?: { customerId?: string }[]; error?: string };
+    return { res: res, body: body };
   } finally {
     console.error = original;
   }
+}
+
+test("GET /api/collections/letters/sends is 200 empty when the table is missing (42P01) and CREATE is denied (42501)", async function () {
+  sqlState.mode = "missing";
+  sqlState.calls = [];
+  const { res, body } = await getJson();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events));
+  assert.equal(body.events.length, 0);
+  assert.equal(body.error, undefined);
+  assert.equal(JSON.stringify(body).indexOf("Something went wrong") < 0, true);
+  assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
+});
+
+test("GET /api/collections/letters/sends is 200 empty when list SELECT is 42P01", async function () {
+  sqlState.mode = "list-undefined-table";
+  sqlState.calls = [];
+  const { res, body } = await getJson();
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(body.events));
+  assert.equal(body.events.length, 0);
+  assert.equal(body.error, undefined);
 });
 
 test("GET /api/collections/letters/sends stays scoped to the signed-in tenant", async function () {
-  sqlState.missing = false;
+  sqlState.mode = "ok";
   sqlState.calls = [];
-  const res = await GET(new Request("http://local.test/api/collections/letters/sends"));
-  const body = (await res.json()) as { events?: { customerId?: string }[]; error?: string };
+  const { res, body } = await getJson();
   assert.equal(res.status, 200);
   assert.equal(body.error, undefined);
   assert.ok(Array.isArray(body.events));
@@ -124,4 +160,34 @@ test("GET /api/collections/letters/sends stays scoped to the signed-in tenant", 
     assert.equal(listCalls[i].values[0], TENANT);
     assert.equal(listCalls[i].values.indexOf(OTHER) < 0, true);
   }
+});
+
+test("GET /api/collections/letters/sends is 503 on missing column 42703", async function () {
+  sqlState.mode = "undefined-column";
+  sqlState.calls = [];
+  const { res, body } = await getJson();
+  assert.equal(res.status, 503);
+  assert.equal(body.error, COLLECTIONS_GENERIC_SETUP);
+  assert.equal(JSON.stringify(body).indexOf("42703") < 0, true);
+  assert.equal(JSON.stringify(body).indexOf("does not exist") < 0, true);
+  assert.equal(JSON.stringify(body).indexOf("recipient_email") < 0, true);
+});
+
+test("GET /api/collections/letters/sends is 503 on SELECT-denied 42501", async function () {
+  sqlState.mode = "select-denied";
+  sqlState.calls = [];
+  const { res, body } = await getJson();
+  assert.equal(res.status, 503);
+  assert.equal(body.error, COLLECTIONS_GENERIC_SETUP);
+  assert.equal(JSON.stringify(body).indexOf("42501") < 0, true);
+  assert.equal(JSON.stringify(body).indexOf("permission denied") < 0, true);
+});
+
+test("GET /api/collections/letters/sends is 503 on a connection error", async function () {
+  sqlState.mode = "connection";
+  sqlState.calls = [];
+  const { res, body } = await getJson();
+  assert.equal(res.status, 503);
+  assert.equal(body.error, COLLECTIONS_GENERIC_SETUP);
+  assert.equal(JSON.stringify(body).indexOf("Connection terminated") < 0, true);
 });
