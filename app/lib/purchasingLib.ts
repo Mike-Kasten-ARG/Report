@@ -1347,6 +1347,7 @@ export async function loadReceipts(q) {
 
 export async function loadVendors(q) {
   q = { ...q, po: null, q: null };
+  const kpiLabel = purchasingKpiBounds(q).label;
   const schema = await loadPoSchema();
   const todos = schema.todos.slice();
   const receiptScope = await loadReceiptFeedScope(schema, q);
@@ -1356,6 +1357,7 @@ export async function loadVendors(q) {
       todos,
       rows: [],
       catalogs: emptyCatalogs(),
+      kpiLabel,
       ...receiptFeedFields(receiptScope),
       ruleNote: todoNote(todos),
     };
@@ -1575,6 +1577,7 @@ export async function loadVendors(q) {
     todos,
     rows: out,
     catalogs: { vendors: names.slice(), buyers: [], warehouses: [] },
+    kpiLabel,
     ...receiptFeedFields(receiptScope),
     ruleNote: withReceiptNote(
       "Vendor rollup from purchase orders, plus receipts and lines when present. " + todoNote(todos),

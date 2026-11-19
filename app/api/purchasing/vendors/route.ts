@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { loadVendors } from "../../../lib/purchasingLib";
-import { parsePurchasingQuery } from "../../../lib/purchasingQuery";
+import { parsePurchasingQuery, vendorRollupPeriodLabels } from "../../../lib/purchasingQuery";
 import { requireApiTenant } from "../../../lib/auth/sessionTenant";
 import { AUDIT_ACTIONS } from "../../../lib/audit";
 import { exportIfRequested } from "../../../lib/export";
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
       Object.assign({}, parsePurchasingQuery(request), { companyTag: companyTag })
     );
     const data = await loadVendors(q);
+    const period = vendorRollupPeriodLabels(data.kpiLabel);
     const exported = await exportIfRequested(request, scoped.tenant, {
       action: AUDIT_ACTIONS.EXPORT_PURCHASING_VENDORS,
       entityId: "purchasing-vendors",
@@ -30,8 +31,8 @@ export async function GET(request: Request) {
         { key: "vendor", label: "Vendor" },
         { key: "openCount", label: "Open POs", format: "number" },
         { key: "openValue", label: "Open $", format: "money" },
-        { key: "orderedYtd", label: "YTD ordered", format: "money" },
-        { key: "receivedYtd", label: "Received YTD, by receipt date", format: "money" },
+        { key: "orderedYtd", label: period.orderedHeader, format: "money" },
+        { key: "receivedYtd", label: period.receivedTooltip, format: "money" },
         { key: "avgLeadDays", label: "Avg lead days", format: "number" },
         { key: "pctComplete", label: "Pct complete", format: "number" },
         { key: "overdueOpens", label: "Overdue opens", format: "number" },
