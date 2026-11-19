@@ -20,6 +20,7 @@ import {
   parseCrmActivityEntityType,
   parseCrmActivityNoteType,
   requireCrmActivityBody,
+  requireCrmActivityEntityId,
   requireCrmActivityWriteEntityType,
   type CrmActivityNote,
 } from "./activityModel";
@@ -81,6 +82,16 @@ test("activity helpers parse entity/note types and last-touch", function () {
   assert.throws(function () {
     requireCrmActivityBody("   ");
   }, /required/);
+  assert.throws(function () {
+    requireCrmActivityEntityId({ id: "1001" });
+  }, /invalid/);
+  assert.throws(function () {
+    requireCrmActivityEntityId("undefined");
+  }, /invalid/);
+  assert.throws(function () {
+    requireCrmActivityEntityId("null");
+  }, /invalid/);
+  assert.equal(requireCrmActivityEntityId("1001"), "1001");
   const notes = [
     note({ entityType: "account", entityId: "a1", entityName: "Acme", createdAt: "2026-09-01T10:00:00.000Z" }),
     note({
@@ -133,6 +144,18 @@ test("activity maps customer/contact/opportunity FKs from crm_activities", funct
   assert.equal(junk && junk.entityName, "a1");
   assert.equal(junk && junk.body, "");
   assert.equal(junk && junk.createdBy, "");
+  const numbered = mapCrmActivityRow({
+    id: "n11",
+    tenant_id: "yb",
+    account_cust_num: "1001",
+    customer_id: "15f130a1-65a2-45c3-8368-7c6f2acca868",
+    type: "note",
+    body: "Saved",
+    created_at: "2026-09-16T05:00:00.000Z",
+  });
+  assert.equal(numbered && numbered.entityType, "account");
+  assert.equal(numbered && numbered.entityId, "15f130a1-65a2-45c3-8368-7c6f2acca868");
+  assert.equal(numbered && numbered.nteCustomerId, "1001");
   const contact = inferCrmActivityEntity({ contact_id: "c9", customer_id: "a1" });
   assert.deepEqual(contact, { entityType: "contact", entityId: "c9" });
   const opp = inferCrmActivityEntity({ opportunity_id: "o1" });
@@ -146,6 +169,10 @@ test("B5 does not CREATE crm_activities", function () {
   assert.doesNotMatch(sql, /^GRANT /m);
   const src = readFileSync(join(here, "activity.ts"), "utf8");
   assert.doesNotMatch(src, /CREATE TABLE/);
+  assert.match(src, /account_cust_num/);
+  assert.match(src, /isCrmAccountLookupId/);
+  assert.match(src, /getCrmAccountByIdOrCustNum/);
+  assert.doesNotMatch(src, /::uuid/);
   assert.equal(CRM_ACTIVITY_TABLE, "public.crm_activities");
   const msg = crmActivitySetupError(new Error("permission denied for table"));
   assert.match(msg, /TODO\(backend\)/);
