@@ -11,7 +11,8 @@ import CrmVisitOutcomeSlot from "../../../components/crm/CrmVisitOutcomeSlot";
 import CrmVoiceNoteSlot from "../../../components/crm/CrmVoiceNoteSlot";
 import PrepThisMeetingButton from "../../../components/crm/PrepThisMeetingButton";
 import CrmUiError from "../../../components/crm/CrmUiError";
-import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
+import { crmDisplayLabel } from "../../../lib/crm/userFacing";
+import { crmPageError } from "../../../lib/crm/schemaErrors";
 import { getCrmAccount } from "../../../lib/crm/accounts";
 import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
@@ -83,14 +84,14 @@ export default async function CrmAccountDetailPage({ params }: { params: { id: s
         scope: ctx.scope,
       }).catch(function (e) {
         console.error("CrmAccountDetailPage: failed to load opportunities", e);
-        opportunitiesError = crmUserFacingError(e, "Failed to load opportunities");
+        opportunitiesError = crmPageError(e, "Failed to load opportunities");
         return { opportunities: [] as CrmOpportunity[] };
       }),
     ]);
     account = await demoPayload(loadedAccount);
     accountOpportunities = await demoPayload(listed.opportunities);
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load CRM account");
+    error = crmPageError(e, "Failed to load CRM account");
   }
 
   if (!error && !account) notFound();

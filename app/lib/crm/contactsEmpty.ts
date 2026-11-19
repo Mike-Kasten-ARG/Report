@@ -5,7 +5,7 @@
  */
 
 import { crmAccountHref, CRM_CONTACTS_HREF } from "./routes";
-import { crmUserFacingError } from "./userFacing";
+import { crmPageError } from "./schemaErrors";
 
 export type ContactsEmptyKind =
   | "missing_url"
@@ -87,7 +87,7 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       kind: "permission",
       tone: "error",
       title: "Could not load contacts",
-      body: crmUserFacingError(error, "You don’t have permission to view contacts right now."),
+      body: crmPageError(error, "You don’t have permission to view contacts right now."),
     };
   }
   if (sourceKind === "missing_table") {
@@ -103,7 +103,7 @@ export function contactsEmptyView(input: ContactsEmptyInput): ContactsEmptyView 
       kind: "error",
       tone: "error",
       title: "Could not load contacts",
-      body: crmUserFacingError(error, "Could not load contacts."),
+      body: crmPageError(error, "Could not load contacts."),
     };
   }
 

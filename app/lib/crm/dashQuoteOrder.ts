@@ -4,7 +4,8 @@
  */
 
 import type { CrmBookScope } from "../auth/crmRoles";
-import { crmUserFacingError } from "./userFacing";
+import { logMaskedSetupError } from "../auth/setupHttpCopy";
+import { crmPageError } from "./schemaErrors";
 import { emptyQuoteConversionIntel } from "./quoteConversion";
 import { summarizeWarehouseQuotes } from "./quoteTruth";
 import { scopeForOwnerFilter } from "./rolePreviewApply";
@@ -48,13 +49,11 @@ export async function loadDashQuoteOrderPanel(opts: {
       error: "",
     };
   } catch (reason: unknown) {
-    const message =
-      reason && (reason as Error).message ? String((reason as Error).message) : String(reason);
-    console.error(DASH_QUOTE_ORDER_LOG + " owner scope or quote summary failed", message);
+    logMaskedSetupError("crm-dash-quotes", reason);
     return {
       conversion: emptyQuoteConversionIntel(),
       ready: false,
-      error: crmUserFacingError(reason, DASH_QUOTE_ORDER_FALLBACK),
+      error: crmPageError(reason, DASH_QUOTE_ORDER_FALLBACK),
     };
   }
 }

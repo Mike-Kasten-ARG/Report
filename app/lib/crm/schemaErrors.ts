@@ -7,6 +7,8 @@
  * Owner DDL + GRANT: app/lib/crm/schema.sql (Coder 5 / Big Dog pack).
  */
 
+import { isPickOneTenantError, PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
+
 export const CRM_SCHEMA_SQL = "app/lib/crm/schema.sql";
 export const CRM_APP_ROLE = "authenticator";
 
@@ -98,9 +100,11 @@ export function crmErrorText(e: unknown, fallback: string): string {
   return text;
 }
 
-/** Server-rendered CRM pages: setup copy or a generic fallback. Never raw driver text. */
+/** Server-rendered CRM pages: pick-one, setup copy, or a generic fallback. Never raw driver text. */
 export function crmPageError(e: unknown, fallback: string): string {
+  if (isPickOneTenantError(e)) return PICK_ONE_COMPANY;
   const msg = errorText(e).trim();
+  if (msg === PICK_ONE_TENANT || msg === PICK_ONE_COMPANY) return PICK_ONE_COMPANY;
   if (isCrmSetupMessage(msg)) return crmPublicSetupCopy(msg);
   return fallback;
 }

@@ -4,7 +4,8 @@ import {
 } from "../auth/userTypes";
 import { DEFAULT_MEMBERSHIP_ROLE, MEMBERSHIP_ROLES } from "../auth/roles";
 import { parseTenantUserType } from "../auth/userTypes";
-import { validateAssignedSalesmanCodes } from "../auth/salesmanFilter";
+import { SALESMAN_NEED_CODES, validateAssignedSalesmanCodes } from "../auth/salesmanFilter";
+import { clientError } from "../http/clientError";
 import {
   loadAllUserSalesmanScopes,
   loadAvailableSalesmanCodes,
@@ -90,15 +91,14 @@ async function planMembershipSalesmanScopes(
     keep.push(tenantId);
     if (items[i].userType == null && items[i].slsmanCodes == null) continue;
     const tenant = await findActiveTenantById(tenantId);
-    if (!tenant) throw new Error("Tenant not found or inactive");
+    if (!tenant) throw clientError(404, "Tenant not found or inactive");
     const available = await loadAvailableSalesmanCodes(tenant.company_tag);
     const userType = items[i].userType != null ? items[i].userType : "tenant_admin";
     const parsed = parseTenantUserType(userType);
     if (parsed === "salesman") {
       const checked = validateAssignedSalesmanCodes(items[i].slsmanCodes, available);
-      if (!checked.ok) throw new Error(checked.error);
       if (!checked.codes.length) {
-        throw new Error("Salesman users need at least one salesperson code from this company's books.");
+        throw clientError(400, SALESMAN_NEED_CODES);
       }
     }
     writes.push({

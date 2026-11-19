@@ -370,6 +370,67 @@ test("setup builders return prefix-only copy, not TODO + raw", function () {
   }
 });
 
+test("error: message, brace-less typed if, || guards, dbError: errText, and raw concatenations are leaks", function () {
+  const libMsg = scanSource(
+    "app/lib/admin/userEmailWrite.ts",
+    `export function dump(e: unknown) {
+  const message = e && (e as Error).message ? String((e as Error).message) : "x";
+  return NextResponse.json({ error: message }, { status: 400 });
+}`
+  );
+  assert.ok(libMsg.some(function (hit) { return hit.kind === "lib-error-message"; }));
+
+  const braceless = scanSource(
+    "app/api/ask/route.ts",
+    `catch (e) {
+  if (e instanceof TenantAuthError)
+    return NextResponse.json({ error: e.message }, { status: e.status });
+  return NextResponse.json({ error: e.message }, { status: 500 });
+}`
+  );
+  assert.ok(braceless.some(function (hit) { return hit.kind === "route-json"; }));
+
+  const orGuard = scanSource(
+    "app/api/ask/route.ts",
+    `catch (e) {
+  if (e instanceof TenantAuthError || e.message) {
+    return NextResponse.json({ error: e.message }, { status: e.status });
+  }
+}`
+  );
+  assert.ok(orGuard.some(function (hit) { return hit.kind === "route-json"; }));
+
+  const errText = scanSource(
+    "app/api/settings/theme/route.ts",
+    `return NextResponse.json({ dbError: errText });`
+  );
+  assert.ok(errText.some(function (hit) { return hit.kind === "route-json-dberror"; }));
+
+  const warnings = scanSource(
+    "app/lib/collections/loadHomepage.ts",
+    `return { warnings: [label + e.message] };`
+  );
+  assert.ok(warnings.some(function (hit) { return hit.kind === "warnings-concat"; }));
+
+  const todoJoin = scanSource(
+    "app/lib/reports/schema.ts",
+    `return [TODO, msg].join(" ");`
+  );
+  assert.ok(todoJoin.some(function (hit) { return hit.kind === "todo-concat"; }));
+
+  const detail = scanSource(
+    "app/lib/importHealth.ts",
+    `return { error: e.detail, hint: e.hint, notes: e.cause };`
+  );
+  assert.ok(detail.some(function (hit) { return hit.kind === "detail-hint-cause"; }));
+
+  const notes = scanSource(
+    "app/lib/audit.ts",
+    `return { notes: e.message, summary: String(err) };`
+  );
+  assert.ok(notes.some(function (hit) { return hit.kind === "notes-from-error"; }));
+});
+
 test("repo scan has no raw error leaks", function () {
   const hits = checkRawErrorLeaks();
   assert.deepEqual(

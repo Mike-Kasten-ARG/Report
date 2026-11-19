@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import CrmUiError from "../../../components/crm/CrmUiError";
-import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
+import { crmDisplayLabel } from "../../../lib/crm/userFacing";
+import { crmPageError } from "../../../lib/crm/schemaErrors";
 import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { CRM_QUOTES_HREF } from "../../../lib/crm/opportunityRoutes";
@@ -53,7 +54,7 @@ export default async function CrmBookedOrderPage({ params }: { params: { id: str
       })
     );
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load booked sales order");
+    error = crmPageError(e, "Failed to load booked sales order");
   }
 
   if (!error && !order) notFound();

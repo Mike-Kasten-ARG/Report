@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 import {
   CRM_GENERIC_SETUP,
   CRM_SCHEMA_SQL,
@@ -133,4 +134,47 @@ test("crmPageError never returns non-setup driver or provider text", function ()
   assert.equal(inactivity, "Failed to load inactivity exceptions");
   assert.equal(crmPageError(new Error("permission denied for table crm_activities"), "Failed"), CRM_GENERIC_SETUP);
   assert.equal(crmPageError(new Error("TODO(backend): GRANT SELECT ON public.crm_activities"), "Failed"), CRM_GENERIC_SETUP);
+  assert.equal(crmPageError(new Error(PICK_ONE_TENANT), "Failed"), PICK_ONE_COMPANY);
+  assert.equal(crmPageError(new Error(PICK_ONE_COMPANY), "Failed"), PICK_ONE_COMPANY);
+
+  const timeout = crmPageError(new Error("canceling statement due to statement timeout"), "Failed to load CRM quote");
+  assert.equal(timeout, "Failed to load CRM quote");
+  assert.equal(timeout.indexOf("timeout") < 0, true);
+  const connection = crmPageError(new Error("connection refused"), "Failed to load CRM account");
+  assert.equal(connection, "Failed to load CRM account");
+  assert.equal(connection.indexOf("connection") < 0, true);
+  const uuid = crmPageError(
+    new Error('invalid input syntax for type uuid: "zz_sentinel_c"'),
+    "Failed to load CRM opportunity"
+  );
+  assert.equal(uuid, "Failed to load CRM opportunity");
+  assert.equal(uuid.indexOf("uuid") < 0, true);
+  assert.equal(uuid.indexOf("zz_sentinel_c") < 0, true);
+  const dup = crmPageError(
+    new Error('duplicate key value violates unique constraint "crm_opportunities_pkey"'),
+    "Failed to load CRM opportunities"
+  );
+  assert.equal(dup, "Failed to load CRM opportunities");
+  assert.equal(dup.indexOf("duplicate") < 0, true);
+  assert.equal(dup.indexOf("crm_opportunities_pkey") < 0, true);
+});
+
+test("server CRM pages map errors with crmPageError, not crmUserFacingError", function () {
+  const files = [
+    "app/crm/opportunities/page.tsx",
+    "app/crm/opportunities/[id]/page.tsx",
+    "app/crm/opportunities/dash/page.tsx",
+    "app/crm/quotes/[id]/page.tsx",
+    "app/crm/orders/[id]/page.tsx",
+    "app/crm/accounts/[id]/page.tsx",
+    "app/lib/crm/contactsEmpty.ts",
+    "app/lib/crm/dashQuoteOrder.ts",
+  ];
+  for (let i = 0; i < files.length; i++) {
+    const src = readFileSync(join(here, "../../..", files[i]), "utf8");
+    assert.match(src, /crmPageError/, files[i]);
+    assert.doesNotMatch(src, /crmUserFacingError/, files[i]);
+  }
+  const ui = readFileSync(join(here, "../../components/crm/CrmUiError.tsx"), "utf8");
+  assert.doesNotMatch(ui, /crmUserFacingError/);
 });

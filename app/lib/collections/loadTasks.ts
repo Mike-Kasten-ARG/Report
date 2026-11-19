@@ -213,7 +213,7 @@ export async function loadCollectionTasks(opts: {
       population: countsFromBook(book),
     });
   } catch (e) {
-    const message = loggedGenericError(e, "Failed to load eligible open AR invoices.", "loadCollectionTasks");
+    const copy = loggedGenericError(e, "Failed to load eligible open AR invoices.", "loadCollectionTasks");
     try {
       const merged = await stampAndMergeFollowUps([], tenantIdsFromOpts(opts.tenantId), opts.scope);
       const tasks = filterCollectionTasks(merged, opts.filters || {});
@@ -223,14 +223,14 @@ export async function loadCollectionTasks(opts: {
         source: merged.length ? "follow-up" : "empty",
         note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
         agingUnavailable: true,
-        error: message,
+        error: copy,
       };
     } catch {
       return {
         ...empty,
         agingUnavailable: true,
         note: COLLECTIONS_TASK_NOTE + AGING_UNAVAILABLE_NOTE,
-        error: message,
+        error: copy,
       };
     }
   }

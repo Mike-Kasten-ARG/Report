@@ -7,7 +7,8 @@ import CrmFieldQuickActions from "../../../components/crm/CrmFieldQuickActions";
 import CrmFieldStickyActions from "../../../components/crm/CrmFieldStickyActions";
 import CustomerVarianceSection from "../../../components/mikes360/CustomerVarianceSection";
 import CrmUiError from "../../../components/crm/CrmUiError";
-import { crmDisplayLabel, crmUserFacingError } from "../../../lib/crm/userFacing";
+import { crmDisplayLabel } from "../../../lib/crm/userFacing";
+import { crmPageError } from "../../../lib/crm/schemaErrors";
 import { listCrmAccounts } from "../../../lib/crm/accounts";
 import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
@@ -106,7 +107,7 @@ export default async function CrmOpportunityDetailPage({
       contactMissing = true;
     }
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load CRM opportunity");
+    error = crmPageError(e, "Failed to load CRM opportunity");
   }
 
   if (!error && !data) notFound();

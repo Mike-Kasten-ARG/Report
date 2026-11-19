@@ -1,4 +1,8 @@
+import { logMaskedSetupError, PUBLIC_SETUP_MESSAGE } from "./auth/setupHttpCopy";
+import { isTodoOrPermissionSetup } from "./http/curatedRouteError";
 import { shouldJoinInvoiceHForAr } from "./executiveOverviewMode";
+
+export const OPEN_AR_UNAVAILABLE = "Open AR is unavailable.";
 
 /**
  * Canonical open-AR overdue rule for Morning Brief, AR Open, and collections.
@@ -471,6 +475,9 @@ export async function loadOpenArPosition(filters: OpenArPositionFilters = {}): P
       error: null,
     };
   } catch (e: any) {
-    return openArOverdueUnavailable(e && e.message ? e.message : "Failed to load open AR");
+    logMaskedSetupError("open-ar", e);
+    const msg = e && e.message ? String(e.message) : "";
+    const copy = isTodoOrPermissionSetup(e, msg) ? PUBLIC_SETUP_MESSAGE : OPEN_AR_UNAVAILABLE;
+    return openArOverdueUnavailable(copy);
   }
 }

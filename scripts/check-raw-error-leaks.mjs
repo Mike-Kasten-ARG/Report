@@ -40,14 +40,26 @@ const JSON_LEAK_VALUE =
 const JSON_MSG_VALUE = /error:\s*(?:msg|message|humanCollectorError\(msg\))\b/;
 const JSON_LOADER_VALUE = /error:\s*(?:fail|loaded|data|summary)\.error\b/;
 const JSON_DBERROR_VALUE =
-  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
+  /(?:[A-Za-z_]*Error|skipReason):\s*(?:msg\b|message\b|errText\b|errMsg\b|(?:raw|stored)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&|\w*DbSetupError\s*\()/;
 const JSON_SETUP_FN_VALUE = /error:\s*\w*DbSetupError\s*\(/;
 const FIELD_LEAK_VALUE =
-  /(?:[A-Za-z_]*Error|skipReason|detail|warnings):\s*(?:msg\b|message\b|(?:raw|stored|text)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
+  /(?:[A-Za-z_]*Error|skipReason|detail|warnings):\s*(?:msg\b|message\b|errText\b|errMsg\b|(?:raw|stored|text)\b(?!\s*\()|(?:e|err|error)\.message|String\(\s*(?:e|err|error)|(?:e|err|error)\s*&&)/;
 const TODO_RAW_CONCAT =
   /\+\s*\(msg\s*\?\s*" "\s*\+\s*msg|\+\s*\(msg\s*\|\|\s*["']table is missing["']\)|\+\s*msg\s*[;)]|\+\s*msg\s*$|\+\s*orig\s*[;)]|\+\s*String\(\s*(?:e|err|error)(?:\.message)?\s*\)|TODO\(backend\)[^;\n`]{0,200}\$\{\s*(?:msg|orig|message|e\.message|String\(\s*e)|TODO\(backend\)[^;\n]{0,80}\+\s*(?:msg|orig|message|e\.message|String\(\s*(?:e|err|error))/m;
+
+const TODO_JOIN =
+  /\[\s*[^\]]*(?:TODO|todoSetup)[^\]]*,\s*(?:msg|orig|message|(?:e|err|error)\.message)[^\]]*\]\.join/;
 const LIB_ERROR_LEAK =
-  /error:\s*(?:msg\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
+  /error:\s*(?:msg\b|message\b|(?:e|err|error)\.message|String\(\s*(?:e|err|error)(?:\.message)?\s*\))/;
+
+const WARNINGS_CONCAT =
+  /warnings:\s*\[[^\]]*(?:\+|concat\()[^\]]*(?:e|err|error)\.message/;
+
+const DETAIL_HINT_CAUSE =
+  /(?:error|detail|hint|notes|summary):\s*(?:e|err|error)\.(?:detail|hint|cause)\b/;
+
+const NOTES_FROM_ERR =
+  /(?:notes|summary):\s*(?:[^\n;]{0,80}(?:e|err|error)\.message|[^\n;]{0,80}String\(\s*(?:e|err|error))/;
 
 const TSX_RENDER_LEAK =
   /\{(?:String\(\s*(?:error|e|err)\s*\)|(?:error|err|e)\.message|msg)\}/;
@@ -146,10 +158,15 @@ function nearbyTypedAuth(text, index) {
     }
   }
   if (condEnd < 0) return false;
+  const cond = before.slice(openParen, condEnd + 1);
+  if (cond.indexOf("||") >= 0) return false;
   let i = condEnd + 1;
   while (i < before.length && /\s/.test(before[i])) i += 1;
   if (i >= before.length) return false;
-  if (before[i] !== "{") return before.slice(condEnd).indexOf("}") < 0;
+  if (before[i] !== "{") {
+    if (/\n/.test(before.slice(condEnd))) return false;
+    return true;
+  }
   let braces = 0;
   let parens = 0;
   for (let j = i; j < before.length; j++) {
@@ -220,6 +237,21 @@ export function scanSource(rel, src) {
       if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, libErrMatch.index))) continue;
       if (nearbyTypedAuth(text, libErrMatch.index)) continue;
       hits.push({ rel: rel, kind: "lib-error-message", snippet: libErrMatch[0] });
+    }
+    const extra = [
+      { re: TODO_JOIN, kind: "todo-concat" },
+      { re: WARNINGS_CONCAT, kind: "warnings-concat" },
+      { re: DETAIL_HINT_CAUSE, kind: "detail-hint-cause" },
+      { re: NOTES_FROM_ERR, kind: "notes-from-error" },
+    ];
+    for (let p = 0; p < extra.length; p++) {
+      const extraRe = new RegExp(extra[p].re.source, "g");
+      let extraMatch;
+      while ((extraMatch = extraRe.exec(text))) {
+        if (SYMBOL_ALLOWLIST.has(enclosingFunctionName(text, extraMatch.index))) continue;
+        if (nearbyTypedAuth(text, extraMatch.index)) continue;
+        hits.push({ rel: rel, kind: extra[p].kind, snippet: extraMatch[0].slice(0, 80) });
+      }
     }
   }
 

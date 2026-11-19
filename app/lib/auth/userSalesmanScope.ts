@@ -11,7 +11,8 @@ import {
   parseTenantUserType,
   type TenantUserType,
 } from "./userTypes";
-import { uniqueSlsmanCodes, validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { SALESMAN_NEED_CODES, uniqueSlsmanCodes, validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { clientError } from "../http/clientError";
 
 export const USER_SALESMAN_SCOPE_SETUP_ERROR =
   "TODO(backend): create public.user_salesman_scope as the database owner (see app/lib/auth/userSalesmanScope.sql), then GRANT SELECT/INSERT/UPDATE/DELETE to the app role.";
@@ -331,15 +332,14 @@ export async function saveUserSalesmanScope(opts: {
 }): Promise<UserSalesmanScopeRow> {
   const uid = str(opts.userId);
   const tid = str(opts.tenantId);
-  if (!uid || !tid) throw new Error("userId and tenantId are required");
+  if (!uid || !tid) throw clientError(400, "userId and tenantId are required");
   const userType = parseTenantUserType(opts.userType);
   let codes: string[] = [];
   if (userType === "salesman") {
     const available = opts.availableCodes || [];
     const checked = validateAssignedSalesmanCodes(opts.slsmanCodes, available);
-    if (!checked.ok) throw new Error(checked.error);
     if (!checked.codes.length) {
-      throw new Error("Salesman users need at least one salesperson code from this company's books.");
+      throw clientError(400, SALESMAN_NEED_CODES);
     }
     codes = checked.codes;
   }

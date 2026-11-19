@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DataTimestamp } from "../../../components/DashLoadStates";
 import CrmUiError from "../../../components/crm/CrmUiError";
-import { crmUserFacingError } from "../../../lib/crm/userFacing";
+import { crmPageError } from "../../../lib/crm/schemaErrors";
 import CrmPageAccessNotice from "../../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied, resolveCrmPageContext } from "../../../lib/crm/accountsAuth";
 import { listCrmOpportunities } from "../../../lib/crm/opportunities";
@@ -82,7 +82,7 @@ export default async function CrmOpportunitiesDashPage({
     }).length;
     dash = await demoPayload(dash);
   } catch (e: any) {
-    error = crmUserFacingError(e, "Failed to load manager dashboard");
+    error = crmPageError(e, "Failed to load manager dashboard");
   }
 
   return (

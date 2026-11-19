@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
 import { INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
-import { PUBLIC_SETUP_MESSAGE } from "../../../lib/http/curatedRouteError";
+import { clientError, PUBLIC_SETUP_MESSAGE } from "../../../lib/http/curatedRouteError";
+import { ADMIN_USER_CLIENT_400, ADMIN_USER_CLIENT_404 } from "../../../lib/admin/userEmailWrite";
+import { SALESMAN_NEED_CODES, salesmanUnknownCodeMessage } from "../../../lib/auth/salesmanFilter";
+import {
+  resetUserSalesmanScopeEnsureForTests,
+  setUserSalesmanScopeSqlForTests,
+} from "../../../lib/auth/userSalesmanScope";
 
 const SENTINEL = 'relation "zz_sentinel_c" does not exist SELECT customerId amount required';
 const PERMISSION = "permission denied for table users";
 const TARGET = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const TENANT = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
 const throwBox: { err: Error } = { err: new Error(SENTINEL) };
 
@@ -14,11 +21,33 @@ function boom() {
   return Promise.reject(throwBox.err);
 }
 
+const userBox: {
+  findUserById: (id: string) => Promise<unknown>;
+  findActiveTenantById: (id: string) => Promise<unknown>;
+  listInactiveMembershipTenantIds: (id: string) => Promise<string[]>;
+} = {
+  findUserById: boom,
+  findActiveTenantById: async function () {
+    return null;
+  },
+  listInactiveMembershipTenantIds: async function () {
+    return [];
+  },
+};
+
 mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
   namedExports: {
     createUser: boom,
     createEndUser: boom,
-    findUserById: boom,
+    findUserById: function (id: string) {
+      return userBox.findUserById(id);
+    },
+    findActiveTenantById: function (id: string) {
+      return userBox.findActiveTenantById(id);
+    },
+    listInactiveMembershipTenantIds: function (id: string) {
+      return userBox.listInactiveMembershipTenantIds(id);
+    },
     listActiveTenants: async function () {
       return [];
     },
@@ -60,6 +89,15 @@ before(async function () {
 afterEach(function () {
   setSessionAuthForTests(null);
   throwBox.err = new Error(SENTINEL);
+  userBox.findUserById = boom;
+  userBox.findActiveTenantById = async function () {
+    return null;
+  };
+  userBox.listInactiveMembershipTenantIds = async function () {
+    return [];
+  };
+  setUserSalesmanScopeSqlForTests(null);
+  resetUserSalesmanScopeEnsureForTests();
 });
 
 function jsonRequest(url: string, method: string, body: unknown) {
@@ -192,6 +230,148 @@ test("POST /api/master-settings/users SQL sentinel is generic 500; permission de
       503,
       PUBLIC_SETUP_MESSAGE
     );
+  } finally {
+    console.error = original;
+  }
+});
+
+function asListedUser() {
+  return {
+    id: TARGET,
+    username: "pat",
+    active: true,
+    is_master: false,
+    email: null,
+  };
+}
+
+function asTenant() {
+  return {
+    id: TENANT,
+    name: "YB",
+    slug: "yb",
+    company_tag: "yb",
+    active: true,
+  };
+}
+
+function salesmanSql() {
+  return function (strings: TemplateStringsArray) {
+    const query = String.raw({ raw: strings });
+    if (query.indexOf("nte_invoice_h") >= 0 || query.indexOf("nte_so_h") >= 0) {
+      return [{ slsman: "CT", name: "Chris" }];
+    }
+    return [];
+  } as never;
+}
+
+test("user-write validators return 400 with their curated text on admin and master-settings routes", async function () {
+  asMaster();
+  const original = console.error;
+  console.error = function () {};
+  try {
+    const tabs = await adminPost(
+      jsonRequest("http://local.test/api/admin/users", "POST", {
+        username: "pat",
+        password: "secret",
+        allowedTabs: "not-an-array",
+      })
+    );
+    await assertNoLeak(tabs, 400, "allowedTabs must be an array");
+
+    const masterTabs = await masterPost(
+      jsonRequest("http://local.test/api/master-settings/users", "POST", {
+        username: "pat",
+        password: "secret",
+        tenantIds: [TENANT],
+        allowedTabs: "not-an-array",
+      })
+    );
+    await assertNoLeak(masterTabs, 400, "allowedTabs must be an array");
+
+    const messages = Array.from(ADMIN_USER_CLIENT_400);
+    for (let i = 0; i < messages.length; i++) {
+      throwBox.err = clientError(400, messages[i]);
+      await assertNoLeak(
+        await adminPost(
+          jsonRequest("http://local.test/api/admin/users", "POST", { username: "pat", password: "secret" })
+        ),
+        400,
+        messages[i]
+      );
+      await assertNoLeak(
+        await masterPost(
+          jsonRequest("http://local.test/api/master-settings/users", "POST", {
+            username: "pat",
+            password: "secret",
+            tenantIds: [TENANT],
+          })
+        ),
+        400,
+        messages[i]
+      );
+    }
+
+    const missing = Array.from(ADMIN_USER_CLIENT_404);
+    for (let i = 0; i < missing.length; i++) {
+      throwBox.err = clientError(404, missing[i]);
+      userBox.findUserById = boom;
+      await assertNoLeak(
+        await adminIdPatch(jsonRequest("http://local.test/api/admin/users/" + TARGET, "PATCH", { active: true }), {
+          params: { id: TARGET },
+        }),
+        404,
+        missing[i]
+      );
+      await assertNoLeak(
+        await masterPatch(
+          jsonRequest("http://local.test/api/master-settings/users", "PATCH", { userId: TARGET, active: true })
+        ),
+        404,
+        missing[i]
+      );
+    }
+  } finally {
+    console.error = original;
+  }
+});
+
+test("PATCH /api/admin/users/:id salesman codes return 400 with curated text, not 500", async function () {
+  asMaster();
+  const original = console.error;
+  console.error = function () {};
+  try {
+    userBox.findUserById = async function () {
+      return asListedUser();
+    };
+    userBox.findActiveTenantById = async function () {
+      return asTenant();
+    };
+    setUserSalesmanScopeSqlForTests(salesmanSql());
+
+    const unknown = await adminIdPatch(
+      jsonRequest("http://local.test/api/admin/users/" + TARGET, "PATCH", {
+        memberships: [{ tenantId: TENANT, userType: "salesman", slsmanCodes: ["ZZZ"] }],
+      }),
+      { params: { id: TARGET } }
+    );
+    await assertNoLeak(unknown, 400, salesmanUnknownCodeMessage("ZZZ"));
+
+    const empty = await adminIdPatch(
+      jsonRequest("http://local.test/api/admin/users/" + TARGET, "PATCH", {
+        memberships: [{ tenantId: TENANT, userType: "salesman", slsmanCodes: [] }],
+      }),
+      { params: { id: TARGET } }
+    );
+    await assertNoLeak(empty, 400, SALESMAN_NEED_CODES);
+
+    const omitted = await adminIdPatch(
+      jsonRequest("http://local.test/api/admin/users/" + TARGET, "PATCH", {
+        memberships: [{ tenantId: TENANT, userType: "salesman" }],
+      }),
+      { params: { id: TARGET } }
+    );
+    await assertNoLeak(omitted, 400, SALESMAN_NEED_CODES);
   } finally {
     console.error = original;
   }

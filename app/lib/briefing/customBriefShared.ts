@@ -2,7 +2,9 @@ import { logMaskedSetupError, todoSetupMessage } from "../auth/setupHttpCopy";
 import { isPredictMode } from "../askSaved/normalize";
 import type { SavedPromptMode } from "../askSaved/types";
 import { isUuid } from "../askSaved/ids";
+import { GL_ROLE_DENIED } from "../glAccess";
 import { INTERNAL_ERROR_MESSAGE } from "../http/publicErrorMessage";
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 
 export const CUSTOM_BRIEF_PROMPT_MAX = 5;
 export const CUSTOM_BRIEF_PATH = "/executive-overview/custom";
@@ -20,6 +22,9 @@ const CUSTOM_BRIEF_ASK_ALLOWLIST = new Set([
   "Forbidden",
   "Unauthorized",
   "CRM is not available for this login.",
+  PICK_ONE_TENANT,
+  PICK_ONE_COMPANY,
+  GL_ROLE_DENIED,
   INTERNAL_ERROR_MESSAGE,
   "Ask Mike has no OpenAI credentials.",
 ]);

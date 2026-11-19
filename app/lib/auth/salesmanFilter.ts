@@ -10,7 +10,15 @@
  */
 
 import { csvOrNull, parseCsvList, type CsvSearchParams } from "../dimensionFilters";
+import { clientError } from "../http/clientError";
 import { SALESMAN_NONE_SENTINEL, type TenantUserType } from "./userTypes";
+
+export const SALESMAN_NEED_CODES =
+  "Salesman users need at least one salesperson code from this company's books.";
+
+export function salesmanUnknownCodeMessage(code: string) {
+  return "Salesman code " + code + " is not a salesperson code on this company's books.";
+}
 
 export const SALESMAN_FILTER_PARAM = "salesman";
 
@@ -275,7 +283,7 @@ export function resolveRequestSalesmanScope(
 export function validateAssignedSalesmanCodes(
   requested: unknown,
   available: Array<string | { slsman: string }>
-): { ok: true; codes: string[] } | { ok: false; error: string } {
+): { ok: true; codes: string[] } {
   const wanted = uniqueSlsmanCodes(requested);
   const allowed: string[] = [];
   for (let i = 0; i < available.length; i++) {
@@ -294,13 +302,7 @@ export function validateAssignedSalesmanCodes(
       }
     }
     if (!match) {
-      return {
-        ok: false,
-        error:
-          "Salesman code " +
-          wanted[i] +
-          " is not a salesperson code on this company's books.",
-      };
+      throw clientError(400, salesmanUnknownCodeMessage(wanted[i]));
     }
     codes.push(match);
   }

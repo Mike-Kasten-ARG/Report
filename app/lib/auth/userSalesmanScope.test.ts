@@ -15,9 +15,12 @@ import {
   loadUserSalesmanScopes,
   resetUserSalesmanScopeEnsureForTests,
   resolveSessionSalesmanScope,
+  saveUserSalesmanScope,
   setUserSalesmanScopeSqlForTests,
   shouldRetryEnsure,
 } from "./userSalesmanScope";
+import { SALESMAN_NEED_CODES } from "./salesmanFilter";
+import { isClientError } from "../http/clientError";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const USER = "22222222-2222-2222-2222-222222222222";
@@ -430,6 +433,26 @@ test("loadUserSalesmanScopes with no rows stays unrestricted; errors are a non-2
     },
     function (e: unknown) {
       assert.equal(isSalesmanScopeUnavailableError(e), true);
+      return true;
+    }
+  );
+});
+
+test("saveUserSalesmanScope throws a typed 400 when a salesman has no codes", async function () {
+  await assert.rejects(
+    function () {
+      return saveUserSalesmanScope({
+        userId: USER,
+        tenantId: TENANT,
+        userType: "salesman",
+        slsmanCodes: [],
+        availableCodes: ["CT"],
+      });
+    },
+    function (e: unknown) {
+      assert.equal(isClientError(e), true);
+      assert.equal((e as { status: number }).status, 400);
+      assert.equal((e as Error).message, SALESMAN_NEED_CODES);
       return true;
     }
   );

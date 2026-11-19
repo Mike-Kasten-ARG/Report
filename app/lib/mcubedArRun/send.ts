@@ -104,21 +104,21 @@ export async function sendClaimedEmail(opts: {
     }
     return { email: { ...row, status: "sent" as const, resend_id: acceptedId } };
   } catch (err) {
-    const message = errorMessage(err, "Send failed");
+    const copy = errorMessage(err, "Send failed");
     if (acceptedId) {
       const kept = await keepSent({
         store: opts.store,
         email: opts.email,
         resendId: acceptedId,
         sentAt: sentAt,
-        error: message,
+        error: copy,
       });
       return { email: { ...kept, status: "sent" as const, resend_id: acceptedId } };
     }
     const failed = await opts.store.saveEmailLog({
       ...opts.email,
       status: "failed",
-      error: message,
+      error: copy,
     });
     return { email: failed };
   }

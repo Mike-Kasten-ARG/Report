@@ -20,7 +20,8 @@ import {
   uniqueSlsmanCodes,
 } from "./salesmanFilter";
 import { SALESMAN_NONE_SENTINEL } from "./userTypes";
-import { validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { salesmanUnknownCodeMessage, validateAssignedSalesmanCodes } from "./salesmanFilter";
+import { isClientError } from "../http/clientError";
 
 test("salesmanFilter stays browser-safe (no node:async_hooks)", function () {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "salesmanFilter.ts"), "utf8");
@@ -88,8 +89,17 @@ test("salesman codes must exist on the tenant NTE list", function () {
   const ok = validateAssignedSalesmanCodes(["CT", "H"], ["CT", "H", "76"]);
   assert.equal(ok.ok, true);
   if (ok.ok) assert.deepEqual(ok.codes, ["CT", "H"]);
-  const bad = validateAssignedSalesmanCodes(["ZZZ"], ["CT", "H"]);
-  assert.equal(bad.ok, false);
+  assert.throws(
+    function () {
+      validateAssignedSalesmanCodes(["ZZZ"], ["CT", "H"]);
+    },
+    function (e: unknown) {
+      assert.equal(isClientError(e), true);
+      assert.equal((e as { status: number }).status, 400);
+      assert.equal((e as Error).message, salesmanUnknownCodeMessage("ZZZ"));
+      return true;
+    }
+  );
 });
 
 test("salesman param is CSV multi-select", function () {

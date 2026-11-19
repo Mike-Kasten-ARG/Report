@@ -21,9 +21,12 @@ import {
   normalizeCustomBriefUserId,
   pickCustomBriefFromRow,
   removeCustomBriefPromptId,
+  publicCustomBriefAskError,
   sectionFromAskError,
   sectionFromMissingPrompt,
 } from "./customBriefShared";
+import { GL_ROLE_DENIED } from "../glAccess";
+import { PICK_ONE_COMPANY, PICK_ONE_TENANT } from "../tenantScopeConstants";
 
 const ID_A = "11111111-1111-4111-8111-111111111111";
 const ID_B = "22222222-2222-4222-8222-222222222222";
@@ -96,6 +99,17 @@ test("missing prompts and Ask Mike errors fail soft as isolated sections", funct
   assert.equal(email[0].href, CUSTOM_BRIEF_PATH);
   assert.match(email[0].title, /Custom Brief/);
   assert.match(email[1].summary, /Could not load this prompt/);
+});
+
+test("Custom Brief keeps curated Ask copy for CRM unavailable, pick-one, and GL role denied", function () {
+  assert.equal(publicCustomBriefAskError("CRM is not available for this login."), "CRM is not available for this login.");
+  assert.equal(publicCustomBriefAskError(PICK_ONE_TENANT), PICK_ONE_TENANT);
+  assert.equal(publicCustomBriefAskError(PICK_ONE_COMPANY), PICK_ONE_COMPANY);
+  assert.equal(publicCustomBriefAskError(GL_ROLE_DENIED), GL_ROLE_DENIED);
+  assert.equal(
+    publicCustomBriefAskError('relation "zz_sentinel_c" does not exist SELECT customerId amount required'),
+    CUSTOM_BRIEF_ASK_PUBLIC
+  );
 });
 
 test("Custom Brief Ask-run and email summaries never include SQL sentinel text", function () {
