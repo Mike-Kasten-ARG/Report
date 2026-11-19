@@ -156,6 +156,7 @@ test("activity maps customer/contact/opportunity FKs from crm_activities", funct
   assert.equal(numbered && numbered.entityType, "account");
   assert.equal(numbered && numbered.entityId, "15f130a1-65a2-45c3-8368-7c6f2acca868");
   assert.equal(numbered && numbered.nteCustomerId, "1001");
+  assert.equal(numbered && numbered.href, "/crm/accounts/15f130a1-65a2-45c3-8368-7c6f2acca868");
   const contact = inferCrmActivityEntity({ contact_id: "c9", customer_id: "a1" });
   assert.deepEqual(contact, { entityType: "contact", entityId: "c9" });
   const opp = inferCrmActivityEntity({ opportunity_id: "o1" });

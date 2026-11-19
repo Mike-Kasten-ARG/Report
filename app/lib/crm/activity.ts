@@ -8,6 +8,7 @@ import type { CrmBookScope } from "../auth/crmRoles";
 import { clientError } from "../http/clientError";
 import { getCrmAccountByIdOrCustNum } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
+import { loadCrmContact } from "./contacts";
 import { crmTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITY_TABLE,
@@ -272,11 +273,16 @@ function accountCustNumFromRow(account: CrmAccount, fallback: string): string {
   return account.informCustomerId || account.accountNumber || fallback;
 }
 
+function requireCrmActivityScope(scope: CrmBookScope | null | undefined): CrmBookScope {
+  if (!scope) throw clientError(400, "scope is required");
+  return scope;
+}
+
 async function requireActivityAccount(opts: {
   tenantId: string;
   companyTag?: string | null;
   accountKey: string;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<{ nteCustomerId: string; accountCustNum: string }> {
   const account = await getCrmAccountByIdOrCustNum({
     tenantId: opts.tenantId,
@@ -301,7 +307,7 @@ function pushUuidColumn(names: string[], values: unknown[], column: string | nul
 export async function createCrmActivity(input: {
   tenantId: string;
   companyTag?: string | null;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
   createdBy?: string | null;
   entityType: unknown;
   entityId: unknown;
@@ -315,6 +321,7 @@ export async function createCrmActivity(input: {
   const entityType = requireCrmActivityWriteEntityType(input.entityType);
   const entityId = requireCrmActivityEntityId(input.entityId);
   const body = requireCrmActivityBody(input.body);
+  const scope = requireCrmActivityScope(input.scope);
   const noteType: CrmActivityNoteType = parseCrmActivityNoteType(input.noteType);
   const subject =
     String(input.subject == null ? "" : input.subject).trim() ||
@@ -323,30 +330,46 @@ export async function createCrmActivity(input: {
   let accountCustNum =
     String(input.nteCustomerId == null ? "" : input.nteCustomerId).trim() ||
     (entityType === "account" ? entityId : "");
-  let customerLookupId = entityType === "account" && isCrmAccountLookupId(entityId) ? entityId : "";
-  if (entityType === "account") {
+  let customerLookupId = "";
+  let contactId = "";
+  if (entityType === "contact") {
+    const loaded = await loadCrmContact(entityId, {
+      tenantId: input.tenantId,
+      companyTag: input.companyTag,
+    });
+    if (!loaded) throw clientError(404, "Contact not found");
+    contactId = loaded.contact.id || entityId;
+    const parentKeys: string[] = [];
+    if (accountCustNum) parentKeys.push(accountCustNum);
+    const contactParent = loaded.contact.nteCustomerId || loaded.contact.informCustomerId || "";
+    if (contactParent && parentKeys.indexOf(contactParent) < 0) parentKeys.push(contactParent);
+    if (!parentKeys.length) throw clientError(404, "Account not found");
+    const account = await requireActivityAccount({
+      tenantId: input.tenantId,
+      companyTag: input.companyTag,
+      accountKey: parentKeys[0],
+      scope: scope,
+    });
+    for (let i = 1; i < parentKeys.length; i++) {
+      await requireActivityAccount({
+        tenantId: input.tenantId,
+        companyTag: input.companyTag,
+        accountKey: parentKeys[i],
+        scope: scope,
+      });
+    }
+    customerLookupId = isCrmAccountLookupId(account.nteCustomerId) ? account.nteCustomerId : "";
+    accountCustNum = account.accountCustNum || accountCustNum;
+  } else {
     const account = await requireActivityAccount({
       tenantId: input.tenantId,
       companyTag: input.companyTag,
       accountKey: entityId,
-      scope: input.scope,
+      scope: scope,
     });
     customerLookupId = isCrmAccountLookupId(account.nteCustomerId) ? account.nteCustomerId : "";
     accountCustNum = account.accountCustNum || accountCustNum;
-  } else if (accountCustNum && !isCrmAccountLookupId(accountCustNum)) {
-    const parent = await getCrmAccountByIdOrCustNum({
-      tenantId: input.tenantId,
-      companyTag: input.companyTag,
-      accountKey: accountCustNum,
-      scope: input.scope,
-    });
-    if (!parent) throw clientError(404, "Account not found");
-    customerLookupId = isCrmAccountLookupId(parent.nteCustomerId) ? parent.nteCustomerId : "";
-    accountCustNum = accountCustNumFromRow(parent, accountCustNum);
-  } else if (accountCustNum && isCrmAccountLookupId(accountCustNum)) {
-    customerLookupId = accountCustNum;
   }
-  const contactId = entityType === "contact" ? entityId : "";
   const id = newId();
   return wrapDb(async function () {
     const sql = getCrmSql();

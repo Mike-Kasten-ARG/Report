@@ -35,9 +35,10 @@ export const CRM_ACTIVITY_CLIENT_400 = new Set([
   "entityId is invalid",
   "Note text is required",
   "Note text is too long",
+  "scope is required",
 ]);
 
-export const CRM_ACTIVITY_CLIENT_404 = new Set(["Account not found"]);
+export const CRM_ACTIVITY_CLIENT_404 = new Set(["Account not found", "Contact not found"]);
 
 export const CRM_CAPTURE_CLIENT_400 = new Set(["provider must be microsoft or google"]);
 
@@ -74,7 +75,17 @@ export function crmHttpResponse(
   }
 ): NextResponse {
   if (isClientError(err) && err.status >= 400 && err.status < 500) {
-    return NextResponse.json(jsonBody(err.message, opts), { status: err.status });
+    const allowed =
+      err.status === 400
+        ? opts && opts.client400
+        : err.status === 404
+          ? opts && opts.client404
+          : err.status === 409
+            ? opts && opts.client409
+            : undefined;
+    if (allowed && allowed.has(err.message)) {
+      return NextResponse.json(jsonBody(err.message, opts), { status: err.status });
+    }
   }
   const fallback = (opts && opts.fallback) || "Failed";
   const orig = origMessage(err, fallback);

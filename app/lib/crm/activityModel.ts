@@ -210,6 +210,8 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
   const updatedAt = isoStamp(row.updated_at != null ? row.updated_at : row.updatedAt) || createdAt;
   const subject = polishCompanyName(firstText(row, ["subject", "title", "entity_name", "entityName"]));
   const body = polishStoredText(row.body == null ? row.note == null ? "" : row.note : row.body);
+  // Inform cust_num for field-path / warehouse matching. Account links use
+  // entityId/href, which prefer uuid customer_id via inferCrmActivityEntity.
   const nteCustomerId = firstText(row, [
     "account_cust_num",
     "accountCustNum",

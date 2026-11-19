@@ -15,6 +15,8 @@ const createBox: { impl: () => Promise<unknown> } = {
     throw new Error("createCrmActivity not stubbed");
   },
 };
+const createCalls: unknown[] = [];
+const GATED_SCOPE = { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] };
 
 mock.module(new URL("../../../lib/crm/activityAuth.ts", import.meta.url).href, {
   namedExports: {
@@ -26,7 +28,7 @@ mock.module(new URL("../../../lib/crm/activityAuth.ts", import.meta.url).href, {
         username: "mike",
         isMaster: false,
         companyTag: "yb",
-        scope: { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] },
+        scope: GATED_SCOPE,
       };
     },
   },
@@ -40,7 +42,8 @@ mock.module(new URL("../../../lib/crm/activity.ts", import.meta.url).href, {
     crmActivityLastTouch: async function () {
       return null;
     },
-    createCrmActivity: function () {
+    createCrmActivity: function (input: unknown) {
+      createCalls.push(input);
       return createBox.impl();
     },
   },
@@ -157,6 +160,21 @@ test("CRM activity POST customer-number account target saves", async function ()
   assert.equal(body.note.entityType, "account");
   assert.equal(body.note.nteCustomerId, "1001");
   assert.equal(JSON.stringify(body).indexOf("invalid input syntax") < 0, true);
+});
+
+test("CRM activity POST passes gated.scope and gated.companyTag through", async function () {
+  createCalls.length = 0;
+  createBox.impl = async function () {
+    return savedNote({ entityType: "account", entityId: ACCOUNT_UUID, nteCustomerId: "1001" });
+  };
+  const res = await POST(postBody({ entityType: "account", entityId: "1001", body: "hello" }));
+  assert.equal(res.status, 200);
+  assert.equal(createCalls.length, 1);
+  const input = createCalls[0] as { companyTag?: unknown; scope?: unknown };
+  assert.equal(input.companyTag, "yb");
+  assert.equal(input.scope == null, false);
+  assert.equal(input.scope, GATED_SCOPE);
+  assert.deepEqual(input.scope, GATED_SCOPE);
 });
 
 test("CRM activity POST uuid account target still saves", async function () {
