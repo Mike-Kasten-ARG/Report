@@ -7,9 +7,11 @@ import type { CrmAccount } from "./accountsModel";
 const TENANT_A = "57baba9b-11f3-4fb2-af43-a0354a48421b";
 const TENANT_B = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const ACCOUNT_UUID = "15f130a1-65a2-45c3-8368-7c6f2acca868";
+const OTHER_ACCOUNT_UUID = "cccccccc-dddd-4eee-8fff-000000000001";
 const FOREIGN_ACCOUNT_UUID = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
 const CONTACT_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
 const CUST_NUM = "1001";
+const OTHER_CUST_NUM = "1002";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BOOK_SCOPE: CrmBookScope = {
   role: "salesperson",
@@ -28,6 +30,17 @@ const ACCOUNT: CrmAccount = {
   informCustomerId: CUST_NUM,
 };
 
+const OTHER_ACCOUNT: CrmAccount = {
+  nteCustomerId: OTHER_ACCOUNT_UUID,
+  name: "Beta",
+  accountNumber: OTHER_CUST_NUM,
+  status: "Active",
+  phone: "",
+  email: "",
+  creditHold: false,
+  informCustomerId: OTHER_CUST_NUM,
+};
+
 type LookupOpts = {
   tenantId: string;
   companyTag?: string | null;
@@ -39,22 +52,52 @@ const lookupBox: { impl: (opts: LookupOpts) => Promise<CrmAccount | null> } = {
   impl: async function (opts) {
     if (opts.tenantId !== TENANT_A) return null;
     if (opts.accountKey === CUST_NUM || opts.accountKey === ACCOUNT_UUID) return ACCOUNT;
+    if (opts.accountKey === OTHER_CUST_NUM || opts.accountKey === OTHER_ACCOUNT_UUID) {
+      return OTHER_ACCOUNT;
+    }
     return null;
   },
 };
+
+type ContactLoad = {
+  contact: {
+    id: string;
+    nteCustomerId: string;
+    informCustomerId: string;
+    fields?: Record<string, string>;
+  };
+};
+
+function mockContact(opts: {
+  parent?: string;
+  informCustomerId?: string;
+  tenantId?: string;
+}): ContactLoad {
+  const parent = opts.parent == null ? ACCOUNT_UUID : opts.parent;
+  return {
+    contact: {
+      id: CONTACT_UUID,
+      nteCustomerId: parent,
+      informCustomerId:
+        opts.informCustomerId == null
+          ? parent === ACCOUNT_UUID
+            ? CUST_NUM
+            : ""
+          : opts.informCustomerId,
+      fields: { tenant_id: opts.tenantId == null ? TENANT_A : opts.tenantId },
+    },
+  };
+}
 
 const contactBox: {
   impl: (
     id: string,
     opts?: { tenantId?: string | null; companyTag?: string | null }
-  ) => Promise<{ contact: { id: string; nteCustomerId: string; informCustomerId: string } } | null>;
+  ) => Promise<ContactLoad | null>;
 } = {
-  impl: async function (id, opts) {
-    if ((opts && opts.tenantId) !== TENANT_A) return null;
+  impl: async function (id) {
     if (id !== CONTACT_UUID) return null;
-    return {
-      contact: { id: CONTACT_UUID, nteCustomerId: ACCOUNT_UUID, informCustomerId: CUST_NUM },
-    };
+    return mockContact({});
   },
 };
 
@@ -338,12 +381,9 @@ test("uuid-targeted contact activity still inserts contact_id", async function (
 
 test("contact note whose stored parent uuid is out of tenant/book is 404 and does not insert", async function () {
   const orig = contactBox.impl;
-  contactBox.impl = async function (id, opts) {
-    if ((opts && opts.tenantId) !== TENANT_A) return null;
+  contactBox.impl = async function (id) {
     if (id !== CONTACT_UUID) return null;
-    return {
-      contact: { id: CONTACT_UUID, nteCustomerId: FOREIGN_ACCOUNT_UUID, informCustomerId: "" },
-    };
+    return mockContact({ parent: FOREIGN_ACCOUNT_UUID });
   };
   activity.resetCrmActivityColumnsForTests();
   sqlCalls.length = 0;
@@ -403,6 +443,55 @@ test("contact note whose nteCustomerId uuid is out of tenant/book is 404 and doe
   assert.equal(noInsert(), true);
 });
 
+test("contact note with in-book nteCustomerId and out-of-book parent is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function (id) {
+    if (id !== CONTACT_UUID) return null;
+    return mockContact({ parent: FOREIGN_ACCOUNT_UUID });
+  };
+  activity.resetCrmActivityColumnsForTests();
+  sqlCalls.length = 0;
+  lookupCalls.length = 0;
+  try {
+    await assert.rejects(
+      function () {
+        return activity.createCrmActivity({
+          tenantId: TENANT_A,
+          companyTag: "yb",
+          scope: BOOK_SCOPE,
+          entityType: "contact",
+          entityId: CONTACT_UUID,
+          nteCustomerId: ACCOUNT_UUID,
+          body: "called",
+        });
+      },
+      function (err: unknown) {
+        assert.equal(isClientError(err), true);
+        if (isClientError(err)) {
+          assert.equal(err.status, 404);
+          assert.equal(err.message, "Account not found");
+        }
+        return true;
+      }
+    );
+    assert.equal(noInsert(), true);
+    assert.equal(
+      lookupCalls.some(function (call) {
+        return call.accountKey === ACCOUNT_UUID;
+      }),
+      true
+    );
+    assert.equal(
+      lookupCalls.some(function (call) {
+        return call.accountKey === FOREIGN_ACCOUNT_UUID;
+      }),
+      true
+    );
+  } finally {
+    contactBox.impl = orig;
+  }
+});
+
 test("contact note for another tenant is 404 and does not insert", async function () {
   activity.resetCrmActivityColumnsForTests();
   sqlCalls.length = 0;
@@ -430,4 +519,82 @@ test("contact note for another tenant is 404 and does not insert", async functio
   );
   assert.equal(noInsert(), true);
   assert.equal(lookupCalls.length, 0);
+});
+
+test("cross-tenant orphan contact is 404 and does not insert", async function () {
+  const orig = contactBox.impl;
+  contactBox.impl = async function (id) {
+    if (id !== CONTACT_UUID) return null;
+    return mockContact({ parent: "", informCustomerId: "", tenantId: TENANT_B });
+  };
+  activity.resetCrmActivityColumnsForTests();
+  sqlCalls.length = 0;
+  lookupCalls.length = 0;
+  try {
+    await assert.rejects(
+      function () {
+        return activity.createCrmActivity({
+          tenantId: TENANT_A,
+          companyTag: "yb",
+          scope: BOOK_SCOPE,
+          entityType: "contact",
+          entityId: CONTACT_UUID,
+          nteCustomerId: ACCOUNT_UUID,
+          body: "called",
+        });
+      },
+      function (err: unknown) {
+        assert.equal(isClientError(err), true);
+        if (isClientError(err)) {
+          assert.equal(err.status, 404);
+          assert.equal(err.message, "Contact not found");
+        }
+        return true;
+      }
+    );
+    assert.equal(noInsert(), true);
+    assert.equal(lookupCalls.length, 0);
+  } finally {
+    contactBox.impl = orig;
+  }
+});
+
+test("contact note whose nteCustomerId uuid and parent are both in book but differ is 400 and does not insert", async function () {
+  activity.resetCrmActivityColumnsForTests();
+  sqlCalls.length = 0;
+  lookupCalls.length = 0;
+  await assert.rejects(
+    function () {
+      return activity.createCrmActivity({
+        tenantId: TENANT_A,
+        companyTag: "yb",
+        scope: BOOK_SCOPE,
+        entityType: "contact",
+        entityId: CONTACT_UUID,
+        nteCustomerId: OTHER_ACCOUNT_UUID,
+        body: "called",
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "Account does not match contact");
+      }
+      return true;
+    }
+  );
+  assert.equal(noInsert(), true);
+  assert.equal(
+    lookupCalls.some(function (call) {
+      return call.accountKey === OTHER_ACCOUNT_UUID;
+    }),
+    true
+  );
+  assert.equal(
+    lookupCalls.some(function (call) {
+      return call.accountKey === ACCOUNT_UUID;
+    }),
+    true
+  );
 });

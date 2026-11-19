@@ -9,7 +9,7 @@ import { clientError } from "../http/clientError";
 import { getCrmAccountByIdOrCustNum } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
 import { loadCrmContact } from "./contacts";
-import { crmTenantMatchers } from "./accountsModel";
+import { crmTenantMatchers, nteTenantMatchers } from "./accountsModel";
 import {
   CRM_ACTIVITY_TABLE,
   crmActivitySubjectFromBody,
@@ -278,6 +278,35 @@ function requireCrmActivityScope(scope: CrmBookScope | null | undefined): CrmBoo
   return scope;
 }
 
+function contactTenantKey(fields: Record<string, string> | null | undefined): string {
+  if (!fields) return "";
+  const keys = Object.keys(fields);
+  let tag = "";
+  for (let i = 0; i < keys.length; i++) {
+    const norm = keys[i].toLowerCase().replace(/[^a-z0-9]/g, "");
+    const value = String(fields[keys[i]] || "").trim();
+    if (!value) continue;
+    if (norm === "tenantid" || norm === "tenant") return value;
+    if (norm === "companytag" && !tag) tag = value;
+  }
+  return tag;
+}
+
+function contactTenantInCallerScope(
+  contact: { fields?: Record<string, string> | null },
+  tenantId: string,
+  companyTag?: string | null
+): boolean {
+  const matchers = nteTenantMatchers(tenantId, companyTag);
+  if (!matchers.length) return false;
+  const value = contactTenantKey(contact.fields).toLowerCase();
+  if (!value) return false;
+  for (let i = 0; i < matchers.length; i++) {
+    if (String(matchers[i]).trim().toLowerCase() === value) return true;
+  }
+  return false;
+}
+
 async function requireActivityAccount(opts: {
   tenantId: string;
   companyTag?: string | null;
@@ -338,25 +367,31 @@ export async function createCrmActivity(input: {
       companyTag: input.companyTag,
     });
     if (!loaded) throw clientError(404, "Contact not found");
+    if (!contactTenantInCallerScope(loaded.contact, input.tenantId, input.companyTag)) {
+      throw clientError(404, "Contact not found");
+    }
     contactId = loaded.contact.id || entityId;
     const parentKeys: string[] = [];
     if (accountCustNum) parentKeys.push(accountCustNum);
     const contactParent = loaded.contact.nteCustomerId || loaded.contact.informCustomerId || "";
     if (contactParent && parentKeys.indexOf(contactParent) < 0) parentKeys.push(contactParent);
     if (!parentKeys.length) throw clientError(404, "Account not found");
-    const account = await requireActivityAccount({
-      tenantId: input.tenantId,
-      companyTag: input.companyTag,
-      accountKey: parentKeys[0],
-      scope: scope,
-    });
-    for (let i = 1; i < parentKeys.length; i++) {
-      await requireActivityAccount({
-        tenantId: input.tenantId,
-        companyTag: input.companyTag,
-        accountKey: parentKeys[i],
-        scope: scope,
-      });
+    const accounts: Array<{ nteCustomerId: string; accountCustNum: string }> = [];
+    for (let i = 0; i < parentKeys.length; i++) {
+      accounts.push(
+        await requireActivityAccount({
+          tenantId: input.tenantId,
+          companyTag: input.companyTag,
+          accountKey: parentKeys[i],
+          scope: scope,
+        })
+      );
+    }
+    const account = accounts[0];
+    for (let i = 1; i < accounts.length; i++) {
+      if (accounts[i].nteCustomerId !== account.nteCustomerId) {
+        throw clientError(400, "Account does not match contact");
+      }
     }
     customerLookupId = isCrmAccountLookupId(account.nteCustomerId) ? account.nteCustomerId : "";
     accountCustNum = account.accountCustNum || accountCustNum;

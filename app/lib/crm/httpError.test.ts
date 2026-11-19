@@ -10,6 +10,14 @@ test("crmActivityHttpResponse allowlisted ClientError 4xx returns curated copy",
   assert.equal(badId.status, 400);
   assert.equal(badIdBody.error, "entityId is invalid");
 
+  const mismatch = crmActivityHttpResponse(
+    clientError(400, "Account does not match contact"),
+    "crm/activity"
+  );
+  const mismatchBody = await mismatch.json();
+  assert.equal(mismatch.status, 400);
+  assert.equal(mismatchBody.error, "Account does not match contact");
+
   const missing = crmActivityHttpResponse(clientError(404, "Account not found"), "crm/activity");
   const missingBody = await missing.json();
   assert.equal(missing.status, 404);

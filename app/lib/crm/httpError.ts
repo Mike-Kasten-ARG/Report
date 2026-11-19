@@ -36,6 +36,7 @@ export const CRM_ACTIVITY_CLIENT_400 = new Set([
   "Note text is required",
   "Note text is too long",
   "scope is required",
+  "Account does not match contact",
 ]);
 
 export const CRM_ACTIVITY_CLIENT_404 = new Set(["Account not found", "Contact not found"]);
