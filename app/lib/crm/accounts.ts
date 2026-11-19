@@ -152,6 +152,7 @@ function selectList(cols: AccountColumns, withAddress: boolean): string {
     (cols.email ? ident(cols.email) + "::text" : "NULL") + " AS email",
     (cols.creditHold ? ident(cols.creditHold) + "::text" : "NULL") + " AS credit_hold",
     (cols.informCustomerId ? ident(cols.informCustomerId) + "::text" : "NULL") + " AS inform_customer_id",
+    (cols.tenantId ? ident(cols.tenantId) + "::text" : "NULL") + " AS tenant_id",
     (cols.salesman ? ident(cols.salesman) + "::text" : "NULL") + " AS salesman",
   ];
   if (withAddress) {

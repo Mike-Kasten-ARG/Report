@@ -100,6 +100,7 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
     email: "a@example.com",
     credit_hold: "Y",
     inform_customer_id: "1001",
+    tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
   });
   assert.deepEqual(account, {
     nteCustomerId: "cust-1",
@@ -110,6 +111,7 @@ test("mapCrmAccountRow uses nteCustomerId and normalizes credit_hold", function 
     email: "a@example.com",
     creditHold: true,
     informCustomerId: "1001",
+    tenantId: "57baba9b-11f3-4fb2-af43-a0354a48421b",
   });
   const touched = mapCrmAccountRow({
     id: "cust-2",
