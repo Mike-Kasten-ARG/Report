@@ -450,7 +450,7 @@ export default function GlCashFlowPage() {
               <YAxis yAxisId="right" orientation="right" tick={TICK} tickFormatter={(v) => compactMoney(Number(v))} />
               <Tooltip formatter={(v: any) => compactMoney(Number(v || 0))} />
               <Legend />
-              <Bar yAxisId="left" dataKey="net" name="Net change" radius={[3, 3, 0, 0]}>
+              <Bar yAxisId="left" dataKey="net" name="Net change" fill={COLORS.in} radius={[3, 3, 0, 0]}>
                 {(data?.monthly || []).map((row: any, i: number) => (
                   <Cell key={i} fill={row.net >= 0 ? COLORS.in : COLORS.out} />
                 ))}
