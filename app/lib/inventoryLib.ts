@@ -17,6 +17,7 @@ import {
 import { skuInventoryRatios, annualizedTurns, annualizedGmroi } from "./inventoryRatios";
 import { resolveScopedTenantTags, type ScopeTagOpts } from "./tenantScopeQuery";
 import {
+  compareInventorySku,
   compareNullableNumber,
   fillAndSortDemandSeries,
   groupWarehouseDonut,
@@ -223,7 +224,7 @@ async function loadInventoryBundleFresh(tenantTags: string[]): Promise<Inventory
   const rankByProd: Record<string, string> = {};
 
   function cellKey(tenant: string, prod: string, warehouse: string) {
-    return tenant + "\t" + prod + "\t" + warehouse;
+    return inventorySkuKey(tenant, prod) + "\t" + warehouse;
   }
 
   function ensureCell(tenant: string, prod: string, warehouse: string) {
@@ -617,10 +618,10 @@ function rankMatrix(rows: ReturnType<typeof productRollup>, metric: "revenue" | 
 }
 
 function topProducts(rows: ReturnType<typeof productRollup>, key: "oh" | "value", n: number) {
-  const sorted = rows.slice().sort((a, b) => b[key] - a[key]);
-  const out: { prod: string; value: number }[] = [];
+  const sorted = rows.slice().sort((a, b) => b[key] - a[key] || compareInventorySku(a, b));
+  const out: { tenant: string; prod: string; value: number }[] = [];
   for (let i = 0; i < sorted.length && i < n && sorted[i][key] > 0; i++) {
-    out.push({ prod: sorted[i].prod, value: sorted[i][key] });
+    out.push({ tenant: sorted[i].tenant || "", prod: sorted[i].prod, value: sorted[i][key] });
   }
   return out;
 }
@@ -806,7 +807,7 @@ function sortGmroiRows(rows: ReturnType<typeof gmroiView>[], dir: "desc" | "asc"
   return rows.slice().sort((a, b) => {
     const cmp = compareNullableNumber(a.gmroi, b.gmroi, dir);
     if (cmp) return cmp;
-    return b.value - a.value || String(a.prod).localeCompare(String(b.prod));
+    return b.value - a.value || compareInventorySku(a, b);
   });
 }
 
@@ -870,13 +871,13 @@ export function gmroiExportRows(bundle: InventoryBundle, q: InventoryQuery) {
 export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options?: { limit?: number }) {
   const filtered = filterCells(bundle, q, { demandOnly: true });
   const rolled = productRollup(filtered.cells, filtered.products);
-  const atRisk = rolled.filter((row) => row.atRisk).sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty);
+  const atRisk = rolled.filter((row) => row.atRisk).sort((a, b) => b.shortValue - a.shortValue || b.shortQty - a.shortQty || compareInventorySku(a, b));
   const zeroOh = rolled
     .filter((row) => row.oh <= 0 && row.avgWeekly > 0)
-    .sort((a, b) => b.avgWeekly - a.avgWeekly);
+    .sort((a, b) => b.avgWeekly - a.avgWeekly || compareInventorySku(a, b));
   const belowCover = rolled
     .filter((row) => row.avgWeekly > 0 && (row.weeksCover == null || row.weeksCover < COVER_WEEKS))
-    .sort((a, b) => (rowWeeks(a) - rowWeeks(b)) || b.shortValue - a.shortValue);
+    .sort((a, b) => (rowWeeks(a) - rowWeeks(b)) || b.shortValue - a.shortValue || compareInventorySku(a, b));
 
   let shortQty = 0;
   let shortValue = 0;
@@ -899,7 +900,7 @@ export function buildLacking(bundle: InventoryBundle, q: InventoryQuery, options
   const incoming = rolled
     .filter((row) => row.atRisk && (row.onPo > 0 || row.inbound > 0 || row.shortQty > 0))
     .slice()
-    .sort((a, b) => b.shortQty - a.shortQty)
+    .sort((a, b) => b.shortQty - a.shortQty || compareInventorySku(a, b))
     .slice(0, 15)
     .map((row) => ({
       tenant: row.tenant || "",
