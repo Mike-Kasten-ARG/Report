@@ -25,10 +25,14 @@ export type AdminTenantRow = {
   active: boolean;
   displayLabel: string;
   products: TenantProductFlags;
+  tagEditable?: boolean;
+  tagLockedReason?: string | null;
 };
 
 export type AdminTenantPatch = {
   name?: string;
+  slug?: string;
+  companyTag?: string;
   active?: boolean;
   products?: TenantProductFlags;
 };
@@ -50,10 +54,12 @@ export function serializeAdminTenant(
     company_tag: string;
     active: boolean;
     displayLabel: string;
+    tagEditable?: boolean;
+    tagLockedReason?: string | null;
   },
   products?: TenantProductFlags | null
 ): AdminTenantRow {
-  return {
+  const row: AdminTenantRow = {
     id: t.id,
     name: t.name,
     slug: t.slug,
@@ -62,6 +68,9 @@ export function serializeAdminTenant(
     displayLabel: t.displayLabel,
     products: products ? { ...products } : { ...DEFAULT_TENANT_PRODUCT_FLAGS },
   };
+  if (t.tagEditable != null) row.tagEditable = t.tagEditable;
+  if (t.tagLockedReason != null) row.tagLockedReason = t.tagLockedReason;
+  return row;
 }
 
 export function hasProductBody(body: Record<string, unknown>) {
@@ -76,8 +85,15 @@ export function hasProductBody(body: Record<string, unknown>) {
 
 export function parseAdminTenantPatch(body: Record<string, unknown>): AdminTenantPatch {
   const patch: AdminTenantPatch = {};
-  if (body.name != null) {
-    patch.name = parseUpdateTenantInput({ name: body.name }).name;
+  if (body.name != null || body.slug != null || body.companyTag != null) {
+    const parsed = parseUpdateTenantInput({
+      name: body.name,
+      slug: body.slug,
+      companyTag: body.companyTag,
+    });
+    if (parsed.name) patch.name = parsed.name;
+    if (parsed.slug) patch.slug = String(body.slug).trim();
+    if (parsed.companyTag) patch.companyTag = parsed.companyTag;
   }
   if (typeof body.active === "boolean") {
     patch.active = body.active;
@@ -85,8 +101,14 @@ export function parseAdminTenantPatch(body: Record<string, unknown>): AdminTenan
   if (hasProductBody(body)) {
     patch.products = parseProductFlags(body);
   }
-  if (patch.name == null && patch.active == null && !patch.products) {
-    throw new Error("name, active, or products is required");
+  if (
+    patch.name == null &&
+    patch.slug == null &&
+    patch.companyTag == null &&
+    patch.active == null &&
+    !patch.products
+  ) {
+    throw new Error("name, slug, companyTag, active, or products is required");
   }
   return patch;
 }

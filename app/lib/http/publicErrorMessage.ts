@@ -4,6 +4,12 @@
  */
 
 import {
+  TENANT_SLUG_SPACES,
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+  TENANT_TAG_TAKEN,
+} from "../auth/tenantMaster";
+import {
   EMPTY_TENANT_SCOPE,
   FORBIDDEN_TENANT,
   INVALID_SALESMAN,
@@ -55,6 +61,11 @@ const CURATED_ADMIN_COPY = [
   "Unauthorized",
   "Select a tenant",
   "Session user unavailable",
+  TENANT_SLUG_TAKEN,
+  TENANT_SLUG_SPACES,
+  "Slug must be 1–32 letters, numbers, underscore, or hyphen.",
+  TENANT_TAG_TAKEN,
+  TENANT_TAG_HAS_DATA,
 ];
 
 export function publicErrorText(error: unknown): string {

@@ -3,7 +3,6 @@ import { tenantDisplayLabel } from "./tenantFilter";
 import {
   mergeUnmappedNteTags,
   parseCreateTenantInput,
-  parseUpdateTenantInput,
   tenantsWriteSetupError,
   type UnmappedNteTag,
 } from "./tenantMaster";
@@ -100,29 +99,19 @@ export async function getManagedTenant(tenantId: string): Promise<ManagedTenant 
   return tenant ? toManagedTenant(tenant) : null;
 }
 
-export async function updateManagedTenant(tenantId: string, input: { name?: unknown }) {
-  const id = str(tenantId);
-  if (!id) throw new Error("tenantId is required");
-  const parsed = parseUpdateTenantInput(input);
-  const priv = await tenantsWritePrivileges();
-  if (!priv.canUpdate) throw new Error(tenantsWriteSetupError());
-  const existing = await getManagedTenant(id);
-  if (!existing) throw new Error("Tenant not found");
-  const sql = getSql();
-  try {
-    await sql`
-      UPDATE public.tenants
-      SET name = ${parsed.name}
-      WHERE id = ${id}::uuid
-        AND deleted_at IS NULL
-    `;
-  } catch (e: unknown) {
-    if (isPermissionError(e)) throw new Error(tenantsWriteSetupError(e));
-    throw e;
+export async function updateManagedTenant(
+  tenantId: string,
+  input: { name?: unknown; slug?: unknown; companyTag?: unknown },
+  actor?: {
+    actorUserId?: string | null;
+    actorUsername?: string | null;
+    request?: Request;
+    ip?: string | null;
+    userAgent?: string | null;
   }
-  const next = await getManagedTenant(id);
-  if (!next) throw new Error("Tenant not found");
-  return next;
+) {
+  const { updateManagedTenantIdentity } = await import("./tenantUpdate");
+  return updateManagedTenantIdentity(tenantId, input, actor);
 }
 
 export async function createManagedTenant(input: { name?: unknown; companyTag?: unknown; slug?: unknown }) {
