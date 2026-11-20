@@ -1,4 +1,5 @@
 import NextAuth from "next-auth";
+import { randomUUID } from "node:crypto";
 import Credentials from "next-auth/providers/credentials";
 import { applyPreviewAuthUrl } from "./app/lib/auth/authUrl";
 import { authConfig } from "./auth.config";
@@ -296,6 +297,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.slsmanCodes = Array.isArray(user.slsmanCodes) ? user.slsmanCodes : [];
         token.hasGlAccess = user.hasGlAccess !== false;
         token.tenants = Array.isArray(user.tenants) ? sessionTenantOpts(user.tenants) : [];
+        token.sid = randomUUID();
       }
       const liveToken = await jwtTokenIfLiveUser(token);
       if (!liveToken) return null;

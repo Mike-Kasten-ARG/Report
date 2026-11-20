@@ -17,6 +17,7 @@ test("allowlist names the frozen helpers and exact-match UI box", function () {
   assert.equal(FILE_ALLOWLIST.has("app/api/open-orders/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/quotes/route.ts"), false);
   assert.equal(FILE_ALLOWLIST.has("app/api/me/email/route.ts"), false);
+  assert.equal(FILE_ALLOWLIST.has("app/api/me/email/confirm/route.ts"), false);
   assert.equal(SYMBOL_ALLOWLIST.has("arErrorResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("filtersFailedResponse"), true);
   assert.equal(SYMBOL_ALLOWLIST.has("tenantScopeFailedResponse"), true);

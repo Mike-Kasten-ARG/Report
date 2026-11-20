@@ -33,6 +33,8 @@ declare module "next-auth" {
       hasGlAccess?: boolean;
       /** Coder 3: optional membership-filtered list for the left-rail Tenant filter. */
       tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
+      /** Login-only session id. Used to keep this device after an email change. */
+      sid?: string;
     };
   }
 
@@ -56,6 +58,7 @@ declare module "next-auth" {
     slsmanCodes?: string[];
     hasGlAccess?: boolean;
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
+    sid?: string;
   }
 }
 
@@ -81,5 +84,6 @@ declare module "next-auth/jwt" {
     slsmanCodes?: string[];
     hasGlAccess?: boolean;
     tenants?: { id: string; name?: string | null; companyTag?: string | null }[];
+    sid?: string;
   }
 }

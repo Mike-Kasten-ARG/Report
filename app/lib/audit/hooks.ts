@@ -151,7 +151,10 @@ export async function auditUserEmailChange(input: {
     entityId: input.targetUserId,
     summary: snap.cleared ? "Cleared email for " + who : "Updated email for " + who,
     before: snap.before,
-    after: snap.after,
+    after: Object.assign({}, snap.after, {
+      keepSid: null,
+      revokedAtSec: Math.floor(Date.now() / 1000),
+    }),
   });
 }
 
