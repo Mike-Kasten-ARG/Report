@@ -171,9 +171,30 @@ export function inventoryValueProdKey(prodNum: unknown): string {
   return t || "Unknown";
 }
 
-/** Tenant+SKU grain so All keeps both companies' shared products. */
+function foldInventorySkuPart(value: unknown): string {
+  return String(value == null ? "" : value).trim().toLowerCase();
+}
+
+/** Match-only tenant+SKU grain. Case-folded; empty tenant stays a distinct key. Do not split this for display. */
 export function inventorySkuKey(tenant: unknown, prod: unknown): string {
-  return String(tenant == null ? "" : tenant).trim() + "\t" + inventoryValueProdKey(prod);
+  return foldInventorySkuPart(tenant) + "\t" + inventoryValueProdKey(prod).toLowerCase();
+}
+
+/** UTF-16 code-unit order. Locale-independent; do not use unpinned localeCompare. */
+function compareText(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/** Stable SKU order after a metric tie: product, then tenant. */
+export function compareInventorySku(
+  a: { tenant?: unknown; prod?: unknown },
+  b: { tenant?: unknown; prod?: unknown }
+): number {
+  const prod = compareText(String(a.prod == null ? "" : a.prod), String(b.prod == null ? "" : b.prod));
+  if (prod) return prod;
+  return compareText(String(a.tenant == null ? "" : a.tenant), String(b.tenant == null ? "" : b.tenant));
 }
 
 function inventoryValueDedupKey(row: InventoryValueSnapshotRow): string {
@@ -230,12 +251,10 @@ export function slicesWarehouseTotalsFromValueRows(rows: InventoryValueSnapshotR
   const map: Record<string, { warehouse: string; value: number; oh: number }> = {};
   for (let i = 0; i < (rows || []).length; i++) {
     const row = rows[i];
-    const tenant = String(row.tenant_id == null ? "" : row.tenant_id).trim();
-    const prod = inventoryValueProdKey(row.prod_num);
     for (let w = 0; w < INV_VALUE_WHSE_CODES.length; w++) {
       const code = INV_VALUE_WHSE_CODES[w];
       const warehouse = normalizeWarehouseKey(code);
-      map[tenant + "\t" + prod + "\t" + warehouse] = {
+      map[inventorySkuKey(row.tenant_id, row.prod_num) + "\t" + warehouse] = {
         warehouse: warehouse,
         value: moneyCell(row, code, "stock_value"),
         oh: moneyCell(row, code, "oh"),

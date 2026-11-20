@@ -1,5 +1,6 @@
 import { getSql } from "./db";
 import { formatWithUnit } from "./format/display";
+import { inventorySkuKey } from "./inventoryPresent";
 import { resolveScopedTenantTags } from "./tenantScopeQuery";
 
 export type InventoryUom = {
@@ -70,9 +71,7 @@ export function resolveInventoryUom(
 }
 
 function uomMapKey(tenant: unknown, prod: unknown): string {
-  const p = String(prod == null ? "" : prod).trim();
-  const t = String(tenant == null ? "" : tenant).trim();
-  return t ? t + "\t" + p : p;
+  return inventorySkuKey(tenant, prod);
 }
 
 export function applyUomRows(
@@ -99,8 +98,7 @@ export function uomForProduct(
   numbers?: { oh?: number; value?: number; unitCost?: number },
   tenant?: string
 ): InventoryUom {
-  const keyed = map[uomMapKey(tenant, prod)];
-  return resolveInventoryUom(keyed || map[String(prod || "").trim()], numbers);
+  return resolveInventoryUom(map[uomMapKey(tenant, prod)], numbers);
 }
 
 export function formatInventoryMeasure(text: unknown, unit: unknown): string {
