@@ -588,7 +588,8 @@ export async function loadCaptureDirectory(opts: {
   opportunities: CrmCaptureOpportunityHint[];
 }> {
   requireCaptureTenantMatchers(opts.tenantId, opts.companyTag);
-  if (captureBookIsEmpty(opts.scope)) {
+  const scope = opts.scope;
+  if (!scope || captureBookIsEmpty(scope)) {
     return { contacts: [], accounts: [], opportunities: [] };
   }
   const [accounts, opps] = await Promise.all([
@@ -596,11 +597,11 @@ export async function loadCaptureDirectory(opts: {
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
       limit: 400,
-      scope: opts.scope,
+      scope: scope,
     }).catch(function () {
       return [];
     }),
-    listCrmOpportunities({ tenantId: opts.tenantId, limit: 400, scope: opts.scope }).catch(function () {
+    listCrmOpportunities({ tenantId: opts.tenantId, limit: 400, scope: scope }).catch(function () {
       return { opportunities: [] };
     }),
   ]);

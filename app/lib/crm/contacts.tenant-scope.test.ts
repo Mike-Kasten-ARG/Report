@@ -733,6 +733,7 @@ test("stampTodaySalespersonLabels does not enrich an out-of-tenant contact", asy
     tenantId: MG_TENANT_ID,
     companyTag: MG_TAG,
     items: [item(YB_CONTACT_ID, ""), item(MG_CONTACT_ID, "")],
+    scope: { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] },
   });
   assert.equal(labeled.length, 2);
   assert.notEqual(labeled[0].contactName, "YB Person");
