@@ -74,7 +74,7 @@ function handleSql(text: string, values: unknown[]) {
     const tagChanging = !!values[3];
     const newTag = String(values[4]);
     const newName = String(values[5]);
-    const nameChanging = values.length > 12 ? !!values[12] : true;
+    const nameChanging = values.length > 11 ? !!values[11] : true;
     if (tagChanging) {
       const clash = Object.keys(tenants).some(function (tid) {
         return tid !== id && tenants[tid].company_tag.toLowerCase() === newTag.toLowerCase();
@@ -99,8 +99,8 @@ function handleSql(text: string, values: unknown[]) {
       action: values[8],
       before: before,
       after: after,
-      ip: values[10],
-      userAgent: values[11],
+      ip: values[9],
+      userAgent: values[10],
     });
     return [
       {
@@ -368,7 +368,7 @@ test("generated SQL re-checks COUNT(*) for every tag-keyed table inside the lock
   assert.doesNotMatch(src, /\$tenant_update\$/);
   assert.match(sql, /slug = CASE WHEN \$2::boolean THEN \$3::text ELSE t\.slug END/);
   assert.match(sql, /company_tag = CASE WHEN \$4::boolean THEN \$5::text ELSE t\.company_tag END/);
-  assert.match(sql, /name = CASE WHEN \$13::boolean THEN \$6::text ELSE t\.name END/);
+  assert.match(sql, /name = CASE WHEN \$12::boolean THEN \$6::text ELSE t\.name END/);
   assert.equal(typeof buildTenantIdentityUpdateSql, "function");
 });
 
@@ -448,8 +448,8 @@ test("tenant.update audit row binds IP and user agent", async function () {
   const txn = sqlCalls.filter(function (call) {
     return isIdentitySql(call.text);
   });
-  assert.equal(txn[0].values[10], "203.0.113.9");
-  assert.equal(txn[0].values[11], "TenantEditTest/1.0");
+  assert.equal(txn[0].values[9], "203.0.113.9");
+  assert.equal(txn[0].values[10], "TenantEditTest/1.0");
 });
 
 test("save that does not change tag or slug does not overwrite a newer row value", async function () {
@@ -476,9 +476,97 @@ test("save that does not change tag or slug does not overwrite a newer row value
   assert.equal(txn.length, 1);
   assert.equal(txn[0].values[1], false);
   assert.equal(txn[0].values[3], false);
-  assert.equal(txn[0].values[12], false);
+  assert.equal(txn[0].values[11], false);
   assert.match(txn[0].text, /slug = CASE WHEN \$2::boolean THEN \$3::text ELSE t\.slug END/);
   assert.match(txn[0].text, /company_tag = CASE WHEN \$4::boolean THEN \$5::text ELSE t\.company_tag END/);
-  assert.match(txn[0].text, /name = CASE WHEN \$13::boolean THEN \$6::text ELSE t\.name END/);
+  assert.match(txn[0].text, /name = CASE WHEN \$12::boolean THEN \$6::text ELSE t\.name END/);
   assert.doesNotMatch(txn[0].text, /SET name = \$6::text,/);
+});
+
+function sqlPlaceholders(sql: string): number[] {
+  const found = new Set<number>();
+  const re = /\$(\d+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(sql))) found.add(Number(m[1]));
+  return Array.from(found).sort(function (a, b) {
+    return a - b;
+  });
+}
+
+function runAsPostgresTyped(text: string, values: unknown[]) {
+  const used = sqlPlaceholders(text);
+  const n = values.length;
+  for (let i = 1; i <= n; i++) {
+    if (used.indexOf(i) < 0) {
+      const err = new Error("could not determine data type of parameter $" + i);
+      (err as { code?: string }).code = "42P18";
+      throw err;
+    }
+  }
+  for (let i = 0; i < used.length; i++) {
+    if (used[i] < 1 || used[i] > n) {
+      const err = new Error("there is no parameter $" + used[i]);
+      (err as { code?: string }).code = "42P02";
+      throw err;
+    }
+  }
+}
+
+test("identity SQL references every bound $1..$n with no gaps or unused values", function () {
+  const query = buildTenantIdentityUpdateQuery({
+    tenantId: SS_ID,
+    name: "Supply Solutions",
+    slug: "ss",
+    companyTag: "ss",
+    slugChanging: false,
+    tagChanging: false,
+    nameChanging: true,
+    actorUserId: ACTOR_ID,
+    actorUsername: "master",
+    ip: "203.0.113.9",
+    userAgent: "TenantEditTest/1.0",
+  });
+  const n = query.values.length;
+  const expected: number[] = [];
+  for (let i = 1; i <= n; i++) expected.push(i);
+  assert.deepEqual(sqlPlaceholders(query.text), expected);
+  assert.equal(n, 12);
+  assert.match(query.text, /\$10::text/);
+  assert.match(query.text, /\$11::text/);
+  assert.match(query.text, /\$12::boolean/);
+  assert.doesNotMatch(query.text, /\$13\b/);
+  runAsPostgresTyped(query.text, query.values);
+});
+
+test("an unreferenced bind fails with Postgres 42P18 before the statement runs", function () {
+  const query = buildTenantIdentityUpdateQuery({
+    tenantId: SS_ID,
+    name: "Supply",
+    slug: "ss",
+    companyTag: "ss",
+    slugChanging: false,
+    tagChanging: false,
+    nameChanging: true,
+    actorUserId: ACTOR_ID,
+    actorUsername: "master",
+  });
+  const gappedText = query.text
+    .replace(/\$12::boolean/g, "$13::boolean")
+    .replace(/\$11::text/g, "$12::text")
+    .replace(/\$10::text/g, "$11::text");
+  const gappedValues = query.values.slice();
+  gappedValues.splice(9, 0, JSON.stringify({ name: "Supply", slug: "ss", companyTag: "ss" }));
+  assert.equal(gappedValues.length, 13);
+  assert.doesNotMatch(gappedText, /\$10\b/);
+  assert.match(gappedText, /\$13::boolean/);
+  assert.throws(
+    function () {
+      runAsPostgresTyped(gappedText, gappedValues);
+    },
+    function (err: unknown) {
+      const rec = err && typeof err === "object" ? (err as { code?: string; message?: string }) : null;
+      return rec != null && rec.code === "42P18" && String(rec.message).indexOf("$10") >= 0;
+    }
+  );
+  runAsPostgresTyped(query.text, query.values);
 });

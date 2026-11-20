@@ -165,7 +165,7 @@ export default function AdminTenantDetailPage() {
       </p>
       {error ? (
         <div className="mb-4">
-          <AskMikeAdminErrorState error={error} />
+          <AskMikeAdminErrorState title="Save failed" error={error} />
         </div>
       ) : null}
       {notice ? <p className="mb-4 text-sm text-emerald-300">{notice}</p> : null}

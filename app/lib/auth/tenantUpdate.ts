@@ -119,8 +119,8 @@ function presentTablesFromRow(present: Record<string, unknown>): TagKeyedTable[]
 /**
  * Parameterized identity UPDATE + audit.
  * $1 tenant id, $2 slugChanging, $3 slug, $4 tagChanging, $5 tag, $6 name,
- * $7 actor user id, $8 actor username, $9 action, $10 after jsonb,
- * $11 ip, $12 user agent, $13 nameChanging.
+ * $7 actor user id, $8 actor username, $9 action, $10 ip, $11 user agent,
+ * $12 nameChanging. after_json is built from the updated row — not a bind.
  * Table identifiers come only from the TAG_KEYED_TABLES whitelist.
  */
 export function buildTenantIdentityUpdateQuery(opts: {
@@ -192,7 +192,7 @@ export function buildTenantIdentityUpdateQuery(opts: {
     "),",
     "upd AS (",
     "  UPDATE public.tenants t",
-    "  SET name = CASE WHEN $13::boolean THEN $6::text ELSE t.name END,",
+    "  SET name = CASE WHEN $12::boolean THEN $6::text ELSE t.name END,",
     "      slug = CASE WHEN $2::boolean THEN $3::text ELSE t.slug END,",
     "      company_tag = CASE WHEN $4::boolean THEN $5::text ELSE t.company_tag END",
     "  FROM ready",
@@ -220,8 +220,8 @@ export function buildTenantIdentityUpdateQuery(opts: {
     "      'companyTag', (SELECT company_tag FROM locked)",
     "    ),",
     "    jsonb_build_object('name', upd.name, 'slug', upd.slug, 'companyTag', upd.company_tag),",
-    "    $11::text,",
-    "    $12::text",
+    "    $10::text,",
+    "    $11::text",
     "  FROM upd",
     "  RETURNING 1",
     ")",
@@ -240,11 +240,6 @@ export function buildTenantIdentityUpdateQuery(opts: {
   ].join("\n");
 
   const actorUserId = opts.actorUserId && isUuid(str(opts.actorUserId)) ? str(opts.actorUserId) : null;
-  const afterJson = JSON.stringify({
-    name: opts.name,
-    slug: opts.slug,
-    companyTag: opts.companyTag,
-  });
   return {
     text: text,
     values: [
@@ -257,7 +252,6 @@ export function buildTenantIdentityUpdateQuery(opts: {
       actorUserId,
       str(opts.actorUsername),
       AUDIT_ACTIONS.TENANT_UPDATE,
-      afterJson,
       opts.ip || null,
       opts.userAgent || null,
       !!opts.nameChanging,

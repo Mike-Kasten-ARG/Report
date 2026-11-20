@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import React, { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+(globalThis as { React?: typeof React }).React = React;
+import AskMikeAdminErrorState from "../../components/admin/AskMikeAdminErrorState";
+import {
+  TENANT_SLUG_SPACES,
+  TENANT_SLUG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+  TENANT_TAG_TAKEN,
+} from "../auth/tenantMaster";
 import {
   FORBIDDEN_TENANT,
   PICK_ONE_COMPANY,
@@ -15,6 +26,15 @@ import {
   PUBLIC_UI_ERROR_MESSAGE,
   publicUiErrorText,
 } from "./publicErrorMessage";
+
+const TENANT_SLUG_FORMAT = "Slug must be 1–32 letters, numbers, underscore, or hyphen.";
+const CURATED_660 = [
+  TENANT_SLUG_TAKEN,
+  TENANT_SLUG_SPACES,
+  TENANT_SLUG_FORMAT,
+  TENANT_TAG_TAKEN,
+  TENANT_TAG_HAS_DATA,
+];
 
 const SQL_LEAK = "relation public.nte_invoice_h does not exist LEAK-SQL-STACK";
 const PARSE_LEAK = "Unexpected token 'R', \"RAW_DB_ERR\"... is not valid JSON";
@@ -100,4 +120,25 @@ test("adminUiErrorText keeps Pick-one, TenantAuthError, and curated form copy", 
   assert.equal(adminUiErrorText(SQL_LEAK), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(adminUiErrorText(PARSE_LEAK), PUBLIC_UI_ERROR_MESSAGE);
   assert.equal(adminUiErrorText("Internal Server Error"), PUBLIC_UI_ERROR_MESSAGE);
+});
+
+test("#660 tenant save copy renders as-is; unlisted strings stay generic", function () {
+  for (let i = 0; i < CURATED_660.length; i++) {
+    const msg = CURATED_660[i];
+    assert.equal(adminUiErrorText(msg), msg);
+    const html = renderToStaticMarkup(
+      createElement(AskMikeAdminErrorState, { title: "Save failed", error: msg })
+    );
+    assert.match(html, /Save failed/);
+    assert.doesNotMatch(html, /This page could not load/);
+    assert.equal(html.indexOf(msg) >= 0, true);
+  }
+  assert.equal(adminUiErrorText("relation public.tenants leaked"), PUBLIC_UI_ERROR_MESSAGE);
+  assert.equal(adminUiErrorText("A tenant with that slug already exists extra"), PUBLIC_UI_ERROR_MESSAGE);
+  const leak = renderToStaticMarkup(
+    createElement(AskMikeAdminErrorState, { title: "Save failed", error: SQL_LEAK })
+  );
+  assert.match(leak, /Save failed/);
+  assert.match(leak, new RegExp(PUBLIC_UI_ERROR_MESSAGE.replace(/\./g, "\\.")));
+  assert.doesNotMatch(leak, /nte_invoice_h/);
 });
