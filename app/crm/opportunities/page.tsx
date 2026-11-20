@@ -84,7 +84,11 @@ export default async function CrmOpportunitiesPage({
         return [] as Awaited<ReturnType<typeof listCrmAccounts>>;
       }),
     ]);
-    const marked = await attachStalePipeline(listed.opportunities, { tenantId: tenantId, days: staleDays });
+    const marked = await attachStalePipeline(listed.opportunities, {
+      tenantId: tenantId,
+      scope: ctx.scope,
+      days: staleDays,
+    });
     const scoped = owner
       ? marked.filter(function (row) {
           return opportunityMatchesOwnerFilter(row, owner, ctx.scope);

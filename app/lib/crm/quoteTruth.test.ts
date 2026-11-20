@@ -97,6 +97,18 @@ test("Inform money and MM/DD/YYYY dates parse for quote dollars", function () {
   assert.equal(parseInformDate("04/31/00"), "");
   assert.equal(parseInformDate("02/29/25"), "");
   assert.equal(parseInformDate("02/29/24"), "2024-02-29");
+  assert.equal(parseInformDate("12-31-99"), "");
+  assert.equal(parseInformDate("02-31-2026"), "");
+  assert.equal(parseInformDate("0050-01-01"), "0050-01-01");
+  assert.equal(parseInformDate("01/01/10000"), "");
+  assert.equal(parseInformDate("\t01/07/2025"), "");
+  assert.equal(parseInformDate("01/07/2025\t"), "");
+  assert.equal(parseInformDate("\n01/07/2025"), "");
+  assert.equal(parseInformDate("01/07/2025\n"), "");
+  assert.equal(parseInformDate("\t12/31/2099"), "");
+  assert.equal(parseInformDate("12/31/2099\t"), "");
+  assert.equal(parseInformDate("\n12/31/2099"), "");
+  assert.equal(parseInformDate("12/31/2099\n"), "");
 });
 
 test("warehouse quote maps cust_num onto existing customer and SO deep-link", function () {
@@ -158,6 +170,10 @@ test("quote truth reader uses nte_* warehouse tables and ignores empty uuid quot
   assert.match(modelSrc, /nyToday/);
   assert.match(modelSrc, /collections\/aging/);
   assert.doesNotMatch(modelSrc, /toISOString\(\)\.slice\(0,\s*10\)/);
+  assert.doesNotMatch(modelSrc, /parseDateField/);
+  assert.match(modelSrc, /setUTCFullYear/);
+  assert.match(modelSrc, /\(\\d\{2\}\|\\d\{4\}\)\$/);
+  assert.match(modelSrc, /replace\(\/\^ \+\| \+\$\/g/);
   assert.match(src, /quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_header/);
   assert.doesNotMatch(src, /FROM public\.quotes_converted/);

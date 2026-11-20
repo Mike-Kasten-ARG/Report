@@ -125,7 +125,14 @@ test("withExpandedAccountKeys skips getCrmAccount when scope is missing", async 
     scope: missingScope(),
   });
   assert.equal(Array.isArray(rows), true);
+  assert.equal(rows.length, 0);
   assert.equal(accountLookups.length, 0);
+  assert.equal(
+    sqlCalls.some(function (call) {
+      return /FROM public\.crm_activities/i.test(call.text);
+    }),
+    false
+  );
 });
 
 test("requireCrmFollowUpAccount denies a missing scope as 400 scope is required", async function () {

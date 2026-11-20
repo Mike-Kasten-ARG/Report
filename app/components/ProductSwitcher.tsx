@@ -15,6 +15,8 @@ type ProductSwitcherProps = {
   className?: string;
   /** Use the icon mark instead of the wide BI wordmark (header next to Demo). */
   compactMark?: boolean;
+  /** Drop the mark so the product name keeps the 360/390 header pixels. */
+  hideMark?: boolean;
   /** Optional override. Defaults to session.user.isMaster / is_master. */
   isMaster?: boolean;
 };
@@ -24,6 +26,7 @@ export default function ProductSwitcher({
   collapsed = false,
   className = "",
   compactMark = false,
+  hideMark = false,
   isMaster: isMasterProp,
 }: ProductSwitcherProps) {
   const pathname = usePathname() || "/";
@@ -107,15 +110,17 @@ export default function ProductSwitcher({
           });
         }}
       >
-        <span
-          className={
-            variant === "stacked" && !showName
-              ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
-              : "inline-flex shrink-0 items-center justify-center"
-          }
-        >
-          <BrandMark variant="sidebar" size={markSize} alt="" />
-        </span>
+        {hideMark ? null : (
+          <span
+            className={
+              variant === "stacked" && !showName
+                ? "inline-flex h-10 w-10 shrink-0 items-center justify-center"
+                : "inline-flex shrink-0 items-center justify-center"
+            }
+          >
+            <BrandMark variant="sidebar" size={markSize} alt="" />
+          </span>
+        )}
         {showName ? (
           <span className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
             <span

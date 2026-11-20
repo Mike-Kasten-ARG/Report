@@ -88,9 +88,11 @@ export function CollectionsAskMikeMobileButton() {
       onClick={function () {
         openAskMike("");
       }}
+      aria-label="Ask Mike"
       className="ml-auto h-11 shrink-0 px-2 sm:px-3 rounded-lg bg-m-accent text-m-on-accent text-sm font-semibold"
     >
-      Ask Mike
+      <span className="sm:hidden">AI</span>
+      <span className="hidden sm:inline">Ask Mike</span>
     </button>
   );
 }

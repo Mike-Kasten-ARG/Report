@@ -483,6 +483,7 @@ test("follow-up and prep helpers require scope at the type level", function () {
     { src: mvp, needle: "export async function createCrmFollowUp" },
     { src: mvp, needle: "async function stampTodaySalespersonLabels" },
     { src: mvp, needle: "export async function listCrmTodayFollowUps" },
+    { src: mvp, needle: "export async function lastActivityAtByOpportunityIds" },
     { src: prep, needle: "export type LoadCrmAccountPrepOpts" },
     { src: prep, needle: "export async function resolveCrmPrepAccount" },
     { src: meeting, needle: "export type LoadCrmMeetingPrepOpts" },

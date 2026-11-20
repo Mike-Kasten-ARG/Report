@@ -109,21 +109,30 @@ test("nav chrome uses theme text, not hard-coded text-white", function () {
   }
 });
 
-test("Collections mobile top bar truncates the product name so Admin does not overlap at 390", function () {
+test("Collections mobile top bar keeps the product name and does not cap it to 9rem", function () {
   const collections = readFileSync(join(root, "app/components/CollectionsShell.tsx"), "utf8");
   const switcher = readFileSync(join(root, "app/components/ProductSwitcher.tsx"), "utf8");
+  const askHost = readFileSync(join(root, "app/components/CollectionsAskMikeHost.tsx"), "utf8");
   const header = collections.slice(collections.indexOf("lg:hidden"), collections.indexOf("{mobileOpen ?"));
   const aside = collections.slice(collections.indexOf("<aside"), collections.indexOf("</aside>"));
+  const mobileAsk = askHost.slice(askHost.indexOf("export function CollectionsAskMikeMobileButton"));
   assert.match(header, /h-14/);
   assert.match(header, /min-w-0/);
-  assert.match(header, /max-w-\[9rem\]/);
-  assert.match(header, /sm:max-w-\[11rem\]/);
+  assert.match(header, /hideMark/);
+  assert.match(header, /flex min-w-0 flex-1/);
+  assert.doesNotMatch(header, /max-w-\[9rem\]/);
+  assert.doesNotMatch(header, /sm:max-w-\[11rem\]/);
   assert.doesNotMatch(header, /flex-wrap/);
   assert.doesNotMatch(header, /text-white/);
   assert.match(header, /AskMikeAdminEntry variant="chip" className="shrink-0"/);
   assert.match(header, /DemoChromeCluster compact/);
   assert.match(header, /CollectionsAskMikeMobileButton/);
   assert.doesNotMatch(aside, /max-w-\[9rem\]/);
+  assert.match(mobileAsk, /sm:hidden/);
+  assert.match(mobileAsk, />AI</);
+  assert.match(mobileAsk, /hidden sm:inline/);
+  assert.match(mobileAsk, /aria-label="Ask Mike"/);
+  assert.match(mobileAsk, /Ask Mike/);
 
   const trigger = switcher.slice(
     switcher.indexOf("data-testid=\"product-switcher-trigger\""),
@@ -137,6 +146,7 @@ test("Collections mobile top bar truncates the product name so Admin does not ov
   const label = switcher.slice(switcher.indexOf("{showName ?"), switcher.indexOf("{current.label}"));
   assert.match(label, /min-w-0 flex-1 overflow-hidden truncate text-ellipsis/);
   assert.match(label, /flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden/);
+  assert.match(switcher, /hideMark \? null/);
 });
 
 test("sidebar product mark is Light-visible as black (brightness(0)) and unchanged in Dark", function () {

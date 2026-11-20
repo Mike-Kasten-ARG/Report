@@ -1,6 +1,6 @@
 import { nyCalendarIso, nyToday } from "../collections/aging";
 import { crmAccountHref } from "./accountsRoutes";
-import { parseAmount, parseDateField, textField } from "./opportunityModel";
+import { parseAmount, textField } from "./opportunityModel";
 import { crmOrderHref, crmQuoteHref } from "./opportunityRoutes";
 
 export const CRM_QUOTE_STATUSES = ["open", "expired", "converted"] as const;
@@ -154,11 +154,16 @@ function quoteExpCalendarIso(value: unknown): string {
   return parseInformDate(value);
 }
 
-/** Real Y-M-D only. Invalid calendar dates (Feb 31, month 13) return "". */
+/**
+ * Real Y-M-D only. Invalid calendar dates (Feb 31, month 13) return "".
+ * Date.UTC maps years 0–99 to the 1900s; setUTCFullYear keeps year >= 1 as-is
+ * so ISO 0050-01-01 is year 50, matching SQL ::date.
+ */
 function calendarIsoFromParts(year: number, month: number, day: number): string {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return "";
   if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return "";
-  const dt = new Date(Date.UTC(year, month - 1, day));
+  const dt = new Date(0);
+  dt.setUTCFullYear(year, month - 1, day);
   if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
     return "";
   }
@@ -183,25 +188,26 @@ export function parseInformMoney(value: unknown): number | null {
   return parseAmount(value);
 }
 
-/** Inform quote/SO dates are text, usually MM/DD/YYYY. Invalid calendars are "". */
+/**
+ * Shared with informDateSql: only a real MM/DD/YYYY, MM/DD/YY (2000+YY),
+ * or ISO YYYY-MM-DD with year >= 1. Hyphen MDY, 5-digit years, and
+ * Date.parse junk are invalid ("" → open).
+ * Postgres TRIM() strips spaces only; JS String.trim() also strips tabs
+ * and newlines, so space-only trim here. Tab/newline padding is invalid.
+ */
 export function parseInformDate(value: unknown): string {
-  const raw = textField(value);
+  const raw =
+    value instanceof Date
+      ? value.toISOString()
+      : String(value == null ? "" : value).replace(/^ +| +$/g, "");
   if (!raw) return "";
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
     return calendarIsoFromParts(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)), Number(raw.slice(8, 10)));
   }
-  const mdy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  const mdy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
   if (mdy) {
     const year = mdy[3].length === 2 ? Number("20" + mdy[3]) : Number(mdy[3]);
     return calendarIsoFromParts(year, Number(mdy[1]), Number(mdy[2]));
-  }
-  const fallback = parseDateField(raw);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(fallback)) {
-    return calendarIsoFromParts(
-      Number(fallback.slice(0, 4)),
-      Number(fallback.slice(5, 7)),
-      Number(fallback.slice(8, 10))
-    );
   }
   return "";
 }

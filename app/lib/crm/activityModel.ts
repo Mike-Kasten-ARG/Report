@@ -241,6 +241,22 @@ export function mapCrmActivityRow(row: Record<string, unknown> | null | undefine
   };
 }
 
+/** Newest created_at first; equal timestamps break ties on id DESC. */
+export function compareCrmActivityNotes(
+  a: { createdAt?: string; id?: string },
+  b: { createdAt?: string; id?: string }
+): number {
+  const aCreated = String(a && a.createdAt ? a.createdAt : "");
+  const bCreated = String(b && b.createdAt ? b.createdAt : "");
+  if (aCreated < bCreated) return 1;
+  if (aCreated > bCreated) return -1;
+  const aId = String(a && a.id ? a.id : "");
+  const bId = String(b && b.id ? b.id : "");
+  if (aId < bId) return 1;
+  if (aId > bId) return -1;
+  return 0;
+}
+
 export function lastTouchFromNotes(notes: CrmActivityNote[]): string {
   let latest = "";
   for (let i = 0; i < notes.length; i++) {
@@ -275,7 +291,13 @@ export function lastTouchesFromNotes(notes: CrmActivityNote[]): CrmLastTouch[] {
     return byKey[key];
   });
   out.sort(function (a, b) {
-    return a.lastTouchAt < b.lastTouchAt ? 1 : a.lastTouchAt > b.lastTouchAt ? -1 : 0;
+    if (a.lastTouchAt < b.lastTouchAt) return 1;
+    if (a.lastTouchAt > b.lastTouchAt) return -1;
+    if (a.entityType < b.entityType) return 1;
+    if (a.entityType > b.entityType) return -1;
+    if (a.entityId < b.entityId) return 1;
+    if (a.entityId > b.entityId) return -1;
+    return 0;
   });
   return out;
 }

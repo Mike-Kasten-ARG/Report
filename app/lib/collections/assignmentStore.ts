@@ -18,7 +18,6 @@ import {
 import {
   collectionsEnsureCreated,
   collectionsSetupErrorMessage,
-  collectionsWrappedSetupError,
   isCollectionsReadDegrade,
   wrapCollectionsDb,
 } from "./dbAccess";
@@ -191,7 +190,7 @@ export async function listAssignments(tenantId: string): Promise<CollectorAssign
     }, assignmentDbSetupError);
   } catch (e: unknown) {
     if (isCollectionsReadDegrade(e)) return [];
-    throw collectionsWrappedSetupError(assignmentDbSetupError, e);
+    throw e;
   }
 }
 
@@ -240,7 +239,7 @@ export async function listAssignmentHistory(
     }, assignmentDbSetupError);
   } catch (e: unknown) {
     if (isCollectionsReadDegrade(e)) return [];
-    throw collectionsWrappedSetupError(assignmentDbSetupError, e);
+    throw e;
   }
 }
 

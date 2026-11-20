@@ -169,3 +169,40 @@ test("home keeps only the first eight deals and flags a truncated prospect list"
   assert.equal(home.touches && home.touches.length, 0);
   assert.match(home.summary, /At least 3 prospects are still waiting on an account\./);
 });
+
+test("homepage Latest touches ties on created_at sort by id DESC", function () {
+  const stamp = "2026-09-16T05:00:00.000Z";
+  const notes: CrmActivityNote[] = [];
+  const ids = ["note-aaa", "note-bbb", "note-ccc", "note-ddd", "note-eee", "note-fff", "note-ggg"];
+  for (let i = 0; i < ids.length; i++) {
+    notes.push({
+      id: ids[i],
+      tenantId: "t",
+      entityType: "account",
+      entityId: "c1",
+      entityName: "Acme",
+      nteCustomerId: "c1",
+      contactId: "",
+      opportunityId: "",
+      noteType: "note",
+      subject: ids[i],
+      body: ids[i],
+      createdBy: "mike",
+      createdAt: stamp,
+      updatedAt: stamp,
+      href: "/crm/activity",
+    });
+  }
+  const home = buildCrmSalesHome({
+    opportunities: [],
+    notes: notes,
+    prospects: [],
+    now: MORNING,
+  });
+  assert.deepEqual(
+    (home.touches || []).map(function (row) {
+      return row.id;
+    }),
+    ["note-ggg", "note-fff", "note-eee", "note-ddd", "note-ccc", "note-bbb"]
+  );
+});

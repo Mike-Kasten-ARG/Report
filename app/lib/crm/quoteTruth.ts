@@ -429,6 +429,10 @@ function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
 
 /**
  * Inform quote / conversion dates are text, usually MM/DD/YYYY.
+ * Shared with parseInformDate: only MM/DD/YYYY, MM/DD/YY (2000+YY), or
+ * ISO YYYY-MM-DD with year >= 1. Hyphen MDY (12-31-99), 5-digit MDY
+ * (01/01/10000), and other junk are ELSE NULL (open). ISO years 0001–0099
+ * stay year N (0050-01-01), not the JS Date.UTC 1900s mapping.
  * Guard regex + year >= 1 + day-of-month before to_date / ::date / make_date
  * so invalid MDY/ISO (year 0000, Feb 31, month 13) is NULL instead of throwing.
  * Two-digit years rewrite to 2000+YY and reuse the 4-digit to_date path
