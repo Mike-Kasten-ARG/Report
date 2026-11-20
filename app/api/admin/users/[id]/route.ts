@@ -119,6 +119,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
 
     if (typeof body.isMaster === "boolean") {
       await setUserMasterFlag(userId, body.isMaster);
+      const storedMaster = await findUserById(userId);
       await auditUserMasterChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
@@ -127,7 +128,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         targetUserId: userId,
         targetUsername: existing.username,
         beforeIsMaster: existing.is_master,
-        afterIsMaster: body.isMaster,
+        afterIsMaster: storedMaster ? storedMaster.is_master : false,
       });
     }
 

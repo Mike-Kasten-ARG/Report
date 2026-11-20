@@ -97,6 +97,22 @@ mock.module(new URL("../../../lib/audit/write.ts", import.meta.url).href, {
 
 mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
   namedExports: {
+    createUser: async function (opts: {
+      username: string;
+      isMaster?: boolean;
+      email?: unknown;
+    }) {
+      user = {
+        id: TARGET_USER,
+        username: String(opts.username || "pat"),
+        password_hash: "x",
+        is_master: !!opts.isMaster,
+        force_demo: false,
+        active: true,
+        email: opts.email == null ? null : String(opts.email),
+      };
+      return Object.assign({}, user);
+    },
     findUserById: async function (userId: string) {
       return userId === user.id ? Object.assign({}, user) : null;
     },
@@ -125,6 +141,9 @@ mock.module(new URL("../../../lib/auth/users.ts", import.meta.url).href, {
     },
     setUserPassword: async function () {
       return Object.assign({}, user);
+    },
+    replaceMemberships: async function () {
+      return memberships.slice();
     },
     setUserAllowedTabs: async function () {
       return TENANT_A;
@@ -205,9 +224,11 @@ mock.module(new URL("../../../lib/admin/userMasterLoad.ts", import.meta.url).hre
 });
 
 let PATCH: typeof import("./[id]/route").PATCH;
+let POST: typeof import("./route").POST;
 
 before(async function () {
   ({ PATCH } = await import("./[id]/route"));
+  ({ POST } = await import("./route"));
 });
 
 afterEach(function () {
@@ -241,8 +262,7 @@ function membershipAudits() {
 
 function masterAudits() {
   return auditCalls.filter(function (row) {
-    const summary = String(row.summary || "");
-    return summary.indexOf("granted master") >= 0 || summary.indexOf("removed master") >= 0;
+    return row.action === "user.master_change";
   });
 }
 
@@ -275,7 +295,10 @@ test("unchanged admin user save writes zero membership/master audit rows", async
 test("grant master writes exactly one granted-master audit row", async function () {
   await patchUser({ isMaster: true });
   assert.equal(masterAudits().length, 1);
+  assert.equal(masterAudits()[0].action, "user.master_change");
   assert.equal(masterAudits()[0].summary, "pat granted master");
+  assert.deepEqual(masterAudits()[0].before, { isMaster: false });
+  assert.deepEqual(masterAudits()[0].after, { isMaster: true });
   assert.equal(membershipAudits().length, 0);
   assert.equal(activeAudits().length, 0);
 });
@@ -284,7 +307,10 @@ test("revoke master writes exactly one removed-master audit row", async function
   user.is_master = true;
   await patchUser({ isMaster: false });
   assert.equal(masterAudits().length, 1);
+  assert.equal(masterAudits()[0].action, "user.master_change");
   assert.equal(masterAudits()[0].summary, "pat removed master");
+  assert.deepEqual(masterAudits()[0].before, { isMaster: true });
+  assert.deepEqual(masterAudits()[0].after, { isMaster: false });
   assert.equal(membershipAudits().length, 0);
 });
 
@@ -305,6 +331,7 @@ test("membership grant writes exactly one membership audit row", async function 
     ],
   });
   assert.equal(membershipAudits().length, 1);
+  assert.equal(membershipAudits()[0].action, "user.membership_change");
   assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
   assert.equal(masterAudits().length, 0);
   assert.equal(activeAudits().length, 0);
@@ -329,6 +356,7 @@ test("membership revoke writes exactly one membership audit row", async function
   ];
   await patchUser({ memberships: [{ tenantId: TENANT_A, role: "admin" }] });
   assert.equal(membershipAudits().length, 1);
+  assert.equal(membershipAudits()[0].action, "user.membership_change");
   assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
   assert.equal(masterAudits().length, 0);
 });
@@ -369,6 +397,62 @@ test("unchanged save carrying tabs and scope writes zero membership audit rows",
   assert.equal(membershipAudits().length, 0);
   assert.equal(masterAudits().length, 0);
   assert.equal(activeAudits().length, 0);
+});
+
+test("isMaster plus membership change writes one master row and one membership row", async function () {
+  await patchUser({
+    isMaster: true,
+    memberships: [
+      { tenantId: TENANT_A, role: "admin" },
+      { tenantId: TENANT_B, role: "sales" },
+    ],
+  });
+  assert.equal(masterAudits().length, 1);
+  assert.equal(masterAudits()[0].action, "user.master_change");
+  assert.deepEqual(masterAudits()[0].before, { isMaster: false });
+  assert.deepEqual(masterAudits()[0].after, { isMaster: true });
+  assert.equal(membershipAudits().length, 1);
+  assert.equal(membershipAudits()[0].action, "user.membership_change");
+  assert.equal(membershipAudits()[0].summary, "Updated tenant memberships for pat");
+  assert.equal(activeAudits().length, 0);
+});
+
+async function createUser(body: unknown) {
+  asMaster();
+  const res = await POST(
+    new Request("http://local.test/api/admin/users", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  );
+  assert.equal(res.status, 200);
+  return res;
+}
+
+test("create with isMaster true writes exactly one master audit row", async function () {
+  await createUser({
+    username: "pat",
+    password: "secret",
+    isMaster: true,
+  });
+  assert.equal(masterAudits().length, 1);
+  assert.equal(masterAudits()[0].action, "user.master_change");
+  assert.equal(masterAudits()[0].summary, "pat granted master");
+  assert.deepEqual(masterAudits()[0].before, { isMaster: false });
+  assert.deepEqual(masterAudits()[0].after, { isMaster: true });
+  assert.equal(membershipAudits().length, 0);
+});
+
+test("create with isMaster false writes zero master audit rows", async function () {
+  await createUser({
+    username: "pat",
+    password: "secret",
+    isMaster: false,
+    tenantIds: [TENANT_A],
+  });
+  assert.equal(masterAudits().length, 0);
+  assert.equal(membershipAudits().length, 0);
 });
 
 function bothMemberships(): Membership[] {
@@ -456,3 +540,23 @@ test("failed tenantIds write writes zero membership audit rows", async function 
   }
   assert.equal(membershipAudits().length, 0);
 });
+
+test("isMaster plus tenantIds change writes one master row and one membership row", async function () {
+  await patchUser({
+    isMaster: true,
+    tenantIds: [TENANT_A, TENANT_B],
+  });
+  assert.equal(masterAudits().length, 1);
+  assert.equal(masterAudits()[0].action, "user.master_change");
+  assert.equal(masterAudits()[0].summary, "pat granted master");
+  assert.deepEqual(masterAudits()[0].before, { isMaster: false });
+  assert.deepEqual(masterAudits()[0].after, { isMaster: true });
+  const rows = membershipAudits();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].action, "user.membership_change");
+  assert.equal(rows[0].summary, "Updated tenant memberships for pat");
+  assert.deepEqual(snapTenantIds(rows[0].before), [TENANT_A]);
+  assert.deepEqual(snapTenantIds(rows[0].after), [TENANT_A, TENANT_B]);
+  assert.equal(activeAudits().length, 0);
+});
+
