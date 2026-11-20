@@ -4,6 +4,7 @@ import CrmCaptureSettings from "../../components/crm/CrmCaptureSettings";
 import CrmPageHeader from "../../components/crm/CrmPageHeader";
 import CrmPageAccessNotice from "../../components/crm/CrmPageAccessNotice";
 import { crmPageDenied } from "../../lib/crm/accountsAuth";
+import { publicCaptureQueryError } from "../../lib/crm/captureModel";
 import { CRM_ACTIVITY_HREF } from "../../lib/crm/nav";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function CrmIntegrationsPage({
   }
   const errorParam = searchParams && searchParams.error;
   const connectedParam = searchParams && searchParams.connected;
-  const error = Array.isArray(errorParam) ? errorParam[0] : errorParam;
+  const error = publicCaptureQueryError(Array.isArray(errorParam) ? errorParam[0] : errorParam);
   const connected = Array.isArray(connectedParam) ? connectedParam[0] : connectedParam;
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
@@ -36,7 +37,7 @@ export default async function CrmIntegrationsPage({
         still holds manual notes.
       </CrmPageHeader>
       <div className="mt-6">
-        <CrmCaptureSettings justConnected={connected === "1"} error={String(error || "")} />
+        <CrmCaptureSettings justConnected={connected === "1"} error={error} />
       </div>
     </div>
   );

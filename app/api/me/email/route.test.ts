@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { afterEach, before, mock, test } from "node:test";
 import bcrypt from "bcryptjs";
 import { setSessionAuthForTests } from "../../../lib/auth/sessionTenant";
+import { clientError } from "../../../lib/http/clientError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../../../lib/http/internalError";
+import { adminUserWriteErrorResponse } from "../../../lib/admin/userEmailWrite";
 import {
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
@@ -447,6 +449,21 @@ test("PATCH /api/me/email catch uses internalErrorResponse", function () {
   const src = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
   assert.match(src, /internalErrorResponse\(e,\s*"me\/email"\)/);
   assert.doesNotMatch(src, /allowsMasterNoTenantApi/);
+});
+
+test("PATCH /api/me/email maps typed ClientError 404 instead of collapsing to 500", async function () {
+  const src = readFileSync(new URL("./route.ts", import.meta.url), "utf8");
+  const catchIdx = src.indexOf("} catch (e)");
+  assert.ok(catchIdx >= 0);
+  const catchBlock = src.slice(catchIdx);
+  const userEmailIdx = catchBlock.indexOf("isUserEmailError");
+  const clientIdx = catchBlock.indexOf("isClientError");
+  const internalIdx = catchBlock.indexOf("internalErrorResponse");
+  assert.ok(userEmailIdx >= 0 && clientIdx > userEmailIdx && internalIdx > clientIdx);
+  const res = adminUserWriteErrorResponse(clientError(404, "User not found"), "Failed to save email");
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), { error: "User not found" });
+  assert.notEqual(res.status, 500);
 });
 
 test("PATCH /api/me/email $2b$ hash: wrong password 401 counted, 6th 429, right password 200", async function () {

@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireCrmActivityApi } from "../../../../lib/crm/activityAuth";
 import { saveMailboxConnection } from "../../../../lib/crm/capture";
-import { CRM_CAPTURE_HREF } from "../../../../lib/crm/captureModel";
+import { captureQueryErrorCode, CRM_CAPTURE_HREF } from "../../../../lib/crm/captureModel";
 import { exchangeCaptureCode, readCaptureState } from "../../../../lib/crm/captureOAuth";
 import { logMaskedSetupError } from "../../../../lib/auth/setupHttpCopy";
-import { CRM_CAPTURE_CLIENT_400 } from "../../../../lib/crm/httpError";
-import { crmErrorText, isCrmSetupMessage } from "../../../../lib/crm/schemaErrors";
-import { INTERNAL_ERROR_MESSAGE } from "../../../../lib/http/internalError";
+import { isCrmSetupMessage } from "../../../../lib/crm/schemaErrors";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,7 +23,9 @@ export async function GET(request: Request) {
     if (!gated.ok) return gated.response;
     const { searchParams } = new URL(request.url);
     const err = String(searchParams.get("error") || "").trim();
-    if (err) return redirectTo(request, CRM_CAPTURE_HREF, "?error=" + encodeURIComponent(err));
+    if (err) {
+      return redirectTo(request, CRM_CAPTURE_HREF, "?error=" + encodeURIComponent(captureQueryErrorCode(err)));
+    }
     const state = readCaptureState(searchParams.get("state"));
     if (state.tenantId !== gated.tenantId || state.userId !== gated.userId) {
       return redirectTo(request, CRM_CAPTURE_HREF, "?error=state-mismatch");
@@ -41,15 +41,9 @@ export async function GET(request: Request) {
     });
     return redirectTo(request, CRM_CAPTURE_HREF, "?connected=1&provider=" + encodeURIComponent(state.provider));
   } catch (e: unknown) {
-    const msg = crmErrorText(e, "Mailbox connect failed");
-    let copy = INTERNAL_ERROR_MESSAGE;
-    if (CRM_CAPTURE_CLIENT_400.has(msg)) copy = msg;
-    else if (isCrmSetupMessage(msg)) {
-      logMaskedSetupError("crm/integrations/callback", e);
-      copy = msg;
-    } else {
-      console.error("[crm/integrations/callback]", e);
-    }
-    return redirectTo(request, CRM_CAPTURE_HREF, "?error=" + encodeURIComponent(copy.slice(0, 160)));
+    const msg = e && typeof e === "object" && "message" in e ? String((e as Error).message) : String(e || "");
+    if (isCrmSetupMessage(msg)) logMaskedSetupError("crm/integrations/callback", e);
+    else console.error("[crm/integrations/callback]", e);
+    return redirectTo(request, CRM_CAPTURE_HREF, "?error=connect-failed");
   }
 }
