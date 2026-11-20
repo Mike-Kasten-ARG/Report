@@ -304,6 +304,7 @@ type AuthUser = {
   userType?: unknown;
   slsmanCodes?: unknown;
   hasGlAccess?: unknown;
+  sid?: unknown;
 };
 type AuthSession = { user?: AuthUser } | null;
 type AuthReader = () => Promise<AuthSession>;

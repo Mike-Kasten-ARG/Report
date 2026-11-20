@@ -55,6 +55,7 @@ import {
 import {
   ALL_TENANTS_SELECTION,
   isPickOneTenantError,
+  PICK_ONE_COMPANY,
   PICK_ONE_TENANT,
   TENANT_QUERY_PARAM,
   TENANT_REQUEST_PARAM_KEYS,
@@ -444,9 +445,33 @@ function pick(obj: any, keys: string[]) {
   return out;
 }
 
-function askFailedError(error: unknown): string {
-  const text = String(error == null ? "" : error).trim() || "Request failed";
-  if (isPickOneTenantError(text)) return PICK_ONE_TENANT;
+const ASK_PUBLIC_TOOL_ERRORS = new Set([
+  PICK_ONE_TENANT,
+  PICK_ONE_COMPANY,
+  "Select a tenant",
+  GL_ROLE_DENIED,
+  "Forbidden",
+  "Unauthorized",
+]);
+
+function looksLikeDriverText(text: string): boolean {
+  return /relation |does not exist|permission denied|TODO\(backend\)|postgres:\/\/|zz_sentinel|invalid API key|syntax error at/i.test(
+    String(text || "")
+  );
+}
+
+/** Model-facing tool error. Allowlisted auth copy stays; driver/SQL text does not. */
+export function askFailedError(error: unknown, fallback = "Request failed"): string {
+  const fallbackText = String(fallback || "Request failed");
+  const text =
+    error && typeof error === "object" && "message" in error
+      ? String((error as { message?: unknown }).message || "").trim()
+      : String(error == null ? "" : error).trim();
+  if (isPickOneTenantError(error) || isPickOneTenantError(text)) return PICK_ONE_TENANT;
+  if (ASK_PUBLIC_TOOL_ERRORS.has(text)) return text;
+  if (error instanceof Error) return fallbackText;
+  if (!text) return fallbackText;
+  if (looksLikeDriverText(text)) return fallbackText;
   return text;
 }
 
@@ -463,17 +488,17 @@ async function callGet(
       return {
         ok: false,
         status: res.status,
-        error: askFailedError((data && data.error) || "Request failed"),
+        error: askFailedError((data && data.error) || "Request failed", "Request failed"),
       };
     }
     return { ok: true, data: data };
-  } catch (e: any) {
-    return { ok: false, error: askFailedError(e && e.message ? e.message : "Request failed") };
+  } catch (e: unknown) {
+    return { ok: false, error: askFailedError(e, "Request failed") };
   }
 }
 
-function failed(error: string): AskToolResult {
-  return { ok: false, error: askFailedError(error) };
+function failed(error: unknown, fallback = "Request failed"): AskToolResult {
+  return { ok: false, error: askFailedError(error, fallback) };
 }
 
 function isAskGlTool(name: string): boolean {
@@ -937,7 +962,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Customer 360 failed");
+        return failed(e, "Customer 360 failed");
       }
     },
   },
@@ -1002,7 +1027,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Salesman 360 failed");
+        return failed(e, "Salesman 360 failed");
       }
     },
   },
@@ -1122,7 +1147,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Vendor 360 failed");
+        return failed(e, "Vendor 360 failed");
       }
     },
   },
@@ -1197,7 +1222,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Product 360 failed");
+        return failed(e, "Product 360 failed");
       }
     },
   },
@@ -1263,7 +1288,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Product Line 360 failed");
+        return failed(e, "Product Line 360 failed");
       }
     },
   },
@@ -1498,7 +1523,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ]),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Purchasing overview failed");
+        return failed(e, "Purchasing overview failed");
       }
     },
   },
@@ -1545,7 +1570,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ]),
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Returns overview failed");
+        return failed(e, "Returns overview failed");
       }
     },
   },
@@ -1577,7 +1602,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Inventory overview failed");
+        return failed(e, "Inventory overview failed");
       }
     },
   },
@@ -1607,7 +1632,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Operations overview failed");
+        return failed(e, "Operations overview failed");
       }
     },
   },
@@ -1629,7 +1654,7 @@ const ASK_TOOLS: AskToolDef[] = [
         callGet(getQuotes, scoped, "/api/quotes", customerExtra),
       ]);
       if (!orders.ok && !quotes.ok) {
-        return failed(orders.error || quotes.error || "Open orders and quotes failed");
+        return failed(orders.error || quotes.error, "Open orders and quotes failed");
       }
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
@@ -1679,7 +1704,7 @@ const ASK_TOOLS: AskToolDef[] = [
         callGet(getArOpen, scoped, "/api/ar/open", arExtra),
         callGet(getApOpen, scoped, "/api/ap/open"),
       ]);
-      if (!ar.ok && !ap.ok) return failed(ar.error || ap.error || "AR/AP failed");
+      if (!ar.ok && !ap.ok) return failed(ar.error || ap.error, "AR/AP failed");
       const sources: AskSource[] = [];
       const nextSteps: AskNextStep[] = [];
       if (ar.ok) {
@@ -1945,7 +1970,7 @@ const ASK_TOOLS: AskToolDef[] = [
               ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Why-down drivers failed");
+        return failed(e, "Why-down drivers failed");
       }
     },
   },
@@ -1976,7 +2001,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Inventory shorts failed");
+        return failed(e, "Inventory shorts failed");
       }
     },
   },
@@ -2013,7 +2038,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Inventory GMROI failed");
+        return failed(e, "Inventory GMROI failed");
       }
     },
   },
@@ -2059,7 +2084,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Operations backorders failed");
+        return failed(e, "Operations backorders failed");
       }
     },
   },
@@ -2087,7 +2112,7 @@ const ASK_TOOLS: AskToolDef[] = [
           ],
         };
       } catch (e: any) {
-        return failed(e && e.message ? String(e.message) : "Late inbound failed");
+        return failed(e, "Late inbound failed");
       }
     },
   },
@@ -2377,7 +2402,7 @@ export async function runAskTool(
     }
     return await tool.run(Object.assign({}, ctx, { demo: demoOn }), args || {});
   } catch (e: any) {
-    return { ok: false, error: askFailedError(e && e.message ? e.message : "Tool failed") };
+    return { ok: false, error: askFailedError(e, "Tool failed") };
   }
 }
 

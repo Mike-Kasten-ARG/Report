@@ -184,7 +184,7 @@ export function tenantIdByTag(scope: TenantBookScope | null | undefined): Record
   return out;
 }
 
-export const DRILL_TENANT_COLUMN = { key: "tenant", label: "Tenant" };
+export const DRILL_TENANT_COLUMN = { key: "tenantLabel", label: "Tenant" };
 
 export function attachDrillTenant<T extends Record<string, unknown>>(
   scope: TenantBookScope | null | undefined,
@@ -207,5 +207,5 @@ export function withTenantColumn<T extends { key: string; label: string }>(
   columns: T[]
 ): T[] {
   if (!scope || scope.mode !== "combined") return columns;
-  return [{ key: "tenant", label: "Tenant" } as T].concat(columns);
+  return [DRILL_TENANT_COLUMN as T].concat(columns);
 }

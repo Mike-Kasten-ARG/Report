@@ -207,3 +207,13 @@ test("home Won in month card reuses the dash win-date caption", function () {
   assert.match(desk, /mt-1\.5 text-xs leading-relaxed text-m-text-muted/);
   assert.match(strip, /mt-1\.5 text-xs leading-relaxed text-m-text-muted/);
 });
+
+test("CRM homepage Latest touches passes companyTag and book scope into listCrmActivity", function () {
+  const src = readFileSync(join(here, "loadHomepage.ts"), "utf8");
+  const at = src.indexOf("listCrmActivity(");
+  assert.equal(at >= 0, true);
+  const call = src.slice(at, src.indexOf(");", at) + 2);
+  assert.match(call, /companyTag:\s*companyTag/);
+  assert.match(call, /scope:\s*scope/);
+  assert.doesNotMatch(call, /listCrmActivity\(\{\s*tenantId:\s*tenantId,\s*limit:\s*8\s*\}\)/);
+});

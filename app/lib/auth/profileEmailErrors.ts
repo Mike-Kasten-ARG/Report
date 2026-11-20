@@ -1,5 +1,7 @@
 import { isForcedDemoUser, type DemoForceUser } from "../demo/forceFlag";
 import {
+  SELF_EMAIL_CONFIRM_INVALID,
+  SELF_EMAIL_CONFIRM_UNAVAILABLE,
   SELF_EMAIL_PASSWORD_INCORRECT,
   SELF_EMAIL_PASSWORD_REQUIRED,
   SELF_EMAIL_RATE_LIMITED,
@@ -36,8 +38,10 @@ export function profileEmailPatchSaveMessage(status: number, error?: unknown): s
   if (status === 401) {
     if (msg === SELF_EMAIL_PASSWORD_REQUIRED) return SELF_EMAIL_PASSWORD_REQUIRED;
     if (msg === SELF_EMAIL_PASSWORD_INCORRECT) return SELF_EMAIL_PASSWORD_INCORRECT;
+    if (msg === SELF_EMAIL_CONFIRM_INVALID) return SELF_EMAIL_CONFIRM_INVALID;
     return SELF_EMAIL_PASSWORD_INCORRECT;
   }
   if (status === 429) return SELF_EMAIL_RATE_LIMITED;
+  if (status === 503) return SELF_EMAIL_CONFIRM_UNAVAILABLE;
   return msg || "Couldn't save email.";
 }

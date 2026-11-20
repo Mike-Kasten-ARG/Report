@@ -167,7 +167,7 @@ async function loadOpenOrderSignals(
         ) as order_amt,
         GREATEST(
           0,
-          CURRENT_DATE - (
+          (now() AT TIME ZONE 'America/New_York')::date - (
             CASE
               WHEN NULLIF(TRIM(h."date"), '') IS NULL THEN NULL
               WHEN TRIM(h."date") ~ '^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}' THEN TRIM(h."date")::timestamp::date
@@ -351,7 +351,7 @@ async function loadCoreLedger(opts: {
                 WHEN TRIM(ap.due_date) ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}([^0-9]|$)' THEN to_date(substring(TRIM(ap.due_date) from '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}'), 'MM/DD/YY')
                 ELSE NULL
               END
-            ) < CURRENT_DATE
+            ) < (now() AT TIME ZONE 'America/New_York')::date
           THEN COALESCE(NULLIF(REGEXP_REPLACE(TRIM(ap.balance), '[,[:space:]]', '', 'g'), '')::numeric, 0)
           ELSE 0
         END), 0) as ap_overdue

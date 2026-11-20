@@ -368,8 +368,8 @@ function emptyAccountKeys(opts: ListCrmFollowUpsOpts): ListCrmFollowUpsOpts {
  */
 async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<ListCrmFollowUpsOpts> {
   if (!requestedAccountFilter(opts)) return opts;
-  const inputKeys = followUpAccountKeys(opts);
-  if (!opts.scope || !inputKeys.length) return emptyAccountKeys(opts);
+  const keys = followUpAccountKeys(opts);
+  if (!opts.scope || !keys.length) return emptyAccountKeys(opts);
   const bound: string[] = [];
   const seen: Record<string, boolean> = {};
   function addBound(raw: unknown) {
@@ -378,11 +378,11 @@ async function withExpandedAccountKeys(opts: ListCrmFollowUpsOpts): Promise<List
     seen[value] = true;
     bound.push(value);
   }
-  for (let i = 0; i < inputKeys.length; i++) {
+  for (let i = 0; i < keys.length; i++) {
     try {
       const account = await getCrmAccountByIdOrCustNum({
         tenantId: opts.tenantId,
-        accountKey: inputKeys[i],
+        accountKey: keys[i],
         scope: opts.scope,
       });
       if (!account) continue;
@@ -797,7 +797,7 @@ async function listDueOpportunityNextActions(opts: {
 }
 
 /** Warehouse cust nums known out of book. UUID/opaque keys stay for stamp (legacy). */
-function todayFollowUpKnownOutOfBook(
+export function todayFollowUpKnownOutOfBook(
   scope: CrmBookScope,
   row: { accountCustNum?: string | null; accountId?: string | null; nteCustomerId?: string | null }
 ): boolean {
@@ -1109,7 +1109,8 @@ export async function listCrmTodayFollowUps(opts: {
   }
   labeled = labeled.filter(function (row) {
     if (crmScopeSeesAll(opts.scope)) return true;
-    return crmScopeAllowsCustomer(opts.scope, row.accountCustNum);
+    if (crmScopeAllowsCustomer(opts.scope, row.accountCustNum)) return true;
+    return crmScopeAllowsCustomer(opts.scope, row.accountId) || crmScopeAllowsCustomer(opts.scope, row.nteCustomerId);
   });
   labeled = dedupeTodayFollowUps(labeled);
   labeled.sort(compareCrmTodayItems);

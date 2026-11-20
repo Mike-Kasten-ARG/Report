@@ -14,7 +14,7 @@ import {
   toDemandChartSeries,
   warehouseMatches,
 } from "./inventoryPresent";
-import { buildOverview, gmroiExportRows } from "./inventoryLib";
+import { buildOverview, filterCells, gmroiExportRows, productRollup } from "./inventoryLib";
 import { fmtTurns, ratioOrInfinite, skuInventoryRatios } from "./inventoryRatios";
 import { mergeCoreSlices } from "./useCoreThenSlices";
 import type { InventoryBundle, WarehouseCell } from "./inventoryLib";
@@ -34,6 +34,7 @@ const EMPTY_Q = {
 
 function cell(partial: Partial<WarehouseCell> & { prod: string; warehouse: string }): WarehouseCell {
   return {
+    tenant: partial.tenant || "",
     prod: partial.prod,
     warehouse: partial.warehouse,
     oh: partial.oh || 0,
@@ -51,6 +52,7 @@ function cell(partial: Partial<WarehouseCell> & { prod: string; warehouse: strin
 
 function product(prod: string, extras?: Partial<InventoryBundle["products"][number]>) {
   return {
+    tenant: extras && extras.tenant ? extras.tenant : "",
     prod: prod,
     productLine: extras && extras.productLine ? extras.productLine : "Unknown",
     priceGroup: extras && extras.priceGroup ? extras.priceGroup : "Unknown",
@@ -516,4 +518,92 @@ test("gmroiExportRows keeps turns and GMROI numeric or null, not an em dash", fu
   assert.equal(zero.gmroi, null);
   assert.notEqual(zero.turns, "—");
   assert.notEqual(zero.gmroi, "Infinity");
+});
+
+test("All inventory rollup keeps each tenant's shared SKU rank, attributes, and unit cost", function () {
+  const bfShare = cell({
+    tenant: "bf",
+    prod: "SKU-SHARE",
+    warehouse: "1",
+    oh: 10,
+    value: 2000000,
+    unitCost: 200000,
+    overallRank: "A",
+  });
+  const cpgShare = cell({
+    tenant: "cpg",
+    prod: "SKU-SHARE",
+    warehouse: "1",
+    oh: 3,
+    value: 240000,
+    unitCost: 80000,
+    overallRank: "D",
+  });
+  const bfOnly = cell({
+    tenant: "bf",
+    prod: "SKU-BF",
+    warehouse: "1",
+    oh: 4,
+    value: 890000,
+    unitCost: 222500,
+    overallRank: "B",
+  });
+  const products = [
+    product("SKU-SHARE", {
+      tenant: "bf",
+      overallRank: "A",
+      vendor: "BF Vendor",
+      productLine: "BF Line",
+      revenue12w: 100,
+      gp12w: 20,
+    }),
+    product("SKU-SHARE", {
+      tenant: "cpg",
+      overallRank: "D",
+      vendor: "CPG Vendor",
+      productLine: "CPG Line",
+      revenue12w: 50,
+      gp12w: 10,
+    }),
+    product("SKU-BF", { tenant: "bf", overallRank: "B", vendor: "BF Vendor" }),
+  ];
+  const allCells = [bfShare, cpgShare, bfOnly];
+  const all = productRollup(allCells, products);
+  const shareRows = all.filter((row) => row.prod === "SKU-SHARE");
+  assert.equal(shareRows.length, 2);
+  const bfRow = shareRows.find((row) => row.tenant === "bf");
+  const cpgRow = shareRows.find((row) => row.tenant === "cpg");
+  assert.ok(bfRow);
+  assert.ok(cpgRow);
+  assert.equal(bfRow.overallRank, "A");
+  assert.equal(cpgRow.overallRank, "D");
+  assert.equal(bfRow.vendor, "BF Vendor");
+  assert.equal(cpgRow.vendor, "CPG Vendor");
+  assert.equal(bfRow.productLine, "BF Line");
+  assert.equal(cpgRow.productLine, "CPG Line");
+  assert.equal(bfRow.value, 2000000);
+  assert.equal(cpgRow.value, 240000);
+  assert.equal(bfRow.unitCost, 200000);
+  assert.equal(cpgRow.unitCost, 80000);
+  assert.notEqual(bfRow.unitCost, cpgRow.unitCost);
+  assert.notEqual(bfRow.overallRank, cpgRow.overallRank);
+
+  const bfOnlyRollup = productRollup([bfShare, bfOnly], products.filter((p) => p.tenant === "bf"));
+  const cpgOnlyRollup = productRollup([cpgShare], products.filter((p) => p.tenant === "cpg"));
+  assert.equal(bfOnlyRollup.length, 2);
+  assert.equal(cpgOnlyRollup.length, 1);
+  assert.equal(bfOnlyRollup.find((row) => row.prod === "SKU-SHARE")?.value, 2000000);
+  assert.equal(cpgOnlyRollup[0].value, 240000);
+  assert.equal(bfOnlyRollup.find((row) => row.prod === "SKU-SHARE")?.overallRank, "A");
+  assert.equal(cpgOnlyRollup[0].overallRank, "D");
+
+  const rankA = filterCells(
+    { asOf: "2026-10-18", cells: allCells, products: products, weekly: [] },
+    Object.assign({}, EMPTY_Q, { ranks: ["A"] })
+  );
+  assert.equal(rankA.products.length, 1);
+  assert.equal(rankA.products[0].tenant, "bf");
+  assert.equal(rankA.products[0].overallRank, "A");
+  assert.equal(rankA.cells.length, 1);
+  assert.equal(rankA.cells[0].tenant, "bf");
 });

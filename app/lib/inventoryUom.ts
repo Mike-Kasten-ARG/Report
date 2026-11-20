@@ -69,17 +69,24 @@ export function resolveInventoryUom(
   return { stockUom: stockUom, pricingUom: pricingUom };
 }
 
+function uomMapKey(tenant: unknown, prod: unknown): string {
+  const p = String(prod == null ? "" : prod).trim();
+  const t = String(tenant == null ? "" : tenant).trim();
+  return t ? t + "\t" + p : p;
+}
+
 export function applyUomRows(
   map: Record<string, InventoryUom>,
-  rows: Array<{ prod?: string; stockUom?: string; pricingUom?: string }>
+  rows: Array<{ tenant?: string; prod?: string; stockUom?: string; pricingUom?: string }>
 ): void {
   for (let i = 0; i < rows.length; i++) {
     const prod = String(rows[i].prod == null ? "" : rows[i].prod).trim();
     if (!prod) continue;
+    const key = uomMapKey(rows[i].tenant, prod);
     const stockUom = normalizeUom(rows[i].stockUom);
     const pricingUom = normalizeUom(rows[i].pricingUom);
-    const prev = map[prod] || { stockUom: "", pricingUom: "" };
-    map[prod] = {
+    const prev = map[key] || { stockUom: "", pricingUom: "" };
+    map[key] = {
       stockUom: stockUom || prev.stockUom,
       pricingUom: pricingUom || prev.pricingUom,
     };
@@ -89,9 +96,11 @@ export function applyUomRows(
 export function uomForProduct(
   map: Record<string, InventoryUom>,
   prod: string,
-  numbers?: { oh?: number; value?: number; unitCost?: number }
+  numbers?: { oh?: number; value?: number; unitCost?: number },
+  tenant?: string
 ): InventoryUom {
-  return resolveInventoryUom(map[prod], numbers);
+  const keyed = map[uomMapKey(tenant, prod)];
+  return resolveInventoryUom(keyed || map[String(prod || "").trim()], numbers);
 }
 
 export function formatInventoryMeasure(text: unknown, unit: unknown): string {
@@ -117,6 +126,7 @@ export async function loadInventoryUomMap(
     const [quoteRows, soRows] = await Promise.all([
       sql`
         SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d.prod))
+          TRIM(d.tenant_id::text) as tenant,
           TRIM(d.prod) as prod,
           NULLIF(TRIM(d.uom), '') as stock_uom,
           NULLIF(TRIM(d.price_per_uom), '') as pricing_uom
@@ -127,6 +137,7 @@ export async function loadInventoryUomMap(
       `,
       sql`
         SELECT DISTINCT ON (TRIM(d.tenant_id::text), TRIM(d."PROD"))
+          TRIM(d.tenant_id::text) as tenant,
           TRIM(d."PROD") as prod,
           NULLIF(TRIM(d."UOM"), '') as stock_uom,
           NULLIF(TRIM(d."PRICE.PER.UOM"), '') as pricing_uom
@@ -139,14 +150,14 @@ export async function loadInventoryUomMap(
     const map: Record<string, InventoryUom> = {};
     applyUomRows(
       map,
-      (quoteRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
-        return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+      (quoteRows || []).map(function (row: { tenant?: unknown; prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+        return { tenant: String(row.tenant || ""), prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
       })
     );
     applyUomRows(
       map,
-      (soRows || []).map(function (row: { prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
-        return { prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
+      (soRows || []).map(function (row: { tenant?: unknown; prod?: unknown; stock_uom?: unknown; pricing_uom?: unknown }) {
+        return { tenant: String(row.tenant || ""), prod: String(row.prod || ""), stockUom: String(row.stock_uom || ""), pricingUom: String(row.pricing_uom || "") };
       })
     );
     return map;

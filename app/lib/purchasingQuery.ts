@@ -154,6 +154,17 @@ export function purchasingKpiWindow(year, month, now = new Date()) {
   return { ...w, kpiLabel: "MTD" };
 }
 
+/** Vendors table / export headers follow the same MTD vs YTD label as Overview KPIs. */
+export function vendorRollupPeriodLabels(kpiLabel) {
+  const label = String(kpiLabel || "MTD");
+  return {
+    kpiLabel: label,
+    orderedHeader: "Ordered " + label,
+    receivedHeader: "Received " + label,
+    receivedTooltip: "Received " + label + ", by receipt date",
+  };
+}
+
 /** Card + drill-through share this window so MTD/YTD cannot drift. */
 export function purchasingKpiBounds(q, now = new Date()) {
   if (q && q.kpiStart && q.kpiEnd) {

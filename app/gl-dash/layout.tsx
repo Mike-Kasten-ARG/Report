@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import GlAlignBanner from "../components/GlAlignBanner";
+import { requireProductPage } from "../lib/auth/requireProductPage";
 
-export default function GlDashLayout({ children }: { children: React.ReactNode }) {
+export const dynamic = "force-dynamic";
+
+export default async function GlDashLayout({ children }: { children: React.ReactNode }) {
+  await requireProductPage("bi");
   return (
     <>
       <Suspense fallback={null}>

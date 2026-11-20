@@ -10,10 +10,11 @@
  * Overdue is invoiceIsOverdue (days > 0 with a known due date).
  */
 
-import { nyCalendarIso } from "../years";
+import { nyCalendarIso, NY_TODAY_SQL, nyTodaySql } from "../years";
 import type { CollectionLetterAssignment } from "./letters";
 
 export { nyCalendarIso };
+export { NY_TODAY_SQL, nyTodaySql };
 
 export const COLLECTIONS_AGING_API = "/api/collections/aging";
 export const COLLECTIONS_LETTERS_PATH = "/collections/letters";
@@ -31,11 +32,12 @@ export function letterAsOfIso(asOf?: string | null, now?: Date): string {
   return nyToday(now);
 }
 
-/** Product "today" for days past due. Neon tagged SQL cannot bind this — inline it. */
-export const COLLECTIONS_AGING_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+/** Deprecated alias of NY_TODAY_SQL. Neon tagged SQL cannot bind this — inline it. */
+export const COLLECTIONS_AGING_TODAY_SQL = NY_TODAY_SQL;
 
+/** Deprecated alias of nyTodaySql. */
 export function collectionsAgingTodaySql(nowExpr = "now()"): string {
-  return "(" + nowExpr + " AT TIME ZONE 'America/New_York')::date";
+  return nyTodaySql(nowExpr);
 }
 
 export function collectionsAgingDaysSql(dueExpr: string, nowExpr = "now()"): string {

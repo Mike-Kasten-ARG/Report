@@ -4,9 +4,9 @@
  * Do not CREATE. Do not rebuild Hermes. Do not own /crm/opportunities pages.
  */
 
-import type { CrmBookScope } from "../auth/crmRoles";
+import { crmScopeAllowsCustomer, crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { clientError } from "../http/clientError";
-import { getCrmAccountByIdOrCustNum } from "./accounts";
+import { getCrmAccountByIdOrCustNum, listCrmAccounts } from "./accounts";
 import type { CrmAccount } from "./accountsModel";
 import { loadCrmContact } from "./contacts";
 import { crmTenantMatchers, nteTenantMatchers } from "./accountsModel";
@@ -174,31 +174,167 @@ function selectList(cols: ActivityColumns): string {
 
 export type ListCrmActivityOpts = {
   tenantId: string;
+  companyTag?: string | null;
+  scope?: CrmBookScope | null;
   entityType?: string | null;
   entityId?: string | null;
   nteCustomerId?: string | null;
   limit?: number;
+  accountKeys?: string[];
+  bookKeys?: string[];
 };
+
+function uniqueAccountKeys(values: unknown[]): string[] {
+  const out: string[] = [];
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < values.length; i++) {
+    const key = String(values[i] == null ? "" : values[i]).trim();
+    if (!key || seen[key]) continue;
+    seen[key] = true;
+    out.push(key);
+  }
+  return out;
+}
+
+type ResolvedActivityAccount = { nteCustomerId: string; accountCustNum: string };
+
+function activityListAccountLookupKeys(opts: ListCrmActivityOpts): string[] {
+  const entityType = parseCrmActivityEntityType(opts.entityType);
+  const entityId = String(opts.entityId || "").trim();
+  const nteCustomerId = String(opts.nteCustomerId || "").trim();
+  const keys: unknown[] = [];
+  if (nteCustomerId) keys.push(nteCustomerId);
+  if (entityType === "account" && entityId) keys.push(entityId);
+  return uniqueAccountKeys(keys);
+}
+
+function sameResolvedAccount(a: ResolvedActivityAccount, b: ResolvedActivityAccount): boolean {
+  const aKeys = uniqueAccountKeys([a.nteCustomerId, a.accountCustNum]);
+  const bKeys = uniqueAccountKeys([b.nteCustomerId, b.accountCustNum]);
+  for (let i = 0; i < aKeys.length; i++) {
+    if (bKeys.indexOf(aKeys[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function resolvedAccountKeys(accounts: ResolvedActivityAccount[]): string[] {
+  const raw: unknown[] = [];
+  for (let i = 0; i < accounts.length; i++) {
+    raw.push(accounts[i].nteCustomerId, accounts[i].accountCustNum);
+  }
+  return uniqueAccountKeys(raw);
+}
+
+async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookScope): Promise<string[]> {
+  const nums = scope.customerNums || [];
+  const keys = uniqueAccountKeys(nums);
+  if (crmScopeSeesAll(scope) || typeof listCrmAccounts !== "function") return keys;
+  try {
+    const accounts = await listCrmAccounts({
+      tenantId: opts.tenantId,
+      companyTag: opts.companyTag,
+      scope: scope,
+      // SF-4 uuid expansion is capped at 500 in-book accounts; notes keyed
+      // only by a uuid past that cap stay hidden on unscoped lists (fail closed).
+      limit: 500,
+      lite: true,
+    });
+    if (!Array.isArray(accounts)) return keys;
+    const extra: unknown[] = keys.slice();
+    for (let i = 0; i < accounts.length; i++) {
+      extra.push(accounts[i].nteCustomerId, accounts[i].accountNumber, accounts[i].informCustomerId);
+    }
+    return uniqueAccountKeys(extra);
+  } catch {
+    return keys;
+  }
+}
+
+async function prepareCrmActivityList(opts: ListCrmActivityOpts): Promise<ListCrmActivityOpts> {
+  const scope = requireCrmActivityScope(opts.scope);
+  const lookupKeys = activityListAccountLookupKeys(opts);
+  if (!lookupKeys.length) {
+    const bookKeys = crmScopeSeesAll(scope) ? [] : await loadBookActivityKeys(opts, scope);
+    return { ...opts, scope: scope, accountKeys: [], bookKeys: bookKeys };
+  }
+  const accounts: ResolvedActivityAccount[] = [];
+  for (let i = 0; i < lookupKeys.length; i++) {
+    accounts.push(
+      await requireActivityAccount({
+        tenantId: opts.tenantId,
+        companyTag: opts.companyTag,
+        accountKey: lookupKeys[i],
+        scope: scope,
+      })
+    );
+  }
+  for (let i = 1; i < accounts.length; i++) {
+    if (!sameResolvedAccount(accounts[0], accounts[i])) {
+      throw clientError(404, "Account not found");
+    }
+  }
+  return {
+    ...opts,
+    scope: scope,
+    accountKeys: resolvedAccountKeys(accounts),
+    bookKeys: [],
+  };
+}
+
+function accountMatchSql(cols: ActivityColumns, keys: string[], params: unknown[]): string {
+  if (!keys.length) return "FALSE";
+  const fields: string[] = [];
+  if (cols.accountCustNum) fields.push(ident(cols.accountCustNum) + "::text");
+  if (cols.customer && cols.customer !== cols.accountCustNum) fields.push(ident(cols.customer) + "::text");
+  if (!fields.length) return "FALSE";
+  params.push(keys);
+  const anyList = "ANY($" + params.length + "::text[])";
+  const parts: string[] = [];
+  for (let i = 0; i < fields.length; i++) {
+    parts.push(fields[i] + " = " + anyList);
+  }
+  return "(" + parts.join(" OR ") + ")";
+}
+
+function bookMatchSql(cols: ActivityColumns, scope: CrmBookScope, params: unknown[], bookKeys?: string[]): string {
+  if (crmScopeSeesAll(scope)) return "";
+  const keys = bookKeys && bookKeys.length ? bookKeys : scope.customerNums || [];
+  return accountMatchSql(cols, keys, params);
+}
+
+function noteMatchesAccountKeys(note: CrmActivityNote, keys: string[]): boolean {
+  if (!keys.length) return false;
+  const seen: Record<string, boolean> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const key = String(keys[i] || "").trim();
+    if (key) seen[key] = true;
+  }
+  if (note.nteCustomerId && seen[note.nteCustomerId]) return true;
+  if (note.entityType === "account" && note.entityId && seen[note.entityId]) return true;
+  return false;
+}
+
+function activityNoteInCallerBook(note: CrmActivityNote, scope: CrmBookScope, accountKeys?: string[]): boolean {
+  if (crmScopeSeesAll(scope)) return true;
+  if (crmScopeAllowsCustomer(scope, note.nteCustomerId)) return true;
+  if (note.entityType === "account" && crmScopeAllowsCustomer(scope, note.entityId)) return true;
+  return noteMatchesAccountKeys(note, accountKeys || []);
+}
 
 function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unknown[]): string {
   const parts = [tenantInSql(cols, crmTenantMatchers(opts.tenantId), params)];
   const entityType = parseCrmActivityEntityType(opts.entityType);
   const entityId = String(opts.entityId || "").trim();
-  const nteCustomerId = String(opts.nteCustomerId || "").trim();
+  const accountKeys = Array.isArray(opts.accountKeys) ? opts.accountKeys : [];
   if (entityType && entityId) {
-    params.push(entityId);
-    const idP = "$" + params.length;
     if (entityType === "contact" && cols.contact) {
-      parts.push(ident(cols.contact) + "::text = " + idP);
+      params.push(entityId);
+      parts.push(ident(cols.contact) + "::text = $" + params.length);
     } else if (entityType === "opportunity" && cols.opportunity) {
-      parts.push(ident(cols.opportunity) + "::text = " + idP);
+      params.push(entityId);
+      parts.push(ident(cols.opportunity) + "::text = $" + params.length);
     } else if (entityType === "account") {
-      const accountParts: string[] = [];
-      if (cols.accountCustNum) accountParts.push(ident(cols.accountCustNum) + "::text = " + idP);
-      if (cols.customer && cols.customer !== cols.accountCustNum) {
-        accountParts.push(ident(cols.customer) + "::text = " + idP);
-      }
-      parts.push(accountParts.length ? "(" + accountParts.join(" OR ") + ")" : "FALSE");
+      parts.push(accountMatchSql(cols, accountKeys, params));
     } else {
       parts.push("FALSE");
     }
@@ -209,26 +345,23 @@ function listWhere(cols: ActivityColumns, opts: ListCrmActivityOpts, params: unk
   } else if (entityType === "opportunity" && cols.opportunity) {
     parts.push(ident(cols.opportunity) + " IS NOT NULL");
   }
-  if (nteCustomerId && !(entityType === "account" && entityId === nteCustomerId)) {
-    const nteParts: string[] = [];
-    if (cols.accountCustNum) nteParts.push(ident(cols.accountCustNum) + "::text = $" + (params.length + 1));
-    if (cols.customer && cols.customer !== cols.accountCustNum) {
-      nteParts.push(ident(cols.customer) + "::text = $" + (params.length + 1));
-    }
-    if (nteParts.length) {
-      params.push(nteCustomerId);
-      parts.push("(" + nteParts.join(" OR ") + ")");
-    }
+  if (accountKeys.length && !(entityType === "account" && entityId)) {
+    parts.push(accountMatchSql(cols, accountKeys, params));
+  }
+  if (!accountKeys.length && opts.scope) {
+    const bookSql = bookMatchSql(cols, opts.scope, params, opts.bookKeys);
+    if (bookSql) parts.push(bookSql);
   }
   return parts.join(" AND ");
 }
 
 export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmActivityNote[]> {
+  const prepared = await prepareCrmActivityList(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, opts, params);
+    const where = listWhere(cols, prepared, params);
     const limit = Number.isFinite(opts.limit) && (opts.limit as number) > 0 ? Math.min(Math.floor(opts.limit as number), 200) : 100;
     params.push(limit);
     const rows = await queryRows(
@@ -241,20 +374,28 @@ export async function listCrmActivity(opts: ListCrmActivityOpts): Promise<CrmAct
       params
     );
     const notes: CrmActivityNote[] = [];
+    const scope = prepared.scope as CrmBookScope;
+    const accountKeys = Array.isArray(prepared.accountKeys) ? prepared.accountKeys : [];
+    const extraKeys = accountKeys.length
+      ? accountKeys
+      : Array.isArray(prepared.bookKeys)
+        ? prepared.bookKeys
+        : [];
     for (let i = 0; i < rows.length; i++) {
       const note = mapCrmActivityRow(rows[i]);
-      if (note) notes.push(note);
+      if (note && activityNoteInCallerBook(note, scope, extraKeys)) notes.push(note);
     }
     return notes;
   });
 }
 
 export async function crmActivityLastTouch(opts: ListCrmActivityOpts): Promise<string> {
+  const prepared = await prepareCrmActivityList(opts);
   return wrapDb(async function () {
     const sql = getCrmSql();
     const cols = await loadActivityColumns(sql);
     const params: unknown[] = [];
-    const where = listWhere(cols, opts, params);
+    const where = listWhere(cols, prepared, params);
     const stamp = cols.updatedAt
       ? "GREATEST(" + ident(cols.createdAt) + ", " + ident(cols.updatedAt) + ")"
       : ident(cols.createdAt);

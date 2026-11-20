@@ -24,7 +24,7 @@ import {
   statementExportColumns,
   statementExportRows,
 } from "./glStatement";
-import { buildStatementPdf } from "./glStatementPdf";
+import { buildStatementPdf, statementPdfHeaderLayout } from "./glStatementPdf";
 import { fmtAcct } from "./glFormat";
 import { contrastRatio, DARK_THEME_TOKENS, LIGHT_THEME_TOKENS } from "./theme/appearance";
 import { CODER_1_PERIOD_IMPORT, statementAsOfForColumns } from "./glStatementPeriod";
@@ -452,7 +452,9 @@ test("statement UI and PDF reuse STATEMENT_MONEY_COLUMNS and the glFormat displa
   assert.equal(pdf.indexOf("STATEMENT_MONEY_COLUMNS") >= 0, true);
   assert.equal(pdf.indexOf("fmtAcct") >= 0, true);
   assert.equal(pdf.indexOf("wrapToWidth(stamp.meta") >= 0, true);
-  assert.equal(pdf.indexOf("HEADER_H = 78") >= 0, true);
+  assert.equal(pdf.indexOf("BASE_HEADER_H = 78") >= 0, true);
+  assert.equal(pdf.indexOf("statementPdfHeaderH") >= 0, true);
+  assert.equal(pdf.indexOf("metaLineCount - 2") >= 0, true);
   assert.equal(load.indexOf("resolveStatementPeriod") >= 0, true);
   assert.equal(load.indexOf("statementAsOfForColumns") >= 0, true);
   assert.equal(load.indexOf("pickStatementBudget") >= 0, true);
@@ -595,6 +597,79 @@ test("long PDF header wraps the recon line instead of clipping it", function () 
   assert.match(pdf, /reconciliation not performed/);
   assert.match(pdf, /Last 12 months/);
   assert.doesNotMatch(pdf, /Income Summary unavail\.\.\./);
+});
+
+test("annotateMappingRows does not treat a null Income Summary as $0 when scoring reconciling groups", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+  ];
+  const built = buildStatement({ kind: "pl", periods: periods, year: 2026, month: 12 });
+  assert.equal(built.recon.incomeSummaryAvailable, false);
+  assert.equal(built.recon.incomeSummary, null);
+  assert.equal(built.recon.netIncome, 100);
+  const catalog = annotateMappingRows(mappingCatalog(periods, "pl", { groups: {}, accounts: {} }), built);
+  const psi = catalog.find(function (row) {
+    return row.glNum === "4000";
+  });
+  assert.ok(psi);
+  assert.equal(psi && psi.issue, "");
+  assert.equal(psi && psi.issueLabel, "");
+});
+
+test("annotateMappingRows still flags a group that explains a real Income Summary gap", function () {
+  const periods = [
+    period({ glNum: "4000", groupCode: "PSI", statement: "IS", period: 12, amount: 100, endBal: 100 }),
+    period({ glNum: "5000", groupCode: "COS", statement: "IS", period: 12, amount: 40, endBal: 40 }),
+    period({ glNum: "5099", groupCode: "OTHCOGS", statement: "IS", period: 12, amount: 6.229, endBal: 6.229 }),
+    period({ glNum: "3900", groupCode: "IS", statement: "BS", period: 12, amount: 60, endBal: 60 }),
+  ];
+  const mapping = { groups: { OTHCOGS: "cogs" }, accounts: {} };
+  const built = buildStatement({
+    kind: "pl",
+    periods: periods,
+    year: 2026,
+    month: 12,
+    mapping: mapping,
+  });
+  assert.equal(built.recon.incomeSummaryAvailable, true);
+  assert.equal(built.recon.status, "review_required");
+  const catalog = annotateMappingRows(mappingCatalog(periods, "pl", mapping), built);
+  const oth = catalog.find(function (row) {
+    return row.glNum === "5099";
+  });
+  assert.equal(oth && oth.issue, "reconciling");
+  assert.equal(oth && oth.issueLabel, "Explains Income Summary gap");
+});
+
+test("empty Balance Sheet recon ships null Income Summary fields, not numeric 0s", function () {
+  const built = buildStatement({ kind: "bs", periods: [], year: 2026, month: 12 });
+  assert.equal(built.recon.status, "incomplete");
+  assert.equal(built.recon.note, "No balance-sheet activity for this period.");
+  assert.equal(built.recon.incomeSummaryAvailable, false);
+  assert.equal(built.recon.netIncome, 0);
+  assert.equal(built.recon.incomeSummary, null);
+  assert.equal(built.recon.difference, null);
+  assert.equal(built.recon.differencePct, null);
+  assert.equal(fmtAcct(built.recon.incomeSummary), "—");
+  assert.notEqual(fmtAcct(built.recon.incomeSummary), "$0.00");
+});
+
+test("PDF header height grows with wrap lines so the header rule stays above the body", function () {
+  const src = readFileSync(new URL("./glStatementPdf.ts", import.meta.url), "utf8");
+  assert.equal(src.indexOf("BASE_HEADER_H = 78") >= 0, true);
+  assert.equal(src.indexOf("const HEADER_H = 78") >= 0, false);
+  assert.equal(src.indexOf("Math.max(0, metaLineCount - 2)") >= 0, true);
+  const two = statementPdfHeaderLayout("Sep 2026 (to date)  ·  Default P&L  ·  RECONCILED");
+  assert.ok(two.lines.length <= 2);
+  assert.equal(two.headerH, 78);
+  assert.ok(two.ruleY - two.contentTop >= 28);
+  const words: string[] = [];
+  for (let i = 0; i < 80; i++) words.push("metaline" + i);
+  const four = statementPdfHeaderLayout(words.join(" "));
+  assert.ok(four.lines.length >= 4, "fixture must wrap to 4+ meta lines");
+  assert.equal(four.headerH, 78 + (four.lines.length - 2) * 10);
+  assert.ok(four.ruleY > four.contentTop);
+  assert.ok(four.ruleY - four.contentTop >= 28);
 });
 
 test("P&L recon treats a present Income Summary with a zero balance as a real compare, not absent", function () {

@@ -23,6 +23,7 @@ function copyAuthFields(
   if (source.userType != null) target.userType = source.userType;
   if (source.slsmanCodes != null) target.slsmanCodes = source.slsmanCodes;
   if (source.hasGlAccess != null) target.hasGlAccess = !!source.hasGlAccess;
+  if (source.sid != null) target.sid = String(source.sid);
   return target;
 }
 
@@ -93,6 +94,7 @@ export const authConfig = {
         }
         session.user.slsmanCodes = slsmanCodes;
         session.user.hasGlAccess = token.hasGlAccess !== false;
+        session.user.sid = token.sid ? String(token.sid) : "";
       }
       return session;
     },

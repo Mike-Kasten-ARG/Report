@@ -125,6 +125,8 @@ test("Overview, Late Inbound, and Morning Brief share the late split query", fun
   assert.equal(lateChunk.indexOf("headerSelectList(") >= 0, true);
   assert.equal(lib.indexOf("GREATEST(0, CURRENT_DATE"), -1);
   assert.equal(lib.indexOf('GREATEST(0, " + QUOTE_DASHBOARD_TODAY_SQL + " - ') >= 0, true);
+  assert.equal(lib.indexOf(' >= (" + QUOTE_DASHBOARD_TODAY_SQL + " - ') >= 0, true);
+  assert.equal(overviewChunk.indexOf("CURRENT_DATE"), -1);
   assert.equal(lateChunk.indexOf("CURRENT_DATE"), -1);
 
   const brief = read("app/lib/executiveExceptions.ts");

@@ -4,7 +4,7 @@ import { before, mock, test } from "node:test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NextResponse } from "next/server";
-import type { CrmBookScope } from "../auth/crmRoles";
+import { crmScopeAllowsCustomer, type CrmBookScope } from "../auth/crmRoles";
 import type { CrmAccount } from "./accountsModel";
 
 const TENANT_A = "57baba9b-11f3-4fb2-af43-a0354a48421b";
@@ -339,15 +339,23 @@ function missingScope(): CrmBookScope {
   return null as unknown as CrmBookScope;
 }
 
-function todayCard(opts: { id: string; accountCustNum: string; body: string }) {
+function todayCard(opts: {
+  id: string;
+  accountCustNum: string;
+  body: string;
+  accountId?: string;
+  nteCustomerId?: string;
+}) {
   const accountCustNum = opts.accountCustNum;
+  const accountId = opts.accountId || accountCustNum;
+  const nteCustomerId = opts.nteCustomerId || accountCustNum;
   return {
     id: opts.id,
     tenantId: TENANT_A,
     accountCustNum: accountCustNum,
-    accountId: accountCustNum,
-    nteCustomerId: accountCustNum,
-    account_id: accountCustNum,
+    accountId: accountId,
+    nteCustomerId: nteCustomerId,
+    account_id: accountId,
     opportunityId: "",
     type: "call" as const,
     body: opts.body,
@@ -942,14 +950,81 @@ test("create follow-up is rejected when session tenant differs from account tena
   assert.equal(insertedActivities(), false);
 });
 
-test("Today filter after stamp does not re-check accountId or nteCustomerId", function () {
+test("Today filter after stamp also allows accountId or nteCustomerId", function () {
   const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "activitiesMvp.ts"), "utf8");
   const today = src.slice(src.indexOf("export async function listCrmTodayFollowUps"));
   assert.match(today, /todayFollowUpKnownOutOfBook/);
   assert.match(today, /crmScopeAllowsCustomer\(opts\.scope, row\.accountCustNum\)/);
-  assert.doesNotMatch(today, /crmScopeAllowsCustomer\(opts\.scope, row\.accountId\)/);
-  assert.doesNotMatch(today, /crmScopeAllowsCustomer\(opts\.scope, row\.nteCustomerId\)/);
+  assert.match(today, /crmScopeAllowsCustomer\(opts\.scope, row\.accountId\)/);
+  assert.match(today, /crmScopeAllowsCustomer\(opts\.scope, row\.nteCustomerId\)/);
   assert.match(src, /followUpWriteTenantId/);
   assert.match(src, /values: unknown\[\] = \[id, writeTenant, type, body\]/);
   assert.doesNotMatch(src, /values: unknown\[\] = \[id, input\.tenantId, type, body\]/);
+});
+
+test("listCrmTodayFollowUps prefilter excludes known out-of-book rows whose accountId or nteCustomerId the scope would allow", async function () {
+  resetState();
+  const mixedScope: CrmBookScope = {
+    role: "salesperson",
+    salesmanKeys: ["H"],
+    customerNums: [CUST_NUM, ACCOUNT_UUID],
+  };
+  const mixed = todayCard({
+    id: "mixed-oob",
+    accountCustNum: "9001",
+    accountId: ACCOUNT_UUID,
+    nteCustomerId: ACCOUNT_UUID,
+    body: "oob warehouse with in-book uuid",
+  });
+  assert.equal(mvp.todayFollowUpKnownOutOfBook(mixedScope, mixed), true);
+  assert.equal(crmScopeAllowsCustomer(mixedScope, mixed.accountCustNum), false);
+  assert.equal(crmScopeAllowsCustomer(mixedScope, mixed.accountId), true);
+  assert.equal(crmScopeAllowsCustomer(mixedScope, mixed.nteCustomerId), true);
+
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "activitiesMvp.ts"), "utf8");
+  const todayFn = src.slice(src.indexOf("export async function listCrmTodayFollowUps"));
+  const prefilter = todayFn.indexOf("applyLiveOpportunityStages(items, stages).filter");
+  const stamp = todayFn.indexOf("stampTodaySalespersonLabels");
+  const post = todayFn.indexOf("labeled = labeled.filter");
+  assert.equal(prefilter >= 0 && prefilter < stamp && stamp < post, true);
+  assert.match(todayFn.slice(prefilter, stamp), /todayFollowUpKnownOutOfBook\(opts\.scope, row\)/);
+  assert.match(todayFn.slice(post), /crmScopeAllowsCustomer\(opts\.scope, row\.accountId\)/);
+  assert.match(todayFn.slice(post), /crmScopeAllowsCustomer\(opts\.scope, row\.nteCustomerId\)/);
+
+  const labeled = await mvp.stampTodaySalespersonLabels({
+    tenantId: TENANT_A,
+    items: [mixed],
+    scope: mixedScope,
+  });
+  const postStampWouldKeep = labeled.filter(function (row) {
+    if (crmScopeAllowsCustomer(mixedScope, row.accountCustNum)) return true;
+    return crmScopeAllowsCustomer(mixedScope, row.accountId) || crmScopeAllowsCustomer(mixedScope, row.nteCustomerId);
+  });
+  assert.equal(postStampWouldKeep.length, 1);
+
+  activityStore.push({
+    id: "mixed-oob",
+    tenant_id: TENANT_A,
+    account_cust_num: "9001",
+    customer_id: ACCOUNT_UUID,
+    opportunity_id: null,
+    type: "call",
+    body: "oob warehouse with in-book uuid",
+    follow_up_at: "2026-11-19T12:00:00.000Z",
+    created_by: "mike",
+    created_at: "2026-11-19T11:00:00.000Z",
+  });
+  const today = await mvp.listCrmTodayFollowUps({
+    tenantId: TENANT_A,
+    asOf: "2026-11-19",
+    due: "all",
+    limit: 50,
+    scope: mixedScope,
+  });
+  assert.equal(
+    today.followUps.some(function (row) {
+      return row.body === "oob warehouse with in-book uuid";
+    }),
+    false
+  );
 });

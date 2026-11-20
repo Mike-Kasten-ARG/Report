@@ -61,8 +61,8 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
         WHERE 1=1
           AND TRIM(h.tenant_id::text) = ANY(${tenantTags}::text[])
           AND h.inv_date IS NOT NULL
-          AND h.inv_date::date >= (CURRENT_DATE - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
-          AND h.inv_date::date < (CURRENT_DATE + INTERVAL '1 day')
+          AND h.inv_date::date >= ((now() AT TIME ZONE 'America/New_York')::date - make_interval(days => ${RECENT_DEMAND_DAYS}))::date
+          AND h.inv_date::date < ((now() AT TIME ZONE 'America/New_York')::date + INTERVAL '1 day')
           AND COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) > 0
           AND (${salesman}::text IS NULL OR LOWER(NULLIF(TRIM(h.slsman), '')) IN (SELECT LOWER(TRIM(x)) FROM unnest(string_to_array(${salesman}::text, ',')) AS x))
           AND (${branch}::text IS NULL OR COALESCE(NULLIF(TRIM(h.branch), ''), 'Unknown') = ${branch})
@@ -113,7 +113,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
             ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
           END as warehouse,
           NULLIF(TRIM(h.order_num), '') as order_num,
-          GREATEST(0, CURRENT_DATE - h.ord_date) as order_age,
+          GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - h.ord_date) as order_age,
           COALESCE(SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)), 0) as qty_bo
         FROM public.nte_so_d d
         INNER JOIN (
@@ -149,7 +149,7 @@ export async function loadWarehouseSlices(q: OpsQuery, options?: { limit?: numbe
             ) = LOWER(${warehouse})
           )
         GROUP BY 1, 2, 3, 4
-        HAVING GREATEST(0, CURRENT_DATE - MAX(h.ord_date)) >= ${AGED_OPEN_DAYS}
+        HAVING GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - MAX(h.ord_date)) >= ${AGED_OPEN_DAYS}
         ORDER BY 4 DESC
         LIMIT 80
       )

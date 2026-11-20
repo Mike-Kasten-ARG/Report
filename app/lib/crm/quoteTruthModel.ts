@@ -127,8 +127,12 @@ export function parseQuoteStatusFilter(value?: string | null): CrmQuoteStatus | 
 }
 
 /**
- * Converted table wins. Else expired if warehouse all_status contains E
- * or exp_date is before America/New_York today. Else open.
+ * Converted table wins. Else expired if exp_date is a real calendar date
+ * before America/New_York today. Else open.
+ *
+ * Matches BI quoteDashboardStatus: warehouse all_status `E` is not an
+ * expiry signal, and invalid/empty dates are missing dates (open), not
+ * expired. Converted still wins even when the date is in the past.
  */
 export function deriveQuoteStatus(opts: {
   converted?: boolean | null;
@@ -137,17 +141,34 @@ export function deriveQuoteStatus(opts: {
   now?: Date | null;
 }): CrmQuoteStatus {
   if (opts.converted) return "converted";
-  if (positionStatusLetter(opts.allStatus, "E")) return "expired";
   const expIso = quoteExpCalendarIso(opts.expDate);
   if (expIso && expIso < nyToday(opts.now || new Date())) return "expired";
   return "open";
 }
 
 function quoteExpCalendarIso(value: unknown): string {
-  if (value instanceof Date && Number.isFinite(value.getTime())) {
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return "";
     return nyCalendarIso(value);
   }
   return parseInformDate(value);
+}
+
+/** Real Y-M-D only. Invalid calendar dates (Feb 31, month 13) return "". */
+function calendarIsoFromParts(year: number, month: number, day: number): string {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return "";
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return "";
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
+    return "";
+  }
+  return (
+    String(year).padStart(4, "0") +
+    "-" +
+    String(month).padStart(2, "0") +
+    "-" +
+    String(day).padStart(2, "0")
+  );
 }
 
 /** Postgres position(letter in all_status) — case-sensitive, 1-based. */
@@ -162,17 +183,27 @@ export function parseInformMoney(value: unknown): number | null {
   return parseAmount(value);
 }
 
-/** Inform quote/SO dates are text, usually MM/DD/YYYY. */
+/** Inform quote/SO dates are text, usually MM/DD/YYYY. Invalid calendars are "". */
 export function parseInformDate(value: unknown): string {
   const raw = textField(value);
   if (!raw) return "";
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    return calendarIsoFromParts(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)), Number(raw.slice(8, 10)));
+  }
   const mdy = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
   if (mdy) {
-    const year = mdy[3].length === 2 ? "20" + mdy[3] : mdy[3];
-    return year + "-" + mdy[1].padStart(2, "0") + "-" + mdy[2].padStart(2, "0");
+    const year = mdy[3].length === 2 ? Number("20" + mdy[3]) : Number(mdy[3]);
+    return calendarIsoFromParts(year, Number(mdy[1]), Number(mdy[2]));
   }
-  return parseDateField(raw);
+  const fallback = parseDateField(raw);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fallback)) {
+    return calendarIsoFromParts(
+      Number(fallback.slice(0, 4)),
+      Number(fallback.slice(5, 7)),
+      Number(fallback.slice(8, 10))
+    );
+  }
+  return "";
 }
 
 /** Days from quote_date to converted entry_date. Null when a date is missing or inverted. */

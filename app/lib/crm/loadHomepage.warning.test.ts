@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CRM_GENERIC_SETUP } from "./schemaErrors";
+import { TenantAuthError } from "../auth/tenantAuthError";
+import { CRM_GENERIC_SETUP, CRM_SELECT_TENANT } from "./schemaErrors";
 import { homepageWarningText } from "./loadHomepage";
 
 const SETUP =
@@ -23,4 +24,10 @@ test("CRM homepage warningText uses curated setup copy, never TODO or SQL", func
     homepageWarningText(new Error("permission denied for table crm_opportunities"), "Prospects"),
     "Prospects: " + CRM_GENERIC_SETUP
   );
+
+  assert.equal(
+    homepageWarningText(new TenantAuthError(403, CRM_SELECT_TENANT), "Open opportunities"),
+    CRM_SELECT_TENANT
+  );
+  assert.equal(homepageWarningText(new Error(CRM_SELECT_TENANT), "Open opportunities"), CRM_SELECT_TENANT);
 });

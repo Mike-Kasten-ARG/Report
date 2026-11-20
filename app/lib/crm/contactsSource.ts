@@ -283,6 +283,64 @@ export function bindContactTenantAnySql(
   return contactTenantAnySql(map, matchers, params, paramIndex, alias);
 }
 
+function contactBoundTenantSql(
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">,
+  tenantId: string | null | undefined,
+  companyTag: string | null | undefined,
+  params: unknown[],
+  alias?: string | null
+): string {
+  return (
+    bindContactTenantAnySql(map, tenantId, companyTag, params, params.length + 1, alias) || "FALSE"
+  );
+}
+
+/** List meta COUNT: same bound tenant ANY as #606, or WHERE FALSE. */
+export function contactListCountSql(
+  rel: string,
+  whereSql: string,
+  map: Pick<ContactColumnMap, "nteCustomerId" | "tenantId">,
+  tenantId: string | null | undefined,
+  companyTag: string | null | undefined,
+  params: unknown[]
+): string {
+  return (
+    "SELECT COUNT(*)::int AS n FROM " +
+    rel +
+    " WHERE " +
+    whereSql +
+    " AND " +
+    contactBoundTenantSql(map, tenantId, companyTag, params)
+  );
+}
+
+/** Distinct party_type labels: customer-only plus the same bound tenant ANY. */
+export function contactListPartyTypesSql(
+  rel: string,
+  map: Pick<ContactColumnMap, "partyType" | "nteCustomerId" | "tenantId">,
+  tenantId: string | null | undefined,
+  companyTag: string | null | undefined,
+  params: unknown[]
+): string {
+  const partyCol = String((map && map.partyType) || "").trim();
+  if (!partyCol) {
+    throw new Error("contactListPartyTypesSql requires a partyType column");
+  }
+  return (
+    "SELECT DISTINCT TRIM(" +
+    quoteIdent(partyCol) +
+    "::text) AS party_type FROM " +
+    rel +
+    " WHERE " +
+    contactCustomerOnlySql(map) +
+    " AND " +
+    contactBoundTenantSql(map, tenantId, companyTag, params) +
+    " AND NULLIF(TRIM(" +
+    quoteIdent(partyCol) +
+    "::text), '') IS NOT NULL ORDER BY 1 LIMIT 80"
+  );
+}
+
 export type WrapAccountNameTenant = {
   tenantId: string;
   companyTag?: string | null;
@@ -298,8 +356,18 @@ export function wrapWithAccountName(
   extras?: AccountGeoSelect[],
   tenant?: WrapAccountNameTenant
 ): string {
-  if (!join || !map.nteCustomerId) return innerSql;
   if (!tenant) throw new TenantAuthError(PICK_ONE_TENANT_STATUS, PICK_ONE_TENANT);
+  if (!join || !map.nteCustomerId) {
+    // Keep the tenant WHERE (or fail closed) when the customer join is
+    // missing. Never return an unscoped innerSql.
+    const tenantWhere =
+      " WHERE " +
+      contactBoundTenantSql(map, tenant.tenantId, tenant.companyTag, tenant.params, "t");
+    if (mode === "cte") {
+      return "WITH t AS (" + innerSql + ") SELECT t.* FROM t" + tenantWhere;
+    }
+    return "SELECT t.* FROM (" + innerSql + ") t" + tenantWhere;
+  }
   const matchers = requireNteTenantMatchers(tenant.tenantId, tenant.companyTag);
   // Fail closed: scoped caller + no contact tenant column means no rows
   // (WHERE FALSE), never an unscoped contact query. The nte_customer join

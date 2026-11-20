@@ -11,12 +11,18 @@ import {
   apiUiErrorText,
   INTERNAL_ERROR_MESSAGE,
   loggedGenericError,
+  PUBLIC_UI_ERROR_HEADING,
   PUBLIC_UI_ERROR_MESSAGE,
   publicUiErrorText,
 } from "./publicErrorMessage";
 
 const SQL_LEAK = "relation public.nte_invoice_h does not exist LEAK-SQL-STACK";
 const PARSE_LEAK = "Unexpected token 'R', \"RAW_DB_ERR\"... is not valid JSON";
+
+test("shared UI error heading is not API Error", function () {
+  assert.equal(PUBLIC_UI_ERROR_HEADING, "Couldn't load");
+  assert.notEqual(PUBLIC_UI_ERROR_HEADING, "API Error");
+});
 
 test("publicUiErrorText is generic for every non-Pick-one string", function () {
   assert.equal(publicUiErrorText("Internal Server Error"), PUBLIC_UI_ERROR_MESSAGE);

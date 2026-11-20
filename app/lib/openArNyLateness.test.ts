@@ -18,7 +18,7 @@ import {
   nyToday,
 } from "./collections/aging";
 import { nyCalendarIso } from "./years";
-import { OPEN_AR_OVERDUE_RULE, isOpenArOverdue } from "./openArOverdue";
+import { OPEN_AR_OVERDUE_RULE, isOpenArOverdue, warehouseDateSql } from "./openArOverdue";
 import { TENANT_SCOPE_MISMATCH } from "./tenantScopeQuery";
 
 const NY_TODAY = "2026-11-10";
@@ -84,6 +84,13 @@ function dueBucketSql(todaySql: string) {
 function openArRowSql(nowExpr: string) {
   const ny = collectionsAgingTodaySql(nowExpr);
   const utc = utcTodaySql(nowExpr);
+  const parsed =
+    "(SELECT invoice_num, " +
+    warehouseDateSql("due_date") +
+    " as due_date, " +
+    warehouseDateSql("disc_due_date") +
+    " as disc_due_date, disc_amt FROM public.open_ar_lateness" +
+    " WHERE TRIM(tenant_id::text) = ANY($1::text[])) parsed";
   return (
     "SELECT invoice_num," +
     " " +
@@ -110,8 +117,8 @@ function openArRowSql(nowExpr: string) {
     " CASE WHEN due_date IS NULL THEN NULL ELSE (" +
     utc +
     " - due_date) END as utc_days" +
-    " FROM public.open_ar_lateness" +
-    " WHERE TRIM(tenant_id::text) = ANY($1::text[])"
+    " FROM " +
+    parsed
   );
 }
 
@@ -174,27 +181,19 @@ test("PGlite Open AR row: due-today is discount-eligible, not overdue, Current u
       "CREATE TABLE public.open_ar_lateness (" +
         " tenant_id text NOT NULL," +
         " invoice_num text NOT NULL," +
-        " due_date date," +
-        " disc_due_date date," +
+        " due_date text," +
+        " disc_due_date text," +
         " disc_amt numeric" +
         ");" +
         "INSERT INTO public.open_ar_lateness (tenant_id, invoice_num, due_date, disc_due_date, disc_amt) VALUES" +
         " ('" +
         TAG_A +
-        "', 'INV-TODAY', '" +
-        DUE_TODAY +
-        "'::date, '" +
-        DUE_TODAY +
-        "'::date, " +
+        "', 'INV-TODAY', '11/10/2026', '20261110', " +
         DISC_AMT +
         ")," +
         " ('" +
         TAG_B +
-        "', 'INV-OTHER', '" +
-        DUE_TODAY +
-        "'::date, '" +
-        DUE_TODAY +
-        "'::date, 99);"
+        "', 'INV-OTHER', '11-10-2026', '2026-11-10', 99);"
     );
 
     for (let i = 0; i < CLOCKS.length; i++) {

@@ -11,7 +11,7 @@
  * Ignore empty uuid quotes_header / quotes_converted / quotes_detail.
  */
 
-import { COLLECTIONS_AGING_TODAY_SQL } from "../collections/aging";
+import { NY_TODAY_SQL } from "../years";
 import { TenantAuthError } from "../auth/sessionTenant";
 import { crmScopeSeesAll, type CrmBookScope } from "../auth/crmRoles";
 import { EMPTY_TENANT_SCOPE } from "../tenant-scope";
@@ -295,16 +295,15 @@ export function customerJoinSql(cust: CustomerJoin | null, matchers: string[], p
   );
 }
 
-/** Product "today" for CRM quote expiry. Shared NY calendar helper — not session UTC date. */
-export const CRM_QUOTE_TODAY_SQL = COLLECTIONS_AGING_TODAY_SQL;
+/** Deprecated alias of NY_TODAY_SQL. Shared NY calendar helper — not session UTC date. */
+export const CRM_QUOTE_TODAY_SQL = NY_TODAY_SQL;
 
 export function statusSql(todaySql?: string): string {
-  const today = todaySql || CRM_QUOTE_TODAY_SQL;
+  const today = todaySql || NY_TODAY_SQL;
   const exp = informDateSql("h.exp_date");
   return (
     "CASE" +
     " WHEN conv.quote_num IS NOT NULL THEN 'converted'" +
-    " WHEN position('E' in COALESCE(h.all_status, '')) > 0 THEN 'expired'" +
     " WHEN " +
     exp +
     " IS NOT NULL AND " +
@@ -417,25 +416,86 @@ function quoteAmountSql(): string {
   return "NULLIF(REPLACE(REPLACE(TRIM(h.ord_val::text), ',', ''), ' ', ''), '')::numeric";
 }
 
-/** Inform quote / conversion dates are text, usually MM/DD/YYYY. */
+/** Last calendar day of year/month. Call only after year >= 1 and month is 1–12. */
+function lastDayOfMonthSql(yearSql: string, monthSql: string): string {
+  return (
+    "EXTRACT(DAY FROM (date_trunc('month', make_date((" +
+    yearSql +
+    ")::int, (" +
+    monthSql +
+    ")::int, 1)) + interval '1 month - 1 day'))"
+  );
+}
+
+/**
+ * Inform quote / conversion dates are text, usually MM/DD/YYYY.
+ * Guard regex + year >= 1 + day-of-month before to_date / ::date / make_date
+ * so invalid MDY/ISO (year 0000, Feb 31, month 13) is NULL instead of throwing.
+ * Two-digit years rewrite to 2000+YY and reuse the 4-digit to_date path
+ * (same last-day guard). Do not make_date(y,m,d) on the YY arm — PGlite
+ * evaluates that THEN even when the day is invalid (02/29/01 throws).
+ * Same fail-open as JS parseInformDate and BI Quotes (missing date → not expired).
+ */
 function informDateSql(expr: string): string {
+  const trimmed = "NULLIF(TRIM(" + expr + "::text), '')";
+  const iso = "SUBSTRING(" + trimmed + " FROM 1 FOR 10)";
+  const isoYear = "SUBSTRING(" + iso + " FROM 1 FOR 4)";
+  const isoMonth = "SUBSTRING(" + iso + " FROM 6 FOR 2)";
+  const isoDay = "SUBSTRING(" + iso + " FROM 9 FOR 2)";
+  const mdyMonth = "split_part(" + trimmed + ", '/', 1)";
+  const mdyDay = "split_part(" + trimmed + ", '/', 2)";
+  const mdyYear4 = "split_part(" + trimmed + ", '/', 3)";
+  const mdyYear2 = "'20' || split_part(" + trimmed + ", '/', 3)";
   return (
     "(CASE" +
-    " WHEN NULLIF(TRIM(" +
+    " WHEN " +
+    trimmed +
+    " IS NULL THEN NULL" +
+    " WHEN " +
+    trimmed +
+    " ~ '^\\d{4}-\\d{2}-\\d{2}' AND " +
+    iso +
+    " ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$' THEN CASE" +
+    " WHEN (" +
+    isoYear +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
+    isoDay +
+    ")::int <= " +
+    lastDayOfMonthSql(isoYear, isoMonth) +
+    " THEN " +
+    iso +
+    "::date ELSE NULL END ELSE NULL END" +
+    " WHEN " +
+    trimmed +
+    " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{4}$' THEN CASE" +
+    " WHEN (" +
+    mdyYear4 +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
+    mdyDay +
+    ")::int <= " +
+    lastDayOfMonthSql(mdyYear4, mdyMonth) +
+    " THEN to_date(NULLIF(TRIM(" +
     expr +
-    "::text), '') ~ '^\\d{4}-\\d{2}-\\d{2}' THEN SUBSTRING(NULLIF(TRIM(" +
-    expr +
-    "::text), '') FROM 1 FOR 10)::date" +
-    " WHEN NULLIF(TRIM(" +
-    expr +
-    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{4}$' THEN to_date(NULLIF(TRIM(" +
-    expr +
-    "::text), ''), 'MM/DD/YYYY')" +
-    " WHEN NULLIF(TRIM(" +
-    expr +
-    "::text), '') ~ '^\\d{1,2}/\\d{1,2}/\\d{2}$' THEN to_date(NULLIF(TRIM(" +
-    expr +
-    "::text), ''), 'MM/DD/YY')" +
+    "::text), ''), 'MM/DD/YYYY') ELSE NULL END ELSE NULL END" +
+    " WHEN " +
+    trimmed +
+    " ~ '^(0?[1-9]|1[0-2])/(0?[1-9]|[12]\\d|3[01])/\\d{2}$' THEN CASE" +
+    " WHEN (" +
+    mdyYear2 +
+    ")::int >= 1 THEN CASE" +
+    " WHEN (" +
+    mdyDay +
+    ")::int <= " +
+    lastDayOfMonthSql(mdyYear2, mdyMonth) +
+    " THEN to_date((" +
+    mdyMonth +
+    ")::text || '/' || (" +
+    mdyDay +
+    ")::text || '/' || (" +
+    mdyYear2 +
+    "), 'MM/DD/YYYY') ELSE NULL END ELSE NULL END" +
     " ELSE NULL END)"
   );
 }
