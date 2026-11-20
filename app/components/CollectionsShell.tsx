@@ -61,7 +61,8 @@ export default function CollectionsShell() {
           <ProductSwitcher
             variant="inline"
             compactMark
-            className="flex min-w-0 flex-1 max-w-[9rem] sm:max-w-[11rem]"
+            hideMark
+            className="flex min-w-0 flex-1"
           />
           <AskMikeAdminEntry variant="chip" className="shrink-0" />
           <DemoChromeCluster compact />

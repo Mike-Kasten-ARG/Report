@@ -8,7 +8,6 @@ import { getSql } from "../db";
 import {
   collectionsEnsureCreated,
   collectionsSetupErrorMessage,
-  collectionsWrappedSetupError,
   isCollectionsReadDegrade,
   wrapCollectionsDb,
 } from "./dbAccess";
@@ -131,6 +130,6 @@ export async function listLetterSends(opts: {
     }, letterSendDbSetupError);
   } catch (e: unknown) {
     if (isCollectionsReadDegrade(e)) return [];
-    throw collectionsWrappedSetupError(letterSendDbSetupError, e);
+    throw e;
   }
 }
