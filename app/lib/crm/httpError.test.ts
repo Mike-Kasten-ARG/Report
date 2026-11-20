@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clientError } from "../http/clientError";
 import { INTERNAL_ERROR_CODE, INTERNAL_ERROR_MESSAGE } from "../http/internalError";
-import { crmActivityHttpResponse, crmHttpResponse } from "./httpError";
+import { crmActivityHttpResponse, crmContactsHttpResponse, crmHttpResponse } from "./httpError";
 
 test("crmActivityHttpResponse allowlisted ClientError 4xx returns curated copy", async function () {
   const badId = crmActivityHttpResponse(clientError(400, "entityId is invalid"), "crm/activity");
@@ -69,6 +69,13 @@ test("crmHttpResponse does not pass through ClientError unless the message is al
 
 test("crmHttpResponse allowlists ClientError 400 scope is required without a route client400 set", async function () {
   const res = crmHttpResponse(clientError(400, "scope is required"), "crm/accounts/id");
+  const body = await res.json();
+  assert.equal(res.status, 400);
+  assert.equal(body.error, "scope is required");
+});
+
+test("crmContactsHttpResponse early-returns ClientError 400 scope is required instead of 500", async function () {
+  const res = crmContactsHttpResponse(clientError(400, "scope is required"), "crm/contacts/id");
   const body = await res.json();
   assert.equal(res.status, 400);
   assert.equal(body.error, "scope is required");

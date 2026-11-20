@@ -148,7 +148,7 @@ export async function loadOverviewSlices(q: OpsQuery) {
       SELECT
         TO_CHAR(ord_date, 'YYYY-MM') as yearmonth,
         COUNT(*)::numeric as orders,
-        COALESCE(AVG(GREATEST(0, CURRENT_DATE - ord_date)), 0) as avg_age
+        COALESCE(AVG(GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - ord_date)), 0) as avg_age
       FROM (
         SELECT
           CASE

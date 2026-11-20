@@ -24,6 +24,7 @@ import { compactQuotesForAsk } from "../crm/askMike";
 import { emptyOpenOpportunitiesDash } from "../crm/opportunitiesDash";
 import { todayYmd } from "../predictive/crmPredict";
 import { TENANT_SCOPE_MISMATCH } from "../tenantScopeQuery";
+import { warehouseDateSql } from "../openArOverdue";
 
 const AFTER_7PM_ET = new Date("2026-11-11T00:30:00.000Z");
 const NOW_EXPR = "'2026-11-11 00:30:00+00'::timestamptz";
@@ -131,8 +132,8 @@ test("PGlite 7:30 PM ET: chase-pause open PTP and AR invoice-age / discount use 
         ");" +
         "CREATE TABLE public.open_ar_age (" +
         " tenant_id text NOT NULL," +
-        " inv_date date," +
-        " disc_due_date date," +
+        " inv_date text," +
+        " disc_due_date text," +
         " disc_amt numeric" +
         ");" +
         "INSERT INTO public.collection_promises (tenant_id, status, follow_up_at, customer_id, invoice_num, invoice_ids) VALUES" +
@@ -146,8 +147,8 @@ test("PGlite 7:30 PM ET: chase-pause open PTP and AR invoice-age / discount use 
         TENANT_B +
         "'::uuid, 'open', '2026-11-10'::date, 'C9', 'INV-OTHER', '[]'::jsonb);" +
         "INSERT INTO public.open_ar_age (tenant_id, inv_date, disc_due_date, disc_amt) VALUES" +
-        " ('yb', '2026-10-11'::date, '2026-11-10'::date, 25)," +
-        " ('other', '2026-10-11'::date, '2026-11-10'::date, 99);"
+        " ('yb', '10/11/2026', '20261110', 25)," +
+        " ('other', '10-11-2026', '2026-11-10', 99);"
     );
 
     const pause = await db.query<{ n: number }>(
@@ -194,8 +195,12 @@ test("PGlite 7:30 PM ET: chase-pause open PTP and AR invoice-age / discount use 
         " CASE WHEN disc_due_date IS NOT NULL AND disc_due_date >= " +
         utcTodaySql +
         " THEN disc_amt ELSE 0 END as utc_disc" +
-        " FROM public.open_ar_age" +
-        " WHERE TRIM(tenant_id::text) = ANY($1::text[])",
+        " FROM (SELECT " +
+        warehouseDateSql("inv_date") +
+        " as inv_date, " +
+        warehouseDateSql("disc_due_date") +
+        " as disc_due_date, disc_amt FROM public.open_ar_age" +
+        " WHERE TRIM(tenant_id::text) = ANY($1::text[])) parsed",
       [["yb"]]
     );
     assert.equal(Number(age.rows[0].utc_age), 31);

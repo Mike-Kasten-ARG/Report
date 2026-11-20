@@ -229,13 +229,13 @@ function resolvedAccountKeys(accounts: ResolvedActivityAccount[]): string[] {
 async function loadBookActivityKeys(opts: ListCrmActivityOpts, scope: CrmBookScope): Promise<string[]> {
   const nums = scope.customerNums || [];
   const keys = uniqueAccountKeys(nums);
-  if (crmScopeSeesAll(scope)) return keys;
+  if (crmScopeSeesAll(scope) || typeof listCrmAccounts !== "function") return keys;
   try {
     const accounts = await listCrmAccounts({
       tenantId: opts.tenantId,
       companyTag: opts.companyTag,
       scope: scope,
-      // Uuid expansion is capped at 500 in-book accounts; notes keyed
+      // SF-4 uuid expansion is capped at 500 in-book accounts; notes keyed
       // only by a uuid past that cap stay hidden on unscoped lists (fail closed).
       limit: 500,
       lite: true,

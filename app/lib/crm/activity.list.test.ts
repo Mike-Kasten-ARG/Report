@@ -172,6 +172,7 @@ function limitFromSql(sql: string, params: unknown[]): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+
 function selectActivities(sql: string, params: unknown[]): StoredRow[] {
   if (/\bFALSE\b/.test(sql)) return [];
   const tenants = tenantParams(sql, params);

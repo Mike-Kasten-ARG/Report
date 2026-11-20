@@ -15,6 +15,8 @@ import {
   invoiceKpiTrend,
   INVOICE_KPI_NO_PRIOR_LABEL,
   nyCalendarIso,
+  NY_TODAY_SQL,
+  nyTodaySql,
   withCurrentYearFilter,
   parseExplicitIsoDay,
   priorEquivalentPeriod,
@@ -30,6 +32,15 @@ test("sundayOnOrBefore uses calendar ISO dates, not the host timezone", function
   assert.equal(sundayOnOrBefore("2026-09-16"), "2026-09-13");
   assert.equal(sundayOnOrBefore("2026-09-12"), "2026-09-06");
   assert.equal(sundayOnOrBefore("2026-01-01"), "2025-12-28");
+});
+
+test("NY_TODAY_SQL is America/New_York today, not CURRENT_DATE", function () {
+  assert.equal(NY_TODAY_SQL, "(now() AT TIME ZONE 'America/New_York')::date");
+  assert.equal(nyTodaySql(), NY_TODAY_SQL);
+  assert.equal(
+    nyTodaySql("'2026-11-11 00:30:00+00'::timestamptz"),
+    "('2026-11-11 00:30:00+00'::timestamptz AT TIME ZONE 'America/New_York')::date"
+  );
 });
 
 test("weekSalesWindows is Sunday–Saturday and caps this week at as-of", function () {

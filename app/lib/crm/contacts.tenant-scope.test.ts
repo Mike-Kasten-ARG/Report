@@ -464,6 +464,9 @@ test("wrapWithAccountName generated SQL puts tenant matchers in WHERE, not only 
   assert.match(wrap, /tenantWhere = " WHERE " \+ anySql/);
   assert.match(wrap, /tenantWhere = " WHERE FALSE"/);
   assert.match(wrap, /joinSql \+ tenantWhere/);
+  assert.match(wrap, /if \(!join \|\| !map\.nteCustomerId\)/);
+  assert.match(wrap, /contactBoundTenantSql/);
+  assert.doesNotMatch(wrap, /if \(!join \|\| !map\.nteCustomerId\) return innerSql/);
   assert.doesNotMatch(wrap, /masterNoTenant/);
 });
 
@@ -730,6 +733,7 @@ test("stampTodaySalespersonLabels does not enrich an out-of-tenant contact", asy
     tenantId: MG_TENANT_ID,
     companyTag: MG_TAG,
     items: [item(YB_CONTACT_ID, ""), item(MG_CONTACT_ID, "")],
+    scope: { role: "salesperson", salesmanKeys: ["H"], customerNums: ["1001"] },
   });
   assert.equal(labeled.length, 2);
   assert.notEqual(labeled[0].contactName, "YB Person");

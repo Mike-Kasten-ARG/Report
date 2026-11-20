@@ -3,21 +3,49 @@
  * Do not use CRM_DATABASE_URL. The app role has DML after owner GRANT, not CREATE on public.
  */
 
-import { todoSetupMessage } from "../auth/setupHttpCopy";
+import { todoSetupMessage, thrownSetupError } from "../auth/setupHttpCopy";
+
+/** Postgres / NeonDbError SQLSTATE. Neon puts this on `.code`. */
+export const SQLSTATE_UNDEFINED_TABLE = "42P01";
+export const SQLSTATE_INSUFFICIENT_PRIVILEGE = "42501";
+export const SQLSTATE_UNDEFINED_COLUMN = "42703";
+
+export function collectionsSqlState(e: unknown): string {
+  let cur: unknown = e;
+  for (let depth = 0; depth < 5 && cur && typeof cur === "object"; depth++) {
+    const row = cur as { code?: unknown; sqlstate?: unknown; cause?: unknown };
+    const raw = String(row.code || row.sqlstate || "").trim().toUpperCase();
+    if (/^[0-9A-Z]{5}$/.test(raw)) return raw;
+    cur = row.cause;
+  }
+  return "";
+}
+
+/** Curated TODO(backend) throw that keeps NeonDbError SQLSTATE on `.code`. */
+export function collectionsWrappedSetupError(setupError: (e: unknown) => string, cause: unknown): Error {
+  const out = thrownSetupError(setupError(cause), cause) as Error & { code?: string };
+  const code = collectionsSqlState(cause);
+  if (code) out.code = code;
+  return out;
+}
 
 export function isCollectionsPermissionError(e: unknown): boolean {
+  if (collectionsSqlState(e) === SQLSTATE_INSUFFICIENT_PRIVILEGE) return true;
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
   return msg.indexOf("permission denied") >= 0;
 }
 
 export function isCollectionsMissingRelation(e: unknown): boolean {
+  const code = collectionsSqlState(e);
+  if (code === SQLSTATE_UNDEFINED_TABLE) return true;
+  if (code === SQLSTATE_UNDEFINED_COLUMN || isCollectionsMissingColumn(e)) return false;
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
-  if (isCollectionsMissingColumn(e)) return false;
   if (msg.indexOf("undefined table") >= 0) return true;
   return /relation ["']?.+["']? does not exist/.test(msg);
 }
 
 export function isCollectionsMissingColumn(e: unknown): boolean {
+  if (collectionsSqlState(e) === SQLSTATE_UNDEFINED_COLUMN) return true;
   const msg = String((e && (e as { message?: string }).message) || e || "").toLowerCase();
   return /column ["']?.+["']? does not exist/.test(msg);
 }
@@ -59,24 +87,64 @@ export async function collectionsTablesReadable(
     await probe();
     return true;
   } catch (probeErr: unknown) {
-    if (isCollectionsMissingColumn(probeErr)) {
-      throw new Error(setupError(probeErr));
+    const code = collectionsSqlState(probeErr);
+    if (code === SQLSTATE_UNDEFINED_COLUMN || isCollectionsMissingColumn(probeErr)) {
+      throw collectionsWrappedSetupError(setupError, probeErr);
     }
-    if (isCollectionsPermissionError(probeErr) && !isCollectionsMissingRelation(probeErr)) {
-      throw new Error(setupError(probeErr));
+    if (code === SQLSTATE_UNDEFINED_TABLE || isCollectionsMissingRelation(probeErr)) {
+      return false;
     }
-    if (!isCollectionsMissingRelation(probeErr) && !isCollectionsPermissionError(probeErr)) {
-      throw probeErr;
+    if (code === SQLSTATE_INSUFFICIENT_PRIVILEGE || isCollectionsPermissionError(probeErr)) {
+      throw collectionsWrappedSetupError(setupError, probeErr);
     }
-    return false;
+    throw probeErr;
   }
 }
 
 export function wrapCollectionsDb<T>(fn: () => Promise<T>, setupError: (e: unknown) => string): Promise<T> {
   return fn().catch(function (e: unknown) {
-    if (isCollectionsMissingRelation(e) || isCollectionsPermissionError(e) || isCollectionsMissingColumn(e)) {
-      throw new Error(setupError(e));
+    const code = collectionsSqlState(e);
+    if (
+      code === SQLSTATE_UNDEFINED_TABLE ||
+      code === SQLSTATE_INSUFFICIENT_PRIVILEGE ||
+      code === SQLSTATE_UNDEFINED_COLUMN ||
+      isCollectionsMissingRelation(e) ||
+      isCollectionsPermissionError(e) ||
+      isCollectionsMissingColumn(e)
+    ) {
+      throw collectionsWrappedSetupError(setupError, e);
     }
     throw e;
   });
+}
+
+/**
+ * List reads degrade only on SQLSTATE 42P01 (undefined_table).
+ * 42501 from CREATE is handled by collectionsEnsureCreated returning false.
+ * 42703, SELECT 42501, TODO(backend) copy, connection/timeout/syntax stay 503.
+ */
+export function isCollectionsReadDegrade(e: unknown): boolean {
+  return collectionsSqlState(e) === SQLSTATE_UNDEFINED_TABLE;
+}
+
+/**
+ * Probe-then-CREATE. Returns false when the table is missing (42P01) or the
+ * app role cannot CREATE (42501 on the CREATE path). Callers degrade list reads.
+ */
+export async function collectionsEnsureCreated(
+  probe: () => Promise<unknown>,
+  create: () => Promise<unknown>,
+  setupError: (e: unknown) => string
+): Promise<boolean> {
+  if (await collectionsTablesReadable(probe, setupError)) return true;
+  try {
+    await create();
+    return true;
+  } catch (e: unknown) {
+    const code = collectionsSqlState(e);
+    if (code === SQLSTATE_INSUFFICIENT_PRIVILEGE || code === SQLSTATE_UNDEFINED_TABLE) {
+      return false;
+    }
+    throw collectionsWrappedSetupError(setupError, e);
+  }
 }

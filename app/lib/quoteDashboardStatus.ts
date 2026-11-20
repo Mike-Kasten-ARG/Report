@@ -5,7 +5,7 @@
  * conversion rates. Do not use this for CRM all_status.
  */
 
-import { nyCalendarIso } from "./years";
+import { nyCalendarIso, NY_TODAY_SQL } from "./years";
 
 export const QUOTE_DASHBOARD_CONVERTED = "Converted";
 export const QUOTE_DASHBOARD_EXPIRED = "Expired";
@@ -16,8 +16,8 @@ export type QuoteDashboardStatus =
   | typeof QUOTE_DASHBOARD_EXPIRED
   | typeof QUOTE_DASHBOARD_OPEN;
 
-/** Product "today" for quote expiry. Neon tagged SQL cannot bind this. */
-export const QUOTE_DASHBOARD_TODAY_SQL = "(now() AT TIME ZONE 'America/New_York')::date";
+/** Deprecated alias of NY_TODAY_SQL. Neon tagged SQL cannot bind this. */
+export const QUOTE_DASHBOARD_TODAY_SQL = NY_TODAY_SQL;
 
 /** Same CASE as loadOpenOrderDrilldown quote headers. */
 export const QUOTE_DASHBOARD_STATUS_SQL =

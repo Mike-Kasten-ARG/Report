@@ -204,6 +204,18 @@ test("account book scope uses Inform cust_num, not nte_customer slsman", functio
   const getCrmAccountSrc = src.slice(getCrmAccountAt, getCrmAccountNext > 0 ? getCrmAccountNext : src.length);
   assert.match(getCrmAccountSrc, /scope: CrmBookScope;/);
   assert.doesNotMatch(getCrmAccountSrc, /scope\?: CrmBookScope/);
+  const listAt = src.indexOf("export async function listCrmAccounts(opts:");
+  assert.equal(listAt >= 0, true);
+  const listNext = src.indexOf("export async function", listAt + 10);
+  const listSrc = src.slice(listAt, listNext > 0 ? listNext : src.length);
+  assert.match(listSrc, /scope: CrmBookScope;/);
+  assert.doesNotMatch(listSrc, /scope\?: CrmBookScope/);
+  const listPageAt = src.indexOf("export async function listCrmAccountsPage(opts:");
+  assert.equal(listPageAt >= 0, true);
+  const listPageNext = src.indexOf("export async function", listPageAt + 10);
+  const listPageSrc = src.slice(listPageAt, listPageNext > 0 ? listPageNext : src.length);
+  assert.match(listPageSrc, /scope: CrmBookScope;/);
+  assert.doesNotMatch(listPageSrc, /scope\?: CrmBookScope/);
   assert.doesNotMatch(src, /setCrmAccountsSqlForTests/);
   assert.doesNotMatch(src, /sqlForTests/);
   assert.doesNotMatch(src, /::uuid/);

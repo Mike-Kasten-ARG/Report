@@ -6,7 +6,8 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, before, mock, test } from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { withCurrentYearFilter } from "../years";
 
@@ -56,8 +57,11 @@ mock.module(new URL("../groupDefaultReport/index.ts", import.meta.url).href, {
 
 let Home: typeof import("../../page").default;
 let BiLayout: typeof import("../../bi/layout").default;
+let WarehouseDashLayout: typeof import("../../warehouse-dash/layout").default;
 let requireLiveSessionOrRedirect: typeof import("./requireProductPage").requireLiveSessionOrRedirect;
 let requireProductPage: typeof import("./requireProductPage").requireProductPage;
+let requireMasterPage: typeof import("./requireMasterPage").requireMasterPage;
+let requireAskMikeAdminPage: typeof import("./askMikeAdminGate").requireAskMikeAdminPage;
 let expiredGET: typeof import("../../login/expired/route").GET;
 let loginGateRedirect: typeof import("./signOutCookies").loginGateRedirect;
 let signedOutBlocksPath: typeof import("./signOutCookies").signedOutBlocksPath;
@@ -68,6 +72,8 @@ let sessionIfLiveUser: typeof import("./liveSessionUser").sessionIfLiveUser;
 let jwtTokenIfLiveUser: typeof import("./liveSessionUser").jwtTokenIfLiveUser;
 let emptyAuthSession: typeof import("./liveSessionUser").emptyAuthSession;
 let runWithFindLiveSessionUserForTests: typeof import("./liveSessionUser").runWithFindLiveSessionUserForTests;
+let setEmailSessionKeepQueryForTests: typeof import("./sessionEpoch").setEmailSessionKeepQueryForTests;
+let clearEmailSessionKeepCache: typeof import("./sessionEpoch").clearEmailSessionKeepCache;
 let setSessionAuthForTests: typeof import("./sessionTenant").setSessionAuthForTests;
 let setTenantScopeReadersForTests: typeof import("../tenant-scope").setTenantScopeReadersForTests;
 let clearLiveMembershipCacheForTests: typeof import("../tenant-scope").clearLiveMembershipCacheForTests;
@@ -80,6 +86,9 @@ before(async function () {
   jwtTokenIfLiveUser = live.jwtTokenIfLiveUser;
   emptyAuthSession = live.emptyAuthSession;
   runWithFindLiveSessionUserForTests = live.runWithFindLiveSessionUserForTests;
+  const epoch = await import("./sessionEpoch");
+  setEmailSessionKeepQueryForTests = epoch.setEmailSessionKeepQueryForTests;
+  clearEmailSessionKeepCache = epoch.clearEmailSessionKeepCache;
   const sessionMod = await import("./sessionTenant");
   setSessionAuthForTests = sessionMod.setSessionAuthForTests;
   const scopeMod = await import("../tenant-scope");
@@ -90,6 +99,8 @@ before(async function () {
   const pageGate = await import("./requireProductPage");
   requireLiveSessionOrRedirect = pageGate.requireLiveSessionOrRedirect;
   requireProductPage = pageGate.requireProductPage;
+  requireMasterPage = (await import("./requireMasterPage")).requireMasterPage;
+  requireAskMikeAdminPage = (await import("./askMikeAdminGate")).requireAskMikeAdminPage;
   expiredGET = (await import("../../login/expired/route")).GET;
   const cookies = await import("./signOutCookies");
   loginGateRedirect = cookies.loginGateRedirect;
@@ -99,6 +110,7 @@ before(async function () {
   LOGIN_EXPIRED_PATH = cookies.LOGIN_EXPIRED_PATH;
   Home = (await import("../../page")).default;
   BiLayout = (await import("../../bi/layout")).default;
+  WarehouseDashLayout = (await import("../../warehouse-dash/layout")).default;
 });
 
 function sessionUser(partial?: Record<string, unknown>) {
@@ -159,6 +171,8 @@ afterEach(function () {
   clearLiveMembershipCacheForTests();
   resetRequestSalesmanScopeForTests();
   resetRequestTenantScopeForTests();
+  if (setEmailSessionKeepQueryForTests) setEmailSessionKeepQueryForTests(null);
+  if (clearEmailSessionKeepCache) clearEmailSessionKeepCache();
 });
 
 test("inactive user gets an empty /api/auth/session; active user is unchanged", async function () {
@@ -198,6 +212,32 @@ test("inactive user gets an empty /api/auth/session; active user is unchanged", 
       assert.equal(await jwtTokenIfLiveUser(token), token);
     }
   );
+});
+
+test("admin email change (actor ≠ entity) rejects the target JWT; self-serve keeps the current sid", async function () {
+  const KEEP_SID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  const OTHER_SID = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+  const liveUser = async function () {
+    return { id: USER_ID, active: true };
+  };
+  await runWithFindLiveSessionUserForTests(liveUser, async function () {
+    setEmailSessionKeepQueryForTests(async function () {
+      return { keepSid: "", revokedAtSec: 2000 };
+    });
+    const old = { userId: USER_ID, sid: KEEP_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(old), null);
+    const later = { userId: USER_ID, sid: KEEP_SID, iat: 2000 };
+    assert.equal(await jwtTokenIfLiveUser(later), later);
+
+    clearEmailSessionKeepCache(USER_ID);
+    setEmailSessionKeepQueryForTests(async function () {
+      return { keepSid: KEEP_SID, revokedAtSec: 2000 };
+    });
+    const current = { userId: USER_ID, sid: KEEP_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(current), current);
+    const other = { userId: USER_ID, sid: OTHER_SID, iat: 100 };
+    assert.equal(await jwtTokenIfLiveUser(other), null);
+  });
 });
 
 test("app/page redirects an inactive user to /login/expired and a revoked tenant to select-tenant", async function () {
@@ -246,7 +286,7 @@ test("app/page redirects an inactive user to /login/expired and a revoked tenant
   assert.ok(redirects.indexOf("/login/select-tenant") >= 0);
 });
 
-test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login in ≤3 hops with no cycle", async function () {
+test("inactive leftover JWT: Home, products, and remaining gated pages each end at /login in ≤3 hops with no cycle", async function () {
   const leftoverJwt =
     "__Secure-authjs.session-token.0=chunk0; __Secure-authjs.session-token.1=chunk1; " +
     "__Secure-authjs.session-token.2=chunk2; authjs.session-token=plain";
@@ -350,6 +390,36 @@ test("inactive leftover JWT: /, /bi, /crm, and /collections each end at /login i
   await assertEntryClearsToLogin("/collections", function () {
     return requireProductPage("collections");
   });
+  await assertEntryClearsToLogin("/invoice-dash", function () {
+    return requireProductPage("bi");
+  });
+  await assertEntryClearsToLogin("/what-if", function () {
+    return requireProductPage("bi");
+  });
+  await assertEntryClearsToLogin("/warehouse-dash", function () {
+    return WarehouseDashLayout({ children: null });
+  });
+  await assertEntryClearsToLogin("/settings", function () {
+    return requireLiveSessionOrRedirect();
+  });
+  await assertEntryClearsToLogin("/profile", function () {
+    return requireLiveSessionOrRedirect();
+  });
+  await assertEntryClearsToLogin("/no-access", function () {
+    return requireLiveSessionOrRedirect();
+  });
+  await assertEntryClearsToLogin("/cycle-count", function () {
+    return requireMasterPage();
+  });
+  await assertEntryClearsToLogin("/truck-routing", function () {
+    return requireMasterPage();
+  });
+  await assertEntryClearsToLogin("/admin", function () {
+    return requireAskMikeAdminPage();
+  });
+  await assertEntryClearsToLogin("/master-settings", function () {
+    return requireMasterPage();
+  });
 });
 
 test("/login/expired only clears cookies when a session-token is present; Location uses request.url", function () {
@@ -440,6 +510,9 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   assert.match(auth, /jwtTokenIfLiveUser/);
   assert.match(auth, /sessionIfLiveUser/);
   assert.match(auth, /if \(!liveToken\) return null/);
+  assert.match(auth, /token\.sid = randomUUID\(\)/);
+  assert.match(live, /lookupEmailSessionKeep/);
+  assert.match(live, /emailSessionStillValid/);
   assert.match(auth, /async session\(/);
   assert.doesNotMatch(authConfig, /liveSessionUser|lookupLiveSessionUser|sessionIfLiveUser|jwtTokenIfLiveUser/);
   assert.doesNotMatch(middleware, /liveSessionUser|lookupLiveSessionUser|assertLiveSessionUser|getSql/);
@@ -465,4 +538,120 @@ test("Node auth callbacks re-check the live user; Edge middleware stays JWT-only
   assert.doesNotMatch(expired, /url\.host\s*=/);
   assert.match(live, /emptyAuthSession/);
   assert.match(live, /GET \/api\/auth\/session/);
+  const masterGate = readFileSync(new URL("./requireMasterPage.ts", import.meta.url), "utf8");
+  const adminGate = readFileSync(new URL("./askMikeAdminGate.ts", import.meta.url), "utf8");
+  assert.match(masterGate, /requireLiveSessionOrRedirect/);
+  assert.match(adminGate, /requireLiveSessionOrRedirect/);
+});
+
+/** Public RSC files that must not run the live user/membership gate. */
+const PUBLIC_LIVE_GATE_ALLOWLIST = [
+  "app/layout.tsx",
+  "app/login/layout.tsx",
+  "app/login/page.tsx",
+  "app/login/continue/page.tsx",
+  "app/login/select-tenant/page.tsx",
+  "app/privacy/page.tsx",
+  "app/privacy-policy/page.tsx",
+  "app/terms/page.tsx",
+  "app/terms-of-service/page.tsx",
+  "app/legal/page.tsx",
+  "app/legal/[slug]/page.tsx",
+  "app/legal/privacy/page.tsx",
+  "app/legal/ai-data/page.tsx",
+  "app/legal/security/page.tsx",
+  "app/legal/subprocessors/page.tsx",
+  "app/forbidden/page.tsx",
+];
+
+const LIVE_GATE_CALL_RE =
+  /requireLiveSessionOrRedirect\s*\(|requireProductPage\s*\(|requireMasterPage\s*\(|requireAskMikeAdminPage\s*\(/;
+
+function walkAppPageAndLayoutFiles(dir: string, out: string[]) {
+  const names = readdirSync(dir);
+  for (let i = 0; i < names.length; i++) {
+    const full = join(dir, names[i]);
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      walkAppPageAndLayoutFiles(full, out);
+      continue;
+    }
+    if (names[i] === "page.tsx" || names[i] === "layout.tsx") {
+      out.push(full.slice(process.cwd().length + 1).split("\\").join("/"));
+    }
+  }
+}
+
+function ancestorLayoutRels(relFile: string) {
+  const parts = relFile.split("/");
+  parts.pop();
+  const layouts: string[] = [];
+  while (parts.length >= 1) {
+    layouts.push(parts.join("/") + "/layout.tsx");
+    if (parts.length === 1) break;
+    parts.pop();
+  }
+  return layouts;
+}
+
+test("every authenticated app page is covered by the live user/membership gate", function () {
+  const root = process.cwd();
+  const files: string[] = [];
+  walkAppPageAndLayoutFiles(join(root, "app"), files);
+  files.sort();
+  assert.ok(files.length > 100, "expected a full app/ page inventory, got " + files.length);
+
+  const allow = new Set(PUBLIC_LIVE_GATE_ALLOWLIST);
+  for (let i = 0; i < PUBLIC_LIVE_GATE_ALLOWLIST.length; i++) {
+    const rel = PUBLIC_LIVE_GATE_ALLOWLIST[i];
+    const src = readFileSync(join(root, rel), "utf8");
+    assert.equal(allow.has(rel), true);
+    assert.doesNotMatch(src, LIVE_GATE_CALL_RE, rel + " is public and must stay ungated");
+  }
+
+  const srcCache: Record<string, string | null> = {};
+  function readRel(rel: string) {
+    if (!Object.prototype.hasOwnProperty.call(srcCache, rel)) {
+      try {
+        srcCache[rel] = readFileSync(join(root, rel), "utf8");
+      } catch {
+        srcCache[rel] = null;
+      }
+    }
+    return srcCache[rel];
+  }
+
+  function hasLiveGate(rel: string) {
+    const src = readRel(rel);
+    return !!(src && LIVE_GATE_CALL_RE.test(src));
+  }
+
+  function pageIsCovered(rel: string) {
+    if (hasLiveGate(rel)) return true;
+    const layouts = ancestorLayoutRels(rel);
+    for (let i = 0; i < layouts.length; i++) {
+      if (layouts[i] === "app/layout.tsx") continue;
+      if (hasLiveGate(layouts[i])) return true;
+    }
+    return false;
+  }
+
+  const uncovered: string[] = [];
+  const pages: string[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const rel = files[i];
+    if (!rel.endsWith("/page.tsx") && rel !== "app/page.tsx") continue;
+    pages.push(rel);
+    if (allow.has(rel)) continue;
+    if (!pageIsCovered(rel)) uncovered.push(rel);
+  }
+  assert.equal(
+    uncovered.length,
+    0,
+    "authenticated pages missing the live gate: " + uncovered.join(", ")
+  );
+  assert.ok(pages.indexOf("app/invoice-dash/overview/page.tsx") >= 0);
+  assert.ok(pageIsCovered("app/invoice-dash/overview/page.tsx"));
+  assert.ok(pageIsCovered("app/page.tsx"));
+  assert.equal(pageIsCovered("app/login/page.tsx") || allow.has("app/login/page.tsx"), true);
 });

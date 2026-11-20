@@ -869,6 +869,7 @@ export function buildStatement(opts: {
   const acc: Record<AccKey, StatementAcc> = {};
   const unmapped: string[] = [];
   const isEndBal: Record<string, number> = {};
+  const slotHasActivity: Record<string, boolean> = {};
   let leftoverIncomeSummaryYtd = 0;
   let incomeSummaryAvailable = false;
   let tbPlYtd = 0;
@@ -880,11 +881,12 @@ export function buildStatement(opts: {
     const isCurrentYear = y === asOf.year;
     const isPrior = y === priorYear;
     if (!isCurrentYear && !isPrior) continue;
+    const slotKey = fiscalSlotKey(y, row.period);
+    slotHasActivity[slotKey] = true;
     const inLast12 = periodInSlots(y, row.period, last12Slots);
 
     const catchAll = isGlCatchAllGroup(row.groupCode);
     if (catchAll && (isCurrentYear || isPrior)) {
-      const slotKey = fiscalSlotKey(y, row.period);
       isEndBal[slotKey] = (isEndBal[slotKey] || 0) + row.endBal;
     }
     if (catchAll && isCurrentYear && row.period === asOf.period) {
@@ -1010,13 +1012,25 @@ export function buildStatement(opts: {
     });
   }
 
-  const isEnd = function (year: number, period: number) {
-    return isEndBal[fiscalSlotKey(year, period)] || 0;
+  const leftoverIs = function (year: number, period: number): number | null {
+    const key = fiscalSlotKey(year, period);
+    if (Object.prototype.hasOwnProperty.call(isEndBal, key)) return isEndBal[key];
+    // Period has other GL activity but Income Summary did not unpack (SQL NULL).
+    if (slotHasActivity[key]) return null;
+    // Period itself is absent — same 0 as missing P&L amounts.
+    return 0;
   };
-  const leftoverIncomeSummaryPriorYtd = isEnd(priorYear, asOf.period);
-  const leftoverIncomeSummaryMonth =
-    asOf.period <= 1 ? leftoverIncomeSummaryYtd : leftoverIncomeSummaryYtd - isEnd(asOf.year, asOf.period - 1);
-  const leftoverIncomeSummaryLast12 = leftoverIncomeSummaryYtd + isEnd(priorYear, 12) - leftoverIncomeSummaryPriorYtd;
+  const leftoverIncomeSummaryPriorYtd = leftoverIs(priorYear, asOf.period);
+  const leftoverIncomeSummaryMonth = (function () {
+    if (asOf.period <= 1) return leftoverIncomeSummaryYtd;
+    const prev = leftoverIs(asOf.year, asOf.period - 1);
+    return prev == null ? null : leftoverIncomeSummaryYtd - prev;
+  })();
+  const leftoverIncomeSummaryLast12 = (function () {
+    const priorEnd = leftoverIs(priorYear, 12);
+    if (priorEnd == null || leftoverIncomeSummaryPriorYtd == null) return null;
+    return leftoverIncomeSummaryYtd + priorEnd - leftoverIncomeSummaryPriorYtd;
+  })();
   const recon =
     kind === "bs"
       ? bsRecon(computed["total-assets"], computed["total-l-and-e"], computed["current-year-ni"])
@@ -1119,9 +1133,9 @@ function emptyRecon(status: DollarReconStatus, note: string): StatementRecon {
     label: glBooksStatusLabel(status),
     note: note,
     netIncome: 0,
-    incomeSummary: 0,
-    difference: 0,
-    differencePct: 0,
+    incomeSummary: null,
+    difference: null,
+    differencePct: null,
     incomeSummaryAvailable: false,
   };
 }
@@ -1171,10 +1185,10 @@ function columnTie(netIncome: number, incomeSummary: number | null): StatementCo
 
 function plColumnTies(
   net: StatementMoney | undefined,
-  incomeSummaryMonth: number,
-  incomeSummaryYtd: number,
-  incomeSummaryPriorYtd: number,
-  incomeSummaryLast12: number,
+  incomeSummaryMonth: number | null,
+  incomeSummaryYtd: number | null,
+  incomeSummaryPriorYtd: number | null,
+  incomeSummaryLast12: number | null,
   incomeSummaryAvailable: boolean
 ): StatementColumnTies {
   const money = net || emptyMoney();
@@ -1316,7 +1330,9 @@ function nearMoney(a: number, b: number) {
 }
 
 export function annotateMappingRows(rows: MappingCatalogRow[], built: BuiltStatement): MappingCatalogRow[] {
-  const residual = (built.recon.netIncome || 0) - (built.recon.incomeSummary || 0);
+  const incomeSummary = built.recon.incomeSummary;
+  const isUnavailable = plIncomeSummaryUnavailable(built.recon) || incomeSummary == null;
+  const residual = isUnavailable || incomeSummary == null ? null : (built.recon.netIncome || 0) - incomeSummary;
   const groupContrib: Record<string, number> = {};
   for (let i = 0; i < built.accounts.length; i++) {
     const acct = built.accounts[i];
@@ -1336,6 +1352,8 @@ export function annotateMappingRows(rows: MappingCatalogRow[], built: BuiltState
       issueLabel = "Not on Inform IS/BS";
     } else if (
       built.kind === "pl" &&
+      !isUnavailable &&
+      residual != null &&
       ((built.reconcilingGroups || []).indexOf(normGroup(row.groupCode)) >= 0 ||
         (Math.abs(residual) > 0.005 && nearMoney(groupContrib[normGroup(row.groupCode)] || 0, residual)))
     ) {

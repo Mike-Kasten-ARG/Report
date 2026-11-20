@@ -364,7 +364,7 @@ export async function listCrmAccountsPage(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<{
   accounts: CrmAccount[];
   truncated: boolean;
@@ -374,6 +374,7 @@ export async function listCrmAccountsPage(opts: {
   located?: number;
   missingGeo?: number;
 }> {
+  if (!opts.scope) throw clientError(400, "scope is required");
   return wrapCrmDb("public.nte_customer", "SELECT", async function () {
   const sql = getCrmAccountsSql();
   const cols = await loadAccountColumns(sql);
@@ -472,7 +473,7 @@ export async function listCrmAccounts(opts: {
   limit?: number;
   lite?: boolean;
   origin?: GeoPoint | null;
-  scope?: CrmBookScope | null;
+  scope: CrmBookScope;
 }): Promise<CrmAccount[]> {
   return (await listCrmAccountsPage(opts)).accounts;
 }

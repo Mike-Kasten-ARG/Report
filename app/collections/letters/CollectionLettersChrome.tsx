@@ -34,7 +34,7 @@ export default function CollectionLettersChrome({
         <Link href={COLLECTIONS_LETTER_TYPES_HREF} className="text-m-accent-2 underline-offset-2 hover:underline">
           Letter types
         </Link>
-        . Homepage drills use
+        . Homepage drills use{" "}
         <code className="mx-1 text-m-text/80">?bucket=current|1-30|30-60|60-90|90-120|120+</code>
         (omit or <code className="text-m-text/80">all</code> for unfiltered).
       </p>

@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { before, test } from "node:test";
 import { mock } from "node:test";
+import { fileURLToPath } from "node:url";
 import type { CrmBookScope } from "../auth/crmRoles";
+import { isClientError } from "../http/clientError";
 
 const TENANT_A = "57baba9b-11f3-4fb2-af43-a0354a48421b";
 const CUST_NUM = "1001";
@@ -85,6 +89,19 @@ mock.module(new URL("./accounts.ts", import.meta.url).href, {
         creditHold: false,
       };
     },
+    getCrmAccountByIdOrCustNum: async function (opts: unknown) {
+      accountLookups.push(opts);
+      return {
+        nteCustomerId: "15f130a1-65a2-45c3-8368-7c6f2acca868",
+        name: "Acme",
+        accountNumber: CUST_NUM,
+        informCustomerId: CUST_NUM,
+        status: "Active",
+        phone: "",
+        email: "",
+        creditHold: false,
+      };
+    },
   },
 });
 
@@ -118,7 +135,7 @@ test("withExpandedAccountKeys skips getCrmAccount when scope is missing", async 
   );
 });
 
-test("requireCrmFollowUpAccount denies a missing scope as Account not found", async function () {
+test("requireCrmFollowUpAccount denies a missing scope as 400 scope is required", async function () {
   accountLookups.length = 0;
   await assert.rejects(
     function () {
@@ -128,23 +145,82 @@ test("requireCrmFollowUpAccount denies a missing scope as Account not found", as
         scope: missingScope(),
       });
     },
-    /Account not found/
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "scope is required");
+      }
+      return true;
+    }
   );
   assert.equal(accountLookups.length, 0);
 });
 
-test("stampTodaySalespersonLabels skips getCrmAccount when scope is missing", async function () {
+test("stampTodaySalespersonLabels source fails closed with if (!scope) return opts.items", function () {
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "activitiesMvp.ts"), "utf8");
+  const stamp = src.slice(src.indexOf("export async function stampTodaySalespersonLabels"));
+  assert.match(stamp, /if \(!scope\) return opts\.items/);
+});
+
+test("stampTodaySalespersonLabels returns items unenriched when scope is missing", async function () {
   accountLookups.length = 0;
-  sqlCalls.length = 0;
-  const listed = await mvp.listCrmTodayFollowUps({
+  const items = [
+    {
+      id: "act-1",
+      tenantId: TENANT_A,
+      accountCustNum: CUST_NUM,
+      accountId: CUST_NUM,
+      nteCustomerId: CUST_NUM,
+      account_id: CUST_NUM,
+      opportunityId: "",
+      type: "call" as const,
+      body: "ping",
+      followUpAt: "2026-11-19T12:00:00.000Z",
+      follow_up_at: "2026-11-19T12:00:00.000Z",
+      date: "2026-11-19",
+      createdBy: "mike",
+      createdAt: "2026-11-19T12:00:00.000Z",
+      href: "/crm/today",
+      kind: "call" as const,
+      label: "Call",
+      due: "today" as const,
+    },
+  ];
+  const labeled = await mvp.stampTodaySalespersonLabels({
     tenantId: TENANT_A,
-    asOf: "2026-11-19",
-    due: "all",
-    limit: 10,
+    items: items,
     scope: missingScope(),
   });
-  assert.equal(listed.followUps.length, 0);
+  assert.equal(labeled.length, 1);
+  assert.equal(labeled[0].body, "ping");
   assert.equal(accountLookups.length, 0);
+});
+
+test("listCrmTodayFollowUps denies a missing scope as 400 scope is required", async function () {
+  accountLookups.length = 0;
+  sqlCalls.length = 0;
+  await assert.rejects(
+    function () {
+      return mvp.listCrmTodayFollowUps({
+        tenantId: TENANT_A,
+        asOf: "2026-11-19",
+        due: "all",
+        limit: 10,
+        scope: missingScope(),
+      });
+    },
+    function (err: unknown) {
+      assert.equal(isClientError(err), true);
+      if (isClientError(err)) {
+        assert.equal(err.status, 400);
+        assert.equal(err.message, "scope is required");
+      }
+      return true;
+    }
+  );
+  assert.equal(accountLookups.length, 0);
+  assert.equal(sqlCalls.length, 0);
 });
 
 test("listCrmFollowUps still looks up the account when a real scope is passed", async function () {

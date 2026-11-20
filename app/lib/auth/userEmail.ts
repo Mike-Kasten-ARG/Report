@@ -16,12 +16,21 @@ export const SELF_EMAIL_PASSWORD_INCORRECT = "Current password is incorrect";
 export const SELF_EMAIL_RATE_LIMITED = "Too many attempts. Try again later.";
 /** Collision with another user. Does not confirm that account exists. */
 export const USER_EMAIL_IN_USE = "That email can't be used. Choose a different email.";
+export const SELF_EMAIL_CONFIRM_SENT = "Check your new inbox to confirm this change.";
+export const SELF_EMAIL_CONFIRM_UNAVAILABLE = "Couldn't send a confirmation email. Try again later.";
+export const SELF_EMAIL_CONFIRM_INVALID = "That confirmation link is invalid or has expired.";
+export const SELF_EMAIL_CONFIRM_TTL_MS = 2 * 60 * 60 * 1000;
 /** Two-key advisory lock namespace; do not collide with Ask-send 872011. */
 export const USER_EMAIL_LOCK_NS = 872012;
 /** Prefix for the address advisory lock: hashtext('email:' || lower(btrim(new))). */
 export const USER_EMAIL_ADDR_LOCK_PREFIX = "email:";
 
-export { PROFILE_EMAIL_API, PROFILE_HREF } from "./profileHref";
+export {
+  PROFILE_EMAIL_API,
+  PROFILE_EMAIL_CONFIRM_API,
+  PROFILE_EMAIL_CONFIRM_HREF,
+  PROFILE_HREF,
+} from "./profileHref";
 
 /** Body keys that would retarget the write or override the recipient. `email` is the value, not a target. */
 export const SELF_EMAIL_FORBIDDEN_BODY_KEYS = [

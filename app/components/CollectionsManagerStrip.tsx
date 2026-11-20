@@ -100,10 +100,10 @@ export default function CollectionsManagerStrip() {
   return (
     <section
       aria-label="Collections manager strip"
-      className="mb-5 overflow-x-auto rounded-xl border border-m-border bg-m-card/80"
+      className="mb-5 overflow-hidden rounded-xl border border-m-border bg-m-card/80"
     >
-      <div className="flex min-w-[56rem] items-stretch gap-1 px-3 py-2.5">
-        <div className="flex min-w-0 flex-1 items-center gap-1 border-r border-m-border/70 pr-2">
+      <div className="flex flex-wrap items-stretch gap-2 px-3 py-2.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 border-b border-m-border/70 pb-2 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-2">
           <div className="shrink-0 px-2 py-1">
             <p className="text-[10px] font-medium uppercase tracking-wide text-m-text-muted">$ by bucket</p>
             <p className="text-sm font-semibold tabular-nums text-white">

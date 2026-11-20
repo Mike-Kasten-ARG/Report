@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
+  CRM_ASK_DESK_SCOPE,
   CRM_ASK_STARTERS,
   CRM_ASK_TOOL_NAMES,
   CRM_ASK_WELCOME,
@@ -14,6 +17,8 @@ import {
   compactQuotesForAsk,
   crmAccountIdFromPath,
   crmAskContextNote,
+  crmAskDeskAudienceCopy,
+  crmAskDeskAudienceLead,
   crmAskHref,
   crmAskStarters,
   crmAskSurface,
@@ -80,6 +85,34 @@ test("crmAskSurface maps every CRM page without sibling bleed", function () {
   assert.equal(crmAccountIdFromPath("/crm/accounts/nte-1"), "nte-1");
   assert.equal(crmAccountIdFromPath("/crm/accounts"), "");
   assert.equal(crmAccountIdFromPath("/crm/contacts"), "");
+});
+
+test("Pipeline desk audience copy matches Master, tenant admin, and salesperson", function () {
+  const scope = CRM_ASK_DESK_SCOPE;
+  assert.equal(crmAskDeskAudienceLead({ isMaster: true, userType: "tenant_admin" }), "Master-only.");
+  assert.equal(crmAskDeskAudienceLead({ isMaster: false, userType: "tenant_admin" }), "Tenant admin.");
+  assert.equal(crmAskDeskAudienceLead({ isMaster: false, userType: "salesman" }), "Salesperson.");
+  assert.equal(crmAskDeskAudienceLead({ isMaster: false, role: "master", userType: "tenant_admin" }), "Tenant admin.");
+  assert.equal(crmAskDeskAudienceLead({ isMaster: false, role: "manager" }), "Manager book.");
+  assert.equal(crmAskDeskAudienceLead({ isMaster: false, role: "salesperson" }), "Salesperson.");
+  assert.equal(crmAskDeskAudienceLead({ pending: true, isMaster: true }), "");
+  assert.equal(
+    crmAskDeskAudienceCopy({ isMaster: true }),
+    "Master-only. " + scope
+  );
+  assert.equal(
+    crmAskDeskAudienceCopy({ isMaster: false, userType: "tenant_admin" }),
+    "Tenant admin. " + scope
+  );
+  assert.equal(crmAskDeskAudienceCopy({ isMaster: false, userType: "tenant_admin" }).indexOf("Master-only."), -1);
+  assert.equal(crmAskDeskAudienceCopy({ pending: true }).indexOf("Master-only."), -1);
+  assert.equal(crmAskDeskAudienceCopy({ pending: true }), scope);
+
+  const desk = readFileSync(join(process.cwd(), "app/components/CrmAskMikeDesk.tsx"), "utf8");
+  assert.match(desk, /crmAskDeskAudienceCopy/);
+  assert.match(desk, /useSession/);
+  assert.equal(desk.indexOf("Master-only. Accounts"), -1);
+  assert.match(desk, /Pipeline desk on every CRM route/);
 });
 
 test("each CRM surface has the five useful desk prompts", function () {

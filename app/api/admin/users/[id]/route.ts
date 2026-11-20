@@ -119,6 +119,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
 
     if (typeof body.isMaster === "boolean") {
       await setUserMasterFlag(userId, body.isMaster);
+      const storedMaster = await findUserById(userId);
       await auditUserMasterChange({
         request: request,
         tenantId: scoped.tenant ? scoped.tenant.tenantId : null,
@@ -127,7 +128,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         targetUserId: userId,
         targetUsername: existing.username,
         beforeIsMaster: existing.is_master,
-        afterIsMaster: body.isMaster,
+        afterIsMaster: storedMaster ? storedMaster.is_master : false,
       });
     }
 
@@ -232,6 +233,17 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         return { tenantId: tenantId, role: body.role ? String(body.role) : undefined };
       });
       await replaceMembershipsDetailed(userId, items);
+      const afterStored = await listMembershipTenants(userId);
+      await auditUserMembershipChange({
+        request: request,
+        tenantId: scoped.tenant ? scoped.tenant.tenantId : tenantIds[0] || null,
+        actorUserId: scoped.userId,
+        actorUsername: scoped.username,
+        targetUserId: userId,
+        targetUsername: existing.username,
+        beforeMemberships: beforeMemberships,
+        afterMemberships: afterStored,
+      });
     }
 
     if (Array.isArray(body.allowedTabs)) {

@@ -84,3 +84,51 @@ test("briefing/ask/reports row mappers curate lastError from a raw last_error co
   assert.equal(String(report.lastError).indexOf("postgres://") < 0, true);
   assert.equal(String(report.lastError).indexOf("amount required") < 0, true);
 });
+
+test("row mappers keep empty last_error null and never fall through to a raw column", function () {
+  const briefingEmpty = rowToSettings({
+    recipients: [],
+    days_of_week: [1, 2, 3, 4, 5],
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: false,
+    last_error: "",
+    last_sent_at: RAW,
+  });
+  assert.equal(briefingEmpty.lastError, null);
+  assert.equal(briefingLastErrorFromRow({ last_error: "" }), null);
+
+  const askEmpty = askRowToSchedule({
+    id: "11111111-1111-4111-8111-111111111111",
+    tenant_id: "57baba9b-11f3-4fb2-af43-a0354a48421b",
+    user_id: "u1",
+    saved_prompt_id: "22222222-2222-4222-8222-222222222222",
+    prompt_name: "Daily",
+    prompt: "hi",
+    mode: "normal",
+    cadence: "weekdays",
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: true,
+    owner_email: "pat@example.com",
+    extra_recipients: [],
+    last_error: "",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+  });
+  assert.equal(askEmpty.lastError, null);
+
+  const reportEmpty = reportRowToSchedule({
+    recipients: ["pat@example.com"],
+    days_of_week: [1],
+    send_time: "07:00",
+    tz_name: "America/New_York",
+    enabled: true,
+    attach_pdf: true,
+    attach_csv: false,
+    last_error: "",
+  });
+  assert.equal(reportEmpty.lastError, null);
+  assert.notEqual(briefingEmpty.lastError, RAW);
+  assert.notEqual(askEmpty.lastError, RAW);
+});

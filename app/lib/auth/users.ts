@@ -17,6 +17,7 @@ import {
   setMembershipAllowedTabs,
 } from "./tabPermissions";
 import { SELF_EMAIL_LOCK_NS } from "./selfEmailRateLimit";
+import { clearEmailSessionKeepCache } from "./sessionEpoch";
 import { decideUserEmailWrite, normalizeUserEmail, storedUserEmail, UserEmailError, USER_EMAIL_IN_USE } from "./userEmail";
 
 export type AuthUserRow = {
@@ -409,14 +410,58 @@ export async function createUser(opts: {
   const sql = getSql();
   let rows: Record<string, unknown>[];
   try {
-    rows = (await sql`
-      INSERT INTO public.users (username, password_hash, is_master, active, email)
-      VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE, ${email})
-      RETURNING *
-    `) as Record<string, unknown>[];
+    if (email) {
+      if (!sql || typeof sql.transaction !== "function") {
+        throw new Error("sql.transaction is required");
+      }
+      const isMasterInt = opts.isMaster ? 1 : 0;
+      const results = await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtext(('email:' || ${email}::text)))`,
+        sql`
+          /* user_email_create_commit */
+          WITH taken AS (
+            SELECT CASE
+              WHEN EXISTS (
+                SELECT 1
+                FROM public.users other
+                WHERE LOWER(BTRIM(other.email)) = ${email}::text
+              ) THEN 1
+              ELSE 0
+            END AS collision_int
+          ),
+          ins AS (
+            INSERT INTO public.users (username, password_hash, is_master, active, email)
+            SELECT ${username}::text, ${passwordHash}::text, ${isMasterInt}::int = 1, TRUE, ${email}::text
+            FROM taken
+            WHERE taken.collision_int = 0
+            RETURNING id
+          )
+          SELECT
+            (SELECT collision_int FROM taken) AS collision_int,
+            (SELECT id FROM ins) AS inserted_id
+        `,
+      ]);
+      const commitRows = Array.isArray(results) ? results[results.length - 1] : results;
+      const commitRow = firstRow(commitRows);
+      if (commitRow && flagHit(commitRow.collision_int)) throw new UserEmailError(409, USER_EMAIL_IN_USE);
+      const insertedId = commitRow && commitRow.inserted_id ? String(commitRow.inserted_id) : "";
+      if (!insertedId) throw new Error("Failed to create user");
+      const created = await findUserById(insertedId);
+      if (!created) throw new Error("Failed to create user");
+      await replaceMemberships(created.id, opts.tenantIds, opts.role, opts.allowedTabs);
+      return created;
+    } else {
+      rows = (await sql`
+        INSERT INTO public.users (username, password_hash, is_master, active, email)
+        VALUES (${username}, ${passwordHash}, ${!!opts.isMaster}, TRUE, ${email})
+        RETURNING *
+      `) as Record<string, unknown>[];
+    }
   } catch (e: any) {
+    if (e instanceof UserEmailError) throw e;
     const msg = e && e.message ? String(e.message).toLowerCase() : "";
     if (msg.indexOf("duplicate") >= 0 || msg.indexOf("unique") >= 0) {
+      if (email && msg.indexOf("email") >= 0) throw new UserEmailError(409, USER_EMAIL_IN_USE);
       throw clientError(400, "Username already exists");
     }
     throw e;
@@ -541,6 +586,7 @@ export async function setUserEmail(userId: string, email: unknown) {
   if (!row || !flagHit(row.locked_n)) throw clientError(404, "User not found");
   if (flagHit(row.collision_int)) throw new UserEmailError(409, USER_EMAIL_IN_USE);
   if (!row.updated_id) throw new Error("Failed to save email");
+  if (storedUserEmail(user.email) !== normalized) clearEmailSessionKeepCache(user.id);
   return findUserById(user.id);
 }
 

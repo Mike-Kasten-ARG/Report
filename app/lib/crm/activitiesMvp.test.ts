@@ -307,7 +307,7 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   assert.doesNotMatch(src, /collection/i);
   assert.match(src, /AT TIME ZONE '/);
   assert.match(src, /CRM_TODAY_TZ/);
-  assert.match(src, /getCrmAccount/);
+  assert.match(src, /getCrmAccountByIdOrCustNum/);
   assert.match(src, /getCrmOpportunity/);
   assert.match(src, /requireCrmFollowUpParents/);
   assert.match(src, /opportunity does not belong to this account/);
@@ -346,6 +346,18 @@ test("missing follow-up columns tell backend to ADD COLUMN on crm_* only", funct
   const oppRoute = readFileSync(join(here, "../../api/crm/opportunities/[id]/activities/route.ts"), "utf8");
   const todayRoute = readFileSync(join(here, "../../api/crm/today/route.ts"), "utf8");
   assert.match(accountRoute, /requireCrmFollowUpAccount/);
+  const loadFollowUpAccount = src.slice(
+    src.indexOf("async function loadCrmFollowUpAccount"),
+    src.indexOf("export async function requireCrmFollowUpAccount")
+  );
+  assert.match(loadFollowUpAccount, /getCrmAccountByIdOrCustNum/);
+  assert.doesNotMatch(loadFollowUpAccount, /getCrmAccount\(/);
+  const createFollowUp = src.slice(
+    src.indexOf("export async function createCrmFollowUp"),
+    src.indexOf("type TodayOpportunityColumns")
+  );
+  assert.match(createFollowUp, /writeCustNum/);
+  assert.match(createFollowUp, /followUpAccountCustNum/);
   assert.match(oppRoute, /loadCrmFollowUpOpportunity/);
   assert.match(oppRoute, /opportunity does not belong to this account/);
   assert.match(todayRoute, /dueToday/);

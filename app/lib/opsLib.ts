@@ -311,7 +311,7 @@ export async function loadBackorders(q: OpsQuery) {
           ELSE TRIM(COALESCE(NULLIF(TRIM(d."LINE.ITEM.WHSE"), ''), h.whse))
         END as warehouse,
         h.ord_date,
-        GREATEST(0, CURRENT_DATE - h.ord_date) as order_age,
+        GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - h.ord_date) as order_age,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) as qty_bo,
         (
           COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)
@@ -331,7 +331,7 @@ export async function loadBackorders(q: OpsQuery) {
             )
         ) OVER() as total_open_amt,
         SUM(COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0)) OVER() as total_qty,
-        AVG(GREATEST(0, CURRENT_DATE - h.ord_date)) OVER() as total_avg_age
+        AVG(GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - h.ord_date)) OVER() as total_avg_age
       FROM public.nte_so_d d
       INNER JOIN (
         SELECT
@@ -373,7 +373,7 @@ export async function loadBackorders(q: OpsQuery) {
             END
           ) = LOWER(${warehouse})
         )
-      ORDER BY GREATEST(0, CURRENT_DATE - h.ord_date) DESC NULLS LAST,
+      ORDER BY GREATEST(0, (now() AT TIME ZONE 'America/New_York')::date - h.ord_date) DESC NULLS LAST,
         COALESCE(NULLIF(REPLACE(REPLACE(TRIM(d."QTY.BO"), ',', ''), ' ', ''), '')::numeric, 0) DESC,
         NULLIF(TRIM(d."ORDER#"), ''),
         COALESCE(NULLIF(TRIM(d."PROD"), ''), 'Unknown')
