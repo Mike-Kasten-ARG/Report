@@ -3,6 +3,7 @@ import { resolveRequestSalesmanScope, salesmanScopeFromSession } from "../auth/s
 import {
   FAIL_CLOSED_INTERNAL_BRIEF_ACTOR,
   internalBriefRequest,
+  requireBriefingInternalSecret,
   type InternalBriefActor,
 } from "../auth/sessionTenant";
 import { nyCalendarIso } from "../collections/aging";
@@ -480,6 +481,7 @@ export async function composeMorningBrief(opts: {
   customBriefUserId?: string | null;
   salesmanActor?: InternalBriefActor | null;
 }): Promise<ComposedBrief> {
+  requireBriefingInternalSecret();
   const companyTag = String(opts.companyTag || "").trim();
   if (!companyTag) {
     throw new Error("Select a tenant");
