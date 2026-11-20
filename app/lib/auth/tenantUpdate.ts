@@ -120,7 +120,7 @@ function presentTablesFromRow(present: Record<string, unknown>): TagKeyedTable[]
  * Parameterized identity UPDATE + audit.
  * $1 tenant id, $2 slugChanging, $3 slug, $4 tagChanging, $5 tag, $6 name,
  * $7 actor user id, $8 actor username, $9 action, $10 after jsonb,
- * $11 ip, $12 user agent.
+ * $11 ip, $12 user agent, $13 nameChanging.
  * Table identifiers come only from the TAG_KEYED_TABLES whitelist.
  */
 export function buildTenantIdentityUpdateQuery(opts: {
@@ -130,6 +130,7 @@ export function buildTenantIdentityUpdateQuery(opts: {
   companyTag: string;
   slugChanging: boolean;
   tagChanging: boolean;
+  nameChanging?: boolean;
   actorUserId?: string | null;
   actorUsername?: string | null;
   ip?: string | null;
@@ -191,9 +192,9 @@ export function buildTenantIdentityUpdateQuery(opts: {
     "),",
     "upd AS (",
     "  UPDATE public.tenants t",
-    "  SET name = $6::text,",
-    "      slug = $3::text,",
-    "      company_tag = $5::text",
+    "  SET name = CASE WHEN $13::boolean THEN $6::text ELSE t.name END,",
+    "      slug = CASE WHEN $2::boolean THEN $3::text ELSE t.slug END,",
+    "      company_tag = CASE WHEN $4::boolean THEN $5::text ELSE t.company_tag END",
     "  FROM ready",
     "  WHERE t.id = ready.id",
     "    AND t.deleted_at IS NULL",
@@ -218,7 +219,7 @@ export function buildTenantIdentityUpdateQuery(opts: {
     "      'slug', (SELECT slug FROM locked),",
     "      'companyTag', (SELECT company_tag FROM locked)",
     "    ),",
-    "    $10::jsonb,",
+    "    jsonb_build_object('name', upd.name, 'slug', upd.slug, 'companyTag', upd.company_tag),",
     "    $11::text,",
     "    $12::text",
     "  FROM upd",
@@ -259,6 +260,7 @@ export function buildTenantIdentityUpdateQuery(opts: {
       afterJson,
       opts.ip || null,
       opts.userAgent || null,
+      !!opts.nameChanging,
     ],
   };
 }
@@ -273,6 +275,7 @@ export function buildTenantIdentityUpdateSql(opts: {
   actorUsername?: string | null;
   slugChanging?: boolean;
   tagChanging?: boolean;
+  nameChanging?: boolean;
   presentTables?: TagKeyedTable[];
   ip?: string | null;
   userAgent?: string | null;
@@ -284,6 +287,7 @@ export function buildTenantIdentityUpdateSql(opts: {
     companyTag: opts.companyTag,
     slugChanging: opts.slugChanging !== false,
     tagChanging: opts.tagChanging !== false,
+    nameChanging: opts.nameChanging !== false,
     actorUserId: opts.actorUserId,
     actorUsername: opts.actorUsername,
     presentTables: opts.presentTables || TAG_KEYED_TABLES,
@@ -351,6 +355,7 @@ export async function updateManagedTenantIdentity(
       ? existing.company_tag
       : parsed.companyTag || parseCompanyTagInput(input.companyTag);
 
+  const nameChanging = nextName !== existing.name;
   const slugChanging = nextSlug !== (existing.slug || "");
   const tagChanging = nextTag.toLowerCase() !== String(existing.company_tag || "").toLowerCase();
 
@@ -372,6 +377,7 @@ export async function updateManagedTenantIdentity(
     companyTag: nextTag,
     slugChanging: slugChanging,
     tagChanging: tagChanging,
+    nameChanging: nameChanging,
     actorUserId: actor && actor.actorUserId,
     actorUsername: actor && actor.actorUsername,
     ip: (actor && actor.ip) || meta.ip,

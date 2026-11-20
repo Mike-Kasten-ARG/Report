@@ -25,6 +25,7 @@ let auditRows: Record<string, unknown>[] = [];
 let footprintTables: string[] = [];
 let failAudit = false;
 let failCount = false;
+let afterReadMutate: (() => void) | null = null;
 
 function resetStore() {
   sqlCalls.length = 0;
@@ -32,6 +33,7 @@ function resetStore() {
   footprintTables = [];
   failAudit = false;
   failCount = false;
+  afterReadMutate = null;
   tenants[SS_ID] = {
     id: SS_ID,
     name: "Supply Solutions",
@@ -72,6 +74,7 @@ function handleSql(text: string, values: unknown[]) {
     const tagChanging = !!values[3];
     const newTag = String(values[4]);
     const newName = String(values[5]);
+    const nameChanging = values.length > 12 ? !!values[12] : true;
     if (tagChanging) {
       const clash = Object.keys(tenants).some(function (tid) {
         return tid !== id && tenants[tid].company_tag.toLowerCase() === newTag.toLowerCase();
@@ -88,15 +91,10 @@ function handleSql(text: string, values: unknown[]) {
     }
     if (failAudit) throw new Error("audit failed");
     const before = { name: tenant.name, slug: tenant.slug, companyTag: tenant.company_tag };
-    tenant.name = newName;
-    tenant.slug = newSlug;
-    tenant.company_tag = newTag;
-    let after: { name: string; slug: string; companyTag: string };
-    try {
-      after = JSON.parse(String(values[9] || "{}"));
-    } catch {
-      after = { name: newName, slug: newSlug, companyTag: newTag };
-    }
+    if (nameChanging) tenant.name = newName;
+    if (slugChanging) tenant.slug = newSlug;
+    if (tagChanging) tenant.company_tag = newTag;
+    const after = { name: tenant.name, slug: tenant.slug, companyTag: tenant.company_tag };
     auditRows.push({
       action: values[8],
       before: before,
@@ -135,7 +133,22 @@ function handleSql(text: string, values: unknown[]) {
   if (/FROM\s+public\.tenants/i.test(text) && /id =/i.test(text) && /deleted_at IS NULL/i.test(text) && !/UPDATE/i.test(text)) {
     const id = String(values[0] || SS_ID);
     const tenant = tenants[id];
-    if (tenant && !tenant.deleted_at) return [tenant];
+    const snapshot =
+      tenant && !tenant.deleted_at
+        ? {
+            id: tenant.id,
+            name: tenant.name,
+            slug: tenant.slug,
+            company_tag: tenant.company_tag,
+            active: tenant.active,
+            deleted_at: tenant.deleted_at,
+          }
+        : null;
+    if (afterReadMutate) {
+      afterReadMutate();
+      afterReadMutate = null;
+    }
+    if (snapshot) return [snapshot];
     return [];
   }
 
@@ -353,6 +366,9 @@ test("generated SQL re-checks COUNT(*) for every tag-keyed table inside the lock
   assert.match(src, /deleted_at IS NULL/);
   assert.doesNotMatch(src, /sqlLit/);
   assert.doesNotMatch(src, /\$tenant_update\$/);
+  assert.match(sql, /slug = CASE WHEN \$2::boolean THEN \$3::text ELSE t\.slug END/);
+  assert.match(sql, /company_tag = CASE WHEN \$4::boolean THEN \$5::text ELSE t\.company_tag END/);
+  assert.match(sql, /name = CASE WHEN \$13::boolean THEN \$6::text ELSE t\.name END/);
   assert.equal(typeof buildTenantIdentityUpdateSql, "function");
 });
 
@@ -434,4 +450,35 @@ test("tenant.update audit row binds IP and user agent", async function () {
   });
   assert.equal(txn[0].values[10], "203.0.113.9");
   assert.equal(txn[0].values[11], "TenantEditTest/1.0");
+});
+
+test("save that does not change tag or slug does not overwrite a newer row value", async function () {
+  resetStore();
+  afterReadMutate = function () {
+    tenants[SS_ID].slug = "supply";
+    tenants[SS_ID].company_tag = "ssty";
+    tenants[SS_ID].name = "Concurrent Co";
+  };
+  const result = await updateManagedTenantIdentity(
+    SS_ID,
+    { name: "Supply Solutions", slug: "ss", companyTag: "ss" },
+    { actorUserId: ACTOR_ID, actorUsername: "master" }
+  );
+  assert.equal(result.name, "Concurrent Co");
+  assert.equal(result.slug, "supply");
+  assert.equal(result.company_tag, "ssty");
+  assert.equal(tenants[SS_ID].name, "Concurrent Co");
+  assert.equal(tenants[SS_ID].slug, "supply");
+  assert.equal(tenants[SS_ID].company_tag, "ssty");
+  const txn = sqlCalls.filter(function (call) {
+    return isIdentitySql(call.text);
+  });
+  assert.equal(txn.length, 1);
+  assert.equal(txn[0].values[1], false);
+  assert.equal(txn[0].values[3], false);
+  assert.equal(txn[0].values[12], false);
+  assert.match(txn[0].text, /slug = CASE WHEN \$2::boolean THEN \$3::text ELSE t\.slug END/);
+  assert.match(txn[0].text, /company_tag = CASE WHEN \$4::boolean THEN \$5::text ELSE t\.company_tag END/);
+  assert.match(txn[0].text, /name = CASE WHEN \$13::boolean THEN \$6::text ELSE t\.name END/);
+  assert.doesNotMatch(txn[0].text, /SET name = \$6::text,/);
 });
